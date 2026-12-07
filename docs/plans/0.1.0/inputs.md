@@ -12,8 +12,16 @@
 > Every client link is `/clients/#<JWT>` or `/s/<id>#<JWT>`. The token is kept in a cookie and sent in the Authorization header. Three permissions per link, never more than the source, and turning a link off cascades.
 - link: <https://github.com/markurtz/markurtz/blob/claude/project-thread-a2yak0/docs/site/records/decision-log.md>
 
+### N-254 {source}: Mark's direction for hello-agentic, 7 December 2026, 5:21 PM ET
+> Where hello-agentic is heading. API servers: REST, SSE, WebSockets and RPC, in TypeScript, Python, Go or Rust, shipped as packages, binaries or images. Web clients: React and TypeScript, as a static Astro build, a Vite and TanStack Router SPA, or Astro with a React and TanStack island, shipped as static bundles, API-wrapped server images or Tauri apps. Libraries per ecosystem with shared conformance fixtures. Then: overwrite the repo with a hello-agentic setup and change it to the target stack, with no need to stay compatible with copier updates.
+
+### N-255 {source}: Mark's ask for a rendered page, 7 December 2026, 5:21 PM ET
+> Render the plan's markdown as an HTML page, so it is easier to interact with and decide through.
+
 ### N-253 {source}: The `feat/0.1.0-impl` branch, 7 December 2026
 > Mark made this branch from `main` for the 0.1.0 work.
 
-## Round 1
-> Nothing yet. Answers to N-002, N-003 and N-004 land here.
+## Round 1, Dec 7, 2026
+- N-256 {input answer on=N-004}: Render hello-agentic over the repo and change it freely, with no copier compatibility.
+  - used: N-104
+  - from N-254: His message.
