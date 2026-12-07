@@ -1,6 +1,15 @@
 # History
 > Every change to a node's identity: a new ID, a merge, a removal. An old ID that appears here still resolves to the node on the right.
 
+## Draft 3, Dec 7, 2026
+### Changed
+- N-002 -> N-112: Answered in round 2. Scope is a decision by Mark: the public site, contact and oEmbed, with clients in 0.2.0.
+- N-102 -> N-113: Answered in round 2. Mark asked for whatever is easy on Google Cloud serverless, so the planner picks TypeScript on Hono as one Cloud Run service.
+- N-103 -> N-114: Answered in round 2. Hosting is a decision by Mark: the site on GitHub Pages, the API on Google Cloud serverless.
+- N-006 -> N-115: Answered by Mark's comment in round 2. The held facts no longer gate 0.1.0, which is all frontend code and every page in place for his corrections.
+### Added
+- add N-116, N-117, N-118, N-119
+
 ## Draft 2, Dec 7, 2026
 ### Changed
 - N-004 -> N-104: Answered in round 1. The open question on adopting the template is now a decision by Mark: render over the repo and change it freely.

@@ -1,9 +1,9 @@
 # N-050 {unit}: Public site
-> Every public page in the docs set, built static by Astro from content files, in the approved look of the mock, with the final art and a small API beside it.
+> Every public page in the docs set, built static by Astro from content files for GitHub Pages, in the approved look of the mock, with the final art and a small API beside it.
 
 ## Overview
 **Goal**
-- Every public address in the site map, with its final copy and held markers where a fact is missing. N-051 N-059
+- Every public address in the site map in place, with copy from the sources and held markers where a fact is missing, ready for Mark to correct. N-051 N-059 N-115
 - The mock's look and behaviour, ported rather than redrawn. N-054 N-055
 - Fast, accessible and readable without JavaScript. N-065 N-066 N-067
 **Scope**
@@ -32,15 +32,21 @@
   - why: Velite was chosen for Next.js. With Astro, its own collections do the same job with one less tool.
   - from N-201: Velite behind `src/lib/content/` was locked for Next.js.
   - from N-107: The site moves to Astro.
-- N-052 {statement}: Content lives in `content/` in folders that mirror the site, with one `labels.yaml`. Real content comes from the mock's data and the page finals. Unknown facts carry a held marker, and `content:check-held` fails the production build on any marker left.
+- N-052 {statement}: Content lives in `content/` in folders that mirror the site, with one `labels.yaml`. Real content comes from the mock's data and the page finals. Unknown facts carry a held marker that shows on the page, and `content:check-held` reports every one. It fails only the launch build for the domain, so the Pages build can carry markers while Mark corrects.
   - why: The site must never invent a fact, and launch waits on the held list.
   - from N-204: Launch criterion 1.
-- N-063 {decision by=planner}: Public photos and films are prepared by **the media tool in `scripts/media/`, writing to a storage module with a local driver and an R2 driver**.
-  - [x] **The media tool, with local and R2 drivers.** sharp, exifr, thumbhash and ffmpeg on the laptop, AVIF and WebP widths, location data stripped. CI uses the local driver.
+  - from N-115: Pages first, then corrections.
+- N-063 {decision by=planner}: Public photos and films are prepared by **the media tool in `scripts/media/`, writing through a storage module whose driver is picked by config**.
+  - [x] **The media tool, behind a storage module.** sharp, exifr, thumbhash and ffmpeg on the laptop, AVIF and WebP widths, location data stripped. A local driver now, and the hosted driver once N-116 is answered.
   - [ ] **A hosted image service.** Less to build, a monthly bill, and photos leave Mark's control.
-  - [ ] **Photos committed to git.** No storage account, and the repo grows by gigabytes.
-  - why: The docs set locks the tool and the buckets, and the driver split keeps CI free of keys.
+  - [ ] **Wait for the hosting answer before building it.** Nothing to rework, and every photo page waits.
+  - why: Image hosting is still open, and the driver split lets every page be built now and keeps CI free of keys.
   - from N-201: Storage behind `MediaStorage`, with a local driver.
+  - from N-116: Where photos are hosted.
+- N-119 {statement}: Until the hosting answer, pages use web-sized stand-in images from the local driver, copied into the Pages build and marked as stand-ins. Media URLs come from one base address in config, so switching hosts changes one value.
+  - why: You want every page in place now, and stand-in media is already a launch blocker the build tracks.
+  - from N-261: Image hosting is still to be decided.
+  - from N-204: Launch criterion 2, no stand-in media.
 
 ### Pages and components
 - N-053 {statement}: `design/tokens.json` is the source of the design tokens, and a `tokens` task writes `tokens.css` from it. A check fails if the two differ.
@@ -54,8 +60,9 @@
   - why: Static HTML with islands is the target rendering mode, and one template for many genres is a product principle.
   - from N-107: Astro with React islands.
   - from N-225: The mock's components.
-- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths`. Filters are query strings on the list pages, and search is MiniSearch over a build-time index.
-  - why: Public content is in git, so the public site works with the API switched off.
+- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths` under Astro's `base`. Filters are query strings on the list pages, and search is MiniSearch over a build-time index.
+  - why: Public content is in git, so the site works on Pages with the API switched off.
+  - from N-118: The Pages sub-path.
   - from N-201: The rendering modes in the docs set.
 - N-056 {statement}: Fonts are self-hosted WOFF2, subset, three families within 150 KB.
   - why: The mock loads Google Fonts, which the privacy rules and budgets forbid.
@@ -65,19 +72,20 @@
 - N-057 {statement}: The T4 monogram and the J1 icons come from the final imagery, and the Build Six page art from the rebuild finals, with its runtime loaded as deferred scripts. Reduced motion shows the finished still.
   - why: These are the approved files. Nothing is redrawn.
   - from N-227: Where the finals live.
-- N-060 {statement}: Each Studio photo and film gets its own page, a 1200 by 630 preview crop, and an embed page framable anywhere. The three buttons on every photo and film are Copy link, Embed and More.
+- N-060 {statement}: Each Studio photo and film gets its own page, a 1200 by 630 preview crop, and an embed page that can be framed anywhere. The three buttons on every photo and film are Copy link, Embed and More.
   - why: Sharing single photos publicly is locked, and it is the public half of the client sharing model.
   - from N-201: The routes and embeds in the docs set.
 - N-061 {statement}: The build writes the three blog feeds, the sitemap, `robots.txt`, `llms.txt` and `security.txt`, and generates the profile README's blocks from the same content.
   - why: One content source feeds every surface, so none goes stale.
   - from N-201: Feeds and machine files are static.
-- N-064 {statement}: The API serves the static build and three routes: `POST /api/contact`, which checks Turnstile and a trap field and sends through an email module with Resend as its driver; `GET /oembed` for Studio items; and a health check. It sets every response's security headers.
-  - why: These are the only public features that need a server, and one server keeps headers in one place.
-  - from N-109: The API wraps the site in one image.
+- N-064 {statement}: The API on Cloud Run has three routes: `POST /contact`, which checks Turnstile and a trap field and sends through an email module with Resend as its driver; `GET /oembed` for Studio items; and a health check. CORS allows only the site's origin, and the site reads the API's address from one config value.
+  - why: These are the only public features that need a server.
+  - from N-113: TypeScript on Hono, on Cloud Run.
+  - from N-114: The site and the API are on different origins.
   - from N-012: One module per service.
 
 ### Rules for every page
-- N-065 {statement}: HTML carries all content and links. Islands add behaviour and hydrate only when visible or idle. The contact form also works as a plain form post.
+- N-065 {statement}: HTML carries all content and links. Islands add behaviour and hydrate only when visible or idle. The contact form also works as a plain form post, which the API answers with a redirect back to the site.
   - why: Works without JavaScript is a product principle.
   - from N-200: The product principles.
 

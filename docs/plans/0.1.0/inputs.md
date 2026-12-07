@@ -25,3 +25,15 @@
 - N-256 {input answer on=N-004}: Render hello-agentic over the repo and change it freely, with no copier compatibility.
   - used: N-104
   - from N-254: His message.
+
+## Round 2, Dec 7, 2026
+- N-257 {input answer on=N-002}: Picked the recommended scope: the public site, the contact form and oEmbed, with clients in 0.2.0.
+  - used: N-112
+- N-258 {input answer on=N-102}: "We want to support whatever we can do easily through google cloud for serverless approaches for the backend."
+  - used: N-113
+- N-259 {input answer on=N-103}: "We'll push it up as GitHub Pages for now for the frontend and google cloud serverless approaches."
+  - used: N-114
+- N-260 {input note on=N-005}: "Yes, we need to build by hand ahead of the generator. We want to serve the frontend as a standalone dist pushed to github pages, though."
+  - used: N-005, N-114
+- N-261 {input comment on=N-006}: "Yes, we just want to get all of the frontend code in place, all the pages mapped out, and then I need to go through and correct language, config files, and we need to figure out where to host images from."
+  - used: N-115, N-116, N-119
