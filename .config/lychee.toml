@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# lychee: link checker (mise run test-int). Options: https://lychee.cli.rs/usage/config/
+
+# Results are cached in .lycheecache (gitignored) for a day.
+max_cache_age = "1d"
+max_concurrency = 16
+max_retries = 3
+retry_wait_time = 2
+timeout = 20
+# Count rate limits and auth walls as fine: they say nothing about the link.
+accept = ["100..=103", "200..=299", "403", "429"]
+include_fragments = "anchor-only"
+# Directory links resolve to their index.html (fragments included) or, with no
+# index file, to the folder itself ("."), as in Markdown links to folders.
+index_files = ["index.html", "."]
+include_mail = false
+exclude_all_private = true
+# Links into this repo and its site: they 404 until the repo is published or the
+# change is merged. rumdl checks relative links (MD057) instead.
+exclude = [
+  "^https://github\\.com/markurtz/markurtz([/#?]|$)",
+  "^https://markurtz\\.github\\.io/markurtz([/#?]|$)",
+  # Pages that need a login.
+  "^https://github\\.com/[^/]+/[^/]+/(edit|new)/",
+  # Badges for services that know the repo only after it is published.
+  "^https://img\\.shields\\.io/github/",
+]
+# site/ is checked on purpose by docs:links; Markdown runs pass explicit files.
+exclude_path = [".venv", "node_modules"]

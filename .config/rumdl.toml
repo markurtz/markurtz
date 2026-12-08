@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# rumdl: Markdown formatter and linter (mise run format / lint). Rules: https://rumdl.dev/rules/
+
+[global]
+# GitHub Flavored Markdown: permits safe inline HTML (MD033) while flagging raw
+# script/iframe/form tags and supporting extended autolinks.
+flavor = "gfm"
+# Generated or vendored Markdown is not checked.
+exclude = [".venv/**", "node_modules/**", "site/**", "llms*.txt"]
+# Long lines are fine: prose wraps in editors, tables and links do not wrap well.
+line-length = 0
+
+# MD013 line length: off, see line-length above.
+[MD013]
+enabled = false
+
+# MD024 duplicate headings: allowed under different parents (Added / Fixed per release).
+[MD024]
+siblings-only = true
+
+# MD025 one H1: docs pages repeat their H1 as the front-matter title (for search and social cards).
+[MD025]
+front-matter-title = ""
+
+[per-file-ignores]
+# The README header, badges and centered links use HTML layout blocks.
+"README.md" = ["MD033"]
+# GitHub issue and PR templates start with front matter or a comment, not a heading.
+".github/**/*.md" = ["MD041"]

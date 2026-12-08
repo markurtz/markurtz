@@ -1,159 +1,145 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/branding/logo-light.svg">
-    <img alt="{{project_name}} Logo" src="docs/assets/branding/logo-light.svg" width="400">
-  </picture>
-</p>
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+-->
+
+<!-- >>> hello-agentic:header -->
+<h1 align="center">markurtz</h1>
 
 <p align="center">
-  <em>An opinionated, production-ready Apache 2.0 template repository for bootstrapping modern software projects.</em>
+  <em>Mark Kurtz's personal site and GitHub profile</em>
 </p>
+<!-- <<< hello-agentic:header -->
 
+<!-- >>> hello-agentic:badges -->
 <p align="center">
-  <!-- Package & Release Status -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/releases">
-    <img src="https://img.shields.io/github/v/release/{{organization}}/{{project_name}}?label=Release" alt="GitHub Release">
-  </a>
-  <a href="https://pypi.org/project/{{project_name}}/">
-    <img src="https://img.shields.io/pypi/v/{{project_name}}?label=PyPI" alt="PyPI Release">
-  </a>
-  <a href="https://pypi.org/project/{{project_name}}/">
-    <img src="https://img.shields.io/pypi/pyversions/{{project_name}}?label=Python" alt="Supported Python Versions">
+  <a href="https://github.com/markurtz/markurtz/releases">
+    <img src="https://img.shields.io/github/v/release/markurtz/markurtz?label=Release" alt="GitHub Release">
   </a>
   <br/>
-  <!-- CI/CD & Build Status -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/actions/workflows/main.yml">
-    <img src="https://github.com/{{organization}}/{{project_name}}/actions/workflows/main.yml/badge.svg" alt="CI Status">
+  <a href="https://github.com/markurtz/markurtz/actions/workflows/main.yml">
+    <img src="https://github.com/markurtz/markurtz/actions/workflows/main.yml/badge.svg?branch=main" alt="CI">
   </a>
-  <!-- Uncomment to display code coverage:
-  <a href="https://codecov.io/gh/{{organization}}/{{project_name}}">
-    <img src="https://codecov.io/gh/{{organization}}/{{project_name}}/branch/main/graph/badge.svg" alt="Coverage">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/markurtz/markurtz">
+    <img src="https://api.scorecard.dev/projects/github.com/markurtz/markurtz/badge" alt="OpenSSF Scorecard">
   </a>
-  -->
+  <a href="https://github.com/markurtz/markurtz/actions/workflows/agents-verify.yml">
+    <img src="https://github.com/markurtz/markurtz/actions/workflows/agents-verify.yml/badge.svg?branch=main" alt="Agent-ready">
+  </a>
   <br/>
-  <!-- Issues & Support -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/issues?q=is%3Aissue+is%3Aclosed">
-    <img src="https://img.shields.io/github/issues-closed/{{organization}}/{{project_name}}?label=Issues%20Closed" alt="Closed Issues">
-  </a>
-  <!-- Uncomment to display open issues:
-  <a href="https://github.com/{{organization}}/{{project_name}}/issues?q=is%3Aissue+is%3Aopen">
-    <img src="https://img.shields.io/github/issues/{{organization}}/{{project_name}}?label=Issues%20Open" alt="Open Issues">
-  </a>
-  -->
-  <a href="https://opensource.org/licenses/Apache-2.0">
-    <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License">
+  <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache 2.0">
   </a>
 </p>
+<!-- <<< hello-agentic:badges -->
 
+<!-- >>> hello-agentic:links -->
 <p align="center">
-  <a href="https://{{organization}}.github.io/{{project_name}}">Documentation</a> |
-  <a href="https://blog.{{organization}}.org">Blog</a> |
-  <a href="https://github.com/{{organization}}/{{project_name}}/milestones">Roadmap</a> |
-  <a href="https://slack.{{organization}}.org">Slack</a> |
-  <a href="https://calendar.{{organization}}.org">Weekly Syncs</a>
+  <a href="https://github.com/markurtz/markurtz#readme">Documentation</a> |
+  <a href="https://github.com/markurtz/markurtz/tree/main/examples">Examples</a> |
+  <a href="https://github.com/markurtz/markurtz/blob/main/CHANGELOG.md">Changelog</a> |
+  <a href="https://github.com/markurtz/markurtz/milestones">Roadmap</a> |
+  <a href="https://github.com/markurtz/markurtz/issues">Issues</a>
 </p>
+<!-- <<< hello-agentic:links -->
 
----
+<!-- >>> hello-agentic:status -->
+> [!NOTE]
+> Pre-1.0: the API may change between minor releases.
+<!-- <<< hello-agentic:status -->
 
 ## Overview
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/user-flow-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/branding/user-flow-light.svg">
-    <img alt="User Flow Diagram" src="docs/assets/branding/user-flow-light.svg" width="800">
-  </picture>
-</p>
+<!-- Describe what this project does and who it is for in two or three sentences. -->
 
-Welcome to the {{project_name}} template repository! This template provides a robust foundation for building high-quality, scalable software projects. It includes standard directories, issue templates, CI/CD workflows, and comprehensive placeholder documentation.
+`markurtz`: Mark Kurtz's personal site and GitHub profile.
 
-To use this template, simply find and replace all instances of `{{project_name}}` and `{{organization}}` with your actual project details, update the placeholder SVG images in `docs/assets/branding/`, and you are ready to start coding.
+<!-- >>> hello-agentic:demo -->
+## Example
 
-### Why Use {{project_name}}?
-
-- **Consistency:** Enforces a standardized layout and structure across your organization's repositories.
-- **Speed:** Bootstraps your project with pre-configured Actions, badges, and templates so you don't start from scratch.
-- **Best Practices:** Baked-in guides for contributing, security, and developer setup.
-
-### Comparisons
-
-When evaluating {{project_name}} against other templates, consider the following differences:
-
-| Feature | {{project_name}} Template | Standard GitHub Init | Cookiecutter / Copier |
-| :--- | :--- | :--- | :--- |
-| **Setup Speed** | Very Fast | Fast | Slower (requires CLI tool) |
-| **Visual Assets** | Pre-configured Light/Dark assets | None | Varies |
-| **CI/CD Built-in** | Yes (GitHub Actions) | No | Optional |
-| **Complexity** | Low (Find and Replace) | None | Medium (Jinja templates) |
-
-
-## What's New
-
-**Welcome to the {{project_name}} Launch!**
-
-This project has just been instantiated from the template repository. Keep an eye on this section for future release highlights, new features, and community announcements!
-
-<!-- Once your project is active, replace the launch message above with links to your latest release notes or top 3 new features here. -->
-
-## Quick Start
+Start the local development server or build the static site:
 
 ```bash
-<!-- INSERT INSTALLATION COMMAND HERE -->
-# e.g., npm install {{project_name}} OR pip install {{project_name}} OR cargo add {{project_name}}
+mise run web:serve   # dev server with live reload
+mise run web:build   # static site in out/
+```
+<!-- <<< hello-agentic:demo -->
+
+## Why Use markurtz?
+
+<!-- List three to six benefits a reader can check for themselves. -->
+
+- **Agent-ready from day one:** [AGENTS.md](https://github.com/markurtz/markurtz/blob/main/AGENTS.md) is generated from the repository's own tasks and checked in CI, so people and AI coding agents get the same, accurate instructions.
+- **One command per job:** every tool is pinned and run through [mise](https://mise.jdx.dev) verbs (`mise run setup`, `check`, `security`), identically on laptops, in the dev container and in CI.
+- **Secure by default:** secret, dependency, configuration and workflow scans on every change, SHA-pinned actions, and least-privilege workflows.
+- **License clean:** every file carries an SPDX header or a [REUSE.toml](https://github.com/markurtz/markurtz/blob/main/REUSE.toml) entry, checked on every change.
+
+## Comparisons
+
+<!-- Compare this project with the alternatives your users consider, in three columns or fewer. -->
+
+| Feature | Typical setup | markurtz |
+| :-- | :-- | :-- |
+| **Tool versions** | Whatever is installed locally | Pinned per repository, installed by `mise run setup` |
+| **Local and CI** | Separate scripts that drift apart | The same mise verbs in both |
+| **Agent guidance** | Hand-written, often stale | Generated from the tasks and drift-checked in CI |
+
+<!-- Say who should pick something else, and what. -->
+
+**When not to use it:** for a one-off script that will never be released or shared.
+
+<!-- >>> hello-agentic:install -->
+<!-- <<< hello-agentic:install -->
+
+<!-- >>> hello-agentic:packages -->
+<!-- <<< hello-agentic:packages -->
+
+<!-- >>> hello-agentic:docs -->
+## Documentation
+
+- [Developing](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md): the tools and every `mise run` task.
+- [Examples](https://github.com/markurtz/markurtz/tree/main/examples): runnable examples, tested in CI.
+- [Changelog](https://github.com/markurtz/markurtz/blob/main/CHANGELOG.md): what changed in each release.
+<!-- <<< hello-agentic:docs -->
+
+<!-- >>> hello-agentic:contributing -->
+## Contributing
+
+Contributions are welcome: [CONTRIBUTING.md](https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) covers the workflow and [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md) the tools. Set up a checkout with [mise](https://mise.jdx.dev), which installs every pinned tool:
+
+```bash
+git clone https://github.com/markurtz/markurtz.git
+cd markurtz
+mise trust && mise run setup
 ```
 
-For full installation options (from source, Docker, platform-specific notes) and step-by-step onboarding, see the **[Getting Started guide](https://{{organization}}.github.io/{{project_name}}/getting-started/)**.
+Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org). AI coding agents read [AGENTS.md](https://github.com/markurtz/markurtz/blob/main/AGENTS.md); AI-assisted contributions follow [AI_POLICY.md](https://github.com/markurtz/markurtz/blob/main/.github/AI_POLICY.md). Everyone follows the [Code of Conduct](https://github.com/markurtz/markurtz/blob/main/.github/CODE_OF_CONDUCT.md).
+<!-- <<< hello-agentic:contributing -->
 
-## Core Concepts
+<!-- >>> hello-agentic:support -->
+## Support & Security
 
-<!-- Explain the foundational concepts or primitives that your project relies on. -->
+- Questions and help: [SUPPORT.md](https://github.com/markurtz/markurtz/blob/main/.github/SUPPORT.md).
+- Report a vulnerability privately through [GitHub](https://github.com/markurtz/markurtz/security/advisories/new), never in a public issue; [SECURITY.md](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md) has the policy.
+<!-- <<< hello-agentic:support -->
 
-### Component Architecture
+<!-- >>> hello-agentic:license -->
+## License
 
-The template is organized into several key areas:
-- `docs/`: Stores your documentation and branding assets.
-- `src/` (or your primary package directory): The core application logic.
-- `tests/`: Automated tests to ensure code quality.
+Licensed under the Apache License 2.0. See the [LICENSE](https://github.com/markurtz/markurtz/blob/main/LICENSE) and [NOTICE](https://github.com/markurtz/markurtz/blob/main/NOTICE) files for details. Every file carries SPDX license and copyright tags, or an entry in [REUSE.toml](https://github.com/markurtz/markurtz/blob/main/REUSE.toml), following the [REUSE specification](https://reuse.software). Each release attaches `THIRD_PARTY_LICENSES.txt`, the licenses of the runtime dependencies.
+<!-- <<< hello-agentic:license -->
 
-## Advanced Usage
+<!-- >>> hello-agentic:citation -->
+## Citation
 
-<!-- Provide examples of more complex workflows, custom configurations, or integrations. -->
-
-## General
-
-### Contributing
-
-We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for more details. For development setup, check out [DEVELOPING.md](DEVELOPING.md). 
-Please ensure you follow our [Code of Conduct](CODE_OF_CONDUCT.md) in all interactions.
-
-### Support and Security
-
-- For help and general questions, see [SUPPORT.md](SUPPORT.md).
-- To report a security vulnerability, please refer to our [Security Policy](SECURITY.md).
-
-### AI & LLM Tooling
-
-This repository includes first-class support for agentic and LLM-assisted development workflows:
-
-- **[AGENTS.md](AGENTS.md):** Repository-specific instructions for AI coding agents (Codex, Copilot Workspace, Gemini, Claude, Cursor, and similar tools). Contains the authoritative guide for project structure, executable commands, code style, and critical constraints.
-- **[llms.txt](llms.txt):** A machine-readable index of the project's documentation, following the [llms.txt specification](https://llmstxt.org/). Served at `/llms.txt` on the documentation site to help LLMs quickly locate and consume relevant content.
-
-### License
-
-This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
-
-### Citations
-
-If you use this template or the resulting software in your research, please cite it using the following BibTeX entry:
+If you use markurtz in your research, please cite it (GitHub's "Cite this repository" button reads the same [CITATION.cff](https://github.com/markurtz/markurtz/blob/main/CITATION.cff)):
 
 ```bibtex
-@software{{{project_name}},
-  author = {{{organization}}},
-  title = {{{project_name}}},
-  version = {{{version}}},
-  month = {{{month}}},
+@software{markurtz,
+  author = {Kurtz, Mark},
+  title = {markurtz},
   year = {2026},
-  url = {https://github.com/{{organization}}/{{project_name}}}
+  url = {https://github.com/markurtz/markurtz}
 }
 ```
+<!-- <<< hello-agentic:citation -->

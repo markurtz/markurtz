@@ -1,0 +1,11 @@
+{
+  "printWidth": 100,
+  "ignorePatterns": [
+    "**/pkg/**",
+    "**/dist/**",
+    "**/out/**",
+    "**/.next/**",
+    "**/.astro/**",
+    "pnpm-lock.yaml"
+  ]
+}

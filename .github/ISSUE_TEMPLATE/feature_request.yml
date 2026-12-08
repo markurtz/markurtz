@@ -1,45 +1,51 @@
-name: Feature Request
-description: Suggest an idea for {{project_name}}
-labels: ["enhancement"]
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+name: 🚀 Feature Request
+description: Suggest an idea or enhancement for markurtz
+labels: ["type:feature"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to suggest a feature for {{project_name}}!
-        
-        Before submitting, please ensure you have searched our existing [Issues](https://github.com/{{organization}}/{{project_name}}/issues) and [Discussions](https://github.com/{{organization}}/{{project_name}}/discussions) to see if this feature has already been requested.
+        Thanks for suggesting an improvement to `markurtz`!
+        For larger changes, please read [GOVERNANCE.md](https://github.com/markurtz/markurtz/blob/main/GOVERNANCE.md) first: they are discussed before code is written.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Search before asking
+      options:
+        - label: I have searched the [existing issues](https://github.com/markurtz/markurtz/issues) and could not find a similar request.
+          required: true
   - type: textarea
     id: problem
     attributes:
-      label: Is your feature request related to a problem? Please describe.
-      description: A clear and concise description of what the problem is.
-      placeholder: "Ex. I'm always frustrated when [...]"
+      label: Problem or Use Case
+      description: What problem would this feature solve? Who has it, and how often?
+      placeholder: I'm always frustrated when...
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Describe the solution you'd like
-      description: A clear and concise description of what you want to happen.
-      placeholder: "Ex. I would like an API that allows me to [...]"
+      label: Proposed Solution
+      description: Describe what you want to happen. Examples of the interface or output help.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Describe alternatives you've considered
-      description: A clear and concise description of any alternative solutions or features you've considered.
-      placeholder: "Ex. I tried using feature X, but it didn't work because [...]"
-  - type: textarea
-    id: additional
+      label: Alternatives Considered
+      description: Other solutions or workarounds you have considered, and why they fall short.
+    validations:
+      required: false
+  - type: dropdown
+    id: contribution
     attributes:
-      label: Additional context
-      description: Add any other context or screenshots about the feature request here.
-      placeholder: "Add any mockups, log snippets, or other context here..."
-  - type: checkboxes
-    id: contribute
-    attributes:
-      label: Willingness to contribute
-      description: Would you be willing to contribute a pull request for this feature?
+      label: Would you like to work on this?
       options:
-        - label: Yes, I am willing to submit a PR!
+        - "Yes, I'd like to open a pull request"
+        - "Maybe, with some guidance"
+        - "No"
+    validations:
+      required: true

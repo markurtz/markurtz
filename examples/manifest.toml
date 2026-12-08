@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# The examples, one [example.<topic>] table per folder under examples/: the single
+# source of truth for the index (examples/README.md), the docs pages, AGENTS.md
+# and the runner (`mise run example <topic>`, `mise run test-examples`).
+# `mise run gen` checks every folder has an entry and every entry a folder.
+
+[defaults]
+status = "current" # current | legacy | deprecated (agents never copy from legacy or deprecated)
+level = "beginner" # beginner | intermediate | advanced
+timeout = 60 # seconds per surface
+services = [] # services in examples/compose.yaml, started first
+env = [] # keys from .env.example the example needs (unset: skipped)
+network = false # true: runs weekly only, never in the end-to-end tier
+# Valid surfaces: python | rust | ts | web | cli | notebook
+surfaces = ["web"]

@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The page for any missing path: Astro writes it as 404.html, which GitHub Pages serves.
+import { site } from "../lib/site";
+import "../styles/globals.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Not found · {site.name}</title>
+  </head>
+  <body>
+    <main>
+      <h1>Page not found</h1>
+      <p><a href={import.meta.env.BASE_URL}>Back to {site.name}</a></p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Shared services. Docker Compose reads compose.override.yaml (local builds) on its
+# own; the production-like stack is compose.yaml plus compose.deploy.yaml, as the
+# e2e tier runs it: docker compose -f compose.yaml -f compose.deploy.yaml up
+# Set IMAGE_TAG to an immutable release tag or @sha256: digest in deployments;
+# Renovate's pinDigests rule pins base images post-init.
+name: markurtz
+
+services:
+  app:
+    image: ghcr.io/markurtz/markurtz:${IMAGE_TAG:-dev}
+    cap_drop:
+      - ALL
+    pids_limit: 100
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m

@@ -1,22 +1,18 @@
-# This CITATION.cff file was generated from a template.
-# Update the placeholders below with your project's specific details.
-# For more information on the CFF format, see: https://citation-file-format.github.io/
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+# Citation metadata (https://citation-file-format.github.io). GitHub shows a
+# "Cite this repository" button from it; the README's BibTeX matches it.
 cff-version: 1.2.0
-title: "{{project_name}}"
+title: "markurtz"
 message: "If you use this software, please cite it as below."
 type: software
-version: "{{version}}"
-date-released: "{{date_released}}"
+abstract: "Mark Kurtz's personal site and GitHub profile"
 license: Apache-2.0
-
-# You can list individual authors or an organization. 
-# This defaults to the organization to match the README's BibTeX.
 authors:
-  - name: "{{organization}}"
-#  - family-names: "{{author_family_name}}"
-#    given-names: "{{author_given_name}}"
-#    orcid: "https://orcid.org/{{orcid}}"
-
-repository-code: "https://github.com/{{organization}}/{{project_name}}"
-url: "https://{{organization}}.github.io/{{project_name}}"
+  - given-names: "Mark"
+    family-names: "Kurtz"
+repository-code: "https://github.com/markurtz/markurtz"
+url: "https://github.com/markurtz/markurtz#readme"
+# version and date-released are written by the release pull request (gitversioned
+# stamps them with the other manifests), so GitHub's citation names the latest release.

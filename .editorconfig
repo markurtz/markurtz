@@ -1,75 +1,43 @@
-# ==============================================================================
-# EditorConfig for {{project_name}}
-# https://editorconfig.org
-#
-# This file enforces consistent coding styles across multiple editors and IDEs.
-# It is designed to work out-of-the-box for 95% of standard programming
-# environments and aligns with high-quality open-source standards.
-# ==============================================================================
-
-# Top-most EditorConfig file for the project
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Editor basics for every editor (https://editorconfig.org). shfmt reads the shell section.
 root = true
 
-# ------------------------------------------------------------------------------
-# Default Settings (Applies to all files)
-# ------------------------------------------------------------------------------
 [*]
 charset = utf-8
 end_of_line = lf
+indent_style = space
+indent_size = 2
 insert_final_newline = true
 trim_trailing_whitespace = true
-indent_style = space
+
+# Python, Rust and C follow their communities' four spaces.
+[*.{py,pyi,rs,c,h}]
 indent_size = 4
 
-# ------------------------------------------------------------------------------
-# Web, Data, and Frontend (2 spaces)
-# ------------------------------------------------------------------------------
-[*.{js,jsx,ts,tsx,vue,json,yml,yaml,toml,html,css,scss,xml}]
-indent_style = space
-indent_size = 2
-
-# ------------------------------------------------------------------------------
-# Python (4 spaces, standard PEP-8)
-# ------------------------------------------------------------------------------
-[*.py]
-indent_style = space
-indent_size = 4
-
-# ------------------------------------------------------------------------------
-# Go (Tabs)
-# ------------------------------------------------------------------------------
-[*.go]
-indent_style = tab
-
-# ------------------------------------------------------------------------------
-# Rust, C, C++, Java, C# (4 spaces)
-# ------------------------------------------------------------------------------
-[*.{rs,c,h,cpp,hpp,java,cs}]
-indent_style = space
-indent_size = 4
-
-# ------------------------------------------------------------------------------
-# Shell Scripts and Docker (2 spaces)
-# ------------------------------------------------------------------------------
-[*.{sh,bash}]
-indent_style = space
-indent_size = 2
-
-[{Dockerfile,*.dockerfile}]
-indent_style = space
-indent_size = 2
-
-# ------------------------------------------------------------------------------
-# Makefiles (Must use tabs for indentation)
-# ------------------------------------------------------------------------------
-[{Makefile,*.mk}]
-indent_style = tab
-
-# ------------------------------------------------------------------------------
-# Markdown Documents
-# ------------------------------------------------------------------------------
+# Markdown uses two trailing spaces for hard breaks; rumdl flags them instead.
 [*.md]
-# Markdown allows double spaces at the end of a line for hard line breaks.
 trim_trailing_whitespace = false
+
+# Shell: tabs, as shfmt writes them by default. File tasks have no extension.
+[{*.sh,*.bash,.config/mise/tasks/**}]
+indent_style = tab
+indent_size = 4
+shell_variant = bash
+binary_next_line = true
+switch_case_indent = true
+
+# Python helpers and PEP 723 file tasks under .config/mise/tasks/ follow Python's four spaces.
+[.config/mise/tasks/{*.py,**/*.py,agents/gen,agents/verify,core/coverage-baseline,core/readme,docs/gen,example,examples/gen,repo/apply,repo/gen,hello-agentic/blocks,hello-agentic/init,hello-agentic/strip,test-examples}]
 indent_style = space
-indent_size = 2
+indent_size = 4
+
+[{Makefile,*.mk,go.mod,go.sum,*.go}]
+indent_style = tab
+
+# Lockfiles and license texts are written by tools or copied verbatim.
+[{*.lock,pnpm-lock.yaml,LICENSE,LICENSES/**}]
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset

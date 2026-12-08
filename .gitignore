@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Sections below come from the enabled blocks. Add repo-specific patterns at the
+# end, below the generated section; `mise run repo:gen` only rewrites that section.
+
 # ==============================================================================
 # Operating Systems
 # ==============================================================================
@@ -6,7 +12,10 @@
 .DS_Store
 .AppleDouble
 .LSOverride
-Icon
+# macOS custom folder icons use "Icon\r"; on case-insensitive filesystems "Icon?"
+# also matches "icons/", so keep icons/ directories tracked.
+Icon?
+!icons/
 ._*
 .DocumentRevisions-V100
 .fseventsd
@@ -30,125 +39,187 @@ ehthumbs_vista.db
 [Dd]esktop.ini
 $RECYCLE.BIN/
 *.lnk
+*.cab
+*.msix
+*.msm
+*.msp
 
 # Linux
-.Trash-*
 *~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
 
 # ==============================================================================
-# IDEs and Editors
+# IDEs, Editors and AI Assistants
 # ==============================================================================
+# Shared editor and agent settings are committed; only personal
+# and machine-local files are ignored here.
 
-# JetBrains (IntelliJ, PyCharm, WebStorm, CLion, etc.)
-.idea/
-.idea_modules/
-*.iml
-*.iws
-*.ipr
-out/
-cmake-build-*/
-.run/
-
-# VS Code
+# VS Code / Cursor / Windsurf (shared settings, extensions and MCP config are committed)
 .vscode/*
 !.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
 !.vscode/extensions.json
-*.code-workspace
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/mcp.json
+!.vscode/*.code-snippets
 .history/
+*.vsix
+*.code-workspace
+.cursor/*
+!.cursor/hooks.json
+!.cursor/mcp.json
+!.cursor/environment.json
+!.cursor/cli.json
+.windsurf/
 
-# Eclipse
-.project
-.classpath
-.cproject
-.settings/
-.metadata/
-bin/
+# JetBrains (IntelliJ, PyCharm, WebStorm, CLion, RustRover, GoLand, Fleet)
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea_modules/
+cmake-build-*/
+.fleet/
+/out/
 
-# Vim / Emacs / Sublime Text
-*~
-*.swp
-*.swo
-.sconsign.dblite
+# Vim / Neovim / Emacs
+[._]*.s[a-v][a-z]
+!*.svg
+[._]*.sw[a-p]
+[._]s[a-rt-v][a-z]
+[._]ss[a-gi-z]
+[._]sw[a-p]
+Session.vim
+Sessionx.vim
+.netrwhist
+[._]*.un~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+.\#*
+.projectile
+.dir-locals-2.el
+
+# Sublime Text / Zed / Nova / Kate
 *.sublime-workspace
 *.sublime-project
-\#*\#
-.\#*
+.zed/
+.nova/
+.kateproject.d/
 
-# Xcode
-build/
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
+# Eclipse / NetBeans
+.project
+.classpath
+.settings/
+.metadata/
+.loadpath
+.recommenders/
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# Xcode / Android Studio
 xcuserdata/
+DerivedData/
+*.xcuserstate
 *.xccheckout
 *.moved-aside
-DerivedData/
-*.hmap
-*.ipa
-*.xcuserstate
-
-# Android Studio
 .navigation/
 captures/
-*.apk
-*.ap_
-*.dex
+local.properties
+
+# AI assistants (shared files are committed; personal overrides are not)
+.claude/settings.local.json
+.claude/*.local.*
+CLAUDE.local.md
+AGENTS.local.md
+.codex/*.local.*
+.gemini/*.local.*
+.aider*
+!.aider.conf.yml
+.continue/
 
 # ==============================================================================
 # Environments and Secrets
 # ==============================================================================
+# `.env.example` lists every key and is committed; real values never are.
+
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.development
-.env.test
-.env.production
-.env.staging
-.env.secret
-.env.override
-.env.backup
-.env.*.local
+.env.*
+!.env.example
+.envrc.local
+*.local.toml
 *.pem
 *.key
-*.cert
+*.crt
+*.cer
 *.p12
 *.pfx
+*.jks
+*.keystore
+!*.keystore.example
+secrets/
+.secrets/
+
+# direnv / devbox / Nix / mise local overrides
+.direnv/
+.devbox/
+/result
+/result-*
+mise.local.toml
+.mise.local.toml
+mise.*.local.toml
 
 # ==============================================================================
-# Logs, Caches, and Coverage
+# Logs, Caches, Coverage and Temporary Files
 # ==============================================================================
+
 logs/
 *.log
+*.log.*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 .cache/
-.eslintcache
-.stylelintcache
-.npm/
-coverage/
-.nyc_output/
+.lycheecache
+.ruff_cache/
+.rumdl_cache/
+.mypy_cache/
+.pytest_cache/
+.hypothesis/
+.tox/
+.nox/
 .coverage
 .coverage.*
+coverage/
 coverage.xml
+coverage.lcov
+*.lcov
 htmlcov/
-*.cover
-*.py,cover
+.nyc_output/
+junit*.xml
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+tmp/
+temp/
 
 # ==============================================================================
-# Programming Languages
+# Languages and Package Managers
 # ==============================================================================
+# Lockfiles (uv.lock, Cargo.lock, pnpm-lock.yaml) are committed.
 
 # Python
 __pycache__/
@@ -156,199 +227,112 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-.tox/
-.nox/
-.hypothesis/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-profile_default/
-ipython_config.py
-*.ipynb_checkpoints/
-pip-log.txt
-pip-delete-this-directory.txt
 .venv/
 venv/
 env/
-ENV/
-virtualenv/
-.virtualenv/
-# Pipfile.lock # Note: Often committed for reproducible builds
-# poetry.lock # Note: Often committed for reproducible builds
+.eggs/
+*.egg-info/
+*.egg
+.installed.cfg
+pip-log.txt
+pip-delete-this-directory.txt
+.pdm-python
+.pdm-build/
+__pypackages__/
+.ipynb_checkpoints/
+.pyre/
+.pytype/
+.dmypy.json
+dmypy.json
+cython_debug/
 
 # Node.js / JavaScript / TypeScript
 node_modules/
-jspm_packages/
-.yarn/
-!.yarn/cache
+.pnpm-store/
+.npm/
+.yarn/*
 !.yarn/patches
-!.yarn/plugins
 !.yarn/releases
-!.yarn/sdks
-!.yarn/versions
 .pnp.*
-out-tsc/
-.tsbuildinfo
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+.turbo/
+.vercel/
+.netlify/
+.next/
+.nuxt/
+.svelte-kit/
+.astro/
+.vite/
+.parcel-cache/
+storybook-static/
+playwright-report/
+test-results/
+blob-report/
 
-# Java / Kotlin / Maven / Gradle
+# Rust (src/bin/ holds extra binaries and stays tracked, so no bare bin/ rule)
+target/
+**/*.rs.bk
+*.pdb
+
+# WebAssembly
+*.wasm.map
+wasm-pack.log
+
+# Go / Java / Kotlin / C / C++
+*.test
+*.out
 *.class
 *.jar
-*.war
-*.ear
-*.nar
-target/
-.mtj.tmp/
-hs_err_pid*
-replay_pid*
+!gradle/wrapper/gradle-wrapper.jar
 .gradle/
-*.versionsBackup
-
-# C / C++ / C#
 *.o
 *.obj
-*.out
-*.app
-*.i*86
-*.x86_64
-*.hex
-*.exe
+*.a
+*.lib
 *.dll
 *.dylib
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
-Debug/
-Release/
-x64/
-x86/
-bld/
-[Bb]in/
-[Oo]bj/
-[Ll]og/
-[Ll]ogs/
+*.exe
 
-# Rust
-# target/ (Moved to avoid conflict with Java target/ if in same dir, but fine to ignore twice)
-**/*.rs.bk
-# Cargo.lock # Note: Cargo.lock should typically be committed for executables
-
-# Go
-# bin/ (handled globally or below)
-# pkg/ (handled globally or below)
-vendor/
-*.test
-*.prof
-
-# Ruby
-*.gem
-.bundle/
-vendor/bundle
-lib/bundler/man/
-
-# PHP
-.phpunit.result.cache
-
-# Swift / Objective-C
-.build/
-Packages/
-Package.pins
-Package.resolved
-*.xcodeproj/*
-!*.xcodeproj/project.pbxproj
-!*.xcodeproj/xcshareddata/
-!*.xcworkspace/contents.xcworkspacedata
-
-# Dart / Flutter
-.dart_tool/
-.packages
-.pub-cache/
-.pub/
-
-# ==============================================================================
-# Frameworks & Web Dev
-# ==============================================================================
-
-# Next.js
-.next/
-
-# Nuxt.js / Vue
-.nuxt/
-.output/
-
-# Gatsby / Jekyll / Hugo / Docusaurus
-_site/
-.docusaurus/
-
-# ==============================================================================
-# Infrastructure, DevOps & CI/CD
-# ==============================================================================
-
-# Terraform
+# Terraform / infrastructure
 .terraform/
 *.tfstate
 *.tfstate.*
 crash.log
-crash.*.log
-*.tfvars
-*.tfvars.json
 override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
-.terraformrc
-terraform.rc
-
-# Serverless & Cloud
-.serverless/
-.aws-sam/
-cdk.out/
-.pulumi/
-
-# Docker & Vagrant
-.vagrant/
-*.box
-
-# Ansible
-*.retry
 
 # ==============================================================================
-# Miscellaneous
+# Build Outputs
 # ==============================================================================
-# SQLite
-*.sqlite
-*.sqlite3
-*.db
-*.db-shm
-*.db-wal
 
-# Build artifacts and archives
-*.zip
+/build/
+/dist/
+/wheels/
+*.whl
 *.tar.gz
-*.rar
-*.7z
-*.gz
-*.bz2
+!**/fixtures/**/*.tar.gz
+sbom*.json
+*.spdx.json
+*.cdx.json
 
-# Machine Learning / Data Science
-*.csv
-*.dat
-*.seed
+# >>> hello-agentic:repo-gen
+# node
+node_modules/
+# web
+/out/
+/dist/
+/.next/
+/.astro/
+/next-env.d.ts
+/coverage/
+/test-results/
+/playwright-report/
+/.lighthouseci/
+# <<< hello-agentic:repo-gen
 
+# Patch files for protected paths, applied by a maintainer (never committed).
+patches/

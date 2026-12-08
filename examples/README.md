@@ -1,51 +1,19 @@
-# {{project_name}} Examples
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+-->
 
-This directory contains practical, runnable demonstrations of how to use `{{project_name}}` in various scenarios. These examples are designed to help you quickly understand core concepts, advanced configurations, and best practices.
+# Examples
 
-
-## Prerequisites
-
-Before running the examples, ensure you have set up your environment correctly:
-
-1. **Install Dependencies:** Make sure you have installed the core package for your environment and any example-specific requirements.
-2. **Environment Variables:** Copy `.env.example` to `.env` if the examples require configuration (e.g., API keys or external services).
-
-> [!NOTE]
-> Some examples may require additional dependencies not included in the core `{{project_name}}` package. Please check the `README.md` within each specific example directory for details.
-
-
-## Example Index
-
-Below is a curated list of available examples, categorized by complexity:
-
-| Example | Complexity | Description |
-| :--- | :--- | :--- |
-| **`[example_name/](example_name/)`** | ⭐ Beginner / ⭐⭐⭐ Advanced | Briefly describe the example and what core concepts it demonstrates. |
-
-<!-- Add new examples to the table above as they are created. -->
-
-
-## Running the Examples
-
-Most examples can be executed directly from the command line. Navigate to the root of the repository and run the desired script:
+Runnable examples of markurtz, one folder per task. Every example checks its own results and exits non-zero when they are wrong, so running it is the test: the end-to-end tier runs them all with `mise run test-examples`, and a weekly run adds the ones that need the network.
 
 ```bash
-# Example: Running a generic example script
-<!-- INSERT EXECUTION COMMAND HERE -->
-# e.g., node examples/example_name/main.js OR python examples/example_name/main.py
+mise run example <topic>       # run one, starting its services first
+mise run test-examples         # run every example that needs no network
 ```
 
-> [!TIP]
-> **Always run examples from the repository root.** This ensures that all relative paths, environment variables, and module imports resolve correctly.
+To add one, follow [CONTRIBUTING.md](CONTRIBUTING.md) (or the add-example skill). The table below is generated from [`manifest.toml`](manifest.toml) by `mise run gen`; edit the manifest, not the table.
 
-
-## Contributing New Examples
-
-We welcome community contributions! If you have a use case that isn't covered, please consider submitting a new example:
-
-1. Create a new directory under `examples/` with a descriptive name.
-2. Include a focused, easily digestible script or application.
-3. Add a local `README.md` within your example directory explaining what it does and how to run it.
-4. Update the **Example Index** table above.
-
-For more details on contributing, please review our [Contributing Guide](../CONTRIBUTING.md).
+<!-- >>> hello-agentic:examples -->
+There are no examples yet. Add one with the add-example skill; [CONTRIBUTING.md](CONTRIBUTING.md) has the skeleton.
+<!-- <<< hello-agentic:examples -->

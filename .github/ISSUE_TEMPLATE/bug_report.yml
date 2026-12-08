@@ -1,28 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 name: 🐛 Bug Report
-description: Create a report to help us improve {{project_name}}
-labels: ["bug", "triage"]
+description: Report something that does not work as documented in markurtz
+labels: ["type:bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug to `{{project_name}}`! 
-        
+        Thanks for taking the time to report a bug in `markurtz`!
         > [!IMPORTANT]
-        > If you have found a **security vulnerability**, please refer to our [Security Policy](../SECURITY.md) and do not open a public issue.
-        
-        For general help and Q&A, please use [GitHub Discussions](https://github.com/{{organization}}/{{project_name}}/discussions) instead.
-
+        > If you have found a **security vulnerability**, please follow our [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md) and do not open a public issue.
+        For general help and Q&A, please use the [Question form](https://github.com/markurtz/markurtz/issues/new?template=question.yml) or see [SUPPORT.md](https://github.com/markurtz/markurtz/blob/main/.github/SUPPORT.md).
   - type: checkboxes
     id: checks
     attributes:
       label: Search before asking
       description: Please confirm that you have checked the following before submitting your bug report.
       options:
-        - label: I have searched the [existing issues](https://github.com/{{organization}}/{{project_name}}/issues) and could not find a similar bug.
+        - label: I have searched the [existing issues](https://github.com/markurtz/markurtz/issues) and could not find a similar bug.
           required: true
-        - label: I have read the [Official Documentation](https://{{organization}}.github.io/{{project_name}}).
+        - label: I have read the [documentation](https://github.com/markurtz/markurtz#readme).
           required: true
-
   - type: textarea
     id: description
     attributes:
@@ -31,20 +30,17 @@ body:
       placeholder: Tell us what happened...
     validations:
       required: true
-
   - type: textarea
     id: reproduction
     attributes:
       label: Steps to Reproduce
       description: Provide a minimal, reproducible example or the exact steps to reproduce the behavior.
       placeholder: |
-        1. Go to '...'
-        2. Click on '....'
-        3. Scroll down to '....'
-        4. See error
+        1. Run '...'
+        2. With configuration '...'
+        3. See error
     validations:
       required: true
-
   - type: textarea
     id: expected
     attributes:
@@ -52,7 +48,6 @@ body:
       description: A clear and concise description of what you expected to happen instead.
     validations:
       required: true
-
   - type: textarea
     id: environment
     attributes:
@@ -60,16 +55,23 @@ body:
       description: Please provide details about your environment.
       value: |
         - OS (e.g., Linux, macOS, Windows):
-        - Language Version (e.g., Python 3.10):
-        - `{{project_name}}` Version:
-        - Other relevant dependency versions:
+        - `markurtz` version or commit:
+        - Runtime, package manager, or tool versions (e.g., `mise ls --current` if developing locally):
+        - Other relevant details:
     validations:
       required: true
-
   - type: textarea
     id: logs
     attributes:
-      label: Relevant Logs or Screenshots
-      description: If applicable, add screenshots or paste command output/logs to help explain your problem. Please use code blocks (```) to format logs.
+      label: Relevant Logs
+      description: If applicable, paste command output and logs. They are rendered as a code block.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or Visuals
+      description: If applicable, drag and drop screenshots or other visual evidence to help explain the problem.
     validations:
       required: false

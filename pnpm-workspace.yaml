@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# The pnpm workspace: every npm package in the repo, one lockfile (pnpm-lock.yaml)
+# and one catalog of versions. Packages depend on `catalog:` instead of a version,
+# so a version changes here only; Renovate bumps the catalog (npm manager).
+packages:
+  - "."
+  # The browser leg of examples/, never published.
+  - examples/*/web
+
+catalog:
+  # Tests: Vitest (browser mode in Playwright's Chromium for the wasm package).
+  vitest: 5.1.0
+  playwright: 1.65.1
+  "@vitest/coverage-v8": 5.1.0
+  # The web app (.).
+  astro: 7.4.12
+  "@astrojs/react": 7.1.9
+  "@astrojs/check": 0.9.12
+  react: 19.3.1
+  react-dom: 19.3.1
+  "@types/react": 19.3.0
+  "@types/react-dom": 19.3.0
+  "@types/node": 26.6.6
+  "@vitejs/plugin-react": 6.3.0
+  jsdom: 31.0.1
+  "@testing-library/react": 16.3.3
+  "@testing-library/dom": 10.4.2
+  "@testing-library/jest-dom": 7.0.1
+  "@testing-library/user-event": 14.6.10
+  "@playwright/test": 1.65.1
+  "@axe-core/playwright": 4.14.0
+  size-limit: 14.3.0
+  "@size-limit/file": 14.3.0
+  serve: 14.2.8
+  "@lhci/cli": 0.16.1
+  # TypeScript 6, the last JavaScript-API line, which TypeDoc, astro check, and wasm type checks need.
+  typescript: 6.0.3
+  # Mocks every request in unit tests.
+  msw: 3.0.5
+
+# Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
+# auto-prune unused catalog/exclude entries, wait 7 days before installing new
+# releases (matching dependency automation cooldowns), verify provenance
+# non-downgrade, block exotic sub-dependencies, and block unlisted install scripts.
+catalogMode: strict
+catalogPrune: true
+minimumReleaseAge: 10080
+minimumReleaseAgeExcludePrune: true
+strictDepBuilds: true
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 10080
+trustPolicyExcludePrune: true

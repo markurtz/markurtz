@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Production-like: always pull the published image, never build.
+# Set IMAGE_TAG to an immutable release tag or @sha256: digest; Renovate pinDigests pins base images.
+name: markurtz
+
+services:
+  app:
+    restart: "no"
+    pull_policy: always

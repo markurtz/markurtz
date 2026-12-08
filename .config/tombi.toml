@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Tombi: TOML formatter and schema linter (mise run format / lint).
+# Auto-discovered from .config/tombi.toml. Options: https://tombi-toml.github.io/tombi/docs/configuration/
+toml-version = "v1.0.0"
+
+[files]
+include = ["**/*.toml"]
+exclude = [
+  ".venv/**",
+  "node_modules/**",
+  "target/**",
+  "site/**",
+  ".config/mise/locks/**",
+  "**/*.lock",
+]
+
+[format.rules]
+indent-width = 2
+group-blank-lines-limit = 2
+trailing-comment-space-width = 1
+
+# Keep hand-authored section banners and table order in pyproject.toml and zensical.toml intact.
+[schema.format.rules.array-values-order]
+enabled = false
+
+[schema.format.rules.table-keys-order]
+enabled = false

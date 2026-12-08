@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# An allowlist: the build context holds only what the Dockerfile reads, so secrets,
+# .git and local environments never reach the builder.
+*
+!LICENSE
+!NOTICE
+!README.md
