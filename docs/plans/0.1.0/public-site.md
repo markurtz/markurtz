@@ -7,9 +7,9 @@
 - The mock's look and behaviour, ported rather than redrawn. N-054 N-055
 - Fast, accessible and readable without JavaScript. N-065 N-066 N-067
 **Scope**
-- Content and media: content collections, validation and the public half of the media tool. [2.1 Content and media](#N-070)
-- Pages and components: tokens, CSS, Astro components, React islands, the list template and every route. [2.2 Pages and components](#N-071)
-- Art, sharing and the API: icons, page art, Studio item pages, embeds, feeds, and the contact and oEmbed routes. [2.3 Art, sharing and the API](#N-072)
+- Content and media: content collections, validation and the public half of the media tool. [2.1 Content and media](content-media.md)
+- Pages and components: tokens, CSS, the ported components and script, the list template and every route. [2.2 Pages and components](pages-components.md)
+- Art, sharing and the API: icons, page art, Studio item pages, embeds, feeds, and the contact and oEmbed routes. [2.3 Art, sharing and the API](art-sharing-api.md)
 **Out of scope**
 - Client pages, `/s/` shares and `/admin`, which wait for 0.2.0. N-015
 **Related**
@@ -19,10 +19,10 @@
 ![From files in git to pages and routes](figures/public-site.svg)
 
 ## Details
-### Concerns
-- N-073 {concern risk}: The mock is one large script of string templates. Porting it to Astro components by hand can drift from the approved look in small ways.
+### Settled risks
+- N-073 {statement}: The port follows the mock line for line (N-130), and the visual check (N-068) reports each route's difference from the mock for your review. Once you approve a page, its screenshot becomes the baseline, and you may still change the look.
+  - why: A hand port can drift from the approved look in small ways, and the final review is yours.
   - from N-225: The mock is the closest thing to production code.
-  - fix: Match the mock as closely as possible. The visual check (N-068) reports each route's difference from the mock for your review. Once you approve a page, its screenshot becomes the baseline.
   - from N-267: You may change the look, and the final review is yours.
 
 ### Content and media
@@ -53,15 +53,15 @@
 - N-053 {statement}: `design/tokens.json` is the source of the design tokens, and a `tokens` task writes `tokens.css` from it. A check fails if the two differ.
   - why: The tokens were approved as JSON, and one source cannot drift.
   - from N-201: The token files in the docs set.
-- N-054 {statement}: The mock's CSS is ported as plain CSS in cascade layers, split per component. There is no Tailwind or component kit.
-  - why: The mock is the approved design, and a utility rewrite risks drift.
+- N-054 {statement}: The mock's CSS is ported as plain, unlayered CSS, split into one file per section of the mock's stylesheet and loaded in the mock's order. There is no Tailwind or component kit.
+  - why: The mock is the approved design, its rules rely on source order rather than layers, and a utility rewrite risks drift.
   - from N-201: Porting the mock's CSS is the docs set's default.
   - from N-206: The template's web stack also leaves Tailwind out.
-- N-055 {statement}: The mock's components become Astro components that render to plain HTML. Only the interactive parts are React islands: filters, search, the viewer, films, share buttons and the contact popup. Every list page uses one `ListPage` template.
-  - why: Static HTML with islands is the target rendering mode, and one template for many genres is a product principle.
-  - from N-107: Astro with React islands.
+- N-055 {statement}: Every page renders to plain HTML from the ported components (N-130), and the interactive parts come from the mock's ported script (N-131): filters, search, the viewer, films, share buttons and the contact popup. Every list page uses one `listPage` template.
+  - why: Static HTML with small enhancements is the target rendering mode, and one template for many genres is a product principle.
+  - from N-107: Astro for the public pages.
   - from N-225: The mock's components.
-- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths`. Links between pages are relative. N-122 Filters are query strings on the list pages, and search is MiniSearch over a build-time index.
+- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths`. Links between pages are relative. N-122 Filters are query strings on the list pages, and search narrows the page's own items by text, as the mock does.
   - why: Public content is in git, so the site works on Pages with the API switched off.
   - from N-118: The Pages sub-path.
   - from N-201: The rendering modes in the docs set.
@@ -110,6 +110,6 @@
   - from N-065: Progressive enhancement.
 
 ## Units
-- N-070 {unit outline}: Content and media. Content collections from the mock's data, held markers, the public media tool.
-- N-071 {unit outline}: Pages and components. Tokens, ported CSS, Astro components and islands, `ListPage`, every route.
-- N-072 {unit outline}: Art, sharing and the API. Icons and page art, Studio item pages and embeds, feeds and README, the contact and oEmbed routes.
+- N-070 {unit}: [Content and media](content-media.md)
+- N-071 {unit}: [Pages and components](pages-components.md)
+- N-072 {unit}: [Art, sharing and the API](art-sharing-api.md)

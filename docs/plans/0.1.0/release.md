@@ -19,10 +19,10 @@
 ![From pull request to the domain](figures/release.svg)
 
 ## Details
-### Concerns
-- N-098 {concern missing}: The domain is not chosen, so 0.1.0 can be built and previewed but has no production address.
+### Settled risks
+- N-098 {statement}: With no domain chosen, 0.1.0 deploys to the `github.io` address under the repo's sub-path, with relative links inside the site. The domain is one config value, `SITE_URL`, set when you pick it, and the launch build waits for it.
+  - why: 0.1.0 can be built and previewed without a production address.
   - from N-204: Launch criterion 6.
-  - fix: Deploy to the `github.io` address under the repo's sub-path, with relative links inside the site, and set the domain in one config file when Mark picks it.
   - from N-268: Serve under github.io for now.
 
 ### Deploys

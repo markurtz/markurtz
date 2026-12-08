@@ -19,14 +19,15 @@
 ![Render, cut, reshape](figures/foundation.svg)
 
 ## Details
-### Concerns
-- N-033 {concern risk}: Most of this unit edits paths the template protects: workflows, mise config, hooks and agent config. An agent should not change them without a maintainer.
+### Settled risks
+- N-033 {statement}: Most of this unit touches paths the template protects: workflows, mise config, hooks and agent config. Every one of those changes reaches you as a patch file under N-121, and nothing protected is written directly.
+  - why: An agent should not change them without a maintainer, and you asked for patches.
   - from N-232: The template's protected paths.
-  - fix: Every change to a protected path comes to you as a patch file you apply yourself. N-121
-- N-118 {concern risk}: A project Pages site for `markurtz/markurtz` is served under `/markurtz/`, not at the root, until a custom domain is set. Hard-coded root links would break.
+  - from N-265: Patch files you apply.
+- N-118 {statement}: A project Pages site for `markurtz/markurtz` is served under `/markurtz/` until a custom domain is set. Internal links are relative (N-122), assets go through Astro's `base` set in one place, and the e2e suite runs against the sub-path build.
+  - why: Hard-coded root links would break under the sub-path.
   - from N-114: The site is on Pages.
   - from N-206: The rendered web block already deploys under a sub-path.
-  - fix: Internal links are relative paths, and assets go through Astro's `base`, set in one place. The e2e suite runs against the sub-path build. N-122
   - from N-266: Serve under the GitHub address for now, with local paths inside the site.
 
 ### Render
@@ -42,11 +43,11 @@
 - N-038 {statement}: The template-apache2.0 leftovers the render does not replace are removed: `mkdocs.yml`, the MkDocs pages, `docker-compose.yml`, `examples/`, the placeholder `src/`, `scripts/` and `tests/`, and the old `llms*.txt`. `LICENSE` and `NOTICE` stay.
   - why: They describe a template, not this site, and the repo's rules forbid touching the licence files.
   - from N-228: PR 2 found the repo was an untouched template copy.
-- N-032 {statement}: The cut removes the demo feature and its examples, and the agent workflows other than CI-failure fixing. The GitHub Pages deploy stays. No Python, Rust, desktop, wasm or contract block is rendered, and the docs block is left out unless N-120 says otherwise.
+- N-032 {statement}: The cut removes the demo feature and its examples, and the agent workflows other than CI-failure fixing. The GitHub Pages deploy stays. No Python, Rust, desktop, wasm, contract or docs block is rendered.
   - why: None of the cut parts serve the site, and each one is a check to keep green.
   - from N-112: 0.1.0 is a static site and a few routes.
   - from N-114: The site deploys to Pages, as rendered.
-  - from N-120: The docs site question.
+  - from N-120: No docs site.
 
 ### Reshape
 - N-021 {statement}: The Astro app stays at the root as rendered: `src/`, `public/`, `tests/`, `e2e/`, `astro.config.mjs` and its configs. The site's own folders are `content/`, `design/`, `scripts/media/` and `docs/`.

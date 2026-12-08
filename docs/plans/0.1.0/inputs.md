@@ -55,3 +55,7 @@
   - used: N-098, N-122
 - N-269 {input answer on=N-116}: Picked a Cloudflare R2 public bucket.
   - used: N-116
+
+## Round 4, Dec 8, 2026
+- N-270 {input answer on=N-120}: Picked no docs site: the website owns Pages, and the docs stay as markdown on GitHub.
+  - used: N-120

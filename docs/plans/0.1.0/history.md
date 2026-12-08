@@ -1,6 +1,15 @@
 # History
 > Every change to a node's identity: a new ID, a merge, a removal. An old ID that appears here still resolves to the node on the right.
 
+## Draft 5, Dec 8, 2026
+### Changed
+- N-120: Answered in round 4. The open question on a docs site is now a decision by Mark: no docs site, and the website owns Pages. It keeps its ID.
+- N-005, N-033, N-073, N-098, N-108, N-117, N-118: Each concern is settled by its fix and your answer, so it is now a statement with the same ID.
+- N-055, N-059, N-107: Changed by the two new port decisions, N-130 and N-131. The public pages carry no React.
+- N-070, N-071, N-072: The three outline units are filled as their own files.
+### Added
+- add N-123 to N-157, N-234, N-270
+
 ## Draft 4, Dec 8, 2026
 ### Changed
 - N-116: Answered in round 3. The open question on photo hosting is now a decision by Mark: a Cloudflare R2 public bucket. It keeps its ID.

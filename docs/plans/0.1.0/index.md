@@ -1,12 +1,12 @@
 # N-001 {unit size=large}: markurtz.com 0.1.0
 > The first release of the personal site: hello-agentic rendered over the repo and reshaped to its target stack, with every public page built and in place.
 
-The repo is overwritten with a hello-agentic render and then changed freely, with no promise to take later copier updates. The public site is an Astro static build with React islands, published as a standalone bundle to GitHub Pages. A small TypeScript API runs serverless on Google Cloud Run for the contact form and oEmbed. 0.1.0 puts all frontend code and every page in place, with held markers where a fact is missing. Mark then corrects the copy and config. Photos are served from a Cloudflare R2 public bucket. The client area follows in 0.2.0. One question is open: whether a docs site is published beside the site.
+The repo is overwritten with a hello-agentic render and then changed freely, with no promise to take later copier updates. The public site is an Astro static build, ported line for line from the approved mock, with small TypeScript modules for behaviour, published as a standalone bundle to GitHub Pages. A small TypeScript API runs serverless on Google Cloud Run for the contact form and oEmbed. 0.1.0 puts all frontend code and every page in place, with held markers where a fact is missing. Mark then corrects the copy and config. Photos are served from a Cloudflare R2 public bucket. The client area follows in 0.2.0. The docs stay as markdown on GitHub, and the site owns the whole Pages address. Nothing is open.
 
 ## Overview
 **Goal**
 - Put all frontend code and every public page in place, mapped to the docs set, for Mark to correct. N-115 N-009
-- Start from a hello-agentic render and move it to the target stack: Astro with React islands on Pages, and a serverless API. N-104 N-107 N-114
+- Start from a hello-agentic render and move it to the target stack: a static Astro site on Pages, and a serverless API. N-104 N-107 N-114
 - Keep each tool and service swappable without touching page code. N-012
 **Scope**
 - The repo: render, cut down, reshape, and its checks, CI and agent layer. [1 Foundation](foundation.md)
@@ -24,30 +24,31 @@ The repo is overwritten with a hello-agentic render and then changed freely, wit
 ![What 0.1.0 builds, and what waits for 0.2.0](figures/system.svg)
 
 ## Details
-### Open questions
-- N-120 {question by=Mark open}: The docs site is **not published: the website takes the whole Pages site, and the docs stay as markdown on GitHub**.
-  - [ ] **No docs site; the website owns Pages.** (recommended) The docs set is internal planning, the site has its own look, and Zensical's block and its CI jobs are cut. GitHub renders the markdown well enough to read.
+### Settled in round 4
+- N-120 {decision by=Mark}: The docs site is **not published: the website takes the whole Pages site, and the docs stay as markdown on GitHub**.
+  - [x] **No docs site; the website owns Pages.** (recommended) The docs set is internal planning, the site has its own look, and Zensical's block and its CI jobs are cut. GitHub renders the markdown well enough to read.
   - [ ] **Zensical under `/docs/` on the same Pages site.** Easy: the Pages job builds both and copies Zensical's output into `dist/docs/`. It keeps the Zensical look, with no shared header or nav, and publishes the internal docs.
   - [ ] **Docs inside the Astro build, with Starlight.** One build and a look that can match the site. Replaces Zensical, and is more work than 0.1.0 needs.
-  - why: The template puts Zensical at the root of Pages and the app under `/app/`, which is the wrong way round for a personal site. You asked whether the two can merge.
+  - why: You picked it in round 4. The template puts Zensical at the root of Pages and the app under `/app/`, which is the wrong way round for a personal site.
+  - from N-270: Your pick.
   - from N-264: Your question on Zensical.
   - from N-233: The template's Pages layout.
 
-### Concerns
-- N-005 {concern risk}: hello-agentic does not yet render a TypeScript API or the Astro island mode. This repo builds them by hand ahead of the generator.
+### Settled risks
+- N-005 {statement}: hello-agentic does not yet render a TypeScript API, so this repo builds it by hand ahead of the generator, at `apps/api/` where the direction puts it, and keeps the rendered Pages deploy. `docs/template-drift.md` lists every hand-built part for the later migration.
+  - why: You confirmed building it by hand, and the list keeps the migration cheap.
   - from N-260: "we need to build by hand ahead of the generator".
   - from N-206: Today's web block is a static Astro build on GitHub Pages, which this plan keeps.
-  - fix: Put the API where the direction says it will live (`apps/api/`), keep the rendered Pages deploy, and note the hand-built parts for the manual migration later.
   - from N-262: You confirmed building them by hand.
-- N-117 {concern risk}: GitHub Pages cannot set response headers. The site gets its CSP from a meta tag, which cannot hold `frame-ancestors` or a report address, and HSTS is GitHub's own.
+- N-117 {statement}: GitHub Pages cannot set response headers, so 0.1.0 ships the CSP as a meta tag, without `frame-ancestors` or a report address, and HSTS is GitHub's own. The full header set waits in `config/headers.ts` for a host or proxy that can send it.
+  - why: You accepted the meta CSP for the Pages phase.
   - from N-114: The site is a static bundle on Pages.
   - from N-204: Launch criterion 7, an enforced CSP.
-  - fix: Ship a meta CSP in 0.1.0 and keep the full header set in one config file, ready for a host or proxy that can send headers when the domain goes live.
   - from N-263: You accepted this.
-- N-108 {concern risk}: The docs set locks Next.js on Vercel and Velite. Moving to Astro on Pages and a Cloud Run API changes those lines, so the docs set must change with it.
+- N-108 {statement}: The first build commit changes the docs set's stack lines in `engineering/20` and `24` from Next.js on Vercel and Velite to Astro on Pages, Astro content collections and the Cloud Run API, and records the change in the decision log.
+  - why: The docs set is the spec, so it must say what is built.
   - from N-201: The locked stack.
   - from N-114: The new hosting.
-  - fix: The first build commit updates `engineering/20` and `24` and adds the change to the decision log, as the docs set requires.
 
 ### Foundations
 - N-112 {decision by=Mark}: Version 0.1.0 covers **the public site, the contact form and oEmbed; the client area follows in 0.2.0**.
@@ -79,9 +80,10 @@ The repo is overwritten with a hello-agentic render and then changed freely, wit
   - why: You want the whole frontend mapped out first, and the held facts are yours to fill.
   - from N-261: "get all of the frontend code in place, all the pages mapped out".
   - from N-204: Launch criteria 1 and 2.
-- N-107 {statement}: The site follows hello-agentic's direction for web clients: React and TypeScript, an Astro static build with React islands for the public pages, and an Astro shell with a React and TanStack Router island for the client area in 0.2.0.
-  - why: It is the stack the template is converging on, and it matches the docs set's rendering modes.
+- N-107 {statement}: The site follows hello-agentic's direction for web clients: TypeScript and an Astro static build for the public pages, with behaviour from small TypeScript modules, and an Astro shell with a React and TanStack Router island for the client area in 0.2.0.
+  - why: It is the stack the template is converging on, and the public pages need no framework.
   - from N-254: Rendering modes: static Astro, Vite SPA, or Astro with a React and TanStack island.
+  - from N-131: Behaviour is the mock's own script, ported.
 - N-008 {statement}: When sources disagree, the order in the docs set holds: Mark's latest word, then the docs set, then the mock, then the structure spec, then the page finals.
   - why: Several sources overlap, and the agent building each page needs one rule.
   - from N-202: The docs set's own order of truth.

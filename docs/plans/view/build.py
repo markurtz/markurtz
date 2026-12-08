@@ -26,8 +26,9 @@ def read(f):
     return open(os.path.join(PLAN, f), encoding="utf-8").read()
 
 
-files = ["index.md", "foundation.md", "public-site.md", "release.md", "context.md", "inputs.md", "history.md"]
+files = ["index.md", "foundation.md", "public-site.md", "content-media.md", "pages-components.md", "art-sharing-api.md", "release.md", "context.md", "inputs.md", "history.md"]
 files = [f for f in files if os.path.exists(os.path.join(PLAN, f))]
+files += sorted(f for f in os.listdir(PLAN) if f.endswith(".md") and f not in files)
 
 refs, facts, inputs, input_order, rounds = {}, {}, {}, [], []
 src_n = 0
@@ -200,7 +201,10 @@ levels = [root]
 for idx, k in enumerate(kids, 1):
     L, sub = parse_unit(k[1], 2, str(idx), root["id"])
     for j, s in enumerate(sub, 1):
-        if s[0] == "pending":
+        if s[0] == "file":
+            C, _ = parse_unit(s[1], 3, f"{idx}.{j}", L["id"])
+            L["children"].append(C)
+        elif s[0] == "pending":
             L["children"].append({"level": 3, "num": f"{idx}.{j}", "title": s[1], "id": s[2], "nid": s[2], "file": k[1], "pass": "outline", "summary": s[3],
                                   "fields": {}, "viz": [], "details": [], "verification": [], "examples": [], "children": [], "parts": [], "parent": L["id"],
                                   "pending": True, "words": 0, "budget": 700, "hard": 980, "counts": {}})
@@ -258,7 +262,7 @@ def words(L):
     return w
 
 
-for L in levels:
+for L in [x for l in levels for x in [l, *[c for c in l["children"] if not c["pending"]]]]:
     ids = [i for p in ("details", "verification", "examples") for g in L[p] for i in g["nodes"]]
     ks = [nodes[i] for i in ids]
     L["counts"] = {"open": sum(1 for n in ks if n["open"]), "decided": sum(1 for n in ks if n["kind"] in "DQ" and not n["open"]),
@@ -270,6 +274,8 @@ all_ids = [int(x[2:]) for x in list(nodes) + list(refs)[:-1] + list(facts) + lis
 summary = root.pop("lede")
 for L in levels[1:]:
     L.pop("lede", None)
+    for c in L["children"]:
+        c.pop("lede", None)
 D = {"title": root["title"], "lede": root["summary"], "summary": summary, "size": "large", "levels": levels, "nodes": nodes, "order": order,
      "refs": refs, "inputs": inputs, "inputOrder": input_order, "rounds": list(reversed(rounds)), "alias": alias,
      "files": [{"path": f, "text": read(f)} for f in files], "facts": facts, "history": history, "summaryWords": len(summary.split()),
