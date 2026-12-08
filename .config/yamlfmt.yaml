@@ -11,8 +11,6 @@ exclude:
   - pnpm-lock.yaml
   # Written by copier on every update.
   - .copier-answers.yml
-  # Compiled by gh-aw from agent-<job>.md (mise run agents:compile).
-  - .github/workflows/*.lock.yml
 formatter:
   type: basic
   indent: 2

@@ -138,8 +138,8 @@ jobs:
           stale-pr-message: >-
             This pull request has waited on its author for 60 days and is marked stale. It
             closes in 14 days unless someone pushes or comments, or a maintainer adds `pinned`.
-          exempt-issue-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps,agent:ready,agent:review,agent,health-report
-          exempt-pr-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps,agent:ready,agent:review,agent,health-report
+          exempt-issue-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
+          exempt-pr-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
           exempt-draft-pr: true
           exempt-all-assignees: true
           exempt-all-milestones: true
@@ -174,7 +174,6 @@ jobs:
           Once a year, the maintainers review the project's policies so they stay true:
 
           - [ ] .github/SECURITY.md: contacts, the disclosure timeline, the supported versions and the scope
-          - [ ] .github/AI_POLICY.md: disclosure rules, intake channels and prompt-injection policy
           - [ ] GOVERNANCE.md: the model, branch review rules and the contributor ladder still match how the project works
           - [ ] MAINTAINERS.md: everyone listed is active (inactive 6+ months move to \`[[emeritus]]\`), and access to admin, release and secrets is still needed
           - [ ] .github/ACCESSIBILITY.md, .github/CODE_OF_CONDUCT.md and .github/SUPPORT.md: reporting contacts, known accessibility limitations and support channels are still accurate

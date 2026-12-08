@@ -33,9 +33,6 @@ path = [
   "examples/**/*.txt",
   # GitHub copies the PR template verbatim into new PR bodies and squash commits.
   ".github/PULL_REQUEST_TEMPLATE.md",
-  # gh-aw writes the compiled workflows and reads the sources' front matter as is.
-  ".github/workflows/agent-*.md",
-  ".github/workflows/agent-*.lock.yml",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"

@@ -23,9 +23,6 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
   <a href="https://scorecard.dev/viewer/?uri=github.com/markurtz/markurtz">
     <img src="https://api.scorecard.dev/projects/github.com/markurtz/markurtz/badge" alt="OpenSSF Scorecard">
   </a>
-  <a href="https://github.com/markurtz/markurtz/actions/workflows/agents-verify.yml">
-    <img src="https://github.com/markurtz/markurtz/actions/workflows/agents-verify.yml/badge.svg?branch=main" alt="Agent-ready">
-  </a>
   <br/>
   <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache 2.0">
@@ -116,7 +113,7 @@ cd markurtz
 mise trust && mise run setup
 ```
 
-Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org). AI coding agents read [AGENTS.md](https://github.com/markurtz/markurtz/blob/main/AGENTS.md); AI-assisted contributions follow [AI_POLICY.md](https://github.com/markurtz/markurtz/blob/main/.github/AI_POLICY.md). Everyone follows the [Code of Conduct](https://github.com/markurtz/markurtz/blob/main/.github/CODE_OF_CONDUCT.md).
+Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org). Everyone follows the [Code of Conduct](https://github.com/markurtz/markurtz/blob/main/.github/CODE_OF_CONDUCT.md).
 <!-- <<< hello-agentic:contributing -->
 
 <!-- >>> hello-agentic:support -->

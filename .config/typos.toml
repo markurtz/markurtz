@@ -6,7 +6,7 @@
 # Docs: https://github.com/crate-ci/typos/blob/master/docs/reference.md
 
 [files]
-# Hidden folders (.github/, .config/, .agents/, .devcontainer/) hold workflows,
+# Hidden folders (.github/, .config/, .devcontainer/) hold workflows,
 # community docs, mise tasks and hooks; include them while skipping VCS/cache dirs.
 ignore-hidden = false
 extend-exclude = [
@@ -16,7 +16,6 @@ extend-exclude = [
   "LICENSE",
   "LICENSES/**",
   "*.lock",
-  "*.lock.yml",
   ".config/mise/locks/**",
   "pnpm-lock.yaml",
   # NOTICE holds proper names and attributions.

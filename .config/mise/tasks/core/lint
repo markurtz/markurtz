@@ -73,9 +73,6 @@ if [ -f .config/osv-scanner.toml ] && grep -En '^[[:space:]]*ignoreUntil[[:space
 	exit 1
 fi
 core_run "readme" "$(dirname "$0")/readme"
-if [ -x "$(dirname "$0")/../agents/verify" ]; then
-	core_run "agent files" "$(dirname "$0")/../agents/verify" --files-only
-fi
 # Local links only: relative paths and anchors in every Markdown file. External
 # links are checked weekly in CI by core:test-int, which needs the network.
 if [ ${#markdown[@]} -gt 0 ]; then

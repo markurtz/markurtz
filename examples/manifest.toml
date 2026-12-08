@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # The examples, one [example.<topic>] table per folder under examples/: the single
-# source of truth for the index (examples/README.md), the docs pages, AGENTS.md
-# and the runner (`mise run example <topic>`, `mise run test-examples`).
+# source of truth for the index (examples/README.md), the docs pages and the
+# runner (`mise run example <topic>`, `mise run test-examples`).
 # `mise run gen` checks every folder has an entry and every entry a folder.
 
 [defaults]

@@ -104,7 +104,7 @@ env = { CHANGED_ONLY = "1" }
 run = "mise run --quiet format --check ::: lint ::: types"
 
 [tasks.gen]
-description = "Regenerate derived files (AGENTS.md, CODEOWNERS, dependency config, labels, ...)"
+description = "Regenerate derived files (dependency config, labels, path filters, README site blocks, ...)"
 usage = 'flag "--check" help="Fail if a derived file is out of date instead of writing it"'
 run = """
 #!/usr/bin/env bash
@@ -112,16 +112,12 @@ set -e
 if [ "${usage_check:-false}" = "true" ]; then
   rc=0
   mise run --quiet examples:gen --check || rc=1
-  mise run --quiet agents:gen --check || rc=1
-  mise run --quiet agents:compile --check || rc=1
   mise run --quiet repo:gen --check || rc=1
   mise run --quiet tokens --check || rc=1
   node scripts/readme/generate.ts --check || rc=1
   exit "$rc"
 fi
 mise run --quiet examples:gen
-mise run --quiet agents:gen
-mise run --quiet agents:compile
 mise run --quiet repo:gen
 mise run --quiet tokens
 node scripts/readme/generate.ts
@@ -133,7 +129,6 @@ description = "Install core tools and git hooks"
 run = [
   "if [ -f .config/mise/mise.lock ] || [ -f mise.lock ]; then mise install --locked --quiet; else mise install --quiet; fi",
   "mise run --quiet hooks:install",
-  "mise run --quiet agents:links",
   "git rev-parse --git-dir >/dev/null 2>&1 && git config blame.ignoreRevsFile .git-blame-ignore-revs || true",
 ]
 

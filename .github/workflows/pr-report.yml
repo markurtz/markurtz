@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# PR report: after each pr.yml run, labels the PR by path, labels protected-path
-# changes needs-human and upserts one report comment. It has a write token, so
-# it runs only the default branch's code: the PR, its files and the protected list
-# come from the API and main's .config/agents.toml.
+# PR report: after each pr.yml run, labels the PR by path and upserts one report
+# comment. It has a write token, so it runs only the default branch's code: the
+# PR and its files come from the API.
 name: pr-report
 
 on:
@@ -78,22 +77,14 @@ jobs:
           AUTHOR_IS_BOT: ${{ steps.meta.outputs.author-is-bot }}
           HAS_PREVIEW_LABEL: ${{ steps.meta.outputs.has-preview-label }}
           HAS_SITE: ${{ steps.meta.outputs.has-site }}
-          PROTECTED: ${{ steps.meta.outputs.protected }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         with:
           script: |-
             const marker = "<!-- pr-report -->";
             const issue_number = Number(process.env.PR_NUMBER);
-            const protectedPaths = JSON.parse(process.env.PROTECTED);
             const lines = [marker, "### PR report", ""];
             lines.push(`- **CI:** [${process.env.CONCLUSION}](${process.env.RUN_URL})`);
-            if (protectedPaths.length) {
-              await github.rest.issues.addLabels({ ...context.repo, issue_number, labels: ["needs-human"] });
-              lines.push("", "**Protected paths** (need the owner's review):", "");
-              // File names are PR input: drop backticks and line breaks so one name stays one item.
-              for (const path of protectedPaths) lines.push(`- \`${String(path).replace(/[`\r\n]/g, "")}\``);
-            }
             const body = lines.join("\n");
             const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number, per_page: 100 });
             const mine = comments.find((item) => item.user?.type === "Bot" && item.body?.startsWith(marker));

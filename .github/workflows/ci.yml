@@ -175,7 +175,7 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
-      - name: Check AGENTS.md, provider files and repo plumbing are up to date
+      - name: Check derived files and repo plumbing are up to date
         run: mise run gen --check
       - name: Record quality summary (core-derived)
         if: always()

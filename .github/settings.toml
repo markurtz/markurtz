@@ -107,12 +107,6 @@ tags = ["v*"]
 [environments.bots]
 branches = ["main"]
 
-# The engine's API key. Comment and issue triggers run on main, but the
-# pull_request triggers (agent-changelog on release/next, agent-review) run on
-# the PR's merge ref, which no branch rule matches, so the environment admits
-# every branch. Fork PRs never get its secrets, and each job checks who started it.
-[environments.agents]
-
 # ------------------------------------------------------------------ rulesets
 # `ci-ok` (pr.yml) and `pr | hygiene` (pr-hygiene.yml) are the two required checks
 # (pinned to GitHub Actions integration_id = 15368 in repo:apply), so editing a
@@ -134,8 +128,8 @@ pull_request = { required_approving_review_count = 0, allowed_merge_methods = ["
 [rulesets.release-branches]
 target = "branch"
 include = ["refs/heads/release/*"]
-# release/next is the release pull request's head: release-pr.yml rewrites it and
-# agent-changelog pushes to it, and main's ruleset checks it on merge.
+# release/next is the release pull request's head: release-pr.yml rewrites it,
+# and main's ruleset checks it on merge.
 exclude = ["refs/heads/release/next"]
 bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
@@ -266,11 +260,6 @@ color = "fbca04"
 description = "Waiting on the pull request's author; goes stale after 60 days"
 
 [[labels]]
-name = "ai:extractive"
-color = "b60205"
-description = "Breaks .github/AI_POLICY.md: costs more to review than it adds"
-
-[[labels]]
 name = "block:core"
 color = "c2e0c6"
 description = "Changes the core block"
@@ -289,29 +278,4 @@ description = "Changes the node block"
 name = "block:web"
 color = "c2e0c6"
 description = "Changes the web block"
-
-[[labels]]
-name = "agent:ready"
-color = "5319e7"
-description = "Ready for an agent: starts the CI agent on this issue"
-
-[[labels]]
-name = "agent:review"
-color = "5319e7"
-description = "Ask an agent to review this pull request"
-
-[[labels]]
-name = "agent:changelog"
-color = "5319e7"
-description = "Ask an agent to tidy the changelog on the release pull request"
-
-[[labels]]
-name = "agent"
-color = "5319e7"
-description = "Opened by a CI agent job"
-
-[[labels]]
-name = "health-report"
-color = "5319e7"
-description = "The weekly agent health report"
 # <<< hello-agentic:repo-gen

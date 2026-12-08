@@ -24,14 +24,3 @@ ignores:
   - rule: concurrency-limits
     file: .github/workflows/maintenance.yml
     reason: Cleanup, stale, and yearly reset jobs must not share or cancel a single workflow-wide concurrency group.
-  # gh-aw's compiled agent jobs start on comments (issue_comment), pull requests
-  # or another workflow's run (workflow_run). Comment jobs let only admin,
-  # maintainer and write roles through; workflow_run jobs take only this repo's runs.
-  - rule: dangerous-triggers
-    file: .github/workflows/agent-*.lock.yml
-    reason: gh-aw pre_activation gates issue_comment to repo writers and workflow_run to same-repo runs.
-  # gh-aw installs the engine's CLI with a pinned `npm install -g` in each
-  # compiled agent job; there is no lockfile to install it from.
-  - rule: adhoc-packages
-    file: .github/workflows/agent-*.lock.yml
-    reason: gh-aw compiles pinned npm install -g steps for the agent engine CLI.

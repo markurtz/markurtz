@@ -34,8 +34,6 @@ codemeta.json linguist-generated=true
 publiccode.yml linguist-generated=true
 .github/security-insights.yml linguist-generated=true
 .config/blocks.toml linguist-generated=true
-# Compiled agent workflows (agents:compile); gh-aw writes this line itself when missing.
-.github/workflows/*.lock.yml linguist-generated=true
 
 # Files the format and lint verbs leave alone (vendored code, rendered fixtures):
 # mark them skip-checks, for example `third_party/** skip-checks`.
@@ -44,16 +42,10 @@ publiccode.yml linguist-generated=true
 # tarball still resolves its version.
 .git_archival.txt export-subst
 
-# Left out of git archive tarballs: CI, agent, editor and test files.
+# Left out of git archive tarballs: CI, editor and test files.
 /.github export-ignore
-/.agents export-ignore
-/.claude export-ignore
-/.codex export-ignore
-/.cursor export-ignore
-/.gemini export-ignore
 /.devcontainer export-ignore
 /.vscode export-ignore
-/.mcp.json export-ignore
 /tests export-ignore
 /e2e export-ignore
 

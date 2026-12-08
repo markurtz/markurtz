@@ -118,62 +118,6 @@ jobs:
               core.setFailed("Sign off every commit with a human `git commit -s` (see .github/CONTRIBUTING.md and .github/AI_POLICY.md), then force-push.");
             }
 
-  protected-paths:
-    name: pr | protected paths
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      # API-only check (no checkout): reads base .config/agents.toml and PR file list on ubuntu-slim.
-      # The needs-human label is applied afterwards by pr-report.yml from main's list.
-      - name: Annotate protected paths this PR touches
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |-
-          gh api "repos/$GITHUB_REPOSITORY/contents/.config/agents.toml?ref=$BASE_SHA" \
-            -H "Accept: application/vnd.github.raw+json" >"$RUNNER_TEMP/agents.toml"
-          # A rename counts for both its old and new path.
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate \
-            --jq '.[] | .filename, (.previous_filename // empty)' >"$RUNNER_TEMP/changed.txt"
-          python3 - "$RUNNER_TEMP/agents.toml" "$RUNNER_TEMP/changed.txt" <<'PY'
-          import re, sys, tomllib
-          def matches(path, glob):
-              pattern, index = "", 0
-              while index < len(glob):
-                  if glob.startswith("**/", index):
-                      pattern += "(?:.*/)?"
-                      index += 3
-                  elif glob.startswith("**", index):
-                      pattern += ".*"
-                      index += 2
-                  elif glob[index] == "*":
-                      pattern += "[^/]*"
-                      index += 1
-                  elif glob[index] == "?":
-                      pattern += "[^/]"
-                      index += 1
-                  else:
-                      pattern += re.escape(glob[index])
-                      index += 1
-              return re.fullmatch(pattern, path, re.IGNORECASE) is not None
-          def escape(value):
-              # Workflow-command property escaping, so a file name cannot inject a command.
-              for raw, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
-                  value = value.replace(raw, code)
-              return value
-          table = tomllib.load(open(sys.argv[1], "rb")).get("protected", {})
-          # Agent instructions and config ([protected] review) go to a maintainer too.
-          protected = table.get("paths", []) + table.get("review", [])
-          changed = [line for line in open(sys.argv[2]).read().splitlines() if line]
-          for path in sorted({path for path in changed for glob in protected if matches(path, glob)}):
-              print(f"::notice file={escape(path)}::protected path: needs the owner's review")
-          PY
-
   ci:
     name: ci
     needs: [labels]
@@ -217,7 +161,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [labels, dco, protected-paths, dependency-review, ci]
+    needs: [labels, dco, dependency-review, ci]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
@@ -226,4 +170,4 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: ${{ github.event_name == 'merge_group' && 'dco, protected-paths, dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}
+          allowed-skips: ${{ github.event_name == 'merge_group' && 'dco, dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}

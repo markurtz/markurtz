@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Developing `markurtz`
 
-This guide is for working on markurtz itself: setting up a checkout, the commands you run every day, how the repository is laid out, and how tests, docs and releases work. How to get a change accepted is in [CONTRIBUTING.md](.github/CONTRIBUTING.md); agents also read [AGENTS.md](AGENTS.md), which lists the same commands in short form.
+This guide is for working on markurtz itself: setting up a checkout, the commands you run every day, how the repository is laid out, and how tests, docs and releases work. How to get a change accepted is in [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## Prerequisites
 
@@ -42,7 +42,7 @@ Open the folder in an editor with Dev Containers support, such as [VS Code](http
 
 ### Cloud Agents
 
-Cloud agent sandboxes run the same `mise run setup`; [AGENTS.md](AGENTS.md) has the one-line bootstrap for a sandbox without mise.
+A sandbox without mise installs it first with `curl --proto '=https' --tlsv1.2 -fsSL https://mise.run | sh`, then runs the same `mise run setup`.
 
 ## Everyday Verbs
 
@@ -58,7 +58,7 @@ All commands are mise tasks. Root verbs fan out to every enabled block that impl
 | `mise run docs` | Build API reference for each block | `web:docs` |
 | `mise run example` | Run one example from examples/manifest.toml, starting its services first | - |
 | `mise run format` | Rewrite files (--check only reports) | `core:format`, `oci:format`, `node:format` |
-| `mise run gen` | Regenerate derived files (AGENTS.md, CODEOWNERS, dependency config, labels, ...) | - |
+| `mise run gen` | Regenerate derived files (dependency config, labels, path filters, README site blocks, ...) | - |
 | `mise run lint` | Static checks that do not need types | `core:lint`, `oci:lint`, `node:lint` |
 | `mise run media` | Prepare photos and films: resize, encode, upload (MEDIA_DRIVER local or r2) and record them in media.yaml | - |
 | `mise run security` | Secret, dependency, config and license scans | `core:security`, `oci:security`, `node:security` |
@@ -171,7 +171,6 @@ The PR pipeline (`.github/workflows/pr.yml`, with its stages in `ci.yml`) runs t
 <!-- >>> hello-agentic:ci -->
 | Workflow | Job | Commands |
 | :------- | :-- | :------- |
-| `agents-verify.yml` | agent-ready \| verify | `mise run agents:verify` |
 | `ci.yml` | quality \| core | `mise run core:format --check`, `mise run core:lint` |
 | `ci.yml` | security \| core | `mise run core:security`, `mise run repo:lock-actions` |
 | `ci.yml` | derived files \| core | `mise run gen --check` |

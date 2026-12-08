@@ -45,7 +45,7 @@ If this PR introduces a new feature or changes existing behavior, describe the c
 
 ## Use of AI
 
-<!-- Check the boxes that apply. See .github/AI_POLICY.md. Add an `Assisted-by: <Tool>:<model-id>` trailer to substantial AI-assisted commits, never `Co-authored-by:` for a tool. -->
+<!-- Check the boxes that apply. Add an `Assisted-by: <Tool>:<model-id>` trailer to substantial AI-assisted commits, never `Co-authored-by:` for a tool. -->
 
 - [ ] No AI tools were used
 - [ ] Includes AI-assisted code completion
@@ -55,8 +55,7 @@ If this PR introduces a new feature or changes existing behavior, describe the c
 ## Agent Work
 
 <!--
-Filled in automatically for pull requests opened by an agent; fill it in by hand for local agent sessions.
-Delete this section if no agent was involved.
+Review notes for work an AI tool did. Delete this section if none was involved.
 -->
 
 - **Task:** <!-- link to the issue or agent task -->
@@ -70,8 +69,8 @@ Delete this section if no agent was involved.
 > Please complete this checklist before submitting your PR. It helps maintainers process your contribution faster.
 
 - [ ] I certify that this contribution follows the [Developer Certificate of Origin](https://developercertificate.org/) and every commit is signed off (`git commit -s`).
-- [ ] I have read the [CONTRIBUTING.md](https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) guide and the [AI_POLICY.md](https://github.com/markurtz/markurtz/blob/main/.github/AI_POLICY.md).
-- [ ] My changes follow the style guidelines and the instructions in [AGENTS.md](https://github.com/markurtz/markurtz/blob/main/AGENTS.md).
+- [ ] I have read the [CONTRIBUTING.md](https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) guide.
+- [ ] My changes follow the style guidelines in [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
 - [ ] I have performed a self-review of my own changes.
 - [ ] I have made corresponding changes to the documentation.
 - [ ] I have added tests that prove my fix is effective or that my feature works.

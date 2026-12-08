@@ -160,7 +160,7 @@ def load(root: Path) -> Community:
     :returns: The community data.
     """
     agents = _toml(root / ".config/agents.toml")
-    project = agents.get("project", {})
+    project = _toml(root / ".config/readme.toml").get("project", {})
     stale = _stale_days(root / ".github/workflows/maintenance.yml")
     return Community(
         name=project.get("name", root.name),

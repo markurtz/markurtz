@@ -13,7 +13,7 @@ Bug fixes, documentation, tests, reviews and features that fit the project's dir
 
 - Large refactors, rewrites or new dependencies that were not agreed in an issue first.
 - Pull requests for issues labelled `good first issue` that were written by an AI tool: those issues are kept for people learning the codebase.
-- Changes you cannot explain without the tool that wrote them, or that cost more to review than they add (see [AI_POLICY.md](AI_POLICY.md)).
+- Changes you cannot explain without the tool that wrote them, or that cost more to review than they add.
 - Formatting-only or typo-only changes across many files, unless an issue asked for them.
 - Security reports in public issues or pull requests: see below.
 
@@ -61,7 +61,7 @@ mise run check
 ## Make the Change
 
 1. Fork the repository and create a branch from `main`, such as `feat/config-loader`.
-1. Make the change, following [AGENTS.md](../AGENTS.md): its standards apply to people and agents alike.
+1. Make the change, following [DEVELOPING.md](../DEVELOPING.md).
 1. Add or update tests for every change in behavior, and update the docs that describe it.
 1. Run `mise run check` before you push. The git hooks run the fast subset on each commit.
 1. Do not edit `CHANGELOG.md`: release notes are built from pull request titles and maintained at release time.
@@ -82,7 +82,7 @@ Every commit carries a `Signed-off-by:` line certifying the [Developer Certifica
 git commit -s -m "feat(core): add config loader"
 ```
 
-To add a missing sign-off, run `git rebase --signoff main` and force-push your branch. Only a person signs off: an AI agent never adds `Signed-off-by:`, and AI-assisted commits still carry a human `Signed-off-by:` alongside an `Assisted-by: <Tool>:<model-id>` trailer (see [AI_POLICY.md](AI_POLICY.md)).
+To add a missing sign-off, run `git rebase --signoff main` and force-push your branch. Only a person signs off: an AI agent never adds `Signed-off-by:`, and AI-assisted commits still carry a human `Signed-off-by:` alongside an `Assisted-by: <Tool>:<model-id>` trailer.
 
 ## The Pull Request Lifecycle
 

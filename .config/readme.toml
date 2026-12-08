@@ -28,3 +28,10 @@ logo_dark = ""
 # Registries releases publish to (dry runs left out), and PyPI's index.
 publish = []
 pypi_index = "pypi"
+
+# The project the README regions describe.
+[project]
+name = "markurtz"
+description = "Mark Kurtz's personal site and GitHub profile"
+repo = "https://github.com/markurtz/markurtz"
+docs = "https://github.com/markurtz/markurtz#readme"

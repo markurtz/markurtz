@@ -54,8 +54,8 @@ $RECYCLE.BIN/
 # ==============================================================================
 # IDEs, Editors and AI Assistants
 # ==============================================================================
-# Shared editor and agent settings are committed; only personal
-# and machine-local files are ignored here.
+# Shared editor settings are committed; only personal and machine-local
+# files are ignored here.
 
 # VS Code / Cursor / Windsurf (shared settings, extensions and MCP config are committed)
 .vscode/*
@@ -135,9 +135,8 @@ DerivedData/
 captures/
 local.properties
 
-# AI assistants (shared files are committed; personal overrides are not)
-.claude/settings.local.json
-.claude/*.local.*
+# AI assistants: local tool state and working copies, never committed
+.claude/
 CLAUDE.local.md
 AGENTS.local.md
 .codex/*.local.*

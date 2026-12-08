@@ -72,7 +72,6 @@ jobs:
             });
             const login = pr.user?.login ?? "";
             const isBot = pr.user?.type === "Bot" || login.endsWith("[bot]");
-            const isAgentPr = isBot && (pr.labels ?? []).some((label) => label.name === "agent");
             const rawBody = pr.body ?? "";
             const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
             const section = (heading) => {
@@ -87,13 +86,7 @@ jobs:
               .filter(Boolean)
               .join("\n");
             if (isBot) {
-              if (!isAgentPr) {
-                core.info("Bot PR: skipping human PR template body section requirements.");
-                return;
-              }
-              if (!nonEmptyAgentWork()) {
-                core.setFailed("PR template hygiene check failed:\n- Fill in `## Agent Work` on agent pull requests (.github/AI_POLICY.md).");
-              }
+              core.info("Bot PR: skipping human PR template body section requirements.");
               return;
             }
             const errors = [];
