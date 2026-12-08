@@ -60,12 +60,16 @@ export const initContact = (): void => {
     }
     if (closest(e, "[data-contact-close]") || e.target === dlg) dlg.close();
   });
-  if (location.hash === "#contact") open();
-
   const status = $("[data-form-status]", form);
   const say = (text: string): void => {
     if (status) status.textContent = text;
   };
+  // The API sends a plain form post back here with how it went.
+  if (location.hash === "#contact") open();
+  if (location.hash === "#contact-sent" || location.hash === "#contact-error") {
+    open();
+    say(location.hash === "#contact-sent" ? "Thanks, it's on its way. I'll write back soon." : "That didn't go through. Check the form and try again.");
+  }
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const name = $<HTMLInputElement>("#c-name", form);

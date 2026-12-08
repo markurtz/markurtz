@@ -336,3 +336,7 @@ node_modules/
 
 # Patch files for protected paths, applied by a maintainer (never committed).
 patches/
+
+# The API's bundle and coverage (apps/api).
+apps/api/dist/
+apps/api/coverage/

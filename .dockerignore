@@ -7,3 +7,11 @@
 !LICENSE
 !NOTICE
 !README.md
+# The API image: its sources, the shared content loader, the content and the lockfile.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/api/package.json
+!apps/api/src/
+!src/lib/content/
+!content/

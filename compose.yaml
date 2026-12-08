@@ -19,3 +19,11 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m
+    # The API, local drivers only: mail is printed and the spam check takes the token "pass" (N-092).
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PORT: "8080"
+      SITE_URL: ${SITE_URL:-http://localhost:4321/}
+      EMAIL_DRIVER: console
+      SPAM_DRIVER: test
