@@ -9,3 +9,10 @@
 # id = "GHSA-xxxx-xxxx-xxxx"
 # effectiveUntil = 2026-12-31
 # reason = "Not reachable: we never call the affected function"
+
+[[IgnoredVulns]]
+# glob 7.2.3 arrives only through @lhci/cli > chrome-launcher > rimraf 3, a CI-only dev tool.
+# The flaw drops `ignore` rules when the root path holds braces; rimraf passes no such paths.
+id = "GHSA-c6wh-w8c3-cv3g"
+effectiveUntil = 2027-03-31
+reason = "Not reachable: dev-only glob 7 via @lhci/cli's rimraf 3, never given an ignore root from outside input; recheck when @lhci/cli updates chrome-launcher"
