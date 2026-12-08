@@ -1,72 +1,217 @@
-# =============================================================================
-# nightly.yml — The Deep Dive
-#
-# Trigger:  Cron 00:00 UTC daily + manual workflow_dispatch
-# Purpose:  Extended regression, security SCA, alpha build, docs & publish
-# =============================================================================
-name: "CI — Nightly Deep Dive"
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Nightly: the full stage set across every supported OS and runtime, skipped
+# when the default branch has not changed since the last successful nightly.
+# Dispatch with force to run anyway. The only nightly artifact is the GHCR
+# `nightly` image tag: PyPI and npm get releases and release candidates only.
+name: nightly
 
 on:
   schedule:
-    - cron: "0 0 * * *"  # 00:00 UTC daily
+    - cron: "23 6 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: Run even if the default branch has not changed since the last successful nightly
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
-  packages: write
-  security-events: write
-  actions: read
+permissions: {}
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
 
 jobs:
+  freshness:
+    name: nightly | freshness
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      # ubuntu-slim API-only job holds no secrets or checkouts; omits egress firewall for speed.
+      - name: Compare default branch with the last successful nightly
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow nightly.yml --branch "$DEFAULT_BRANCH" \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ "$FORCE" = "true" ] || [ "$last" != "$GITHUB_SHA" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            decision="run"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            decision="skip (unchanged)"
+            echo "::notice::$DEFAULT_BRANCH is unchanged since the last successful nightly; skipping"
+          fi
+          {
+            echo "## Nightly Freshness Check"
+            echo "| Branch | HEAD | Last Green Nightly | Force | Decision |"
+            echo "| :--- | :--- | :--- | :--- | :--- |"
+            echo "| \`$DEFAULT_BRANCH\` | \`$GITHUB_SHA\` | \`${last:-none}\` | \`$FORCE\` | $decision |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  # ── Stage 1: Security Audit ────────────────────────────────────────────────
-  security:
-    name: "Security Audit"
-    uses: ./.github/workflows/_security.yml
-
-  # ── Stage 2: Extended Test Suite ───────────────────────────────────────────
-  test:
-    name: "Extended Tests"
-    uses: ./.github/workflows/_tests.yml
+  ci:
+    name: ci
+    needs: [freshness]
+    if: needs.freshness.outputs.changed == 'true'
+    uses: $/.github/workflows/ci.yml
+    # oci-build's `dhi` environment secrets reach a called workflow only when the
+    # caller passes its secrets on. ci.yml is this repo's own file; fork PRs get none.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    permissions:
+      contents: read
+      pull-requests: read
     with:
-      test_matrix: >-
-        [
-          {"level": "unit", "types": "smoke, sanity, regression"},
-          {"level": "integration", "types": "smoke, sanity"},
-          {"level": "e2e", "types": "smoke, sanity"}
-        ]
-      generate_coverage: true
-      publish_results: true
-      retention_days: 14
+      full: true
+      matrix: full
+      cache: read
+      coverage: true
+      cadence: nightly
 
-  # ── Stage 3: Link Check ────────────────────────────────────────────────────
-  link-check:
-    name: "Link Check"
-    uses: ./.github/workflows/_link-check.yml
-    with:
-      fail_on_error: false
+  # Runs full-suite nightly coverage checks against .coverage-baseline.json,
+  # updates the baseline bidirectionally (>= 0.5-point deadband) via a bots app
+  # PR (auto-merged unless coverage dropped >0.5 points), and fails on regressions.
+  coverage-baseline:
+    name: coverage | baseline
+    needs: [freshness, ci]
+    if: needs.freshness.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    cache-mode: none
+    environment: bots
+    permissions:
+      contents: read
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+            pypi.org
+            files.pythonhosted.org
+            registry.npmjs.org
+            nodejs.org
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          tools: uv
+          cache: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage/
+          merge-multiple: true
+      - name: Check regressions and update coverage baseline
+        id: cov
+        shell: bash
+        run: |
+          check_rc=0
+          mise run core:coverage-baseline web >"$RUNNER_TEMP/coverage-check.log" 2>&1 || check_rc=$?
+          cat "$RUNNER_TEMP/coverage-check.log"
+          mise run core:coverage-baseline --write web | tee "$RUNNER_TEMP/coverage-write.log"
+          {
+            echo "### Coverage baseline"
+            echo ""
+            cat "$RUNNER_TEMP/coverage-check.log"
+            cat "$RUNNER_TEMP/coverage-write.log"
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$check_rc" != "0" ]; then
+            echo "regressed=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "regressed=false" >>"$GITHUB_OUTPUT"
+          fi
+      - run: rm -rf coverage
+      - name: Mint a short-lived bots app token
+        id: bots
+        if: vars.BOTS_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOTS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open or update the baseline pull request
+        if: vars.BOTS_APP_CLIENT_ID != ''
+        env:
+          GH_TOKEN: ${{ steps.bots.outputs.token }}
+          BOTS_SLUG: ${{ steps.bots.outputs.app-slug }}
+          REGRESSED: ${{ steps.cov.outputs.regressed }}
+        run: |
+          if [ "$REGRESSED" = "true" ]; then
+            mise run repo:pr "chore(ci): update the coverage baseline" "Nightly coverage on main after $GITHUB_SHA (dropped >0.5 points; review required)." --branch bots/coverage-baseline
+          else
+            mise run repo:pr "chore(ci): update the coverage baseline" "Nightly coverage on main after $GITHUB_SHA." --branch bots/coverage-baseline --auto-merge
+          fi
+      - name: Fail if coverage dropped more than 0.5 points below baseline
+        if: steps.cov.outputs.regressed == 'true'
+        run: exit 1
 
-  # ── Stage 4: Alpha Docs ────────────────────────────────────────────────────
-  docs:
-    name: "Nightly Docs"
-    uses: ./.github/workflows/_docs.yml
-    with:
-      build_type: "nightly"
-      alias: "nightly"
-
-  # ── Stage 5: Alpha Build ───────────────────────────────────────────────────
-  build:
-    name: "Nightly Build"
-    needs: [test, security]
-    uses: ./.github/workflows/_build_package.yml
-    with:
-      build_type: "nightly"
-
-  # ── Stage 6: Publish Artifacts ─────────────────────────────────────────────
-  publish:
-    name: "Publish Nightly"
-    needs: build
-    uses: ./.github/workflows/_publish.yml
-    with:
-      build_type: "nightly"
-      build_location: "dist/"
+  ci-failure:
+    name: ci-failure
+    if: always() && github.event_name != 'pull_request'
+    needs: ["freshness", "ci", "coverage-baseline"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || (needs.freshness.outputs.changed != 'true' && 'skipped' || 'success') }}

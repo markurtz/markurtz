@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Line endings, diffs and GitHub linguist hints.
+* text=auto eol=lf
+
+# Binary files: no line-ending changes and no text diffs.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.gz binary
+
+# Language-aware diff hunk headers.
+*.py diff=python
+*.rs diff=rust
+*.md diff=markdown
+*.sh diff=bash
+
+# Lockfiles and generated files collapse in reviews and are left out of language stats.
+*.lock linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+.config/mise/locks/** linguist-generated=true
+.github/SECRETS.md linguist-generated=true
+.copier-answers.yml linguist-generated=true
+codemeta.json linguist-generated=true
+publiccode.yml linguist-generated=true
+.github/security-insights.yml linguist-generated=true
+.config/blocks.toml linguist-generated=true
+# Compiled agent workflows (agents:compile); gh-aw writes this line itself when missing.
+.github/workflows/*.lock.yml linguist-generated=true
+
+# Files the format and lint verbs leave alone (vendored code, rendered fixtures):
+# mark them skip-checks, for example `third_party/** skip-checks`.
+
+# git archive (GitHub's source downloads) fills in the commit and tag here, so a
+# tarball still resolves its version.
+.git_archival.txt export-subst
+
+# Left out of git archive tarballs: CI, agent, editor and test files.
+/.github export-ignore
+/.agents export-ignore
+/.claude export-ignore
+/.codex export-ignore
+/.cursor export-ignore
+/.gemini export-ignore
+/.devcontainer export-ignore
+/.vscode export-ignore
+/.mcp.json export-ignore
+/tests export-ignore
+/e2e export-ignore
+
+# Docs count as documentation, not code.
+docs/** linguist-documentation=true
+
+# The art runtime is the approved mock's, copied as delivered (N-141): formatters and
+# linters leave it as is, so it stays byte-for-byte the reviewed code.
+public/assets/art/** skip-checks=true

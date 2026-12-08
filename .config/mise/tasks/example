@@ -1,0 +1,22 @@
+#!/usr/bin/env -S uv run --script --quiet
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Run one example from examples/manifest.toml, starting its services first"
+#USAGE arg "<topic>" help="The example's folder name under examples/"
+#USAGE flag "--surface <surface>" help="Run only this surface (python, rust, ts, web, cli or notebook)"
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""example: run one example; it asserts its own results, so a non-zero exit is a failure."""
+
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent / "examples"))
+import _examples  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(_examples.main(sys.argv[1:], all_examples=False))

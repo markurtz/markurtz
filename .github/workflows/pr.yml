@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# PR pipeline: the PR checks plus the stage pipeline in ci.yml, then `ci-ok`
+# (which, alongside `pr | hygiene` from pr-hygiene.yml, forms the two required
+# checks on the main and release-branches rulesets). Read-only token; fork PRs run
+# the same jobs with no secrets. pr-report.yml and previews.yml run after it from
+# main's copy of their files. A title or body edit runs pr-hygiene.yml alone without
+# restarting CI here; labels do not restart CI either: after adding ci:full or
+# ci:full-os, re-run this workflow (the labels job reads them live).
+name: pr
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+
+permissions: {}
+
+cache-mode: read
+
+# A re-run (run_attempt > 1) gets its own group, so it never cancels the
+# newest push's run, and a new push still cancels the first attempt.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    name: pr | labels
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      full: ${{ steps.labels.outputs.full }}
+      matrix: ${{ steps.labels.outputs.matrix }}
+      cadence: ${{ steps.labels.outputs.cadence }}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      # Live labels from the API: a re-run replays the original event, whose label
+      # list is frozen at the time of the push.
+      - name: Read the PR's current ci:* labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |-
+          if [ "$EVENT" != pull_request ]; then
+            printf 'full=true\nmatrix=pr\ncadence=main\n' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --paginate --jq '.[].name')
+          full=false matrix=pr cadence=pr
+          if grep -qx 'ci:full' <<<"$labels"; then
+            full=true matrix=full cadence=nightly
+          elif grep -qx 'ci:full-os' <<<"$labels"; then
+            matrix=os
+          fi
+          printf 'full=%s\nmatrix=%s\ncadence=%s\n' "$full" "$matrix" "$cadence" >>"$GITHUB_OUTPUT"
+
+  dco:
+    name: pr | dco
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      # Every human commit carries a Signed-off-by line (.github/CONTRIBUTING.md); [bot] or
+      # known AI identities cannot sign off on their own. Bot commits are exempt only when
+      # GitHub verified their signature, on a same-repo PR opened by a same-repo bot or
+      # collaborator (.github/AI_POLICY.md): a maintainer then certifies the change on squash
+      # merge. Fails closed when a PR exceeds GitHub REST's 250-commit listCommits cap,
+      # and warns when an AI tool is named in Co-authored-by (.github/AI_POLICY.md).
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            // The payload says who opened the PR, so fork PRs need no API call
+            // (the collaborator endpoint needs push access the fork token lacks).
+            const sameRepo = pr.head.repo?.full_name === context.payload.repository.full_name;
+            const trusted = sameRepo
+              && (pr.user.type === "Bot" || ["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association));
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              ...context.repo, pull_number: pr.number, per_page: 100,
+            });
+            const truncated = typeof pr.commits === "number" && pr.commits > commits.length;
+            const nonHumanSignoffPattern = /(\[bot\]|noreply@anthropic\.com|@anthropic\.com\b|@openai\.com\b|@cursor\.com\b|@cognition\.ai\b|\bclaude\s+code\b|\bcopilot\b|\bcodex\b|\bchatgpt\b|\bgemini-cli\b|\bdevin-ai\b|\baider\b|\bwindsurf\b|\bantigravity\b)/i;
+            const missing = [];
+            const nonHumanSignoff = [];
+            for (const item of commits) {
+              const login = item.author?.login ?? "";
+              if (trusted && login.endsWith("[bot]") && item.commit.verification?.verified === true) continue;
+              const signoffs = [...item.commit.message.matchAll(/^Signed-off-by: (.+ <[^<>\s]+@[^<>\s]+>)$/gm)];
+              if (!signoffs.length) {
+                missing.push(item);
+              } else if (signoffs.every((m) => nonHumanSignoffPattern.test(m[1]))) {
+                nonHumanSignoff.push(item);
+              }
+            }
+            for (const item of missing) {
+              core.error(`${item.sha.slice(0, 7)} has no Signed-off-by line: ${item.commit.message.split("\n")[0]}`);
+            }
+            for (const item of nonHumanSignoff) {
+              core.error(`${item.sha.slice(0, 7)} uses a non-human or [bot] identity in Signed-off-by: ${item.commit.message.split("\n")[0]}`);
+            }
+            // AI tools are disclosed with Assisted-by, never as co-authors. A warning only.
+            const tools = /^Co-authored-by: .*(?:@anthropic\.com\b|@openai\.com\b|@cursor\.com\b|@cognition\.ai\b|\bclaude(?:\s+code)?\b|\bcopilot\b|\bcodex\b|\bchatgpt\b|\bgemini\b|\bcursor\b|\bdevin-ai\b|\bjules-bot\b|\baider\b|\bwindsurf\b|\bantigravity\b)/im;
+            for (const item of commits.filter((c) => tools.test(c.commit.message))) {
+              core.warning(`${item.sha.slice(0, 7)} names an AI tool in Co-authored-by: use an Assisted-by: <Tool>:<model-id> trailer instead (.github/AI_POLICY.md).`);
+            }
+            if (truncated) {
+              core.setFailed(`PR has ${pr.commits} commits, exceeding GitHub REST pulls.listCommits 250-commit limit; squash commits locally before pushing.`);
+            } else if (missing.length || nonHumanSignoff.length) {
+              core.setFailed("Sign off every commit with a human `git commit -s` (see .github/CONTRIBUTING.md and .github/AI_POLICY.md), then force-push.");
+            }
+
+  protected-paths:
+    name: pr | protected paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # API-only check (no checkout): reads base .config/agents.toml and PR file list on ubuntu-slim.
+      # The needs-human label is applied afterwards by pr-report.yml from main's list.
+      - name: Annotate protected paths this PR touches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |-
+          gh api "repos/$GITHUB_REPOSITORY/contents/.config/agents.toml?ref=$BASE_SHA" \
+            -H "Accept: application/vnd.github.raw+json" >"$RUNNER_TEMP/agents.toml"
+          # A rename counts for both its old and new path.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)' >"$RUNNER_TEMP/changed.txt"
+          python3 - "$RUNNER_TEMP/agents.toml" "$RUNNER_TEMP/changed.txt" <<'PY'
+          import re, sys, tomllib
+          def matches(path, glob):
+              pattern, index = "", 0
+              while index < len(glob):
+                  if glob.startswith("**/", index):
+                      pattern += "(?:.*/)?"
+                      index += 3
+                  elif glob.startswith("**", index):
+                      pattern += ".*"
+                      index += 2
+                  elif glob[index] == "*":
+                      pattern += "[^/]*"
+                      index += 1
+                  elif glob[index] == "?":
+                      pattern += "[^/]"
+                      index += 1
+                  else:
+                      pattern += re.escape(glob[index])
+                      index += 1
+              return re.fullmatch(pattern, path, re.IGNORECASE) is not None
+          def escape(value):
+              # Workflow-command property escaping, so a file name cannot inject a command.
+              for raw, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
+                  value = value.replace(raw, code)
+              return value
+          table = tomllib.load(open(sys.argv[1], "rb")).get("protected", {})
+          # Agent instructions and config ([protected] review) go to a maintainer too.
+          protected = table.get("paths", []) + table.get("review", [])
+          changed = [line for line in open(sys.argv[2]).read().splitlines() if line]
+          for path in sorted({path for path in changed for glob in protected if matches(path, glob)}):
+              print(f"::notice file={escape(path)}::protected path: needs the owner's review")
+          PY
+
+  ci:
+    name: ci
+    needs: [labels]
+    uses: $/.github/workflows/ci.yml
+    # oci-build's `dhi` environment secrets reach a called workflow only when the
+    # caller passes its secrets on. ci.yml is this repo's own file; fork PRs get none.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      full: ${{ needs.labels.outputs.full == 'true' }}
+      matrix: ${{ needs.labels.outputs.matrix }}
+      cadence: ${{ needs.labels.outputs.cadence }}
+
+  dependency-review:
+    name: pr | dependency review
+    # Dependency Review API is free on public repos and requires GHAS on private
+    # repos (opt in via vars.DEPENDENCY_REVIEW_ENABLED = 'true').
+    if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Writes its vulnerability and license diff summary to $GITHUB_STEP_SUMMARY
+      # with read-only permissions, so fork PRs run identically to same-repo PRs.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  # Required check alongside `pr | hygiene` from pr-hygiene.yml. alls-green fails on
+  # any failed or cancelled job, and on a skip outside allowed-skips (PR-only jobs
+  # skip in a merge queue, and dependency-review skips on private repos without
+  # vars.DEPENDENCY_REVIEW_ENABLED = 'true').
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [labels, dco, protected-paths, dependency-review, ci]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: ${{ github.event_name == 'merge_group' && 'dco, protected-paths, dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}

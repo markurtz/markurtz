@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# The agent-ready check (README badge): in a bare Ubuntu container, follow
+# .github/CONTRIBUTING.md's setup section, run every documented verb and check
+# the agent files are current (mise run agents:verify), and lint the agent files
+# with agnix (uploading SARIF to Code Scanning). Runs weekly, on a template
+# update, and manually; pull requests already run fast agents:verify --files-only
+# (including agnix) inside core:lint / ci-ok. The workflow name is the badge text.
+name: agent-ready
+
+on:
+  schedule:
+    - cron: "37 8 * * 0"
+  push:
+    branches: [main]
+    paths: [.copier-answers.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agent-ready-main
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: agent-ready | verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    cache-mode: none
+    # Nothing preinstalled: only what AGENTS.md tells a person to install.
+    # Pinned by digest; bump it with the runner image (ubuntu-latest).
+    container: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+    permissions:
+      contents: read
+    env:
+      CI: "true"
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # container: jobs are unsupported by bullfrog (host-VM egress firewall).
+      - name: Install the system packages AGENTS.md lists
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends git curl ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # mise itself (AGENTS.md setup section), from the pinned action, which checks
+      # the release's checksum; the tools come from mise run setup below.
+      - name: Install mise (AGENTS.md setup section)
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install: false
+          cache: false
+      - name: Trust the repo's mise config
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mise trust
+      # agents:verify is a uv script, so uv comes first; setup installs the rest.
+      - run: mise install uv
+      - run: mise run agents:verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # agnix lints every agent file (AGENTS.md, skills, hooks, MCP and provider
+  # settings) and posts its findings to code scanning.
+  agnix:
+    name: agent-ready | agnix
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          tools: github:agent-sh/agnix
+      - name: Lint the agent files
+        shell: bash
+        run: |
+          rc=0
+          agnix --config .config/agnix.toml --format sarif . > agnix.sarif || rc=$?
+          if [ ! -s agnix.sarif ]; then rm -f agnix.sarif; fi
+          exit "$rc"
+      # Code scanning takes results from the default branch; pull requests already
+      # enforce agnix inside core:lint / ci-ok.
+      - if: always() && hashFiles('agnix.sarif') != ''
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: agnix.sarif
+          category: agnix
+
+  ci-failure:
+    name: ci-failure
+    if: always() && github.event_name != 'pull_request'
+    needs: ["verify", "agnix"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

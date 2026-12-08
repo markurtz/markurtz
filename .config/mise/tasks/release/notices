@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Write the licenses of the runtime dependencies to dist/THIRD_PARTY_LICENSES.txt"
+set -euo pipefail
+
+out=dist/THIRD_PARTY_LICENSES.txt
+mkdir -p dist
+scratch=$(mktemp -d)
+tmp_out=$(mktemp "$out.XXXXXX")
+trap 'rm -rf "$scratch" "$tmp_out"' EXIT
+
+{
+	printf '%s\n' 'Third-party licenses for markurtz'
+	echo
+	echo "The licenses of the dependencies the released packages install at run time."
+
+	# JavaScript: runtime packages across the pnpm workspace.
+	echo
+	echo "## JavaScript"
+	echo
+	if [ ! -f pnpm-lock.yaml ]; then
+		if [ -f pnpm-workspace.yaml ] || [ -f package.json ]; then
+			echo "release:notices: pnpm-lock.yaml is missing; run mise run node:setup before release:notices." >&2
+			exit 1
+		fi
+		echo "None: the JavaScript packages install no runtime dependencies."
+	elif [ ! -d node_modules ]; then
+		echo "release:notices: node_modules is missing; run mise run node:setup before release:notices." >&2
+		exit 1
+	else
+		# The node script is JavaScript in single quotes: nothing in it is for the shell.
+		# shellcheck disable=SC2016
+		pnpm licenses list --prod --recursive --json | node -e '
+const fs = require("fs");
+const path = require("path");
+const raw = fs.readFileSync(0, "utf8").trim() || "{}";
+const data = JSON.parse(raw);
+const keys = Object.keys(data).sort();
+if (!keys.length) {
+  console.log("None: the JavaScript packages install no runtime dependencies.");
+  process.exit(0);
+}
+const licenseFilePattern = /^(licen[cs]e|copying|notice)(\.[^/]+)?$/i;
+for (const lic of keys) {
+  for (const pkg of data[lic] || []) {
+    const ver = Array.isArray(pkg.versions) ? pkg.versions.join(", ") : (pkg.version || "");
+    console.log(`Name: ${pkg.name}`);
+    if (ver) console.log(`Version: ${ver}`);
+    console.log(`License: ${lic}`);
+    if (pkg.homepage) console.log(`URL: ${pkg.homepage}`);
+    else if (pkg.author) console.log(`Author: ${pkg.author}`);
+    const dirs = Array.isArray(pkg.paths) ? pkg.paths : (pkg.path ? [pkg.path] : []);
+    const seenTexts = new Set();
+    for (const dir of dirs) {
+      let entries = [];
+      try {
+        entries = fs.readdirSync(dir).sort();
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!licenseFilePattern.test(entry)) continue;
+        const full = path.join(dir, entry);
+        try {
+          if (!fs.statSync(full).isFile()) continue;
+          const text = fs.readFileSync(full, "utf8").trim();
+          if (text && !seenTexts.has(text)) {
+            seenTexts.add(text);
+            console.log("");
+            console.log(text);
+          }
+        } catch {
+          // ignore unreadable files
+        }
+      }
+    }
+    console.log("");
+  }
+}
+'
+	fi
+} >"$tmp_out"
+mv -f "$tmp_out" "$out"
+printf '%s\n' "-- release: wrote $out"

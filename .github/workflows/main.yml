@@ -1,60 +1,84 @@
-# =============================================================================
-# main.yml — Post-Merge CI
-#
-# Triggers:
-#   push → main
-#
-# Stage 1 — Quality Gate & Security Audit
-# Stage 2 — Tests (Unit, Integration, E2E)
-# Stage 3 — Documentation (dev)
-# =============================================================================
-name: "CI — Main"
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# After each merge to main: the full stage set once, then the /dev/ docs.
+# A failure opens or updates the ci-failure issue; the next green run closes it.
+name: main
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+
+permissions: {}
 
 concurrency:
-  group: "main-${{ github.ref_name }}"
-  cancel-in-progress: true
-
-permissions:
-  contents: write
-  security-events: write
-  actions: read
+  group: main-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-
-  # ── Stage 1: Quality Gate & Security ───────────────────────────────────────
-  quality:
-    name: "Quality Gate"
-    uses: ./.github/workflows/_quality.yml
-
-  security:
-    name: "Security Audit"
-    uses: ./.github/workflows/_security.yml
-
-  # ── Stage 2: Tests ─────────────────────────────────────────────────────────
-  tests:
-    name: "Run Tests"
-    uses: ./.github/workflows/_tests.yml
+  ci:
+    name: ci
+    uses: $/.github/workflows/ci.yml
+    # oci-build's `dhi` environment secrets reach a called workflow only when the
+    # caller passes its secrets on. ci.yml is this repo's own file; fork PRs get none.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    permissions:
+      contents: read
+      pull-requests: read
     with:
-      test_matrix: >-
-        [
-          {"level": "unit", "types": "smoke, sanity"},
-          {"level": "integration", "types": "smoke, sanity"},
-          {"level": "e2e", "types": "smoke"}
-        ]
-      generate_coverage: true
-      publish_results: true
-      retention_days: 14
+      full: true
+      cadence: main
 
-  # ── Stage 3: Documentation ─────────────────────────────────────────────────
-  docs:
-    name: "Build & Deploy Docs"
-    needs: quality
-    uses: ./.github/workflows/_docs.yml
-    with:
-      build_type: "dev"
-      alias: "latest"
+  deploy:
+    name: deploy
+    needs: ["ci"]
+    uses: $/.github/workflows/deploy.yml
+    # The API job reads the cloud-run environment's secrets (dhi.io token).
+    secrets: inherit # zizmor: ignore[secrets-inherit]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  ci-failure:
+    name: ci-failure
+    if: always() && github.event_name != 'pull_request'
+    needs: ["ci", "deploy"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

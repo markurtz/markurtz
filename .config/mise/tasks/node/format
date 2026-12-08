@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Format JavaScript, TypeScript and CSS files with oxfmt (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE arg "[files]..." help="Limit to these files" var=#true
+#
+# oxfmt reads .config/oxfmtrc.json (core:format handles JSON, JSONC and JSON5).
+# CHANGED_ONLY=1 limits it to changed files.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../core/_lib.sh
+source "$(dirname "$0")/../core/_lib.sh"
+
+files=() # filled by core_read
+core_read files core_files '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.css'
+if [ ${#files[@]} -eq 0 ]; then
+	printf '%s\n' "-- node: format skipped, no JavaScript, TypeScript or CSS files"
+	exit 0
+fi
+mode=--write
+if [ "${usage_check:-false}" = "true" ]; then mode=--check; fi
+core_run "oxfmt" oxfmt -c .config/oxfmtrc.json "$mode" ${files[@]+"${files[@]}"}

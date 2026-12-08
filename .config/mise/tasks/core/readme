@@ -1,0 +1,46 @@
+#!/usr/bin/env -S uv run --script --quiet
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Check the READMEs against the README standard: publish-safe links, tagline parity and the length budget"
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+
+"""
+core:readme: check the READMEs a registry shows, and the root README's budget.
+
+Fails when a published README (the root one when a root manifest publishes it,
+``crates/*`` and ``packages/*``) has a relative link or image, or a Mermaid or
+math block, which registry pages cannot show, or when the root manifests'
+descriptions disagree. Warns when README.md runs past 300 lines or 9 badges.
+`mise run gen --check` covers the managed regions themselves.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "repo"))
+import _readme  # noqa: E402
+
+
+def main() -> int:
+    """
+    Run the checks and report.
+
+    :returns: 1 when a check fails, else 0 (warnings do not fail).
+    """
+    errors, warnings = _readme.check(Path.cwd())
+    for warning in warnings:
+        print(f"core:readme: warning: {warning}", file=sys.stderr)
+    for error in errors:
+        print(f"core:readme: {error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

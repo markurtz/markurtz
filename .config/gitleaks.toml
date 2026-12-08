@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# gitleaks: secret scanner (mise run security, and a prek hook on staged changes).
+# Extends the default rules. Add an allowlist entry only with a comment saying why.
+# Note: global [[allowlists]] paths skip whole files in `gitleaks dir` across all
+# rules; use `targetRules` or rule-level allowlists for targeted exceptions.
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+title = "markurtz gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Lockfiles"
+paths = ['''(^|/)uv\.lock$''', '''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']

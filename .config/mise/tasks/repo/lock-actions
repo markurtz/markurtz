@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Write .github/workflows/actions.lock: every action the workflows use, pinned to a verified commit (needs gh signed in)"
+#USAGE flag "--verify" help="Check the lockfile against the workflows and upstream instead of writing it"
+#
+# GitHub's workflow lockfile: the runner refuses an action whose commit is not
+# in it once the repo's "Require workflow lockfile" policy is on. Rerun after
+# changing any `uses:`. Workflows reference local actions with `$/`, so
+# gh-actions-lock follows them and pins their transitive actions too.
+set -euo pipefail
+
+if [ "${usage_verify:-false}" = "true" ]; then
+	exec gh-actions-lock --verify
+fi
+gh-actions-lock
+printf '%s\n' "-- repo:lock-actions: commit .github/workflows/actions.lock"

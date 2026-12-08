@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Scan for secrets, vulnerable dependencies, risky configs and workflow issues"
+#USAGE flag "--sarif-dir <dir>" help="Write SARIF reports (osv-scanner.sarif, trivy.sarif, zizmor.sarif) into <dir>"
+#
+# Scanners: gitleaks (git history, plus the changed and new files not yet committed),
+# mise audit (fails on fixable or high/critical advisories), osv-scanner (every lockfile), trivy config
+# (Dockerfiles, Kubernetes, Terraform, Helm) and zizmor (workflows; online audits need GH_TOKEN,
+# otherwise it runs offline). SECURITY_OFFLINE=1 skips the scanners that need the network.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+source "$(dirname "$0")/_lib.sh"
+
+sarif_dir=${usage_sarif_dir:-}
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--sarif-dir=*)
+			sarif_dir=${1#--sarif-dir=}
+			shift
+			;;
+		--sarif-dir)
+			if [ $# -lt 2 ] || [ -z "${2:-}" ]; then
+				echo "core:security: --sarif-dir requires a directory argument" >&2
+				exit 2
+			fi
+			sarif_dir=$2
+			shift 2
+			;;
+		*)
+			echo "core:security: unknown argument: $1" >&2
+			exit 2
+			;;
+	esac
+done
+
+# Scan a copy of the files git lists (NUL-separated on stdin), so build output and
+# caches in ignored folders (target/, node_modules/, .next/) are left out.
+tree=$(mktemp -d)
+work=$(mktemp -d)
+trap 'rm -rf "$tree" "$work"' EXIT
+copy_listed() {
+	while IFS= read -r -d '' path; do if [ -f "$path" ]; then printf '%s\0' "$path"; fi; done \
+		| tar --null -T - -cf - | tar -xf - -C "$tree"
+}
+
+rc=0
+
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+	if [ -n "$sarif_dir" ]; then
+		core_run "secrets" gitleaks git --config .config/gitleaks.toml --redact --no-banner . || rc=1
+	else
+		core_run "secrets" gitleaks git --config .config/gitleaks.toml --redact --no-banner .
+	fi
+	# History misses what is not committed yet: staged, changed and new files.
+	git ls-files -z --modified --others --exclude-standard | copy_listed
+	git diff --cached --name-only -z --diff-filter=d | copy_listed
+	if [ -n "$(ls -A "$tree")" ]; then
+		if [ -n "$sarif_dir" ]; then
+			core_run "secrets (uncommitted)" gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$tree" || rc=1
+		else
+			core_run "secrets (uncommitted)" gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$tree"
+		fi
+	fi
+else
+	# No commits yet: the files git would commit.
+	git ls-files -z --cached --others --exclude-standard | copy_listed
+	if [ -n "$sarif_dir" ]; then
+		core_run "secrets" gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$tree" || rc=1
+	else
+		core_run "secrets" gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$tree"
+	fi
+fi
+
+run_python() {
+	if command -v python3 >/dev/null 2>&1; then
+		python3 "$@"
+	elif command -v python >/dev/null 2>&1; then
+		python "$@"
+	else
+		uv run --no-project --quiet python "$@"
+	fi
+}
+
+mise_audit_check() {
+	local audit_file="$work/mise-audit.json" audit_rc=0
+	mise audit --json >"$audit_file" || audit_rc=$?
+	if [ "$audit_rc" -eq 0 ] && [ ! -s "$audit_file" ]; then
+		return 0
+	fi
+	run_python - "$audit_rc" "$audit_file" <<'PY'
+import json
+import pathlib
+import sys
+
+rc = int(sys.argv[1])
+raw = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace").strip()
+try:
+    data = json.loads(raw)
+except json.JSONDecodeError:
+    if raw:
+        sys.stderr.write(raw + "\n")
+    sys.exit(rc or 1)
+
+vulns = data.get("vulnerabilities") or []
+fatal = []
+warnings = []
+for vuln in vulns:
+    fixed = vuln.get("fixed") or []
+    sev = (vuln.get("severity") or "").lower()
+    if fixed or sev in ("high", "critical"):
+        fatal.append(vuln)
+    else:
+        warnings.append(vuln)
+
+for label, items in (("warning", warnings), ("error", fatal)):
+    for vuln in items:
+        fixed_str = ", ".join(vuln.get("fixed") or []) or "none"
+        sev_str = vuln.get("severity") or "-"
+        sys.stderr.write(
+            f"{label}: {vuln.get('tool')} {vuln.get('version')} {vuln.get('id')} "
+            f"(severity: {sev_str}, fixed: {fixed_str}) - {vuln.get('summary')}\n"
+        )
+
+sys.exit(1 if fatal or (rc != 0 and not vulns) else 0)
+PY
+}
+
+core_run_stdout() {
+	local label=$1 dest=$2
+	shift 2
+	printf '%s\n' "-- core: ${label}"
+	"$@" >"$dest"
+}
+
+check_zizmor_sarif() {
+	run_python - "$1" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+except (OSError, json.JSONDecodeError) as error:
+    sys.stderr.write(f"core:security: invalid zizmor SARIF: {error}\n")
+    sys.exit(1)
+
+findings = []
+for run in data.get("runs") or []:
+    for result in run.get("results") or []:
+        rule = result.get("ruleId") or "unknown"
+        msg = (result.get("message") or {}).get("text") or ""
+        locs = result.get("locations") or []
+        where = ""
+        if locs:
+            phys = locs[0].get("physicalLocation") or {}
+            uri = (phys.get("artifactLocation") or {}).get("uri") or ""
+            line = (phys.get("region") or {}).get("startLine")
+            where = f"{uri}:{line}" if uri and line else uri
+        findings.append(f"{rule} ({where}): {msg}" if where else f"{rule}: {msg}")
+
+if findings:
+    for item in findings:
+        sys.stderr.write(f"zizmor: {item}\n")
+    sys.stderr.write(f"core:security: zizmor reported {len(findings)} finding(s)\n")
+    sys.exit(1)
+PY
+}
+
+if [ -n "$sarif_dir" ]; then
+	mkdir -p "$sarif_dir"
+	rm -f "$sarif_dir/osv-scanner.sarif" "$sarif_dir/trivy.sarif" "$sarif_dir/zizmor.sarif"
+	if [ "${SECURITY_OFFLINE:-0}" = "1" ]; then
+		printf '%s\n' "-- core: tools, dependencies and configs skipped (SECURITY_OFFLINE=1)"
+	else
+		core_run "tools" mise_audit_check || rc=1
+		core_run_stdout "dependencies" "$work/osv-scanner.sarif" \
+			osv-scanner scan source --recursive --allow-no-lockfiles \
+			--config .config/osv-scanner.toml --format sarif . || rc=1
+		if [ -s "$work/osv-scanner.sarif" ]; then
+			mv -f "$work/osv-scanner.sarif" "$sarif_dir/osv-scanner.sarif"
+		fi
+		core_run "configs" trivy config --config .config/trivy.yaml --exit-code 1 --quiet \
+			--format sarif --output "$work/trivy.sarif" . || rc=1
+		if [ -s "$work/trivy.sarif" ]; then
+			mv -f "$work/trivy.sarif" "$sarif_dir/trivy.sarif"
+		fi
+	fi
+	if [ -d .github/workflows ]; then
+		if [ -n "${GH_TOKEN:-}" ] && [ "${SECURITY_OFFLINE:-0}" != "1" ]; then
+			core_run_stdout "workflows" "$work/zizmor.sarif" \
+				zizmor --format sarif --config .config/zizmor.yml .github || rc=1
+		else
+			core_run_stdout "workflows (offline)" "$work/zizmor.sarif" \
+				zizmor --offline --format sarif --config .config/zizmor.yml .github || rc=1
+		fi
+		if [ -s "$work/zizmor.sarif" ]; then
+			mv -f "$work/zizmor.sarif" "$sarif_dir/zizmor.sarif"
+			check_zizmor_sarif "$sarif_dir/zizmor.sarif" || rc=1
+		fi
+	fi
+	exit "$rc"
+fi
+
+if [ "${SECURITY_OFFLINE:-0}" = "1" ]; then
+	printf '%s\n' "-- core: tools, dependencies and configs skipped (SECURITY_OFFLINE=1)"
+else
+	core_run "tools" mise_audit_check
+	core_run "dependencies" osv-scanner scan source --recursive --allow-no-lockfiles \
+		--config .config/osv-scanner.toml .
+	core_run "configs" trivy config --config .config/trivy.yaml --exit-code 1 --quiet .
+fi
+
+if [ -d .github/workflows ]; then
+	if [ -n "${GH_TOKEN:-}" ] && [ "${SECURITY_OFFLINE:-0}" != "1" ]; then
+		core_run "workflows" zizmor --config .config/zizmor.yml .github
+	else
+		core_run "workflows (offline)" zizmor --offline --config .config/zizmor.yml .github
+	fi
+fi

@@ -1,0 +1,317 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# ==============================================================================
+# Repository settings as code
+# ==============================================================================
+# `mise run repo:apply` applies this file through the GitHub API (gh), and is safe
+# to rerun. `--dry-run` prints every call without making it; `--check` lists what
+# differs on GitHub (the weekly workflow files that as the settings-drift issue).
+# Edit here, then apply; changes made in the GitHub UI show up as drift.
+
+repo = "markurtz/markurtz"
+
+# Workflow files this repo adds by hand: the weekly drift check reports any other
+# workflow the template does not generate.
+[drift]
+local_workflows = []
+
+# ------------------------------------------------------------------ general
+# PATCH /repos/{repo}. Squash merges only, so the PR title becomes the commit.
+[repository]
+allow_squash_merge = true
+allow_merge_commit = false
+allow_rebase_merge = false
+squash_merge_commit_title = "PR_TITLE"
+squash_merge_commit_message = "PR_BODY"
+delete_branch_on_merge = true
+allow_auto_merge = true
+allow_update_branch = true
+web_commit_signoff_required = true
+has_issues = true
+has_wiki = false
+has_projects = false
+has_discussions = false
+
+[repository.security_and_analysis]
+secret_scanning = "enabled"
+secret_scanning_push_protection = "enabled"
+
+# ------------------------------------------------------------------ security
+# Each flag is its own endpoint under /repos/{repo}/.
+# Dependabot vulnerability alerts stay on; security update PRs stay off when
+# self-hosted Renovate opens them (dependencies.yml) or when updaters are disabled.
+[security]
+vulnerability_alerts = true
+automated_security_fixes = false
+private_vulnerability_reporting = true
+immutable_releases = true
+
+# ------------------------------------------------------------------ actions
+# Read-only default token, SHA-pinned actions from an allowlist, and 14-day
+# artifacts and logs. Bot PRs (Renovate) use the bots app token.
+[actions]
+enabled = true
+allowed_actions = "selected"
+sha_pinning_required = true
+
+# GitHub's own actions, verified creators, and every other action the workflows
+# use (generated from the enabled blocks).
+[actions.selected]
+github_owned_allowed = true
+verified_allowed = true
+patterns_allowed = ["amannn/action-semantic-pull-request@*", "bullfrogsec/bullfrog@*", "docker/build-push-action@*", "docker/login-action@*", "docker/metadata-action@*", "docker/setup-buildx-action@*", "docker/setup-qemu-action@*", "dorny/paths-filter@*", "jdx/mise-action@*", "ossf/scorecard-action@*", "re-actors/alls-green@*", "renovatebot/github-action@*"]
+
+# Only the events the workflows use may start a run; manual runs are for
+# admins, and discussion and pull_request_target events never run (GitHub also
+# blocks pull_request_target by default in public repos from December 2, 2026).
+# repo:apply manages allowed_events through the Actions policies REST API
+# (2026-03-10, evaluate first, then `--enforce`) and prints the remaining
+# manual steps (workflow_dispatch actor restriction and Require workflow lockfile)
+# pending live 2026-03-10 rule schema verification.
+[actions.execution]
+mode = "evaluate"
+allowed_events = ["branch_protection_rule", "merge_group", "pull_request", "push", "schedule", "workflow_call", "workflow_dispatch", "workflow_run", "issues", "issue_comment", "pull_request_review_comment"]
+workflow_dispatch = "admins"
+denied_events = ["discussion", "discussion_comment", "pull_request_target"]
+
+[actions.workflow]
+default_workflow_permissions = "read"
+# Bot PRs use the bots app token, so the workflow token never opens or approves one.
+can_approve_pull_request_reviews = false
+
+[actions.retention]
+days = 14
+
+# ------------------------------------------------------------------ bots app
+# The GitHub App that mints the bots token (.github/SECRETS.md). Its slug lets the tag
+# ruleset allow it to create release tags; set it once the app exists.
+[bots]
+app_slug = ""
+
+# ------------------------------------------------------------------ environments
+# reviewers pause deployments for approval; branches and tags limit what may deploy.
+[environments.release]
+# Derived from maintainers with `release` access (fallback: lead maintainer; an
+# organization login alone cannot approve). Self-review is blocked when 2+
+# release reviewers exist or a council repo names an org/team reviewer.
+# >>> hello-agentic:release-reviewers
+reviewers = ["markurtz"]
+prevent_self_review = false
+# <<< hello-agentic:release-reviewers
+tags = ["v*"]
+
+# Image builds pull Docker Hardened Images with these credentials on every branch.
+[environments.dhi]
+
+[environments.bots]
+branches = ["main"]
+
+# The engine's API key. Comment and issue triggers run on main, but the
+# pull_request triggers (agent-changelog on release/next, agent-review) run on
+# the PR's merge ref, which no branch rule matches, so the environment admits
+# every branch. Fork PRs never get its secrets, and each job checks who started it.
+[environments.agents]
+
+# ------------------------------------------------------------------ rulesets
+# `ci-ok` (pr.yml) and `pr | hygiene` (pr-hygiene.yml) are the two required checks
+# (pinned to GitHub Actions integration_id = 15368 in repo:apply), so editing a
+# PR title or body turns green without restarting the stage pipeline. Admins get
+# pull_request bypass mode on branch rulesets (preserving a PR audit trail even
+# in emergencies) and always bypass mode on tag rulesets. Loose mode: a PR need
+# not be up to date with main, because main.yml reruns everything after each
+# merge and files ci-failure. The merge_group trigger stays for a later move to
+# an organization's merge queue.
+[rulesets.main]
+target = "branch"
+include = ["~DEFAULT_BRANCH"]
+bypass = ["admin"]
+rules = ["deletion", "non_fast_forward", "required_linear_history"]
+required_status_checks = ["ci-ok", "pr | hygiene"]
+strict = false
+pull_request = { required_approving_review_count = 0, allowed_merge_methods = ["squash"] }
+
+[rulesets.release-branches]
+target = "branch"
+include = ["refs/heads/release/*"]
+# release/next is the release pull request's head: release-pr.yml rewrites it and
+# agent-changelog pushes to it, and main's ruleset checks it on merge.
+exclude = ["refs/heads/release/next"]
+bypass = ["admin"]
+rules = ["deletion", "non_fast_forward", "required_linear_history"]
+required_status_checks = ["ci-ok", "pr | hygiene"]
+strict = false
+pull_request = { required_approving_review_count = 0, allowed_merge_methods = ["squash"] }
+
+# Only the bots app creates, moves or deletes v* tags.
+# Admins may always tag, so the ruleset never locks the owner out before the bots
+# app exists ([bots] app_slug empty); afterwards release-manual tags as the app.
+[rulesets.release-tags]
+target = "tag"
+include = ["refs/tags/v*"]
+bypass = ["bots", "admin"]
+rules = ["creation", "update", "deletion"]
+
+# ------------------------------------------------------------------ labels
+# Generated by `mise run repo:gen`; edit the sources, not this section.
+# >>> hello-agentic:repo-gen
+[[labels]]
+name = "type:bug"
+color = "d73a4a"
+description = "Something does not work as documented"
+
+[[labels]]
+name = "type:feature"
+color = "a2eeef"
+description = "New feature or enhancement"
+
+[[labels]]
+name = "type:docs"
+color = "0075ca"
+description = "Documentation only"
+
+[[labels]]
+name = "type:question"
+color = "d876e3"
+description = "A question about using the project"
+
+[[labels]]
+name = "type:chore"
+color = "cfd3d7"
+description = "Maintenance, tooling or refactoring"
+
+[[labels]]
+name = "type:security"
+color = "b60205"
+description = "Security fix or hardening"
+
+[[labels]]
+name = "accessibility"
+color = "0075ca"
+description = "Accessibility barrier or improvement"
+
+[[labels]]
+name = "needs-human"
+color = "e99695"
+description = "Touches protected paths or needs a maintainer's decision"
+
+[[labels]]
+name = "deps"
+color = "0366d6"
+description = "Dependency update"
+
+[[labels]]
+name = "release:rc"
+color = "fbca04"
+description = "Cut a release candidate from this release pull request"
+
+[[labels]]
+name = "release:skip"
+color = "fef2c0"
+description = "Leave this change out of the changelog"
+
+[[labels]]
+name = "ci:full"
+color = "1d76db"
+description = "Run every block's jobs, not only the changed ones"
+
+[[labels]]
+name = "ci:full-os"
+color = "1d76db"
+description = "Run the full OS matrix"
+
+[[labels]]
+name = "preview"
+color = "0e8a16"
+description = "Deploy a docs preview for a same-repo bot pull request"
+
+[[labels]]
+name = "ci-failure"
+color = "b60205"
+description = "A scheduled or main-branch run failed"
+
+[[labels]]
+name = "settings-drift"
+color = "fbca04"
+description = "Repository settings differ from .github/settings.toml"
+
+[[labels]]
+name = "stale"
+color = "ededed"
+description = "No activity for a while"
+
+[[labels]]
+name = "pinned"
+color = "0e8a16"
+description = "Never marked stale"
+
+[[labels]]
+name = "confirmed"
+color = "0e8a16"
+description = "Reproduced or accepted by a maintainer"
+
+[[labels]]
+name = "good first issue"
+color = "7057ff"
+description = "Small and well described: for a first contribution, written by a person"
+
+[[labels]]
+name = "help wanted"
+color = "008672"
+description = "Agreed and waiting for someone to pick it up"
+
+[[labels]]
+name = "waiting-on-author"
+color = "fbca04"
+description = "Waiting on the pull request's author; goes stale after 60 days"
+
+[[labels]]
+name = "ai:extractive"
+color = "b60205"
+description = "Breaks .github/AI_POLICY.md: costs more to review than it adds"
+
+[[labels]]
+name = "block:core"
+color = "c2e0c6"
+description = "Changes the core block"
+
+[[labels]]
+name = "block:oci"
+color = "c2e0c6"
+description = "Changes the oci block"
+
+[[labels]]
+name = "block:node"
+color = "c2e0c6"
+description = "Changes the node block"
+
+[[labels]]
+name = "block:web"
+color = "c2e0c6"
+description = "Changes the web block"
+
+[[labels]]
+name = "agent:ready"
+color = "5319e7"
+description = "Ready for an agent: starts the CI agent on this issue"
+
+[[labels]]
+name = "agent:review"
+color = "5319e7"
+description = "Ask an agent to review this pull request"
+
+[[labels]]
+name = "agent:changelog"
+color = "5319e7"
+description = "Ask an agent to tidy the changelog on the release pull request"
+
+[[labels]]
+name = "agent"
+color = "5319e7"
+description = "Opened by a CI agent job"
+
+[[labels]]
+name = "health-report"
+color = "5319e7"
+description = "The weekly agent health report"
+# <<< hello-agentic:repo-gen

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+
+# ==============================================================================
+# REUSE: licensing for files that cannot carry an SPDX comment header
+# ==============================================================================
+# Spec: https://reuse.software/spec-3.3/. Checked by `mise run lint` (reuse lint).
+# Every other file carries its own two-line SPDX header.
+# REUSE-IgnoreStart
+
+version = 1
+SPDX-PackageName = "markurtz"
+SPDX-PackageSupplier = "Mark Kurtz"
+SPDX-PackageDownloadLocation = "https://github.com/markurtz/markurtz"
+
+[[annotations]]
+# Lockfiles, generated files, marker files.
+path = [
+  "**/NOTICE",
+  "**/*.lock",
+  # mise lock's per-tool dependency locks for the PyPI and npm tools.
+  ".config/mise/locks/**",
+  "**/py.typed",
+  "**/*.pyi",
+  ".python-version",
+  ".git_archival.txt",
+  ".git-blame-ignore-revs",
+  "**/*.json",
+  "**/*.jsonc",
+  "pnpm-lock.yaml",
+  # Example inputs: a header would change the words the examples count.
+  "examples/**/*.txt",
+  # GitHub copies the PR template verbatim into new PR bodies and squash commits.
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  # gh-aw writes the compiled workflows and reads the sources' front matter as is.
+  ".github/workflows/agent-*.md",
+  ".github/workflows/agent-*.lock.yml",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Tool caches and generated output (bytecode, test and type-check caches, Next.js
+# route types, the generated API client). All are gitignored, but on a fresh
+# checkout the tests and type checks write them while `mise run check` runs reuse
+# in parallel, after reuse has read the ignore list.
+path = ["**/*.tsbuildinfo", ".next/**", "next-env.d.ts", ".astro/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Mark's writing and photos: all rights reserved (N-030). The code that renders them is
+# Apache-2.0; the words, pictures, films and page art are not licensed for reuse.
+path = ["content/**", "public/media/**", "docs/site/records/page-content/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright Mark Kurtz"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# The site's planning and documentation set, and the plan viewer.
+path = ["docs/site/**", "docs/plans/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
+# REUSE-IgnoreEnd

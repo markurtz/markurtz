@@ -1,0 +1,117 @@
+#!/usr/bin/env -S uv run --script --quiet
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Compare coverage/<block>.json with .coverage-baseline.json (--write: bidirectional update with 0.5-point deadband)"
+#USAGE arg "<block>" var=#true help="Blocks whose coverage summary to read, such as python, rust, web or contract"
+#USAGE flag "--write" help="Update .coverage-baseline.json when coverage shifts by at least 0.5 points (or initialize missing entries)"
+#USAGE flag "--force" help="Overwrite existing baselines even when coverage shifted by less than 0.5 points"
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+
+"""
+core:coverage-baseline: the nightly coverage baseline check and bidirectional update.
+
+A block's total coverage may fall at most ``TOLERANCE`` points below the
+baseline committed in ``.coverage-baseline.json``. With ``--write``, the updater
+initializes missing entries and moves existing baselines in either direction
+only when coverage shifts by at least ``TOLERANCE`` points (``--force``
+overrides this for smaller resets). Nightly refreshes the baseline after full
+coverage runs, so PR checks never need to run full-suite coverage. A missing
+baseline or block entry is a warning, never a failure.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+from typing import Annotated
+
+__all__ = ["main"]
+
+ROOT: Annotated[Path, "Repository root: mise runs file tasks from it."] = Path.cwd()
+BASELINE: Annotated[Path, "The committed baseline, one total per block."] = ROOT / ".coverage-baseline.json"
+TOLERANCE: Annotated[float, "Points of total coverage a change may lose before the gate fails."] = 0.5
+
+
+def main() -> int:
+    """
+    Check or ratchet the baseline for the blocks named on the command line.
+
+    :returns: 0 when every block is within the tolerance (or on --write); 1 otherwise.
+    """
+    args = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    write = os.environ.get("usage_write") == "true" or "--write" in sys.argv
+    force = os.environ.get("usage_force") == "true" or "--force" in sys.argv
+    blocks = args or shlex.split(os.environ.get("usage_block", ""))
+    totals = {block: _total(block) for block in blocks}
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else {}
+    if write:
+        return _write_baseline(baseline, totals, force=force)
+    failed = False
+    for block, total in totals.items():
+        if total is None:
+            print(f"::warning::core:coverage-baseline: no coverage/{block}.json; run mise run {block}:cov first")
+            continue
+        if block not in baseline:
+            print(f"::warning::core:coverage-baseline: {BASELINE.name} has no {block} entry yet; nightly records it")
+            continue
+        drop = round(baseline[block] - total, 4)
+        if drop > TOLERANCE:
+            print(f"::error::{block} coverage fell {drop:.1f} points, from {baseline[block]:.1f}% to {total:.1f}% (at most {TOLERANCE} allowed)")
+            failed = True
+        else:
+            print(f"core:coverage-baseline: {block} {total:.1f}% (baseline {baseline[block]:.1f}%)")
+    return 1 if failed else 0
+
+
+def _write_baseline(
+    baseline: dict[str, float],
+    totals: dict[str, float | None],
+    *,
+    force: bool,
+) -> int:
+    """Apply bidirectional deadband updates (or forced overwrites) to the baseline."""
+    changed: list[str] = []
+    unchanged: list[str] = []
+    for block, total in totals.items():
+        if total is None:
+            continue
+        measured = round(total, 1)
+        old = baseline.get(block)
+        if old is None:
+            baseline[block] = measured
+            changed.append(f"{block} {measured:.1f}% (initialized)")
+        elif force and measured != old:
+            baseline[block] = measured
+            changed.append(f"{block} {old:.1f}% -> {measured:.1f}% (forced)")
+        elif round(abs(measured - old), 4) >= TOLERANCE:
+            baseline[block] = measured
+            changed.append(f"{block} {old:.1f}% -> {measured:.1f}%")
+        else:
+            unchanged.append(f"{block} {measured:.1f}% (baseline {old:.1f}%)")
+    if changed:
+        BASELINE.write_text(json.dumps(dict(sorted(baseline.items())), indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(f"core:coverage-baseline: wrote {', '.join(changed)}")
+    else:
+        details = ", ".join(unchanged) if unchanged else "no coverage reports"
+        print(f"core:coverage-baseline: unchanged ({details})")
+    return 0
+
+
+def _total(block: str) -> float | None:
+    """The total percent in ``coverage/<block>.json``, or None when it is missing."""
+    path = ROOT / "coverage" / f"{block}.json"
+    if not path.is_file():
+        return None
+    value = json.loads(path.read_text(encoding="utf-8")).get("total")
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+if __name__ == "__main__":
+    sys.exit(main())

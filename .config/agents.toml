@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# ==============================================================================
+# Agents: the single source for every agent file
+# ==============================================================================
+# `mise run agents:gen` writes AGENTS.md, the provider files (.claude/, .codex/,
+# .cursor/, .gemini/, .github/hooks/, .agents/, .mcp.json)
+# and docs/project/agents/ from this file.
+# Turning a provider or hook off removes its files on the next run.
+
+[project]
+name = "markurtz"
+description = "Mark Kurtz's personal site and GitHub profile"
+repo = "https://github.com/markurtz/markurtz"
+docs = "https://github.com/markurtz/markurtz#readme"
+
+[providers]
+antigravity = false
+claude = true
+codex = false
+copilot = false
+cursor = false
+gemini = false
+
+# The engine CI agent jobs run (claude, codex or copilot). `mise run gen`
+# writes it and [limits] into .github/workflows/agent-*.md and recompiles them.
+# The model is gh-aw's choice unless the GH_AW_MODEL_AGENT_<ENGINE> repository
+# variable names one (GH_AW_MODEL_AGENT_CLAUDE, for example).
+[engine]
+default = "claude"
+
+# More engines for agent-issue: each extra engine gets its own compiled copy
+# (agent-issue-<engine>.md) that the `agent:<engine>` label starts. Every engine
+# needs its own API key in the agents environment (.github/SECRETS.md).
+[ci]
+engines = ["claude"]
+
+# How AI-assisted commits are marked. The trailer reads
+# `Assisted-by: <Tool>:<model-id>`; set trailer = "none" to ask for no trailer.
+[disclosure]
+trailer = "Assisted-by"
+format = "<Tool>:<model-id>"
+
+# How Claude Code finds .agents/skills/: "link" (a .claude/skills folder link) or
+# "plugin" (an in-repo plugin marketplace in .agents/.claude-plugin/, no link).
+[skills]
+claude = "link"
+
+# Work intake channels. review: on-request | always | never.
+[intake]
+local = true
+form = false
+mention = false
+label = false
+ci_failure = true
+changelog = false
+bot_prs = false
+docs_sync = false
+triage = false
+health_report = false
+review = "never"
+
+# Limits for CI agent jobs. gh-aw enforces them: AI credits per run and per
+# workflow per day, turns and minutes per run.
+[limits]
+timeout_minutes = 15
+max_turns = 25
+max_ai_credits = 200
+max_daily_ai_credits = 500
+
+# Hooks rendered for every provider that supports them. Each runs
+# `mise run agents:hook <name>`, so a template update changes the scripts in
+# .agents/hooks/ and not the hook lines providers ask you to trust again.
+# guard blocks agent writes to [protected] paths; check_before_stop only reports.
+[hooks]
+setup_on_start = true
+format_on_edit = true
+guard = true
+check_before_stop = false
+
+# Tasks that always require confirmation before an agent runs them (exact task
+# name or "prefix:" namespace), in addition to the built-in unsafe task list.
+[permissions]
+ask_tasks = []
+
+# Paths agents never write without a person: CODEOWNERS, the protected-paths PR
+# check (it labels such PRs needs-human) and the local permission configs read
+# this list. The CI agent jobs' safe outputs add gh-aw's own protected set
+# (.github/, package manifests, agent instruction files) on top.
+[protected]
+paths = [
+  ".github/workflows/**",
+  ".github/actions/**",
+  ".github/settings.toml",
+  ".github/CODEOWNERS",
+  ".github/renovate.json5",
+  ".github/dependabot.yml",
+  ".copier-answers.yml",
+  # Code that runs on every contributor's machine or in CI.
+  ".agents/hooks/**",
+  ".config/agents.toml",
+  "**/mise.toml",
+  "**/mise.*.toml",
+  "**/.mise.toml",
+  "**/.mise.*.toml",
+  "**/.config/mise.toml",
+  "**/.config/mise.*.toml",
+  "**/.config/mise/**",
+  "**/.mise/**",
+  "**/mise/**",
+  "**/mise-tasks/**",
+  "**/.mise-tasks/**",
+  "**/.tool-versions",
+  "**/.cargo/**",
+  # The scanners: an agent must not quiet the checks that review its own change.
+  ".config/gitleaks.toml",
+  ".config/osv-scanner.toml",
+  ".config/trivy.yaml",
+  ".config/zizmor.yml",
+  ".config/agnix.toml",
+  ".pre-commit-config.yaml",
+  # .gitattributes controls skip-checks (lint/format bypass) and linguist-generated (PR diff collapse).
+  ".gitattributes",
+  ".config/jactionlint.yaml",
+  ".config/hadolint.yaml",
+  ".config/dclint.yaml",
+  ".config/cst.yaml",
+  ".npmrc",
+  ".github/SECRETS.md",
+  ".github/SECURITY.md",
+  ".github/AI_POLICY.md",
+  ".github/CODE_OF_CONDUCT.md",
+  "GOVERNANCE.md",
+  "MAINTAINERS.md",
+  ".config/community.toml",
+  ".github/VULNERABILITY_REPORT.yml",
+  "LICENSE",
+  "NOTICE",
+  "REUSE.toml",
+  "LICENSES/**",
+  # Provider security, hook, MCP and container configs: agents never edit them directly.
+  ".claude/**",
+  ".codex/**",
+  ".cursor/**",
+  ".gemini/**",
+  ".github/hooks/**",
+  ".agents/hooks.json",
+  ".agents/mcp_config.json",
+  ".mcp.json",
+  ".devcontainer/**",
+  ".vscode/**",
+]
+# Agent instructions and skills: agents may update these (agents:gen rewrites
+# AGENTS.md), and any pull request touching them still requires owner review
+# (CODEOWNERS and needs-human).
+review = [
+  "AGENTS.md",
+  "**/AGENTS.md",
+  ".agents/skills/**",
+]
+
+# MCP servers for every agent, written to .mcp.json, .cursor/mcp.json,
+# .gemini/settings.json, .agents/mcp_config.json and .codex/config.toml. None by
+# default. agents:verify rejects literal secrets (use "${VAR}" references),
+# unpinned packages (@latest, npx -y without a version) and SSE transports.
+# A docs-search server: remote, Streamable HTTP, no OAuth. Context7's index is
+# community-submitted, so it stays opt-in:
+# [mcp.servers.context7]
+# type = "http"
+# url = "https://mcp.context7.com/mcp"
+# A local server, pinned:
+# [mcp.servers.fetch]
+# command = "uvx"
+# args = ["mcp-server-fetch==2026.11.18"]
+[mcp.servers]

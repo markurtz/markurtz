@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Git hooks, run by prek (reads standard .pre-commit-config.yaml so Renovate tracks hook SHAs).
+# Every local hook calls a mise verb, so a commit runs what CI runs. Install: mise run hooks:install.
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit]
+fail_fast: false
+
+repos:
+  # File hygiene. prek runs most of these natively via Rust fast path (clones once for fallback).
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-symlinks
+      - id: end-of-file-fixer
+        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+
+  - repo: local
+    hooks:
+      # Formats only the staged files; the commit stops when anything changed.
+      - id: format
+        name: mise run format
+        entry: mise run --quiet format
+        language: system
+        require_serial: true
+      # Format check and per-file lint on changed files, plus full-project types (check:fast).
+      - id: check-fast
+        name: mise run check:fast
+        entry: mise run --quiet check:fast
+        language: system
+        pass_filenames: false
+        require_serial: true
+      # Secrets in the staged changes. CI scans the full history nightly.
+      - id: gitleaks
+        name: gitleaks (staged)
+        entry: mise exec -- gitleaks git --pre-commit --staged --redact --no-banner --config .config/gitleaks.toml
+        language: system
+        pass_filenames: false

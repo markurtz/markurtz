@@ -1,0 +1,91 @@
+{
+  "name": "markurtz",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-26.04",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/mise:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "containerEnv": {
+    "MISE_YES": "1",
+    "MISE_TRUSTED_CONFIG_PATHS": "${containerWorkspaceFolder}"
+  },
+  "updateContentCommand": "mise run setup",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "editorconfig.editorconfig",
+        "hverlin.mise-vscode",
+        "tombi-toml.tombi",
+        "redhat.vscode-yaml",
+        "rvben.rumdl",
+        "oxc.oxc-vscode",
+        "timonwong.shellcheck",
+        "mkhl.shfmt",
+        "tekumara.typos-vscode",
+        "github.vscode-github-actions",
+        "docker.docker",
+        "exiasr.hadolint"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "files.eol": "\n",
+        "files.insertFinalNewline": true,
+        "files.trimFinalNewlines": true,
+        "files.trimTrailingWhitespace": true,
+        "oxc.fmt.configPath": ".config/oxfmtrc.json",
+        "typos.config": ".config/typos.toml",
+        "shellcheck.customArgs": ["--external-sources"],
+        "[markdown]": {
+          "editor.defaultFormatter": "rvben.rumdl",
+          "files.trimTrailingWhitespace": false
+        },
+        "[toml]": {
+          "editor.defaultFormatter": "tombi-toml.tombi"
+        },
+        "[json]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
+        },
+        "[jsonc]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
+        },
+        "[json5]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
+        },
+        "[shellscript]": {
+          "editor.defaultFormatter": "mkhl.shfmt"
+        },
+        "[yaml]": {
+          "editor.formatOnSave": false
+        },
+        "oxc.configPath": ".config/oxlintrc.json",
+        "[javascript]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode",
+          "editor.codeActionsOnSave": {
+            "source.fixAll.oxc": "explicit"
+          }
+        },
+        "[javascriptreact]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode",
+          "editor.codeActionsOnSave": {
+            "source.fixAll.oxc": "explicit"
+          }
+        },
+        "[typescript]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode",
+          "editor.codeActionsOnSave": {
+            "source.fixAll.oxc": "explicit"
+          }
+        },
+        "[typescriptreact]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode",
+          "editor.codeActionsOnSave": {
+            "source.fixAll.oxc": "explicit"
+          }
+        },
+        "hadolint.cliOptions": ["--no-color", "--config", ".config/hadolint.yaml"]
+      }
+    }
+  },
+  "remoteUser": "vscode"
+}

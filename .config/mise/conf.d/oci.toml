@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# oci block pins. Written once by the template; Renovate owns them
+# afterwards. Docker itself (with buildx and compose) comes from Docker Desktop or
+# the system; trivy is a core pin.
+[tools]
+hadolint = "2.15.1"
+container-structure-test = "1.22.1"
+# dclint ships only musl binaries, so it runs from npm on node: the node block's
+# pin when it is on (conf.d files load in name order, so oci.toml would win).
+"npm:dclint" = "3.1.0"

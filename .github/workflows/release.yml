@@ -1,75 +1,302 @@
-# =============================================================================
-# release.yml — The Gold Master
-#
-# Trigger:  Push of a version tag matching v*.*.*
-# Purpose:  Final verification, immutable build, versioned docs, release publish
-# =============================================================================
-name: "CI — Release Gold Master"
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Release: verify, build, one owner approval in the `release` environment, then
+# the package registries, a draft GitHub release with assets and attestations,
+# published at the end (works with immutable releases), and the versioned docs.
+# It runs on a pushed v* tag. To release a tag again, run this workflow by hand
+# and pick the tag (not a branch) under "Use workflow from".
+name: release
 
 on:
   push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"      # Strict semver: v1.2.3
-      - "v[0-9]+.[0-9]+.[0-9]+-*"    # Pre-releases:  v1.2.3-rc.1
+    tags: ["v*"]
+  workflow_dispatch:
 
-permissions:
-  contents: write
-  packages: write
-  id-token: write
-  security-events: write
-  attestations: write
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
 
 jobs:
+  verify:
+    name: release | verify
+    # Environments only admit v* tags, so a run from a branch stops here.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    cache-mode: none
+    permissions:
+      contents: read
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+            pypi.org
+            files.pythonhosted.org
+            registry.npmjs.org
+            nodejs.org
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          tools: uv
+          cache: none
+      - run: mise run release:verify --tagged "$TAG"
 
-  # ── Stage 1: Security Audit ────────────────────────────────────────────────
-  security:
-    name: "Security Audit"
-    uses: ./.github/workflows/_security.yml
-
-  # ── Stage 2: Link Check ────────────────────────────────────────────────────
-  link-check:
-    name: "Link Check"
-    uses: ./.github/workflows/_link-check.yml
-    with:
-      fail_on_error: true
-
-  # ── Stage 3: Full Verification ─────────────────────────────────────────────
-  test:
-    name: "Full Verification Suite"
-    uses: ./.github/workflows/_tests.yml
-    with:
-      test_matrix: >-
-        [
-          {"level": "unit", "types": "smoke, sanity, regression"},
-          {"level": "integration", "types": "smoke, sanity, regression"},
-          {"level": "e2e", "types": "smoke, sanity, regression"}
-        ]
-      generate_coverage: true
-      publish_results: true
-      retention_days: 90
-
-  # ── Stage 4: Versioned Docs ────────────────────────────────────────────────
-  docs:
-    name: "Versioned Docs"
-    uses: ./.github/workflows/_docs.yml
-    with:
-      build_type: "release"
-      alias: "${{ github.ref_name }}"
-
-  # ── Stage 5: Immutable Build ───────────────────────────────────────────────
   build:
-    name: "Release Build"
-    needs: [test, security]
-    uses: ./.github/workflows/_build_package.yml
-    with:
-      build_type: "release"
+    name: release | build
+    needs: [verify]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+            pypi.org
+            files.pythonhosted.org
+            registry.npmjs.org
+            nodejs.org
+            fulcio.sigstore.dev
+            rekor.sigstore.dev
+            tuf-repo-cdn.sigstore.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          cache: none
+      - run: mise run node:setup
+      - run: mise run release:build "$TAG"
+      - name: Name the SBOM
+        run: echo "SBOM=build/sbom/markurtz-${TAG#v}-source.spdx.json" >>"$GITHUB_ENV"
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Attest the SBOM for the source archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*-source.tar.gz
+          sbom-path: ${{ env.SBOM }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
 
-  # ── Stage 6: Publish Artifacts ─────────────────────────────────────────────
-  publish:
-    name: "Publish Release"
-    needs: build
-    uses: ./.github/workflows/_publish.yml
-    with:
-      build_type: "release"
-      build_location: "dist/"
+  approve:
+    name: release | approve
+    needs: ["build"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    cache-mode: none
+    environment: release
+    permissions: {}
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - run: echo "::notice::$TAG approved"
 
+  github-release:
+    name: release | GitHub
+    needs: ["approve"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    cache-mode: none
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+            pypi.org
+            files.pythonhosted.org
+            registry.npmjs.org
+            nodejs.org
+            fulcio.sigstore.dev
+            rekor.sigstore.dev
+            tuf-repo-cdn.sigstore.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          cache: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      # Ensure every asset has an SPDX 3.0 sidecar, emit one release-wide SPDX 2.3
+      # SBOM for GitHub attestation + download, and refresh SHA256SUMS over all files.
+      - name: Prepare SBOMs and checksums
+        id: sboms
+        run: |
+          version="${TAG#v}"
+          sbom="dist/markurtz-$version-release-spdx2.spdx.json"
+          rm -rf build/subjects build/sbom-stage
+          mkdir -p build/subjects build/sbom-stage
+          for asset in dist/*; do
+            case "$asset" in *.spdx.json | *.txt | */SHA256SUMS | */dist-manifest.json) continue ;; esac
+            [ -f "$asset.spdx.json" ] || syft scan "file:$asset" --quiet --output "spdx-json@3.0=$asset.spdx.json"
+            cp "$asset" build/subjects/
+            cp "$asset" build/sbom-stage/
+          done
+          syft scan "dir:build/sbom-stage" --quiet --source-name "markurtz" --source-version "$version" \
+            --output "spdx-json@2.3=$sbom"
+          echo "path=$sbom" >>"$GITHUB_OUTPUT"
+          (cd dist && rm -f SHA256SUMS && sha256sum -- * >SHA256SUMS)
+      - name: Attest the release SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/subjects/*
+          sbom-path: ${{ steps.sboms.outputs.path }}
+      - name: Attest the release checksums
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/SHA256SUMS
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run release:publish "$TAG"
+      - name: Summarize the release
+        env:
+          REPO_URL: https://github.com/markurtz/markurtz
+        run: |
+          {
+            echo "### Release $TAG"
+            echo ""
+            echo "- **GitHub Release:** $REPO_URL/releases/tag/$TAG"
+            if [ -f dist/SHA256SUMS ]; then
+              echo "- **SHA256SUMS entries:** $(wc -l <dist/SHA256SUMS | tr -d ' ')"
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+  ci-failure:
+    name: ci-failure
+    if: always() && github.event_name != 'pull_request'
+    needs: ["verify", "build", "approve", "github-release"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || (github.ref_type != 'tag' && 'skipped' || 'success') }}

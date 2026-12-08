@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# trivy: config scanning for Dockerfiles, Kubernetes, Terraform and Helm (mise run security).
+# Workflows are zizmor's job. Docs: https://trivy.dev/latest/docs/references/configuration/config-file/
+severity:
+  - MEDIUM
+  - HIGH
+  - CRITICAL
+misconfiguration:
+  scanners:
+    - dockerfile
+    - kubernetes
+    - terraform
+    - helm
+scan:
+  skip-dirs:
+    - .venv
+    - node_modules
+    - site
+    - target

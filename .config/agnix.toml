@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# agnix: the agent-file linter agents-verify.yml runs, with its findings in code
+# scanning. Options: https://github.com/agent-sh/agnix
+severity = "Warning"
+# Skip generated/non-agent markdown trees (concept docs and agent reference docs
+# contain example snippets and frontmatter placeholders, not live agent configs).
+exclude = ["node_modules/**", ".git/**", "target/**", ".venv/**", "site/**", "docs/concepts/**", "docs/project/agents/**"]

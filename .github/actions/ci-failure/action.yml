@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Failure notice: one open `ci-failure` issue per workflow. A failed run opens
+# it or adds a comment with the failed jobs; the next green run closes it.
+name: ci-failure
+description: Open, update or close the ci-failure issue for this workflow
+
+inputs:
+  token:
+    description: A token with issues write and actions read (the job's GITHUB_TOKEN)
+    required: true
+  status:
+    description: The run's outcome, failure, success or skipped (skipped changes nothing)
+    required: true
+  key:
+    description: Optional scope key so multi-schedule workflows track separate issues
+    required: false
+    default: ""
+  allow-close:
+    description: Whether a non-failure status may close an existing open issue ("false" keeps it open)
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Report the run on the ci-failure issue
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        RUN_STATUS: ${{ inputs.status }}
+        ISSUE_KEY: ${{ inputs.key }}
+        ALLOW_CLOSE: ${{ inputs.allow-close }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |-
+          const fs = require("node:fs");
+          const writeSummary = (lines) => {
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`, "utf8");
+            }
+          };
+          if (process.env.RUN_STATUS === "skipped") {
+            writeSummary(["### CI Failure Notice", "", "Run skipped updating any `ci-failure` issue."]);
+            return;
+          }
+          const { owner, repo } = context.repo;
+          const key = (process.env.ISSUE_KEY || "").trim();
+          const title = key ? `ci-failure: ${context.workflow} (${key})` : `ci-failure: ${context.workflow}`;
+          const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+          const open = await github.paginate(github.rest.issues.listForRepo, {
+            owner, repo, state: "open", labels: "ci-failure", per_page: 100,
+          });
+          const issue = open.find((item) => item.title === title && !item.pull_request);
+          if (process.env.RUN_STATUS !== "failure") {
+            if (issue) {
+              if (process.env.ALLOW_CLOSE === "false") {
+                core.notice(`Skipping auto-close for #${issue.number}: one or more jobs in this run were skipped.`);
+                writeSummary([
+                  "### CI Failure Notice",
+                  "",
+                  `Skipped closing [#${issue.number}](${issue.html_url}) because one or more jobs in this run were skipped.`,
+                ]);
+                return;
+              }
+              if (context.eventName === "push") {
+                const { data: repoInfo } = await github.rest.repos.get({ owner, repo });
+                const { data: branch } = await github.rest.repos.getBranch({
+                  owner, repo, branch: repoInfo.default_branch,
+                });
+                if (context.sha !== branch.commit.sha) {
+                  core.notice(
+                    `Skipping auto-close for #${issue.number}: ${context.sha.slice(0, 7)} is behind ${repoInfo.default_branch} HEAD ${branch.commit.sha.slice(0, 7)}.`,
+                  );
+                  writeSummary([
+                    "### CI Failure Notice",
+                    "",
+                    `Skipped closing [#${issue.number}](${issue.html_url}): commit \`${context.sha.slice(0, 7)}\` is behind \`${repoInfo.default_branch}\` HEAD (\`${branch.commit.sha.slice(0, 7)}\`).`,
+                  ]);
+                  return;
+                }
+              }
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: issue.number, body: `Fixed: [this run](${runUrl}) passed.`,
+              });
+              await github.rest.issues.update({
+                owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed",
+              });
+              writeSummary([
+                "### CI Failure Notice",
+                "",
+                `Closed [#${issue.number}](${issue.html_url}) after passing [run ${context.runNumber}](${runUrl}).`,
+              ]);
+            } else {
+              writeSummary(["### CI Failure Notice", "", "No open `ci-failure` issue for this workflow."]);
+            }
+            return;
+          }
+          const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+            owner, repo, run_id: context.runId, per_page: 100,
+          });
+          const failed = jobs.filter((job) => ["failure", "cancelled", "timed_out"].includes(job.conclusion));
+          const lines = failed.map((job) => `- [${job.name}](${job.html_url}): ${job.conclusion}`);
+          const body = [
+            `[${context.workflow} run ${context.runNumber}](${runUrl}) failed on \`${context.ref}\` at ${context.sha.slice(0, 7)}.`,
+            "",
+            ...(lines.length ? lines : ["- See the run for details."]),
+          ].join("\n");
+          let tracked;
+          if (issue) {
+            await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+            tracked = issue;
+          } else {
+            tracked = (await github.rest.issues.create({ owner, repo, title, body, labels: ["ci-failure"] })).data;
+          }
+          writeSummary([
+            "### CI Failure Notice",
+            "",
+            `${issue ? "Updated" : "Opened"} [#${tracked.number}](${tracked.html_url}) for \`${title}\`.`,
+            "",
+            ...(lines.length ? lines : ["- See the run for details."]),
+          ]);

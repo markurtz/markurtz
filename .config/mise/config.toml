@@ -1,0 +1,667 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Settings, env and the verb registry. Tool pins live in .config/mise/conf.d/ (one file per block)
+# and file tasks live in .config/mise/tasks/. `mise run <verb>` runs that verb in every enabled block.
+min_version = "2026.11.0"
+# Mask credential-shaped environment variables in `mise run` task output while
+# leaving boolean switches (CHANGED_ONLY, LINKS_OFFLINE, ...) readable.
+redactions = ["*_TOKEN", "*_SECRET", "*_KEY", "*_PASSWORD", "DATABASE_URL"]
+
+# .config/mise/mise.lock pins every tool's exact version, URL and checksum for the
+# platforms contributors and CI use. The first render writes it with `mise
+# lock`; after that `mise install` keeps it current as pins change. Commit it.
+[settings]
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64"]
+
+[env]
+_.file = ".env"
+# OCI_PLATFORMS = "linux/amd64,linux/arm64"  # oci: platforms for oci:build (default: this machine's)
+
+ASTRO_TELEMETRY_DISABLED = "1"
+
+
+# ------------------------------------------------------------------ root verbs
+
+[tasks."setup"]
+description = "Install tools, dependencies and git hooks. Never prompts"
+depends = ["core:setup", "node:setup"]
+
+[tasks."format"]
+description = "Rewrite files (--check only reports)"
+usage = '''
+flag "--check" help="Only report files that would change"
+arg "[files]..." help="Limit to these files" var=#true
+'''
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=tasks/core/_lib.sh
+source .config/mise/tasks/core/_lib.sh
+core_split_words __files "${usage_files:-}"
+set -- ${__files[@]+"${__files[@]}"}
+check_flag=()
+if [ "${usage_check:-false}" = "true" ]; then check_flag=(--check); fi
+# `--` ends the flags, so a file name never reads as one.
+mise run --quiet core:format ${check_flag[@]+"${check_flag[@]}"} ${1+--} "$@"
+mise run --quiet oci:format ${check_flag[@]+"${check_flag[@]}"} ${1+--} "$@"
+mise run --quiet node:format ${check_flag[@]+"${check_flag[@]}"} ${1+--} "$@"
+"""
+
+[tasks."lint"]
+description = "Static checks that do not need types"
+depends = ["core:lint", "oci:lint", "node:lint"]
+
+[tasks."types"]
+description = "Type checking"
+depends = ["web:types", "api:types"]
+
+[tasks."security"]
+description = "Secret, dependency, config and license scans"
+depends = ["core:security", "oci:security", "node:security"]
+
+[tasks."test-unit"]
+description = "Unit tests"
+depends = ["web:test-unit", "api:test-unit"]
+
+[tasks."test-int"]
+description = "Integration tests"
+depends = ["core:test-int"]
+
+[tasks."test-e2e"]
+description = "End-to-end tests against built artifacts"
+depends = ["core:test-e2e", "oci:test-e2e", "web:test-e2e"]
+
+[tasks."test-docs"]
+description = "Code samples in the docs"
+run = "echo 'test-docs: skipped, no enabled block has this verb'"
+
+[tasks."cov"]
+description = "Coverage reports (lcov and Markdown)"
+depends = ["web:cov"]
+
+[tasks."build"]
+description = "Build artifacts and run package checks"
+depends = ["oci:build", "web:build", "api:build"]
+
+[tasks."docs"]
+description = "Build API reference for each block"
+depends = ["web:docs"]
+
+[tasks."compat"]
+description = "API and minimum-version compatibility"
+run = "echo 'compat: skipped, no enabled block has this verb'"
+
+[tasks.check]
+description = "Format check, lint, types, unit tests, and derived files up to date"
+depends = ["format --check", "lint", "types", "test-unit", "gen --check"]
+
+[tasks."check:fast"]
+description = "Format check and per-file lint on changed files, plus full-project types"
+env = { CHANGED_ONLY = "1" }
+# A task's env reaches its `run` commands but not its `depends`, so the checks run
+# as sub-invocations (`:::` runs them in parallel).
+run = "mise run --quiet format --check ::: lint ::: types"
+
+[tasks.gen]
+description = "Regenerate derived files (AGENTS.md, CODEOWNERS, dependency config, labels, ...)"
+usage = 'flag "--check" help="Fail if a derived file is out of date instead of writing it"'
+run = """
+#!/usr/bin/env bash
+set -e
+if [ "${usage_check:-false}" = "true" ]; then
+  rc=0
+  mise run --quiet examples:gen --check || rc=1
+  mise run --quiet agents:gen --check || rc=1
+  mise run --quiet agents:compile --check || rc=1
+  mise run --quiet repo:gen --check || rc=1
+  mise run --quiet tokens --check || rc=1
+  node scripts/readme/generate.ts --check || rc=1
+  exit "$rc"
+fi
+mise run --quiet examples:gen
+mise run --quiet agents:gen
+mise run --quiet agents:compile
+mise run --quiet repo:gen
+mise run --quiet tokens
+node scripts/readme/generate.ts
+"""
+
+# ------------------------------------------------------------------ core
+[tasks."core:setup"]
+description = "Install core tools and git hooks"
+run = [
+  "if [ -f .config/mise/mise.lock ] || [ -f mise.lock ]; then mise install --locked --quiet; else mise install --quiet; fi",
+  "mise run --quiet hooks:install",
+  "mise run --quiet agents:links",
+  "git rev-parse --git-dir >/dev/null 2>&1 && git config blame.ignoreRevsFile .git-blame-ignore-revs || true",
+]
+
+[tasks."core:hooks"]
+description = "Install git hooks (the hooks verb; same as hooks:install)"
+depends = ["hooks:install"]
+
+[tasks."hooks:install"]
+description = "Install the git pre-commit hook, which runs hooks:run on each commit"
+# Mise writes the hook, so it runs the repo's pinned tools from .config/mise/.
+run = "git rev-parse --git-dir >/dev/null 2>&1 && mise generate git-pre-commit --write --task hooks:run || true"
+
+[tasks."hooks:run"]
+description = "Run the .pre-commit-config.yaml hooks on the staged files with prek (CORE_HOOKS_ALL=1 checks all files)"
+run = """
+if [ "${CORE_HOOKS_ALL:-0}" = "1" ]; then
+  prek run -c .pre-commit-config.yaml --all-files "$@"
+else
+  prek run -c .pre-commit-config.yaml "$@"
+fi
+"""
+
+[tasks."core:test-e2e"]
+description = "Run every example (examples/manifest.toml); each one asserts its own results"
+run = "mise run --quiet test-examples"
+# core:format, core:lint, core:security and core:test-int are file tasks in .config/mise/tasks/core/.
+
+# ------------------------------------------------------------------ oci
+# Tasks that need Docker skip with a note when no Docker daemon answers, so setup
+# and check work in a bare container. Images build from Docker Hardened Images on
+# dhi.io: run `docker login dhi.io` once with a Docker account.
+[tasks."oci:lint"]
+description = "Lint the Dockerfile with hadolint and the compose files with dclint"
+run = """
+set -e
+hadolint --config .config/hadolint.yaml Dockerfile
+set -- compose.yaml compose.override.yaml compose.deploy.yaml
+if [ -f examples/compose.yaml ]; then set -- "$@" examples/compose.yaml; fi
+dclint --config .config/dclint.yaml "$@"
+if docker compose version >/dev/null 2>&1; then
+  docker compose -f compose.yaml -f compose.deploy.yaml config --quiet
+  if [ -f examples/compose.yaml ]; then
+    docker compose -f examples/compose.yaml config --quiet
+  fi
+else
+  echo "-- oci: docker compose config skipped (no docker compose)"
+fi
+"""
+
+[tasks."oci:format"]
+description = "Format the compose files with dclint (--check only reports)"
+usage = '''
+flag "--check" help="Only report files that would change"
+arg "[files]..." help="Run only when one is a compose file; they are formatted together" var=#true
+'''
+run = """
+#!/usr/bin/env bash
+set -eu
+source .config/mise/tasks/core/_lib.sh
+core_split_words __files "${usage_files:-}"
+set -- ${__files[@]+"${__files[@]}"}
+if [ "$#" -gt 0 ]; then
+  compose=0
+  for file in "$@"; do
+    case "$file" in compose.yaml|compose.*.yaml|./compose.yaml|./compose.*.yaml|examples/compose.yaml|./examples/compose.yaml) compose=1 ;; esac
+  done
+  [ "$compose" = 1 ] || exit 0
+fi
+set -- compose.yaml compose.override.yaml compose.deploy.yaml
+if [ -f examples/compose.yaml ]; then set -- "$@" examples/compose.yaml; fi
+if [ "${usage_check:-false}" = "true" ]; then
+  dclint --config .config/dclint.yaml "$@"
+else
+  dclint --config .config/dclint.yaml --fix "$@"
+fi
+"""
+
+[tasks."oci:build"]
+description = "Build the image with buildx for OCI_PLATFORMS (default: this machine), with SBOM and provenance"
+run = """
+#!/usr/bin/env bash
+set -e
+if [ "${OCI_BUILD:-}" = "skip" ]; then
+  echo "-- oci: build skipped (OCI_BUILD=skip)"
+  exit 0
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "-- oci: build skipped (no Docker daemon)"
+  # CI shows the skip on the run summary, so a green run never hides it.
+  if [ "${CI:-}" = "true" ]; then echo "::warning::oci: build skipped (no Docker daemon)"; fi
+  exit 0
+fi
+# Without a dhi.io login the base images cannot be read: say so instead of failing.
+base=$(awk 'toupper($1) == "FROM" && index($2, "dhi.io/") == 1 { print $2; exit }' Dockerfile)
+if [ -n "$base" ] && ! probe=$(docker buildx imagetools inspect "$base" 2>&1 >/dev/null); then
+  case "$probe" in
+    *401*|*nauthorized*|*"authentication required"*)
+      echo "-- oci: build skipped (not logged in to dhi.io; run docker login dhi.io)"
+      # CI shows the skip on the run summary, so a green run never hides it.
+      if [ "${CI:-}" = "true" ]; then echo "::warning::oci: build skipped (not logged in to dhi.io; run docker login dhi.io)"; fi
+      exit 0
+      ;;
+  esac
+fi
+platforms=${OCI_PLATFORMS:-}
+flags=(--sbom=true --provenance=mode=max)
+# The classic image store (docker driver, no containerd snapshotter) holds neither
+# attestations nor multi-platform images: build without them there; CI adds both.
+driver=$(docker buildx inspect 2>/dev/null | awk '$1 == "Driver:" { print $2; exit }')
+if [ "$driver" = "docker" ] && ! docker info 2>/dev/null | grep -q snapshotter; then
+  echo "-- oci: no SBOM or provenance locally (the classic image store cannot hold them)"
+  flags=()
+fi
+case "$platforms" in
+  *,*) echo "-- oci: built for $platforms and not loaded (load needs one platform)" ;;
+  *) flags+=(--load) ;;
+esac
+docker buildx build ${platforms:+--platform "$platforms"} ${flags[@]+"${flags[@]}"} \\
+  --tag "${OCI_IMAGE:-markurtz:local}" .
+"""
+
+[tasks."oci:test-e2e"]
+description = "Run container-structure-test against the built image (oci:build first)"
+run = """
+set -e
+image=${OCI_IMAGE:-markurtz:local}
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "-- oci: structure test skipped ($image is not built; run mise run oci:build)"
+  # CI shows the skip on the run summary, so a green run never hides it.
+  if [ "${CI:-}" = "true" ]; then echo "::warning::oci: structure test skipped ($image is not built; run mise run oci:build)"; fi
+  exit 0
+fi
+container-structure-test test --image "$image" --config .config/cst.yaml
+"""
+
+[tasks."oci:security"]
+description = "Scan the built image with trivy for vulnerabilities and secrets (SECURITY_OFFLINE=1 skips)"
+run = """
+set -e
+image=${OCI_IMAGE:-markurtz:local}
+if [ "${SECURITY_OFFLINE:-0}" = "1" ]; then
+  echo "-- oci: image scan skipped (SECURITY_OFFLINE=1)"
+  exit 0
+fi
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "-- oci: image scan skipped ($image is not built; run mise run oci:build)"
+  # CI shows the skip on the run summary, so a green run never hides it.
+  if [ "${CI:-}" = "true" ]; then echo "::warning::oci: image scan skipped ($image is not built; run mise run oci:build)"; fi
+  exit 0
+fi
+trivy image --config .config/trivy.yaml --scanners vuln,secret --exit-code 1 "$image"
+"""
+
+# ------------------------------------------------------------------ node
+# One pnpm workspace at the root (pnpm-workspace.yaml) holds every npm package;
+# node:format and node:lint (.config/mise/tasks/node/) cover all their files.
+[tasks."node:setup"]
+description = "Install the workspace's npm packages from pnpm-lock.yaml"
+# Wait for core:setup (`mise install`) before running pnpm in parallel `mise run setup`.
+wait_for = ["core:setup"]
+run = """
+set -e
+# A fresh render has no lockfile yet: the first install writes it.
+if [ -f pnpm-lock.yaml ]; then
+  pnpm install --frozen-lockfile --silent
+else
+  pnpm install --silent
+fi
+"""
+
+[tasks."node:security"]
+description = "Warn on runtime JavaScript dependency licenses outside the Apache-2.0 allowlist (SECURITY_LICENSE_STRICT=1 fails)"
+run = """
+#!/usr/bin/env bash
+set -eu
+if [ ! -f pnpm-lock.yaml ] || [ ! -d node_modules ]; then
+  echo "-- node: security skipped, run mise run node:setup first"
+  exit 0
+fi
+pnpm licenses list --prod --recursive --json | node -e '
+const fs = require("fs");
+const allowedSet = new Set([
+  "apache-2.0",
+  "apache-2.0 with llvm-exception",
+  "mit",
+  "bsd-2-clause",
+  "bsd-3-clause",
+  "isc",
+  "unicode-3.0",
+  "unicode-dfs-2016",
+  "cc0-1.0",
+  "zlib",
+  "mpl-2.0",
+]);
+function isAllowed(expr) {
+  const s = String(expr || "").trim();
+  if (!s) return false;
+  let pos = 0;
+  function skipWs() {
+    while (pos < s.length && /\\s/.test(s[pos])) pos += 1;
+  }
+  function matchOp(op) {
+    const sub = s.slice(pos);
+    const m = op === "OR"
+      ? /^OR(?=\\s|\\(|\\)|$)/.exec(sub)
+      : /^AND(?=\\s|\\(|\\)|$)/.exec(sub);
+    if (!m) return false;
+    pos += m[0].length;
+    return true;
+  }
+  function parseOr() {
+    let val = parseAnd();
+    if (val === null) return null;
+    while (true) {
+      const saved = pos;
+      skipWs();
+      if (!matchOp("OR")) {
+        pos = saved;
+        break;
+      }
+      const rhs = parseAnd();
+      if (rhs === null) return null;
+      val = val || rhs;
+    }
+    return val;
+  }
+  function parseAnd() {
+    let val = parsePrimary();
+    if (val === null) return null;
+    while (true) {
+      const saved = pos;
+      skipWs();
+      if (!matchOp("AND")) {
+        pos = saved;
+        break;
+      }
+      const rhs = parsePrimary();
+      if (rhs === null) return null;
+      val = val && rhs;
+    }
+    return val;
+  }
+  function parsePrimary() {
+    skipWs();
+    if (pos >= s.length) return null;
+    if (s[pos] === "(") {
+      pos += 1;
+      const val = parseOr();
+      if (val === null) return null;
+      skipWs();
+      if (s[pos] !== ")") return null;
+      pos += 1;
+      return val;
+    }
+    if (matchOp("OR") || matchOp("AND")) return null;
+    const start = pos;
+    let depth = 0;
+    while (pos < s.length) {
+      const ch = s[pos];
+      if (ch === "(") {
+        depth += 1;
+        pos += 1;
+      } else if (ch === ")") {
+        if (depth === 0) break;
+        depth -= 1;
+        pos += 1;
+      } else if (depth === 0 && /^\\s+(?:OR|AND)(?=\\s|\\(|\\)|$)/.test(s.slice(pos))) {
+        break;
+      } else {
+        pos += 1;
+      }
+    }
+    if (depth !== 0) return null;
+    const atom = s.slice(start, pos).trim().toLowerCase();
+    return atom ? allowedSet.has(atom) : null;
+  }
+  const res = parseOr();
+  skipWs();
+  return res === true && pos === s.length;
+}
+const raw = fs.readFileSync(0, "utf8").trim() || "{}";
+const data = JSON.parse(raw);
+let checked = 0;
+let warns = 0;
+for (const [lic, entries] of Object.entries(data)) {
+  const list = Array.isArray(entries) ? entries : [];
+  checked += list.length;
+  if (!isAllowed(lic)) {
+    for (const pkg of list) {
+      warns += 1;
+      const ver = Array.isArray(pkg.versions) ? pkg.versions.join(",") : (pkg.version || "");
+      const msg = `node:security: ${pkg.name}@${ver} uses non-allowlisted license ${JSON.stringify(lic)}`;
+      console.error(`warning: ${msg}`);
+      if (process.env.CI === "true") console.log(`::warning::${msg}`);
+    }
+  }
+}
+console.log(`-- node: checked ${checked} runtime packages (${warns} license warnings)`);
+if (warns > 0 && process.env.SECURITY_LICENSE_STRICT === "1") {
+  console.error("node:security: failing because SECURITY_LICENSE_STRICT=1");
+  process.exit(1);
+}
+'
+"""
+
+# ------------------------------------------------------------------ web
+# The Astro app in the repo root, a static site. node:format and
+# node:lint cover its files; these tasks run there with the workspace's packages.
+[tasks."web:serve"]
+description = "Run the app's dev server with live reload"
+dir = "."
+run = """
+set -e
+if [ "${DESKTOP_WEB:-0}" = "1" ]; then export WEB_BASE_PATH=""; fi
+pnpm exec astro dev
+"""
+
+[tasks."web:types"]
+description = "Type-check the app (astro check, strict)"
+dir = "."
+run = "pnpm exec astro check --minimumSeverity warning"
+
+[tasks."web:test-unit"]
+description = "Unit and component tests with Vitest and Testing Library (jsdom; MSW blocks real requests); TEST_CADENCE filters by tag"
+usage = 'arg "[args]..." help="Extra vitest arguments, such as --coverage" var=#true'
+dir = "."
+run = """
+#!/usr/bin/env bash
+set -eu
+source "./.config/mise/tasks/core/_lib.sh"
+core_split_words __args "${usage_args:-}"
+set -- ${__args[@]+"${__args[@]}"}
+pattern=""
+case "${TEST_CADENCE:-}" in
+  pr) pattern='(?!.*@(regression|on_main|on_nightly|on_weekly)\\b)^.*$|@on_pr\\b' ;;
+  main) pattern='(?!.*@(on_nightly|on_weekly)\\b)^.*$|@(on_pr|on_main)\\b' ;;
+  nightly) pattern='(?!.*@on_weekly\\b)^.*$|@(on_pr|on_main|on_nightly)\\b' ;;
+  weekly|all|"") ;;
+  *) echo "web:test-unit: unknown TEST_CADENCE=$TEST_CADENCE" >&2; exit 2 ;;
+esac
+set -- vitest run --passWithNoTests "$@"
+if [ -n "$pattern" ]; then
+  set -- "$@" -t "$pattern"
+fi
+pnpm exec "$@"
+"""
+
+[tasks."web:cov"]
+description = "Unit tests with V8 coverage into coverage/web.{lcov,json}; COVERAGE_BASE=<ref> adds diff coverage"
+dir = "."
+run = """
+set -e
+rm -f "./coverage/web-diff.json" "./coverage/web-diff.md"
+pnpm exec vitest run --coverage --passWithNoTests
+(
+  cd "."
+  mkdir -p coverage
+  uv run --no-project --quiet python - <<'PY'
+import pathlib
+src = pathlib.Path("coverage/lcov.info")
+prefix = ""
+lines = []
+if src.is_file():
+    for line in src.read_text(encoding="utf-8").splitlines():
+        if prefix and line.startswith("SF:") and not line.startswith(f"SF:{prefix}"):
+            sf = line[3:].lstrip("./")
+            line = f"SF:{prefix}{sf}"
+        lines.append(line)
+pathlib.Path("coverage/web.lcov").write_text("\\n".join(lines) + ("\\n" if lines else ""), encoding="utf-8")
+PY
+  if [ -n "${COVERAGE_BASE:-}" ] && [ -s coverage/web.lcov ]; then
+    diff-cover coverage/web.lcov --compare-branch "$COVERAGE_BASE" --diff-range-notation .. \\
+      --format json:coverage/web-diff.json,markdown:coverage/web-diff.md --quiet
+  fi
+  uv run --no-project --quiet python - <<'PY'
+import json, pathlib
+summary_path = pathlib.Path("coverage/coverage-summary.json")
+total = 0.0
+if summary_path.is_file():
+    total = float(json.loads(summary_path.read_text(encoding="utf-8")).get("total", {}).get("lines", {}).get("pct", 0.0))
+out = {"total": round(total, 1)}
+diff = pathlib.Path("coverage/web-diff.json")
+if diff.is_file():
+    changed = json.loads(diff.read_text(encoding="utf-8"))
+    out["diff"] = changed.get("total_percent_covered")
+    out["diff_lines"] = changed.get("total_num_lines")
+pathlib.Path("coverage/web.json").write_text(json.dumps(out) + "\\n", encoding="utf-8")
+PY
+)
+"""
+
+[tasks."web:build"]
+description = "Build the static site into out/ and check its size budget (size-limit); SITE_LAUNCH=1 also fails on held facts"
+dir = "."
+run = """
+set -e
+# WEB_BASE_PATH is the folder the site is served from: /markurtz/ on GitHub Pages until
+# the domain is set (N-118), so the default build and the e2e suite use the sub-path.
+export WEB_BASE_PATH="${WEB_BASE_PATH-/markurtz/}"
+if [ "${DESKTOP_WEB:-0}" = "1" ]; then export WEB_BASE_PATH=""; fi
+# The launch build refuses any held fact or stand-in (N-120); the Pages build reports them.
+if [ "${SITE_LAUNCH:-0}" = "1" ]; then node scripts/content/check-held.ts --launch; else node scripts/content/check-held.ts --quiet; fi
+pnpm exec astro build
+# A site with no JavaScript or CSS (for example after hello-agentic:strip) has nothing to budget.
+if [ -n "$(find out -name '*.js' -print -quit)" ] || [ -n "$(find out -name '*.css' -print -quit)" ]; then
+  pnpm exec size-limit --ignore-missing
+else
+  echo "-- web: no JavaScript or CSS in out/, size budget skipped"
+fi
+"""
+
+[tasks."web:test-e2e"]
+description = "Browser tests on the built site with Playwright, including axe accessibility scans; TEST_CADENCE filters by tag and browser"
+dir = "."
+run = """
+set -e
+# The suite serves out/ under the same base path web:build used.
+export WEB_BASE_PATH="${WEB_BASE_PATH-/markurtz/}"
+if [ "${WEB_E2E_SKIP_BUILD:-}" != "1" ]; then
+  mise run --quiet --skip-deps web:build
+fi
+pattern=""
+project_flag=""
+browsers="chromium firefox webkit"
+case "${TEST_CADENCE:-}" in
+  pr)
+    pattern='(?=.*@smoke\\b)(?!.*@(on_main|on_nightly|on_weekly)\\b)^.*$|@on_pr\\b'
+    project_flag="--project=chromium"
+    browsers="chromium"
+    ;;
+  main)
+    pattern='^(?!.*@(regression|on_nightly|on_weekly)\\b).*$|^(?=.*@smoke\\b)(?!.*@(on_nightly|on_weekly)\\b).*$|@(on_pr|on_main)\\b'
+    ;;
+  nightly)
+    pattern='^(?!.*@on_weekly\\b).*$|@(on_pr|on_main|on_nightly)\\b'
+    ;;
+  weekly|all|"")
+    ;;
+  *) echo "web:test-e2e: unknown TEST_CADENCE=$TEST_CADENCE" >&2; exit 2 ;;
+esac
+if [ "${CI:-}" != "true" ]; then
+  # $browsers is a fixed space-separated browser list (chromium [firefox webkit]).
+  # shellcheck disable=SC2086
+  pnpm exec playwright install $browsers
+fi
+set -- playwright test --pass-with-no-tests
+if [ -n "$project_flag" ]; then
+  set -- "$@" "$project_flag"
+fi
+if [ -n "$pattern" ]; then
+  set -- "$@" --grep "$pattern"
+fi
+pnpm exec "$@"
+"""
+
+[tasks."web:docs"]
+description = "TypeDoc API reference (skipped when the docs block is off)"
+run = "echo '-- web: TypeDoc skipped, the docs block is off'"
+
+# ------------------------------------------------------------------ site
+# The site's own tools: tokens, the held-fact check and the media CLI (scripts/).
+[tasks.tokens]
+description = "Regenerate src/styles/tokens.css from design/tokens.json (--check only reports)"
+usage = 'flag "--check" help="Fail if tokens.css is out of date instead of writing it"'
+run = """
+#!/usr/bin/env bash
+set -e
+if [ "${usage_check:-false}" = "true" ]; then exec node scripts/tokens.ts --check; fi
+exec node scripts/tokens.ts
+"""
+
+[tasks."content:check-held"]
+description = "List held facts and stand-in media; --launch fails while any remain (N-120)"
+usage = 'flag "--launch" help="Fail on any held fact or stand-in"'
+run = """
+#!/usr/bin/env bash
+set -e
+if [ "${usage_launch:-false}" = "true" ]; then exec node scripts/content/check-held.ts --launch; fi
+exec node scripts/content/check-held.ts
+"""
+
+[tasks.media]
+description = "Prepare photos and films: resize, encode, upload (MEDIA_DRIVER local or r2) and record them in media.yaml"
+# Extra arguments pass through: mise run media prepare <folder>
+run = "node scripts/media/cli.ts"
+
+# ------------------------------------------------------------------ api
+# The contact and oEmbed API in apps/api (N-109, N-113): Hono on Node, bundled into one
+# file for the image (Dockerfile) that Cloud Run runs.
+[tasks."api:serve"]
+description = "Run the API locally on PORT (default 8080) with the console email and test spam drivers"
+dir = "apps/api"
+env = { EMAIL_DRIVER = "console", SPAM_DRIVER = "test", CONTENT_DIR = "../../content" }
+run = "pnpm run start"
+
+[tasks."api:types"]
+description = "Type-check the API (tsc, strict)"
+dir = "apps/api"
+run = "pnpm exec tsc --noEmit -p ."
+
+[tasks."api:test-unit"]
+description = "The API's unit tests (Vitest, no network)"
+dir = "apps/api"
+run = "pnpm exec vitest run --passWithNoTests"
+
+[tasks."api:build"]
+description = "Bundle the API into apps/api/dist/server.mjs with rolldown"
+dir = "apps/api"
+run = "pnpm run build"
+
+[tasks."api:deploy"]
+description = "Build the image, push it to Artifact Registry and deploy it to Cloud Run (needs gcloud auth; CI uses Workload Identity Federation)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+: "${GCP_PROJECT:?set GCP_PROJECT}" "${GCP_REGION:?set GCP_REGION}"
+service=${API_SERVICE:-markurtz-api}
+repo=${GCP_ARTIFACT_REPO:-markurtz}
+image="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${repo}/${service}:${GITHUB_SHA:-$(git rev-parse HEAD)}"
+gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+OCI_IMAGE="$image" OCI_PLATFORMS=linux/amd64 mise run --quiet oci:build
+docker push "$image"
+# Secrets come from Secret Manager by name; plain settings ride as env vars.
+gcloud run deploy "$service" --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$image" \\
+  --allow-unauthenticated --port 8080 --cpu 1 --memory 256Mi --min-instances 0 --max-instances 2 \\
+  --set-env-vars "SITE_URL=${SITE_URL:?set SITE_URL},EMAIL_DRIVER=resend,SPAM_DRIVER=turnstile,CONTACT_TO=${CONTACT_TO:?set CONTACT_TO},CONTACT_FROM=${CONTACT_FROM:?set CONTACT_FROM}" \\
+  --set-secrets "RESEND_API_KEY=resend-api-key:latest,TURNSTILE_SECRET=turnstile-secret:latest"
+url=$(gcloud run services describe "$service" --project "$GCP_PROJECT" --region "$GCP_REGION" --format 'value(status.url)')
+curl --fail --silent --show-error --retry 5 --retry-delay 3 "$url/health" >/dev/null
+echo "-- api: deployed $image to $url"
+"""

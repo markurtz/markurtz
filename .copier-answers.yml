@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: bbf04746
+_src_path: /Users/markkurtz/code/github/markurtz/template
+ack_days: 7
+agent_engine: claude
+agent_intake:
+- local
+- ci_failure
+agent_review: never
+author_email: ''
+author_name: Mark Kurtz
+bestpractices_id: ''
+blocks:
+- web
+- oci
+conduct_contact: ''
+dependency_updater: renovate
+description: Mark Kurtz's personal site and GitHub profile
+disclosure_days: 90
+funding: ''
+github_discussions: false
+governance_model: single
+license_holder: Mark Kurtz
+maintainer: markurtz
+maintainers:
+-   access:
+    - admin
+    - release
+    - secrets
+    areas:
+    - all
+    github: markurtz
+    name: Mark Kurtz
+node_lts:
+- '26'
+- '24'
+npm_scope: '@markurtz'
+owner: markurtz
+preferred_citation: {}
+project_name: markurtz
+providers:
+- claude
+registries: []
+repo_name: markurtz
+response_days: 7
+roadmap: false
+security_contact: ''
+size: web
+slug: markurtz
+web_framework: astro
+year: 2026

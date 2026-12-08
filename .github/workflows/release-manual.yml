@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+# Break-glass release path: the owner enters a version, the job checks that
+# CHANGELOG.md has its section, and tags main with the bots app token, which starts
+# release.yml. Kept permanently as a manual fallback alongside release-pr.yml.
+name: release-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 1.2.0 or 1.2.0-rc.1 (CHANGELOG.md needs a matching section)
+        type: string
+        required: true
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: release-manual
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: release | tag
+    # environments.bots and release:verify --tagged only accept main; release/* maintenance branches are not tagged here.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    cache-mode: none
+    environment: bots
+    permissions:
+      contents: read
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+            pypi.org
+            files.pythonhosted.org
+            registry.npmjs.org
+            nodejs.org
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          tools: uv
+          cache: none
+      - name: Check the version and its changelog section
+        env:
+          VERSION: ${{ inputs.version }}
+        run: mise run release:verify "v${VERSION#v}"
+      - name: Mint a short-lived bots app token
+        id: bots
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOTS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOTS_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Tag main
+        env:
+          GH_TOKEN: ${{ steps.bots.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: |-
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v${VERSION#v}" -f sha="$GITHUB_SHA"
+          echo "::notice::Tagged v${VERSION#v} at $GITHUB_SHA; release.yml takes it from here"

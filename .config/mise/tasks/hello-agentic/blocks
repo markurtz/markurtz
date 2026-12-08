@@ -1,0 +1,132 @@
+#!/usr/bin/env -S uv run --script --quiet
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="List, add or remove template blocks: copier update with a new blocks answer, at the current template version"
+#USAGE flag "--add <block>" var=#true help="Block to turn on; repeat for more"
+#USAGE flag "--remove <block>" var=#true help="Block to turn off; repeat for more"
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+
+"""
+hello-agentic:blocks: change which blocks this repo renders.
+
+With no flags, lists the enabled blocks from ``.copier-answers.yml``. With
+``--add`` or ``--remove``, reruns ``copier update`` at the template version the
+repo already uses (``--vcs-ref :current:``) with the new ``blocks`` answer, so
+the change is one reviewable diff: the block's files appear or go, and the
+shared files (.config/mise/config.toml, workflows, .gitignore) gain or lose its sections.
+``mise run gen`` then refreshes the derived files. copier validates the new
+selection, so an unknown block or a missing requirement stops with a message.
+
+Commit or stash local changes first: copier needs a clean working tree.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Annotated
+
+__all__ = ["current_blocks", "main", "next_blocks"]
+
+ANSWERS: Annotated[Path, "copier's answers file, committed at the repo root."] = Path.cwd() / ".copier-answers.yml"
+
+
+def main() -> int:
+    """
+    List the blocks, or apply the requested change through copier.
+
+    :returns: copier's exit code, or 0 after listing.
+    """
+    if (Path.cwd() / "copier.yml").is_file():
+        print(
+            "hello-agentic:blocks: refusing to run inside the template source repository (copier.yml found)",
+            file=sys.stderr,
+        )
+        return 2
+    # mise passes repeated flags shell-quoted in one string.
+    add = shlex.split(os.environ.get("usage_add", ""))
+    remove = shlex.split(os.environ.get("usage_remove", ""))
+    current = current_blocks(ANSWERS.read_text(encoding="utf-8"))
+    if not add and not remove:
+        print("core (always on)")
+        for name in current:
+            print(name)
+        return 0
+    wanted = next_blocks(current, add, remove)
+    if wanted == current:
+        print("hello-agentic:blocks: nothing to change")
+        return 0
+    print(f"hello-agentic:blocks: {', '.join(current) or 'none'} -> {', '.join(wanted) or 'none'}")
+    # A data file keeps the list a list: `--data blocks=[...]` reaches a
+    # multiselect question as one string.
+    with tempfile.TemporaryDirectory() as scratch:
+        data = Path(scratch) / "blocks.json"
+        data.write_text(json.dumps({"blocks": wanted}), encoding="utf-8")
+        command = [
+            "copier", "update", "--trust", "--defaults", "--conflict", "inline",
+            "--vcs-ref", ":current:", "--data-file", str(data),
+        ]
+        result = subprocess.run(command, check=False)
+    if result.returncode != 0:
+        print(
+            "hello-agentic:blocks: copier update failed; commit or stash local changes and resolve any errors before retrying",
+            file=sys.stderr,
+        )
+        return result.returncode
+    gen = subprocess.run(["mise", "run", "gen"], check=False)
+    if gen.returncode != 0:
+        print(
+            "hello-agentic:blocks: mise run gen failed; resolve any inline conflict markers (<<< / === / >>>), then run `mise run gen` again",
+            file=sys.stderr,
+        )
+    return gen.returncode
+
+
+def current_blocks(answers: str) -> list[str]:
+    """
+    Read the ``blocks`` answer from .copier-answers.yml.
+
+    Handles the block-list form copier writes (``blocks:`` then ``- name`` lines)
+    and the inline form (``blocks: [a, b]``). Standard library only, so no YAML parser.
+
+    :param answers: The answers file's text.
+    :returns: Block names in file order, core excluded.
+    """
+    inline = re.search(r"^blocks:\s*\[(?P<items>[^\]]*)\]\s*$", answers, re.MULTILINE)
+    if inline:
+        items = [item.strip().strip("'\"") for item in inline["items"].split(",")]
+    else:
+        block = re.search(r"^blocks:\s*\n(?P<items>(?:[ \t]*-[ \t]+.*\n?)*)", answers, re.MULTILINE)
+        items = [line.split("-", 1)[1].strip().strip("'\"") for line in block["items"].splitlines()] if block else []
+    return [item for item in items if item and item != "core"]
+
+
+def next_blocks(current: list[str], add: list[str], remove: list[str]) -> list[str]:
+    """
+    Apply additions and removals, keeping the existing order and appending new blocks.
+
+    :param current: Enabled blocks now.
+    :param add: Blocks to turn on.
+    :param remove: Blocks to turn off.
+    :returns: The new selection.
+    :raises SystemExit: When asked to remove core.
+    """
+    if "core" in remove:
+        raise SystemExit("hello-agentic:blocks: core is always on")
+    wanted = [name for name in current if name not in remove]
+    wanted += [name for name in add if name not in wanted and name != "core"]
+    return wanted
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# Node workspace pins. Written once by the template; Renovate's mise manager owns
+# them afterwards. Apps run on this Node line; published packages are also tested on the
+# other LTS lines in the node_lts answer. oxlint is pinned here as a native Rust binary;
+# test frameworks and libraries live in pnpm-workspace.yaml's catalog.
+[tools]
+node = "26.13.1"
+pnpm = "12.21.0"
+# npm publishes the packages: 11.5.1 or newer for OIDC trusted publishing with provenance.
+"npm:npm" = "12.2.3"
+"aqua:oxc-project/oxc/oxlint" = "1.95.0"

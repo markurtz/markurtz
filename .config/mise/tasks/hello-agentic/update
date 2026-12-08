@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
+#MISE description="Take the latest markurtz/hello-agentic release with copier update; conflicts stay as inline markers"
+#USAGE arg "[args]..." help="Extra copier update arguments, such as --vcs-ref v0.2.0" var=#true
+#
+# copier and its extension loader are pinned in .config/mise/conf.d/core.toml.
+# Renovate's copier manager opens the same update as a PR on each release. Commit or stash
+# local changes first.
+set -euo pipefail
+if [ -f copier.yml ]; then
+	echo "hello-agentic:update: refusing to run inside the template source repository (copier.yml found)" >&2
+	exit 2
+fi
+# shellcheck source-path=SCRIPTDIR source=../core/_lib.sh
+source "$(dirname "$0")/../core/_lib.sh"
+
+extra=()
+core_split_words extra "${usage_args:-}"
+copier update --trust --defaults --conflict inline ${extra[@]+"${extra[@]}"}
+rc=0
+mise run gen || rc=$?
+if [ "$rc" -ne 0 ]; then
+	echo "hello-agentic:update: mise run gen failed; resolve the conflicts, then run it again" >&2
+	exit "$rc"
+fi
