@@ -13,14 +13,18 @@ import { $ } from "./dom";
 const ORDER = ["system", "light", "dark"] as const;
 type Mode = (typeof ORDER)[number];
 
-const label = (mode: Mode): string => `Theme: ${mode[0]?.toUpperCase()}${mode.slice(1)}. Switch theme`;
+const label = (mode: Mode): string =>
+  `Theme: ${mode[0]?.toUpperCase()}${mode.slice(1)}. Switch theme`;
 
 /** Wires the theme button. */
 export const initTheme = (): void => {
   const button = $("[data-theme-toggle]");
   if (!button) return;
   const root = document.documentElement;
-  let current: Mode = root.dataset["theme"] === "light" || root.dataset["theme"] === "dark" ? root.dataset["theme"] : "system";
+  let current: Mode =
+    root.dataset["theme"] === "light" || root.dataset["theme"] === "dark"
+      ? root.dataset["theme"]
+      : "system";
   const sync = (): void => {
     button.dataset["mode"] = current;
     button.setAttribute("aria-label", label(current));

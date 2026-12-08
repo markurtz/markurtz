@@ -37,6 +37,7 @@ Root verbs fan out to every enabled block. Run one block's task with `mise run <
 | `mise run format` | Rewrite files (--check only reports) |
 | `mise run gen` | Regenerate derived files (AGENTS.md, CODEOWNERS, dependency config, labels, ...) |
 | `mise run lint` | Static checks that do not need types |
+| `mise run media` | Prepare photos and films: resize, encode, upload (MEDIA_DRIVER local or r2) and record them in media.yaml |
 | `mise run security` | Secret, dependency, config and license scans |
 | `mise run setup` | Install tools, dependencies and git hooks. Never prompts |
 | `mise run test-docs` | Code samples in the docs *(no block implements it yet; exits 0)* |
@@ -44,6 +45,7 @@ Root verbs fan out to every enabled block. Run one block's task with `mise run <
 | `mise run test-examples` | Run every example (end-to-end tier and weekly); --network adds the ones that need it |
 | `mise run test-int` | Integration tests |
 | `mise run test-unit` | Unit tests |
+| `mise run tokens` | Regenerate src/styles/tokens.css from design/tokens.json (--check only reports) |
 | `mise run types` | Type checking |
 
 ## Boundaries

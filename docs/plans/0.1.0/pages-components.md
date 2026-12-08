@@ -48,10 +48,10 @@
   - from N-056: Self-hosted fonts.
 
 ### Routes
-- N-136 {statement}: Each public address is an Astro page in `src/pages/` that builds its body from a page function in `src/lib/pages/`, ported from the mock's `build.mjs`. Dynamic pages use `getStaticPaths` over content. The 404 page is `404.astro`, which Pages serves for unknown paths.
+- N-136 {statement}: One route table, `src/lib/pages/routes.ts`, maps every public address to a page function in `src/lib/pages/`, ported from the mock's `build.mjs`. One catch-all Astro page, `src/pages/[...path].astro`, builds them all with `getStaticPaths`, and embeds have their own. The 404 page is `404.astro`, which Pages serves for unknown paths, with a `<base>` so its relative links work at any depth.
   - why: Page functions stay comparable with the mock, and Astro builds the routes.
   - from N-059: Every route is static.
-- N-137 {statement}: `astro.config.mjs` reads `SITE_URL` and `BASE_PATH` from the environment. The Pages build sets `/markurtz/`, and local builds use `/`.
+- N-137 {statement}: `astro.config.mjs` reads `SITE_URL` and `WEB_BASE_PATH` from the environment. `web:build` and the e2e suite default to `/markurtz/`, and a build with `WEB_BASE_PATH=/` serves from the root.
   - why: The sub-path lives in one place.
   - from N-118: The Pages sub-path.
 
@@ -60,8 +60,8 @@
 - N-138 {check auto run=e2e}: When the site is built with the `/markurtz/` base, every address in the route table shall answer 200 and render its title.
   - scenario: Given the sub-path build served locally, when the e2e suite visits each route, then each answers 200 with its `h1`.
   - from N-136: The routes.
-- N-139 {check auto run=links}: If any built page has an internal link or asset address that starts with `/` or does not resolve to a built file, then the build shall fail and name the page.
-  - scenario: Given a page linking to `/about/`, when the link check runs on `dist/`, then it fails on that page.
+- N-139 {check auto run=unit}: If any page body has an internal link or image address that starts with `/`, then the route tests shall fail and name the page. Astro's own CSS and script addresses carry `base` and are exempt.
+  - scenario: Given a page linking to `/about/`, when the route tests run, then they fail on that page.
   - from N-132: Relative links.
 - N-140 {check auto run=unit}: Each ported module shall have unit tests for its edge cases: `href()` at each depth, held marks, list filtering by query string and contact form checks.
   - scenario: Given `href("about/")` on a page two levels deep, when the test runs, then it returns `../../about/`.

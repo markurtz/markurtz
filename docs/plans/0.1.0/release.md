@@ -26,7 +26,7 @@
   - from N-268: Serve under github.io for now.
 
 ### Deploys
-- N-110 {statement}: CI builds the API image for each commit on `main` and each pull request, with the template's SBOM and provenance, scans it with trivy, tests it with container-structure-test and pushes it to Artifact Registry.
+- N-110 {statement}: CI builds the API image for each commit on `main` and each pull request, with the template's SBOM and provenance, scans it with trivy, and tests it with container-structure-test. The deploy from `main` pushes it to Artifact Registry.
   - why: The rendered oci block already does this, and Cloud Run pulls from Google's registry.
   - from N-109: The image holds the API only.
   - from N-209: syft and trivy in the core tools.

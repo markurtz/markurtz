@@ -1,6 +1,11 @@
 # History
 > Every change to a node's identity: a new ID, a merge, a removal. An old ID that appears here still resolves to the node on the right.
 
+## Draft 6, Dec 8, 2026
+### Changed
+- N-051: Revised by the planner during the build. Content is YAML checked by Zod in one loader, because the API and the scripts read it outside Astro, which content collections cannot do.
+- N-108, N-110, N-136, N-137, N-139, N-038: Matched to what was built: one route table with a catch-all page, `WEB_BASE_PATH`, the `out/` folder, the route tests as the link check, and an empty examples manifest kept for the template's verbs, and Artifact Registry pushes from `main` only.
+
 ## Draft 5, Dec 8, 2026
 ### Changed
 - N-120: Answered in round 4. The open question on a docs site is now a decision by Mark: no docs site, and the website owns Pages. It keeps its ID.

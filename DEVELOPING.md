@@ -60,6 +60,7 @@ All commands are mise tasks. Root verbs fan out to every enabled block that impl
 | `mise run format` | Rewrite files (--check only reports) | `core:format`, `oci:format`, `node:format` |
 | `mise run gen` | Regenerate derived files (AGENTS.md, CODEOWNERS, dependency config, labels, ...) | - |
 | `mise run lint` | Static checks that do not need types | `core:lint`, `oci:lint`, `node:lint` |
+| `mise run media` | Prepare photos and films: resize, encode, upload (MEDIA_DRIVER local or r2) and record them in media.yaml | - |
 | `mise run security` | Secret, dependency, config and license scans | `core:security`, `oci:security`, `node:security` |
 | `mise run setup` | Install tools, dependencies and git hooks. Never prompts | `core:setup`, `node:setup` |
 | `mise run test-docs` | Code samples in the docs | - |
@@ -67,6 +68,7 @@ All commands are mise tasks. Root verbs fan out to every enabled block that impl
 | `mise run test-examples` | Run every example (end-to-end tier and weekly); --network adds the ones that need it | - |
 | `mise run test-int` | Integration tests | `core:test-int` |
 | `mise run test-unit` | Unit tests | `web:test-unit` |
+| `mise run tokens` | Regenerate src/styles/tokens.css from design/tokens.json (--check only reports) | - |
 | `mise run types` | Type checking | `web:types` |
 <!-- <<< hello-agentic:verbs -->
 
@@ -106,8 +108,31 @@ mise loads `.env` (copy `.env.example`); uncomment only the keys you want to ove
 | `OCI_IMAGE` | Image name for oci:build and oci:test-e2e. |
 | `OCI_PLATFORMS` | Platforms oci:build targets; multi-platform builds need the containerd image store. |
 | `IMAGE_TAG` | Published image tag or @sha256: digest for compose.yaml and compose.deploy.yaml (pin a release tag or digest in prod). |
-| `WEB_BASE_PATH` | URL subpath the static site is served from (web:deploy sets /markurtz/app for GitHub Pages). |
+| `WEB_BASE_PATH` | URL subpath the site is served from; web:build defaults to /markurtz/ (GitHub Pages, N-118). Set / once the domain is live. |
+| `SITE_URL` | The site's public address with a trailing slash: canonical links, feeds, og tags and the sitemap. |
+| `PUBLIC_MEDIA_BASE` | Where photos and films are served from (the R2 public bucket URL, with a trailing slash); unset serves public/media. |
+| `PUBLIC_API_URL` | The API's address (Cloud Run service URL); unset leaves the contact form saying it is not connected. |
+| `PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key for the contact form; unset skips the spam widget. |
+| `SITE_LAUNCH` | 1 makes web:build fail on any held fact or stand-in (the launch build, N-120). |
 | `WEB_E2E_SKIP_BUILD` | 1 makes web:test-e2e reuse an existing out/ bundle without running web:build first. |
+| `MEDIA_DRIVER` | Where `media prepare` stores photos: local (public/media) or r2. |
+| `R2_ACCOUNT_ID` | Cloudflare account ID that owns the R2 bucket. |
+| `R2_BUCKET` | R2 bucket name. |
+| `R2_ACCESS_KEY_ID` | R2 API token's access key ID (Object Read and Write on this bucket only). |
+| `R2_SECRET_ACCESS_KEY` | R2 API token's secret access key. |
+| `PORT` | Port the API listens on. |
+| `SITE_ORIGIN` | The one browser origin allowed to call the API; defaults to SITE_URL's origin. |
+| `CONTENT_DIR` | Folder of content YAML the API reads for oEmbed. |
+| `EMAIL_DRIVER` | console prints messages, resend sends them (needs the keys below). |
+| `RESEND_API_KEY` | Resend API key (in production it comes from Google Secret Manager as resend-api-key). |
+| `CONTACT_TO` | Inbox that receives contact messages. |
+| `CONTACT_FROM` | Sender address on a domain verified in Resend. |
+| `SPAM_DRIVER` | test accepts the token "pass", off skips the check, turnstile verifies with Cloudflare. |
+| `TURNSTILE_SECRET` | Turnstile secret key (in production it comes from Google Secret Manager as turnstile-secret). |
+| `GCP_PROJECT` | Google Cloud project ID. |
+| `GCP_REGION` | Cloud Run and Artifact Registry region. |
+| `API_SERVICE` | Cloud Run service name. |
+| `GCP_ARTIFACT_REPO` | Artifact Registry repository name. |
 <!-- <<< hello-agentic:env -->
 
 `.config/mise/config.toml` enables top-level `redactions` for credential-shaped keys (`*_TOKEN`, `*_SECRET`, `*_KEY`, `*_PASSWORD`, `DATABASE_URL`) so values loaded from `.env` are masked in `mise run` task output while boolean switches stay readable.
@@ -152,12 +177,14 @@ The PR pipeline (`.github/workflows/pr.yml`, with its stages in `ci.yml`) runs t
 | `ci.yml` | derived files \| core | `mise run gen --check` |
 | `ci.yml` | quality \| oci | `mise run oci:format --check`, `mise run oci:lint` |
 | `ci.yml` | quality \| node | `mise run node:format --check`, `mise run node:lint`, `mise run node:security` |
-| `ci.yml` | types \| web | `mise run web:types` |
-| `ci.yml` | test-unit \| web | `mise run web:test-unit` |
+| `ci.yml` | types \| web | `mise run web:types`, `mise run api:types` |
+| `ci.yml` | test-unit \| web | `mise run web:test-unit`, `mise run api:test-unit` |
 | `ci.yml` | coverage \| web | `mise run web:cov` |
 | `ci.yml` | build \| oci | `mise run oci:test-e2e`, `mise run oci:security` |
-| `ci.yml` | build \| web | `mise run web:build` |
+| `ci.yml` | build \| web | `mise run web:build`, `mise run api:build` |
 | `ci.yml` | test-e2e \| web | `mise run web:test-e2e` |
+| `deploy.yml` | deploy \| pages | `mise run web:build` |
+| `deploy.yml` | deploy \| cloud run | `mise run api:deploy` |
 | `nightly.yml` | coverage \| baseline | `mise run core:coverage-baseline`, `mise run repo:pr` |
 | `release-manual.yml` | release \| tag | `mise run release:verify` |
 | `release-pr.yml` | release \| pr | `mise run release:pr` |

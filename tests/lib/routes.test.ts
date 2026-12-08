@@ -8,7 +8,10 @@ import { pageContext } from "../../src/lib/html";
 import { renderPage } from "../../src/lib/layout";
 import { embedRoutes, publicPaths, routes } from "../../src/lib/pages/routes";
 
-const built = routes.map((r) => ({ path: r.path, doc: renderPage(pageContext(r.path), r.build(pageContext(r.path))) }));
+const built = routes.map((r) => ({
+  path: r.path,
+  doc: renderPage(pageContext(r.path), r.build(pageContext(r.path))),
+}));
 
 describe("routes", () => {
   test("every path is unique and is a folder", () => {
@@ -24,12 +27,17 @@ describe("routes", () => {
   });
 
   test.each(built)("/$path links only relatively inside the site", ({ doc }) => {
-    for (const m of doc.body.matchAll(/\s(?:href|src)="([^"]*)"/g)) expect(m[1]?.startsWith("/"), m[1]).toBe(false);
+    const absolute = [...doc.body.matchAll(/\s(?:href|src)="([^"]*)"/g)]
+      .map((m) => m[1] ?? "")
+      .filter((u) => u.startsWith("/"));
+    expect(absolute).toEqual([]);
   });
 
   test.each(built)("/$path shows no raw held mark", ({ doc }) => {
     expect(doc.head).not.toMatch(/⟦|\[confirm/);
-    expect(doc.body.replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, "")).not.toMatch(/⟦|\[confirm/);
+    expect(doc.body.replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, "")).not.toMatch(
+      /⟦|\[confirm/,
+    );
   });
 
   test("the sitemap's paths leave out embeds and the link-expired page", () => {

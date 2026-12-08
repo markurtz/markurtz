@@ -39,7 +39,10 @@ ${section({
   title: "Find me elsewhere",
   cls: "section--tint",
   body: `<ul class="profiles" role="list">${content.site.profiles
-    .map(({ name, handle, url, icon: ic }) => `<li class="card profile"><span class="profile-icon">${icon(ic)}</span><span><a class="stretch" href="${url}" rel="me noopener">${name}</a><small>${esc(handle)}</small></span>${icon("arrow-up-right")}</li>`)
+    .map(
+      ({ name, handle, url, icon: ic }) =>
+        `<li class="card profile"><span class="profile-icon">${icon(ic)}</span><span><a class="stretch" href="${url}" rel="me noopener">${name}</a><small>${esc(handle)}</small></span>${icon("arrow-up-right")}</li>`,
+    )
     .join("")}</ul>`,
 })}`,
 });
@@ -56,7 +59,10 @@ ${content.uses.groups
       title: name,
       cls: i % 2 ? "section--tint" : "",
       body: `<ul class="profiles uses-grid" role="list">${items
-        .map((it) => `<li class="card profile uses-item"><span class="profile-icon">${icon(it.icon)}</span><span><b>${esc(it.name)}</b><small>${esc(it.model)}</small><small class="uses-why">${esc(it.why)}</small></span></li>`)
+        .map(
+          (it) =>
+            `<li class="card profile uses-item"><span class="profile-icon">${icon(it.icon)}</span><span><b>${esc(it.name)}</b><small>${esc(it.model)}</small><small class="uses-why">${esc(it.why)}</small></span></li>`,
+        )
         .join("")}</ul>`,
     }),
   )
@@ -79,10 +85,15 @@ export const privacy = (ctx: PageContext): Page => ({
 </div></section>`,
 });
 
+/** The credited artist of a stand-in photo, by key. */
+const artistOf = (key: string): string =>
+  content.media.images.find((m) => m.key === key)?.credit?.artist ?? key;
+
 /** Colophon: type, color, build, and the credits for every stand-in photo and film. */
 export const colophon = (ctx: PageContext): Page => {
-  const credited = content.media.images.filter((m) => m.standin && m.credit).toSorted((a, b) => a.key.localeCompare(b.key));
-  const artistOf = (key: string): string => content.media.images.find((m) => m.key === key)?.credit?.artist ?? key;
+  const credited = content.media.images
+    .filter((m) => m.standin && m.credit)
+    .toSorted((a, b) => a.key.localeCompare(b.key));
   const films = content.studio.flatMap((s) => {
     const film = s.film;
     const media = film && content.media.films.find((f) => f.key === film.key);
@@ -106,7 +117,10 @@ export const colophon = (ctx: PageContext): Page => {
       ["Page", "#F8FAFC"],
       ["Dark page", "#0B1220"],
     ]
-      .map(([n, hex]) => `<li class="card"><span class="colo-chip" style="background:${hex}"></span><b>${n}</b><code>${hex}</code></li>`)
+      .map(
+        ([n, hex]) =>
+          `<li class="card"><span class="colo-chip" style="background:${hex}"></span><b>${n}</b><code>${hex}</code></li>`,
+      )
       .join("")}</ul>
 <h2 class="h3 colo-h">Build</h2>
 <dl class="facts colo-build"><div><dt>Generator</dt><dd>Astro</dd></div><div><dt>Hosting</dt><dd>GitHub Pages</dd></div><div><dt>Photos</dt><dd>Cloudflare R2</dd></div><div><dt>Source</dt><dd><a href="https://github.com/markurtz/markurtz" rel="noopener">github.com/markurtz/markurtz</a> [confirm: public]</dd></div></dl>
@@ -117,14 +131,21 @@ export const colophon = (ctx: PageContext): Page => {
 <p>Until launch, the photos on this site are stand-ins used under their licenses. Talk and video thumbnails are from my own YouTube recordings.</p>
 </div>
 <div class="table-wrap card credits"><table><thead><tr><th scope="col">Photo</th><th scope="col">By</th><th scope="col">License</th></tr></thead><tbody>${credited
-      .map(({ credit }) => (credit ? `<tr><td><a href="${credit.source}" rel="noopener">${esc(credit.title)}</a></td><td>${esc(credit.artist)}</td><td>${esc(credit.license)}</td></tr>` : ""))
+      .map(({ credit }) =>
+        credit
+          ? `<tr><td><a href="${credit.source}" rel="noopener">${esc(credit.title)}</a></td><td>${esc(credit.artist)}</td><td>${esc(credit.license)}</td></tr>`
+          : "",
+      )
       .join("")}</tbody></table></div>
 <div class="prose colophon-films">
 <h2 id="films">Stand-in films</h2>
 <p>The films in Studio are stand-ins, not my footage. Each is a short clip made by slowly panning across the stand-in photos credited above, so the cards, the cinema band and the viewer have something to play. My own films will replace them, along with a short muted preview for each card.</p>
 </div>
 <div class="table-wrap card credits"><table><thead><tr><th scope="col">Film</th><th scope="col">Made from</th><th scope="col">Length</th></tr></thead><tbody>${films
-      .map(({ work, dur, from }) => `<tr><td><a href="${ctx.href(`studio/${work.slug}/`)}">${esc(work.title)}</a> (stand-in)</td><td>${[...new Set(from.map(artistOf))].map(esc).join(", ")}</td><td>${dur}</td></tr>`)
+      .map(
+        ({ work, dur, from }) =>
+          `<tr><td><a href="${ctx.href(`studio/${work.slug}/`)}">${esc(work.title)}</a> (stand-in)</td><td>${[...new Set(from.map(artistOf))].map(esc).join(", ")}</td><td>${dur}</td></tr>`,
+      )
       .join("")}</tbody></table></div></div></section>`,
   };
 };

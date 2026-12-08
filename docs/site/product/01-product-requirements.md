@@ -130,7 +130,7 @@ IDs are stable. "Must" is required for launch, "Should" is expected at launch un
 | --- | --- | --- |
 | PRD-50 | One timeline of hosted and external posts; external cards carry a source badge and open the original. | Must |
 | PRD-51 | Section filters (Professional, Workshop, Studio); picking one reveals its sub-labels. | Must |
-| PRD-52 | Hosted post template: trail section › sub-label, one-sentence hook, meta, captioned images, "More from the <Section>" strip. Launch with **external posts only**; the template stays for the first real post. | Must |
+| PRD-52 | Hosted post template: trail section › sub-label, one-sentence hook, meta, captioned images, "More from the `<Section>`" strip. Launch with **external posts only**; the template stays for the first real post. | Must |
 | PRD-53 | Unlisted posts readable by link but left out of lists, search, feeds and sitemap. | Must |
 | PRD-54 | Cross-posting of hosted posts to Dev.to and Hashnode as drafts with canonical URLs. | Later |
 

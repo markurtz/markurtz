@@ -1,9 +1,9 @@
+# About and footer pages: FINAL content (Mark's picks, 2026-11-21 10:31 and 10:37 PM ET)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# About and footer pages: FINAL content (Mark's picks, 2026-11-21 10:31 and 10:37 PM ET)
-
-Source: Mark's picks in the About page review (https://claude.ai/artifact/U8LgbaZzbMJGeFkwCGADJY, db `review/about`). Option previews are in `page-review/about/content.mjs`. Every **[confirm]** stays a visible placeholder; launch waits for Mark's yes on each one.
+Source: Mark's picks in the About page review (<https://claude.ai/artifact/U8LgbaZzbMJGeFkwCGADJY>, db `review/about`). Option previews are in `page-review/about/content.mjs`. Every **[confirm]** stays a visible placeholder; launch waits for Mark's yes on each one.
 
 Mark left every fact question blank, so the facts that options depended on are placeholders, and claims the picks dropped are cut.
 

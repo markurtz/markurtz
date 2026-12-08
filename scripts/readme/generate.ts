@@ -30,7 +30,7 @@ const md = (text: string): string => unmark(text).replace(/\*\*/g, "").replace(/
 /** The body of each block, by name. */
 export const blocks = (content: Content): Record<string, string> => {
   const software = content.software.filter((r) => r.pin);
-  const posts = [...content.posts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
+  const posts = [...content.posts].toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
   const talks = content.talks.filter((t) => t.featured || t.tier === 1).slice(0, 4);
   const site = absolute();
   return {
@@ -38,10 +38,23 @@ export const blocks = (content: Content): Record<string, string> => {
     software: [
       "| Project | What it does | Role |",
       "| :-- | :-- | :-- |",
-      ...software.map((r) => `| [${md(r.name)}](https://github.com/${r.owner}/${r.name}) | ${md(r.desc)} | ${md(r.role)} |`),
+      ...software.map(
+        (r) =>
+          `| [${md(r.name)}](https://github.com/${r.owner}/${r.name}) | ${md(r.desc)} | ${md(r.role)} |`,
+      ),
     ].join("\n"),
-    posts: posts.map((p) => `- ${p.date}: [${md(p.title)}](${p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? site)})${p.source ? ` (${md(p.source)})` : ""}`).join("\n"),
-    talks: talks.map((t) => `- [${md(t.title)}](https://www.youtube.com/watch?v=${t.yt}), ${md(t.venue)}, ${t.year}`).join("\n"),
+    posts: posts
+      .map(
+        (p) =>
+          `- ${p.date}: [${md(p.title)}](${p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? site)})${p.source ? ` (${md(p.source)})` : ""}`,
+      )
+      .join("\n"),
+    talks: talks
+      .map(
+        (t) =>
+          `- [${md(t.title)}](https://www.youtube.com/watch?v=${t.yt}), ${md(t.venue)}, ${t.year}`,
+      )
+      .join("\n"),
   };
 };
 
@@ -71,4 +84,5 @@ const main = (args: readonly string[]): number => {
   return 0;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.slice(2));

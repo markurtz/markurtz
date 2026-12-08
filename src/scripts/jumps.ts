@@ -22,7 +22,9 @@ export const initJumps = (): void => {
   const links = $$("[data-jump]");
   if (!links.length || !("IntersectionObserver" in window)) return;
   const seen = new Set<string>();
-  const bars = new Set(links.map((a) => a.closest(".jump")).filter((b): b is HTMLElement => b instanceof HTMLElement));
+  const bars = new Set(
+    links.map((a) => a.closest(".jump")).filter((b): b is HTMLElement => b instanceof HTMLElement),
+  );
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {

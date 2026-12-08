@@ -26,11 +26,11 @@
   - from N-267: You may change the look, and the final review is yours.
 
 ### Content and media
-- N-051 {decision by=planner}: Content is typed by **Astro content collections with Zod schemas, behind `src/lib/content/`**.
-  - [x] **Astro content collections.** Built in, typed, and the content model's rules become Zod schemas. The access module keeps it swappable.
+- N-051 {decision by=planner}: Content is typed by **YAML files checked against Zod schemas by one loader in `src/lib/content/`**.
+  - [ ] **Astro content collections.** Built in and typed, but they load only inside an Astro build.
   - [ ] **Velite, as the docs set locked.** Works with Astro, and is a second content pipeline beside Astro's own.
-  - [ ] **Plain YAML and MDX read by hand.** No dependency, and no types or validation for free.
-  - why: Velite was chosen for Next.js. With Astro, its own collections do the same job with one less tool.
+  - [x] **YAML read by one loader and checked with Zod.** The content model's rules become Zod schemas, and the same loader serves the site, the scripts and the API.
+  - why: The API and the scripts read the same content outside Astro, which collections cannot do, and Velite was chosen for Next.js.
   - from N-201: Velite behind `src/lib/content/` was locked for Next.js.
   - from N-107: The site moves to Astro.
 - N-052 {statement}: Content lives in `content/` in folders that mirror the site, with one `labels.yaml`. Real content comes from the mock's data and the page finals. Unknown facts carry a held marker that shows on the page, and `content:check-held` reports every one. It fails only the launch build for the domain, so the Pages build can carry markers while Mark corrects.

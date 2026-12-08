@@ -25,7 +25,9 @@ const themeButton = `<button class="icon-btn theme-btn" type="button" data-theme
  * The contact form, in a modal on every page. Every "Get in touch" opens it where you are. Without
  * JavaScript it posts to the API, which answers with a redirect back to the page (N-148).
  */
-export const contactDialog = (ctx: PageContext): string => `<dialog class="contact-dlg" id="contact" aria-labelledby="contact-h">
+export const contactDialog = (
+  ctx: PageContext,
+): string => `<dialog class="contact-dlg" id="contact" aria-labelledby="contact-h">
   <div class="contact-in">
     <div class="contact-head">
       <h2 class="h3" id="contact-h">Say hi</h2>
@@ -48,7 +50,10 @@ export const contactDialog = (ctx: PageContext): string => `<dialog class="conta
 /** The header: muted links, the current section in ink with a teal line on the bar's bottom edge. */
 export const header = (ctx: PageContext, current: string): string => {
   const links = content.site.menu
-    .map(({ label, path }) => `<li><a href="${ctx.href(path)}"${path === current ? ' aria-current="page"' : ""}>${label}</a></li>`)
+    .map(
+      ({ label, path }) =>
+        `<li><a href="${ctx.href(path)}"${path === current ? ' aria-current="page"' : ""}>${label}</a></li>`,
+    )
     .join("");
   return `<header class="site-head">
   <div class="frame head-in">
@@ -68,7 +73,12 @@ export const header = (ctx: PageContext, current: string): string => {
 export const footer = (ctx: PageContext): string => {
   const links = content.site.more.filter(({ label }) => label !== "RSS feed");
   const socials: [string, string, string, string][] = [
-    ...content.site.profiles.map(({ name, url, icon: ic }): [string, string, string, string] => [name, url, ic, ' rel="me noopener"']),
+    ...content.site.profiles.map(({ name, url, icon: ic }): [string, string, string, string] => [
+      name,
+      url,
+      ic,
+      ' rel="me noopener"',
+    ]),
     ["RSS feed", ctx.href("blog/feed.xml"), "rss", ""],
   ];
   return `<footer class="site-foot">

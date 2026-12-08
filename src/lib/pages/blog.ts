@@ -15,12 +15,14 @@ import { postItems, workWith } from "./shared";
 
 /** The Blog list. */
 export const blogList = listPage({
-  actions: (ctx) => workWith(btn(ctx.href("blog/feed.xml"), `${icon("rss")} Subscribe`), "Write with me"),
+  actions: (ctx) =>
+    workWith(btn(ctx.href("blog/feed.xml"), `${icon("rss")} Subscribe`), "Write with me"),
   title: "Blog",
   kicker: "Creator · Writer · Storyteller",
   current: "blog/",
   lede: "⟦Compression⟧, sawdust and long trips. Everything I've written, in one timeline.",
-  meta: (ctx) => `Subscribe: <a href="${ctx.href("blog/feed.xml")}">RSS</a> · <a href="${ctx.href("blog/atom.xml")}">Atom</a> · <a href="${ctx.href("blog/feed.json")}">JSON</a>`,
+  meta: (ctx) =>
+    `Subscribe: <a href="${ctx.href("blog/feed.xml")}">RSS</a> · <a href="${ctx.href("blog/atom.xml")}">Atom</a> · <a href="${ctx.href("blog/feed.json")}">JSON</a>`,
   list: (ctx) => ({
     noun: "posts",
     view: "rc",

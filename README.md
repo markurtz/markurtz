@@ -141,7 +141,6 @@ If you use markurtz in your research, please cite it (GitHub's "Cite this reposi
 @software{markurtz,
   author = {Kurtz, Mark},
   title = {markurtz},
-  year = {2026},
   url = {https://github.com/markurtz/markurtz}
 }
 ```

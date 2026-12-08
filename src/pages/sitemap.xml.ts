@@ -5,4 +5,5 @@
 import type { APIRoute } from "astro";
 import { sitemap } from "../lib/machine";
 
-export const GET: APIRoute = () => new Response(sitemap(), { headers: { "content-type": "application/xml; charset=utf-8" } });
+export const GET: APIRoute = () =>
+  new Response(sitemap(), { headers: { "content-type": "application/xml; charset=utf-8" } });

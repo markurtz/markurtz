@@ -19,8 +19,16 @@ import type { SpamCheck } from "../spam.ts";
 /** What a message must look like; the messages match the form's own checks. */
 export const messageSchema = z.object({
   name: z.string().trim().min(1, "Enter your name.").max(200, "That name is too long."),
-  email: z.string().trim().max(254, "That email address is too long.").pipe(z.email("Enter a full email address, like name@example.com.")),
-  message: z.string().trim().min(10, "Write a little more, at least 10 characters.").max(5000, "That message is too long; keep it under 5,000 characters."),
+  email: z
+    .string()
+    .trim()
+    .max(254, "That email address is too long.")
+    .pipe(z.email("Enter a full email address, like name@example.com.")),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Write a little more, at least 10 characters.")
+    .max(5000, "That message is too long; keep it under 5,000 characters."),
 });
 
 /** How many messages one address may send in a window. */
@@ -46,7 +54,8 @@ export const safeReturn = (value: unknown, siteUrl: string): string => {
   try {
     const url = new URL(String(value ?? ""));
     const site = new URL(siteUrl);
-    if (url.origin === site.origin && url.pathname.startsWith(site.pathname)) return `${url.origin}${url.pathname}`;
+    if (url.origin === site.origin && url.pathname.startsWith(site.pathname))
+      return `${url.origin}${url.pathname}`;
   } catch {
     /* not an address */
   }
@@ -58,30 +67,47 @@ const fields = async (c: Context): Promise<{ form: boolean; data: Record<string,
   const type = c.req.header("content-type") ?? "";
   if (type.includes("application/json")) {
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    return { form: false, data: Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : ""])) };
+    return {
+      form: false,
+      data: Object.fromEntries(
+        Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : ""]),
+      ),
+    };
   }
   const body = await c.req.parseBody().catch(() => ({}));
-  const data = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : ""]));
+  const data = Object.fromEntries(
+    Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : ""]),
+  );
   // The site's script posts FormData but asks for JSON back.
   return { form: !(c.req.header("accept") ?? "").includes("application/json"), data };
 };
 
 /** The contact route. */
-export const contact = (deps: { config: Config; mailer: Mailer; spam: SpamCheck; limit?: (key: string) => boolean }): Hono => {
+export const contact = (deps: {
+  config: Config;
+  mailer: Mailer;
+  spam: SpamCheck;
+  limit?: (key: string) => boolean;
+}): Hono => {
   const limit = deps.limit ?? rateLimiter();
   return new Hono().post("/", async (c) => {
     const { form, data } = await fields(c);
     const back = safeReturn(data["return"], deps.config.SITE_URL);
     const answer = (status: 200 | 400 | 403 | 429 | 502, error?: string) =>
-      form ? c.redirect(`${back}#${error ? "contact-error" : "contact-sent"}`, 303) : c.json(error ? { ok: false, error } : { ok: true }, status);
+      form
+        ? c.redirect(`${back}#${error ? "contact-error" : "contact-sent"}`, 303)
+        : c.json(error ? { ok: false, error } : { ok: true }, status);
     // A bot that fills the hidden field is told it worked.
     if (data["website"]) return answer(200);
     const parsed = messageSchema.safeParse(data);
-    if (!parsed.success) return answer(400, parsed.error.issues[0]?.message ?? "Check the form and try again.");
+    if (!parsed.success)
+      return answer(400, parsed.error.issues[0]?.message ?? "Check the form and try again.");
     const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0]?.trim() || "unknown";
-    if (!limit(ip)) return answer(429, "That's a lot of messages at once. Try again in a few minutes.");
+    if (!limit(ip))
+      return answer(429, "That's a lot of messages at once. Try again in a few minutes.");
     const token = data["cf-turnstile-response"] ?? data["token"] ?? "";
-    if (!(await deps.spam.verify(token, ip === "unknown" ? undefined : ip))) return answer(403, "The spam check didn't pass. Try again.");
+    if (!(await deps.spam.verify(token, ip === "unknown" ? undefined : ip)))
+      return answer(403, "The spam check didn't pass. Try again.");
     const { name, email, message } = parsed.data;
     try {
       await deps.mailer.send({

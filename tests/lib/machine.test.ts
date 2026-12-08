@@ -16,7 +16,8 @@ describe("machine files", () => {
   test("the RSS feed parses and lists every post with an absolute link", () => {
     const items = [...xml(rss()).querySelectorAll("item")];
     expect(items).toHaveLength(content.posts.length);
-    for (const item of items) expect(item.querySelector("link")?.textContent).toMatch(/^https:\/\//);
+    for (const item of items)
+      expect(item.querySelector("link")?.textContent).toMatch(/^https:\/\//);
   });
 
   test("the Atom feed parses", () => {

@@ -5,7 +5,10 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import { ogImage, ogKeys } from "../../../lib/og";
 
-export const getStaticPaths = (() => ogKeys().map((key) => ({ params: { key } }))) satisfies GetStaticPaths;
+export const getStaticPaths = (() =>
+  ogKeys().map((key) => ({ params: { key } }))) satisfies GetStaticPaths;
 
 export const GET: APIRoute = async ({ params }) =>
-  new Response(new Uint8Array(await ogImage(params["key"] ?? "")), { headers: { "content-type": "image/jpeg" } });
+  new Response(new Uint8Array(await ogImage(params["key"] ?? "")), {
+    headers: { "content-type": "image/jpeg" },
+  });

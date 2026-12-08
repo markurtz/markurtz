@@ -29,28 +29,40 @@ const PAGES = [
 ] as const;
 
 for (const [path, heading] of PAGES) {
-  test(`/${path} renders with no accessibility violations`, { tag: path === "" ? "@smoke" : "@on_pr" }, async ({ page }) => {
-    const errors: string[] = [];
-    page.on("console", (m) => {
-      if (m.type() === "error") errors.push(m.text());
-    });
-    const response = await page.goto(`./${path}`);
-    expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
-    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-    expect(errors).toEqual([]);
-  });
+  test(
+    `/${path} renders with no accessibility violations`,
+    { tag: path === "" ? "@smoke" : "@on_pr" },
+    async ({ page }) => {
+      const errors: string[] = [];
+      page.on("console", (m) => {
+        if (m.type() === "error") errors.push(m.text());
+      });
+      const response = await page.goto(`./${path}`);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      expect(
+        results.violations.map(
+          (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
+        ),
+      ).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+  );
 }
 
-test("a missing path serves the 404 page, and its links work at any depth", { tag: "@smoke" }, async ({ page }) => {
-  const response = await page.goto("./no/such/page/");
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn't here");
-  await page.locator(".center-page").getByRole("link", { name: "Studio", exact: true }).click();
-  await expect(page).toHaveURL(/\/studio\/$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Studio");
-});
+test(
+  "a missing path serves the 404 page, and its links work at any depth",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    const response = await page.goto("./no/such/page/");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn't here");
+    await page.locator(".center-page").getByRole("link", { name: "Studio", exact: true }).click();
+    await expect(page).toHaveURL(/\/studio\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Studio");
+  },
+);
 
 test("search and filters narrow a list from the address", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("./professional/research/?q=sparse");
@@ -101,16 +113,22 @@ test.describe("without JavaScript", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Hawaii");
     expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
     await page.goto("./professional/research/");
-    await expect(page.locator("[data-item]:visible")).toHaveCount(await page.locator("[data-item]").count());
+    await expect(page.locator("[data-item]:visible")).toHaveCount(
+      await page.locator("[data-item]").count(),
+    );
   });
 });
 
-test("embed pages fill the frame, credit the photo and stay out of search", { tag: "@smoke" }, async ({ page }) => {
-  await page.goto("./embed/studio/hawaii-2022/1/");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
-  await expect(page.locator("main img")).toBeVisible();
-  await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/hawaii-2022\/1\/$/);
-});
+test(
+  "embed pages fill the frame, credit the photo and stay out of search",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto("./embed/studio/hawaii-2022/1/");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+    await expect(page.locator("main img")).toBeVisible();
+    await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/hawaii-2022\/1\/$/);
+  },
+);
 
 test("photo pages carry their own link-preview image", async ({ page, request, baseURL }) => {
   await page.goto("./studio/hawaii-2022/2/");
@@ -122,19 +140,23 @@ test("photo pages carry their own link-preview image", async ({ page, request, b
   expect(response.headers()["content-type"]).toBe("image/jpeg");
 });
 
-test("the feeds, sitemap and machine files parse", { tag: "@smoke" }, async ({ request, baseURL }) => {
-  const get = async (path: string): Promise<string> => {
-    const response = await request.get(new URL(path, baseURL).href);
-    expect(response.status(), path).toBe(200);
-    return response.text();
-  };
-  expect(await get("blog/feed.xml")).toContain('<rss version="2.0"');
-  expect(await get("blog/atom.xml")).toContain('<feed xmlns="http://www.w3.org/2005/Atom"');
-  const feed = JSON.parse(await get("blog/feed.json")) as { version: string; items: unknown[] };
-  expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
-  expect(feed.items.length).toBeGreaterThan(0);
-  expect(await get("sitemap.xml")).toContain("<urlset");
-  expect(await get("robots.txt")).toContain("Sitemap:");
-  expect(await get("llms.txt")).toMatch(/^# Mark Kurtz/);
-  expect(await get(".well-known/security.txt")).toMatch(/^Contact: /m);
-});
+test(
+  "the feeds, sitemap and machine files parse",
+  { tag: "@smoke" },
+  async ({ request, baseURL }) => {
+    const get = async (path: string): Promise<string> => {
+      const response = await request.get(new URL(path, baseURL).href);
+      expect(response.status(), path).toBe(200);
+      return response.text();
+    };
+    expect(await get("blog/feed.xml")).toContain('<rss version="2.0"');
+    expect(await get("blog/atom.xml")).toContain('<feed xmlns="http://www.w3.org/2005/Atom"');
+    const feed = JSON.parse(await get("blog/feed.json")) as { version: string; items: unknown[] };
+    expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
+    expect(feed.items.length).toBeGreaterThan(0);
+    expect(await get("sitemap.xml")).toContain("<urlset");
+    expect(await get("robots.txt")).toContain("Sitemap:");
+    expect(await get("llms.txt")).toMatch(/^# Mark Kurtz/);
+    expect(await get(".well-known/security.txt")).toMatch(/^Contact: /m);
+  },
+);

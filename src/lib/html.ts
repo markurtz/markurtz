@@ -14,10 +14,17 @@ import { content, imageByKey } from "./content";
 
 export { icon } from "./icons";
 
-const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
 
 /** Escapes text for safe use in HTML content and double-quoted attributes. */
-export const esc = (value: unknown): string => String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
+export const esc = (value: unknown): string =>
+  String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
 
 /** Renders content text: escaped, with **name** in bold (used for Mark in author lists). */
 export const t = (value: unknown): string => esc(value).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -27,15 +34,27 @@ export const plain = (value: unknown): string => String(value ?? "").replace(/\*
 
 /** Turns a label into a URL-safe token, so filters can live in the query string. */
 export const slug = (value: unknown): string =>
-  plain(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  plain(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
 
 /** Formats an ISO date as "Nov 2025", the brand's date style. */
 export const month = (iso: string): string =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 /** Formats an ISO date as "November 2, 2026" for article bylines. */
 export const longDate = (iso: string): string =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 /** Width and height of an image, for layout math such as justified photo rows. */
 export const dims = (key: string): [number, number] => {
@@ -80,7 +99,8 @@ export interface PageContext {
 }
 
 /** How deep a page is: the number of folders between it and the root. */
-const depthOf = (path: string): number => path.split("/").filter(Boolean).length - (/\.\w+$/.test(path) ? 1 : 0);
+const depthOf = (path: string): number =>
+  path.split("/").filter(Boolean).length - (/\.\w+$/.test(path) ? 1 : 0);
 
 /**
  * Creates the link helpers for one page.
@@ -100,7 +120,10 @@ export const pageContext = (path: string): PageContext => {
     const image = imageByKey(key);
     return `${media}${key}-${Math.max(...image.widths)}.webp`;
   };
-  const img = (key: string, { alt = "", sizes = "100vw", priority = false, cls = "" }: ImgOptions = {}): string => {
+  const img = (
+    key: string,
+    { alt = "", sizes = "100vw", priority = false, cls = "" }: ImgOptions = {},
+  ): string => {
     const image = imageByKey(key);
     const set =
       image.widths.length > 1
@@ -111,7 +134,8 @@ export const pageContext = (path: string): PageContext => {
     }>`;
   };
   const film = (key: string): FilmSource => {
-    if (!content.media.films.some((f) => f.key === key)) throw new Error(`No film "${key}" in content/media.yaml`);
+    if (!content.media.films.some((f) => f.key === key))
+      throw new Error(`No film "${key}" in content/media.yaml`);
     return { src: `${media}${key}.mp4`, poster: `${media}${key}-poster.jpg` };
   };
   return { path, root, href, asset: (p) => `${root}${p}`, src, img, film };

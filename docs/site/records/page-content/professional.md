@@ -1,9 +1,9 @@
+# Professional pages: final content (2026-11-22)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# Professional pages: final content (2026-11-22)
-
-Approved by Mark on 2026-11-22 after five review rounds (review page https://claude.ai/artifact/3cQ1mdk4bNUGUhHx8P7x2F; answers in db `review/professional`, `-r2` … `-r5`). Covers `/professional/`, `/professional/software/`, `/professional/research/` and `/professional/speaking/`. Preview source: `page-review/professional/build.mjs` and `content.mjs` (round 5).
+Approved by Mark on 2026-11-22 after five review rounds (review page <https://claude.ai/artifact/3cQ1mdk4bNUGUhHx8P7x2F>; answers in db `review/professional`, `-r2` … `-r5`). Covers `/professional/`, `/professional/software/`, `/professional/research/` and `/professional/speaking/`. Preview source: `page-review/professional/build.mjs` and `content.mjs` (round 5).
 
 Anything marked **[confirm]** is a placeholder Mark still has to fill in. Keep it in place, clearly marked. **Launch policy (Mark, round 4 C): keep these as written, and launch waits for Mark's yes on every one.** The full list is in "Open facts" at the end.
 
@@ -16,18 +16,21 @@ Shared rules across all four pages (they match Home's `final.md`):
 
 ## /professional
 
-**Header**
+### Header
+
 - Kicker: Researcher · Engineer · Speaker
 - Headline: Research, open source and the stage.
 - Intro: AI research, open-source software and talks. Red Hat today; formerly CTO of Neural Magic.
 - Buttons: Work with me (primary, arrow) · Download résumé
 
 **Tiles** (cover art `covers/<x>-2.svg`)
+
 - Software: "Built in the open where I can." · 10 repositories
 - Research: "Published and patented: ICML, ACL, ICLR and more." · 10 papers · 6 patent filings [confirm counts]
 - Speaking: "Shared on stage: keynotes, talks and webinars." · 28 recordings [confirm count]
 
 **Experience** (heading only, no intro; role cards in the year rail; each card shows up to 6 "Built here" items as icon cards)
+
 - **Red Hat** · 2025–now · Now
   - Member of Technical Staff · Jan 2025 – now
   - Bullets: Efficient AI research and open source. / Creator of Speculators. / LLM Compressor and GuideLLM, carried over from Neural Magic. [confirm: lead, maintain or contribute]
@@ -46,6 +49,7 @@ Shared rules across all four pages (they match Home's `final.md`):
   - Mueller Prost · 2010–2013 · Data Analyst / Software Engineer [confirm title, dates] · [confirm: Mark's line]
 
 **Education** (degrees and years only, no lines, no glider video)
+
 - Washington University in St. Louis · MS, Robotics Engineering (2014 – 2016) · BS, Mechanical Engineering (2013 – 2015) [confirm years]
 - Fontbonne University · BS, Applied Mathematics (2010 – 2013) [confirm years]
 

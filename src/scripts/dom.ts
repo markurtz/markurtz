@@ -8,18 +8,29 @@
  */
 
 /** The first element that matches, or null. */
-export const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T | null => root.querySelector<T>(selector);
+export const $ = <T extends Element = HTMLElement>(
+  selector: string,
+  root: ParentNode = document,
+): T | null => root.querySelector<T>(selector);
 
 /** Every element that matches, as an array. */
-export const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T[] => [...root.querySelectorAll<T>(selector)];
+export const $$ = <T extends Element = HTMLElement>(
+  selector: string,
+  root: ParentNode = document,
+): T[] => [...root.querySelectorAll<T>(selector)];
 
 /** The closest element to an event's target that matches, or null. */
-export const closest = <T extends Element = HTMLElement>(event: Event, selector: string): T | null =>
-  event.target instanceof Element ? event.target.closest<T>(selector) : null;
+export const closest = <T extends Element = HTMLElement>(
+  event: Event,
+  selector: string,
+): T | null => (event.target instanceof Element ? event.target.closest<T>(selector) : null);
 
 /** Escapes text for HTML. */
 export const esc = (text: string): string =>
-  text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  text.replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
+  );
 
 /** True when the visitor asked for less motion. */
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;

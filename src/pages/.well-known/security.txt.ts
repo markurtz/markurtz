@@ -5,4 +5,5 @@
 import type { APIRoute } from "astro";
 import { securityTxt } from "../../lib/machine";
 
-export const GET: APIRoute = () => new Response(securityTxt(), { headers: { "content-type": "text/plain; charset=utf-8" } });
+export const GET: APIRoute = () =>
+  new Response(securityTxt(), { headers: { "content-type": "text/plain; charset=utf-8" } });

@@ -29,7 +29,8 @@ export interface Storage {
 
 /** Rejects keys that could escape the folder or bucket. */
 export const checkKey = (key: string): string => {
-  if (!/^[a-z0-9][a-z0-9._/-]*$/i.test(key) || key.split("/").some((p) => p === ".." || p === "")) throw new Error(`Bad media key: ${key}`);
+  if (!/^[a-z0-9][a-z0-9._/-]*$/i.test(key) || key.split("/").some((p) => p === ".." || p === ""))
+    throw new Error(`Bad media key: ${key}`);
   return key;
 };
 
@@ -56,12 +57,16 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
       } catch {
         return [];
       }
-      return (await Promise.all(entries.map((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)])))).flat();
+      return (
+        await Promise.all(
+          entries.map((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)])),
+        )
+      ).flat();
     };
     return (await walk(dir))
       .map((f) => relative(dir, f).split("\\").join("/"))
       .filter((k) => k.startsWith(prefix))
-      .sort();
+      .toSorted();
   },
   url: (key) => `${publicBase}${checkKey(key)}`,
 });
@@ -82,30 +87,59 @@ export interface R2Options {
   readonly now?: () => Date;
 }
 
-const sha256 = (data: string | Uint8Array): string => createHash("sha256").update(data).digest("hex");
-const hmac = (key: string | Buffer, data: string): Buffer => createHmac("sha256", key).update(data).digest();
+const sha256 = (data: string | Uint8Array): string =>
+  createHash("sha256").update(data).digest("hex");
+const hmac = (key: string | Buffer, data: string): Buffer =>
+  createHmac("sha256", key).update(data).digest();
 /** RFC 3986 encoding, as Signature Version 4 wants it. */
-const enc = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const enc = (s: string): string =>
+  encodeURIComponent(s).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 /**
  * Signs one S3 request with Signature Version 4 (region `auto`, as R2 uses).
  *
  * @returns The headers to send, Authorization included.
  */
-export const signS3 = (
-  o: { method: string; url: URL; headers: Record<string, string>; body: Uint8Array | string; accessKeyId: string; secretAccessKey: string; now: Date },
-): Record<string, string> => {
-  const amzDate = o.now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+export const signS3 = (o: {
+  method: string;
+  url: URL;
+  headers: Record<string, string>;
+  body: Uint8Array | string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  now: Date;
+}): Record<string, string> => {
+  const amzDate = o.now
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
   const day = amzDate.slice(0, 8);
   const scope = `${day}/auto/s3/aws4_request`;
   const payload = sha256(o.body);
-  const headers: Record<string, string> = { ...o.headers, host: o.url.host, "x-amz-content-sha256": payload, "x-amz-date": amzDate };
-  const names = Object.keys(headers).map((k) => k.toLowerCase()).sort();
-  const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()]));
-  const query = [...o.url.searchParams].map(([k, v]) => [enc(k), enc(v)] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const headers: Record<string, string> = {
+    ...o.headers,
+    host: o.url.host,
+    "x-amz-content-sha256": payload,
+    "x-amz-date": amzDate,
+  };
+  const names = Object.keys(headers)
+    .map((k) => k.toLowerCase())
+    .toSorted();
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()]),
+  );
+  const query = [...o.url.searchParams]
+    .map(([k, v]) => [enc(k), enc(v)] as const)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const canonical = [
     o.method,
-    o.url.pathname.split("/").map((p) => enc(decodeURIComponent(p))).join("/"),
+    o.url.pathname
+      .split("/")
+      .map((p) => enc(decodeURIComponent(p)))
+      .join("/"),
     query.map(([k, v]) => `${k}=${v}`).join("&"),
     names.map((n) => `${n}:${lower[n]}\n`).join(""),
     names.join(";"),
@@ -114,24 +148,51 @@ export const signS3 = (
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
   const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), "auto"), "s3"), "aws4_request");
   const signature = createHmac("sha256", key).update(toSign).digest("hex");
-  return { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
+  return {
+    ...headers,
+    authorization: `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}`,
+  };
 };
 
 /** The R2 driver: the public bucket, through its S3 API. */
 export const r2Storage = (o: R2Options): Storage => {
-  const endpoint = (o.endpoint ?? `https://${o.accountId}.r2.cloudflarestorage.com`).replace(/\/$/, "");
+  const endpoint = (o.endpoint ?? `https://${o.accountId}.r2.cloudflarestorage.com`).replace(
+    /\/$/,
+    "",
+  );
   const doFetch = o.fetch ?? fetch;
   const now = o.now ?? (() => new Date());
-  const call = async (method: string, path: string, body: Uint8Array | string = "", headers: Record<string, string> = {}, query = ""): Promise<Response> => {
+  const call = async (
+    method: string,
+    path: string,
+    body: Uint8Array | string = "",
+    headers: Record<string, string> = {},
+    query = "",
+  ): Promise<Response> => {
     const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
-    const signed = signS3({ method, url, headers, body, accessKeyId: o.accessKeyId, secretAccessKey: o.secretAccessKey, now: now() });
-    return doFetch(url, { method, headers: signed, ...(method === "PUT" ? { body: typeof body === "string" ? body : new Uint8Array(body) } : {}) });
+    const signed = signS3({
+      method,
+      url,
+      headers,
+      body,
+      accessKeyId: o.accessKeyId,
+      secretAccessKey: o.secretAccessKey,
+      now: now(),
+    });
+    return doFetch(url, {
+      method,
+      headers: signed,
+      ...(method === "PUT" ? { body: typeof body === "string" ? body : new Uint8Array(body) } : {}),
+    });
   };
   const publicUrl = o.publicUrl.endsWith("/") ? o.publicUrl : `${o.publicUrl}/`;
   return {
     name: `r2 (${o.bucket})`,
     async put(key, body, type) {
-      const res = await call("PUT", `/${checkKey(key)}`, body, { "content-type": type, "cache-control": "public, max-age=31536000, immutable" });
+      const res = await call("PUT", `/${checkKey(key)}`, body, {
+        "content-type": type,
+        "cache-control": "public, max-age=31536000, immutable",
+      });
       if (!res.ok) throw new Error(`R2 put ${key} failed: ${res.status} ${await res.text()}`);
     },
     async has(key) {
@@ -141,24 +202,35 @@ export const r2Storage = (o: R2Options): Storage => {
       return true;
     },
     async list(prefix = "") {
-      const keys: string[] = [];
-      let token = "";
-      do {
-        const q = new URLSearchParams({ "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) });
+      // One page after another: each page names the token for the next.
+      const page = async (token: string): Promise<string[]> => {
+        const q = new URLSearchParams({
+          "list-type": "2",
+          prefix,
+          ...(token ? { "continuation-token": token } : {}),
+        });
         const res = await call("GET", "", "", {}, `?${q}`);
         if (!res.ok) throw new Error(`R2 list failed: ${res.status}`);
         const xml = await res.text();
-        keys.push(...[...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => (m[1] ?? "").replace(/&amp;/g, "&")));
-        token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? (/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "") : "";
-      } while (token);
-      return keys.sort();
+        const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) =>
+          (m[1] ?? "").replace(/&amp;/g, "&"),
+        );
+        const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? (/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
+          : "";
+        return next ? [...keys, ...(await page(next))] : keys;
+      };
+      return (await page("")).toSorted();
     },
     url: (key) => `${publicUrl}${checkKey(key)}`,
   };
 };
 
 /** The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local. */
-export const storageFromEnv = (env: NodeJS.ProcessEnv = process.env, localDir = "public/media"): Storage => {
+export const storageFromEnv = (
+  env: NodeJS.ProcessEnv = process.env,
+  localDir = "public/media",
+): Storage => {
   if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
   const need = (name: string): string => {
     const value = env[name];

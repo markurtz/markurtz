@@ -58,13 +58,18 @@ export interface PageHeader {
  * The page header, styled after the share banners: the three-part line, a large title with its
  * parent as a link before it (style B, 2026-11-23), a muted line, and the page's art on the right.
  */
-export const pageHeader = (ctx: PageContext, { trail, kicker, title, lede = "", meta = "", art, actions = "", cls = "" }: PageHeader): string => {
+export const pageHeader = (
+  ctx: PageContext,
+  { trail, kicker, title, lede = "", meta = "", art, actions = "", cls = "" }: PageHeader,
+): string => {
   const key = art ?? HERO_ART[ctx.path] ?? "home";
   const crumb = kicker
     ? `<nav class="ph-trail" aria-label="Breadcrumb"><ol role="list"><li><span aria-current="page">${kicker}</span></li></ol></nav>`
     : "";
-  const up = trail ? [...trail].reverse().find(([, to]) => to) : undefined;
-  const upB = up ? `<a class="ph-up" href="${ctx.href(up[1])}">${esc(up[0])}</a><span class="ph-sep" aria-hidden="true">/</span>` : "";
+  const up = trail ? [...trail].toReversed().find(([, to]) => to) : undefined;
+  const upB = up
+    ? `<a class="ph-up" href="${ctx.href(up[1])}">${esc(up[0])}</a><span class="ph-sep" aria-hidden="true">/</span>`
+    : "";
   return `<header class="ph ${cls}">
   <div class="ph-art page-art" data-page-art="${key}" data-page-art-once><img src="${ctx.asset(`media/art/heroes/${key}.svg`)}" width="1920" height="660" alt=""></div>
   <div class="frame">
@@ -93,7 +98,14 @@ export interface Section {
 }
 
 /** A section with a heading row and an optional "see all" link. */
-export const section = ({ id, title, intro = "", link = "", body, cls = "" }: Section): string => `<section class="section ${cls}" aria-labelledby="${id}">
+export const section = ({
+  id,
+  title,
+  intro = "",
+  link = "",
+  body,
+  cls = "",
+}: Section): string => `<section class="section ${cls}" aria-labelledby="${id}">
   <div class="frame">
     <div class="section-h">
       <div><h2 class="h2" id="${id}">${title}</h2>${intro ? `<p class="section-intro">${intro}</p>` : ""}</div>
@@ -104,7 +116,8 @@ export const section = ({ id, title, intro = "", link = "", body, cls = "" }: Se
 </section>`;
 
 /** A "see all" link with an arrow. */
-export const more = (href: string, label: string): string => `<a class="more" href="${href}">${label} ${icon("arrow-right")}</a>`;
+export const more = (href: string, label: string): string =>
+  `<a class="more" href="${href}">${label} ${icon("arrow-right")}</a>`;
 
 /** A button-styled link; `#contact` opens the contact form. */
 export const btn = (href: string, label: string, kind = "", iconName = ""): string =>
@@ -118,7 +131,11 @@ export const facts = (rows: readonly (readonly [string, string | undefined | fal
     .join("")}</dl>`;
 
 /** Previous and next links at the foot of a detail page. */
-export const pager = (ctx: PageContext, prev: readonly [string, string] | null, next: readonly [string, string] | null): string => `<nav class="pager frame" aria-label="More">
+export const pager = (
+  ctx: PageContext,
+  prev: readonly [string, string] | null,
+  next: readonly [string, string] | null,
+): string => `<nav class="pager frame" aria-label="More">
   ${prev ? `<a class="pager-link" href="${ctx.href(prev[1])}"><span class="pager-dir">${icon("arrow-left")} Previous</span><span class="pager-title">${esc(prev[0])}</span></a>` : "<span></span>"}
   ${next ? `<a class="pager-link pager-link--next" href="${ctx.href(next[1])}"><span class="pager-dir">Next ${icon("arrow-right")}</span><span class="pager-title">${esc(next[0])}</span></a>` : "<span></span>"}
 </nav>`;

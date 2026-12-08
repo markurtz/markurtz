@@ -12,7 +12,11 @@ import { main, report, scanMarks, standIns } from "../../scripts/content/check-h
 /** A repo-shaped folder with the given content and source files. */
 const repo = (files: Record<string, string>): string => {
   const root = mkdtempSync(join(tmpdir(), "held-"));
-  for (const [path, text] of Object.entries({ "content/media.yaml": "images: []\nfilms: []\n", "src/lib/held.ts": "// ⟦defines⟧", ...files })) {
+  for (const [path, text] of Object.entries({
+    "content/media.yaml": "images: []\nfilms: []\n",
+    "src/lib/held.ts": "// ⟦defines⟧",
+    ...files,
+  })) {
     mkdirSync(join(root, path, ".."), { recursive: true });
     writeFileSync(join(root, path), text);
   }
@@ -25,21 +29,34 @@ afterEach(() => {
 
 describe("content:check-held (N-152)", () => {
   test("lists every mark with its file and line, and skips the file that defines them", () => {
-    const root = repo({ "content/site.yaml": "a: ⟦guess⟧\nb: ok\nc: x [confirm year]\n", "src/lib/pages/about.ts": "const s = '[confirm: when]';\n" });
-    expect(scanMarks(root).map((m) => `${m.file}:${m.line} ${m.kind}`)).toEqual(["content/site.yaml:1 guess", "content/site.yaml:3 confirm", "src/lib/pages/about.ts:1 confirm"]);
+    const root = repo({
+      "content/site.yaml": "a: ⟦guess⟧\nb: ok\nc: x [confirm year]\n",
+      "src/lib/pages/about.ts": "const s = '[confirm: when]';\n",
+    });
+    expect(scanMarks(root).map((m) => `${m.file}:${m.line} ${m.kind}`)).toEqual([
+      "content/site.yaml:1 guess",
+      "content/site.yaml:3 confirm",
+      "src/lib/pages/about.ts:1 confirm",
+    ]);
   });
 
   test("counts stand-in photos and films", () => {
-    expect(standIns("images:\n  - {key: a, standin: true}\n  - {key: b, standin: false}\nfilms:\n  - {key: f, standin: true}\n")).toEqual([
+    expect(
+      standIns(
+        "images:\n  - {key: a, standin: true}\n  - {key: b, standin: false}\nfilms:\n  - {key: f, standin: true}\n",
+      ),
+    ).toEqual([
       { key: "a", kind: "image" },
       { key: "f", kind: "film" },
     ]);
   });
 
   test("the report ends with the totals", () => {
-    expect(report([{ file: "a", line: 1, text: "⟦x⟧", kind: "guess" }], [{ key: "p", kind: "image" }]).split("\n").at(-1)).toBe(
-      "1 held marks in 1 files: 1 guesses, 0 to confirm; 1 stand-in media.",
-    );
+    expect(
+      report([{ file: "a", line: 1, text: "⟦x⟧", kind: "guess" }], [{ key: "p", kind: "image" }])
+        .split("\n")
+        .at(-1),
+    ).toBe("1 held marks in 1 files: 1 guesses, 0 to confirm; 1 stand-in media.");
   });
 
   test("--launch fails while a mark is left, and passes once none is", () => {

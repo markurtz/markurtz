@@ -84,9 +84,15 @@ export class ContentError extends Error {
 const recordName = (data: unknown, path: readonly PropertyKey[]): string => {
   if (!path.length) return "the file";
   const [first, ...rest] = path;
-  const record = Array.isArray(data) && typeof first === "number" ? (data[first] as Record<string, unknown> | undefined) : undefined;
+  const record =
+    Array.isArray(data) && typeof first === "number"
+      ? (data[first] as Record<string, unknown> | undefined)
+      : undefined;
   const id = record && (record["id"] ?? record["slug"] ?? record["key"] ?? record["title"]);
-  const head = typeof first === "number" ? `record ${first + 1}${typeof id === "string" ? ` (${id})` : ""}` : String(first);
+  const head =
+    typeof first === "number"
+      ? `record ${first + 1}${typeof id === "string" ? ` (${id})` : ""}`
+      : String(first);
   return [head, ...rest.map(String)].join(".");
 };
 
@@ -113,7 +119,16 @@ const check = <S extends z.ZodType>(name: string, source: string, schema: S): z.
 const unique = (file: string, values: readonly string[]): void => {
   const seen = new Set<string>();
   const dupes = values.filter((v) => (seen.has(v) ? true : (seen.add(v), false)));
-  if (dupes.length) throw new ContentError(`content/${file}.yaml`, dupes.map((d) => `"${d}" is used twice`));
+  if (dupes.length)
+    throw new ContentError(
+      `content/${file}.yaml`,
+      dupes.map((d) => `"${d}" is used twice`),
+    );
+};
+
+/** Throws when a file's references found missing items. */
+const missing = (file: string, issues: string[]): void => {
+  if (issues.length) throw new ContentError(`content/${file}.yaml`, issues);
 };
 
 /**
@@ -139,18 +154,33 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
     uses: check("uses", read("uses"), usesSchema),
     media: check("media", read("media"), mediaSchema),
   };
-  unique("software", content.software.map((r) => r.id));
-  unique("research", content.research.map((r) => r.id));
-  unique("talks", content.talks.map((r) => r.id));
-  unique("workshop", content.workshop.map((r) => r.slug));
-  unique("studio", content.studio.map((r) => r.slug));
-  unique("media", [...content.media.images, ...content.media.films].map((m) => m.key));
+  unique(
+    "software",
+    content.software.map((r) => r.id),
+  );
+  unique(
+    "research",
+    content.research.map((r) => r.id),
+  );
+  unique(
+    "talks",
+    content.talks.map((r) => r.id),
+  );
+  unique(
+    "workshop",
+    content.workshop.map((r) => r.slug),
+  );
+  unique(
+    "studio",
+    content.studio.map((r) => r.slug),
+  );
+  unique(
+    "media",
+    [...content.media.images, ...content.media.films].map((m) => m.key),
+  );
 
   const images = new Set(content.media.images.map((m) => m.key));
   const films = new Set(content.media.films.map((m) => m.key));
-  const missing = (file: string, issues: string[]): void => {
-    if (issues.length) throw new ContentError(`content/${file}.yaml`, issues);
-  };
   const ids = {
     software: new Set(content.software.map((r) => r.id)),
     research: new Set(content.research.map((r) => r.id)),
@@ -158,19 +188,31 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
   };
   missing(
     "roles",
-    content.roles.flatMap((r) => (r.built ?? []).filter((b) => !ids[b.kind].has(b.id)).map((b) => `${r.id}: no ${b.kind} "${b.id}"`)),
+    content.roles.flatMap((r) =>
+      (r.built ?? [])
+        .filter((b) => !ids[b.kind].has(b.id))
+        .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
+    ),
   );
   missing(
     "workshop",
-    content.workshop.filter((w) => w.img && !images.has(w.img)).map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
+    content.workshop
+      .filter((w) => w.img && !images.has(w.img))
+      .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
   );
   missing("studio", [
-    ...content.studio.flatMap((w) => w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`)),
-    ...content.studio.filter((w) => w.film && !films.has(w.film.key)).map((w) => `${w.slug}: no film "${w.film?.key}" in media.yaml`),
+    ...content.studio.flatMap((w) =>
+      w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`),
+    ),
+    ...content.studio
+      .filter((w) => w.film && !films.has(w.film.key))
+      .map((w) => `${w.slug}: no film "${w.film?.key}" in media.yaml`),
   ]);
   missing(
     "talks",
-    content.talks.filter((k) => !images.has(`yt-${k.yt}`)).map((k) => `${k.id}: no thumbnail "yt-${k.yt}" in media.yaml`),
+    content.talks
+      .filter((k) => !images.has(`yt-${k.yt}`))
+      .map((k) => `${k.id}: no thumbnail "yt-${k.yt}" in media.yaml`),
   );
   return content;
 };

@@ -27,7 +27,10 @@ export const turnstileSpam = (secret: string, doFetch: typeof fetch = fetch): Sp
   async verify(token, ip) {
     if (!token) return false;
     const body = new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) });
-    const res = await doFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    const res = await doFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body,
+    });
     if (!res.ok) return false;
     return ((await res.json()) as { success?: boolean }).success === true;
   },
@@ -35,4 +38,8 @@ export const turnstileSpam = (secret: string, doFetch: typeof fetch = fetch): Sp
 
 /** The driver the settings name. */
 export const spamFor = (config: Config): SpamCheck =>
-  config.SPAM_DRIVER === "turnstile" && config.TURNSTILE_SECRET ? turnstileSpam(config.TURNSTILE_SECRET) : config.SPAM_DRIVER === "off" ? offSpam() : testSpam();
+  config.SPAM_DRIVER === "turnstile" && config.TURNSTILE_SECRET
+    ? turnstileSpam(config.TURNSTILE_SECRET)
+    : config.SPAM_DRIVER === "off"
+      ? offSpam()
+      : testSpam();

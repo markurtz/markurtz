@@ -18,6 +18,12 @@ const loadWith = (name: ContentFile, change: (data: unknown) => unknown): (() =>
 };
 
 /** The ContentError a load throws. */
+/** The records with the first one's fields changed. */
+const withFirst = (data: unknown, change: Record<string, unknown>): unknown => {
+  const [first, ...rest] = data as Record<string, unknown>[];
+  return [Object.assign({}, first, change), ...rest];
+};
+
 const errorOf = (load: () => unknown): ContentError => {
   try {
     load();
@@ -35,19 +41,19 @@ describe("content", () => {
   });
 
   test("a record missing a required field fails and names the record (N-151)", () => {
-    const error = errorOf(loadWith("software", (d) => (d as Record<string, unknown>[]).map((r, i) => (i === 0 ? { ...r, desc: undefined } : r))));
+    const error = errorOf(loadWith("software", (d) => withFirst(d, { desc: undefined })));
     expect(error.file).toBe("content/software.yaml");
     expect(error.message).toMatch(/record 1 \(llm-compressor\)\.desc/);
   });
 
   test("a label that labels.yaml does not list fails (N-128)", () => {
-    const error = errorOf(loadWith("talks", (d) => (d as Record<string, unknown>[]).map((r, i) => (i === 0 ? { ...r, tags: ["keynote-ish"] } : r))));
+    const error = errorOf(loadWith("talks", (d) => withFirst(d, { tags: ["keynote-ish"] })));
     expect(error.file).toBe("content/talks.yaml");
     expect(error.message).toMatch(/tags/);
   });
 
   test("a work that names a photo media.yaml does not list fails", () => {
-    const error = errorOf(loadWith("studio", (d) => (d as Record<string, unknown>[]).map((r, i) => (i === 0 ? { ...r, photos: ["missing-photo"] } : r))));
+    const error = errorOf(loadWith("studio", (d) => withFirst(d, { photos: ["missing-photo"] })));
     expect(error.message).toMatch(/missing-photo/);
   });
 
@@ -57,6 +63,8 @@ describe("content", () => {
   });
 
   test("broken YAML names the file", () => {
-    expect(() => loadContent((n) => (n === "site" ? "name: [" : real(n)))).toThrow(/content\/site\.yaml/);
+    expect(() => loadContent((n) => (n === "site" ? "name: [" : real(n)))).toThrow(
+      /content\/site\.yaml/,
+    );
   });
 });

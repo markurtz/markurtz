@@ -24,7 +24,8 @@ const svg = (d: string, size = 20, fill = "none"): string =>
   `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 /** The photos a gallery shows right now (filters can hide some). */
-const visible = (gallery: HTMLElement): HTMLAnchorElement[] => $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
+const visible = (gallery: HTMLElement): HTMLAnchorElement[] =>
+  $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
 
 /** Wires the viewer on pages with galleries. */
 export const initViewer = (): void => {
@@ -85,7 +86,11 @@ export const initViewer = (): void => {
     const offset = film ? 1 : 0;
     if (film) {
       const link = gallery.dataset["filmLink"];
-      const acts = link ? ($$(".tile-acts").find((t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link) ?? null) : null;
+      const acts = link
+        ? ($$(".tile-acts").find(
+            (t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link,
+          ) ?? null)
+        : null;
       items.unshift({ kind: "film", src: film, thumb: gallery.dataset["filmPoster"] ?? "", acts });
     }
     const cap = esc(gallery.dataset["caption"] ?? "");
@@ -95,7 +100,9 @@ export const initViewer = (): void => {
         : `<img data-src="${it.src}" alt="${esc(it.alt ?? "")}" width="${it.w ?? ""}" height="${it.h ?? ""}">`;
     const thumb = (it: ViewItem, i: number): string =>
       `<li><button type="button" data-go="${i}" aria-label="${it.kind === "film" ? "Film" : `Photo ${i + 1 - offset}`}"><img src="${it.thumb}" alt="" width="60" height="40" loading="lazy">${
-        it.kind === "film" ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>` : ""
+        it.kind === "film"
+          ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>`
+          : ""
       }</button></li>`;
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
@@ -146,7 +153,9 @@ export const initViewer = (): void => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
   });
   let x0: number | null = null;
-  dlg.addEventListener("touchstart", (e) => (x0 = e.touches[0]?.clientX ?? null), { passive: true });
+  dlg.addEventListener("touchstart", (e) => (x0 = e.touches[0]?.clientX ?? null), {
+    passive: true,
+  });
   dlg.addEventListener("touchend", (e) => {
     const x1 = e.changedTouches[0]?.clientX;
     if (x0 === null || x1 === undefined) return;

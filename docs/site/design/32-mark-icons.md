@@ -41,20 +41,27 @@ base row.
 
 - Each glyph is one chisel marker stroke in a **single colour** (`currentColor`), **leaning 10°**
   (`SLANT_DEG`), with ink dots (`circle.n`) at every corner and line end.
+
 - No teal and no second colour, so an icon reads the same on any background, including teal
   buttons. The old "on-fill" rules (hiding dots, heavier line) are retired.
+
 - Detail grows with size: `sm` for ≤ 20 px, `md` for 21–28 px, `lg` above 28 px (nib widths
   `MARKER_NIB`). CSS sets the rendered size.
+
 - Markup: `<svg class="icon">` with `<g class="icon-lines">` (offset thin copies of the path,
   `stroke="currentColor"`) and `<g class="icon-dots">`. `.icon { overflow: visible }` so slanted
   glyphs are not clipped.
+
 - Accessibility: decorative icons `aria-hidden="true"`; an icon-only button carries its name on the
   button (`aria-label`) and a tooltip.
+
 - Section aliases (`ALIASES`): professional → briefcase, workshop → try-square, studio → camera,
   software → layers, research → file, speaking → mic, builds → bench, designs → nozzle, blog → pen,
   about → user, contact → mail, clients → lock, external → arrow-up-right, place → pin,
   date → calendar, pinned → star, theme → sun, photo → image, video → film.
+
 - One helper serves the site: `icon(name, label = "", size = "sm")` → `<Icon>` in React.
+
 - `lint.mjs` checks glyph bounds and spacing; run it after any glyph change.
 
 History, for context only: graph-solid → dots with teal lines (2026-11-21) → theme D slant

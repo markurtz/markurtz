@@ -15,4 +15,5 @@ import { loadContent, type Content } from "../../../src/lib/content/load.ts";
 export type { Content };
 
 /** Reads and checks every content file in a folder. */
-export const readContent = (dir: string): Content => loadContent((name) => readFileSync(join(dir, `${name}.yaml`), "utf8"));
+export const readContent = (dir: string): Content =>
+  loadContent((name) => readFileSync(join(dir, `${name}.yaml`), "utf8"));

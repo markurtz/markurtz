@@ -36,7 +36,15 @@ export interface LinkButtons {
  * its public page, Embed copies an iframe of its embed page, and More holds Share…, Open its page
  * and Copy credit line.
  */
-export const linkBtn = ({ copy, embed, label, cls = "", ratio = 16 / 9, title = "", local = "" }: LinkButtons): string => {
+export const linkBtn = ({
+  copy,
+  embed,
+  label,
+  cls = "",
+  ratio = 16 / 9,
+  title = "",
+  local = "",
+}: LinkButtons): string => {
   const h = Math.round(960 / ratio);
   const frame = `<iframe src="${embed}" width="960" height="${h}" style="border:0;width:100%;height:auto;aspect-ratio:960/${h}" title="${plain(title || label)} by Mark Kurtz" loading="lazy" allowfullscreen></iframe>`;
   const credit = `${plain(title || label)}. ${/\bfilm\b/.test(label) ? "Film" : "Photo"} by Mark Kurtz, CC BY-NC 4.0. ${copy}`;
@@ -62,7 +70,11 @@ export interface GalleryOptions {
 }
 
 /** The film attributes a gallery carries, so the viewer can put the film first. */
-const filmAttrs = (ctx: PageContext, film: { readonly key: string } | null | undefined, links: ItemLinks | undefined): string => {
+const filmAttrs = (
+  ctx: PageContext,
+  film: { readonly key: string } | null | undefined,
+  links: ItemLinks | undefined,
+): string => {
   if (!film) return "";
   const f = ctx.film(film.key);
   return ` data-film="${f.src}" data-film-poster="${f.poster}"${links ? ` data-film-link="${links("film").page}"` : ""}`;
@@ -72,13 +84,32 @@ const filmAttrs = (ctx: PageContext, film: { readonly key: string } | null | und
  * Photos in justified rows: each photo grows by its aspect ratio, so rows end flush. Each opens the
  * photo viewer; a work's film joins the viewer's set first.
  */
-export const gallery = (ctx: PageContext, caption: string, { items, nested = false, alt = (n) => `${caption}, photo ${n + 1}`, film = null, links }: GalleryOptions): string =>
+export const gallery = (
+  ctx: PageContext,
+  caption: string,
+  {
+    items,
+    nested = false,
+    alt = (n) => `${caption}, photo ${n + 1}`,
+    film = null,
+    links,
+  }: GalleryOptions,
+): string =>
   `<ul class="gallery" role="list"${nested ? "" : ` data-gallery data-caption="${esc(caption)}"${filmAttrs(ctx, film, links)}`}>${items
     .map(({ key, n }) => {
       const [w, h] = dims(key);
       const link = links?.(n + 1);
       return `<li style="--r:${(w / h).toFixed(3)}"><a href="${ctx.src(key)}" data-lightbox data-caption="${esc(caption)}"${link ? ` data-link="${link.page}"` : ""}>${ctx.img(key, { alt: alt(n), sizes: "(min-width: 1000px) 50vw, 100vw" })}</a>${
-        link ? linkBtn({ copy: link.page, embed: link.embed, local: link.local, label: `photo ${n + 1}`, ratio: w / h, title: alt(n) }) : ""
+        link
+          ? linkBtn({
+              copy: link.page,
+              embed: link.embed,
+              local: link.local,
+              label: `photo ${n + 1}`,
+              ratio: w / h,
+              title: alt(n),
+            })
+          : ""
       }</li>`;
     })
     .join("")}</ul>`;
@@ -98,7 +129,14 @@ export interface Moment {
  */
 export const photoTimeline = (
   ctx: PageContext,
-  { caption, moments, film = null, links, story = [], alt = (n: number) => `${caption}, photo ${n + 1}` }: {
+  {
+    caption,
+    moments,
+    film = null,
+    links,
+    story = [],
+    alt = (n: number) => `${caption}, photo ${n + 1}`,
+  }: {
     caption: string;
     moments: readonly Moment[];
     film?: { readonly key: string } | null;

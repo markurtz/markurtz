@@ -12,7 +12,9 @@ describe("README blocks (N-146)", () => {
   const bodies = blocks(readContent());
 
   test("lists the pinned software, newest posts and featured talks without held marks", () => {
-    expect(bodies["software"]).toContain("[llm-compressor](https://github.com/vllm-project/llm-compressor)");
+    expect(bodies["software"]).toContain(
+      "[llm-compressor](https://github.com/vllm-project/llm-compressor)",
+    );
     expect(bodies["posts"]?.split("\n")).toHaveLength(5);
     expect(bodies["talks"]).toMatch(/youtube\.com\/watch\?v=/);
     for (const body of Object.values(bodies)) expect(body).not.toMatch(/⟦|\[confirm/);
@@ -20,7 +22,9 @@ describe("README blocks (N-146)", () => {
 
   test("rewrites only the text between the markers", () => {
     const before = "top\n<!-- >>> site:posts -->\nold\n<!-- <<< site:posts -->\nbottom\n";
-    expect(fill(before, { posts: "new" })).toBe("top\n<!-- >>> site:posts -->\nnew\n<!-- <<< site:posts -->\nbottom\n");
+    expect(fill(before, { posts: "new" })).toBe(
+      "top\n<!-- >>> site:posts -->\nnew\n<!-- <<< site:posts -->\nbottom\n",
+    );
   });
 
   test("fails when a block's markers are missing", () => {

@@ -5,4 +5,5 @@
 import type { APIRoute } from "astro";
 import { rss } from "../../lib/machine";
 
-export const GET: APIRoute = () => new Response(rss(), { headers: { "content-type": "application/rss+xml; charset=utf-8" } });
+export const GET: APIRoute = () =>
+  new Response(rss(), { headers: { "content-type": "application/rss+xml; charset=utf-8" } });

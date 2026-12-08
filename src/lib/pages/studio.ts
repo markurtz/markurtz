@@ -14,11 +14,25 @@ import { btn, facts, kickLine, more, pager, section } from "../components/page-h
 import { content, type Work } from "../content";
 import { dims, esc, icon, plain, type PageContext } from "../html";
 import { listPage } from "./professional";
-import { itemLinks, itemPath, studioItems, studioItemsOf, studioUp, workKick, workWith, type Page, type Which } from "./shared";
+import {
+  itemLinks,
+  itemPath,
+  studioItems,
+  studioItemsOf,
+  studioUp,
+  workKick,
+  workWith,
+  type Page,
+  type Which,
+} from "./shared";
 
 /** The Studio list. */
 export const studioList = listPage({
-  actions: (ctx) => workWith(btn(ctx.href("uses/#uses-camera-and-editing"), `${icon("camera")} See my kit`), "Shoot with me"),
+  actions: (ctx) =>
+    workWith(
+      btn(ctx.href("uses/#uses-camera-and-editing"), `${icon("camera")} See my kit`),
+      "Shoot with me",
+    ),
   title: "Studio",
   kicker: "Creator · Photographer · Filmmaker",
   current: "studio/",
@@ -29,7 +43,9 @@ export const studioList = listPage({
     pinLabel: "Favorites [confirm which three]",
     noCount: true,
     items: studioItems(ctx),
-    filters: ["Polar", "Europe", "Americas", "Africa and Middle East"].map((r) => ["region", r, r] as const),
+    filters: ["Polar", "Europe", "Americas", "Africa and Middle East"].map(
+      (r) => ["region", r, r] as const,
+    ),
   }),
   foot: (ctx) =>
     section({
@@ -156,7 +172,9 @@ export const studioItem =
     const alt = film ? `${s.title} film` : `${s.title}, photo ${which} of ${s.photos.length}`;
     const near = (d: number): [string, string] | null => {
       const other = list[at + d];
-      return other === undefined ? null : [other === "film" ? "Film" : `Photo ${other}`, itemPath(s, other)];
+      return other === undefined
+        ? null
+        : [other === "film" ? "Film" : `Photo ${other}`, itemPath(s, other)];
     };
     const link = itemLinks(ctx, s)(which);
     let media = "";
@@ -205,7 +223,12 @@ export const studioEmbed =
     if (film) {
       const { src, poster } = ctx.film(film.key);
       media = `<video controls playsinline preload="none" poster="${poster}" src="${src}" aria-label="${esc(plain(s.title))} film"></video>`;
-    } else if (key) media = ctx.img(key, { alt: `${plain(s.title)}, photo ${which} of ${s.photos.length}`, sizes: "100vw", priority: true });
+    } else if (key)
+      media = ctx.img(key, {
+        alt: `${plain(s.title)}, photo ${which} of ${s.photos.length}`,
+        sizes: "100vw",
+        priority: true,
+      });
     return {
       title: `${s.title}, ${film ? "film" : `photo ${which}`}`,
       media,

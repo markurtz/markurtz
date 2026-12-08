@@ -34,12 +34,31 @@ export const configSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.EMAIL_DRIVER === "resend") {
-      if (!c.RESEND_API_KEY) ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "EMAIL_DRIVER=resend needs RESEND_API_KEY" });
-      if (!c.CONTACT_TO) ctx.addIssue({ code: "custom", path: ["CONTACT_TO"], message: "EMAIL_DRIVER=resend needs CONTACT_TO" });
-      if (!c.CONTACT_FROM) ctx.addIssue({ code: "custom", path: ["CONTACT_FROM"], message: "EMAIL_DRIVER=resend needs CONTACT_FROM" });
+      if (!c.RESEND_API_KEY)
+        ctx.addIssue({
+          code: "custom",
+          path: ["RESEND_API_KEY"],
+          message: "EMAIL_DRIVER=resend needs RESEND_API_KEY",
+        });
+      if (!c.CONTACT_TO)
+        ctx.addIssue({
+          code: "custom",
+          path: ["CONTACT_TO"],
+          message: "EMAIL_DRIVER=resend needs CONTACT_TO",
+        });
+      if (!c.CONTACT_FROM)
+        ctx.addIssue({
+          code: "custom",
+          path: ["CONTACT_FROM"],
+          message: "EMAIL_DRIVER=resend needs CONTACT_FROM",
+        });
     }
     if (c.SPAM_DRIVER === "turnstile" && !c.TURNSTILE_SECRET)
-      ctx.addIssue({ code: "custom", path: ["TURNSTILE_SECRET"], message: "SPAM_DRIVER=turnstile needs TURNSTILE_SECRET" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["TURNSTILE_SECRET"],
+        message: "SPAM_DRIVER=turnstile needs TURNSTILE_SECRET",
+      });
   })
   .transform((c) => {
     const site = c.SITE_URL.endsWith("/") ? c.SITE_URL : `${c.SITE_URL}/`;
@@ -56,6 +75,9 @@ export type Config = z.infer<typeof configSchema>;
  */
 export const readConfig = (env: Record<string, string | undefined> = process.env): Config => {
   const result = configSchema.safeParse(env);
-  if (!result.success) throw new Error(`The API's settings are not valid:\n${result.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n")}`);
+  if (!result.success)
+    throw new Error(
+      `The API's settings are not valid:\n${result.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n")}`,
+    );
   return result.data;
 };

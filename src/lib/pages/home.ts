@@ -22,9 +22,27 @@ const HOME_POSTS = [
 
 /** The three doors: name, path, art, line and icon. */
 const DOORS = [
-  ["Professional", "professional/", "professional", "Code and math: understanding how AI works, then building faster models, new techniques and useful software.", "professional"],
-  ["Workshop", "workshop/", "workshop", "Wood, filament and circuits: furniture, printed parts and electronics for around the house.", "workshop"],
-  ["Studio", "studio/", "studio", "Light: photos and films of places and moments, from the Antarctic Peninsula to Black Rock City.", "studio"],
+  [
+    "Professional",
+    "professional/",
+    "professional",
+    "Code and math: understanding how AI works, then building faster models, new techniques and useful software.",
+    "professional",
+  ],
+  [
+    "Workshop",
+    "workshop/",
+    "workshop",
+    "Wood, filament and circuits: furniture, printed parts and electronics for around the house.",
+    "workshop",
+  ],
+  [
+    "Studio",
+    "studio/",
+    "studio",
+    "Light: photos and films of places and moments, from the Antarctic Peninsula to Black Rock City.",
+    "studio",
+  ],
 ] as const;
 
 /** The home page. */
@@ -79,7 +97,12 @@ ${section({
   id: "stage-h",
   title: "Shared on stage",
   link: more(ctx.href("professional/speaking/"), "See all talks"),
-  body: homeRow(ctx, "talk", ["genai-at-scale", "speculators-talk", "state-of-compression", "cerebras-ai-day"]),
+  body: homeRow(ctx, "talk", [
+    "genai-at-scale",
+    "speculators-talk",
+    "state-of-compression",
+    "cerebras-ai-day",
+  ]),
 })}
 
 ${section({
@@ -87,14 +110,24 @@ ${section({
   cls: "section--tint",
   title: "Published and patented",
   link: more(ctx.href("professional/research/"), "See all research"),
-  body: homeRow(ctx, "paper", ["fp4-iclr-2026", "bf16-acl-2025", "activation-sparsity-icml-2020", "us-11797855"]),
+  body: homeRow(ctx, "paper", [
+    "fp4-iclr-2026",
+    "bf16-acl-2025",
+    "activation-sparsity-icml-2020",
+    "us-11797855",
+  ]),
 })}
 
 ${section({
   id: "made-h",
   title: "Made in the workshop",
   link: more(ctx.href("workshop/"), "See all projects"),
-  body: homeRow(ctx, "project", ["furniture-series", "parametric-bin", "pet-shelf", "entryway-bench"]),
+  body: homeRow(ctx, "project", [
+    "furniture-series",
+    "parametric-bin",
+    "pet-shelf",
+    "entryway-bench",
+  ]),
 })}
 
 ${section({
@@ -102,7 +135,12 @@ ${section({
   cls: "section--tint",
   title: "Captured on the road",
   link: more(ctx.href("studio/"), "See all studio work"),
-  body: homeRow(ctx, "studio", ["antarctica-2024", "burning-man-2026", "greenland-eclipse-2026", "egypt-jordan-2025"]),
+  body: homeRow(ctx, "studio", [
+    "antarctica-2024",
+    "burning-man-2026",
+    "greenland-eclipse-2026",
+    "egypt-jordan-2025",
+  ]),
 })}
 
 ${section({

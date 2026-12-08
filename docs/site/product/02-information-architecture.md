@@ -149,6 +149,7 @@ time-lapse.
 to `/blog/?section=workshop`.
 
 **The couple (a wedding client).**
+
 1. Opens the link Mark emailed: `/clients/#<token>`. The browser keeps the token.
 2. Lands on "Your photos": what the link lets them do (Download, Share single photos, Make new
    shares) and the gallery "From Mark".

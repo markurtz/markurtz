@@ -19,7 +19,10 @@ describe("layout", () => {
   });
 
   test("a page's head carries the CSP, its canonical and its previews", () => {
-    const { head } = renderPage(pageContext("studio/"), { title: "Studio", body: "<h1>Studio</h1>" });
+    const { head } = renderPage(pageContext("studio/"), {
+      title: "Studio",
+      body: "<h1>Studio</h1>",
+    });
     expect(head).toContain('<meta http-equiv="Content-Security-Policy"');
     expect(head).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/studio\/">/);
     expect(head).toContain('<meta property="og:title" content="Studio">');
@@ -28,15 +31,27 @@ describe("layout", () => {
   });
 
   test("a noindex page has no canonical", () => {
-    const { head } = renderPage(pageContext(""), { title: "Gone", body: "<h1>Gone</h1>", noindex: true });
+    const { head } = renderPage(pageContext(""), {
+      title: "Gone",
+      body: "<h1>Gone</h1>",
+      noindex: true,
+    });
     expect(head).toContain('<meta name="robots" content="noindex">');
     expect(head).not.toContain('rel="canonical"');
   });
 
   test("a photo page previews its own photo, and a film page its poster and film", () => {
-    const photo = renderPage(pageContext("studio/x/1/"), { title: "X", body: "<h1>X</h1>", image: "avatar" }).head;
+    const photo = renderPage(pageContext("studio/x/1/"), {
+      title: "X",
+      body: "<h1>X</h1>",
+      image: "avatar",
+    }).head;
     expect(photo).toMatch(/og:image" content="[^"]+\/media\/og\/avatar\.jpg"/);
-    const film = renderPage(pageContext("studio/x/film/"), { title: "X", body: "<h1>X</h1>", film: { key: "antarctica-film" } }).head;
+    const film = renderPage(pageContext("studio/x/film/"), {
+      title: "X",
+      body: "<h1>X</h1>",
+      film: { key: "antarctica-film" },
+    }).head;
     expect(film).toMatch(/og:image" content="[^"]+\/media\/og\/antarctica-film-poster\.jpg"/);
     expect(film).toContain('og:video" content="');
   });
@@ -49,10 +64,15 @@ describe("layout", () => {
     expect(body).toContain('data-page-art="404"');
     expect(head).toContain('src="../assets/art/subj/404.js" defer');
     expect(head).not.toContain("subj/home.js");
-    expect(renderPage(pageContext(""), { title: "Plain", body: "<h1>Plain</h1>" }).head).not.toContain("page-art.js");
+    expect(
+      renderPage(pageContext(""), { title: "Plain", body: "<h1>Plain</h1>" }).head,
+    ).not.toContain("page-art.js");
   });
 
   test("the 404 page gets a base element", () => {
-    expect(renderPage(pageContext(""), { title: "Missing", body: "<h1>Missing</h1>" }, "/markurtz/").head).toContain('<base href="/markurtz/">');
+    expect(
+      renderPage(pageContext(""), { title: "Missing", body: "<h1>Missing</h1>" }, "/markurtz/")
+        .head,
+    ).toContain('<base href="/markurtz/">');
   });
 });

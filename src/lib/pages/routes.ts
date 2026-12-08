@@ -39,10 +39,15 @@ export const routes: readonly Route[] = [
   { path: "professional/speaking/", build: speakingList },
   { path: "workshop/", build: workshopHub },
   ...Object.keys(SUBS).map((key) => ({ path: `workshop/${key}/`, build: workshopList(key) })),
-  ...content.workshop.map((w) => ({ path: `workshop/${w.sub}/${w.slug}/`, build: workshopProject(w) })),
+  ...content.workshop.map((w) => ({
+    path: `workshop/${w.sub}/${w.slug}/`,
+    build: workshopProject(w),
+  })),
   { path: "studio/", build: studioList },
   ...content.studio.map((s) => ({ path: `studio/${s.slug}/`, build: studioWork(s) })),
-  ...content.studio.flatMap((s) => studioItemsOf(s).map((which) => ({ path: itemPath(s, which), build: studioItem(s, which) }))),
+  ...content.studio.flatMap((s) =>
+    studioItemsOf(s).map((which) => ({ path: itemPath(s, which), build: studioItem(s, which) })),
+  ),
   { path: "blog/", build: blogList },
   { path: "about/", build: about },
   { path: "uses/", build: uses },
@@ -53,11 +58,15 @@ export const routes: readonly Route[] = [
 
 /** Every embed page. */
 export const embedRoutes: readonly EmbedRoute[] = content.studio.flatMap((s) =>
-  studioItemsOf(s).map((which) => ({ path: `embed/${itemPath(s, which)}`, build: studioEmbed(s, which) })),
+  studioItemsOf(s).map((which) => ({
+    path: `embed/${itemPath(s, which)}`,
+    build: studioEmbed(s, which),
+  })),
 );
 
 /** Paths that are not for search engines or the site map. */
 const PRIVATE = /^(embed\/|link-expired\/)/;
 
 /** The indexable paths, for the sitemap and llms.txt. */
-export const publicPaths = (): string[] => routes.map((r) => r.path).filter((p) => !PRIVATE.test(p));
+export const publicPaths = (): string[] =>
+  routes.map((r) => r.path).filter((p) => !PRIVATE.test(p));

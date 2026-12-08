@@ -38,10 +38,23 @@ export const createApp = (deps: Deps): Hono => {
       referrerPolicy: "strict-origin-when-cross-origin",
       xFrameOptions: "DENY",
       crossOriginResourcePolicy: "cross-origin",
-      contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+      contentSecurityPolicy: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
     }),
   );
-  app.use("/contact", cors({ origin: deps.config.SITE_ORIGIN, allowMethods: ["POST"], allowHeaders: ["content-type", "accept"], maxAge: 86400 }));
+  app.use(
+    "/contact",
+    cors({
+      origin: deps.config.SITE_ORIGIN,
+      allowMethods: ["POST"],
+      allowHeaders: ["content-type", "accept"],
+      maxAge: 86400,
+    }),
+  );
   app.use("/oembed", cors({ origin: "*", allowMethods: ["GET"] }));
   app.route("/health", health());
   app.route("/contact", contact(deps.limit ? { ...deps, limit: deps.limit } : deps));

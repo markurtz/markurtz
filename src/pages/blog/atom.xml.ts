@@ -5,4 +5,5 @@
 import type { APIRoute } from "astro";
 import { atom } from "../../lib/machine";
 
-export const GET: APIRoute = () => new Response(atom(), { headers: { "content-type": "application/atom+xml; charset=utf-8" } });
+export const GET: APIRoute = () =>
+  new Response(atom(), { headers: { "content-type": "application/atom+xml; charset=utf-8" } });

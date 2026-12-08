@@ -95,6 +95,70 @@ used_by = "GHCR publishing on main and release tags (dhi.io pulls)"
 how = "The same read-only Docker Hub token as in the dhi environment"
 optional = false
 
+[[oci.secrets]]
+name = "GCP_PROJECT"
+kind = "variable"
+environment = ""
+used_by = "The API deploy (deploy.yml); the job is skipped while it is unset"
+how = "The Google Cloud project ID that runs Cloud Run, Artifact Registry and Secret Manager"
+optional = true
+
+[[oci.secrets]]
+name = "GCP_REGION"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy (deploy.yml)"
+how = "The Cloud Run region, such as us-central1; create a Docker Artifact Registry repository named markurtz there"
+optional = false
+
+[[oci.secrets]]
+name = "GCP_WIF_PROVIDER"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy (deploy.yml): keyless sign-in to Google Cloud"
+how = "Create a Workload Identity pool and GitHub OIDC provider limited to this repository; copy the provider's full resource name, which starts with `projects/` and ends with the provider's ID"
+optional = false
+
+[[oci.secrets]]
+name = "GCP_DEPLOY_SA"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy (deploy.yml)"
+how = "A service account with Cloud Run Admin, Artifact Registry Writer and Service Account User, bound to the provider with Workload Identity User; Cloud Run's runtime account needs Secret Manager Secret Accessor on resend-api-key and turnstile-secret"
+optional = false
+
+[[oci.secrets]]
+name = "CONTACT_TO"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy: where contact messages go"
+how = "The inbox that receives contact form messages"
+optional = false
+
+[[oci.secrets]]
+name = "CONTACT_FROM"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy: the sender of contact messages"
+how = "An address on a domain verified in Resend, such as `contact@` the domain; the Resend API key goes to Google Secret Manager as resend-api-key"
+optional = false
+
+[[oci.secrets]]
+name = "DHI_USERNAME"
+kind = "variable"
+environment = "cloud-run"
+used_by = "The API deploy's image build (dhi.io pulls)"
+how = "The same Docker Hub user name as in the dhi environment"
+optional = false
+
+[[oci.secrets]]
+name = "DHI_TOKEN"
+kind = "secret"
+environment = "cloud-run"
+used_by = "The API deploy's image build (dhi.io pulls)"
+how = "The same read-only Docker Hub token as in the dhi environment"
+optional = false
+
 [node]
 description = "Root pnpm workspace for the JavaScript packages: Node and pnpm pins, catalogs, oxlint and oxfmt"
 kind = "root"
@@ -116,7 +180,47 @@ requires = ["node"]
 uses = []
 ecosystems = []
 verbs = ["types", "test-unit", "cov", "test-e2e", "build", "docs"]
-paths = ["src/**", "public/**", "tests/**", "e2e/**", "package.json", "tsconfig.json", "next.config.ts", "astro.config.mjs", "vitest.config.ts", "playwright.config.ts", "lighthouserc.json", "typedoc.json"]
+paths = ["src/**", "public/**", "tests/**", "e2e/**", "content/**", "design/**", "scripts/**", "config/**", "apps/api/**", "package.json", "tsconfig.json", "next.config.ts", "astro.config.mjs", "vitest.config.ts", "playwright.config.ts", "lighthouserc.json", "typedoc.json"]
 owners = "@markurtz"
 ignore = ["/out/", "/dist/", "/.next/", "/.astro/", "/next-env.d.ts", "/coverage/", "/test-results/", "/playwright-report/", "/.lighthouseci/"]
 hosts = ["cdn.playwright.dev", "playwright.download.prss.microsoft.com"]
+
+[[web.secrets]]
+name = "SITE_URL"
+kind = "variable"
+environment = ""
+used_by = "The Pages build (deploy.yml) and the API deploy: canonical links, feeds, og tags and the API's allowed origin"
+how = "The site's public address with a trailing slash: `https://markurtz.github.io/markurtz/` until the domain is set, then the domain's own address"
+optional = true
+
+[[web.secrets]]
+name = "WEB_BASE_PATH"
+kind = "variable"
+environment = ""
+used_by = "The Pages build (deploy.yml): the folder the site is served from"
+how = "/markurtz/ (the default when unset) on github.io; set it to / once the custom domain is live"
+optional = true
+
+[[web.secrets]]
+name = "PUBLIC_API_URL"
+kind = "variable"
+environment = ""
+used_by = "The Pages build (deploy.yml): where the contact form posts and the oEmbed link points"
+how = "The Cloud Run service URL printed by the first API deploy (it ends in `.run.app`); leave unset and the form says it is not connected"
+optional = true
+
+[[web.secrets]]
+name = "PUBLIC_MEDIA_BASE"
+kind = "variable"
+environment = ""
+used_by = "The Pages build (deploy.yml): where photos and films are served from"
+how = "The R2 public bucket URL (Cloudflare dashboard, R2, the bucket's Settings, Public access); leave unset to serve public/media from Pages"
+optional = true
+
+[[web.secrets]]
+name = "PUBLIC_TURNSTILE_SITE_KEY"
+kind = "variable"
+environment = ""
+used_by = "The Pages build (deploy.yml): the contact form's spam check"
+how = "Cloudflare dashboard, Turnstile, Add widget for the site's host names; copy the site key (the secret key goes to Google Secret Manager as turnstile-secret)"
+optional = true

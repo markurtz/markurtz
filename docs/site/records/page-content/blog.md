@@ -1,9 +1,9 @@
+# Blog pages: final content (Mark's picks, 2026-11-22)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# Blog pages: final content (Mark's picks, 2026-11-22)
-
-Source: Mark's picks in the Blog page review (https://claude.ai/artifact/VgN6YsvV14dvmBvvLNw6kr, db `review/blog`). All 14 sections picked; no facts answered and no notes. Previews and markup are in `page-review/blog/content.mjs` and `build.mjs`.
+Source: Mark's picks in the Blog page review (<https://claude.ai/artifact/VgN6YsvV14dvmBvvLNw6kr>, db `review/blog`). All 14 sections picked; no facts answered and no notes. Previews and markup are in `page-review/blog/content.mjs` and `build.mjs`.
 
 ## Shared with Home, Professional, Workshop and Studio
 
@@ -39,7 +39,7 @@ Mark picked **external posts only at launch** and **remove both mock posts**. So
    - Add the 4 missing Red Hat Developer articles: Compressed Granite 3.1 (Jan 2025), 2:4 Sparse Llama FP8 (Dec 2024), Deploy Llama 3 8B with vLLM (Jun 2024), How well do quantized models handle long-context tasks? (Feb 2024). URLs are in the inventory (`site-structure/site-decisions.html`, Writing).
    - Keep the 2 Medium posts and the r/woodworking post (Mark did not ask to drop it).
    - Neural Magic team-byline posts: add the ones Mark authored or drove [confirm which of the 11]. Burst 2018 post [confirm byline]. Hold all of these from launch until confirmed.
-6. Cards (B): the full-width post card gains a **one-line summary on every external post**, drafted from the original article and approved by Mark. Until approved, the line is a placeholder held from launch [confirm]. Link words stay "Read on <source> ↗". Labels as in the mock: tool launches Professional · Software, other Red Hat and Medium pieces Professional · Research, the Reddit post Workshop · Builds.
+6. Cards (B): the full-width post card gains a **one-line summary on every external post**, drafted from the original article and approved by Mark. Until approved, the line is a placeholder held from launch [confirm]. Link words stay "Read on `<source>` ↗". Labels as in the mock: tool launches Professional · Software, other Red Hat and Medium pieces Professional · Research, the Reddit post Workshop · Builds.
 7. No results (C): **"No posts match that."** then **"Try a different search, or clear all filters."** (link on "clear all filters").
 
 ## Post template (/blog/<slug>/), for future posts
@@ -48,7 +48,7 @@ Mark picked **external posts only at launch** and **remove both mock posts**. So
 2. Summary under the title (B): **one sentence on the problem or the hook** (why read it). It is also the card summary and the search description.
 3. Meta line (A): **"<Month D, YYYY> · Mark Kurtz · N min read"**.
 4. Images (A): **every image gets a short caption** saying what it shows.
-5. End of the post (B): a tinted strip titled **"More from the <Section>"** (More from Professional / the Workshop / the Studio) with **"See all <Section> posts"** linking /blog?section=…, using Home's 16:9 card (four across, no description), posts from the same section only, newest first.
+5. End of the post (B): a tinted strip titled **"More from the `<Section>`"** (More from Professional / the Workshop / the Studio) with **"See all `<Section>` posts"** linking /blog?section=…, using Home's 16:9 card (four across, no description), posts from the same section only, newest first.
 6. Share image (B): **the post's own cover photo**, cropped to 1200 × 630. Posts without a cover fall back to the Blog banner.
 7. Mock posts (A): removed (above).
 

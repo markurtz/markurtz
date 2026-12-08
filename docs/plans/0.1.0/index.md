@@ -45,7 +45,7 @@ The repo is overwritten with a hello-agentic render and then changed freely, wit
   - from N-114: The site is a static bundle on Pages.
   - from N-204: Launch criterion 7, an enforced CSP.
   - from N-263: You accepted this.
-- N-108 {statement}: The first build commit changes the docs set's stack lines in `engineering/20` and `24` from Next.js on Vercel and Velite to Astro on Pages, Astro content collections and the Cloud Run API, and records the change in the decision log.
+- N-108 {statement}: The first build commit changes the docs set's stack lines in `engineering/20` and `24` from Next.js on Vercel and Velite to Astro on Pages, YAML content checked by Zod, and the Cloud Run API, and records the change in the decision log.
   - why: The docs set is the spec, so it must say what is built.
   - from N-201: The locked stack.
   - from N-114: The new hosting.

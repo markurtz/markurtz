@@ -27,7 +27,9 @@ export interface Mailer {
 /** Prints mail instead of sending it. */
 export const consoleMailer = (log: (line: string) => void = console.log): Mailer => ({
   async send(mail) {
-    log(`[mail] to=${mail.to} reply-to=${mail.replyTo} subject=${JSON.stringify(mail.subject)}\n${mail.text}`);
+    log(
+      `[mail] to=${mail.to} reply-to=${mail.replyTo} subject=${JSON.stringify(mail.subject)}\n${mail.text}`,
+    );
   },
 });
 
@@ -48,7 +50,13 @@ export const resendMailer = (apiKey: string, doFetch: typeof fetch = fetch): Mai
     const res = await doFetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: mail.from, to: [mail.to], reply_to: mail.replyTo, subject: mail.subject, text: mail.text }),
+      body: JSON.stringify({
+        from: mail.from,
+        to: [mail.to],
+        reply_to: mail.replyTo,
+        subject: mail.subject,
+        text: mail.text,
+      }),
     });
     if (!res.ok) throw new Error(`Resend refused the message: ${res.status}`);
   },
@@ -56,4 +64,6 @@ export const resendMailer = (apiKey: string, doFetch: typeof fetch = fetch): Mai
 
 /** The driver the settings name. */
 export const mailerFor = (config: Config): Mailer =>
-  config.EMAIL_DRIVER === "resend" && config.RESEND_API_KEY ? resendMailer(config.RESEND_API_KEY) : consoleMailer();
+  config.EMAIL_DRIVER === "resend" && config.RESEND_API_KEY
+    ? resendMailer(config.RESEND_API_KEY)
+    : consoleMailer();

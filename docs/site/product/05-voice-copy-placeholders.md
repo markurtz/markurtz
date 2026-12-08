@@ -30,7 +30,7 @@ Status: **Locked** (brand system 1.0, page reviews 2026-11-21 to 22, role lines 
 | Dates: "August 2026", "Jan 2025 – now" (en dash) | |
 | External links end with ↗ and name the destination | "Read on Red Hat Developer ↗" |
 | Empty states say what happened and what to do | "No posts match that. Try a different search, or clear all filters." |
-| Errors in words, next to the field | "Enter an email address like name@example.com." |
+| Errors in words, next to the field | "Enter an email address like <name@example.com>." |
 | Alt text describes the photo; decorative art has `alt=""` | |
 
 ## 3. Role lines

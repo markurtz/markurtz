@@ -17,21 +17,23 @@ declare global {
   }
 }
 
+/** Swaps the page-top art for a card's subject. */
+const swap = (key: string | undefined): void => {
+  const old = $(".ph .ph-art");
+  if (!key || !old || !window.PageArt || old.dataset["pageArt"] === key) return;
+  const el = document.createElement("div");
+  el.className = "ph-art page-art";
+  el.dataset["pageArt"] = key;
+  el.setAttribute("data-page-art-once", "");
+  el.dataset["scHome"] = old.dataset["scHome"] ?? old.dataset["pageArt"] ?? "";
+  old.replaceWith(el);
+  if (el.parentElement) window.PageArt.init(el.parentElement);
+};
+
 /** Wires the sub-page cards, if the page has them. */
 export const initSubnav = (): void => {
   const list = $(".sp-handlist");
   if (!list) return;
-  const swap = (key: string | undefined): void => {
-    const old = $(".ph .ph-art");
-    if (!key || !old || !window.PageArt || old.dataset["pageArt"] === key) return;
-    const el = document.createElement("div");
-    el.className = "ph-art page-art";
-    el.dataset["pageArt"] = key;
-    el.setAttribute("data-page-art-once", "");
-    el.dataset["scHome"] = old.dataset["scHome"] ?? old.dataset["pageArt"] ?? "";
-    old.replaceWith(el);
-    if (el.parentElement) window.PageArt.init(el.parentElement);
-  };
   let timer = 0;
   const enter = (e: Event): void => {
     const card = closest(e, "[data-sc-hand]");

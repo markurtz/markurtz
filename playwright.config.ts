@@ -6,7 +6,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 4173;
-const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}/`.replace(
+  /^\/\/$/,
+  "/",
+);
 
 export default defineConfig({
   testDir: "e2e",

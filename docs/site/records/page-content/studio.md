@@ -1,9 +1,9 @@
+# Studio pages: final content (Mark's picks, 2026-11-22)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# Studio pages: final content (Mark's picks, 2026-11-22)
-
-Source: Mark's picks in the Studio page review (https://claude.ai/artifact/27mxsyT1sR5sy4yM52LoY4, db `review/studio`). All 20 sections picked; no facts answered. Previews and markup are in `page-review/studio/build.mjs`.
+Source: Mark's picks in the Studio page review (<https://claude.ai/artifact/27mxsyT1sR5sy4yM52LoY4>, db `review/studio`). All 20 sections picked; no facts answered. Previews and markup are in `page-review/studio/build.mjs`.
 
 ## Shared with Home, Professional and Workshop
 

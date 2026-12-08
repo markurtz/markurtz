@@ -10,7 +10,12 @@ describe("pageContext", () => {
     ["", "", "./", "professional/"],
     ["professional/", "../", "../", "../professional/"],
     ["studio/antarctica-2024/2/", "../../../", "../../../", "../../../professional/"],
-    ["embed/studio/antarctica-2024/film/", "../../../../", "../../../../", "../../../../professional/"],
+    [
+      "embed/studio/antarctica-2024/film/",
+      "../../../../",
+      "../../../../",
+      "../../../../professional/",
+    ],
   ])("links from %j are relative", (path, root, home, professional) => {
     const ctx = pageContext(path);
     expect(ctx.root).toBe(root);
@@ -45,7 +50,7 @@ describe("pageContext", () => {
 
   test("throws on an image or film that media.yaml does not list", () => {
     const ctx = pageContext("");
-    expect(() => ctx.img("no-such-photo")).toThrow();
+    expect(() => ctx.img("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/media\.yaml/);
   });
 });

@@ -11,7 +11,9 @@
 
 /** Reads one build-time variable; Vite and Astro put them on import.meta.env. */
 const env = (name: string): string | undefined => {
-  const value = (import.meta.env as Record<string, string | undefined> | undefined)?.[name] ?? process.env[name];
+  const value =
+    (import.meta.env as Record<string, string | undefined> | undefined)?.[name] ??
+    process.env[name];
   return value && value.trim() ? value.trim() : undefined;
 };
 
@@ -32,7 +34,9 @@ export const SITE_URL: string = folder(env("SITE_URL") ?? PAGES_URL);
  * Where photos and films are served from. Empty means the site's own `media/` folder, linked
  * relative to each page; an absolute address (the R2 bucket) is used as is.
  */
-export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE") ? folder(env("PUBLIC_MEDIA_BASE") as string) : "";
+export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
+  ? folder(env("PUBLIC_MEDIA_BASE") as string)
+  : "";
 
 /** The API's address, for the contact form and oEmbed discovery. Empty turns both off. */
 export const API_URL: string = (env("PUBLIC_API_URL") ?? "").replace(/\/$/, "");

@@ -22,7 +22,8 @@ export interface HeaderRule {
 const COMMON = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
   "X-Content-Type-Options": "nosniff",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+  "Permissions-Policy":
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
 } as const;
 
 /** The rules, most general first; a host applies every rule whose path matches. */
@@ -42,7 +43,8 @@ export const headerRules = (): HeaderRule[] => [
     path: "/embed/*",
     headers: {
       ...COMMON,
-      "Content-Security-Policy": "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors *",
+      "Content-Security-Policy":
+        "default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors *",
       "Referrer-Policy": "no-referrer",
       "X-Robots-Tag": "noindex",
       "Cache-Control": "public, max-age=3600",
@@ -56,7 +58,10 @@ export const headerRules = (): HeaderRule[] => [
 export const headersFile = (): string =>
   `${headerRules()
     .map(({ path, headers }) => {
-      const detach = path === "/embed/*" ? ["  ! X-Frame-Options", "  ! Cross-Origin-Opener-Policy"] : [];
-      return [path, ...detach, ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)].join("\n");
+      const detach =
+        path === "/embed/*" ? ["  ! X-Frame-Options", "  ! Cross-Origin-Opener-Policy"] : [];
+      return [path, ...detach, ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)].join(
+        "\n",
+      );
     })
     .join("\n\n")}\n`;

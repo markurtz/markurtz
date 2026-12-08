@@ -12,7 +12,9 @@ describe("held marks", () => {
   });
 
   test("markHeld shows both marks in text and plain words in attributes and the title", () => {
-    const html = markHeld('<title>⟦Mark⟧</title><img alt="⟦A boat⟧"><p>⟦Guess⟧ and [confirm year]</p>');
+    const html = markHeld(
+      '<title>⟦Mark⟧</title><img alt="⟦A boat⟧"><p>⟦Guess⟧ and [confirm year]</p>',
+    );
     expect(html).toContain("<title>Mark</title>");
     expect(html).toContain('alt="A boat"');
     expect(html).toContain('<span class="tbd" title="Placeholder: held for launch">Guess</span>');

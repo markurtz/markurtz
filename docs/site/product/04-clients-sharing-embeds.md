@@ -131,7 +131,7 @@ viewer currently shows only Copy link and Close and must show all three).
 | --- | --- |
 | **Copy link** | Copies `https://<domain>/studio/<work>/<n>/` (or `/film/`); a toast confirms "Link copied". |
 | **Embed** | Copies an iframe snippet for `/embed/studio/<work>/<n>/`, with width, height and `title`. A popover shows the snippet with Copy. |
-| **More** | Menu: **Share…** (the device share sheet, `navigator.share`, hidden where unsupported) · **Open its page** · **Copy credit line** ("<Title> by Mark Kurtz · CC BY-NC · <url>"). |
+| **More** | Menu: **Share…** (the device share sheet, `navigator.share`, hidden where unsupported) · **Open its page** · **Copy credit line** ("`<Title>` by Mark Kurtz · CC BY-NC · <url>"). |
 
 ### Client photos and films
 
@@ -150,7 +150,7 @@ Embed (Should).
 ## 7. Embeds
 
 - **CL-40** Studio embeds are public pages at `/embed/studio/<work>/<n | film>/`: the media filling
-  the frame and a credit "<Title> · Mark Kurtz ↗" linking to the item page. `noindex`;
+  the frame and a credit "`<Title>` · Mark Kurtz ↗" linking to the item page. `noindex`;
   `Content-Security-Policy: frame-ancestors *`; no cookies.
 - **CL-41** Client embeds are `/s/<id>/embed/#<token>`: the same bare page for a share. Because the
   token is in the snippet, anyone who can read the host page can open it; the popover says so.

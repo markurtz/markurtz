@@ -18,12 +18,15 @@ import { initSubnav } from "./subnav";
 import { initHeader, initTheme } from "./theme";
 import { initViewer } from "./viewer";
 
-initTheme();
-initHeader();
-initList();
-initMedia();
-initViewer();
-initContact();
-initMore();
-initJumps();
-initSubnav();
+/** Runs every enhancement once the page has loaded its HTML. */
+export const initSite = (): void => {
+  initTheme();
+  initHeader();
+  initList();
+  initMedia();
+  initViewer();
+  initContact();
+  initMore();
+  initJumps();
+  initSubnav();
+};

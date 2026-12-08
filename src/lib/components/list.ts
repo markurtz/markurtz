@@ -34,7 +34,12 @@ export interface ListItem {
 export type Filter = readonly [param: string, value: string, label: string, parent?: string];
 
 /** A group of items: label, the test for membership, its view, and whether it shows as a year rail. */
-export type Group = readonly [label: string, test: (item: ListItem) => boolean, view?: string, asRail?: boolean];
+export type Group = readonly [
+  label: string,
+  test: (item: ListItem) => boolean,
+  view?: string,
+  asRail?: boolean,
+];
 
 /** What a list shows. */
 export interface ListOptions {
@@ -70,14 +75,32 @@ export const jumpBar = (marks: readonly JumpMark[], label = "Jump to"): string =
         .join("")}</nav>`;
 
 /** Jump marks for groups labelled by year, newest first, placed on the span of years. */
-export const yearMarks = (groups: readonly { id: string; year: number; n: number }[]): JumpMark[] => {
+export const yearMarks = (
+  groups: readonly { id: string; year: number; n: number }[],
+): JumpMark[] => {
   const ys = groups.map((g) => g.year);
   const hi = Math.max(...ys);
   const lo = Math.min(...ys);
-  return groups.map((g) => ({ id: g.id, label: String(g.year), n: g.n, at: hi === lo ? 0 : (hi - g.year) / (hi - lo) }));
+  return groups.map((g) => ({
+    id: g.id,
+    label: String(g.year),
+    n: g.n,
+    at: hi === lo ? 0 : (hi - g.year) / (hi - lo),
+  }));
 };
 
 const isYear = (label: string): boolean => /^\d{4}$/.test(label);
+
+/** The class of a view's container. */
+const viewCls = (v: string): string => (v === "rc" ? "view rc-one" : `view view--${v}`);
+
+/** The data attributes the filters and search read from one item. */
+const attrs = (i: ListItem): string =>
+  ` data-item data-year="${i.year}" data-text="${esc(i.text.toLowerCase())}"${Object.entries(
+    i.facets,
+  )
+    .map(([k, v]) => ` data-f-${k}="${esc(v.map(slug).join(" "))}"`)
+    .join("")}`;
 
 /**
  * The shared list template: a toolbar with the filters as one segmented switch (each option with
@@ -97,14 +120,10 @@ export const listTemplate = ({
   countPlain = false,
   empty = ["Nothing matches yet.", "Try another filter, or {clear}."],
 }: ListOptions): string => {
-  const years = [...new Set(items.map((i) => i.year).filter(Boolean))].sort((a, b) => b - a);
+  const years = [...new Set(items.map((i) => i.year).filter(Boolean))].toSorted((a, b) => b - a);
   const pinned = noPins ? [] : items.filter((i) => i.pinned);
-  const attrs = (i: ListItem): string =>
-    ` data-item data-year="${i.year}" data-text="${esc(i.text.toLowerCase())}"${Object.entries(i.facets)
-      .map(([k, v]) => ` data-f-${k}="${esc(v.map(slug).join(" "))}"`)
-      .join("")}`;
-  const grouped: readonly Group[] = groups ?? years.map((y): Group => [String(y), (i) => i.year === y]);
-  const viewCls = (v: string): string => (v === "rc" ? "view rc-one" : `view view--${v}`);
+  const grouped: readonly Group[] =
+    groups ?? years.map((y): Group => [String(y), (i) => i.year === y]);
   const seg = filters
     .map(([param, value, label, parent]) => {
       const token = slug(value);
@@ -121,7 +140,11 @@ export const listTemplate = ({
   const marks = yearMarks(
     grouped
       .filter(([label, test]) => isYear(label) && items.some(test))
-      .map(([label, test]) => ({ id: `y-${label}`, year: Number(label), n: items.filter(test).length })),
+      .map(([label, test]) => ({
+        id: `y-${label}`,
+        year: Number(label),
+        n: items.filter(test).length,
+      })),
   );
   const body = grouped
     .map(([label, test, v = view, asRail]) => {

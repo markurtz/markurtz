@@ -14,7 +14,10 @@ import { ext } from "./shell";
 const LANG: Record<string, string> = { Python: "python", Rust: "rust" };
 
 /** GitHub-style repository card. */
-export const repoCard = (r: Repo, withId = true): string => `<article class="card repo"${withId ? ` id="${r.id}"` : ""}>
+export const repoCard = (
+  r: Repo,
+  withId = true,
+): string => `<article class="card repo"${withId ? ` id="${r.id}"` : ""}>
   <div class="repo-top">
     <span class="repo-icon">${icon("book")}</span>
     <h3 class="repo-name"><a class="stretch" href="https://github.com/${r.owner}/${r.name}" rel="noopener"><span class="repo-owner">${r.owner}/</span>${r.name}</a></h3>
@@ -27,10 +30,15 @@ export const repoCard = (r: Repo, withId = true): string => `<article class="car
 /** One paper or patent: kind, venue and citations, a Cite button on papers, then the title and authors. */
 export const researchEntry = (p: Paper, withId = true): string => {
   const link = p.links[0]?.url;
-  const cite = `${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`.replace(/\s?\[confirm[^\]]*\]/g, "");
+  const cite = `${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`.replace(
+    /\s?\[confirm[^\]]*\]/g,
+    "",
+  );
   return `<article class="card rc"${withId ? ` id="${p.id}"` : ""}>
   <p class="rc-top"><span class="badge badge--${slug(p.kind)}">${p.kind}</span><span class="rc-venue">${esc(p.venue)}</span>${p.cites ? `<span class="rc-cites">${p.cites} citations</span>` : ""}${
-    p.kind === "Paper" ? `<button class="chip rc-cite" type="button" data-copy="${esc(cite)}" aria-label="Cite: copy the citation for ${esc(plain(p.title))}">${icon("copy")}Cite</button>` : ""
+    p.kind === "Paper"
+      ? `<button class="chip rc-cite" type="button" data-copy="${esc(cite)}" aria-label="Cite: copy the citation for ${esc(plain(p.title))}">${icon("copy")}Cite</button>`
+      : ""
   }</p>
   <h3 class="paper-title">${link ? `<a href="${link}" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}</h3>
   <p class="paper-authors">${t(p.authors)}</p>
@@ -38,7 +46,12 @@ export const researchEntry = (p: Paper, withId = true): string => {
 };
 
 /** A video that loads YouTube only when pressed; the thumbnail is the real one. */
-export const video = (ctx: PageContext, id: string, title: string, { sizes = "(min-width: 1000px) 33vw, 100vw", priority = false } = {}): string =>
+export const video = (
+  ctx: PageContext,
+  id: string,
+  title: string,
+  { sizes = "(min-width: 1000px) 33vw, 100vw", priority = false } = {},
+): string =>
   `<button class="video" type="button" data-yt="${id}" data-title="${esc(title)}" aria-label="Play video: ${esc(title)}">${ctx.img(`yt-${id}`, { sizes, priority })}<span class="play">${icon("play")}</span></button>`;
 
 /** The words for a talk's tier. */
@@ -73,7 +86,10 @@ export interface CompactCard {
 }
 
 /** A compact card for the highlights at the top of a list: a thumbnail or an icon tile, then eyebrow and title. */
-export const compactCard = (ctx: PageContext, { href, eye, title, thumb = "", iconName = "file", external = false }: CompactCard): string => `<article class="card cp">
+export const compactCard = (
+  ctx: PageContext,
+  { href, eye, title, thumb = "", iconName = "file", external = false }: CompactCard,
+): string => `<article class="card cp">
   <span class="cp-media${thumb ? "" : " cp-media--icon"}">${thumb ? ctx.img(thumb, { sizes: "64px" }) : icon(iconName)}</span>
   <div class="cp-body"><p class="eyebrow">${esc(eye)}</p><h3 class="cp-title"><a class="stretch" href="${href}"${external ? ' rel="noopener"' : ""}>${esc(title)}</a>${external ? ext : ""}</h3></div>
 </article>`;
@@ -101,15 +117,34 @@ export interface PhotoCard {
  */
 export const photoCard = (
   ctx: PageContext,
-  { id = "", href, eye, title, desc = "", photos = [], film = null, count = "", badge = "", over = false, art = "", priority = false, hover = true }: PhotoCard,
+  {
+    id = "",
+    href,
+    eye,
+    title,
+    desc = "",
+    photos = [],
+    film = null,
+    count = "",
+    badge = "",
+    over = false,
+    art = "",
+    priority = false,
+    hover = true,
+  }: PhotoCard,
 ): string => {
-  const overlay = over ? `<div class="gc-over"><p class="gc-eye">${esc(eye)}</p><h3 class="gc-title"><a class="stretch" href="${href}">${esc(title)}</a></h3></div>` : "";
-  const pic = (k: string | undefined, sizes = CARD_SIZES): string => (k ? ctx.img(k, { sizes, priority }) : "");
+  const overlay = over
+    ? `<div class="gc-over"><p class="gc-eye">${esc(eye)}</p><h3 class="gc-title"><a class="stretch" href="${href}">${esc(title)}</a></h3></div>`
+    : "";
+  const pic = (k: string | undefined, sizes = CARD_SIZES): string =>
+    k ? ctx.img(k, { sizes, priority }) : "";
   let lead = "";
   if (film) {
     const { src, poster } = ctx.film(film.key);
     lead = `<span class="vlead"${hover ? " data-hoverplay" : ""}><img src="${poster}" width="960" height="540" alt="" loading="lazy" decoding="async">${
-      hover ? `<video class="vm-clip" muted loop playsinline preload="none" data-src="${src}" aria-hidden="true"></video>` : ""
+      hover
+        ? `<video class="vm-clip" muted loop playsinline preload="none" data-src="${src}" aria-hidden="true"></video>`
+        : ""
     }<span class="vm-hover"><span class="vh">Film, </span>${icon("play")}⟦${film.dur}⟧</span></span>`;
   }
   const tiles = film ? photos.slice(0, 2) : photos.slice(0, 3);
@@ -130,10 +165,18 @@ export const photoCard = (
 };
 
 /** A workshop section's display name. */
-export const SUBNAME: Record<string, string> = { builds: "Builds", designs: "Designs", code: "Code" };
+export const SUBNAME: Record<string, string> = {
+  builds: "Builds",
+  designs: "Designs",
+  code: "Code",
+};
 
 /** A workshop project's field, marked as a guess where `tbd` holds it for launch. */
-export const wf = (w: Project, key: "title" | "year" | "desc" | "files", value: string | number | undefined = w[key]): string => {
+export const wf = (
+  w: Project,
+  key: "title" | "year" | "desc" | "files",
+  value: string | number | undefined = w[key],
+): string => {
   if (value === undefined || value === "") return "";
   return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value);
 };
@@ -157,11 +200,19 @@ export const projectCard = (ctx: PageContext, w: Project, withId = true): string
     badge: w.badge ?? "",
   });
 
-const MORE: Record<string, string> = { builds: "Read the build", designs: "See the design", code: "See the project" };
+const MORE: Record<string, string> = {
+  builds: "Read the build",
+  designs: "See the design",
+  code: "See the project",
+};
 
 /** Featured work: the short split, a full row with the photo at 5/12 width. */
 export const featuredCard = (ctx: PageContext, w: Project, withId = true): string => {
-  const material = w.materials ? (/⟦/.test(w.materials) ? `⟦${w.materials.replace(/[⟦⟧]/g, "").split(",")[0]}⟧` : w.materials.split(",")[0]) : "";
+  const material = w.materials
+    ? /⟦/.test(w.materials)
+      ? `⟦${w.materials.replace(/[⟦⟧]/g, "").split(",")[0]}⟧`
+      : w.materials.split(",")[0]
+    : "";
   const factList = [material, w.time, w.files].filter((f): f is string => Boolean(f));
   return `<article class="card ft2 ft2--split"${withId ? ` id="${w.slug}"` : ""}>
   <div class="ft2-media">${w.img ? ctx.img(w.img, { sizes: "(min-width: 820px) 480px, 100vw" }) : gridArt}</div>
@@ -185,7 +236,12 @@ export const stPlace = (s: Work, short = true): string => {
 export const stLine = (s: Work): string => `${stPlace(s)} · [confirm month] ${s.shown ?? s.year}`;
 
 /** Studio work: title on the photo, a mosaic for sets, and a film that plays on hover. */
-export const studioCard = (ctx: PageContext, s: Work, withId = true, { priority = false, hover = true } = {}): string =>
+export const studioCard = (
+  ctx: PageContext,
+  s: Work,
+  withId = true,
+  { priority = false, hover = true } = {},
+): string =>
   photoCard(ctx, {
     id: withId ? s.slug : "",
     href: ctx.href(`studio/${s.slug}/`),
@@ -200,10 +256,15 @@ export const studioCard = (ctx: PageContext, s: Work, withId = true, { priority 
   });
 
 /** A section's display name. */
-export const SECTION: Record<string, string> = { professional: "Professional", workshop: "Workshop", studio: "Studio" };
+export const SECTION: Record<string, string> = {
+  professional: "Professional",
+  workshop: "Workshop",
+  studio: "Studio",
+};
 
 /** Where a post lives: its page here, or the original elsewhere. */
-export const postUrl = (ctx: PageContext, p: Post): string => (p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? ""));
+export const postUrl = (ctx: PageContext, p: Post): string =>
+  p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? "");
 
 /** One post in a list: date, title, where it lives. */
 export const postRow = (ctx: PageContext, p: Post): string => `<article class="post-row">
@@ -218,7 +279,10 @@ export const postRow = (ctx: PageContext, p: Post): string => `<article class="p
 const readTime = (p: Post): string => (p.hosted ? `${p.read ?? 4} min read` : "");
 
 /** A post as a full-width card, built like the paper cards. Hosted posts show their cover on the right. */
-export const postEntry = (ctx: PageContext, p: Post): string => `<article class="card rc bc${p.img ? " bc--img" : ""}">
+export const postEntry = (
+  ctx: PageContext,
+  p: Post,
+): string => `<article class="card rc bc${p.img ? " bc--img" : ""}">
   <div class="bc-main">
     <p class="rc-top"><span class="badge${p.hosted ? " badge--paper" : ""}">${p.hosted ? "On this site" : esc(p.source)}</span><span class="rc-venue">${SECTION[p.section]} · ${cap(p.sub)}</span><time class="rc-cites" datetime="${p.date}">${longDate(p.date)}</time>${p.hosted ? `<span class="rc-cites">${readTime(p)}</span>` : ""}</p>
     <h3 class="paper-title"><a class="stretch" href="${postUrl(ctx, p)}"${p.hosted ? "" : ' rel="noopener"'}>${esc(p.title)}</a></h3>
@@ -229,5 +293,8 @@ export const postEntry = (ctx: PageContext, p: Post): string => `<article class=
 </article>`;
 
 /** The small card: no image, a one-line eyebrow and a two-line title (pinned bands, related strips). */
-export const smallCard = (_ctx: PageContext, { href, eye, title }: { href: string; eye: string; title: string }): string =>
+export const smallCard = (
+  _ctx: PageContext,
+  { href, eye, title }: { href: string; eye: string; title: string },
+): string =>
   `<article class="card sc"><p class="eyebrow">${esc(eye)}</p><h3 class="sc-t"><a class="stretch" href="${href}">${esc(title)}</a></h3></article>`;

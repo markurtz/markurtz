@@ -4,26 +4,26 @@ updated: "[confirm: month year]"
 groups:
   - name: Desk
     items:
-      - { icon: monitor, name: Laptop, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: terminal, name: Workstation, model: "[confirm: model]", why: "[confirm: why I use it]" }
+      - {icon: monitor, name: Laptop, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: terminal, name: Workstation, model: "[confirm: model]", why: "[confirm: why I use it]"}
   - name: Software
     items:
-      - { icon: code, name: Editor, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: terminal, name: Terminal, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: code, name: Languages, model: "[confirm: model]", why: "[confirm: why I use it]" }
+      - {icon: code, name: Editor, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: terminal, name: Terminal, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: code, name: Languages, model: "[confirm: model]", why: "[confirm: why I use it]"}
   - name: Woodshop
     items:
-      - { icon: bench, name: Table saw, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: bench, name: Jointer and planer, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: bench, name: Bandsaw, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: hammer, name: Hand tools, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: hammer, name: Finish, model: "[confirm: model]", why: "[confirm: why I use it]" }
+      - {icon: bench, name: Table saw, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: bench, name: Jointer and planer, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: bench, name: Bandsaw, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: hammer, name: Hand tools, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: hammer, name: Finish, model: "[confirm: model]", why: "[confirm: why I use it]"}
   - name: 3D printing and electronics
     items:
-      - { icon: nozzle, name: Printer, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: nozzle, name: Filament, model: "[confirm: model]", why: "[confirm: why I use it]" }
+      - {icon: nozzle, name: Printer, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: nozzle, name: Filament, model: "[confirm: model]", why: "[confirm: why I use it]"}
   - name: Camera and editing
     items:
-      - { icon: camera, name: Camera body, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: camera, name: Lenses, model: "[confirm: model]", why: "[confirm: why I use it]" }
-      - { icon: image, name: Editing, model: "[confirm: model]", why: "[confirm: why I use it]" }
+      - {icon: camera, name: Camera body, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: camera, name: Lenses, model: "[confirm: model]", why: "[confirm: why I use it]"}
+      - {icon: image, name: Editing, model: "[confirm: model]", why: "[confirm: why I use it]"}

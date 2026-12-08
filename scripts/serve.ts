@@ -34,7 +34,8 @@ const TYPES: Record<string, string> = {
 };
 
 /** The base path with a slash at each end. */
-export const basePath = (value = ""): string => `/${value.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
+export const basePath = (value = ""): string =>
+  `/${value.replace(/^\/+|\/+$/g, "")}/`.replace(/^\/\/$/, "/");
 
 const isFile = (path: string): boolean => {
   try {
@@ -44,7 +45,9 @@ const isFile = (path: string): boolean => {
   }
 };
 
-const { values } = parseArgs({ options: { port: { type: "string", default: "4173" }, dir: { type: "string", default: "out" } } });
+const { values } = parseArgs({
+  options: { port: { type: "string", default: "4173" }, dir: { type: "string", default: "out" } },
+});
 const root = values.dir;
 const base = basePath(process.env["WEB_BASE_PATH"]);
 
@@ -54,9 +57,15 @@ createServer((req, res) => {
     res.writeHead(status, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
     createReadStream(file).pipe(res);
   };
-  const notFound = (): void => (isFile(join(root, "404.html")) ? send(404, join(root, "404.html")) : (res.writeHead(404).end(), undefined));
+  const notFound = (): void =>
+    isFile(join(root, "404.html"))
+      ? send(404, join(root, "404.html"))
+      : (res.writeHead(404).end(), undefined);
   if (!url.pathname.startsWith(base)) return notFound();
-  const rel = normalize(decodeURIComponent(url.pathname.slice(base.length))).replace(/^(\.\.(\/|$))+/, "");
+  const rel = normalize(decodeURIComponent(url.pathname.slice(base.length))).replace(
+    /^(\.\.(\/|$))+/,
+    "",
+  );
   const path = join(root, rel);
   if (isFile(path)) return send(200, path);
   if (isFile(join(path, "index.html"))) {
@@ -67,4 +76,6 @@ createServer((req, res) => {
     return send(200, join(path, "index.html"));
   }
   return notFound();
-}).listen(Number(values.port), "127.0.0.1", () => console.log(`Serving ${root} at http://127.0.0.1:${values.port}${base}`));
+}).listen(Number(values.port), "127.0.0.1", () =>
+  console.log(`Serving ${root} at http://127.0.0.1:${values.port}${base}`),
+);

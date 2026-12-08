@@ -9,6 +9,10 @@
 
 import { $, closest, copyText } from "./dom";
 
+/** One menu entry. */
+const item = (act: string, label: string): string =>
+  `<button type="button" role="menuitem" data-act="${act}">${label}</button>`;
+
 /** Wires the More menu. */
 export const initMore = (): void => {
   const menu = document.createElement("div");
@@ -37,7 +41,6 @@ export const initMore = (): void => {
     closeMenu();
     menuFor = more;
     more.setAttribute("aria-expanded", "true");
-    const item = (act: string, label: string): string => `<button type="button" role="menuitem" data-act="${act}">${label}</button>`;
     const items = [
       ...(typeof navigator.share === "function" ? [item("share", "Share…")] : []),
       ...(more.dataset["local"] ? [item("open", "Open its page")] : []),
@@ -65,7 +68,8 @@ export const initMore = (): void => {
     if (!b || !m) return;
     const act = b.dataset["act"];
     closeMenu();
-    if (act === "share") navigator.share({ url: m.dataset["page"] ?? location.href }).catch(() => undefined);
+    if (act === "share")
+      navigator.share({ url: m.dataset["page"] ?? location.href }).catch(() => undefined);
     if (act === "open" && m.dataset["local"]) location.href = m.dataset["local"];
     if (act === "credit") void copyText(m, m.dataset["credit"] ?? "");
   });

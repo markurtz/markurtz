@@ -10,7 +10,10 @@
  * @module
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The token file, relative to the repo. */
@@ -31,7 +34,8 @@ const fixed = (value: number, places = 3): string => {
   const floor = Math.floor(scaled);
   const diff = scaled - floor;
   const EPS = 1e-9;
-  const rounded = Math.abs(diff - 0.5) < EPS ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(scaled);
+  const rounded =
+    Math.abs(diff - 0.5) < EPS ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(scaled);
   return (rounded / scale).toFixed(places);
 };
 
@@ -49,17 +53,23 @@ const oklch = (hex: string): string => {
   const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
   const C = Math.hypot(A, B);
   const H = C < 1e-4 ? 0 : (Math.atan2(B, A) * 180) / Math.PI + (B < 0 ? 360 : 0);
-  return C < 1e-4 ? `oklch(${fixed(L * 100, 1)}% 0 0)` : `oklch(${fixed(L * 100, 1)}% ${fixed(C, 3)} ${fixed(H, 1)})`;
+  return C < 1e-4
+    ? `oklch(${fixed(L * 100, 1)}% 0 0)`
+    : `oklch(${fixed(L * 100, 1)}% ${fixed(C, 3)} ${fixed(H, 1)})`;
 };
 
-const isToken = (value: unknown): value is Token => typeof value === "object" && value !== null && "$value" in value;
+const isToken = (value: unknown): value is Token =>
+  typeof value === "object" && value !== null && "$value" in value;
 const entries = (group: unknown): [string, Token][] =>
-  Object.entries(group as Group).filter((e): e is [string, Token] => !e[0].startsWith("$") && isToken(e[1]));
+  Object.entries(group as Group).filter(
+    (e): e is [string, Token] => !e[0].startsWith("$") && isToken(e[1]),
+  );
 
 /** A family name, quoted when it has a space. */
 const family = (name: string): string => (/\s/.test(name) ? `"${name}"` : name);
 /** A dimension token's value. */
-const dim = (token: Token): { value: number; unit: string } => token.$value as { value: number; unit: string };
+const dim = (token: Token): { value: number; unit: string } =>
+  token.$value as { value: number; unit: string };
 /** An alias such as `{color.palette.teal-500}` as a custom property. */
 const alias = (value: unknown): string => {
   const m = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value));
@@ -81,11 +91,15 @@ export const render = (tokens: Record<string, Group>): string => {
     const hex = (token.$value as Hex).hex.toUpperCase();
     lines.push(`  --palette-${name}: ${hex}; /* ${oklch(hex)} */`);
   }
-  const theme = (mode: string): string[] => entries(color[mode]).map(([name, token]) => `--color-${name}: ${alias(token.$value)};`);
+  const theme = (mode: string): string[] =>
+    entries(color[mode]).map(([name, token]) => `--color-${name}: ${alias(token.$value)};`);
   lines.push(...theme("light").map((l) => `  ${l}`));
-  for (const [name, token] of entries(font["family"])) lines.push(`  --font-${name}: ${(token.$value as string[]).map(family).join(", ")};`);
+  for (const [name, token] of entries(font["family"]))
+    lines.push(`  --font-${name}: ${(token.$value as string[]).map(family).join(", ")};`);
   const sizes = font["size"] as Group;
-  const fluid = (sizes["$extensions"] as Record<string, Record<string, unknown>>)["com.markkurtz.fluid"] as {
+  const fluid = (sizes["$extensions"] as Record<string, Record<string, unknown>>)[
+    "com.markkurtz.fluid"
+  ] as {
     minViewport: number;
     maxViewport: number;
     minBase: number;
@@ -101,24 +115,36 @@ export const render = (tokens: Record<string, Group>): string => {
     const max = fluid.maxBase * fluid.maxRatio ** step;
     const slope = (max - min) / (fluid.maxViewport - fluid.minViewport);
     const intercept = min - slope * fluid.minViewport;
-    lines.push(`  --text-${name}: clamp(${fixed(min / ROOT_PX)}rem, ${fixed(intercept / ROOT_PX)}rem + ${fixed(slope * 100)}vw, ${fixed(max / ROOT_PX)}rem);`);
+    lines.push(
+      `  --text-${name}: clamp(${fixed(min / ROOT_PX)}rem, ${fixed(intercept / ROOT_PX)}rem + ${fixed(slope * 100)}vw, ${fixed(max / ROOT_PX)}rem);`,
+    );
   }
   lines.push("  --leading-body: 1.6;", "  --leading-heading: 1.1;");
   for (const [name, token] of entries(tokens["space"])) {
     const { value } = dim(token);
     lines.push(`  --space-${name}: ${value / ROOT_PX}rem; /* ${value}px */`);
   }
-  for (const [name, token] of entries(tokens["radius"])) lines.push(`  --radius-${name}: ${dim(token).value}${dim(token).unit};`);
-  const size = Object.fromEntries(entries(tokens["size"]).map(([k, v]) => [k, `${dim(v).value}${dim(v).unit}`]));
-  lines.push(`  --frame: ${size["frame"]};`, `  --measure: ${size["measure"]};`, `  --target: ${size["target"]};`);
-  for (const [name, token] of entries(tokens["duration"])) lines.push(`  --duration-${name}: ${dim(token).value}${dim(token).unit};`);
+  for (const [name, token] of entries(tokens["radius"]))
+    lines.push(`  --radius-${name}: ${dim(token).value}${dim(token).unit};`);
+  const size = Object.fromEntries(
+    entries(tokens["size"]).map(([k, v]) => [k, `${dim(v).value}${dim(v).unit}`]),
+  );
+  lines.push(
+    `  --frame: ${size["frame"]};`,
+    `  --measure: ${size["measure"]};`,
+    `  --target: ${size["target"]};`,
+  );
+  for (const [name, token] of entries(tokens["duration"]))
+    lines.push(`  --duration-${name}: ${dim(token).value}${dim(token).unit};`);
   for (const [name, token] of entries(tokens["easing"])) {
     const curve = (token.$value as number[]).map((n) => String(n).replace(/^0\./, ".")).join(",");
     lines.push(`  --ease-${name}: cubic-bezier(${curve});`);
   }
   const dark = theme("dark");
   const darkExtra = ["--shadow-overlay: 0 12px 32px rgb(0 0 0 / .5);", "color-scheme: dark;"];
-  return `/* Mark Kurtz brand tokens. Generated from ${SOURCE} (W3C Design Tokens 2025.10) by scripts/tokens.ts. Edit the JSON, not this file. */
+  return `/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+/* Mark Kurtz brand tokens. Generated from ${SOURCE} (W3C Design Tokens 2025.10) by scripts/tokens.ts. Edit the JSON, not this file. */
 :root {
 ${lines.join("\n")}
   --shadow-overlay: 0 12px 32px rgb(11 18 32 / .18), 0 2px 6px rgb(11 18 32 / .08);
@@ -140,9 +166,28 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 `;
 };
 
+/**
+ * Formats the CSS with the repo's formatter (oxfmt, from mise), so the file it writes is the one
+ * `mise run format` keeps and the check compares like with like.
+ */
+const formatted = (css: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), "tokens-"));
+  try {
+    const file = join(dir, "tokens.css");
+    writeFileSync(file, css);
+    const run = spawnSync("oxfmt", ["-c", ".config/oxfmtrc.json", "--write", file], {
+      encoding: "utf8",
+    });
+    if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
+    return readFileSync(file, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 /** Writes or checks the CSS. Returns the exit code. */
 const main = (args: readonly string[]): number => {
-  const css = render(JSON.parse(readFileSync(SOURCE, "utf8")) as Record<string, Group>);
+  const css = formatted(render(JSON.parse(readFileSync(SOURCE, "utf8")) as Record<string, Group>));
   if (args.includes("--check")) {
     let current = "";
     try {
@@ -159,4 +204,5 @@ const main = (args: readonly string[]): number => {
   return 0;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.slice(2));

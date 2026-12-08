@@ -40,7 +40,7 @@
   - from N-104: Render over the repo, then change it.
   - from N-121: Protected files come as a patch.
   - from N-206: The web block offers Astro.
-- N-038 {statement}: The template-apache2.0 leftovers the render does not replace are removed: `mkdocs.yml`, the MkDocs pages, `docker-compose.yml`, `examples/`, the placeholder `src/`, `scripts/` and `tests/`, and the old `llms*.txt`. `LICENSE` and `NOTICE` stay.
+- N-038 {statement}: The template-apache2.0 leftovers the render does not replace are removed: `mkdocs.yml`, the MkDocs pages, `docker-compose.yml`, the template's examples, the placeholder `src/`, `scripts/` and `tests/`, and the old `llms*.txt`. `LICENSE` and `NOTICE` stay, and `examples/` keeps an empty manifest so the template's example verbs still run.
   - why: They describe a template, not this site, and the repo's rules forbid touching the licence files.
   - from N-228: PR 2 found the repo was an untouched template copy.
 - N-032 {statement}: The cut removes the demo feature and its examples, and the agent workflows other than CI-failure fixing. The GitHub Pages deploy stays. No Python, Rust, desktop, wasm, contract or docs block is rendered.
@@ -110,7 +110,7 @@
   | Part of the render                           Kept as   Change
   | mise.toml, .config/, .github/                patched   Pages deploy at the root, API deploy added
   | AGENTS.md, .claude/, .agents/                kept      generated; site rules in kept regions
-  | src/, public/, astro.config.mjs, tests/      kept      becomes the site, built to dist/ for Pages
+  | src/, public/, astro.config.mjs, tests/      kept      becomes the site, built to out/ for Pages
   | Dockerfile, .config/cst.yaml                 changed   builds the API image only
   | demo feature, examples/                      cut       not used
   | docs block, Zensical                         cut       docs stay markdown on GitHub (N-120)

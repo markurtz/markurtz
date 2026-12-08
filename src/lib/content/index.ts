@@ -45,7 +45,11 @@ const SOURCES: Record<ContentFile, string> = {
 export const content = loadContent((name) => SOURCES[name]);
 
 /** Builds a lookup that fails loudly on a missing key, since content references are checked at load. */
-const index = <T>(list: readonly T[], key: (item: T) => string, what: string): ((id: string) => T) => {
+const index = <T>(
+  list: readonly T[],
+  key: (item: T) => string,
+  what: string,
+): ((id: string) => T) => {
   const map = new Map(list.map((item) => [key(item), item]));
   return (id) => {
     const found = map.get(id);
@@ -61,13 +65,31 @@ export const paperById: (id: string) => Paper = index(content.research, (r) => r
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
 /** A workshop project by slug. */
-export const projectBySlug: (slug: string) => Project = index(content.workshop, (r) => r.slug, "project");
+export const projectBySlug: (slug: string) => Project = index(
+  content.workshop,
+  (r) => r.slug,
+  "project",
+);
 /** A Studio work by slug. */
-export const workBySlug: (slug: string) => Work = index(content.studio, (r) => r.slug, "Studio work");
+export const workBySlug: (slug: string) => Work = index(
+  content.studio,
+  (r) => r.slug,
+  "Studio work",
+);
 /** A post by its slug, or its title when it is external. */
-export const postByKey: (key: string) => Post = index(content.posts, (p) => p.slug ?? p.title, "post");
+export const postByKey: (key: string) => Post = index(
+  content.posts,
+  (p) => p.slug ?? p.title,
+  "post",
+);
 /** An image's size and credit by key. */
-export const imageByKey: (key: string) => Image = index(content.media.images, (m) => m.key, "image");
+export const imageByKey: (key: string) => Image = index(
+  content.media.images,
+  (m) => m.key,
+  "image",
+);
 
 /** Posts newest first. */
-export const postsByDate: readonly Post[] = [...content.posts].sort((a, b) => b.date.localeCompare(a.date));
+export const postsByDate: readonly Post[] = [...content.posts].toSorted((a, b) =>
+  b.date.localeCompare(a.date),
+);

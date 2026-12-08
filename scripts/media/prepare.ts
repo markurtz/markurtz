@@ -31,7 +31,11 @@ export interface Prepared {
 }
 
 /** A key from a prefix and a position, such as `iceland-3`. */
-export const keyFor = (prefix: string, n: number): string => `${prefix.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${n}`;
+export const keyFor = (prefix: string, n: number): string =>
+  `${prefix
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}-${n}`;
 
 /**
  * The widths to write for a photo: each standard width up to the original's, and the original's
@@ -46,25 +50,46 @@ export const widthsFor = (original: number): number[] => {
  * Encodes one photo at every width. Sharp writes no metadata unless asked, so EXIF, GPS, XMP and
  * IPTC are all dropped; `rotate()` applies the EXIF orientation first.
  */
-export const encode = async (input: Uint8Array): Promise<{ width: number; height: number; files: Map<number, Buffer> }> => {
+export const encode = async (
+  input: Uint8Array,
+): Promise<{ width: number; height: number; files: Map<number, Buffer> }> => {
   const upright = await sharp(input).rotate().toBuffer({ resolveWithObject: true });
   const { width, height } = upright.info;
-  const files = new Map<number, Buffer>();
-  for (const w of widthsFor(width)) files.set(w, await sharp(upright.data).resize({ width: w, withoutEnlargement: true }).webp({ quality: 82, effort: 5 }).toBuffer());
-  return { width, height, files };
+  const widths = widthsFor(width);
+  const bodies = await Promise.all(
+    widths.map((w) =>
+      sharp(upright.data)
+        .resize({ width: w, withoutEnlargement: true })
+        .webp({ quality: 82, effort: 5 })
+        .toBuffer(),
+    ),
+  );
+  return { width, height, files: new Map(widths.map((w, i) => [w, bodies[i] as Buffer])) };
 };
 
 /** Prepares every photo in a folder, in name order, and stores each width. */
-export const prepareFolder = async (dir: string, prefix: string, storage: Storage, start = 1): Promise<Prepared[]> => {
-  const names = (await readdir(dir)).filter((n) => PHOTO.test(extname(n)) || PHOTO.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-  const out: Prepared[] = [];
-  for (const [i, name] of names.entries()) {
+export const prepareFolder = async (
+  dir: string,
+  prefix: string,
+  storage: Storage,
+  start = 1,
+): Promise<Prepared[]> => {
+  const names = (await readdir(dir))
+    .filter((n) => PHOTO.test(extname(n)) || PHOTO.test(n))
+    .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  // One photo at a time, so a large folder never holds every photo's encodings at once.
+  const one = async (i: number, name: string): Promise<Prepared> => {
     const key = keyFor(prefix, start + i);
     const { width, height, files } = await encode(await readFile(join(dir, name)));
-    for (const [w, body] of files) await storage.put(`${key}-${w}.webp`, body, "image/webp");
-    out.push({ key, width, height, widths: [...files.keys()] });
-  }
-  return out;
+    await Promise.all(
+      [...files].map(([w, body]) => storage.put(`${key}-${w}.webp`, body, "image/webp")),
+    );
+    return { key, width, height, widths: [...files.keys()] };
+  };
+  return names.reduce<Promise<Prepared[]>>(
+    async (done, name, i) => [...(await done), await one(i, name)],
+    Promise.resolve([]),
+  );
 };
 
 /**
@@ -77,7 +102,13 @@ export const record = (mediaYaml: string, photos: readonly Prepared[]): string =
   if (!isSeq(images)) throw new Error("content/media.yaml has no images list");
   for (const p of photos) {
     const existing = images.items.find((item) => isMap(item) && item.get("key") === p.key);
-    const fields = { key: p.key, width: p.width, height: p.height, widths: p.widths, standin: false };
+    const fields = {
+      key: p.key,
+      width: p.width,
+      height: p.height,
+      widths: p.widths,
+      standin: false,
+    };
     if (isMap(existing)) {
       for (const [k, v] of Object.entries(fields)) existing.set(k, doc.createNode(v));
       existing.delete("credit");

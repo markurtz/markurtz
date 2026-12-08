@@ -1,9 +1,9 @@
+# Workshop pages: final content (round 1 and round 2 picks, 2026-11-22)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# Workshop pages: final content (round 1 and round 2 picks, 2026-11-22)
-
-Source: Mark's picks in the Workshop page review (https://claude.ai/artifact/8WTvk3YAWyDJFhSARB6vgQ, db `review/workshop` round 1 and `review/workshop-r2` round 2). Previews and markup are in `page-review/workshop/build.mjs` (round 2) and `build-r1.mjs` (round 1).
+Source: Mark's picks in the Workshop page review (<https://claude.ai/artifact/8WTvk3YAWyDJFhSARB6vgQ>, db `review/workshop` round 1 and `review/workshop-r2` round 2). Previews and markup are in `page-review/workshop/build.mjs` (round 2) and `build-r1.mjs` (round 1).
 
 ## Shared with Home and Professional
 
@@ -52,7 +52,7 @@ No all-projects timeline here any more (Mark: it made the sub-pages less importa
 - MAV Grid line (round 1 C): Every storage system invents its own grid. MAV Grid is one open grid for all of them.
 - Blog strip.
 
-## Project pages (/workshop/<sub>/<project>/)
+## Project pages (`/workshop/<sub>/<project>/`)
 
 - Body (round 1 C): a build log with steps and photos, only where there is a real log or video; otherwise just the lede. The shared invented "How it came together" text goes.
 - Body heading (round 1 C): The build

@@ -1,9 +1,9 @@
+# Home page: FINAL content (approved by Mark 2026-11-21 9:47 PM ET; mock v15)
+
 > [!NOTE]
 > Record of the page-content review as approved. Where it differs from [03 · Page specifications](../../product/03-page-specs.md) or [04 · Clients](../../product/04-clients-sharing-embeds.md) (for example the client sign-in wording, header Get in touch, kickers and breadcrumbs, all revised on 2026-11-23), those documents win. Paths such as `page-review/…` refer to the project's shared files, not this repository.
 
-# Home page: FINAL content (approved by Mark 2026-11-21 9:47 PM ET; mock v15)
-
-Source: Mark's picks in the Home page review (https://claude.ai/artifact/Fm1vHBtEQgcJEz1RZVheJa, db `review/home`), with his notes applied. Build with the mock's existing components; the option previews are in `page-review/home/build.mjs` (option C or A as noted).
+Source: Mark's picks in the Home page review (<https://claude.ai/artifact/Fm1vHBtEQgcJEz1RZVheJa>, db `review/home`), with his notes applied. Build with the mock's existing components; the option previews are in `page-review/home/build.mjs` (option C or A as noted).
 
 ## Theme
 

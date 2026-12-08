@@ -1,33 +1,27 @@
 # 24 · Build, test and deploy
 
-Status: tooling and CI **Locked** by PR #2 and PR #3; the migration plan and launch checklist are
-**Default**.
+Status: commands, CI and deploy **Changed** 2026-12-07 by the 0.1.0 plan (hello-agentic, Astro on Pages, the API on
+Cloud Run); tests, budgets and the launch checklist are **Default**.
 
 ## 1. Commands
 
-From PR #3 (`AGENTS.md`), unchanged:
+Since 0.1.0 the repo runs on hello-agentic's mise verbs (`AGENTS.md`, `DEVELOPING.md`):
 
 | Command | Does |
 | --- | --- |
-| `pnpm dev` | Dev server (PGlite, local storage, dev sign-in) |
-| `pnpm check` | Lint, format check, types, Vitest unit + integration |
-| `pnpm test:e2e` | Builds, seeds PGlite, Playwright + axe on port 3100 |
-| `pnpm build` | `velite build --strict`, then `next build` |
-| `pnpm content` | Content only |
-| `pnpm db:generate`, `pnpm db:migrate` | Drizzle migrations |
-| `pnpm media …` | The media CLI ([12](../data/12-media-storage.md#4-the-media-cli)), was `pnpm photos` |
-| `pnpm readme:generate` / `readme:check` | Profile README blocks |
-| `pnpm new <kind> <slug>` | Scaffold a project, work or post folder |
+| `mise run setup` | Installs every pinned tool, the packages and the git hooks |
+| `mise run check` | Format check, lint, types, unit tests, derived files current |
+| `mise run web:serve` | Astro dev server |
+| `mise run build` | `web:build` (the site into `out/`, under `/markurtz/` by default), `api:build` and the image |
+| `mise run test-e2e` | Playwright and axe on the built site, in three browsers |
+| `mise run api:serve` | The API on port 8080 with the console email and test spam drivers |
+| `mise run media prepare …` | The media tool ([12](../data/12-media-storage.md#4-the-media-cli)): resize, strip metadata, store, record in `media.yaml` |
+| `mise run content:check-held` | Lists every held fact and stand-in; `--launch` fails while any remain |
+| `mise run tokens` | Regenerates `tokens.css` from `design/tokens.json` |
+| `mise run gen` | Regenerates derived files, including the README's site blocks |
+| `mise run api:deploy` | Builds, pushes and deploys the API to Cloud Run |
 
-New:
-
-| Command | Does |
-| --- | --- |
-| `pnpm content:check-held` | Fails on any `⟦…⟧`, `[confirm` or `tbd` in content; run in the production build |
-| `pnpm tokens` | Regenerates `tokens.css` from `design/tokens.json` |
-| `pnpm art` | Regenerates page-art stills (heroes, covers, edge, banners and banner PNGs) and the per-page subject files from the Build Six sources |
-| `pnpm test:visual` | Screenshot diff against the approved mock at four widths, two themes |
-| `pnpm lhci` | Lighthouse CI against budgets |
+Not yet built: `pnpm art` (the page-art stills are copied from the mock as delivered), `test:visual` and `lhci` budgets.
 
 ## 2. Tests
 
@@ -56,30 +50,26 @@ Tests written by an AI are marked as such (PR #2 convention).
 
 ## 4. CI workflows
 
-Kept from PR #3: `development.yml` (PRs), `main.yml`, `weekly.yml`, reusable `_quality`, `_tests`,
-`_build`, `_security`, `_link-check`, `syndicate.yml` (later), `keepalive.yml` (Supabase free tier).
-
-Changed:
-
-- `db-backup.yml`: **remove the artifact upload** (High finding). Replace with an encrypted dump to
-  the private bucket or delete ([11 § 7](../data/11-database-schema.md#7-backups)).
-- `db-migrate.yml`: runs on `main` after review, against production, with a manual approval
-  environment.
-- Add `lhci` and `test:visual` to `_tests`.
+The rendered hello-agentic workflows: `pr.yml` and `main.yml` call `ci.yml` (quality, security, unit tests,
+build, image, end to end), plus `weekly.yml`, `nightly.yml`, `security.yml` and the release workflows.
+`deploy.yml` is added for this site.
 
 ## 5. Deploy
 
 | Step | Where |
 | --- | --- |
-| Preview per PR | Vercel Git integration; preview uses staging DB and buckets; `FEATURE_CLIENTS=on` |
-| Production | Merge to `main`; Vercel builds; `FEATURE_CLIENTS=off` until launch criterion 4 |
-| Domain | Registrar unchanged; nameservers to Cloudflare; apex and `www` to Vercel; `media.` to R2 public bucket (plan §13) |
-| Secrets | Vercel env: `DATABASE_URL`, `SUPABASE_*`, `R2_*`, `LINK_SIGNING_KEYS`, `IP_HASH_SECRET`, `RESEND_API_KEY`, `TURNSTILE_SECRET`, `GITHUB_TOKEN` (read-only, for stars) |
-| Scheduled rebuild | Daily deploy hook (refreshes GitHub stars, publishes future-dated posts) |
-| CSP | Report-only one week, then enforce |
+| Pull requests | Built and tested in CI, with the API run locally; no hosted preview (0.1.0 plan N-091) |
+| Site | `deploy.yml` after CI passes on `main`: `web:build`, then GitHub Pages at `https://markurtz.github.io/markurtz/` |
+| API | `deploy.yml`: `api:deploy` builds the image, pushes it to Artifact Registry and deploys it to Cloud Run, signed in by Workload Identity Federation (no stored key). Skipped until `GCP_PROJECT` is set |
+| Scheduled rebuild | `deploy.yml` daily at 06:17 UTC: rebuilds the site so future-dated posts publish |
+| Photos | Cloudflare R2 public bucket (`PUBLIC_MEDIA_BASE`); `public/media` until it is set |
+| Domain | Later: set `SITE_URL` and `WEB_BASE_PATH=/`, point the domain at Pages, then serve `config/headers.ts` from a host that can send headers |
+| Secrets | Repository variables and the `cloud-run` environment (`.github/SECRETS.md`); Resend and Turnstile secrets in Google Secret Manager |
+| CSP | A meta tag on every page now; the full header set in `config/headers.ts` for the domain's host |
 
-Mark's steps (only he can do them): choose the domain; create Vercel, Supabase, Cloudflare and
-Resend accounts; add secrets; decide Hobby or Pro (D14). Never done on his behalf.
+Mark's steps (only he can do them): turn on Pages with GitHub Actions as the source; create the Google
+Cloud project, Artifact Registry repository, Workload Identity pool and deploy account; create the
+Resend, Turnstile and Cloudflare R2 accounts; add the variables and secrets; choose the domain.
 
 ## Gap against PR #3
 

@@ -28,11 +28,18 @@ const USAGE = `Usage:
   media list [prefix]`;
 
 /** Runs one command. Returns the exit code. */
-export const main = async (args: readonly string[], storage: Storage = storageFromEnv()): Promise<number> => {
+export const main = async (
+  args: readonly string[],
+  storage: Storage = storageFromEnv(),
+): Promise<number> => {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
-    options: { prefix: { type: "string" }, start: { type: "string", default: "1" }, help: { type: "boolean" } },
+    options: {
+      prefix: { type: "string" },
+      start: { type: "string", default: "1" },
+      help: { type: "boolean" },
+    },
   });
   const [command, arg] = positionals;
   if (values.help || !command) {
@@ -57,4 +64,5 @@ export const main = async (args: readonly string[], storage: Storage = storageFr
   return 2;
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = await main(process.argv.slice(2));

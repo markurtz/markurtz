@@ -33,7 +33,11 @@ export interface OEmbed {
 }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const plain = (s: string): string => s.replace(/\*\*/g, "").replace(/⟦([^⟧]*)⟧/g, "$1").replace(/\s?\[confirm[^\]]*\]/g, "");
+const plain = (s: string): string =>
+  s
+    .replace(/\*\*/g, "")
+    .replace(/⟦([^⟧]*)⟧/g, "$1")
+    .replace(/\s?\[confirm[^\]]*\]/g, "");
 
 /**
  * The oEmbed answer for an address, or null when it is not a Studio item.
@@ -41,7 +45,12 @@ const plain = (s: string): string => s.replace(/\*\*/g, "").replace(/⟦([^⟧]*
  * @param url The address asked about.
  * @param o maxwidth and maxheight from the request.
  */
-export const oembedFor = (content: Content, config: Config, url: string, o: { maxwidth?: number; maxheight?: number } = {}): OEmbed | null => {
+export const oembedFor = (
+  content: Content,
+  config: Config,
+  url: string,
+  o: { maxwidth?: number; maxheight?: number } = {},
+): OEmbed | null => {
   let path: string;
   try {
     const asked = new URL(url);
@@ -98,15 +107,21 @@ export const oembedFor = (content: Content, config: Config, url: string, o: { ma
   };
 };
 
+/** A positive whole number from a query value, or undefined. */
+const num = (v: string | undefined): number | undefined =>
+  v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined;
+
 /** The oEmbed route. */
 export const oembed = (deps: { config: Config; content: Content }): Hono =>
   new Hono().get("/", (c) => {
     const format = c.req.query("format") ?? "json";
     if (format !== "json") return c.json({ error: "Only format=json is offered." }, 501);
-    const num = (v: string | undefined): number | undefined => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : undefined);
     const maxwidth = num(c.req.query("maxwidth"));
     const maxheight = num(c.req.query("maxheight"));
-    const answer = oembedFor(deps.content, deps.config, c.req.query("url") ?? "", { ...(maxwidth ? { maxwidth } : {}), ...(maxheight ? { maxheight } : {}) });
+    const answer = oembedFor(deps.content, deps.config, c.req.query("url") ?? "", {
+      ...(maxwidth ? { maxwidth } : {}),
+      ...(maxheight ? { maxheight } : {}),
+    });
     if (!answer) return c.json({ error: "No embeddable photo or film at that address." }, 404);
     c.header("cache-control", "public, max-age=3600");
     return c.json(answer);

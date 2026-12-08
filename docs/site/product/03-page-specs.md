@@ -280,7 +280,7 @@ Locked 2026-11-22; per-photo pages and share buttons added 2026-11-23.
 
 ### Embed page `/embed/studio/<work>/<n | film>/` (PG-33)
 
-A bare page: just the photo or film, filling the frame, and a credit line "<Title> · Mark Kurtz ↗"
+A bare page: just the photo or film, filling the frame, and a credit line "`<Title>` · Mark Kurtz ↗"
 linking to the photo's page. No header, footer or scripts beyond the film player. `noindex`,
 framable from any origin.
 
@@ -300,15 +300,15 @@ Locked 2026-11-22. **Launches with external posts only**; the hosted-post templa
   reveals its sub-labels. Search "Search posts", year menu, "N posts".
 - Every post under Mark's name plus team posts he wrote, including the four missing Red Hat
   Developer articles. External cards carry an approved one-line summary (**Held**) and "Read on
-  <source> ↗".
+  `<source>` ↗".
 
 ### Post `/blog/<slug>/` (PG-41)
 
 - Path title is section › sub-label (no "Blog"). A one-sentence hook under the title, which is also
   the card summary and meta description. Meta: date · Mark Kurtz · N min read.
 - Body in Source Serif 4 at 68 ch; every image captioned; code highlighted at build; math by KaTeX.
-- Ends with a tinted "More from the <Section>" strip (Home's card, same section, newest first) and
-  "See all <Section> posts" to `/blog/?section=…`.
+- Ends with a tinted "More from the `<Section>`" strip (Home's card, same section, newest first) and
+  "See all `<Section>` posts" to `/blog/?section=…`.
 - Share image: the post's cover cropped to 1200 × 630, else the Blog banner.
 - Open: can text-only posts skip a cover; co-authors in the meta line; should Workshop and Studio
   posts link to their project page.

@@ -26,7 +26,9 @@ export const artHosts = (html: string): string =>
       const still = src.replace(/-\d\.svg$/, ".svg");
       const size = /\swidth="\d+" height="\d+"/.exec(rest)?.[0] ?? "";
       return `<div class="${cls ? `${cls[1]} ` : ""}art page-art" data-page-art="${subject}"${
-        edge ? ' data-page-art-aspect="2" data-page-art-once' : ' data-page-art-mode="hover" data-page-art-aspect="1.6667"'
+        edge
+          ? ' data-page-art-aspect="2" data-page-art-once'
+          : ' data-page-art-mode="hover" data-page-art-aspect="1.6667"'
       }><img src="${still}"${size} alt=""${/loading="lazy"/.test(rest) ? ' loading="lazy"' : ""}></div>`;
     },
   );
@@ -35,4 +37,8 @@ export const artHosts = (html: string): string =>
 export const finish = (html: string): string => artHosts(markHeld(html));
 
 /** The art subjects a page shows, so it loads only their scripts. */
-export const artSubjects = (html: string): string[] => [...new Set([...html.matchAll(/data-(?:page-art|sc-hand)="([a-z0-9-]+)"/g)].map((m) => m[1] as string))];
+export const artSubjects = (html: string): string[] => [
+  ...new Set(
+    [...html.matchAll(/data-(?:page-art|sc-hand)="([a-z0-9-]+)"/g)].map((m) => m[1] as string),
+  ),
+];

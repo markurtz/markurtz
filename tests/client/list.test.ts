@@ -13,7 +13,11 @@ const item = (attrs: Record<string, string>): HTMLElement => {
 
 describe("list filters", () => {
   test("search, year and facets narrow together", () => {
-    const el = item({ "data-text": "sparse llama on gpus", "data-year": "2024", "data-f-kind": "paper preprint" });
+    const el = item({
+      "data-text": "sparse llama on gpus",
+      "data-year": "2024",
+      "data-f-kind": "paper preprint",
+    });
     expect(matches(el, new URLSearchParams("q=Sparse"))).toBe(true);
     expect(matches(el, new URLSearchParams("q=sparse&year=2023"))).toBe(false);
     expect(matches(el, new URLSearchParams("kind=preprint"))).toBe(true);
@@ -21,7 +25,11 @@ describe("list filters", () => {
   });
 
   test("the count line says what narrowed the list", () => {
-    expect(words(new URLSearchParams("kind=not-public&year=2021&q=bert"))).toEqual(["kind not public", "year 2021", "“bert”"]);
+    expect(words(new URLSearchParams("kind=not-public&year=2021&q=bert"))).toEqual([
+      "kind not public",
+      "year 2021",
+      "“bert”",
+    ]);
   });
 });
 

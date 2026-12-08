@@ -17,10 +17,28 @@ import { esc, icon, type PageContext } from "../html";
 import { workWith, wsSmall, wsStrip, workshopItems, type Page } from "./shared";
 
 /** Each section: name, intro, the line on its card, and its art. */
-export const SUBS: Record<string, readonly [name: string, intro: string, tile: string, art: string]> = {
-  builds: ["Builds", "If I can't buy it, I build it.", "Built by hand: beds, tables, benches and the odd flaming rig.", "builds"],
-  designs: ["Designs", "Plans to make, change and make better.", "Drawn to share: the plans behind the builds.", "designs"],
-  code: ["Code", "Software for the shop, in the open.", "Written for the shop: software for making things.", "code"],
+export const SUBS: Record<
+  string,
+  readonly [name: string, intro: string, tile: string, art: string]
+> = {
+  builds: [
+    "Builds",
+    "If I can't buy it, I build it.",
+    "Built by hand: beds, tables, benches and the odd flaming rig.",
+    "builds",
+  ],
+  designs: [
+    "Designs",
+    "Plans to make, change and make better.",
+    "Drawn to share: the plans behind the builds.",
+    "designs",
+  ],
+  code: [
+    "Code",
+    "Software for the shop, in the open.",
+    "Written for the shop: software for making things.",
+    "code",
+  ],
 };
 
 const SUB_KICK: Record<string, string> = {
@@ -46,21 +64,31 @@ const subName = (key: string): string => SUBS[key]?.[0] ?? key;
 
 const wsCount = (k: string): string => {
   const n = content.workshop.filter((w) => w.sub === k).length;
-  return k === "builds" ? `${n} builds` : k === "designs" ? `⟦${n} coming soon⟧` : `${n} project${n === 1 ? "" : "s"}`;
+  return k === "builds"
+    ? `${n} builds`
+    : k === "designs"
+      ? `⟦${n} coming soon⟧`
+      : `${n} project${n === 1 ? "" : "s"}`;
 };
 
 /** Workshop's landing page. */
 export const workshopHub = (ctx: PageContext): Page => ({
   title: "Workshop",
   current: "workshop/",
-  description: "Furniture, printed parts and the code behind them. Built on weekends, mostly by hand.",
+  description:
+    "Furniture, printed parts and the code behind them. Built on weekends, mostly by hand.",
   body: `${pageHeader(ctx, {
     kicker: "Creator · Woodworker · Maker",
     title: "Workshop",
     lede: "Furniture, printed parts and the code behind them. ⟦Built on weekends, mostly by hand.⟧",
-    actions: workWith(btn(ctx.href("uses/#uses-woodshop"), `${icon("hammer")} See my tools`), "Build with me"),
+    actions: workWith(
+      btn(ctx.href("uses/#uses-woodshop"), `${icon("hammer")} See my tools`),
+      "Build with me",
+    ),
   })}
-<section class="section section--flush" aria-label="Sections"><div class="frame"><ul class="sp-grid3 sp-handlist subnav-cards" role="list">${Object.entries(SUBS)
+<section class="section section--flush" aria-label="Sections"><div class="frame"><ul class="sp-grid3 sp-handlist subnav-cards" role="list">${Object.entries(
+    SUBS,
+  )
     .map(
       ([key, [name, , tile, ic]]) =>
         `<li class="sp-card" data-sc-hand="${key}"><div class="sp-body"><h2 class="sp-t"><span class="sp-ic">${icon(ic)}</span><a class="stretch" href="${ctx.href(`workshop/${key}/`)}">${name}</a><span class="sp-go">${icon("arrow-right")}</span></h2><p class="sp-d">${tile}</p><p class="sp-c">${wsCount(key)}</p></div></li>`,
@@ -80,8 +108,23 @@ export const workshopList =
       title: name,
       current: "workshop/",
       description: intro,
-      body: `${pageHeader(ctx, { trail: [["Workshop", "workshop/"], [name, ""]], kicker: SUB_KICK[key] ?? "", title: name, lede: intro })}
-<section class="section section--list" aria-label="${name} list"><div class="frame">${listTemplate({ noun: "projects", items: workshopItems(ctx, content.workshop.filter((w) => w.sub === key)), filters: WS_FILTERS[key] ?? [] })}</div></section>
+      body: `${pageHeader(ctx, {
+        trail: [
+          ["Workshop", "workshop/"],
+          [name, ""],
+        ],
+        kicker: SUB_KICK[key] ?? "",
+        title: name,
+        lede: intro,
+      })}
+<section class="section section--list" aria-label="${name} list"><div class="frame">${listTemplate({
+        noun: "projects",
+        items: workshopItems(
+          ctx,
+          content.workshop.filter((w) => w.sub === key),
+        ),
+        filters: WS_FILTERS[key] ?? [],
+      })}</div></section>
 ${wsStrip(ctx)}`,
     };
   };
@@ -96,8 +139,16 @@ export const workshopProject =
         ? `<figure class="detail-media">${ctx.img(w.img, { alt: w.title, sizes: "(min-width: 1200px) 1150px, 100vw", priority: true })}</figure>`
         : `<figure class="detail-media detail-media--art"><div class="grid-art grid-art--lg" role="img" aria-label="Diagram of MAV Grid modules">${"<span></span>".repeat(20)}</div></figure>`;
     // "The build" only where there is a real log or video; otherwise the lede stands alone.
-    const log = [w.ext ? `<p><a class="btn" href="${w.ext.url}" rel="noopener">${w.ext.label}${ext}</a></p>` : "", "<p>[confirm: build log steps]</p>"].join("");
-    const related = [...content.workshop.filter((o) => o.sub === w.sub && o !== w), ...content.workshop.filter((o) => o.sub !== w.sub)].slice(0, 3);
+    const log = [
+      w.ext
+        ? `<p><a class="btn" href="${w.ext.url}" rel="noopener">${w.ext.label}${ext}</a></p>`
+        : "",
+      "<p>[confirm: build log steps]</p>",
+    ].join("");
+    const related = [
+      ...content.workshop.filter((o) => o.sub === w.sub && o !== w),
+      ...content.workshop.filter((o) => o.sub !== w.sub),
+    ].slice(0, 3);
     return {
       title: w.title,
       current: "workshop/",

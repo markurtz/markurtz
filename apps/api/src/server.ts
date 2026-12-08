@@ -16,7 +16,14 @@ import { mailerFor } from "./email.ts";
 import { spamFor } from "./spam.ts";
 
 const config = readConfig();
-const app = createApp({ config, content: readContent(config.CONTENT_DIR), mailer: mailerFor(config), spam: spamFor(config) });
-const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => console.log(`API listening on :${info.port}`));
+const app = createApp({
+  config,
+  content: readContent(config.CONTENT_DIR),
+  mailer: mailerFor(config),
+  spam: spamFor(config),
+});
+const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>
+  console.log(`API listening on :${info.port}`),
+);
 // Cloud Run sends SIGTERM before it stops an instance.
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

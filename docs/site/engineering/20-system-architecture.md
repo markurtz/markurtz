@@ -58,15 +58,17 @@ flowchart LR
 
 ## 3. Stack
 
+The 0.1.0 plan (`docs/plans/0.1.0/`) changed the rows marked Changed. Database, admin sign-in and client tokens arrive with the client area in 0.2.0.
+
 | Layer | Choice | Status |
 | --- | --- | --- |
-| Runtime | Node.js 24 (`.nvmrc`), pnpm pinned | Locked (PR #2) |
-| Framework | Next.js 16 App Router, React 19, TypeScript strict | Locked |
-| Rendering | Static generation for public routes (`generateStaticParams`, `dynamic = "error"`); route handlers for the API; server components for `/admin` | Locked |
-| Content | Velite 0.4 (Zod schemas, typed JSON), behind `src/lib/content/` | Locked |
+| Runtime | Node.js 26 and pnpm, pinned by mise | Changed 2026-12-07 (hello-agentic render) |
+| Framework | Astro 7 static build, TypeScript strict; no React on public pages | Changed 2026-12-07 (0.1.0 plan N-107, N-130) |
+| Rendering | Every public route static, built into `out/` from one route table; the API is a separate Hono service on Cloud Run | Changed 2026-12-07 (N-136, N-113) |
+| Content | YAML in `content/`, checked by Zod schemas in one loader behind `src/lib/content/`, shared with the API and scripts | Changed 2026-12-07 (N-051) |
 | Styling | **Port the mock's CSS** (`tokens.css` + `site.css`, split per component) as plain CSS with cascade layers. Tailwind is not needed for the approved look. | **Default** (replaces the plan's Tailwind + shadcn: the mock CSS is the approved design, and a utility rewrite risks drift) |
-| Interactivity | Small client components per island (filters, search, viewer, share buttons, contact popup, client app); the page-art runtime (`page-art.js`, `field2.js`, `art-motion.js`) as deferred scripts | Default |
-| Search | MiniSearch over a build-time index per list page | Locked (plan) |
+| Interactivity | Small TypeScript modules as progressive enhancement (filters, search, viewer, share buttons, contact popup); the page-art runtime (`page-art.js`, `field2.js`, `art-motion.js`) as deferred scripts | Default |
+| Search | Text match over each item's built-in `data-text`, with filters, kept in the address | Changed 2026-12-07 (port of the mock) |
 | Database | Supabase Postgres via Drizzle ORM; PGlite in tests | Locked |
 | Admin auth | Supabase Auth for Mark only (email code or passkey, **Open** D2) | Locked / Open |
 | Client tokens | `jose` (JWT, ES256) | Default (format Locked: JWT after `#`) |
@@ -75,10 +77,10 @@ flowchart LR
 | Films | `ffmpeg` in the CLI; native `<video>` | Locked |
 | Email | Resend (contact form; admin sign-in mail) | Locked (plan) |
 | Spam check | Cloudflare Turnstile (invisible) plus a hidden trap field | Default ("privacy-friendly challenge" Locked) |
-| Feeds | `feed` 6 | Locked |
-| Lint, format | ESLint + Prettier | Locked (PR #2) |
+| Feeds | RSS, Atom and JSON Feed written from content by `src/lib/machine.ts` | Changed 2026-12-07 |
+| Lint, format | oxlint and oxfmt, with the template's core checks | Changed 2026-12-07 (hello-agentic render) |
 | Tests | Vitest (unit, integration), Playwright + axe (e2e), Lighthouse CI | Locked |
-| Hosting | Vercel (Git integration, preview per PR); Cloudflare DNS; domain registrar unchanged | Locked |
+| Hosting | GitHub Pages for the site (under `/markurtz/` until the domain is set); Google Cloud Run for the API; Cloudflare R2 for photos; domain registrar unchanged | Changed 2026-12-07 (N-114, N-116) |
 
 ## 4. Rendering modes by route
 

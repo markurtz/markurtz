@@ -16,22 +16,27 @@ import { esc, pageContext, plain } from "./html";
 import { publicPaths, routes } from "./pages/routes";
 
 /** A post's public address: its page here, or the original. */
-const link = (p: Post): string => (p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? absolute("blog/")));
+const link = (p: Post): string =>
+  p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? absolute("blog/"));
 
 /** Midnight UTC on a post's date. */
 const stamp = (date: string): Date => new Date(`${date}T00:00:00Z`);
 
 /** The site's name and description, without marks. */
-const site = (): { name: string; description: string } => ({ name: content.site.name, description: unmark(content.site.description) });
+const site = (): { name: string; description: string } => ({
+  name: content.site.name,
+  description: unmark(content.site.description),
+});
 
 /** The blog as RSS 2.0. */
 export const rss = (): string => {
   const { name } = site();
   const items = postsByDate
     .map(
-      (p) => `<item><title>${esc(unmark(plain(p.title)))}</title><link>${esc(link(p))}</link><guid isPermaLink="true">${esc(link(p))}</guid><pubDate>${stamp(p.date).toUTCString()}</pubDate><category>${p.section}/${p.sub}</category>${
-        p.source ? `<source url="${esc(link(p))}">${esc(p.source)}</source>` : ""
-      }</item>`,
+      (p) =>
+        `<item><title>${esc(unmark(plain(p.title)))}</title><link>${esc(link(p))}</link><guid isPermaLink="true">${esc(link(p))}</guid><pubDate>${stamp(p.date).toUTCString()}</pubDate><category>${p.section}/${p.sub}</category>${
+          p.source ? `<source url="${esc(link(p))}">${esc(p.source)}</source>` : ""
+        }</item>`,
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -47,7 +52,10 @@ export const atom = (): string => {
   const posts = postsByDate;
   const updated = posts[0] ? stamp(posts[0].date).toISOString() : new Date(0).toISOString();
   const entries = posts
-    .map((p) => `<entry><title>${esc(unmark(plain(p.title)))}</title><id>${esc(link(p))}</id><link href="${esc(link(p))}"/><updated>${stamp(p.date).toISOString()}</updated><category term="${p.section}/${p.sub}"/></entry>`)
+    .map(
+      (p) =>
+        `<entry><title>${esc(unmark(plain(p.title)))}</title><id>${esc(link(p))}</id><link href="${esc(link(p))}"/><updated>${stamp(p.date).toISOString()}</updated><category term="${p.section}/${p.sub}"/></entry>`,
+    )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom"><title>${esc(name)}</title><id>${absolute("blog/")}</id><link href="${absolute("blog/")}"/><link rel="self" href="${absolute("blog/atom.xml")}"/><author><name>${esc(name)}</name></author><updated>${updated}</updated>
@@ -68,14 +76,14 @@ export const jsonFeed = (): string => {
       feed_url: absolute("blog/feed.json"),
       language: "en",
       authors: [{ name, url: absolute() }],
-      items: postsByDate.map((p) => ({
-        id: link(p),
-        url: link(p),
-        ...(p.hosted ? {} : { external_url: link(p) }),
-        title: unmark(plain(p.title)),
-        date_published: stamp(p.date).toISOString(),
-        tags: [p.section, p.sub],
-      })),
+      items: postsByDate.map((p) => {
+        const item: Record<string, unknown> = { id: link(p), url: link(p) };
+        if (!p.hosted) item["external_url"] = link(p);
+        item["title"] = unmark(plain(p.title));
+        item["date_published"] = stamp(p.date).toISOString();
+        item["tags"] = [p.section, p.sub];
+        return item;
+      }),
     },
     null,
     2,

@@ -13,7 +13,11 @@ import { testSpam, turnstileSpam } from "../src/spam.ts";
 
 const SITE = "https://markurtz.github.io/markurtz/";
 const content = readContent(fileURLToPath(new URL("../../../content", import.meta.url)));
-const config = readConfig({ SITE_URL: SITE, CONTACT_TO: "mark@example.test", CONTACT_FROM: "site@example.test" });
+const config = readConfig({
+  SITE_URL: SITE,
+  CONTACT_TO: "mark@example.test",
+  CONTACT_FROM: "site@example.test",
+});
 
 const setup = (limit?: (key: string) => boolean) => {
   const mailer = memoryMailer();
@@ -21,13 +25,26 @@ const setup = (limit?: (key: string) => boolean) => {
   return { app, mailer };
 };
 
-const good = { name: "Ada Lovelace", email: "ada@example.com", message: "I'd like to talk about a build.", token: "pass" };
+const good = {
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  message: "I'd like to talk about a build.",
+  token: "pass",
+};
 
 const postJson = (app: ReturnType<typeof setup>["app"], body: Record<string, string>) =>
-  app.request("/contact", { method: "POST", headers: { "content-type": "application/json", origin: "https://markurtz.github.io" }, body: JSON.stringify(body) });
+  app.request("/contact", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://markurtz.github.io" },
+    body: JSON.stringify(body),
+  });
 
 const postForm = (app: ReturnType<typeof setup>["app"], body: Record<string, string>) =>
-  app.request("/contact", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+  app.request("/contact", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body).toString(),
+  });
 
 describe("POST /contact (N-148, N-156)", () => {
   test("a good message is mailed to Mark with the sender as reply-to", async () => {
@@ -36,14 +53,21 @@ describe("POST /contact (N-148, N-156)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect(mailer.sent).toHaveLength(1);
-    expect(mailer.sent[0]).toMatchObject({ to: "mark@example.test", replyTo: "ada@example.com", subject: "Site message from Ada Lovelace" });
+    expect(mailer.sent[0]).toMatchObject({
+      to: "mark@example.test",
+      replyTo: "ada@example.com",
+      subject: "Site message from Ada Lovelace",
+    });
   });
 
   test("a bad email answers 400 in words and sends nothing", async () => {
     const { app, mailer } = setup();
     const res = await postJson(app, { ...good, email: "not-an-email" });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ ok: false, error: "Enter a full email address, like name@example.com." });
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "Enter a full email address, like name@example.com.",
+    });
     expect(mailer.sent).toHaveLength(0);
   });
 
@@ -68,7 +92,11 @@ describe("POST /contact (N-148, N-156)", () => {
 
   test("a plain form post is redirected back to its page on the site", async () => {
     const { app, mailer } = setup();
-    const res = await postForm(app, { ...good, "cf-turnstile-response": "pass", return: `${SITE}about/` });
+    const res = await postForm(app, {
+      ...good,
+      "cf-turnstile-response": "pass",
+      return: `${SITE}about/`,
+    });
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(`${SITE}about/#contact-sent`);
     expect(mailer.sent).toHaveLength(1);
@@ -78,7 +106,11 @@ describe("POST /contact (N-148, N-156)", () => {
 
   test("a form post never redirects off the site", async () => {
     const { app } = setup();
-    const res = await postForm(app, { ...good, token: "pass", return: "https://evil.example/phish" });
+    const res = await postForm(app, {
+      ...good,
+      token: "pass",
+      return: "https://evil.example/phish",
+    });
     expect(res.headers.get("location")).toBe(`${SITE}#contact-sent`);
     expect(safeReturn("https://markurtz.github.io/other-repo/", SITE)).toBe(SITE);
     expect(safeReturn("javascript:alert(1)", SITE)).toBe(SITE);
@@ -88,21 +120,36 @@ describe("POST /contact (N-148, N-156)", () => {
     const { app } = setup();
     const body = new FormData();
     for (const [k, v] of Object.entries(good)) body.set(k, v);
-    const res = await app.request("/contact", { method: "POST", headers: { accept: "application/json" }, body });
+    const res = await app.request("/contact", {
+      method: "POST",
+      headers: { accept: "application/json" },
+      body,
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
   });
 
   test("a mail failure answers 502", async () => {
-    const app = createApp({ config, content, spam: testSpam(), mailer: { send: async () => Promise.reject(new Error("down")) } });
+    const app = createApp({
+      config,
+      content,
+      spam: testSpam(),
+      mailer: { send: async () => Promise.reject(new Error("down")) },
+    });
     expect((await postJson(app, good)).status).toBe(502);
   });
 
   test("CORS admits only the site's origin", async () => {
     const { app } = setup();
-    const ok = await app.request("/contact", { method: "OPTIONS", headers: { origin: "https://markurtz.github.io", "access-control-request-method": "POST" } });
+    const ok = await app.request("/contact", {
+      method: "OPTIONS",
+      headers: { origin: "https://markurtz.github.io", "access-control-request-method": "POST" },
+    });
     expect(ok.headers.get("access-control-allow-origin")).toBe("https://markurtz.github.io");
-    const no = await app.request("/contact", { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "POST" } });
+    const no = await app.request("/contact", {
+      method: "OPTIONS",
+      headers: { origin: "https://evil.example", "access-control-request-method": "POST" },
+    });
     expect(no.headers.get("access-control-allow-origin")).not.toBe("https://evil.example");
   });
 });
@@ -113,9 +160,17 @@ describe("GET /oembed (N-149, N-156)", () => {
 
   test("answers a photo address with an iframe of its embed page", async () => {
     const { app } = setup();
-    const res = await app.request(`/oembed?url=${encodeURIComponent(`${SITE}studio/${work.slug}/1/`)}`);
+    const res = await app.request(
+      `/oembed?url=${encodeURIComponent(`${SITE}studio/${work.slug}/1/`)}`,
+    );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { type: string; html: string; width: number; height: number; provider_url: string };
+    const body = (await res.json()) as {
+      type: string;
+      html: string;
+      width: number;
+      height: number;
+      provider_url: string;
+    };
     expect(body.type).toBe("rich");
     expect(body.html).toContain(`src="${SITE}embed/studio/${work.slug}/1/"`);
     expect(body.width).toBe(960);
@@ -125,7 +180,9 @@ describe("GET /oembed (N-149, N-156)", () => {
 
   test("answers a film address and honours maxwidth", async () => {
     const { app } = setup();
-    const res = await app.request(`/oembed?maxwidth=480&url=${encodeURIComponent(`${SITE}studio/${work.slug}/film/`)}`);
+    const res = await app.request(
+      `/oembed?maxwidth=480&url=${encodeURIComponent(`${SITE}studio/${work.slug}/film/`)}`,
+    );
     const body = (await res.json()) as { width: number; height: number; html: string };
     expect(body.width).toBe(480);
     expect(body.height).toBe(270);
@@ -145,19 +202,33 @@ describe("GET /oembed (N-149, N-156)", () => {
 
   test("offers JSON only", async () => {
     const { app } = setup();
-    expect((await app.request(`/oembed?format=xml&url=${encodeURIComponent(`${SITE}studio/${work.slug}/1/`)}`)).status).toBe(501);
+    expect(
+      (
+        await app.request(
+          `/oembed?format=xml&url=${encodeURIComponent(`${SITE}studio/${work.slug}/1/`)}`,
+        )
+      ).status,
+    ).toBe(501);
   });
 });
 
 describe("headers and health (N-100, N-150)", () => {
-  test.each(["/health", "/oembed?url=x", "/contact", "/nowhere"])("%s carries the security headers", async (path) => {
-    const { app } = setup();
-    const res = await app.request(path, path === "/contact" ? { method: "POST", headers: { "content-type": "application/json" }, body: "{}" } : {});
-    expect(res.headers.get("strict-transport-security")).toMatch(/max-age=\d+/);
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
-  });
+  test.each(["/health", "/oembed?url=x", "/contact", "/nowhere"])(
+    "%s carries the security headers",
+    async (path) => {
+      const { app } = setup();
+      const res = await app.request(
+        path,
+        path === "/contact"
+          ? { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }
+          : {},
+      );
+      expect(res.headers.get("strict-transport-security")).toMatch(/max-age=\d+/);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+      expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+    },
+  );
 
   test("health answers 200", async () => {
     const { app } = setup();
@@ -169,7 +240,9 @@ describe("headers and health (N-100, N-150)", () => {
 
 describe("drivers and settings", () => {
   test("settings name each missing value", () => {
-    expect(() => readConfig({ EMAIL_DRIVER: "resend" })).toThrow(/RESEND_API_KEY[\s\S]*CONTACT_TO[\s\S]*CONTACT_FROM/);
+    expect(() => readConfig({ EMAIL_DRIVER: "resend" })).toThrow(
+      /RESEND_API_KEY[\s\S]*CONTACT_TO[\s\S]*CONTACT_FROM/,
+    );
     expect(() => readConfig({ SPAM_DRIVER: "turnstile" })).toThrow(/TURNSTILE_SECRET/);
     expect(readConfig({}).SITE_ORIGIN).toBe("https://markurtz.github.io");
   });
@@ -194,7 +267,13 @@ describe("drivers and settings", () => {
       body = String(init?.body);
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
-    await resendMailer("re_test", fake).send({ to: "m@example.test", from: "s@example.test", replyTo: "a@example.com", subject: "Hi", text: "Hello" });
+    await resendMailer("re_test", fake).send({
+      to: "m@example.test",
+      from: "s@example.test",
+      replyTo: "a@example.com",
+      subject: "Hi",
+      text: "Hello",
+    });
     expect(auth).toBe("Bearer re_test");
     expect(JSON.parse(body)).toMatchObject({ reply_to: "a@example.com", to: ["m@example.test"] });
   });

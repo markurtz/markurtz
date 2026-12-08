@@ -21,7 +21,10 @@ import { routes } from "./pages/routes";
 export const OG = { width: 1200, height: 630 } as const;
 
 /** Every preview image some page uses, by key (a photo key, or `<film>-poster`). */
-export const ogKeys = (): string[] => [...new Set(routes.map((r) => ogImageKey(r.build(pageContext(r.path)))).filter(Boolean))].sort();
+export const ogKeys = (): string[] =>
+  [
+    ...new Set(routes.map((r) => ogImageKey(r.build(pageContext(r.path)))).filter(Boolean)),
+  ].toSorted();
 
 /** The source file's name for a preview key. */
 export const ogSource = (key: string): string =>

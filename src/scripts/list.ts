@@ -16,7 +16,11 @@ export const describe = (params: URLSearchParams): string[] => {
   const q = (params.get("q") ?? "").trim().toLowerCase();
   const y = params.get("year") ?? "";
   const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
-  return [...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`), y && `year ${y}`, q && `“${q}”`].filter((p): p is string => Boolean(p));
+  return [
+    ...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`),
+    y && `year ${y}`,
+    q && `“${q}”`,
+  ].filter((p): p is string => Boolean(p));
 };
 
 /** Whether one item matches the query. */
@@ -57,11 +61,17 @@ export const initList = (): void => {
       el.hidden = !ok;
       if (ok) shown++;
     }
-    for (const ul of $$("[data-group] > ul", list)) ul.hidden = !$$("[data-item]", ul).some((li) => !li.hidden);
-    for (const g of $$("[data-group]", list)) g.hidden = $$(":scope > ul", g).every((ul) => ul.hidden);
-    if (count) count.textContent = narrowed ? `${shown} ${noun} for ${parts.join(", ")}` : `${shown} ${noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
+    for (const ul of $$("[data-group] > ul", list))
+      ul.hidden = !$$("[data-item]", ul).some((li) => !li.hidden);
+    for (const g of $$("[data-group]", list))
+      g.hidden = $$(":scope > ul", g).every((ul) => ul.hidden);
+    if (count)
+      count.textContent = narrowed
+        ? `${shown} ${noun} for ${parts.join(", ")}`
+        : `${shown} ${noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
     // Sub-labels show only under their chosen section.
-    for (const a of $$(".seg a[data-parent]", list)) a.hidden = params.get("section") !== a.dataset["parent"];
+    for (const a of $$(".seg a[data-parent]", list))
+      a.hidden = params.get("section") !== a.dataset["parent"];
     if (empty) empty.hidden = shown > 0;
     syncJumps();
     for (const a of $$(".seg a", list)) {

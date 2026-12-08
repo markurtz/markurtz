@@ -5,9 +5,31 @@
 /* ---------- print: Professional prints as a résumé ---------- */
 
 @media print {
-  .site-head, .site-foot, .skip-link, .actions, .subnav-cards, .section--tint, .built, .pager { display: none !important; }
-  body { background: #fff; color: #000; font-size: 10.5pt; }
-  .page-hero, .section { padding-block: 8pt; }
-  .tl-item { padding-block: 10pt; break-inside: avoid; }
-  a { color: inherit; text-decoration: none; }
+  .site-head,
+  .site-foot,
+  .skip-link,
+  .actions,
+  .subnav-cards,
+  .section--tint,
+  .built,
+  .pager {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 10.5pt;
+  }
+  .page-hero,
+  .section {
+    padding-block: 8pt;
+  }
+  .tl-item {
+    padding-block: 10pt;
+    break-inside: avoid;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 }

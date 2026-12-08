@@ -13,10 +13,18 @@ import { z } from "zod";
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
   orgs: z.array(z.string()).min(1),
-  software: z.strictObject({ kind: z.array(z.string()), status: z.array(z.string()), lang: z.array(z.string()) }),
+  software: z.strictObject({
+    kind: z.array(z.string()),
+    status: z.array(z.string()),
+    lang: z.array(z.string()),
+  }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
-  workshop: z.strictObject({ sub: z.array(z.string()), tag: z.array(z.string()), badge: z.array(z.string()) }),
+  workshop: z.strictObject({
+    sub: z.array(z.string()),
+    tag: z.array(z.string()),
+    badge: z.array(z.string()),
+  }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
 });
@@ -26,7 +34,10 @@ export type Labels = z.infer<typeof labelsSchema>;
 
 /** A label that must be one of a list from `labels.yaml`. */
 const oneOf = (list: readonly string[], what: string): z.ZodString =>
-  z.string().refine((v) => list.includes(v), { error: (issue) => `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml` });
+  z.string().refine((v) => list.includes(v), {
+    error: (issue) =>
+      `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml`,
+  });
 
 const text = z.string().min(1);
 const year = z.number().int().min(1990).max(2100);
@@ -56,9 +67,16 @@ export const schemasFor = (labels: Labels) => {
     when: text,
     titles: z.array(titleSchema).min(1),
     bullets: z.array(text).optional(),
-    built: z.array(z.strictObject({ kind: z.enum(["software", "research", "talk"]), id: text })).optional(),
+    built: z
+      .array(z.strictObject({ kind: z.enum(["software", "research", "talk"]), id: text }))
+      .optional(),
   });
-  const school = z.strictObject({ id: text.optional(), org: text, when: text, titles: z.array(titleSchema).min(1) });
+  const school = z.strictObject({
+    id: text.optional(),
+    org: text,
+    when: text,
+    titles: z.array(titleSchema).min(1),
+  });
   const software = z.strictObject({
     id: text,
     owner: text,
@@ -131,26 +149,30 @@ export const schemasFor = (labels: Labels) => {
     shown: text.optional(),
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
     photos: z.array(text).min(1),
-    film: z.strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") }).optional(),
+    film: z
+      .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
+      .optional(),
     yt: text.optional(),
     pin: z.boolean().optional(),
   });
-  const post = z.strictObject({
-    title: text,
-    date: isoDate,
-    section: oneOf(labels.posts.section, "post section"),
-    sub: oneOf(labels.posts.sub, "post sub-section"),
-    source: text.optional(),
-    url: url.optional(),
-    pin: z.boolean().optional(),
-    hosted: z.boolean().optional(),
-    slug: text.optional(),
-    excerpt: text.optional(),
-    img: text.optional(),
-    read: z.number().int().positive().optional(),
-  }).refine((p) => (p.hosted ? Boolean(p.slug) : Boolean(p.url && p.source)), {
-    error: "a hosted post needs a slug; an external post needs a url and a source",
-  });
+  const post = z
+    .strictObject({
+      title: text,
+      date: isoDate,
+      section: oneOf(labels.posts.section, "post section"),
+      sub: oneOf(labels.posts.sub, "post sub-section"),
+      source: text.optional(),
+      url: url.optional(),
+      pin: z.boolean().optional(),
+      hosted: z.boolean().optional(),
+      slug: text.optional(),
+      excerpt: text.optional(),
+      img: text.optional(),
+      read: z.number().int().positive().optional(),
+    })
+    .refine((p) => (p.hosted ? Boolean(p.slug) : Boolean(p.url && p.source)), {
+      error: "a hosted post needs a slug; an external post needs a url and a source",
+    });
   return {
     roles: z.array(role),
     education: z.array(school),
@@ -167,12 +189,20 @@ export const schemasFor = (labels: Labels) => {
 export const usesSchema = z.strictObject({
   updated: text,
   groups: z.array(
-    z.strictObject({ name: text, items: z.array(z.strictObject({ icon: text, name: text, model: text, why: text })).min(1) }),
+    z.strictObject({
+      name: text,
+      items: z.array(z.strictObject({ icon: text, name: text, model: text, why: text })).min(1),
+    }),
   ),
 });
 
 /** Who made a stand-in photo, and under what licence. */
-const creditSchema = z.strictObject({ title: text, artist: text, license: z.string(), source: url });
+const creditSchema = z.strictObject({
+  title: text,
+  artist: text,
+  license: z.string(),
+  source: url,
+});
 
 /** `media.yaml`: every image and film, with its size and whether it is a stand-in. */
 export const mediaSchema = z.strictObject({

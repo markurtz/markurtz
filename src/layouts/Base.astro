@@ -30,7 +30,8 @@ const doc = renderPage(ctx, page, base);
   <body data-root={ctx.root}>
     <Fragment set:html={doc.body} />
     <script>
-      import "../scripts/site";
+      import { initSite } from "../scripts/site";
+      initSite();
     </script>
   </body>
 </html>
