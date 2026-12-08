@@ -9,7 +9,7 @@ import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-  site: process.env.SITE_URL || "http://localhost:4321/",
+  site: process.env.SITE_URL || "https://markurtz.github.io/markurtz/",
   base: process.env.WEB_BASE_PATH || "/",
   output: "static",
   outDir: "out",

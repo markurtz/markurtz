@@ -28,7 +28,7 @@ import {
   type Talk,
   type Uses,
   type Work,
-} from "./schema";
+} from "./schema.ts";
 
 /** The content file names, without `.yaml`. */
 export const CONTENT_FILES = [

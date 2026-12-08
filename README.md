@@ -48,35 +48,48 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 > Pre-1.0: the API may change between minor releases.
 <!-- <<< hello-agentic:status -->
 
-## Overview
+## Hi, I'm Mark
 
-<!-- Describe what this project does and who it is for in two or three sentences. -->
+<!-- The blocks between site: markers come from content/ (scripts/readme/generate.ts); edit the content, then run `mise run gen`. -->
 
-`markurtz`: Mark Kurtz's personal site and GitHub profile.
+<!-- >>> site:intro -->
+Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from raw lumber and photographs far-off places.
 
+The site: [markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/).
+<!-- <<< site:intro -->
 
-## Why Use markurtz?
+### Open source I lead
 
-<!-- List three to six benefits a reader can check for themselves. -->
-
-- **Agent-ready from day one:** [AGENTS.md](https://github.com/markurtz/markurtz/blob/main/AGENTS.md) is generated from the repository's own tasks and checked in CI, so people and AI coding agents get the same, accurate instructions.
-- **One command per job:** every tool is pinned and run through [mise](https://mise.jdx.dev) verbs (`mise run setup`, `check`, `security`), identically on laptops, in the dev container and in CI.
-- **Secure by default:** secret, dependency, configuration and workflow scans on every change, SHA-pinned actions, and least-privilege workflows.
-- **License clean:** every file carries an SPDX header or a [REUSE.toml](https://github.com/markurtz/markurtz/blob/main/REUSE.toml) entry, checked on every change.
-
-## Comparisons
-
-<!-- Compare this project with the alternatives your users consider, in three columns or fewer. -->
-
-| Feature | Typical setup | markurtz |
+<!-- >>> site:software -->
+| Project | What it does | Role |
 | :-- | :-- | :-- |
-| **Tool versions** | Whatever is installed locally | Pinned per repository, installed by `mise run setup` |
-| **Local and CI** | Separate scripts that drift apart | The same mise verbs in both |
-| **Agent guidance** | Hand-written, often stale | Generated from the tasks and drift-checked in CI |
+| [llm-compressor](https://github.com/vllm-project/llm-compressor) | Smaller models, same answers. | Creator |
+| [guidellm](https://github.com/vllm-project/guidellm) | Know your load before you buy the hardware. | Creator |
+| [speculators](https://github.com/vllm-project/speculators) | Faster generation, same outputs. | Creator |
+<!-- <<< site:software -->
 
-<!-- Say who should pick something else, and what. -->
+### Latest writing
 
-**When not to use it:** for a one-off script that will never be released or shared.
+<!-- >>> site:posts -->
+- 2025-11-19: [Speculators: Standardized, production-ready speculative decoding](https://developers.redhat.com/articles/2025/11/19/speculators-standardized-production-ready-speculative-decoding) (Red Hat Developer)
+- 2025-07-01: [Fly Eagle(3) fly: Faster inference with vLLM & speculative decoding](https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding) (Red Hat Developer)
+- 2025-06-24: [The hidden cost of large language models](https://developers.redhat.com/articles/2025/06/24/hidden-cost-large-language-models) (Red Hat Developer)
+- 2025-06-20: [GuideLLM: Evaluate LLM deployments for real-world inference](https://developers.redhat.com/articles/2025/06/20/guidellm-evaluate-llm-deployments-real-world-inference) (Red Hat Developer)
+- 2025-06-17: [Axolotl meets LLM Compressor: Fast, sparse, open](https://developers.redhat.com/articles/2025/06/17/axolotl-meets-llm-compressor-fast-sparse-open) (Red Hat Developer)
+<!-- <<< site:posts -->
+
+### Talks
+
+<!-- >>> site:talks -->
+- [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
+- [Neural Magic keynote at Cerebras AI Day](https://www.youtube.com/watch?v=lpAQRSVkGfY), Cerebras AI Day, 2024
+- [Lossless LLM inference acceleration with Speculators](https://www.youtube.com/watch?v=4TzPQj7sTN8), Red Hat, 2025
+- [State of LLM Compression from Research to Production](https://www.youtube.com/watch?v=T8XDkZuv7O4), Random Samples AI, 2025
+<!-- <<< site:talks -->
+
+### This repository
+
+This repository is the site itself: an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/), deployed to GitHub Pages, with a small API for the contact form in [`apps/api/`](apps/api/). [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks, and [`docs/site/`](docs/site/) the design.
 
 <!-- >>> hello-agentic:install -->
 <!-- <<< hello-agentic:install -->

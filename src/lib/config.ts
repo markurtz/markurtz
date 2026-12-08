@@ -11,19 +11,22 @@
 
 /** Reads one build-time variable; Vite and Astro put them on import.meta.env. */
 const env = (name: string): string | undefined => {
-  const value = (import.meta.env as Record<string, string | undefined>)[name] ?? process.env[name];
+  const value = (import.meta.env as Record<string, string | undefined> | undefined)?.[name] ?? process.env[name];
   return value && value.trim() ? value.trim() : undefined;
 };
 
 /** Adds a trailing slash, so relative URLs resolve inside the folder. */
 const folder = (value: string): string => (value.endsWith("/") ? value : `${value}/`);
 
+/** The GitHub Pages address, the public address until the domain is set (N-098). */
+export const PAGES_URL = "https://markurtz.github.io/markurtz/";
+
 /**
- * The site's public address, with its sub-path: `https://markurtz.github.io/markurtz/` on Pages,
- * the domain later. Only canonical, preview and feed addresses use it; links inside the site are
- * relative.
+ * The site's public address, with its sub-path: the Pages address now, the domain later. Only
+ * canonical, preview, feed and README addresses use it; links inside the site are relative, so a
+ * local build works anywhere.
  */
-export const SITE_URL: string = folder(env("SITE_URL") ?? "http://localhost:4321/");
+export const SITE_URL: string = folder(env("SITE_URL") ?? PAGES_URL);
 
 /**
  * Where photos and films are served from. Empty means the site's own `media/` folder, linked
