@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # Line endings, diffs and GitHub linguist hints.
 * text=auto eol=lf
 
@@ -12,9 +11,15 @@
 *.ico binary
 *.icns binary
 *.webp binary
+*.avif binary
+*.mp4 binary
+*.webm binary
+*.mov binary
 *.pdf binary
 *.woff binary
 *.woff2 binary
+*.ttf binary
+*.otf binary
 *.zip binary
 *.gz binary
 
@@ -47,8 +52,8 @@ pnpm-lock.yaml linguist-generated=true
 /e2e export-ignore
 
 # Docs count as documentation, not code.
-docs/** linguist-documentation=true
+docs/**/*.md linguist-documentation=true
 
 # The art runtime is the approved mock's, copied as delivered (N-141): formatters and
 # linters leave it as is, so it stays byte-for-byte the reviewed code.
-public/assets/art/** skip-checks=true
+public/assets/art/** skip-checks=true linguist-vendored=true

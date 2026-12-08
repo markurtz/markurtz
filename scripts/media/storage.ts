@@ -234,7 +234,10 @@ export const storageFromEnv = (
   if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
   const need = (name: string): string => {
     const value = env[name];
-    if (!value) throw new Error(`MEDIA_DRIVER=r2 needs ${name}; see .env.example`);
+    if (!value)
+      throw new Error(
+        `MEDIA_DRIVER=r2 needs ${name} in the environment; see DEVELOPING.md#environment`,
+      );
     return value;
   };
   return r2Storage({

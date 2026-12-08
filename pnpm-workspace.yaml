@@ -8,11 +8,9 @@ packages:
   - "."
   # The contact and oEmbed API for Cloud Run (N-109).
   - apps/api
-  # The browser leg of examples/, never published.
-  - examples/*/web
 
 catalog:
-  # Tests: Vitest (browser mode in Playwright's Chromium for the wasm package).
+  # Tests: Vitest.
   vitest: 5.1.0
   "@vitest/coverage-v8": 5.1.0
   # The web app (.).
@@ -35,7 +33,7 @@ catalog:
   size-limit: 14.3.0
   "@size-limit/file": 14.3.0
   "@lhci/cli": 0.16.1
-  # TypeScript 6, the last JavaScript-API line, which TypeDoc, astro check, and wasm type checks need.
+  # TypeScript 6, the last JavaScript-API line, which TypeDoc and astro check need.
   typescript: 6.0.3
   # Mocks every request in unit tests.
   msw: 3.0.5

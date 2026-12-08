@@ -81,7 +81,7 @@ jobs:
       - run: mise run node:setup
 
       # Every example, the network = true ones too. An example whose env keys
-      # (from .env.example) have no repo variable or secret here is skipped.
+      # have no repo variable or secret here is skipped.
       - run: |
           mise run test-examples --network
           echo "- \`mise run test-examples --network\`: passed" >> "$GITHUB_STEP_SUMMARY"

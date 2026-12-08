@@ -83,7 +83,6 @@ $RECYCLE.BIN/
 .idea_modules/
 cmake-build-*/
 .fleet/
-/out/
 
 # Vim / Neovim / Emacs
 [._]*.s[a-v][a-z]
@@ -148,11 +147,10 @@ AGENTS.local.md
 # ==============================================================================
 # Environments and Secrets
 # ==============================================================================
-# `.env.example` lists every key and is committed; real values never are.
+# Local values never are committed; tasks read keys from the shell environment.
 
 .env
 .env.*
-!.env.example
 .envrc.local
 *.local.toml
 *.pem
@@ -246,7 +244,6 @@ dmypy.json
 cython_debug/
 
 # Node.js / JavaScript / TypeScript
-node_modules/
 .pnpm-store/
 .npm/
 .yarn/*

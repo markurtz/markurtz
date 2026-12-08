@@ -34,7 +34,7 @@ mise run build      # build from source and verify the packaged artifacts
 Required SDKs and tools are pinned in `.config/mise/conf.d/` (checksum-locked in `.config/mise/mise.lock`), and library dependencies are pinned in each ecosystem's lockfile.
 
 > [!TIP]
-> **Local environment variables**: copy `.env.example` to `.env` (it is gitignored) to set optional switches such as `CHANGED_ONLY=1`. mise loads `.env` for every task. The keys are listed under [Environment](#environment).
+> **Local environment variables**: set optional switches such as `CHANGED_ONLY=1` in your shell. mise also loads a local `.env` (gitignored) if you keep one. The keys are listed under [Environment](#environment).
 
 ### Dev Container
 
@@ -95,7 +95,7 @@ Key locations:
 ## Environment
 
 <!-- >>> hello-agentic:env -->
-mise loads `.env` (copy `.env.example`); uncomment only the keys you want to override.
+Tasks read these keys from the shell environment, and a task that needs a missing key says so. mise also loads a local `.env` (gitignored) if you keep one.
 
 | Key | What it does |
 | :-- | :----------- |

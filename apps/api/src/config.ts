@@ -12,7 +12,7 @@ import { z } from "zod";
 
 const url = z.url({ protocol: /^https?$/ });
 
-/** The environment the API reads; every key is documented in .env.example. */
+/** The environment the API reads; every key is listed in DEVELOPING.md under Environment. */
 export const configSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(8080),

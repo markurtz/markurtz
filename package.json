@@ -19,7 +19,6 @@
     "astro": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "sharp": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   },
@@ -40,6 +39,7 @@
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
+    "sharp": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
@@ -47,8 +47,16 @@
   "size-limit": [
     {
       "name": "JavaScript",
-      "path": "out/**/*.js",
-      "limit": "200 kB"
+      "path": [
+        "out/_astro/*.js",
+        "!out/_astro/client.*.js"
+      ],
+      "limit": "25 kB"
+    },
+    {
+      "name": "Art runtime",
+      "path": "out/assets/art/**/*.js",
+      "limit": "60 kB"
     },
     {
       "name": "CSS",
