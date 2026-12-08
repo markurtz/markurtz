@@ -10,7 +10,7 @@
 
 import { content } from "../content";
 import type { PageContext } from "../html";
-import { about, colophon, linkExpired, privacy, uses } from "./about";
+import { about, accessibility, colophon, linkExpired, privacy, uses } from "./about";
 import { blogList } from "./blog";
 import { home } from "./home";
 import { professional, researchList, softwareList, speakingList } from "./professional";
@@ -53,6 +53,7 @@ export const routes: readonly Route[] = [
   { path: "uses/", build: uses },
   { path: "colophon/", build: colophon },
   { path: "privacy/", build: privacy },
+  { path: "accessibility/", build: accessibility },
   { path: "link-expired/", build: linkExpired },
 ];
 

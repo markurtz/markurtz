@@ -8,6 +8,7 @@
  * @module
  */
 
+import accessibility from "../../../content/accessibility.yaml?raw";
 import education from "../../../content/education.yaml?raw";
 import labels from "../../../content/labels.yaml?raw";
 import media from "../../../content/media.yaml?raw";
@@ -38,6 +39,7 @@ const SOURCES: Record<ContentFile, string> = {
   studio,
   posts,
   uses,
+  accessibility,
   media,
 };
 

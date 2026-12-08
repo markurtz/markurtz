@@ -197,6 +197,18 @@ export const usesSchema = z.strictObject({
   ),
 });
 
+/** `accessibility.yaml`: the accessibility statement's words. */
+export const accessibilitySchema = z.strictObject({
+  reviewed: text,
+  lede: text,
+  target: text,
+  testing: z.array(text).min(1),
+  limitations: z.array(text),
+  report: text,
+  contact: text,
+  issue: text,
+});
+
 /** Who made a stand-in photo, and under what licence. */
 const creditSchema = z.strictObject({
   title: text,
@@ -249,6 +261,8 @@ export type Work = z.infer<Schemas["studio"]>[number];
 export type Post = z.infer<Schemas["posts"]>[number];
 /** The kit page. */
 export type Uses = z.infer<typeof usesSchema>;
+/** The accessibility statement. */
+export type Accessibility = z.infer<typeof accessibilitySchema>;
 /** The media list. */
 export type Media = z.infer<typeof mediaSchema>;
 /** One image in the media list. */

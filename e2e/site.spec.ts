@@ -26,6 +26,7 @@ const PAGES = [
   ["uses/", "My kit"],
   ["colophon/", "Colophon"],
   ["privacy/", "Privacy"],
+  ["accessibility/", "Accessibility"],
 ] as const;
 
 for (const [path, heading] of PAGES) {
@@ -40,6 +41,11 @@ for (const [path, heading] of PAGES) {
       const response = await page.goto(`./${path}`);
       expect(response?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Footer" })
+          .getByRole("link", { name: "Accessibility" }),
+      ).toHaveCount(1);
       const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
       expect(
         results.violations.map(

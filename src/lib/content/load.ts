@@ -12,11 +12,13 @@ import { parse } from "yaml";
 import type { z } from "zod";
 
 import {
+  accessibilitySchema,
   labelsSchema,
   mediaSchema,
   schemasFor,
   siteSchema,
   usesSchema,
+  type Accessibility,
   type Media,
   type Paper,
   type Post,
@@ -43,6 +45,7 @@ export const CONTENT_FILES = [
   "studio",
   "posts",
   "uses",
+  "accessibility",
   "media",
 ] as const;
 
@@ -61,6 +64,7 @@ export interface Content {
   readonly studio: readonly Work[];
   readonly posts: readonly Post[];
   readonly uses: Uses;
+  readonly accessibility: Accessibility;
   readonly media: Media;
 }
 
@@ -152,6 +156,7 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
     studio: check("studio", read("studio"), s.studio),
     posts: check("posts", read("posts"), s.posts),
     uses: check("uses", read("uses"), usesSchema),
+    accessibility: check("accessibility", read("accessibility"), accessibilitySchema),
     media: check("media", read("media"), mediaSchema),
   };
   unique(

@@ -85,6 +85,34 @@ export const privacy = (ctx: PageContext): Page => ({
 </div></section>`,
 });
 
+/** The public site report form on GitHub. */
+const ISSUE_FORM = "https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml";
+
+/** A plain bulleted list of escaped lines. */
+const list = (items: readonly string[]): string =>
+  `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
+
+/** Accessibility: the target, how the site is tested, its known limits and how to report a barrier. */
+export const accessibility = (ctx: PageContext): Page => {
+  const a = content.accessibility;
+  return {
+    title: "Accessibility",
+    description: a.lede,
+    body: `${pageHeader(ctx, { kicker: "Engineer · Access · Care", title: "Accessibility", lede: esc(a.lede), meta: `Last reviewed ${esc(a.reviewed)}`, art: "home" })}
+<section class="section section--flush"><div class="frame prose">
+<h2 id="target">The target</h2>
+<p>${esc(a.target)}</p>
+<h2 id="testing">How the site is tested</h2>
+${list(a.testing)}
+<h2 id="limitations">Known limitations</h2>
+${list(a.limitations)}
+<h2 id="report">Report a barrier</h2>
+<p>${esc(a.report)}</p>
+<div class="actions">${btn("#contact", esc(a.contact), "primary")}${btn(ISSUE_FORM, esc(a.issue))}</div>
+</div></section>`,
+  };
+};
+
 /** The credited artist of a stand-in photo, by key. */
 const artistOf = (key: string): string =>
   content.media.images.find((m) => m.key === key)?.credit?.artist ?? key;
