@@ -1,6 +1,13 @@
 # History
 > Every change to a node's identity: a new ID, a merge, a removal. An old ID that appears here still resolves to the node on the right.
 
+## Draft 4, Dec 8, 2026
+### Changed
+- N-116: Answered in round 3. The open question on photo hosting is now a decision by Mark: a Cloudflare R2 public bucket. It keeps its ID.
+- N-033, N-068, N-073, N-098, N-118: Fixes changed by Mark's round 3 comments.
+### Added
+- add N-120, N-121, N-122, N-233
+
 ## Draft 3, Dec 7, 2026
 ### Changed
 - N-002 -> N-112: Answered in round 2. Scope is a decision by Mark: the public site, contact and oEmbed, with clients in 0.2.0.

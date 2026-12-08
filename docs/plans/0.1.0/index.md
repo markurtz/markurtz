@@ -1,7 +1,7 @@
 # N-001 {unit size=large}: markurtz.com 0.1.0
 > The first release of the personal site: hello-agentic rendered over the repo and reshaped to its target stack, with every public page built and in place.
 
-The repo is overwritten with a hello-agentic render and then changed freely, with no promise to take later copier updates. The public site is an Astro static build with React islands, published as a standalone bundle to GitHub Pages. A small TypeScript API runs serverless on Google Cloud Run for the contact form and oEmbed. 0.1.0 puts all frontend code and every page in place, with held markers where a fact is missing. Mark then corrects the copy and config. The client area follows in 0.2.0. One question is open: where photos are hosted.
+The repo is overwritten with a hello-agentic render and then changed freely, with no promise to take later copier updates. The public site is an Astro static build with React islands, published as a standalone bundle to GitHub Pages. A small TypeScript API runs serverless on Google Cloud Run for the contact form and oEmbed. 0.1.0 puts all frontend code and every page in place, with held markers where a fact is missing. Mark then corrects the copy and config. Photos are served from a Cloudflare R2 public bucket. The client area follows in 0.2.0. One question is open: whether a docs site is published beside the site.
 
 ## Overview
 **Goal**
@@ -25,23 +25,25 @@ The repo is overwritten with a hello-agentic render and then changed freely, wit
 
 ## Details
 ### Open questions
-- N-116 {question by=Mark open}: Public photos and films are served from **a Cloudflare R2 public bucket**.
-  - [ ] **A Cloudflare R2 public bucket.** (recommended) No charge for traffic out, which matters most for a photo site, and it is what the docs set locked. One more account beside Google Cloud.
-  - [ ] **A Google Cloud Storage bucket behind Cloud CDN.** One cloud for the API and the photos. Traffic out is billed, and the CDN adds setup.
-  - [ ] **Files in the repo, served by Pages.** No storage account. Pages caps a site at 1 GB, so it only fits a small set of web-sized derivatives.
-  - why: You said image hosting is still to be decided, and the media tool's storage driver is the one part that depends on it.
-  - from N-261: "we need to figure out where to host images from".
-  - from N-201: R2 behind `MediaStorage` with a local driver.
+- N-120 {question by=Mark open}: The docs site is **not published: the website takes the whole Pages site, and the docs stay as markdown on GitHub**.
+  - [ ] **No docs site; the website owns Pages.** (recommended) The docs set is internal planning, the site has its own look, and Zensical's block and its CI jobs are cut. GitHub renders the markdown well enough to read.
+  - [ ] **Zensical under `/docs/` on the same Pages site.** Easy: the Pages job builds both and copies Zensical's output into `dist/docs/`. It keeps the Zensical look, with no shared header or nav, and publishes the internal docs.
+  - [ ] **Docs inside the Astro build, with Starlight.** One build and a look that can match the site. Replaces Zensical, and is more work than 0.1.0 needs.
+  - why: The template puts Zensical at the root of Pages and the app under `/app/`, which is the wrong way round for a personal site. You asked whether the two can merge.
+  - from N-264: Your question on Zensical.
+  - from N-233: The template's Pages layout.
 
 ### Concerns
 - N-005 {concern risk}: hello-agentic does not yet render a TypeScript API or the Astro island mode. This repo builds them by hand ahead of the generator.
   - from N-260: "we need to build by hand ahead of the generator".
   - from N-206: Today's web block is a static Astro build on GitHub Pages, which this plan keeps.
   - fix: Put the API where the direction says it will live (`apps/api/`), keep the rendered Pages deploy, and note the hand-built parts for the manual migration later.
+  - from N-262: You confirmed building them by hand.
 - N-117 {concern risk}: GitHub Pages cannot set response headers. The site gets its CSP from a meta tag, which cannot hold `frame-ancestors` or a report address, and HSTS is GitHub's own.
   - from N-114: The site is a static bundle on Pages.
   - from N-204: Launch criterion 7, an enforced CSP.
   - fix: Ship a meta CSP in 0.1.0 and keep the full header set in one config file, ready for a host or proxy that can send headers when the domain goes live.
+  - from N-263: You accepted this.
 - N-108 {concern risk}: The docs set locks Next.js on Vercel and Velite. Moving to Astro on Pages and a Cloud Run API changes those lines, so the docs set must change with it.
   - from N-201: The locked stack.
   - from N-114: The new hosting.
@@ -67,6 +69,12 @@ The repo is overwritten with a hello-agentic render and then changed freely, wit
   - [ ] **Keep the PR 2 layout, and convert later.** Least work now, and the most to redo.
   - why: You chose it, and it starts from files that already pass the template's checks.
   - from N-256: Your answer in round 1.
+- N-116 {decision by=Mark}: Public photos and films are served from **a Cloudflare R2 public bucket**.
+  - [x] **A Cloudflare R2 public bucket.** No charge for traffic out, and it is what the docs set locked.
+  - [ ] **A Google Cloud Storage bucket behind Cloud CDN.** One cloud for the API and the photos, with traffic out billed.
+  - [ ] **Files in the repo, served by Pages.** No storage account, and a 1 GB cap on the site.
+  - why: You picked it in round 3.
+  - from N-269: Your pick.
 - N-115 {statement}: 0.1.0 is done when all frontend code and every page in the site map are in place, with held markers for missing facts and stand-in media. Mark then corrects the copy and config before anything goes live on a domain.
   - why: You want the whole frontend mapped out first, and the held facts are yours to fill.
   - from N-261: "get all of the frontend code in place, all the pages mapped out".

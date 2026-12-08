@@ -22,7 +22,8 @@
 ### Concerns
 - N-073 {concern risk}: The mock is one large script of string templates. Porting it to Astro components by hand can drift from the approved look in small ways.
   - from N-225: The mock is the closest thing to production code.
-  - fix: The visual check (N-068) compares each route against the mock at four widths and both themes, and a diff blocks the merge.
+  - fix: Match the mock as closely as possible. The visual check (N-068) reports each route's difference from the mock for your review. Once you approve a page, its screenshot becomes the baseline.
+  - from N-267: You may change the look, and the final review is yours.
 
 ### Content and media
 - N-051 {decision by=planner}: Content is typed by **Astro content collections with Zod schemas, behind `src/lib/content/`**.
@@ -37,15 +38,15 @@
   - from N-204: Launch criterion 1.
   - from N-115: Pages first, then corrections.
 - N-063 {decision by=planner}: Public photos and films are prepared by **the media tool in `scripts/media/`, writing through a storage module whose driver is picked by config**.
-  - [x] **The media tool, behind a storage module.** sharp, exifr, thumbhash and ffmpeg on the laptop, AVIF and WebP widths, location data stripped. A local driver now, and the hosted driver once N-116 is answered.
+  - [x] **The media tool, behind a storage module.** sharp, exifr, thumbhash and ffmpeg on the laptop, AVIF and WebP widths, location data stripped. A local driver for development and CI, and an R2 driver for the public bucket.
   - [ ] **A hosted image service.** Less to build, a monthly bill, and photos leave Mark's control.
   - [ ] **Wait for the hosting answer before building it.** Nothing to rework, and every photo page waits.
-  - why: Image hosting is still open, and the driver split lets every page be built now and keeps CI free of keys.
+  - why: The docs set locks the tool, and the driver split keeps CI free of keys.
   - from N-201: Storage behind `MediaStorage`, with a local driver.
-  - from N-116: Where photos are hosted.
-- N-119 {statement}: Until the hosting answer, pages use web-sized stand-in images from the local driver, copied into the Pages build and marked as stand-ins. Media URLs come from one base address in config, so switching hosts changes one value.
+  - from N-116: R2 public bucket.
+- N-119 {statement}: Until Mark creates the R2 bucket, pages use web-sized stand-in images from the local driver, copied into the Pages build and marked as stand-ins. Media URLs come from one base address in config, so pointing at R2 changes one value.
   - why: You want every page in place now, and stand-in media is already a launch blocker the build tracks.
-  - from N-261: Image hosting is still to be decided.
+  - from N-116: R2 public bucket.
   - from N-204: Launch criterion 2, no stand-in media.
 
 ### Pages and components
@@ -60,7 +61,7 @@
   - why: Static HTML with islands is the target rendering mode, and one template for many genres is a product principle.
   - from N-107: Astro with React islands.
   - from N-225: The mock's components.
-- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths` under Astro's `base`. Filters are query strings on the list pages, and search is MiniSearch over a build-time index.
+- N-059 {statement}: Every public route in the site map is a static page built with `getStaticPaths`. Links between pages are relative. N-122 Filters are query strings on the list pages, and search is MiniSearch over a build-time index.
   - why: Public content is in git, so the site works on Pages with the API switched off.
   - from N-118: The Pages sub-path.
   - from N-201: The rendering modes in the docs set.
@@ -85,6 +86,10 @@
   - from N-012: One module per service.
 
 ### Rules for every page
+- N-122 {statement}: Every link from one page to another is a relative path, made by one `href()` helper from the current page's path. Assets and scripts are emitted by Astro under `base`. A check fails the build on any internal link that starts with `/`.
+  - why: Relative links keep working when the site moves from the GitHub address to the domain.
+  - from N-268: "all links where possible should be relative paths".
+  - from N-118: The Pages sub-path.
 - N-065 {statement}: HTML carries all content and links. Islands add behaviour and hydrate only when visible or idle. The contact form also works as a plain form post, which the API answers with a redirect back to the site.
   - why: Works without JavaScript is a product principle.
   - from N-200: The product principles.
@@ -97,8 +102,8 @@
 - N-067 {check auto run=lhci}: If a page goes over its budget for transfer, JavaScript, LCP or CLS, then Lighthouse CI shall fail the build.
   - scenario: Given the home page, when Lighthouse CI runs, then JavaScript stays under 150 KB and LCP under 2.0 s.
   - from N-204: Launch criterion 5.
-- N-068 {check auto run=visual}: When a route is built, its screenshot shall match the mock at 390, 768, 1280 and 1920 px in both themes.
-  - scenario: Given a changed component, when the visual suite runs, then any difference over the threshold fails with an image diff.
+- N-068 {check auto run=visual}: When a route is built, its screenshot at 390, 768, 1280 and 1920 px in both themes shall be compared with the mock before your approval, and with its approved baseline after.
+  - scenario: Given an approved page and a changed component, when the visual suite runs, then a difference over the threshold fails with an image diff.
   - from N-073: The drift risk.
 - N-069 {check auto run=nojs}: With JavaScript off, every page shall show all its content and links.
   - scenario: Given a list page with JavaScript off, when it loads, then every card and link is in the HTML.

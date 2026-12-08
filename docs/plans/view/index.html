@@ -290,7 +290,7 @@ table.nt { border-collapse: collapse; font-size: 13.5px; min-width: 720px; width
 table.nt th { text-align: left; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0 }
 table.nt td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.45 } table.nt td .nref, table.nt td .cite { margin: 0 2px 2px 0 }
 
-/* draft 3: guide, stepper, quick feedback, rewrites, concerns, passes, inputs */
+/* draft 4: guide, stepper, quick feedback, rewrites, concerns, passes, inputs */
 .toc button .tx { flex: 1; min-width: 0 } .toc button .bd { font: 500 11px var(--mono); color: var(--open); background: var(--open-bg); border-radius: 999px; padding: 0 6px; align-self: center }
 .toc button .bd.ok { color: var(--ok); background: var(--ok-bg) } .toc button .bd.ps { color: var(--mute); background: var(--sunk) }
 .toc button.done .tx { color: var(--faint) }
@@ -436,10 +436,10 @@ const IC = {
 /* ---------- state ---------- */
 let saveT;
 function save() {
-  try { localStorage.setItem("mk010_state_d3", JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem("mk010_state_d4", JSON.stringify(S)); } catch (e) {}
   setStatus(db ? "Saving" : "Saved in this browser");
   clearTimeout(saveT);
-  saveT = setTimeout(async () => { if (!db) return; try { await db.collection("pl_state").doc("mk010-d3").set(JSON.parse(JSON.stringify(S))); setStatus("Saved"); } catch (e) { setStatus("Saved in this browser only"); } }, 600);
+  saveT = setTimeout(async () => { if (!db) return; try { await db.collection("pl_state").doc("mk010-d4").set(JSON.parse(JSON.stringify(S))); setStatus("Saved"); } catch (e) { setStatus("Saved in this browser only"); } }, 600);
 }
 function setStatus(t) { status = t; bar(); }
 const orig = (n) => { const i = n.opts.findIndex((o) => o.chosen); return i < 0 && n.writein ? "w" : i; };
@@ -487,7 +487,7 @@ function rich(s, o = {}) {
 const scen = (s) => rich(s, { plain: true }).replace(/^Given /, '<em class="kw">Given</em> ').replace(/, when /, ',<br><em class="kw">when</em> ').replace(/, then /, ',<br><em class="kw">then</em> ');
 function plain(n) {
   if (n.kind === "D" || (n.kind === "Q" && !n.open)) return (n.pre + slotIn(n) + n.post).replace(/\*\*/g, "");
-  if (n.kind === "Q") { const s = slotText(n); return n.text + (s ? " " + s + "." : ""); }
+  if (n.kind === "Q") { const s = slotText(n); return n.text.replace(/\*\*/g, "") + (s ? " " + s + "." : ""); }
   return n.text;
 }
 function ntext(n, btn) {
@@ -598,7 +598,7 @@ const refRow = ([k, r]) => `<li id="ref-${k}" data-scope="unit" data-target="src
 function hero() {
   const dec = Object.values(N).filter((n) => n.kind === "D" || (n.kind === "Q" && !n.open)), pl = dec.filter((n) => n.by === "planner").length;
   const V = Object.values(N).filter((n) => n.kind === "V"), pass = V.filter((n) => ckstate(n)[0] === "ok").length, fail = V.filter((n) => ckstate(n)[0] === "bad").length;
-  return `<header class="hero"><span class="eyebrow">Plan · ACLC format · draft 3 · sized ${D.size} · ${D.files.length} files</span>
+  return `<header class="hero"><span class="eyebrow">Plan · ACLC format · draft 4 · sized ${D.size} · ${D.files.length} files</span>
     <h1 class="t" data-scope="unit" data-target="title" data-label="Title">${esc(D.title)}</h1>
     <p class="lede t" data-scope="unit" data-target="lede" data-label="One-sentence description">${esc(D.lede)}</p>
     ${D.inputOrder.length ? `<p class="note"><span>Your ${D.inputOrder.filter((id) => D.inputs[id].round.startsWith("Round " + (ROUND - 1))).length} inputs from round ${ROUND - 1} are folded in, and ${D.history.filter((h) => h.what === "absorb" && h.draft.startsWith("Draft 5")).length} lines were merged into others. Each input is listed with the lines it changed.</span><button data-toc="inputs">See your inputs</button></p>` : ""}
@@ -1118,7 +1118,7 @@ async function connect() {
   if (!window.claude || typeof window.claude.use !== "function") { setStatus("Saved in this browser"); return; }
   try {
     db = await window.claude.use("db"); if (!db) { setStatus("Saved in this browser"); return; }
-    const d = await db.collection("pl_state").doc("mk010-d3").get();
+    const d = await db.collection("pl_state").doc("mk010-d4").get();
     if (d.exists) { load(JSON.parse(JSON.stringify(d.data()))); if (!P) render(); }
     setStatus("Saved");
   } catch (e) { db = null; setStatus("Saved in this browser"); }
@@ -1128,7 +1128,7 @@ fetch("plan.json").then((r) => r.json()).then((j) => {
   LV = D.levels.flatMap((l) => [l, ...l.children]); for (const l of LV) LVby[l.id] = l;
   allQ = D.order.filter((id) => N[id].open); allR = D.order.filter((id) => N[id].kind === "R");
   ROUND = D.rounds.reduce((m, r) => Math.max(m, +(r.match(/^Round (\d+)/) || [0, 0])[1]), 1) + 1;
-  try { load(JSON.parse(localStorage.getItem("mk010_state_d3") || "null")); } catch (e) {}
+  try { load(JSON.parse(localStorage.getItem("mk010_state_d4") || "null")); } catch (e) {}
   render(); connect();
   const h = location.hash.slice(1); if (h && $(h)) reveal(h);
 }).catch((e) => { $("page").innerHTML = `<p class="lede">Couldn't load the plan data. Reload the page to try again.</p>`; console.error(e); });

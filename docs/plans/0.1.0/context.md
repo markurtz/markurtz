@@ -18,6 +18,7 @@
 - N-209 {fact}: The core block's tools: prek, rumdl, yamlfmt, yamllint, tombi, shfmt, shellcheck, typos, jactionlint, zizmor, reuse, lychee, gitleaks, osv-scanner, trivy, syft, gitversioned and copier, all pinned through mise. (`.config/mise/conf.d/core.toml` in a render)
 - N-210 {fact}: The node block pins Node LTS and pnpm with an exact catalog seven days old, formats with oxfmt and lints with oxlint, swaps to Prettier with `NODE_FORMAT`, and types with strict TypeScript. (`spec/04-stack.md` § 8.1, § 11)
 - N-211 {fact}: Decisions L3.1 and L4.5 chose a static web app and GitHub Pages over a server-rendered app and Vercel, so output fits Pages and the desktop shell. (`spec/11-decisions.md`)
+- N-233 {fact}: With a docs block and a web block, the Pages deploy puts the Zensical docs at the root and the web app under `/app/`. (`main.yml` in the `web-astro` example render)
 - N-232 {fact}: Workflows, actions, repo settings, hooks, agent config and mise config are protected paths that need a maintainer. (`.config/agents.toml`, `[protected]`)
 
 ## N-212 {source}: ACLC plan, draft 8, 7 December 2026

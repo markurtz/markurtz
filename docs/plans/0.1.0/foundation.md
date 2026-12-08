@@ -22,24 +22,31 @@
 ### Concerns
 - N-033 {concern risk}: Most of this unit edits paths the template protects: workflows, mise config, hooks and agent config. An agent should not change them without a maintainer.
   - from N-232: The template's protected paths.
-  - fix: Your request to overwrite the repo is the maintainer's go-ahead for this first pass. Later changes to those paths go to your review.
+  - fix: Every change to a protected path comes to you as a patch file you apply yourself. N-121
 - N-118 {concern risk}: A project Pages site for `markurtz/markurtz` is served under `/markurtz/`, not at the root, until a custom domain is set. Hard-coded root links would break.
   - from N-114: The site is on Pages.
   - from N-206: The rendered web block already deploys under a sub-path.
-  - fix: Every internal link and asset goes through Astro's `base`, set in one place, and the e2e suite runs against the sub-path build.
+  - fix: Internal links are relative paths, and assets go through Astro's `base`, set in one place. The e2e suite runs against the sub-path build. N-122
+  - from N-266: Serve under the GitHub address for now, with local paths inside the site.
 
 ### Render
-- N-105 {statement}: The first commit is a plain render of hello-agentic `implementation` at `bbf04746`, size `web`, blocks `web` and `oci`, framework `astro`, Claude as the agent engine, written over the repo. It is committed unchanged, so the next commits read as a diff against the template.
+- N-121 {statement}: Agents never write protected paths. Each change to one is written as a patch file in `patches/`, which git ignores, and the reply gives the one command that applies it, such as `git apply patches/0001-render-protected.patch`. You apply, review and commit it.
+  - why: You asked to apply protected changes yourself, and a patch shows the exact diff.
+  - from N-265: "generate a patch file and output the command I need to run".
+  - from N-232: The protected paths.
+- N-105 {statement}: The first commit is a plain render of hello-agentic `implementation` at `bbf04746`, size `web`, blocks `web` and `oci`, framework `astro`, Claude as the agent engine, written over the repo. Its unprotected files are committed unchanged, and its protected files arrive as the first patch, so the next commits read as a diff against the template.
   - why: A clean render first makes every later cut and change reviewable on its own.
   - from N-104: Render over the repo, then change it.
+  - from N-121: Protected files come as a patch.
   - from N-206: The web block offers Astro.
 - N-038 {statement}: The template-apache2.0 leftovers the render does not replace are removed: `mkdocs.yml`, the MkDocs pages, `docker-compose.yml`, `examples/`, the placeholder `src/`, `scripts/` and `tests/`, and the old `llms*.txt`. `LICENSE` and `NOTICE` stay.
   - why: They describe a template, not this site, and the repo's rules forbid touching the licence files.
   - from N-228: PR 2 found the repo was an untouched template copy.
-- N-032 {statement}: The cut removes the demo feature and its examples, and the agent workflows other than CI-failure fixing. The GitHub Pages deploy stays. No docs site, Python, Rust, desktop, wasm or contract block is rendered.
+- N-032 {statement}: The cut removes the demo feature and its examples, and the agent workflows other than CI-failure fixing. The GitHub Pages deploy stays. No Python, Rust, desktop, wasm or contract block is rendered, and the docs block is left out unless N-120 says otherwise.
   - why: None of the cut parts serve the site, and each one is a check to keep green.
   - from N-112: 0.1.0 is a static site and a few routes.
   - from N-114: The site deploys to Pages, as rendered.
+  - from N-120: The docs site question.
 
 ### Reshape
 - N-021 {statement}: The Astro app stays at the root as rendered: `src/`, `public/`, `tests/`, `e2e/`, `astro.config.mjs` and its configs. The site's own folders are `content/`, `design/`, `scripts/media/` and `docs/`.
@@ -100,11 +107,11 @@
   - from N-109: The reshape.
   - from N-114: The hosting.
   | Part of the render                           Kept as   Change
-  | mise.toml, .config/, .github/                kept      Pages deploy kept, API deploy added
+  | mise.toml, .config/, .github/                patched   Pages deploy at the root, API deploy added
   | AGENTS.md, .claude/, .agents/                kept      generated; site rules in kept regions
   | src/, public/, astro.config.mjs, tests/      kept      becomes the site, built to dist/ for Pages
   | Dockerfile, .config/cst.yaml                 changed   builds the API image only
   | demo feature, examples/                      cut       not used
-  | docs block                                   cut       docs stay markdown on GitHub
+  | docs block, Zensical                         cut       docs stay markdown on GitHub (N-120)
   | apps/api/                                    added     TypeScript API for Cloud Run, not yet in the template
   | content/, design/, scripts/media/            added     the site's content and tools

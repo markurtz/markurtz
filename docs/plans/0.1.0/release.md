@@ -22,7 +22,8 @@
 ### Concerns
 - N-098 {concern missing}: The domain is not chosen, so 0.1.0 can be built and previewed but has no production address.
   - from N-204: Launch criterion 6.
-  - fix: Deploy to the `github.io` address under the repo's sub-path, and set the domain and `base` in one config file when Mark picks it.
+  - fix: Deploy to the `github.io` address under the repo's sub-path, with relative links inside the site, and set the domain in one config file when Mark picks it.
+  - from N-268: Serve under github.io for now.
 
 ### Deploys
 - N-110 {statement}: CI builds the API image for each commit on `main` and each pull request, with the template's SBOM and provenance, scans it with trivy, tests it with container-structure-test and pushes it to Artifact Registry.
@@ -36,7 +37,7 @@
   - why: Pages has no previews of its own, and one task keeps the API host swappable.
   - from N-114: Pages and Google Cloud.
   - from N-012: Hosting sits behind one verb.
-- N-092 {statement}: Local and CI run the dev servers and the API image with the local storage driver and test keys. Only production may send mail.
+- N-092 {statement}: Local and CI run the dev servers and the API image with the local storage driver and test keys. Production reads photos from the R2 public bucket. Only production may send mail.
   - why: CI then needs no account, and a test run cannot email anyone.
   - from N-201: The environments table.
 - N-093 {statement}: A scheduled workflow rebuilds and redeploys daily, so GitHub stars refresh and future-dated posts publish.
@@ -51,7 +52,7 @@
 - N-094 {statement}: The version comes from git tags through gitversioned, `CHANGELOG.md` gets one section per release, and the image is tagged with the version. Mark creates the `v0.1.0` tag. Agents never tag.
   - why: The template's release tooling, and its rule that only a person cuts a release.
   - from N-209: gitversioned is the template's versioning tool.
-- N-097 {statement}: Only Mark creates accounts and enters secrets: the Pages setting, a Google Cloud project with Workload Identity Federation, Resend, Turnstile, a read-only GitHub token, and the image host once N-116 is answered. Each is listed with where it goes in `.env.example` and `.github/SECRETS.md`.
+- N-097 {statement}: Only Mark creates accounts and enters secrets: the Pages setting, a Google Cloud project with Workload Identity Federation, Resend, Turnstile, a read-only GitHub token, and the Cloudflare account with the R2 public bucket. Each is listed with where it goes in `.env.example` and `.github/SECRETS.md`.
   - why: Accounts and secrets are never handled on his behalf.
   - from N-204: The docs set's list of Mark's steps.
 

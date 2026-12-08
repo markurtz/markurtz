@@ -37,3 +37,21 @@
   - used: N-005, N-114
 - N-261 {input comment on=N-006}: "Yes, we just want to get all of the frontend code in place, all the pages mapped out, and then I need to go through and correct language, config files, and we need to figure out where to host images from."
   - used: N-115, N-116, N-119
+
+## Round 3, Dec 8, 2026
+- N-262 {input comment on=N-005}: "yes, build them by hand"
+  - used: N-005
+- N-263 {input comment on=N-117}: "Yes, this is fine"
+  - used: N-117
+- N-264 {input comment on=N-108}: "Is there anyway to have zensical build into something that can work with the general site? If not and we don't have an easy way to merge docs and the website, then we likely will disable the docs site in place of serving the webapp / website"
+  - used: N-120
+- N-265 {input comment on=N-033}: "For anything that needs to change in protected directories, then generate a patch file and output the command I need to run to apply it so I can copy it"
+  - used: N-121, N-033
+- N-266 {input comment on=N-118}: "we will be hooking up a domain in front, but serving under the github URL for now is fine and anything within the site needs to be referencing local paths"
+  - used: N-118, N-122
+- N-267 {input comment on=N-073}: "go through and match as best as possible, but we may change some things on the look and the ultimate review comes from me for potential fixes"
+  - used: N-073, N-068
+- N-268 {input note on=N-098}: "We will serve under github.io for now and all links where possible should be relative paths to ensure no issue even when it the base changes."
+  - used: N-098, N-122
+- N-269 {input answer on=N-116}: Picked a Cloudflare R2 public bucket.
+  - used: N-116
