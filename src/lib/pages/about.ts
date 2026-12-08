@@ -126,6 +126,7 @@ export const colophon = (ctx: PageContext): Page => {
 <dl class="facts colo-build"><div><dt>Generator</dt><dd>Astro</dd></div><div><dt>Hosting</dt><dd>GitHub Pages</dd></div><div><dt>Photos</dt><dd>Cloudflare R2</dd></div><div><dt>Source</dt><dd><a href="https://github.com/markurtz/markurtz" rel="noopener">github.com/markurtz/markurtz</a> [confirm: public]</dd></div></dl>
 <div class="prose">
 <h2 id="photos">Photos and films</h2>
+<p>The code behind this site is open source under the <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE" rel="noopener">Apache License 2.0</a>. My writing, art and brand are all rights reserved, and stand-ins keep their own licenses.</p>
 <p>All photos and films are mine. Public photos are shared under CC BY-NC, so you can use them for non-commercial work with credit. Ask if you'd like to use one another way.</p>
 <h2 id="credits">Stand-in credits</h2>
 <p>Until launch, the photos on this site are stand-ins used under their licenses. Talk and video thumbnails are from my own YouTube recordings.</p>
