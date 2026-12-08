@@ -31,13 +31,3 @@ test(
     expect(results.violations).toEqual([]);
   },
 );
-// >>> hello-agentic:demo
-
-test("the text statistics update as you type", { tag: "@sanity" }, async ({ page }) => {
-  await page.goto("./");
-  const text = page.getByLabel("Text to analyze");
-  await text.fill("the cat and the hat");
-  await expect(page.getByTestId("words")).toHaveText("5");
-  await expect(page.getByRole("list", { name: "Most common words" })).toContainText("the: 2");
-});
-// <<< hello-agentic:demo

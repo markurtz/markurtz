@@ -54,16 +54,6 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 `markurtz`: Mark Kurtz's personal site and GitHub profile.
 
-<!-- >>> hello-agentic:demo -->
-## Example
-
-Start the local development server or build the static site:
-
-```bash
-mise run web:serve   # dev server with live reload
-mise run web:build   # static site in out/
-```
-<!-- <<< hello-agentic:demo -->
 
 ## Why Use markurtz?
 
