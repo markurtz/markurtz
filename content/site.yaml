@@ -2,6 +2,8 @@
 # Held facts use the two marks in content/README.md, and every one is counted before launch.
 name: Mark Kurtz
 description: Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from ⟦raw lumber⟧ and photographs far-off places.
+# The public address, as the profile README links it. The build's own address is SITE_URL.
+url: https://markurtz.com/
 menu:
   - label: Professional
     path: professional/

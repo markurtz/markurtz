@@ -45,10 +45,11 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
 const url = z.url({ protocol: /^https?$/ });
 const link = z.strictObject({ label: text, path: text });
 
-/** `site.yaml`: name, description, menus, profiles and headline numbers. */
+/** `site.yaml`: name, description, public address, menus, profiles and headline numbers. */
 export const siteSchema = z.strictObject({
   name: text,
   description: text,
+  url,
   menu: z.array(link).min(1),
   more: z.array(link),
   profiles: z.array(z.strictObject({ name: text, handle: text, url, icon: text })),

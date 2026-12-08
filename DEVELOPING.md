@@ -89,7 +89,7 @@ Key locations:
 
 - `.config/mise/config.toml`: settings, `[env]` and the verb registry.
 - `.config/mise/tasks/<block>/`: file tasks, such as `.config/mise/tasks/core/lint`.
-- `.config/`: tool configuration (`rumdl.toml`, `yamllint.yaml`, `typos.toml`, `gitleaks.toml`, ...) and the inputs of the generated files (`blocks.toml`, `readme.toml`).
+- `.config/`: tool configuration (`rumdl.toml`, `yamllint.yaml`, `typos.toml`, `gitleaks.toml`, ...) and the input of the generated files (`blocks.toml`).
 - `.github/`: workflows, issue forms, the PR template, `CODEOWNERS` and the Renovate config.
 
 ## Environment

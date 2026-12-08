@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-#MISE description="Lint Markdown, YAML, TOML, shell, spelling, workflows, license headers, the READMEs and local links"
+#MISE description="Lint Markdown, YAML, TOML, shell, spelling, workflows, license headers and local links"
 #USAGE arg "[files]..." help="Limit per-file linters to these files" var=#true
 #
 # Linters: rumdl, yamllint, tombi (schemas), shellcheck, typos, jactionlint
@@ -72,7 +72,6 @@ if [ -f .config/osv-scanner.toml ] && grep -En '^[[:space:]]*ignoreUntil[[:space
 	printf '%s\n' ".config/osv-scanner.toml: deprecated ignoreUntil key; use effectiveUntil" >&2
 	exit 1
 fi
-core_run "readme" "$(dirname "$0")/readme"
 # Local links only: relative paths and anchors in every Markdown file. External
 # links are checked weekly in CI by core:test-int, which needs the network.
 if [ ${#markdown[@]} -gt 0 ]; then

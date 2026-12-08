@@ -17,6 +17,8 @@ describe("README blocks (N-146)", () => {
     );
     expect(bodies["posts"]?.split("\n")).toHaveLength(5);
     expect(bodies["talks"]).toMatch(/youtube\.com\/watch\?v=/);
+    expect(bodies["intro"]).toContain("(https://markurtz.com/)");
+    expect(bodies["profiles"]).toContain("[GitHub](https://github.com/markurtz)");
     for (const body of Object.values(bodies)) expect(body).not.toMatch(/⟦|\[confirm/);
   });
 

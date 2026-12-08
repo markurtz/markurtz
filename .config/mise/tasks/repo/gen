@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-#MISE description="Generate dependency automation config, labeler, path filters, .github/SECRETS.md, labels, .gitignore entries and the managed regions of README (--check: fail on drift)"
+#MISE description="Generate dependency automation config, labeler, path filters, .github/SECRETS.md, labels and .gitignore entries (--check: fail on drift)"
 #USAGE flag "--check" help="Report out-of-date files and exit 1 instead of writing them"
 # /// script
 # requires-python = ">=3.11"
@@ -24,8 +24,6 @@ secrets per block). Writes:
   license makes every redistribution carry both.
 - The generated sections of ``.github/settings.toml`` (labels between
   ``# >>> hello-agentic:repo-gen`` markers) and ``.gitignore`` (block ignores).
-- The managed regions of ``README.md`` (``<!-- >>> hello-agentic:<name> -->``), from
-  ``.config/readme.toml`` and the manifests; see ``_readme.py``.
 
 With ``--check`` (``usage_check=true`` from mise) nothing is written; every
 out-of-date path is listed and the exit code is 1. Standard library only.
@@ -40,11 +38,6 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Annotated, Any
-
-# The README standard lives beside this script, so core:readme shares it.
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _readme  # noqa: E402
 
 __all__ = [
     "CORE_WATCH",
@@ -213,12 +206,6 @@ def build(blocks: dict[str, Any]) -> dict[str, str]:
     if settings.is_file():
         files[".github/settings.toml"] = _splice(
             settings.read_text(encoding="utf-8"), labels_section(blocks), filename=".github/settings.toml"
-        )
-    readme = ROOT / "README.md"
-    if readme.is_file() and (ROOT / ".config/readme.toml").is_file():
-        regions = _readme.render(_readme.load(ROOT), ROOT)
-        files["README.md"] = _readme.splice(
-            readme.read_text(encoding="utf-8"), regions, filename="README.md"
         )
     files.update(license_copies())
     return files
@@ -611,23 +598,8 @@ def secrets(name: str, blocks: dict[str, Any]) -> str:
         "",
         "Once, when the repository is set up, and again whenever a maintainer joins:",
         "",
-        "- [ ] Every maintainer signs in to GitHub and each registry below with a passkey or a hardware security key (.github/SECURITY.md).",
+        "- [ ] Every maintainer signs in to GitHub with a passkey or a hardware security key (.github/SECURITY.md).",
     ]
-    # Only the registries releases publish to (readme.toml `publish`, dry runs left out).
-    publish = _toml(ROOT / ".config/readme.toml").get("readme", {}).get("publish", [])
-    if "npm" in publish:
-        lines.append(
-            "- [ ] npm: set each package's publishing access to **Require two-factor authentication and disallow tokens**, add a Trusted Publisher for `release.yml` and the `npm` environment (`npm publish --provenance`), and revoke any legacy or automation tokens."
-        )
-    if "pypi" in publish:
-        if "python-ext" in blocks:
-            lines.append(
-                "- [ ] PyPI: add trusted publishers for both the main package (`<slug>`) and the `-core` extension package (`<slug>-core`) in the `pypi` environment, and delete any API tokens."
-            )
-        else:
-            lines.append("- [ ] PyPI: add the trusted publisher for the `pypi` environment, and delete any API tokens.")
-    if "crates" in publish:
-        lines.append("- [ ] crates.io: turn on **Trusted Publishing only** for each crate, and revoke any API tokens.")
     lines += [
         "- [ ] No registry token is stored here: `NPM_TOKEN`, `PYPI_*` and `CARGO_REGISTRY_TOKEN` secrets fail the weekly drift check (`mise run repo:apply --check`).",
     ]

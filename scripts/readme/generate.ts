@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Rewrites the profile blocks in README.md from the site's content (N-146): pinned software, the
- * newest posts and the featured talks. Only the text between `<!-- >>> site:NAME -->` and
- * `<!-- <<< site:NAME -->` changes; the hello-agentic regions and everything else stay. With
- * `--check` it writes nothing and fails when a block is stale.
+ * Rewrites the profile blocks in README.md from the site's content (N-146): the introduction,
+ * pinned software, the newest posts, the featured talks and the profiles. Only the text between
+ * `<!-- >>> site:NAME -->` and `<!-- <<< site:NAME -->` changes; everything else is written by
+ * hand. With `--check` it writes nothing and fails when a block is stale.
  *
  * Usage: node scripts/readme/generate.ts [--check]
  *
@@ -14,7 +14,6 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { absolute } from "../../src/lib/config.ts";
 import type { Content } from "../../src/lib/content/load.ts";
 import { unmark } from "../../src/lib/held.ts";
 import { readContent } from "../lib/content.ts";
@@ -32,9 +31,10 @@ export const blocks = (content: Content): Record<string, string> => {
   const software = content.software.filter((r) => r.pin);
   const posts = [...content.posts].toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
   const talks = content.talks.filter((t) => t.featured || t.tier === 1).slice(0, 4);
-  const site = absolute();
+  const site = content.site.url;
+  const address = `${new URL(site).host}${new URL(site).pathname.replace(/\/$/, "")}`;
   return {
-    intro: `${md(content.site.description)}\n\nThe site: [${new URL(site).host}${new URL(site).pathname.replace(/\/$/, "")}](${site}).`,
+    intro: `${md(content.site.description)}\n\n**[${address}](${site})**`,
     software: [
       "| Project | What it does | Role |",
       "| :-- | :-- | :-- |",
@@ -46,7 +46,7 @@ export const blocks = (content: Content): Record<string, string> => {
     posts: posts
       .map(
         (p) =>
-          `- ${p.date}: [${md(p.title)}](${p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? site)})${p.source ? ` (${md(p.source)})` : ""}`,
+          `- ${p.date}: [${md(p.title)}](${p.hosted && p.slug ? new URL(`blog/${p.slug}/`, site).href : (p.url ?? site)})${p.source ? ` (${md(p.source)})` : ""}`,
       )
       .join("\n"),
     talks: talks
@@ -55,6 +55,10 @@ export const blocks = (content: Content): Record<string, string> => {
           `- [${md(t.title)}](https://www.youtube.com/watch?v=${t.yt}), ${md(t.venue)}, ${t.year}`,
       )
       .join("\n"),
+    profiles: [
+      `[${address}](${site})`,
+      ...content.site.profiles.map((p) => `[${md(p.name)}](${p.url})`),
+    ].join(" · "),
   };
 };
 

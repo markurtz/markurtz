@@ -3,59 +3,21 @@ SPDX-License-Identifier: Apache-2.0
 SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 -->
 
-<!-- >>> hello-agentic:header -->
-<h1 align="center">markurtz</h1>
-
-<p align="center">
-  <em>Mark Kurtz's personal site and GitHub profile</em>
-</p>
-<!-- <<< hello-agentic:header -->
-
-<!-- >>> hello-agentic:badges -->
-<p align="center">
-  <a href="https://github.com/markurtz/markurtz/releases">
-    <img src="https://img.shields.io/github/v/release/markurtz/markurtz?label=Release" alt="GitHub Release">
-  </a>
-  <br/>
-  <a href="https://github.com/markurtz/markurtz/actions/workflows/main.yml">
-    <img src="https://github.com/markurtz/markurtz/actions/workflows/main.yml/badge.svg?branch=main" alt="CI">
-  </a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/markurtz/markurtz">
-    <img src="https://api.scorecard.dev/projects/github.com/markurtz/markurtz/badge" alt="OpenSSF Scorecard">
-  </a>
-  <br/>
-  <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE">
-    <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache 2.0">
-  </a>
-</p>
-<!-- <<< hello-agentic:badges -->
-
-<!-- >>> hello-agentic:links -->
-<p align="center">
-  <a href="https://github.com/markurtz/markurtz#readme">Documentation</a> |
-  <a href="https://github.com/markurtz/markurtz/tree/main/examples">Examples</a> |
-  <a href="https://github.com/markurtz/markurtz/blob/main/CHANGELOG.md">Changelog</a> |
-  <a href="https://github.com/markurtz/markurtz/milestones">Roadmap</a> |
-  <a href="https://github.com/markurtz/markurtz/issues">Issues</a>
-</p>
-<!-- <<< hello-agentic:links -->
-
-<!-- >>> hello-agentic:status -->
-> [!NOTE]
-> Pre-1.0: the API may change between minor releases.
-<!-- <<< hello-agentic:status -->
-
-## Hi, I'm Mark
+# Hi, I'm Mark Kurtz
 
 <!-- The blocks between site: markers come from content/ (scripts/readme/generate.ts); edit the content, then run `mise run gen`. -->
 
 <!-- >>> site:intro -->
 Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from raw lumber and photographs far-off places.
 
-The site: [markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/).
+**[markurtz.com](https://markurtz.com/)**
 <!-- <<< site:intro -->
 
-### Open source I lead
+## What I work on
+
+I lead open-source work on efficient AI: compressing models, benchmarking deployments and speeding up generation, from research through to tools people run in production. The rest lives on [markurtz.com](https://markurtz.com/): my work, research, talks, writing, furniture builds and photos.
+
+## Open source I lead
 
 <!-- >>> site:software -->
 | Project | What it does | Role |
@@ -65,7 +27,7 @@ The site: [markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/).
 | [speculators](https://github.com/vllm-project/speculators) | Faster generation, same outputs. | Creator |
 <!-- <<< site:software -->
 
-### Latest writing
+## Latest writing
 
 <!-- >>> site:posts -->
 - 2025-11-19: [Speculators: Standardized, production-ready speculative decoding](https://developers.redhat.com/articles/2025/11/19/speculators-standardized-production-ready-speculative-decoding) (Red Hat Developer)
@@ -75,7 +37,7 @@ The site: [markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/).
 - 2025-06-17: [Axolotl meets LLM Compressor: Fast, sparse, open](https://developers.redhat.com/articles/2025/06/17/axolotl-meets-llm-compressor-fast-sparse-open) (Red Hat Developer)
 <!-- <<< site:posts -->
 
-### Talks
+## Talks
 
 <!-- >>> site:talks -->
 - [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
@@ -84,50 +46,18 @@ The site: [markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/).
 - [State of LLM Compression from Research to Production](https://www.youtube.com/watch?v=T8XDkZuv7O4), Random Samples AI, 2025
 <!-- <<< site:talks -->
 
-### This repository
+## Find me
 
-This repository is the site itself: an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/), deployed to GitHub Pages, with a small API for the contact form in [`apps/api/`](apps/api/). [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks, and [`docs/site/`](docs/site/) the design.
+<!-- >>> site:profiles -->
+[markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
+<!-- <<< site:profiles -->
 
-<!-- >>> hello-agentic:install -->
-<!-- <<< hello-agentic:install -->
+## About this repository
 
-<!-- >>> hello-agentic:packages -->
-<!-- <<< hello-agentic:packages -->
+This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/) and deployed to GitHub Pages, with a small API for the contact form in [`apps/api/`](apps/api/). [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
 
-<!-- >>> hello-agentic:docs -->
-## Documentation
+The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)). Stand-in media keep their own licences, listed in [REUSE.toml](REUSE.toml) and on the site's [colophon](https://markurtz.com/colophon/#credits).
 
-- [Developing](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md): the tools and every `mise run` task.
-- [Examples](https://github.com/markurtz/markurtz/tree/main/examples): runnable examples, tested in CI.
-- [Changelog](https://github.com/markurtz/markurtz/blob/main/CHANGELOG.md): what changed in each release.
-<!-- <<< hello-agentic:docs -->
+Found a problem with the site? [Report it here](https://github.com/markurtz/markurtz/issues/new/choose). Security issues go through the [security policy](.github/SECURITY.md).
 
-<!-- >>> hello-agentic:contributing -->
-## Contributing
-
-Contributions are welcome: [CONTRIBUTING.md](https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) covers the workflow and [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md) the tools. Set up a checkout with [mise](https://mise.jdx.dev), which installs every pinned tool:
-
-```bash
-git clone https://github.com/markurtz/markurtz.git
-cd markurtz
-mise trust && mise run setup
-```
-
-Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org).
-<!-- <<< hello-agentic:contributing -->
-
-<!-- >>> hello-agentic:support -->
-## Support & Security
-
-- Questions and help: [SUPPORT.md](https://github.com/markurtz/markurtz/blob/main/.github/SUPPORT.md).
-- Report a vulnerability privately through [GitHub](https://github.com/markurtz/markurtz/security/advisories/new), never in a public issue; [SECURITY.md](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md) has the policy.
-<!-- <<< hello-agentic:support -->
-
-<!-- >>> hello-agentic:license -->
-## License
-
-Licensed under the Apache License 2.0. See the [LICENSE](https://github.com/markurtz/markurtz/blob/main/LICENSE) and [NOTICE](https://github.com/markurtz/markurtz/blob/main/NOTICE) files for details. Every file carries SPDX license and copyright tags, or an entry in [REUSE.toml](https://github.com/markurtz/markurtz/blob/main/REUSE.toml), following the [REUSE specification](https://reuse.software). Each release attaches `THIRD_PARTY_LICENSES.txt`, the licenses of the runtime dependencies.
-<!-- <<< hello-agentic:license -->
-
-<!-- >>> hello-agentic:citation -->
-<!-- <<< hello-agentic:citation -->
+<!-- TODO: once markurtz.com is live, remove its exclude from .config/lychee.toml so the link checker covers these links. -->
