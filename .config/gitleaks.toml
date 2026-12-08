@@ -14,3 +14,13 @@ useDefault = true
 [[allowlists]]
 description = "Lockfiles"
 paths = ['''(^|/)uv\.lock$''', '''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
+
+[[allowlists]]
+# Photo and film keys in the media list and its tests (such as yt-<video id> or
+# iceland-trip-1) look like keys to generic-api-key; they are public file names.
+description = "Media keys"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^content/media\.yaml$''', '''^tests/scripts/media\.test\.ts$''']
+regexTarget = "match"
+regexes = ['''^key: "?[A-Za-z0-9_-]+"?(\\n)?$''']
