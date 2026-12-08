@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The shared list template: search, filters and `?year=` in the address. Without JavaScript every
+ * item shows and the search box submits to the same page.
+ *
+ * @module
+ */
+
+import { $, $$, closest } from "./dom";
+import { syncJumps } from "./jumps";
+
+/** The words the count line uses for the current query. */
+export const describe = (params: URLSearchParams): string[] => {
+  const q = (params.get("q") ?? "").trim().toLowerCase();
+  const y = params.get("year") ?? "";
+  const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+  return [...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`), y && `year ${y}`, q && `“${q}”`].filter((p): p is string => Boolean(p));
+};
+
+/** Whether one item matches the query. */
+export const matches = (item: HTMLElement, params: URLSearchParams): boolean => {
+  const q = (params.get("q") ?? "").trim().toLowerCase();
+  const y = params.get("year") ?? "";
+  const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+  return (
+    (!q || (item.dataset["text"] ?? "").includes(q)) &&
+    (!y || item.dataset["year"] === y) &&
+    facets.every(([k, v]) => (item.getAttribute(`data-f-${k}`) ?? "").split(" ").includes(v))
+  );
+};
+
+/** Wires the list on this page, if it has one. */
+export const initList = (): void => {
+  const list = $("[data-list]");
+  if (!list) return;
+  list.dataset["enhanced"] = "";
+  const noun = list.dataset["noun"] ?? "items";
+  const items = $$("[data-item]", list);
+  const input = $<HTMLInputElement>("#q", list);
+  const year = $<HTMLSelectElement>("#year", list);
+  const count = $("[data-count]", list);
+  const empty = $("[data-empty]", list);
+
+  const apply = (): void => {
+    const params = new URLSearchParams(location.search);
+    const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+    if (input && document.activeElement !== input) input.value = params.get("q") ?? "";
+    if (year) year.value = params.get("year") ?? "";
+    const parts = describe(params);
+    const narrowed = parts.length > 0;
+    list.classList.toggle("is-narrowed", narrowed);
+    let shown = 0;
+    for (const el of items) {
+      const ok = matches(el, params);
+      el.hidden = !ok;
+      if (ok) shown++;
+    }
+    for (const ul of $$("[data-group] > ul", list)) ul.hidden = !$$("[data-item]", ul).some((li) => !li.hidden);
+    for (const g of $$("[data-group]", list)) g.hidden = $$(":scope > ul", g).every((ul) => ul.hidden);
+    if (count) count.textContent = narrowed ? `${shown} ${noun} for ${parts.join(", ")}` : `${shown} ${noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
+    // Sub-labels show only under their chosen section.
+    for (const a of $$(".seg a[data-parent]", list)) a.hidden = params.get("section") !== a.dataset["parent"];
+    if (empty) empty.hidden = shown > 0;
+    syncJumps();
+    for (const a of $$(".seg a", list)) {
+      const p = a.dataset["param"];
+      const on = p ? params.get(p) === a.dataset["value"] : !facets.length;
+      if (on) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
+  };
+
+  const go = (params: URLSearchParams): void => {
+    const qs = params.toString();
+    history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+    apply();
+  };
+
+  list.addEventListener("click", (e) => {
+    const pill = closest(e, ".seg a, [data-clear]");
+    if (!pill) return;
+    e.preventDefault();
+    const param = pill.dataset["param"];
+    if (pill.hasAttribute("data-clear") || !param) {
+      go(new URLSearchParams());
+      return;
+    }
+    // The switch holds one filter at a time; choosing the active one again clears it.
+    const params = new URLSearchParams(location.search);
+    const on = params.get(param) === pill.dataset["value"];
+    if (pill.dataset["parent"]) {
+      // A sub-label narrows within its section, which stays chosen.
+      params.delete(param);
+      params.set("section", pill.dataset["parent"]);
+    } else for (const a of $$(".seg a[data-param]", list)) params.delete(a.dataset["param"] ?? "");
+    if (!on) params.set(param, pill.dataset["value"] ?? "");
+    go(params);
+  });
+  $("[data-search]", list)?.addEventListener("submit", (e) => e.preventDefault());
+  const set = (key: string, value: string): void => {
+    const params = new URLSearchParams(location.search);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    go(params);
+  };
+  input?.addEventListener("input", () => set("q", input.value.trim()));
+  year?.addEventListener("change", () => set("year", year.value));
+  apply();
+};

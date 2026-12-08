@@ -2,7 +2,7 @@
 :root {
   --palette-teal-400: #50AFAA; /* oklch(69.6% 0.090 190.6) */
   --palette-teal-500: #489D99; /* oklch(64.3% 0.082 191.2) */
-  --palette-teal-600: #387A77; /* oklch(53.6% 0.067 191.4) */
+  --palette-teal-600: #33716E; /* oklch(50.7% 0.064 191.1) */
   --palette-navy-700: #1A2742; /* oklch(27.6% 0.053 263.8) */
   --palette-navy-900: #121B30; /* oklch(22.5% 0.043 265.5) */
   --palette-navy-950: #0B1220; /* oklch(18.3% 0.031 263.4) */
@@ -11,12 +11,13 @@
   --palette-slate-200: #E2E8F0; /* oklch(92.9% 0.013 255.5) */
   --palette-slate-400: #94A3B8; /* oklch(71.1% 0.035 256.8) */
   --palette-slate-500: #64748B; /* oklch(55.4% 0.041 257.4) */
+  --palette-slate-550: #5E6B80; /* oklch(52.5% 0.037 260.0) */
   --palette-slate-600: #475569; /* oklch(44.6% 0.037 257.3) */
   --palette-slate-800: #24314A; /* oklch(31.4% 0.048 262.8) */
   --palette-white: #FFFFFF; /* oklch(100.0% 0 0) */
   --palette-green-600: #2E7D4F; /* oklch(52.9% 0.106 154.6) */
   --palette-green-300: #7BCB9A; /* oklch(77.7% 0.106 156.0) */
-  --palette-amber-700: #9A6A12; /* oklch(56.1% 0.112 75.8) */
+  --palette-amber-700: #86590A; /* oklch(50.1% 0.103 73.7) */
   --palette-amber-300: #E3B45A; /* oklch(79.5% 0.121 81.7) */
   --palette-red-600: #B53A24; /* oklch(52.5% 0.163 32.5) */
   --palette-red-300: #F08A73; /* oklch(73.8% 0.130 33.7) */
@@ -31,7 +32,7 @@
   --color-line: var(--palette-slate-200);
   --color-line-strong: var(--palette-slate-500);
   --color-ink: var(--palette-navy-900);
-  --color-ink-muted: var(--palette-slate-500);
+  --color-ink-muted: var(--palette-slate-550);
   --color-link: var(--palette-teal-600);
   --color-mark: var(--palette-teal-500);
   --color-band: var(--palette-navy-900);

@@ -13,9 +13,15 @@
   },
   "dependencies": {
     "@astrojs/react": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/source-serif-4": "catalog:",
     "astro": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "sharp": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
@@ -34,7 +40,6 @@
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
-    "serve": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

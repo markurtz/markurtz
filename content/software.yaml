@@ -1,0 +1,137 @@
+# Repositories, shown as GitHub-style cards.
+# Held facts use the two marks in content/README.md, and every one is counted before launch.
+- id: llm-compressor
+  owner: vllm-project
+  name: llm-compressor
+  desc: Smaller models, same answers.
+  kind: library
+  role: Creator
+  lang: Python
+  year: 2024
+  status: Active
+  tags:
+    - quantization
+    - sparsity
+  org: neural-magic
+  size: f
+  pin: true
+- id: guidellm
+  owner: vllm-project
+  name: guidellm
+  desc: Know your load before you buy the hardware.
+  kind: library
+  role: Creator
+  lang: Python
+  year: 2024
+  status: Active
+  tags:
+    - benchmarking
+  org: neural-magic
+  size: f
+  pin: true
+- id: speculators
+  owner: vllm-project
+  name: speculators
+  desc: Faster generation, same outputs.
+  kind: library
+  role: Creator
+  lang: Python
+  year: 2025
+  status: Active
+  tags:
+    - speculative decoding
+  org: red-hat
+  size: f
+  pin: true
+- id: agens
+  owner: markurtz
+  name: agens
+  desc: Agents get scheduling, memory and tools.
+  kind: tool
+  role: Author
+  lang: Rust
+  year: 2026
+  status: In progress
+  tags:
+    - agents
+  org: personal
+  size: s
+- id: rustarium
+  owner: markurtz
+  name: rustarium
+  desc: Run Python and WASM safely from Rust.
+  kind: tool
+  role: Author
+  lang: Rust
+  year: 2025
+  status: Active
+  tags:
+    - sandbox
+  org: personal
+  size: s
+- id: git-versioned
+  owner: markurtz
+  name: git-versioned
+  desc: Let Git set your version.
+  kind: tool
+  role: Author
+  lang: Python
+  year: 2025
+  status: Active
+  tags:
+    - packaging
+  org: personal
+  size: s
+- id: disdantic
+  owner: markurtz
+  name: disdantic
+  desc: Pydantic models that know their subclasses.
+  kind: tool
+  role: Author
+  lang: Python
+  year: 2025
+  status: Active
+  tags:
+    - pydantic
+  org: personal
+  size: s
+- id: sparseml
+  owner: neuralmagic
+  name: sparseml
+  desc: Where LLM Compressor started.
+  kind: library
+  role: Creator
+  lang: Python
+  year: 2020
+  status: Archived
+  tags:
+    - sparsity
+  org: neural-magic
+  size: s
+- id: deepsparse
+  owner: neuralmagic
+  name: deepsparse
+  desc: GPU speed on the CPU you have.
+  kind: library
+  role: Co-creator
+  lang: Python
+  year: 2020
+  status: Archived
+  tags:
+    - sparsity
+    - inference
+  org: neural-magic
+  size: s
+- id: sparsify
+  owner: neuralmagic
+  name: sparsify
+  desc: Sparsity without the code.
+  kind: library
+  role: Creator
+  lang: Python
+  year: 2021
+  status: Archived
+  tags:
+    - sparsity
+  org: neural-magic
+  size: s

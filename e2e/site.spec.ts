@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The built site in a browser: every page answers with its heading, has no accessibility
+// violations, keeps working without JavaScript, and its machine files parse.
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** One page of each kind, by path under the site's base, with its heading. */
+const PAGES = [
+  ["", "Mark Kurtz"],
+  ["professional/", "Professional"],
+  ["professional/software/", "Software"],
+  ["professional/research/", "Research"],
+  ["professional/speaking/", "Speaking"],
+  ["workshop/", "Workshop"],
+  ["workshop/builds/", "Builds"],
+  ["studio/", "Studio"],
+  ["studio/antarctica-2024/", "Antarctica"],
+  ["studio/antarctica-2024/film/", "Antarctica"],
+  ["studio/hawaii-2022/2/", "Hawaii"],
+  ["blog/", "Blog"],
+  ["about/", "Hi, I'm Mark."],
+  ["uses/", "My kit"],
+  ["colophon/", "Colophon"],
+  ["privacy/", "Privacy"],
+] as const;
+
+for (const [path, heading] of PAGES) {
+  test(`/${path} renders with no accessibility violations`, { tag: path === "" ? "@smoke" : "@on_pr" }, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    const response = await page.goto(`./${path}`);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("a missing path serves the 404 page, and its links work at any depth", { tag: "@smoke" }, async ({ page }) => {
+  const response = await page.goto("./no/such/page/");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn't here");
+  await page.locator(".center-page").getByRole("link", { name: "Studio", exact: true }).click();
+  await expect(page).toHaveURL(/\/studio\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Studio");
+});
+
+test("search and filters narrow a list from the address", { tag: "@smoke" }, async ({ page }) => {
+  await page.goto("./professional/research/?q=sparse");
+  await expect(page.locator("[data-count]")).toContainText("for “sparse”");
+  const shown = await page.locator("[data-item]:visible").count();
+  expect(shown).toBeGreaterThan(0);
+  expect(shown).toBeLessThan(await page.locator("[data-item]").count());
+});
+
+test("the photo viewer opens on a photo and steps with the arrow keys", async ({ page }) => {
+  await page.goto("./studio/hawaii-2022/");
+  await page.locator("[data-lightbox]").first().click();
+  const viewer = page.locator("dialog.pv");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("[data-pos]")).toHaveText(/^1 \/ \d+$/);
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.locator("[data-pos]")).toHaveText(/^2 \/ \d+$/);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+});
+
+test("the theme button cycles System, Light and Dark and remembers it", async ({ page }) => {
+  await page.goto("./");
+  const button = page.locator("[data-theme-toggle]");
+  await button.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await button.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("Get in touch opens the contact form and checks it in words", async ({ page }) => {
+  await page.goto("./about/");
+  await page.locator("[data-contact-open]").first().click();
+  const dialog = page.locator("#contact");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /Send message/ }).click();
+  await expect(dialog.locator("#c-name-err")).toHaveText("Enter your name.");
+  await expect(dialog.locator("#c-name")).toBeFocused();
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("pages read in full and photos link to their files", async ({ page }) => {
+    await page.goto("./studio/hawaii-2022/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Hawaii");
+    expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
+    await page.goto("./professional/research/");
+    await expect(page.locator("[data-item]:visible")).toHaveCount(await page.locator("[data-item]").count());
+  });
+});
+
+test("embed pages fill the frame, credit the photo and stay out of search", { tag: "@smoke" }, async ({ page }) => {
+  await page.goto("./embed/studio/hawaii-2022/1/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator("main img")).toBeVisible();
+  await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/hawaii-2022\/1\/$/);
+});
+
+test("photo pages carry their own link-preview image", async ({ page, request, baseURL }) => {
+  await page.goto("./studio/hawaii-2022/2/");
+  const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
+  const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
+  expect(key, og).toBeTruthy();
+  const response = await request.get(new URL(`media/og/${key}.jpg`, baseURL).href);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("image/jpeg");
+});
+
+test("the feeds, sitemap and machine files parse", { tag: "@smoke" }, async ({ request, baseURL }) => {
+  const get = async (path: string): Promise<string> => {
+    const response = await request.get(new URL(path, baseURL).href);
+    expect(response.status(), path).toBe(200);
+    return response.text();
+  };
+  expect(await get("blog/feed.xml")).toContain('<rss version="2.0"');
+  expect(await get("blog/atom.xml")).toContain('<feed xmlns="http://www.w3.org/2005/Atom"');
+  const feed = JSON.parse(await get("blog/feed.json")) as { version: string; items: unknown[] };
+  expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
+  expect(feed.items.length).toBeGreaterThan(0);
+  expect(await get("sitemap.xml")).toContain("<urlset");
+  expect(await get("robots.txt")).toContain("Sitemap:");
+  expect(await get("llms.txt")).toMatch(/^# Mark Kurtz/);
+  expect(await get(".well-known/security.txt")).toMatch(/^Contact: /m);
+});

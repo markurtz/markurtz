@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- about ---------- */
+
+.about-grid { display: grid; gap: 40px; align-items: start; }
+@media (min-width: 900px) { .about-grid { grid-template-columns: 340px minmax(0, 1fr); gap: 72px; } }
+.about-portrait img, .about-portrait .art.page-art { width: 100%; max-width: 340px; aspect-ratio: 1; object-fit: cover; border-radius: 16px; }
+.profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.profile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.profile a { color: var(--color-ink); font-weight: 600; }
+.profile small { display: block; color: var(--color-ink-muted); font-size: 0.85rem; }
+.profile > .icon { width: 18px; height: 18px; margin-left: auto; color: var(--color-ink-muted); }
+.contact-grid { display: grid; gap: 40px; align-items: start; }
+@media (min-width: 900px) { .contact-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 72px; } }
+.contact-points { margin: 24px 0 0; padding: 0; list-style: none; }
+.contact-points li { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--color-line); }
+.contact-points .icon { margin-top: 2px; color: var(--color-link); }
+.contact-points span { color: var(--color-ink-muted); font-size: 0.95rem; }
+.contact-points b { display: block; color: var(--color-ink); }

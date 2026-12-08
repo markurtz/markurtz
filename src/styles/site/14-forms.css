@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- forms ---------- */
+
+.form { display: flex; flex-direction: column; gap: 16px; }
+.card.form { padding: clamp(24px, 3vw, 32px); }
+.field { position: relative; }
+.field input, .field textarea { width: 100%; min-height: 58px; padding: 24px 16px 8px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-ink); font-size: 1rem; transition: border-color var(--duration-fast), box-shadow var(--duration-fast); }
+.field textarea { padding-top: 28px; resize: vertical; }
+.field label { position: absolute; top: 18px; left: 17px; color: var(--color-ink-muted); pointer-events: none; transition: top var(--duration-fast), font-size var(--duration-fast), color var(--duration-fast); }
+.field input:focus, .field textarea:focus { outline: none; border-color: var(--color-mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent); }
+.field input:focus + label, .field input:not(:placeholder-shown) + label,
+.field textarea:focus + label, .field textarea:not(:placeholder-shown) + label { top: 7px; font-size: 0.75rem; font-weight: 600; color: var(--color-link); }
+.field [aria-invalid="true"] { border-color: var(--color-danger); }
+.field-error { margin-top: 6px; color: var(--color-danger); font-size: 0.875rem; }
+.form-note { color: var(--color-ink-muted); font-size: 0.875rem; }
+.trap { position: absolute; left: -9999px; }
+.choices { margin: 0; padding: 0; border: 0; }
+.choices legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.check { display: flex; align-items: center; gap: 10px; min-height: var(--target); }
+.check input { width: 18px; height: 18px; accent-color: var(--color-mark); }
+code { padding: 2px 6px; border-radius: var(--radius-sm); background: var(--color-surface-sunken); font-family: var(--font-mono); font-size: 0.85em; }

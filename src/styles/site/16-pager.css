@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- pager ---------- */
+
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-block: 16px clamp(56px, 7vw, 96px); }
+.pager-link { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px 20px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); text-decoration: none; transition: border-color var(--duration-base); }
+.pager-link:hover { border-color: var(--color-mark); text-decoration: none; }
+.pager-link--next { align-items: flex-end; text-align: right; }
+.pager-dir { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink-muted); font-size: 0.85rem; }
+.pager-dir .icon { width: 16px; height: 16px; }
+.pager-title { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }

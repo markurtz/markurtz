@@ -1,0 +1,36 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The document every page shares. The head and body come from src/lib/layout.ts as HTML strings
+// (N-136); Astro adds the bundled stylesheet (fonts and all) and the site script.
+import { renderPage } from "../lib/layout";
+import { pageContext } from "../lib/html";
+import type { Page } from "../lib/pages/shared";
+import "../styles/index.css";
+
+interface Props {
+  /** The page's path inside the site, such as `studio/` (empty for home). */
+  path: string;
+  /** What the page function returned. */
+  page: Page;
+  /** For the 404 page: the site's base address, so relative links work at any depth. */
+  base?: string;
+}
+
+const { path, page, base = "" } = Astro.props;
+const ctx = pageContext(path);
+const doc = renderPage(ctx, page, base);
+---
+
+<html lang="en">
+  <head>
+    <Fragment set:html={doc.head} />
+  </head>
+  <body data-root={ctx.root}>
+    <Fragment set:html={doc.body} />
+    <script>
+      import "../scripts/site";
+    </script>
+  </body>
+</html>

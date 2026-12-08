@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+/* Ported from the mock's page-art.css: colours for the page-art runtime (N-142). */
+/* page-art.css: colours for page-art.js. Ink = currentColor of the host (icon when finished),
+   --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). */
+.page-art{position:relative;overflow:hidden;color:var(--plate-ink);--plate-ink:#EDEEF1;--plate-line:#50AFAA;--mk:#7CCBC6}
+.page-art svg{display:block;width:100%;height:100%}
+.page-art .am-web{display:none}
+.page-art .f,.pa-still .f{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:var(--plate-line)}
+.page-art .fd,.pa-still .fd{fill:var(--plate-line)}
+.page-art .tip{fill:var(--mk);stroke:var(--mk);stroke-linejoin:round}
+:root[data-theme="light"] .page-art,.light .page-art{--plate-ink:#121B30;--plate-line:#387A77;--mk:#2F8C87}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .page-art{--plate-ink:#121B30;--plate-line:#387A77;--mk:#2F8C87}}

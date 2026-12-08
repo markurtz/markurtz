@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- page heroes and sections ---------- */
+
+.page-hero { padding-block: clamp(40px, 6vw, 88px) clamp(32px, 4vw, 56px); }
+.page-hero .lede { margin-top: 20px; }
+.crumbs ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; font-size: 0.9rem; color: var(--color-ink-muted); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--color-line-strong); }
+.crumbs a { color: var(--color-ink-muted); text-decoration: none; }
+.crumbs a:hover { color: var(--color-link); }
+.crumbs [aria-current] { color: var(--color-ink); }
+
+.section { padding-block: clamp(56px, 7vw, 104px); }
+.section--flush { padding-top: 0; }
+.section--list { padding-top: 0; }
+.section--tint { background: var(--color-surface-sunken); }
+.section-h { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: clamp(24px, 3vw, 40px); }
+.section-intro { max-width: 60ch; margin-top: 10px; color: var(--color-ink-muted); font-size: 1.05rem; }

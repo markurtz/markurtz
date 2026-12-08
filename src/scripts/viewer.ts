@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The photo viewer: always dark, a filmstrip, arrow keys and swipe; a work's film is in the set.
+ * Without JavaScript each photo links to its own page.
+ *
+ * @module
+ */
+
+import { $, $$, closest, esc } from "./dom";
+
+interface ViewItem {
+  readonly kind: "photo" | "film";
+  readonly src: string;
+  readonly thumb: string;
+  readonly alt?: string;
+  readonly w?: string | null;
+  readonly h?: string | null;
+  readonly acts: Element | null;
+}
+
+const svg = (d: string, size = 20, fill = "none"): string =>
+  `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+/** The photos a gallery shows right now (filters can hide some). */
+const visible = (gallery: HTMLElement): HTMLAnchorElement[] => $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
+
+/** Wires the viewer on pages with galleries. */
+export const initViewer = (): void => {
+  if (!$("[data-gallery]")) return;
+  const dlg = document.createElement("dialog");
+  dlg.className = "pv";
+  dlg.setAttribute("aria-label", "Photo viewer");
+  document.body.append(dlg);
+  let frames: HTMLElement[] = [];
+  let thumbs: HTMLElement[] = [];
+  let items: ViewItem[] = [];
+  let at = 0;
+
+  const show = (i: number): void => {
+    at = (i + frames.length) % frames.length;
+    for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+    frames.forEach((f, j) => f.classList.toggle("on", j === at));
+    thumbs.forEach((f, j) => f.classList.toggle("on", j === at));
+    const frame = frames[at];
+    const img = frame ? $<HTMLImageElement>("img[data-src]", frame) : null;
+    if (img?.dataset["src"]) {
+      img.src = img.dataset["src"];
+      img.removeAttribute("data-src");
+    }
+    const pos = $("[data-pos]", dlg);
+    if (pos) pos.textContent = `${at + 1} / ${frames.length}`;
+    // The same three buttons as the photo's own tile: Copy link, Embed and More.
+    const box = $("[data-pv-acts]", dlg);
+    if (!box) return;
+    box.replaceChildren();
+    const it = items[at];
+    if (it?.acts) {
+      const copy = it.acts.cloneNode(true) as Element;
+      for (const b of $$(".tile-link", copy)) {
+        b.classList.remove("is-said");
+        b.removeAttribute("aria-expanded");
+      }
+      box.append(...copy.childNodes);
+      box.dataset["src"] = it.src;
+    }
+    box.hidden = !box.children.length;
+  };
+
+  const open = (gallery: HTMLElement, start: number): void => {
+    items = visible(gallery).map((a): ViewItem => {
+      const im = $<HTMLImageElement>("img", a);
+      return {
+        kind: "photo",
+        src: a.href,
+        thumb: im?.currentSrc || im?.src || "",
+        alt: im?.alt ?? "",
+        w: im?.getAttribute("width") ?? null,
+        h: im?.getAttribute("height") ?? null,
+        acts: a.parentElement?.querySelector(":scope > .tile-acts") ?? null,
+      };
+    });
+    const film = gallery.dataset["film"];
+    const offset = film ? 1 : 0;
+    if (film) {
+      const link = gallery.dataset["filmLink"];
+      const acts = link ? ($$(".tile-acts").find((t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link) ?? null) : null;
+      items.unshift({ kind: "film", src: film, thumb: gallery.dataset["filmPoster"] ?? "", acts });
+    }
+    const cap = esc(gallery.dataset["caption"] ?? "");
+    const frame = (it: ViewItem): string =>
+      it.kind === "film"
+        ? `<video controls playsinline preload="none" poster="${it.thumb}" src="${it.src}" aria-label="${cap} film"></video>`
+        : `<img data-src="${it.src}" alt="${esc(it.alt ?? "")}" width="${it.w ?? ""}" height="${it.h ?? ""}">`;
+    const thumb = (it: ViewItem, i: number): string =>
+      `<li><button type="button" data-go="${i}" aria-label="${it.kind === "film" ? "Film" : `Photo ${i + 1 - offset}`}"><img src="${it.thumb}" alt="" width="60" height="40" loading="lazy">${
+        it.kind === "film" ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>` : ""
+      }</button></li>`;
+    dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
+<div class="tile-acts pv-acts" data-pv-acts></div>
+<button class="pv-ic pv-x" type="button" data-pv-close aria-label="Close viewer">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
+<button class="pv-ic pv-l" type="button" data-step="-1" aria-label="Previous">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
+<button class="pv-ic pv-r" type="button" data-step="1" aria-label="Next">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
+<div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list">${items.map(thumb).join("")}</ul></div>`;
+    frames = $$(".pv-frame", dlg);
+    thumbs = $$(".pv-strip li", dlg);
+    show(start + offset);
+    dlg.showModal();
+  };
+
+  document.addEventListener("click", (e) => {
+    const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
+    const gallery = a?.closest<HTMLElement>("[data-gallery]");
+    if (!a || !gallery) return;
+    e.preventDefault();
+    open(gallery, visible(gallery).indexOf(a));
+  });
+  dlg.addEventListener("click", (e) => {
+    if (closest(e, "[data-pv-close]")) dlg.close();
+    const step = closest(e, "[data-step]");
+    const go = closest(e, "[data-go]");
+    if (step) show(at + Number(step.dataset["step"]));
+    if (go) show(Number(go.dataset["go"]));
+  });
+  // Escape with the More menu open closes just the menu.
+  dlg.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && $(".tile-menu:not([hidden])", dlg)) e.preventDefault();
+    },
+    true,
+  );
+  dlg.addEventListener("keydown", (e) => {
+    if (closest(e, "video")) return; // the film's own controls use the arrow keys
+    if (e.key === "ArrowRight") {
+      show(at + 1);
+      e.preventDefault();
+    }
+    if (e.key === "ArrowLeft") {
+      show(at - 1);
+      e.preventDefault();
+    }
+  });
+  dlg.addEventListener("close", () => {
+    for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+  });
+  let x0: number | null = null;
+  dlg.addEventListener("touchstart", (e) => (x0 = e.touches[0]?.clientX ?? null), { passive: true });
+  dlg.addEventListener("touchend", (e) => {
+    const x1 = e.changedTouches[0]?.clientX;
+    if (x0 === null || x1 === undefined) return;
+    const dx = x1 - x0;
+    if (Math.abs(dx) > 40 && !closest(e, "video")) show(at + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+};

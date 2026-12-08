@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- footer: side by side, on the page background ---------- */
+
+.site-foot { margin-top: auto; border-top: 1px solid var(--color-line); background: var(--color-bg); }
+.foot-in { display: grid; gap: 22px 40px; padding-block: clamp(28px, 3vw, 40px) 18px; }
+.foot-left { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.foot-h { color: var(--color-ink); font-size: clamp(1.15rem, 1rem + 0.6vw, 1.45rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.foot-right { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; font-size: 0.92rem; }
+.foot-links a { color: var(--color-ink-muted); text-decoration: none; }
+.foot-links a:hover { color: var(--color-ink); }
+.soc { display: flex; flex-wrap: wrap; margin: 0 0 0 -10px; padding: 0; list-style: none; }
+.soc .icon-btn { width: 40px; height: 40px; color: var(--color-ink-muted); }
+.soc .icon-btn:hover { color: var(--color-ink); }
+.soc .icon { width: 18px; height: 18px; }
+.foot-base { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-top: 12px; border-top: 1px solid var(--color-line); color: var(--color-ink-muted); font-size: 0.85rem; }
+.foot-base .lockup { font-size: 0.95rem; }
+.foot-base .mk { width: 28px; height: 28px; }
+@media (min-width: 820px) { .foot-in { grid-template-columns: minmax(0, 1fr) auto; } .foot-right { align-items: flex-end; } .soc { margin: 0 -10px 0 0; justify-content: flex-end; } }

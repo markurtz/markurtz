@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- professional ---------- */
+
+.subnav-cards { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 820px) { .subnav-cards { grid-template-columns: repeat(3, 1fr); } }
+.subnav-card { display: flex; flex-direction: column; gap: 10px; padding: 24px; }
+.subnav-card h2 a { color: var(--color-ink); }
+.subnav-card p { color: var(--color-ink-muted); font-size: 0.95rem; }
+.subnav-icon, .built-icon, .profile-icon { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-mark) 14%, transparent); color: var(--color-link); }
+.subnav-card .subnav-count { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; color: var(--color-link); font-weight: 600; }
+.subnav-count .icon { width: 18px; height: 18px; }
+
+.timeline { margin: 0; padding: 0; list-style: none; }
+.tl-item { display: grid; gap: 8px 48px; padding: 36px 0; border-top: 1px solid var(--color-line); }
+.tl-item:first-child { border-top: 0; padding-top: 0; }
+.tl-when { padding-top: 4px; font-family: var(--font-mono); font-size: 0.88rem; color: var(--color-ink-muted); }
+.tl-body .h4 { font-size: 1.4rem; }
+.tl-titles { margin: 10px 0 0; padding: 0; list-style: none; }
+.tl-titles li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 2px 0; }
+.tl-titles b { font-weight: 600; }
+.tl-titles span { color: var(--color-ink-muted); font-size: 0.9rem; }
+.tl-bullets { margin-top: 14px; padding-left: 1.2em; max-width: 68ch; font-family: var(--font-body); font-size: 1.05rem; line-height: 1.6; }
+.tl-bullets li + li { margin-top: 6px; }
+.tl-bullets li::marker { color: var(--color-mark); }
+@media (min-width: 820px) { .tl-item { grid-template-columns: 180px minmax(0, 1fr); } }
+.built { margin-top: 22px; }
+.built-h { margin-bottom: 10px; color: var(--color-ink-muted); font-size: 0.85rem; font-weight: 600; letter-spacing: 0; }
+.built-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.built-list a { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); text-decoration: none; transition: border-color var(--duration-base); }
+.built-list a:hover { border-color: var(--color-mark); }
+.built-icon { width: 36px; height: 36px; }
+.built-icon .icon { width: 18px; height: 18px; }
+.built-list b, .built-video b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.9rem; font-weight: 600; line-height: 1.35; }
+.built-list small, .built-video small { display: block; margin-top: 2px; color: var(--color-ink-muted); font-size: 0.8rem; }
+.built-all { margin-top: 12px; color: var(--color-ink-muted); font-size: 0.9rem; }
+.built-video { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.built-video .video { width: min(280px, 100%); }

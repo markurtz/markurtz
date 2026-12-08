@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- home ---------- */
+
+.home-hero {
+  padding-block: clamp(48px, 8vw, 112px) 0;
+  background:
+    radial-gradient(56rem 30rem at 88% -8%, color-mix(in srgb, var(--color-mark) 18%, transparent), transparent 70%),
+    radial-gradient(40rem 24rem at -10% 10%, color-mix(in srgb, var(--palette-data-3) 8%, transparent), transparent 70%);
+}
+.home-hero-in { display: grid; gap: 48px; align-items: center; }
+.home-hero .lede { margin-top: 24px; }
+.home-hero .lede a { color: var(--color-ink); text-decoration-color: var(--color-mark); text-decoration-thickness: 2px; }
+.home-hero .actions { margin-top: 32px; }
+.portrait { position: relative; justify-self: start; width: min(300px, 72vw); }
+.portrait::before { content: ""; position: absolute; inset: 18px -18px -18px 18px; border-radius: 16px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-mark) 40%, transparent) 0 2px, transparent 2px 10px); }
+.portrait img, .portrait .art.page-art { position: relative; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; box-shadow: var(--shadow-overlay); }
+.portrait figcaption {
+  position: absolute; left: -12px; bottom: 20px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-full);
+  background: var(--color-surface); box-shadow: var(--shadow-overlay); font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+}
+.dot-live { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-success) 22%, transparent); }
+@media (min-width: 900px) {
+  .home-hero-in { grid-template-columns: minmax(0, 1fr) 320px; gap: 64px; }
+  .portrait { justify-self: end; width: 100%; }
+}
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; margin-top: clamp(48px, 7vw, 88px); padding: 0; list-style: none; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-line); }
+.stats li { display: flex; flex-direction: column; gap: 2px; padding: 20px 24px; background: var(--color-surface); }
+.stats b { font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2.6rem); font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stats span { color: var(--color-ink-muted); font-size: 0.92rem; }
+@media (min-width: 720px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+
+/* Image doors on the home page and category tiles on Workshop */
+.doors, .cat-tiles { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 900px) { .doors, .cat-tiles { grid-template-columns: repeat(3, 1fr); } }
+.door, .cat-tile { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--palette-navy-900); color: #fff; transition: box-shadow var(--duration-base); }
+@media (min-width: 900px) { .door { aspect-ratio: 4 / 5; } .cat-tile { aspect-ratio: 5 / 4; } }
+.door img, .cat-tile img, .door .art.page-art, .cat-tile .art.page-art { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform 700ms var(--ease-out); }
+.door::after, .cat-tile::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(11 18 32 / 0.92) 0%, rgb(11 18 32 / 0.55) 42%, rgb(11 18 32 / 0) 72%); }
+.door:hover, .door:focus-within, .cat-tile:hover, .cat-tile:focus-within { box-shadow: 0 0 0 2px var(--color-mark); }
+.door img.pos-right, .door .art.page-art.pos-right { object-position: 100% 50%; }
+.door:hover img, .cat-tile:hover img, .door:hover .art.page-art, .cat-tile:hover .art.page-art { transform: scale(1.04); }
+.door-body, .cat-body { display: flex; flex-direction: column; gap: 8px; padding: clamp(20px, 2.5vw, 28px); }
+.door-icon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 6px; border-radius: var(--radius-md); background: rgb(255 255 255 / 0.14); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; }
+.door-title { font-size: 1.6rem; color: #fff; }
+.door-title a, .cat-tile h2 a { color: #fff; text-decoration: none; }
+.cat-tile h2 { color: #fff; }
+.door p, .cat-body p { color: rgb(237 238 241 / 0.86); font-size: 0.98rem; max-width: 36ch; }
+.door-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 600; font-size: 0.92rem; color: var(--palette-teal-400); }
+.door-go .icon { width: 18px; height: 18px; transition: transform var(--duration-base) var(--ease-out); }
+.door:hover .door-go .icon { transform: translateX(4px); }
+.cat-count { align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: var(--radius-full); background: rgb(255 255 255 / 0.14); font-size: 0.78rem; font-weight: 600; }
+
+.feature { display: grid; gap: 32px; }
+.feature-talk .eyebrow { margin-top: 18px; }
+.feature-talk .h3 { margin-top: 8px; max-width: 30ch; }
+.feature-talk .h3 a { color: var(--color-ink); text-decoration: none; }
+.feature-talk .h3 a:hover { color: var(--color-link); }
+.feature-papers { display: flex; flex-direction: column; gap: 16px; }
+.split-feature { display: grid; gap: 32px; align-items: start; }
+@media (min-width: 960px) {
+  .feature { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; }
+  .split-feature { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; }
+}

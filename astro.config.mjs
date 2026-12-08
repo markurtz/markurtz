@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A static site in out/, like Next.js's export, so a web app at the repo root
-// never empties the root dist/ (packages and release files). WEB_BASE_PATH is the folder it is served from
-// (web:deploy sets /markurtz/app for GitHub Pages).
+// A static site in out/, so a web app at the repo root never empties the root dist/ (packages and
+// release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages, N-137),
+// and SITE_URL the public address for canonicals and feeds. Pages build their own HTML from
+// src/lib (N-136); Astro bundles the stylesheet, the fonts and the site script.
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
+  site: process.env.SITE_URL || "http://localhost:4321/",
   base: process.env.WEB_BASE_PATH || "/",
   output: "static",
   outDir: "out",
   trailingSlash: "always",
+  build: {
+    format: "directory",
+    // One cached stylesheet for every page, never inlined, so the CSP needs no style hashes.
+    inlineStylesheets: "never",
+  },
+  // Pages that are folders keep their index.html; static machine files keep their names.
+  devToolbar: { enabled: false },
   integrations: [react()],
+  vite: {
+    build: {
+      // Never inline scripts or fonts as data: URLs, so script-src stays 'self' (N-153).
+      assetsInlineLimit: 0,
+    },
+  },
 });

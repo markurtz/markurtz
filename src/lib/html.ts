@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Small HTML helpers shared by every template, ported from the mock's `src/html.mjs`: escaping,
+ * relative links, responsive images and films (N-132). Every link is relative to the page that
+ * holds it, so the built site works under `/markurtz/` today and at the domain later.
+ *
+ * @module
+ */
+
+import { MEDIA_BASE } from "./config";
+import { content, imageByKey } from "./content";
+
+export { icon } from "./icons";
+
+const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+/** Escapes text for safe use in HTML content and double-quoted attributes. */
+export const esc = (value: unknown): string => String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
+
+/** Renders content text: escaped, with **name** in bold (used for Mark in author lists). */
+export const t = (value: unknown): string => esc(value).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+
+/** The plain text of a content value, for search indexes, titles and attributes. */
+export const plain = (value: unknown): string => String(value ?? "").replace(/\*\*/g, "");
+
+/** Turns a label into a URL-safe token, so filters can live in the query string. */
+export const slug = (value: unknown): string =>
+  plain(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+/** Formats an ISO date as "Nov 2025", the brand's date style. */
+export const month = (iso: string): string =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Formats an ISO date as "November 2, 2026" for article bylines. */
+export const longDate = (iso: string): string =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** Width and height of an image, for layout math such as justified photo rows. */
+export const dims = (key: string): [number, number] => {
+  const image = imageByKey(key);
+  return [image.width, image.height];
+};
+
+/** Options for one responsive image. */
+export interface ImgOptions {
+  /** Alternative text; empty for decorative images. */
+  readonly alt?: string;
+  /** The `sizes` attribute. */
+  readonly sizes?: string;
+  /** The page's main image: loaded first and never lazily. */
+  readonly priority?: boolean;
+  /** A class for the img element. */
+  readonly cls?: string;
+}
+
+/** A film's MP4 and poster. */
+export interface FilmSource {
+  readonly src: string;
+  readonly poster: string;
+}
+
+/** The link helpers for one page. */
+export interface PageContext {
+  /** The page's path inside the site, such as `professional/research/`. */
+  readonly path: string;
+  /** The way back to the site's root from this page, such as `../../`. */
+  readonly root: string;
+  /** A relative link to a site path; folders end in `/`. */
+  href(to?: string): string;
+  /** A relative link to a file in the site's static folder, such as `media/art/mark/mark.svg`. */
+  asset(path: string): string;
+  /** The address of an image's largest file. */
+  src(key: string): string;
+  /** A responsive image with its space reserved. Lazy unless it is the page's main image. */
+  img(key: string, options?: ImgOptions): string;
+  /** A film's MP4 and poster. */
+  film(key: string): FilmSource;
+}
+
+/** How deep a page is: the number of folders between it and the root. */
+const depthOf = (path: string): number => path.split("/").filter(Boolean).length - (/\.\w+$/.test(path) ? 1 : 0);
+
+/**
+ * Creates the link helpers for one page.
+ *
+ * @param path The page's path inside the site, such as `professional/research/` (empty for home).
+ * @returns Its helpers, every one relative to that page.
+ */
+export const pageContext = (path: string): PageContext => {
+  const root = "../".repeat(depthOf(path));
+  const media = MEDIA_BASE || `${root}media/`;
+  const href = (to = ""): string => {
+    if (/^[a-z]+:/i.test(to) || to.startsWith("#")) return to;
+    const target = `${root}${to}`;
+    return target === "" ? "./" : target.startsWith("?") ? `./${target}` : target;
+  };
+  const src = (key: string): string => {
+    const image = imageByKey(key);
+    return `${media}${key}-${Math.max(...image.widths)}.webp`;
+  };
+  const img = (key: string, { alt = "", sizes = "100vw", priority = false, cls = "" }: ImgOptions = {}): string => {
+    const image = imageByKey(key);
+    const set =
+      image.widths.length > 1
+        ? ` srcset="${image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes}"`
+        : "";
+    return `<img${cls ? ` class="${cls}"` : ""} src="${src(key)}"${set} width="${image.width}" height="${image.height}" alt="${esc(alt)}" decoding="async" ${
+      priority ? 'fetchpriority="high"' : 'loading="lazy"'
+    }>`;
+  };
+  const film = (key: string): FilmSource => {
+    if (!content.media.films.some((f) => f.key === key)) throw new Error(`No film "${key}" in content/media.yaml`);
+    return { src: `${media}${key}.mp4`, poster: `${media}${key}-poster.jpg` };
+  };
+  return { path, root, href, asset: (p) => `${root}${p}`, src, img, film };
+};

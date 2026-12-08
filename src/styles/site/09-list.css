@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* ---------- list template ---------- */
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.seg { display: flex; flex-wrap: wrap; gap: 2px; margin-right: auto; padding: 4px; border-radius: calc(var(--radius-md) + 4px); background: var(--color-surface-sunken); box-shadow: inset 0 0 0 1px var(--color-line); }
+.seg a { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: var(--radius-md); color: var(--color-ink-muted); font-size: 0.9rem; font-weight: 550; text-decoration: none; white-space: nowrap; }
+.seg a:hover { color: var(--color-ink); }
+.seg a[aria-current] { background: var(--color-surface-raised); color: var(--color-ink); box-shadow: 0 1px 3px rgb(11 18 32 / 0.16), 0 0 0 1px var(--color-line); }
+.seg i { font: 500 0.75rem/1 var(--font-mono); font-style: normal; color: var(--color-ink-muted); }
+.toolbar .tb-search { flex: 0 1 260px; }
+.toolbar .search-box input, .toolbar .select select { height: 46px; }
+.toolbar > .tb-search:first-child { flex: 1 1 260px; }
+@media (max-width: 600px) { .toolbar .tb-search { flex: 1 1 100%; } .toolbar .select { flex: 1 1 100%; } .seg { width: 100%; } }
+.search-box { position: relative; display: flex; flex: 1 1 260px; align-items: center; }
+.search-box .icon { position: absolute; left: 14px; color: var(--color-ink-muted); pointer-events: none; }
+.search-box input, .select select { width: 100%; height: 48px; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font-size: 1rem; transition: border-color var(--duration-fast), box-shadow var(--duration-fast); }
+.search-box input { padding: 0 16px 0 44px; }
+.search-box input:focus, .select select:focus { outline: none; border-color: var(--color-mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent); }
+.search-box--lg { width: min(100%, 480px); flex: none; margin-top: 8px; }
+.select { flex: 0 0 auto; }
+.select select { padding: 0 40px 0 16px; appearance: none; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 16px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.pill { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-ink); font-size: 0.9rem; font-weight: 500; text-decoration: none; transition: border-color var(--duration-fast), background-color var(--duration-fast); }
+.pill:hover { border-color: var(--color-line-strong); text-decoration: none; }
+.pill[aria-current="true"] { border-color: transparent; background: var(--color-selected); color: var(--color-on-selected); }
+.count { margin-bottom: 20px; color: var(--color-ink-muted); font-size: 0.9rem; }
+.group { margin-top: 36px; }
+.group-h { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; padding-bottom: 12px; border-bottom: 1px solid var(--color-line); font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
+.group-h .icon { width: 16px; height: 16px; color: var(--color-mark); }
+/* Pinned work in a tinted band; then each year as a large numeral in a left rail */
+.pin-band { padding: clamp(16px, 2.4vw, 28px); border-radius: var(--r-lg); background: color-mix(in srgb, var(--color-mark) 9%, transparent); }
+.pin-h { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; color: var(--color-link); font-size: 0.95rem; font-weight: 650; letter-spacing: 0; }
+.pin-h .icon { width: 16px; height: 16px; }
+.featured { margin-top: 4px; }
+/* Highlights: small cards in the pinned band */
+.view--compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.cp { display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; overflow: hidden; }
+.cp-media { flex: 0 0 64px; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; border-radius: calc(var(--radius-md) - 2px); background: var(--color-surface-sunken); }
+.cp-media img, .cp-media .art.page-art { width: 100%; height: 100%; object-fit: cover; }
+.cp-media--icon { background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface)); color: var(--color-link); }
+.cp-media--icon .icon { width: 24px; height: 24px; }
+.cp-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cp-title { font-size: 0.98rem; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-title a { color: var(--color-ink); }
+.cp:hover .cp-title a { color: var(--color-link); }
+.cp .eyebrow { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Large grid: Studio, where the photos lead */
+.view--grid-lg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 24px; }
+.view--grid-lg .gc-title { font-size: clamp(1.3rem, 1.15rem + 0.5vw, 1.6rem); }
+.view--grid-lg .gc--over .gc-over { padding: 72px 24px 22px; }
+.ft2-stack { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.rail { display: grid; gap: 12px 32px; margin-top: 40px; }
+.rail-y { font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 700; letter-spacing: -0.03em; color: color-mix(in srgb, var(--color-ink) 50%, var(--color-bg)); font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) { .rail { grid-template-columns: 96px minmax(0, 1fr); } .rail-y { padding-top: 14px; } .rail:has(.view--rows) .rail-y { padding-top: 10px; } }
+.view--rows:not(.view--pinned) > li:first-child > .post-row { padding-top: 4px; }
+.list.is-narrowed [data-pinned] { display: none; }
+.empty { margin-top: 24px; padding: 48px 24px; border-radius: var(--radius-md); background: var(--color-surface-sunken); text-align: center; color: var(--color-ink-muted); }
+.empty-h { margin-bottom: 4px; color: var(--color-ink); font-size: 1.1rem; font-weight: 650; }

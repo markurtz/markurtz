@@ -24,8 +24,8 @@ Taken from Mark's lecture deck "What Survives Compression".
 | `--color-line` | slate-200 #E2E8F0 | slate-800 #24314A | Hairlines |
 | `--color-line-strong` | slate-500 #64748B | slate-400 #94A3B8 | Inputs, separators |
 | `--color-ink` | navy-900 #121B30 | slate-100 #EDEEF1 | Text |
-| `--color-ink-muted` | slate-500 #64748B | slate-400 #94A3B8 | Secondary text |
-| `--color-link` | teal-600 #387A77 | teal-400 #50AFAA | Links (no underline; dark theme underlines links inside paragraphs) |
+| `--color-ink-muted` | slate-550 #5E6B80 | slate-400 #94A3B8 | Secondary text |
+| `--color-link` | teal-600 #33716E | teal-400 #50AFAA | Links (no underline; dark theme underlines links inside paragraphs) |
 | `--color-mark` | teal-500 #489D99 | teal-500 | Marks, focus ring, active underline, card hover border |
 | `--color-accent-fill` | teal-600 | teal-400 | Primary button |
 | `--color-on-accent` | white | navy-950 | Text on primary |
@@ -35,7 +35,7 @@ Taken from Mark's lecture deck "What Survives Compression".
 
 Placeholders use the warning amber (`.tbd` dotted underline, `.tbd--ask` mono tag).
 
-Contrast: body text ≥ 7:1, muted text ≥ 4.5:1, links ≥ 4.5:1 on both themes; checked in CI.
+Contrast: body text ≥ 7:1, muted text ≥ 4.5:1, links ≥ 4.5:1 on both themes, on the page and on the sunken band; checked in CI by the axe scans in `e2e/`. The first scan (2026-12-07) darkened three light values from the mock to meet this: muted text #64748B to #5E6B80 (new slate-550), teal text #387A77 to #33716E, and the warning amber #9A6A12 to #86590A.
 
 ## 3. Typography
 

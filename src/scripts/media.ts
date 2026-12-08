@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Videos, film previews, copy buttons and Save as PDF. YouTube loads (from the no-cookie domain)
+ * only when someone presses play (N-149).
+ *
+ * @module
+ */
+
+import { $, $$, closest, copyText, esc, reducedMotion } from "./dom";
+
+/** Swaps a video button for the YouTube player. */
+const playVideo = (button: HTMLElement): void => {
+  const id = button.dataset["yt"] ?? "";
+  const box = document.createElement("div");
+  box.className = "player";
+  box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1" title="${esc(button.dataset["title"] ?? "Video")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  button.replaceWith(box);
+};
+
+/** Wires videos, copy buttons, printing and film previews. */
+export const initMedia = (): void => {
+  document.addEventListener("click", (e) => {
+    const video = closest(e, "[data-yt]");
+    if (video) playVideo(video);
+    const copy = closest(e, "[data-copy]");
+    if (copy) void copyText(copy, copy.dataset["copy"] ?? "");
+  });
+  $("[data-print]")?.addEventListener("click", () => print());
+  // Film previews on cards load on first hover and play muted while the pointer is over.
+  for (const lead of $$("[data-hoverplay]")) {
+    const video = $<HTMLVideoElement>("video", lead);
+    if (!video) continue;
+    const card = lead.closest<HTMLElement>(".gc") ?? lead;
+    card.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "touch" || reducedMotion()) return;
+      if (!video.getAttribute("src") && video.dataset["src"]) video.src = video.dataset["src"];
+      lead.classList.add("is-playing");
+      video.play().catch(() => undefined);
+    });
+    card.addEventListener("pointerleave", () => {
+      lead.classList.remove("is-playing");
+      video.pause();
+    });
+  }
+};
