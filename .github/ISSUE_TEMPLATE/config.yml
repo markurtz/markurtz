@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# Issue chooser: forms only, plus links for questions and private reports.
+# Issue chooser: the site report form, plus links for private messages and security reports.
 blank_issues_enabled: false
 contact_links:
-  - name: 🔒 Report a security vulnerability
+  - name: Send a private message
+    url: https://markurtz.com/about/#contact
+    about: Use the contact form on the site for anything you would rather not post in public.
+  - name: Report a security vulnerability
     url: https://github.com/markurtz/markurtz/security/advisories/new
     about: Please report vulnerabilities privately, never in a public issue. See .github/SECURITY.md.
-  - name: 📖 Read the documentation
-    url: https://github.com/markurtz/markurtz#readme
-    about: Guides and reference pages for markurtz.

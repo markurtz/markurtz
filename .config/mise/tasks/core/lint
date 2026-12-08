@@ -16,7 +16,7 @@ source "$(dirname "$0")/_lib.sh"
 # core_read fills these; declared here so shellcheck sees them.
 markdown=() yaml=() toml=() shell=()
 core_read markdown core_files '*.md'
-core_read yaml core_files '*.yml' '*.yaml' 'CITATION.cff'
+core_read yaml core_files '*.yml' '*.yaml'
 core_read toml core_files '*.toml'
 core_read shell core_shell_files
 

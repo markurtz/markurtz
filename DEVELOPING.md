@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Developing `markurtz`
 
-This guide is for working on markurtz itself: setting up a checkout, the commands you run every day, how the repository is laid out, and how tests, docs and releases work. How to get a change accepted is in [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+This guide is for working on markurtz itself: setting up a checkout, the commands you run every day, how the repository is laid out, and how tests, docs and releases work.
 
 ## Prerequisites
 
@@ -89,7 +89,7 @@ Key locations:
 
 - `.config/mise/config.toml`: settings, `[env]` and the verb registry.
 - `.config/mise/tasks/<block>/`: file tasks, such as `.config/mise/tasks/core/lint`.
-- `.config/`: tool configuration (`rumdl.toml`, `yamllint.yaml`, `typos.toml`, `gitleaks.toml`, ...) and the inputs of the generated files (`blocks.toml`, `agents.toml`, `community.toml`, `readme.toml`).
+- `.config/`: tool configuration (`rumdl.toml`, `yamllint.yaml`, `typos.toml`, `gitleaks.toml`, ...) and the inputs of the generated files (`blocks.toml`, `readme.toml`).
 - `.github/`: workflows, issue forms, the PR template, `CODEOWNERS` and the Renovate config.
 
 ## Environment
@@ -203,7 +203,7 @@ The PR pipeline (`.github/workflows/pr.yml`, with its stages in `ci.yml`) runs t
 - **Template updates** arrive the same way: Renovate's `copier` manager opens a pull request when markurtz/hello-agentic releases.
 - **Security updates** are not held by the schedule or the release age: Renovate opens them as soon as GitHub or OSV publishes an advisory.
 - **Emergency cooldown overrides:** Package managers enforce the 7-day release age locally as well. During an urgent advisory fix inside that window, list the advisory package temporarily in `minimumReleaseAgeExclude` inside `pnpm-workspace.yaml`.
-- **New dependencies** need a reason in the pull request, a license compatible with Apache-2.0 (release builds list every third-party license in `THIRD_PARTY_LICENSES.txt`), and an active upstream. Large or unusual ones start as an issue (see [GOVERNANCE.md](GOVERNANCE.md)).
+- **New dependencies** need a reason in the pull request, a license compatible with Apache-2.0 (release builds list every third-party license in `THIRD_PARTY_LICENSES.txt`), and an active upstream.
 - **Vulnerabilities** in dependencies are found by `osv-scanner` on every pull request; an ignore in `.config/osv-scanner.toml` needs a reason and an expiry date.
 
 ## Git Hooks
@@ -242,7 +242,7 @@ Without Docker, or without a `dhi.io` login, these tasks skip with a note, so `s
 
 Releases start from a tag `vX.Y.Z` on `main`:
 
-1. Move the `[Unreleased]` entries in `CHANGELOG.md` into a `## [X.Y.Z] - YYYY-MM-DD` section, stamp `version` and `date-released` in `CITATION.cff`, run `mise run repo:gen`, and merge the pull request.
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` into a `## [X.Y.Z] - YYYY-MM-DD` section, run `mise run repo:gen`, and merge the pull request.
 1. Run the `release-manual` workflow (Actions, then Run workflow) with the version. It checks the changelog section with `mise run release:verify` and tags `main` as the bots app. The `release-tags` ruleset lets only the bots app and admins create `v*` tags, so an admin can also push the tag by hand.
 
 Pushing the tag starts `.github/workflows/release.yml`, which checks the tag with `mise run release:verify`, builds the assets with `mise run release:build` (every package, `THIRD_PARTY_LICENSES.txt`, the source archive, its SBOM and `SHA256SUMS`), waits for an owner's approval in the `release` environment, then publishes.

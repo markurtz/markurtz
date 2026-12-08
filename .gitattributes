@@ -30,9 +30,6 @@ pnpm-lock.yaml linguist-generated=true
 .config/mise/locks/** linguist-generated=true
 .github/SECRETS.md linguist-generated=true
 .copier-answers.yml linguist-generated=true
-codemeta.json linguist-generated=true
-publiccode.yml linguist-generated=true
-.github/security-insights.yml linguist-generated=true
 .config/blocks.toml linguist-generated=true
 
 # Files the format and lint verbs leave alone (vendored code, rendered fixtures):

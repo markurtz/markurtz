@@ -113,7 +113,7 @@ cd markurtz
 mise trust && mise run setup
 ```
 
-Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org). Everyone follows the [Code of Conduct](https://github.com/markurtz/markurtz/blob/main/.github/CODE_OF_CONDUCT.md).
+Sign off every commit (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org).
 <!-- <<< hello-agentic:contributing -->
 
 <!-- >>> hello-agentic:support -->
@@ -130,15 +130,4 @@ Licensed under the Apache License 2.0. See the [LICENSE](https://github.com/mark
 <!-- <<< hello-agentic:license -->
 
 <!-- >>> hello-agentic:citation -->
-## Citation
-
-If you use markurtz in your research, please cite it (GitHub's "Cite this repository" button reads the same [CITATION.cff](https://github.com/markurtz/markurtz/blob/main/CITATION.cff)):
-
-```bibtex
-@software{markurtz,
-  author = {Kurtz, Mark},
-  title = {markurtz},
-  url = {https://github.com/markurtz/markurtz}
-}
-```
 <!-- <<< hello-agentic:citation -->

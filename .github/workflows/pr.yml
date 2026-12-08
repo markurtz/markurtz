@@ -60,64 +60,6 @@ jobs:
           fi
           printf 'full=%s\nmatrix=%s\ncadence=%s\n' "$full" "$matrix" "$cadence" >>"$GITHUB_OUTPUT"
 
-  dco:
-    name: pr | dco
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    steps:
-      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
-      # Every human commit carries a Signed-off-by line (.github/CONTRIBUTING.md); [bot] or
-      # known AI identities cannot sign off on their own. Bot commits are exempt only when
-      # GitHub verified their signature, on a same-repo PR opened by a same-repo bot or
-      # collaborator (.github/AI_POLICY.md): a maintainer then certifies the change on squash
-      # merge. Fails closed when a PR exceeds GitHub REST's 250-commit listCommits cap,
-      # and warns when an AI tool is named in Co-authored-by (.github/AI_POLICY.md).
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const pr = context.payload.pull_request;
-            // The payload says who opened the PR, so fork PRs need no API call
-            // (the collaborator endpoint needs push access the fork token lacks).
-            const sameRepo = pr.head.repo?.full_name === context.payload.repository.full_name;
-            const trusted = sameRepo
-              && (pr.user.type === "Bot" || ["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association));
-            const commits = await github.paginate(github.rest.pulls.listCommits, {
-              ...context.repo, pull_number: pr.number, per_page: 100,
-            });
-            const truncated = typeof pr.commits === "number" && pr.commits > commits.length;
-            const nonHumanSignoffPattern = /(\[bot\]|noreply@anthropic\.com|@anthropic\.com\b|@openai\.com\b|@cursor\.com\b|@cognition\.ai\b|\bclaude\s+code\b|\bcopilot\b|\bcodex\b|\bchatgpt\b|\bgemini-cli\b|\bdevin-ai\b|\baider\b|\bwindsurf\b|\bantigravity\b)/i;
-            const missing = [];
-            const nonHumanSignoff = [];
-            for (const item of commits) {
-              const login = item.author?.login ?? "";
-              if (trusted && login.endsWith("[bot]") && item.commit.verification?.verified === true) continue;
-              const signoffs = [...item.commit.message.matchAll(/^Signed-off-by: (.+ <[^<>\s]+@[^<>\s]+>)$/gm)];
-              if (!signoffs.length) {
-                missing.push(item);
-              } else if (signoffs.every((m) => nonHumanSignoffPattern.test(m[1]))) {
-                nonHumanSignoff.push(item);
-              }
-            }
-            for (const item of missing) {
-              core.error(`${item.sha.slice(0, 7)} has no Signed-off-by line: ${item.commit.message.split("\n")[0]}`);
-            }
-            for (const item of nonHumanSignoff) {
-              core.error(`${item.sha.slice(0, 7)} uses a non-human or [bot] identity in Signed-off-by: ${item.commit.message.split("\n")[0]}`);
-            }
-            // AI tools are disclosed with Assisted-by, never as co-authors. A warning only.
-            const tools = /^Co-authored-by: .*(?:@anthropic\.com\b|@openai\.com\b|@cursor\.com\b|@cognition\.ai\b|\bclaude(?:\s+code)?\b|\bcopilot\b|\bcodex\b|\bchatgpt\b|\bgemini\b|\bcursor\b|\bdevin-ai\b|\bjules-bot\b|\baider\b|\bwindsurf\b|\bantigravity\b)/im;
-            for (const item of commits.filter((c) => tools.test(c.commit.message))) {
-              core.warning(`${item.sha.slice(0, 7)} names an AI tool in Co-authored-by: use an Assisted-by: <Tool>:<model-id> trailer instead (.github/AI_POLICY.md).`);
-            }
-            if (truncated) {
-              core.setFailed(`PR has ${pr.commits} commits, exceeding GitHub REST pulls.listCommits 250-commit limit; squash commits locally before pushing.`);
-            } else if (missing.length || nonHumanSignoff.length) {
-              core.setFailed("Sign off every commit with a human `git commit -s` (see .github/CONTRIBUTING.md and .github/AI_POLICY.md), then force-push.");
-            }
-
   ci:
     name: ci
     needs: [labels]
@@ -161,7 +103,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [labels, dco, dependency-review, ci]
+    needs: [labels, dependency-review, ci]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
@@ -170,4 +112,4 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: ${{ github.event_name == 'merge_group' && 'dco, dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}
+          allowed-skips: ${{ github.event_name == 'merge_group' && 'dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}

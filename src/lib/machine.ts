@@ -143,6 +143,6 @@ export const securityTxt = (now = new Date()): string => {
 Expires: ${expires.toISOString()}
 Preferred-Languages: en
 Canonical: ${absolute(".well-known/security.txt")}
-Policy: https://github.com/markurtz/markurtz/blob/main/SECURITY.md
+Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 `;
 };

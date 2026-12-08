@@ -1,6 +1,4 @@
 <!--
-Thanks for contributing to markurtz!
-Please review the Contributing Guidelines (https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) before submitting your PR.
 The PR title becomes the squash commit: use a Conventional Commit (optional known scope), e.g. `feat(core): add config loader`.
 -->
 
@@ -66,10 +64,8 @@ Review notes for work an AI tool did. Delete this section if none was involved.
 ## Checklist
 
 > [!IMPORTANT]
-> Please complete this checklist before submitting your PR. It helps maintainers process your contribution faster.
+> Complete this checklist before merging.
 
-- [ ] I certify that this contribution follows the [Developer Certificate of Origin](https://developercertificate.org/) and every commit is signed off (`git commit -s`).
-- [ ] I have read the [CONTRIBUTING.md](https://github.com/markurtz/markurtz/blob/main/.github/CONTRIBUTING.md) guide.
 - [ ] My changes follow the style guidelines in [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
 - [ ] I have performed a self-review of my own changes.
 - [ ] I have made corresponding changes to the documentation.

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-#MISE description="Generate CODEOWNERS, dependency automation config, labeler, path filters, .github/SECRETS.md, labels, release reviewers, .gitignore entries, Security Insights, CodeMeta, publiccode.yml and the managed regions of README, CONTRIBUTING, SECURITY, GOVERNANCE and MAINTAINERS (--check: fail on drift)"
+#MISE description="Generate dependency automation config, labeler, path filters, .github/SECRETS.md, labels, .gitignore entries and the managed regions of README (--check: fail on drift)"
 #USAGE flag "--check" help="Report out-of-date files and exit 1 instead of writing them"
 # /// script
 # requires-python = ">=3.11"
@@ -15,7 +15,6 @@ repo:gen: derive the repository plumbing from the enabled blocks.
 Reads ``.config/blocks.toml`` (folders, paths, owners, ecosystems, ignores and
 secrets per block). Writes:
 
-- ``.github/CODEOWNERS``: block paths with their owners.
 - ``.github/renovate.json5`` or ``.github/dependabot.yml``: dependency automation config (when enabled).
 - ``.github/labeler.yml``: a ``block:<name>`` label per block, by path.
 - ``.github/filters.yml``: change-detection filters for the PR pipeline.
@@ -24,16 +23,9 @@ secrets per block). Writes:
   cargo, maturin and npm package only files inside the crate's folder, and the
   license makes every redistribution carry both.
 - The generated sections of ``.github/settings.toml`` (labels between
-  ``# >>> hello-agentic:repo-gen`` markers, and ``[environments.release]`` between
-  ``# >>> hello-agentic:release-reviewers`` markers) and ``.gitignore`` (block ignores).
+  ``# >>> hello-agentic:repo-gen`` markers) and ``.gitignore`` (block ignores).
 - The managed regions of ``README.md`` (``<!-- >>> hello-agentic:<name> -->``), from
-  ``.config/readme.toml``, the manifests and ``CITATION.cff``; see ``_readme.py``.
-- The managed regions of ``.github/CONTRIBUTING.md``, ``.github/SECURITY.md``,
-  ``GOVERNANCE.md`` and ``MAINTAINERS.md``, from
-  ``.config/community.toml``; see ``_community.py``.
-  The same maintainers own the block paths in CODEOWNERS.
-- ``.github/security-insights.yml``, ``codemeta.json`` and ``publiccode.yml``;
-  see ``_metadata.py``.
+  ``.config/readme.toml`` and the manifests; see ``_readme.py``.
 
 With ``--check`` (``usage_check=true`` from mise) nothing is written; every
 out-of-date path is listed and the exit code is 1. Standard library only.
@@ -52,8 +44,6 @@ from typing import Annotated, Any
 # The README standard lives beside this script, so core:readme shares it.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _community  # noqa: E402
-import _metadata  # noqa: E402
 import _readme  # noqa: E402
 
 __all__ = [
@@ -119,8 +109,6 @@ LABELS: Annotated[
     ("stale", "ededed", "No activity for a while"),
     ("pinned", "0e8a16", "Never marked stale"),
     ("confirmed", "0e8a16", "Reproduced or accepted by a maintainer"),
-    ("good first issue", "7057ff", "Small and well described: for a first contribution, written by a person"),
-    ("help wanted", "008672", "Agreed and waiting for someone to pick it up"),
     ("waiting-on-author", "fbca04", "Waiting on the pull request's author; goes stale after 60 days"),
 ]
 RENOVATE_MANAGERS: Annotated[
@@ -161,8 +149,6 @@ OBSOLETE: Annotated[
 )
 BEGIN: Annotated[str, "Start of a generated section."] = ">>> hello-agentic:repo-gen"
 END: Annotated[str, "End of a generated section."] = "<<< hello-agentic:repo-gen"
-RELEASE_BEGIN: Annotated[str, "Start of release-reviewers section."] = ">>> hello-agentic:release-reviewers"
-RELEASE_END: Annotated[str, "End of release-reviewers section."] = "<<< hello-agentic:release-reviewers"
 
 
 def main() -> int:
@@ -208,12 +194,8 @@ def build(blocks: dict[str, Any]) -> dict[str, str]:
     :param blocks: The parsed .config/blocks.toml.
     :returns: Path (relative to the root) to file text.
     """
-    community = _community.load(ROOT) if (ROOT / ".config/community.toml").is_file() else None
-    if community is not None:
-        _community.validate(community)
     name = PROJECT
     files = {
-        ".github/CODEOWNERS": codeowners(name, blocks),
         ".github/labeler.yml": labeler(name, blocks),
         ".github/filters.yml": filters(name, blocks),
         ".github/SECRETS.md": secrets(name, blocks),
@@ -229,27 +211,15 @@ def build(blocks: dict[str, Any]) -> dict[str, str]:
         )
     settings = ROOT / ".github/settings.toml"
     if settings.is_file():
-        settings_text = _splice(
+        files[".github/settings.toml"] = _splice(
             settings.read_text(encoding="utf-8"), labels_section(blocks), filename=".github/settings.toml"
         )
-        if community is not None and community.maintainers:
-            settings_text = _splice(
-                settings_text,
-                release_reviewers_section(community),
-                filename=".github/settings.toml",
-                begin=RELEASE_BEGIN,
-                end=RELEASE_END,
-                optional=True,
-            )
-        files[".github/settings.toml"] = settings_text
     readme = ROOT / "README.md"
     if readme.is_file() and (ROOT / ".config/readme.toml").is_file():
         regions = _readme.render(_readme.load(ROOT), ROOT)
         files["README.md"] = _readme.splice(
             readme.read_text(encoding="utf-8"), regions, filename="README.md"
         )
-    files.update(_community.files(ROOT))
-    files.update(_metadata.files(ROOT))
     files.update(license_copies())
     return files
 
@@ -272,28 +242,6 @@ def license_copies() -> dict[str, str]:
         for name, text in texts.items()
         if text is not None
     }
-
-
-def codeowners(name: str, blocks: dict[str, Any]) -> str:
-    """
-    Render CODEOWNERS: the lead by default, then each block's paths.
-
-    :param name: The project name.
-    :param blocks: The parsed blocks.toml.
-    :returns: CODEOWNERS text.
-    """
-    default = blocks.get("core", {}).get("owners", "")
-    # .config/community.toml names the maintainers: the lead owns everything, and
-    # each maintainer the blocks in their areas. Without it, blocks.toml's owners.
-    community = _community.load(ROOT) if (ROOT / ".config/community.toml").is_file() else None
-    if community and community.lead:
-        default = f"@{community.lead}"
-    lines = [*_hash_header(name), "", f"* {default}"]
-    for block, info in blocks.items():
-        owners = " ".join(_community.block_owners(community, block)) if community and community.lead else info.get("owners", default)
-        lines += ["", f"# {block}"]
-        lines += [f"{_owner_glob(path)} {owners}" for path in info.get("paths", [])]
-    return "\n".join(lines) + "\n"
 
 
 def renovate(name: str, blocks: dict[str, Any]) -> str:
@@ -730,23 +678,6 @@ def template_updates() -> bool:
     return source is not None and source.group(1).strip("'\"") not in {".", "./"}
 
 
-def release_reviewers_section(community: _community.Community) -> list[str]:
-    """
-    Build the ``reviewers`` and ``prevent_self_review`` lines for ``[environments.release]``.
-
-    :param community: The community data.
-    :returns: TOML assignment lines for ``settings.toml``.
-    """
-    reviewers = _community.release_reviewers(community)
-    prevent = len(reviewers) > 1 or (
-        community.governance == "council" and any("/" in r for r in reviewers)
-    )
-    return [
-        f"reviewers = {json.dumps(reviewers)}",
-        f"prevent_self_review = {'true' if prevent else 'false'}",
-    ]
-
-
 def _splice(
     text: str,
     section: list[str],
@@ -754,28 +685,16 @@ def _splice(
     filename: str = "<text>",
     begin: str = BEGIN,
     end: str = END,
-    optional: bool = False,
 ) -> str:
     """Replace the lines between ``begin`` and ``end`` markers, keeping the marker lines."""
     begins = list(re.finditer(rf"^[ \t]*#[ \t]*{re.escape(begin)}[ \t]*\n", text, re.MULTILINE))
     ends = list(re.finditer(rf"^[ \t]*#[ \t]*{re.escape(end)}[ \t]*(?:\n|\Z)", text, re.MULTILINE))
     if not begins and not ends:
-        if optional:
-            print(
-                f"repo:gen: warning: {filename} lacks '# {begin}' / '# {end}' markers; leaving section unchanged",
-                file=sys.stderr,
-            )
-            return text
         raise ValueError(f"{filename}: missing '# {begin}' / '# {end}' markers")
     if len(begins) != 1 or len(ends) != 1 or begins[0].end() > ends[0].start():
         raise ValueError(f"{filename}: malformed '# {begin}' / '# {end}' markers")
     body = "".join(line + "\n" for line in section)
     return text[: begins[0].end()] + body + text[ends[0].start() :]
-
-
-def _owner_glob(path: str) -> str:
-    glob = path[:-3] + "/" if path.endswith("/**") else path
-    return glob if glob.startswith("**/") else f"/{glob}"
 
 
 def _hash_header(name: str) -> tuple[str, str, str]:

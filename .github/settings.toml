@@ -27,7 +27,7 @@ squash_merge_commit_message = "PR_BODY"
 delete_branch_on_merge = true
 allow_auto_merge = true
 allow_update_branch = true
-web_commit_signoff_required = true
+web_commit_signoff_required = false
 has_issues = true
 has_wiki = false
 has_projects = false
@@ -92,13 +92,9 @@ app_slug = ""
 # ------------------------------------------------------------------ environments
 # reviewers pause deployments for approval; branches and tags limit what may deploy.
 [environments.release]
-# Derived from maintainers with `release` access (fallback: lead maintainer; an
-# organization login alone cannot approve). Self-review is blocked when 2+
-# release reviewers exist or a council repo names an org/team reviewer.
-# >>> hello-agentic:release-reviewers
+# The sole maintainer approves releases.
 reviewers = ["markurtz"]
 prevent_self_review = false
-# <<< hello-agentic:release-reviewers
 tags = ["v*"]
 
 # Image builds pull Docker Hardened Images with these credentials on every branch.
@@ -243,16 +239,6 @@ description = "Never marked stale"
 name = "confirmed"
 color = "0e8a16"
 description = "Reproduced or accepted by a maintainer"
-
-[[labels]]
-name = "good first issue"
-color = "7057ff"
-description = "Small and well described: for a first contribution, written by a person"
-
-[[labels]]
-name = "help wanted"
-color = "008672"
-description = "Agreed and waiting for someone to pick it up"
 
 [[labels]]
 name = "waiting-on-author"

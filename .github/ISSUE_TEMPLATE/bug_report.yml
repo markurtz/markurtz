@@ -1,77 +1,62 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-name: 🐛 Bug Report
-description: Report something that does not work as documented in markurtz
+# The one public way to raise something about markurtz.com: a problem with a
+# page, a request, or a question.
+name: Report a problem with the site
+description: Something on markurtz.com is broken, missing or hard to use, or you have a request or question
 labels: ["type:bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug in `markurtz`!
+        Thanks for letting me know. This form is public, so leave out anything personal.
         > [!IMPORTANT]
-        > If you have found a **security vulnerability**, please follow our [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md) and do not open a public issue.
-        For general help and Q&A, please use the [Question form](https://github.com/markurtz/markurtz/issues/new?template=question.yml) or see [SUPPORT.md](https://github.com/markurtz/markurtz/blob/main/.github/SUPPORT.md).
-  - type: checkboxes
-    id: checks
+        > Found a security issue? Please [report it privately](https://github.com/markurtz/markurtz/security/advisories/new) instead (see the [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md)). For a private message, use the [contact form](https://markurtz.com/about/#contact).
+  - type: dropdown
+    id: kind
     attributes:
-      label: Search before asking
-      description: Please confirm that you have checked the following before submitting your bug report.
+      label: Type
+      description: What kind of report is this?
       options:
-        - label: I have searched the [existing issues](https://github.com/markurtz/markurtz/issues) and could not find a similar bug.
-          required: true
-        - label: I have read the [documentation](https://github.com/markurtz/markurtz#readme).
-          required: true
-  - type: textarea
-    id: description
-    attributes:
-      label: Bug Description
-      description: A clear and concise description of what the bug is.
-      placeholder: Tell us what happened...
+        - Problem with the site
+        - Request
+        - Question
     validations:
       required: true
-  - type: textarea
-    id: reproduction
+  - type: input
+    id: page
     attributes:
-      label: Steps to Reproduce
-      description: Provide a minimal, reproducible example or the exact steps to reproduce the behavior.
-      placeholder: |
-        1. Run '...'
-        2. With configuration '...'
-        3. See error
+      label: Page address
+      description: The address of the page, if it is about one page.
+      placeholder: https://markurtz.com/...
+    validations:
+      required: false
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw or did, or your request or question.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected Behavior
-      description: A clear and concise description of what you expected to happen instead.
+      label: What you expected
+      description: For a problem, what you expected to happen instead.
     validations:
-      required: true
-  - type: textarea
-    id: environment
+      required: false
+  - type: input
+    id: browser
     attributes:
-      label: Environment
-      description: Please provide details about your environment.
-      value: |
-        - OS (e.g., Linux, macOS, Windows):
-        - `markurtz` version or commit:
-        - Runtime, package manager, or tool versions (e.g., `mise ls --current` if developing locally):
-        - Other relevant details:
-    validations:
-      required: true
-  - type: textarea
-    id: logs
-    attributes:
-      label: Relevant Logs
-      description: If applicable, paste command output and logs. They are rendered as a code block.
-      render: shell
+      label: Browser and device
+      description: For a problem, the browser and device you used, and any assistive technology.
+      placeholder: Firefox on a Pixel 8, with TalkBack
     validations:
       required: false
   - type: textarea
     id: screenshots
     attributes:
-      label: Screenshots or Visuals
-      description: If applicable, drag and drop screenshots or other visual evidence to help explain the problem.
+      label: Screenshots
+      description: If it helps, drag and drop a screenshot.
     validations:
       required: false

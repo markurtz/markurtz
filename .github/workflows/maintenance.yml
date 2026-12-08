@@ -122,7 +122,7 @@ jobs:
         with:
           egress-policy: audit
       # Issues go stale after a year (label-only); only pull requests waiting on
-      # their author auto-close. repo:gen copies these numbers into .github/CONTRIBUTING.md.
+      # their author auto-close.
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           days-before-issue-stale: 365
@@ -138,8 +138,8 @@ jobs:
           stale-pr-message: >-
             This pull request has waited on its author for 60 days and is marked stale. It
             closes in 14 days unless someone pushes or comments, or a maintainer adds `pinned`.
-          exempt-issue-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
-          exempt-pr-labels: pinned,type:security,confirmed,help wanted,good first issue,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
+          exempt-issue-labels: pinned,type:security,confirmed,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
+          exempt-pr-labels: pinned,type:security,confirmed,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
           exempt-draft-pr: true
           exempt-all-assignees: true
           exempt-all-milestones: true
@@ -171,16 +171,14 @@ jobs:
             exit 0
           fi
           gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label pinned --body "$(cat <<EOF
-          Once a year, the maintainers review the project's policies so they stay true:
+          Once a year, review the repository's policies so they stay true:
 
-          - [ ] .github/SECURITY.md: contacts, the disclosure timeline, the supported versions and the scope
-          - [ ] GOVERNANCE.md: the model, branch review rules and the contributor ladder still match how the project works
-          - [ ] MAINTAINERS.md: everyone listed is active (inactive 6+ months move to \`[[emeritus]]\`), and access to admin, release and secrets is still needed
-          - [ ] .github/ACCESSIBILITY.md, .github/CODE_OF_CONDUCT.md and .github/SUPPORT.md: reporting contacts, known accessibility limitations and support channels are still accurate
-          - [ ] Maintainer accounts (OSPS-AC-01.01): every maintainer signs in to GitHub and active registries with 2FA (passkey or security key)
+          - [ ] .github/SECURITY.md: the scope, the response times and the reporting link
+          - [ ] .github/ACCESSIBILITY.md and the site's accessibility page: known limitations and the review date
+          - [ ] Account security: GitHub and every service the site uses sign in with 2FA (passkey or security key)
           - [ ] Repository settings: confirm no \`settings-drift\` issue is open (or run \`mise run repo:apply --check\`)
 
-          Edit \`.config/community.toml\` (set \`[security] reviewed = "$today"\` or \`$year\`), run \`mise run repo:gen\` to update policies and \`.github/security-insights.yml\` \`last-reviewed\`, and close this issue with the pull request.
+          Set \`last-reviewed\` in \`.github/security-insights.yml\` to $today, and close this issue with the pull request.
           EOF
           )"
           echo "- Opened \`$title\`" >> "$GITHUB_STEP_SUMMARY"
