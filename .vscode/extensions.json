@@ -10,7 +10,6 @@
     "mkhl.shfmt",
     "tekumara.typos-vscode",
     "github.vscode-github-actions",
-    "docker.docker",
-    "exiasr.hadolint"
+    "astro-build.astro-vscode"
   ]
 }

@@ -9,6 +9,7 @@
 # First the generators write src/styles/tokens.css and the README's site blocks,
 # then each formatter runs over its file type: rumdl (Markdown), yamlfmt (YAML),
 # tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
+# Last, the dev container's VS Code settings and extensions are copied from .vscode/.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
@@ -43,4 +44,6 @@ select_files '(\.json[c5]?|^\.config/mise/tasks/.*\.[cm]?[jt]s)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi
+# After the formatters, so it reads the formatted .vscode/ files.
+step "dev container" node .config/mise/tasks/repo/lib/devcontainer.ts ${gen[@]+"${gen[@]}"}
 exit "$STATUS"

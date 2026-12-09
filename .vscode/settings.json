@@ -53,6 +53,5 @@
     "editor.codeActionsOnSave": {
       "source.fixAll.oxc": "explicit"
     }
-  },
-  "hadolint.cliOptions": ["--no-color", "--config", ".config/hadolint.yaml"]
+  }
 }

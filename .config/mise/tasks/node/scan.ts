@@ -18,19 +18,19 @@ import { execFileSync } from "node:child_process";
 
 /** SPDX licence ids (lowercase) a runtime dependency may use. */
 const ALLOWED = new Set([
-	"apache-2.0",
-	"apache-2.0 with llvm-exception",
-	"blueoak-1.0.0",
-	"bsd-2-clause",
-	"bsd-3-clause",
-	"cc0-1.0",
-	"isc",
-	"mit",
-	"mpl-2.0",
-	"ofl-1.1",
-	"unicode-3.0",
-	"unicode-dfs-2016",
-	"zlib",
+  "apache-2.0",
+  "apache-2.0 with llvm-exception",
+  "blueoak-1.0.0",
+  "bsd-2-clause",
+  "bsd-3-clause",
+  "cc0-1.0",
+  "isc",
+  "mit",
+  "mpl-2.0",
+  "ofl-1.1",
+  "unicode-3.0",
+  "unicode-dfs-2016",
+  "zlib",
 ]);
 
 /**
@@ -38,11 +38,11 @@ const ALLOWED = new Set([
  * and exact licence, so a new licence or another package still fails.
  */
 const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
-	{
-		prefix: "@img/sharp-libvips-",
-		license: "LGPL-3.0-or-later",
-		reason: "sharp's image library: used by Astro at build time only, never shipped in the site",
-	},
+  {
+    prefix: "@img/sharp-libvips-",
+    license: "LGPL-3.0-or-later",
+    reason: "sharp's image library: used by Astro at build time only, never shipped in the site",
+  },
 ];
 
 /** pnpm's JSON: packages grouped by licence expression. */
@@ -55,71 +55,71 @@ type Report = Record<string, { name: string; versions?: string[] }[]>;
  * @returns false for an expression it cannot parse.
  */
 const satisfies = (expression: string): boolean => {
-	const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
-	let at = 0;
-	const peek = (): string | undefined => tokens[at]?.toUpperCase();
-	const fail = (): never => {
-		throw new SyntaxError(expression);
-	};
-	const term = (): boolean => {
-		if (tokens[at] === "(") {
-			at += 1;
-			const value = or();
-			if (tokens[at++] !== ")") fail();
-			return value;
-		}
-		const id = tokens[at++] ?? fail();
-		if (peek() !== "WITH") return ALLOWED.has(id.toLowerCase());
-		at += 1;
-		return ALLOWED.has(`${id} with ${tokens[at++] ?? fail()}`.toLowerCase());
-	};
-	const and = (): boolean => {
-		let value = term();
-		while (peek() === "AND") {
-			at += 1;
-			value = term() && value;
-		}
-		return value;
-	};
-	const or = (): boolean => {
-		let value = and();
-		while (peek() === "OR") {
-			at += 1;
-			value = and() || value;
-		}
-		return value;
-	};
-	try {
-		const value = or();
-		return at === tokens.length && value;
-	} catch {
-		return false;
-	}
+  const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
+  let at = 0;
+  const peek = (): string | undefined => tokens[at]?.toUpperCase();
+  const fail = (): never => {
+    throw new SyntaxError(expression);
+  };
+  const term = (): boolean => {
+    if (tokens[at] === "(") {
+      at += 1;
+      const value = or();
+      if (tokens[at++] !== ")") fail();
+      return value;
+    }
+    const id = tokens[at++] ?? fail();
+    if (peek() !== "WITH") return ALLOWED.has(id.toLowerCase());
+    at += 1;
+    return ALLOWED.has(`${id} with ${tokens[at++] ?? fail()}`.toLowerCase());
+  };
+  const and = (): boolean => {
+    let value = term();
+    while (peek() === "AND") {
+      at += 1;
+      value = term() && value;
+    }
+    return value;
+  };
+  const or = (): boolean => {
+    let value = and();
+    while (peek() === "OR") {
+      at += 1;
+      value = and() || value;
+    }
+    return value;
+  };
+  try {
+    const value = or();
+    return at === tokens.length && value;
+  } catch {
+    return false;
+  }
 };
 
 const excepted = (name: string, license: string): boolean =>
-	EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
+  EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
 if (process.env["usage_settings"] === "true") process.exit(0);
 
 const report = JSON.parse(
-	execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	}) || "{}",
+  execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }) || "{}",
 ) as Report;
 
 let checked = 0;
 let failed = 0;
 for (const [license, packages] of Object.entries(report)) {
-	for (const pkg of packages) {
-		checked += 1;
-		if (satisfies(license) || excepted(pkg.name, license)) continue;
-		failed += 1;
-		const message = `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`;
-		console.error(`error: ${message}`);
-		if (process.env["CI"] === "true") console.log(`::error::${message}`);
-	}
+  for (const pkg of packages) {
+    checked += 1;
+    if (satisfies(license) || excepted(pkg.name, license)) continue;
+    failed += 1;
+    const message = `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`;
+    console.error(`error: ${message}`);
+    if (process.env["CI"] === "true") console.log(`::error::${message}`);
+  }
 }
 console.log(`-- node: checked ${checked} runtime packages (${failed} outside the allowlist)`);
 process.exitCode = failed > 0 ? 1 : 0;
