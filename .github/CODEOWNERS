@@ -3,7 +3,12 @@
 # One owner for every path. The release manager (later a release-managers team)
 # owns the files a release PR changes; the main and release-branches rulesets
 # require code-owner review, and release.yml lets only this owner cut a branch or
-# force a version.
+# force a version. The workflows, actions and the scripts they run with write
+# tokens are protected paths: listed on their own, so they keep a named owner
+# when `*` changes.
 * @markurtz
 /CHANGELOG.md @markurtz
 /package.json @markurtz
+/.github/workflows/ @markurtz
+/.github/actions/ @markurtz
+/.github/scripts/ @markurtz
