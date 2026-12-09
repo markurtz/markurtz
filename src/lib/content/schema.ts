@@ -118,7 +118,7 @@ export const schemasFor = (labels: Labels) => {
     order,
     slug: text,
     sub: oneOf(labels.workshop.sub, "workshop section"),
-    tbd: z.array(z.enum(["title", "year", "desc", "files"])).optional(),
+    tbd: z.array(z.enum(["title", "year", "desc", "files"])).optional(), // held-guard: ignore
     ask: text.optional(),
     title: text,
     desc: text,

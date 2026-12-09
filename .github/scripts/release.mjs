@@ -13,8 +13,11 @@
  * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
  * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
  *   release/* branch) into this one, below [Unreleased], with its link.
+ * - `held`: lists every held fact still in content/ and src/ (N-090), each with its file and
+ *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
+ *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
  *
- * Usage: node .github/scripts/release.mjs next|prepare|notes ...
+ * Usage: node .github/scripts/release.mjs next|prepare|notes|backport|held ...
  *
  * @module
  */
@@ -27,6 +30,16 @@ const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
 const SECTIONS = { feat: "Added", fix: "Fixed", perf: "Changed", refactor: "Changed", revert: "Changed" };
+
+/** Where held facts can be: the words and the code that writes words. */
+const HELD_ROOTS = ["content", "src"];
+/** A guess, a missing fact, and the data flags that render as held (a `tbd:` list, `guessed: true`). */
+const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/g;
+/**
+ * Code that shows or implements the marks rather than holding a fact says so: on a line, or once
+ * anywhere in a file with `held-guard: ignore-file`.
+ */
+const HELD_IGNORE = "held-guard: ignore";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
@@ -90,8 +103,41 @@ const splitChangelog = (text) => {
   return { head: text.slice(0, start), body: rest.slice(0, end < 0 ? rest.length : end), tail: end < 0 ? "" : rest.slice(end) };
 };
 
+/**
+ * Every held fact in the tracked files under content/ and src/, skipping templates (a path part
+ * starting with `_`) and code marked `held-guard: ignore`.
+ */
+const heldFacts = () =>
+  git("ls-files", "-z", "--", ...HELD_ROOTS)
+    .split("\0")
+    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_")))
+    .flatMap((file) => {
+      let text;
+      try {
+        text = readFileSync(file, "utf8");
+      } catch {
+        return [];
+      }
+      if (text.includes("\0") || text.includes(`${HELD_IGNORE}-file`)) return [];
+      return text.split("\n").flatMap((line, i) =>
+        line.includes(HELD_IGNORE)
+          ? []
+          : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
+      );
+    });
+
+/** Fails with every held fact's file and line while any remains. */
+const held = () => {
+  const found = heldFacts();
+  if (found.length === 0) return;
+  throw new Error(
+    `${found.length} held facts remain; fill or remove each before a release:\n${found.join("\n")}`,
+  );
+};
+
 const prepare = (version) => {
   if (!SEMVER.test(version ?? "")) throw new Error("prepare needs a version, such as 1.2.3");
+  held();
   const tag = lastTag();
   const { head, body, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
   let notes = body.trim();
@@ -141,7 +187,16 @@ if (command === "next") console.log(next(args));
 else if (command === "prepare") prepare(args[0]);
 else if (command === "notes") console.log(notes(args[0]));
 else if (command === "backport") backport(args[0], args[1]);
+else if (command === "held") {
+  try {
+    held();
+    console.log("No held facts remain.");
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
 else {
-  console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref>");
+  console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held");
   process.exitCode = 2;
 }

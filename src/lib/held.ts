@@ -6,6 +6,8 @@
  * and a missing fact as `[confirm …]`, shown as a small amber tag. Inside tags and titles the marks
  * are dropped, so no attribute or preview ever shows them.
  *
+ * held-guard: ignore-file (this module implements the marks; release.mjs skips it)
+ *
  * @module
  */
 

@@ -54,13 +54,13 @@ export const wf = (
   value: string | number | undefined = w[key],
 ): string => {
   if (value === undefined || value === "") return "";
-  return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value);
+  return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value); // held-guard: ignore (the tbd list is reported)
 };
 
 /** A Studio work's place: the short area where there is one, marked as a guess where it was guessed. */
 export const stPlace = (s: Work, short = true): string => {
   const p = (short && s.area) || s.place;
-  return s.guessed ? `⟦${p}⟧` : p;
+  return s.guessed ? `⟦${p}⟧` : p; // held-guard: ignore (the record's guessed flag is reported)
 };
 
 /** The line over a Studio title: place and month (months are held for launch). */
@@ -111,7 +111,7 @@ export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
 /** A paper's citation, for the Cite button: held facts left out. */
 export const citation = (p: Paper): string =>
   `${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`.replace(
-    /\s?\[confirm[^\]]*\]/g,
+    /\s?\[confirm[^\]]*\]/g, // held-guard: ignore
     "",
   );
 

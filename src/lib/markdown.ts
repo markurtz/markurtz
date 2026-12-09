@@ -21,6 +21,8 @@ const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;
 /** Escapes text for HTML. */
 const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ENTITIES[c] ?? c);
 
+// held-guard: ignore-file (the plugin shows the marks; release.mjs skips this file)
+
 /**
  * Shows held marks in Markdown: a text node with a `⟦guess⟧` or `[confirm …]` becomes the same
  * markers the rest of the site uses. Marks inside link titles and image text stay plain.

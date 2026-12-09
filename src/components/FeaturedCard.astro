@@ -22,7 +22,7 @@ const { ctx } = Astro.locals;
 const t = useTranslations();
 const material = w.materials
   ? /⟦/.test(w.materials)
-    ? `⟦${w.materials.replace(/[⟦⟧]/g, "").split(",")[0]}⟧`
+    ? `⟦${w.materials.replace(/[⟦⟧]/g, "").split(",")[0]}⟧` // held-guard: ignore (from content)
     : w.materials.split(",")[0]
   : "";
 const facts = [material, w.time, w.files].filter((f): f is string => Boolean(f));

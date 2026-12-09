@@ -428,7 +428,7 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
   color: var(--color-ink-muted);
 }
 
-/* Placeholders held for launch: a stand-in (⟦…⟧) gets an amber dotted underline; an open fact ([confirm …]) is a small amber tag */
+/* Placeholders held for launch: a stand-in (⟦…⟧) gets an amber dotted underline; an open fact ([confirm …]) is a small amber tag (held-guard: ignore) */
 .tbd {
   color: color-mix(in srgb, currentColor 80%, var(--color-ink));
   text-decoration: underline dotted color-mix(in srgb, var(--color-warning) 80%, transparent);
