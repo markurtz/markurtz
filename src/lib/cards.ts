@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What each kind of card shows, worked out from content: the components in src/components draw
+ * them. Words come from the interface strings (src/i18n/ui.ts).
+ *
+ * @module
+ */
+
+import { useTranslations } from "../i18n/utils";
+import type { UiKey } from "../i18n/ui";
+import {
+  content,
+  paperById,
+  postByKey,
+  projectBySlug,
+  repoById,
+  talkById,
+  workBySlug,
+  type Paper,
+  type Post,
+  type Project,
+  type Work,
+} from "./content";
+import { month, plain, type PageContext } from "./html";
+
+const t = useTranslations();
+
+/** An interface string with `{name}` slots filled in. */
+export const fill = (key: UiKey, values: Record<string, string | number>): string =>
+  t(key).replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
+
+/** Capitalizes the first letter. */
+export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
+/** A site section's name: Professional, Workshop or Studio. */
+export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
+
+/** A Workshop section's name: Builds, Designs or Code. */
+export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
+
+/** The words for a talk's tier. */
+export const tierName = (tier: number): string => t(`tier.${tier}` as UiKey);
+
+/** A paper's or patent's venue line: "Granted patent" for patents. */
+export const venueOf = (p: { kind: string; venue: string }): string =>
+  p.kind === "Patent" ? t("card.patent") : p.venue;
+
+/** A workshop project's field, marked as a guess where `tbd` holds it for launch. */
+export const wf = (
+  w: Project,
+  key: "title" | "year" | "desc" | "files",
+  value: string | number | undefined = w[key],
+): string => {
+  if (value === undefined || value === "") return "";
+  return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value);
+};
+
+/** A Studio work's place: the short area where there is one, marked as a guess where it was guessed. */
+export const stPlace = (s: Work, short = true): string => {
+  const p = (short && s.area) || s.place;
+  return s.guessed ? `⟦${p}⟧` : p;
+};
+
+/** The line over a Studio title: place and month (months are held for launch). */
+export const stLine = (s: Work): string => `${stPlace(s)} · [confirm month] ${s.shown ?? s.year}`;
+
+/** Where a post lives: its page here, or the original elsewhere. */
+export const postUrl = (ctx: PageContext, p: Post): string =>
+  p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? "");
+
+/** A post's key for lookups: its slug, or its title when it is external. */
+export const postKey = (p: Post): string => p.slug ?? p.title;
+
+/** Posts newest first. */
+export const newest = (list: readonly Post[]): Post[] =>
+  [...list].toSorted((a, b) => b.date.localeCompare(a.date));
+
+/** A label with an icon before or after its words. */
+export interface Tag {
+  readonly text: string;
+  readonly lead?: string;
+  readonly trail?: string;
+}
+
+/** What a compact card shows: a thumbnail or an icon tile, then eyebrow and title. */
+export interface CompactCard {
+  readonly href: string;
+  readonly eye: string;
+  readonly title: string;
+  readonly thumb?: string;
+  readonly iconName?: string;
+  readonly external?: boolean;
+}
+
+/** What a small card shows: no image, a one-line eyebrow and a two-line title. */
+export interface SmallCard {
+  readonly href: string;
+  readonly eye: string;
+  readonly title: string;
+}
+
+/** A workshop project as a small card: section and year (or its badge), then the title. */
+export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
+  href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
+  eye: `${cap(w.sub)} · ${w.badge ?? wf(w, "year")}`,
+  title: wf(w, "title"),
+});
+
+/** A paper's citation, for the Cite button: held facts left out. */
+export const citation = (p: Paper): string =>
+  `${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`.replace(
+    /\s?\[confirm[^\]]*\]/g,
+    "",
+  );
+
+/** The first sentence of a description. */
+export const firstLine = (text: string): string =>
+  `${(text.split(". ")[0] ?? text).replace(/\.$/, "")}.`;
+
+/** What a home card shows: 16:9 media with a type pill, a one-line eyebrow and a two-line title. */
+export interface HomeCard {
+  readonly href: string;
+  /** A photo by key, or a generated cover by name. */
+  readonly media: { readonly img?: string; readonly cover?: string };
+  readonly eye: string;
+  readonly title: string;
+  readonly tag?: Tag | undefined;
+  readonly play?: boolean;
+  readonly external?: boolean;
+}
+
+/** The kinds of record a home row shows. */
+export type HomeKind = "software" | "talk" | "paper" | "project" | "studio" | "post";
+
+/**
+ * The home card for one record.
+ *
+ * @param ctx The page's link helpers.
+ * @param kind The record's kind.
+ * @param key Its id, slug or (for an external post) title.
+ * @param i Its place in the row, which picks a cover where it has no photo.
+ */
+export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: number): HomeCard => {
+  const cover = (name: string): { cover: string } => ({ cover: `${name}-${(i % 3) + 1}` });
+  switch (kind) {
+    case "software": {
+      const r = repoById(key);
+      return {
+        href: ctx.href(`professional/software/#${r.id}`),
+        media: cover("software"),
+        tag: { text: r.lang },
+        eye: `${r.owner} · ${r.role}`,
+        title: r.name,
+      };
+    }
+    case "talk": {
+      const k = talkById(key);
+      return {
+        href: ctx.href(`professional/speaking/#${k.id}`),
+        media: { img: `yt-${k.yt}` },
+        play: true,
+        eye: `${tierName(k.tier)} · ${k.year}`,
+        title: k.title,
+      };
+    }
+    case "paper": {
+      const p = paperById(key);
+      return {
+        href: ctx.href(`professional/research/#${p.id}`),
+        media: cover("research"),
+        tag: { text: p.kind },
+        eye: `${venueOf(p)}${p.cites ? ` · ${fill("card.citations", { n: p.cites })}` : ""}`,
+        title: plain(p.title),
+      };
+    }
+    case "project": {
+      const w = projectBySlug(key);
+      return {
+        href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
+        media: w.img ? { img: w.img } : {},
+        tag: w.badge ? { text: w.badge } : undefined,
+        eye: `${cap(w.sub)} · ${wf(w, "year")}`,
+        title: wf(w, "title"),
+      };
+    }
+    case "studio": {
+      const s = workBySlug(key);
+      return {
+        href: ctx.href(`studio/${s.slug}/`),
+        media: { img: s.photos[0] as string },
+        tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
+        eye: stLine(s),
+        title: s.title,
+      };
+    }
+    case "post": {
+      const p = postByKey(key);
+      return {
+        href: postUrl(ctx, p),
+        external: !p.hosted,
+        media: p.img ? { img: p.img } : cover("blog"),
+        tag: p.hosted ? undefined : { text: p.source ?? "", trail: "arrow-up-right" },
+        eye: `${sectionName(p.section)} · ${month(p.date)}`,
+        title: p.title,
+      };
+    }
+  }
+};
+
+/**
+ * The posts a page's blog strip shows: the section's own (the page's sub-section first), then
+ * the newest from elsewhere, four in all.
+ */
+export const stripPosts = (section: string, sub = ""): string[] => {
+  const mine = content.posts.filter((p) => p.section === section);
+  return [
+    ...mine.filter((p) => !sub || p.sub === sub),
+    ...mine.filter((p) => sub && p.sub !== sub),
+    ...newest(content.posts.filter((p) => p.section !== section)),
+  ]
+    .slice(0, 4)
+    .map(postKey);
+};
+
+/** A role's highlights as compact cards, from its `built` list: six at most. */
+export const builtCards = (
+  ctx: PageContext,
+  list: readonly { kind: "software" | "research" | "talk"; id: string }[] = [],
+): CompactCard[] =>
+  list.slice(0, 6).map(({ kind, id }) => {
+    if (kind === "software") {
+      const r = repoById(id);
+      return {
+        href: ctx.href(`professional/software/#${r.id}`),
+        eye: t("role.software"),
+        title: r.name,
+        iconName: "code",
+      };
+    }
+    if (kind === "research") {
+      const p = paperById(id);
+      return {
+        href: ctx.href(`professional/research/#${p.id}`),
+        eye: venueOf(p),
+        title: plain(p.title),
+        iconName: "file",
+      };
+    }
+    const k = talkById(id);
+    return {
+      href: ctx.href(`professional/speaking/#${k.id}`),
+      eye: k.venue,
+      title: k.title,
+      iconName: "mic",
+    };
+  });
+
+/** The year a role or school starts. */
+export const startYear = (r: { when: string }): number => Number(/\d{4}/.exec(r.when)?.[0] ?? 0);

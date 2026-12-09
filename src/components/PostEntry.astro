@@ -1,0 +1,65 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A post as a full-width card, built like the paper cards. Hosted posts show their cover on the right.
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import Img from "./Img.astro";
+import { useTranslations } from "../i18n/utils";
+import { cap, fill, postUrl, sectionName } from "../lib/cards";
+import type { Post } from "../lib/content";
+import { longDate } from "../lib/html";
+
+interface Props {
+  post: Post;
+}
+
+const { post: p } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const source = p.source ?? "";
+---
+
+<article class={`card rc bc${p.img ? " bc--img" : ""}`}>
+  <div class="bc-main">
+    <p class="rc-top">
+      <span class={`badge${p.hosted ? " badge--paper" : ""}`}>
+        {p.hosted ? t("post.here") : <Held text={source} />}
+      </span>
+      <span class="rc-venue">
+        {sectionName(p.section)} · {cap(p.sub)}
+      </span>
+      <time class="rc-cites" datetime={p.date}>
+        {longDate(p.date)}
+      </time>
+      {p.hosted && <span class="rc-cites">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
+    </p>
+    <h3 class="paper-title">
+      <a class="stretch" href={postUrl(ctx, p)} rel={p.hosted ? undefined : "noopener"}>
+        <Held text={p.title} />
+      </a>
+    </h3>
+    {(p.excerpt || !p.hosted) && (
+      <p class="bc-excerpt">
+        <Held text={p.excerpt ?? t("post.summary")} />
+      </p>
+    )}
+    <p class="bc-go">
+      {p.hosted ? (
+        <>
+          {t("post.read")} <Icon name="arrow-right" />
+        </>
+      ) : (
+        <>
+          <Held text={fill("post.readOn", { source })} /> <Icon name="arrow-up-right" />
+        </>
+      )}
+    </p>
+  </div>
+  {p.img && (
+    <div class="bc-thumb">
+      <Img key={p.img} sizes="(min-width: 820px) 240px, 100vw" />
+    </div>
+  )}
+</article>

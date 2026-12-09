@@ -9,8 +9,11 @@
  */
 
 import { getCollection } from "astro:content";
-import { assemble, type Collections } from "./load";
+import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
+  Labels,
+  PageCopy,
   DocumentCollection,
   Image,
   Paper,
@@ -42,12 +45,34 @@ export const content = assemble({
   talks: await entries("talks"),
   workshop: await entries("workshop"),
   studio: await entries("studio"),
-  posts: await entries("posts"),
+  posts: mergePosts(
+    (await entries("posts")) as Entry<Post>[],
+    (await getCollection("hosted")).map(({ id, data }) => ({ id, data })),
+  ),
   labels: await document("labels"),
   uses: await document("uses"),
   accessibility: await document("accessibility"),
   media: await document("media"),
 } as Collections);
+
+/** The labels filters narrow by (content/labels.yaml). */
+export const labels = (await document("labels")) as Labels;
+
+/** Every page's words, by language and page, such as `en/about`. */
+const PAGES = new Map((await getCollection("pages")).map(({ id, data }) => [id, data]));
+
+/**
+ * One page's words.
+ *
+ * @param page The page's file name in `content/pages/<lang>/`, such as `about`.
+ * @param lang The language.
+ * @returns The page's front matter, checked.
+ */
+export const pageCopy = (page: string, lang: Lang = defaultLang): PageCopy => {
+  const copy = PAGES.get(`${lang}/${page}`) ?? PAGES.get(`${defaultLang}/${page}`);
+  if (!copy) throw new Error(`No page copy: content/pages/${lang}/${page}.md`);
+  return copy;
+};
 
 /** Builds a lookup that fails loudly on a missing key, since content references are checked at load. */
 const index = <T>(

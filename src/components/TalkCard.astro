@@ -1,0 +1,37 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A talk card with its real thumbnail.
+import Held from "./Held.astro";
+import VideoButton from "./VideoButton.astro";
+import { cap, tierName } from "../lib/cards";
+import type { Talk } from "../lib/content";
+
+interface Props {
+  talk: Talk;
+  withId?: boolean;
+}
+
+const { talk: k, withId = true } = Astro.props;
+const kind = k.tags[0] ?? "talk";
+---
+
+<article class="talk" id={withId ? k.id : undefined}>
+  <VideoButton
+    id={k.yt}
+    title={k.title}
+    sizes={k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 1000px) 33vw, 100vw"}
+  />
+  <div class="talk-body">
+    <p class="eyebrow">
+      {kind === "talk" ? tierName(k.tier) : cap(kind)} · {k.year}
+    </p>
+    <h3 class="talk-title">
+      <Held text={k.title} />
+    </h3>
+    <p class="muted">
+      <Held text={k.venue} />
+    </p>
+  </div>
+</article>

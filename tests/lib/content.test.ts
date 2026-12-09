@@ -3,13 +3,13 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { parse, stringify } from "yaml";
 import { content } from "../../src/lib/content";
-import { readContent } from "../../src/lib/content/files";
+import { readContent, readPages } from "../../src/lib/content/files";
 import { ContentError } from "../../src/lib/content/load";
 
 const copies: string[] = [];
@@ -93,5 +93,96 @@ describe("content @smoke", () => {
       ]),
     );
     expect(error.file).toMatch(/posts\.yaml/);
+  });
+});
+
+/** A copy of content/ to change by hand. */
+const copyOf = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "content-"));
+  copies.push(root);
+  cpSync("content", root, { recursive: true });
+  return root;
+};
+
+describe("adding content needs no code (N-095)", () => {
+  test("a new record file joins its collection in order", () => {
+    const root = copyOf();
+    const bench = parse(readFileSync(join(root, "workshop/entryway-bench.yaml"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    writeFileSync(
+      join(root, "workshop/test-stool.yaml"),
+      stringify({ ...bench, slug: "test-stool", title: "Test stool", order: 999 }),
+    );
+    const read = readContent(root);
+    expect(read.workshop.at(-1)?.slug).toBe("test-stool");
+  });
+
+  test("a new post joins the list", () => {
+    const root = copyOf();
+    const posts = parse(readFileSync(join(root, "posts.yaml"), "utf8")) as Record<
+      string,
+      unknown
+    >[];
+    writeFileSync(
+      join(root, "posts.yaml"),
+      stringify([...posts, { ...posts[0], title: "A test post", date: "2026-12-01" }]),
+    );
+    expect(readContent(root).posts.some((p) => p.title === "A test post")).toBe(true);
+  });
+});
+
+describe("page files (N-096)", () => {
+  test("every page file is read and checked", () => {
+    expect(readPages().map((p) => p.id)).toContain("en/about");
+  });
+
+  test("an unknown key names the file and the key", () => {
+    const root = copyOf();
+    const file = join(root, "pages/en/about.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace("title: About", "title: About\nheadline: Hi"),
+    );
+    const error = errorOf(() => readPages(root));
+    expect(error.message).toContain("pages/en/about.md");
+    expect(error.message).toMatch(/headline/);
+  });
+
+  test("a file without front matter says so", () => {
+    const root = copyOf();
+    writeFileSync(join(root, "pages/en/about.md"), "Just prose.\n");
+    expect(errorOf(() => readPages(root)).message).toMatch(/front matter/);
+  });
+});
+
+/** The example post with another date. */
+const examplePost = (date: string): string =>
+  readFileSync("content/posts/_example/index.mdx", "utf8").replace(/^date: .*$/m, `date: ${date}`);
+
+describe("hosted posts (N-036, N-095)", () => {
+  test("the template folder is never read", () => {
+    expect(content.posts.some((p) => p.title.startsWith("A post's title"))).toBe(false);
+  });
+
+  test("a new post folder joins the list by date, with its slug from the folder", () => {
+    const root = copyOf();
+    mkdirSync(join(root, "posts/2026-12-new-bench"), { recursive: true });
+    writeFileSync(join(root, "posts/2026-12-new-bench/index.mdx"), examplePost("2099-01-01"));
+    const first = readContent(root).posts[0];
+    expect(first).toMatchObject({ hosted: true, slug: "new-bench", order: 1 });
+  });
+
+  test("a post's bad front matter names its file and key", () => {
+    const root = copyOf();
+    mkdirSync(join(root, "posts/2026-12-bad"), { recursive: true });
+    writeFileSync(
+      join(root, "posts/2026-12-bad/index.mdx"),
+      examplePost("2026-12-01").replace("lang: en", "lang: fr"),
+    );
+    const error = errorOf(() => readContent(root));
+    expect(error.message).toContain("posts/2026-12-bad/index.mdx");
+    expect(error.message).toMatch(/lang/);
   });
 });

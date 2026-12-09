@@ -173,7 +173,21 @@ export const schemasFor = (labels: Labels) => {
     .refine((p) => (p.hosted ? Boolean(p.slug) : Boolean(p.url && p.source)), {
       error: "a hosted post needs a slug; an external post needs a url and a source",
     });
+  /** A hosted post's front matter (content/posts/<yyyy-mm>-<slug>/index.mdx). */
+  const hosted = z.strictObject({
+    title: text,
+    // Astro reads front matter as YAML 1.1, which turns a bare date into a Date.
+    date: z.preprocess((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v), isoDate),
+    lang: z.literal("en"),
+    section: oneOf(labels.posts.section, "post section"),
+    sub: oneOf(labels.posts.sub, "post sub-section"),
+    excerpt: text.optional(),
+    img: text.optional(),
+    read: z.number().int().positive().optional(),
+    pin: z.boolean().optional(),
+  });
   return {
+    hosted,
     roles: role,
     education: school,
     software,
@@ -231,6 +245,50 @@ export const mediaSchema = z.strictObject({
   ),
 });
 
+/** A card that opens another page: a section on a hub page, or a door on Home. */
+const pageCard = z.strictObject({
+  name: text,
+  path: z.string(),
+  icon: text,
+  art: text.optional(),
+  desc: text,
+  count: text.optional(),
+});
+
+/** A section's heading, its intro and its "see all" link's words. */
+const sectionCopy = z.strictObject({
+  title: text,
+  intro: text.optional(),
+  more: text.optional(),
+});
+
+/**
+ * `content/pages/<lang>/<page>.md`: one page's words. The front matter holds the head and header
+ * lines and the page's short copy; the body holds its prose, in Markdown.
+ */
+export const pageSchema = z.strictObject({
+  title: text,
+  description: text.optional(),
+  kicker: text.optional(),
+  lede: text.optional(),
+  meta: text.optional(),
+  /** The button under the header. */
+  action: text.optional(),
+  /** Cards that open other pages, in order. */
+  cards: z.array(pageCard).optional(),
+  /** Each section's heading, by section. */
+  sections: z.record(z.string(), sectionCopy).optional(),
+  /** The records a section shows, by section: ids, slugs or post titles. */
+  picks: z.record(z.string(), z.array(text)).optional(),
+  /** Rows of words, such as a table's, by name. */
+  rows: z.record(z.string(), z.array(z.array(z.string()))).optional(),
+  /** Any other short copy, by name. */
+  strings: z.record(z.string(), z.string()).optional(),
+});
+
+/** One page's words. */
+export type PageCopy = z.infer<typeof pageSchema>;
+
 type Schemas = ReturnType<typeof schemasFor>;
 /** One role in the experience timeline. */
 export type Role = z.infer<Schemas["roles"]>;
@@ -248,6 +306,9 @@ export type Project = z.infer<Schemas["workshop"]>;
 export type Work = z.infer<Schemas["studio"]>;
 /** One post, hosted or external. */
 export type Post = z.infer<Schemas["posts"]>;
+
+/** A hosted post's front matter. */
+export type HostedPost = z.infer<Schemas["hosted"]>;
 /** The kit page. */
 export type Uses = z.infer<typeof usesSchema>;
 /** The accessibility statement. */

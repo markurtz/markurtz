@@ -5,8 +5,11 @@
 // release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages, N-137),
 // and SITE_URL the public address for canonicals and feeds. Pages build their own HTML from
 // src/lib (N-136); Astro bundles the stylesheet, the fonts and the site script.
+import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
+import { satteri } from "@astrojs/markdown-satteri";
+import { MARKDOWN } from "./src/lib/markdown.ts";
 
 export default defineConfig({
   site: process.env.SITE_URL || "https://markurtz.github.io/markurtz/",
@@ -23,7 +26,12 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
-  integrations: [react()],
+  // MDX for hosted posts; it uses the Markdown processor and plugins below.
+  integrations: [react(), mdx()],
+  // Page prose and posts keep their words exactly as written: straight quotes stay straight.
+  markdown: {
+    processor: satteri(MARKDOWN),
+  },
   vite: {
     build: {
       // Never inline scripts or fonts as data: URLs, so script-src stays 'self' (N-153).

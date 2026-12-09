@@ -13,18 +13,15 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
-import { pageContext } from "./html";
 import { ogImageKey } from "./layout";
-import { routes } from "./pages/routes";
+import { routes } from "./routes";
 
 /** Preview size. */
 export const OG = { width: 1200, height: 630 } as const;
 
 /** Every preview image some page uses, by key (a photo key, or `<film>-poster`). */
 export const ogKeys = (): string[] =>
-  [
-    ...new Set(routes.map((r) => ogImageKey(r.build(pageContext(r.path)))).filter(Boolean)),
-  ].toSorted();
+  [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
 
 /** The placeholder's file name in public/media. */
 const PLACEHOLDER_FILE = "placeholder.svg";

@@ -9,12 +9,16 @@
  * @module
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import type { z } from "zod";
 
 import {
+  pageSchema,
+  type HostedPost,
+  type Post,
+  type PageCopy,
   accessibilitySchema,
   DOCUMENTS,
   labelsSchema,
@@ -26,7 +30,15 @@ import {
   type Labels,
   type RecordCollection,
 } from "./schema.ts";
-import { assemble, ContentError, type Collections, type Content, type Entry } from "./load.ts";
+import {
+  assemble,
+  ContentError,
+  mergePosts,
+  POSTS_DIR,
+  type Collections,
+  type Content,
+  type Entry,
+} from "./load.ts";
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "content";
@@ -94,6 +106,32 @@ const yamlOf = (file: string): unknown => {
   }
 };
 
+/** The hosted posts' folders: every `content/posts/<folder>/index.mdx` but the `_` templates. */
+export const hostedFolders = (root = CONTENT_DIR): string[] => {
+  const dir = join(root, POSTS_DIR);
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => !f.startsWith("_") && existsSync(join(dir, f, "index.mdx")))
+        .toSorted()
+    : [];
+};
+
+/** Every hosted post's front matter, checked, and its body, by folder. */
+export const readHosted = (
+  root = CONTENT_DIR,
+  schema: z.ZodType = schemasFor(readLabels(root)).hosted,
+): (Entry<HostedPost> & { body: string })[] =>
+  hostedFolders(root).map((folder) => {
+    const file = `${root}/${POSTS_DIR}/${folder}/index.mdx`;
+    const { data, body } = splitPage(
+      file,
+      readFileSync(join(root, POSTS_DIR, folder, "index.mdx"), "utf8"),
+    );
+    return { id: folder, data: check(file, data, schema) as HostedPost, body };
+  });
+
+export { POSTS_DIR };
+
 /**
  * Reads and checks every collection.
  *
@@ -124,14 +162,46 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
     ]),
   );
+  const collections = Object.fromEntries(RECORDS.map((name) => [name, records(name)]));
+  collections["posts"] = mergePosts(
+    collections["posts"] as Entry<Post>[],
+    readHosted(root, schemas.hosted),
+  );
   return {
-    ...(Object.fromEntries(RECORDS.map((name) => [name, records(name)])) as unknown as Pick<
-      Collections,
-      RecordCollection
-    >),
+    ...(collections as unknown as Pick<Collections, RecordCollection>),
     ...(documents as Pick<Collections, DocumentCollection>),
   };
 };
 
 /** Every collection read and put together, as the site sees it. */
+/** Where each language's page files live. */
+export const PAGES_DIR = "pages";
+
+/** A page file split into its front matter and its Markdown body. */
+export const splitPage = (file: string, text: string): { data: unknown; body: string } => {
+  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  if (!m) throw new ContentError(file, ["the file: no front matter between --- lines"]);
+  try {
+    return { data: parse(m[1] ?? ""), body: m[2] ?? "" };
+  } catch (error) {
+    throw new ContentError(file, [error instanceof Error ? error.message : String(error)]);
+  }
+};
+
+/**
+ * Reads and checks every page file, for code that runs outside Astro.
+ *
+ * @param root The content folder.
+ * @returns One entry per page, with its id (`en/about`), front matter and body.
+ */
+export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] =>
+  readdirSync(join(root, PAGES_DIR), { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".md"))
+    .toSorted()
+    .map((f) => {
+      const file = `${root}/${PAGES_DIR}/${f}`;
+      const { data, body } = splitPage(file, readFileSync(join(root, PAGES_DIR, f), "utf8"));
+      return { id: f.replace(/\.md$/, ""), data: check(file, data, pageSchema), body };
+    });
+
 export const readContent = (root = CONTENT_DIR): Content => assemble(readCollections(root));

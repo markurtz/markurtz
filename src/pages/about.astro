@@ -1,0 +1,59 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// About: who Mark is, in his words, and where else to find him.
+import Held from "../components/Held.astro";
+import Icon from "../components/Icon.astro";
+import Img from "../components/Img.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Prose from "../components/Prose.astro";
+import Section from "../components/Section.astro";
+import Base from "../layouts/Base.astro";
+import { pageCopy } from "../lib/content";
+import { pageContext } from "../lib/html";
+import { siteConfig } from "../site.config";
+
+Astro.locals.ctx = pageContext("about/");
+const copy = pageCopy("about");
+const s = copy.strings ?? {};
+---
+
+<Base>
+  <PageHeader
+    kicker={copy.kicker}
+    title={s["heading"] ?? copy.title}
+    lede={copy.lede}
+    art="about"
+  />
+  <section class="section section--flush" aria-label={s["bio"]}>
+    <div class="frame about-grid">
+      <figure class="about-portrait">
+        <Img key="avatar" alt={s["portrait"]} sizes="(min-width: 900px) 360px, 100vw" />
+      </figure>
+      <div class="prose">
+        <Prose page="about" />
+      </div>
+    </div>
+  </section>
+  <Section id="find-h" title={copy.sections?.["find"]?.title ?? ""} cls="section--tint">
+    <ul class="profiles" role="list">
+      {siteConfig.profiles.map(({ name, handle, url, icon }) => (
+        <li class="card profile">
+          <span class="profile-icon">
+            <Icon name={icon} />
+          </span>
+          <span>
+            <a class="stretch" href={url} rel="me noopener">
+              {name}
+            </a>
+            <small>
+              <Held text={handle} />
+            </small>
+          </span>
+          <Icon name="arrow-up-right" />
+        </li>
+      ))}
+    </ul>
+  </Section>
+</Base>

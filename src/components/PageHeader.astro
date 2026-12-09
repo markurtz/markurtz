@@ -1,0 +1,86 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The page header, styled after the share banners: the three-part line, a large title with its
+// parent as a link before it, a muted line, and the page's art on the right.
+import ArtPic from "./ArtPic.astro";
+import Held from "./Held.astro";
+import { useTranslations } from "../i18n/utils";
+import { heroArt } from "../lib/art";
+
+interface Props {
+  /** The way up: the last entry with a path becomes the link before the title. */
+  trail?: readonly (readonly [string, string])[] | undefined;
+  /** The three-part line over the title. */
+  kicker?: string | undefined;
+  title: string;
+  /** The muted line under the title; the `lede` slot takes markup instead. */
+  lede?: string | undefined;
+  /** A small meta line; the `meta` slot takes markup instead. */
+  meta?: string | undefined;
+  /** Hero art; defaults by page path, then the marker k. */
+  art?: string | undefined;
+  cls?: string;
+}
+
+const { trail, kicker, title, lede, meta, art, cls = "" } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const key = heroArt(ctx.path, art);
+const up = trail ? [...trail].toReversed().find(([, to]) => to) : undefined;
+// A slot passed on by another component is always there, so test what it renders.
+const metaHtml = Astro.slots.has("meta") ? (await Astro.slots.render("meta")).trim() : "";
+const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("actions")).trim() : "";
+---
+
+<header class={`ph ${cls}`}>
+  <div class="ph-art page-art" data-page-art={key} data-page-art-once>
+    <ArtPic kind="heroes" name={key} width={1920} height={660} />
+  </div>
+  <div class="frame">
+    <div class="ph-text">
+      {kicker && (
+        <nav class="ph-trail" aria-label={t("a11y.breadcrumb")}>
+          <ol role="list">
+            <li>
+              <span aria-current="page">
+                <Held text={kicker} />
+              </span>
+            </li>
+          </ol>
+        </nav>
+      )}
+      <h1 class="ph-title">
+        {up ? (
+          <>
+            <a class="ph-up" href={ctx.href(up[1])}>
+              <Held text={up[0]} />
+            </a>
+            <span class="ph-sep" aria-hidden="true">
+              /
+            </span>
+            <span class="ph-here">
+              <Held text={title} />
+            </span>
+          </>
+        ) : (
+          <Held text={title} />
+        )}
+      </h1>
+      {lede && (
+        <p class="ph-lede">
+          <Held text={lede} />
+        </p>
+      )}
+      {(metaHtml || meta) && (
+        <p class="ph-meta">{metaHtml ? <Fragment set:html={metaHtml} /> : <Held text={meta} />}</p>
+      )}
+      {actionsHtml && (
+        <div class="actions">
+          <Fragment set:html={actionsHtml} />
+        </div>
+      )}
+    </div>
+  </div>
+</header>

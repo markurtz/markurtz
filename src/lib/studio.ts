@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Studio's addresses and lines: every photo and film has its own page and embed page (N-143), and
+ * each work's pages share the lines worked out here.
+ *
+ * @module
+ */
+
+import { useTranslations } from "../i18n/utils";
+import { fill, stPlace } from "./cards";
+import { absolute } from "./config";
+import type { Work } from "./content";
+import { plain, type PageContext } from "./html";
+import type { Moment } from "./gallery";
+
+const t = useTranslations();
+
+/** A Studio item: a 1-based photo number, or the work's film. */
+export type Which = number | "film";
+
+/** The items a work's pages list, film first. Works shown as a YouTube video have none. */
+export const studioItemsOf = (s: Work): Which[] =>
+  s.yt ? [] : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
+
+/** A Studio item's path inside the site. */
+export const itemPath = (s: Work, which: Which): string => `studio/${s.slug}/${which}/`;
+
+/** An item's public page, embed page and link from the current page. */
+export interface ItemLink {
+  readonly page: string;
+  readonly embed: string;
+  readonly local: string;
+}
+
+/** The public page, embed page and local link for each item of a work, from one page. */
+export const itemLinks =
+  (ctx: PageContext, s: Work) =>
+  (which: Which): ItemLink => ({
+    page: absolute(itemPath(s, which)),
+    embed: absolute(`embed/${itemPath(s, which)}`),
+    local: ctx.href(itemPath(s, which)),
+  });
+
+/** A Studio work's three-part line. */
+export const workKick = (s: Work): string =>
+  t(s.yt || s.film ? "studio.kickFilm" : "studio.kickPhoto");
+
+/** When a work was shot: its month (held for launch) and year. */
+export const workWhen = (s: Work): string => fill("studio.month", { year: s.shown ?? s.year });
+
+/** The header line on a work page: place · month year · what's inside. */
+export const workMeta = (s: Work): string =>
+  `${stPlace(s, false)} · ${workWhen(s)} · ${
+    s.yt
+      ? t("studio.metaFilm")
+      : s.film
+        ? fill("studio.metaFilmAnd", { n: s.photos.length })
+        : fill("studio.photos", { n: s.photos.length })
+  }`;
+
+/** A work page's description. */
+export const workDescription = (s: Work): string =>
+  fill(s.film || s.yt ? "studio.descFilm" : "studio.desc", { title: s.title, place: s.place });
+
+/** A work page's opening line: how many days, where. */
+export const workLede = (s: Work): string =>
+  fill(/Peninsula|coast/.test(s.place) ? "studio.ledeOn" : "studio.ledeIn", {
+    place: stPlace(s, false).replace(/^(⟦?)The /, "$1the "),
+  });
+
+/** A photo's alternative text: "Title, photo 3 of 12". */
+export const photoAlt = (s: Work, n: number): string =>
+  fill("studio.photoOf", { title: s.title, n, total: s.photos.length });
+
+/**
+ * A trip's photos as days. Real dates come from each photo's capture time; until then the days are
+ * stand-ins (two photos a day).
+ *
+ * @param keys The photos to show.
+ * @param offset The number of the first one, less one.
+ */
+export const storyDays = (keys: readonly string[], offset: number): Moment[] => {
+  const days: { key: string; n: number }[][] = [];
+  keys.forEach((key, i) => {
+    const item = { key, n: i + offset };
+    if (i % 2) days[days.length - 1]?.push(item);
+    else days.push([item]);
+  });
+  return days.map((d, i) => ({
+    id: `day-${i + 1}`,
+    label: fill("studio.day", { n: i + 1 }),
+    sub: fill(d.length === 1 ? "studio.dayPhoto" : "studio.dayPhotos", { n: d.length }),
+    at: days.length > 1 ? i / (days.length - 1) : 0,
+    items: d,
+  }));
+};
+
+/** An item's name on its page: "Film", or "Photo 3 of 12". */
+export const itemName = (s: Work, which: Which): string =>
+  which === "film" ? t("item.film") : fill("item.photo", { n: which, total: s.photos.length });
+
+/** An item page's title: "Title, film" or "Title, photo 3". */
+export const itemTitle = (s: Work, which: Which): string =>
+  which === "film"
+    ? fill("item.titleFilm", { title: s.title })
+    : fill("item.titlePhoto", { title: s.title, n: which });
+
+/** An item page's description. */
+export const itemDescription = (s: Work, which: Which): string =>
+  which === "film"
+    ? fill("item.descFilm", { title: plain(s.title), place: plain(s.place) })
+    : fill("item.descPhoto", {
+        n: which,
+        total: s.photos.length,
+        title: plain(s.title),
+        place: plain(s.place),
+      });
+
+/** An item's alternative text. */
+export const itemAlt = (s: Work, which: Which): string =>
+  which === "film" ? fill("studio.film", { title: s.title }) : photoAlt(s, which);

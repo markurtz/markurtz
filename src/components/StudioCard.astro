@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A Studio work: title on the photo, a mosaic for sets, and a film that plays on hover.
+import PhotoCard from "./PhotoCard.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill, stLine } from "../lib/cards";
+import type { Work } from "../lib/content";
+
+interface Props {
+  work: Work;
+  withId?: boolean;
+  priority?: boolean;
+  hover?: boolean;
+}
+
+const { work: s, withId = true, priority = false, hover = true } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<PhotoCard
+  id={withId ? s.slug : ""}
+  href={ctx.href(`studio/${s.slug}/`)}
+  eye={stLine(s)}
+  hover={hover}
+  title={s.title}
+  photos={s.photos}
+  film={s.film ?? null}
+  count={s.yt ? t("studio.video") : fill("studio.photos", { n: s.photos.length })}
+  over
+  priority={priority}
+/>

@@ -1,0 +1,38 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A section with a heading row, an optional intro and "see all" link, then its body.
+import Held from "./Held.astro";
+import More from "./More.astro";
+
+interface Props {
+  id: string;
+  title: string;
+  intro?: string | undefined;
+  cls?: string;
+  /** The "see all" link: where it goes and its words. */
+  more?: readonly [href: string, label: string] | undefined;
+}
+
+const { id, title, intro, cls = "", more } = Astro.props;
+---
+
+<section class={`section ${cls}`} aria-labelledby={id}>
+  <div class="frame">
+    <div class="section-h">
+      <div>
+        <h2 class="h2" id={id}>
+          <Held text={title} />
+        </h2>
+        {intro && (
+          <p class="section-intro">
+            <Held text={intro} />
+          </p>
+        )}
+      </div>
+      {more && <More href={more[0]} label={more[1]} />}
+    </div>
+    <slot />
+  </div>
+</section>

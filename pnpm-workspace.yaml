@@ -14,7 +14,11 @@ catalog:
   # The web app (.).
   astro: 7.4.12
   "@astrojs/react": 7.1.9
+  # Hosted posts are MDX (content/posts/<yyyy-mm>-<slug>/index.mdx).
+  "@astrojs/mdx": 8.1.6
   "@astrojs/check": 0.9.12
+  # Astro's Markdown processor, named so the config can add the held-mark and link plugins.
+  "@astrojs/markdown-satteri": 0.4.10
   # oxfmt's npm build formats .astro files with the Astro compiler; node:format
   # runs it for every file type it formats.
   oxfmt: 0.80.0

@@ -1,0 +1,40 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Studio list: every place, as photo cards, then the kit it was shot with.
+import Btn from "../../components/Btn.astro";
+import Held from "../../components/Held.astro";
+import ListPage from "../../components/ListPage.astro";
+import Section from "../../components/Section.astro";
+import Base from "../../layouts/Base.astro";
+import { pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { studioItems } from "../../lib/items";
+
+const ctx = pageContext("studio/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("studio");
+const kit = copy.sections?.["kit"];
+---
+
+<Base>
+  <ListPage copy={copy} items={studioItems(ctx)} view="feature" noCount>
+    <Btn
+      slot="actions"
+      href={ctx.href("uses/#uses-camera-and-editing")}
+      label={copy.action ?? ""}
+      lead="camera"
+    />
+    <Section
+      id="kit-h"
+      title={kit?.title ?? ""}
+      cls="section--tint"
+      more={[ctx.href("uses/"), kit?.more ?? ""]}
+    >
+      <p class="lede">
+        <Held text={kit?.intro} />
+      </p>
+    </Section>
+  </ListPage>
+</Base>

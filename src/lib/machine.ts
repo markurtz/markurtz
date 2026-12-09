@@ -12,8 +12,8 @@
 import { absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { esc, pageContext, plain } from "./html";
-import { publicPaths, routes } from "./pages/routes";
+import { esc, plain } from "./html";
+import { publicPaths, routes } from "./routes";
 
 /** A post's public address: its page here, or the original. */
 const link = (p: Post): string =>
@@ -110,8 +110,7 @@ export const llms = (): string => {
   const { name, description } = site();
   const byPath = new Map(routes.map((r) => [r.path, r]));
   const line = (path: string): string => {
-    const route = byPath.get(path);
-    const page = route?.build(pageContext(path));
+    const page = byPath.get(path);
     const title = page ? (page.home ? "Home" : unmark(plain(page.title))) : path;
     return `- [${title}](${absolute(path)})${page?.description ? `: ${unmark(page.description)}` : ""}`;
   };

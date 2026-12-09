@@ -1,0 +1,59 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Workshop: the three sections as cards, the featured project and what is in progress.
+import Btn from "../../components/Btn.astro";
+import FeaturedCard from "../../components/FeaturedCard.astro";
+import PageHeader from "../../components/PageHeader.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import Section from "../../components/Section.astro";
+import SmallCard from "../../components/SmallCard.astro";
+import SubnavCards from "../../components/SubnavCards.astro";
+import Base from "../../layouts/Base.astro";
+import { wsSmall } from "../../lib/cards";
+import { content, labels, pageCopy, projectBySlug } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+
+const ctx = pageContext("workshop/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("workshop");
+const sections = copy.sections ?? {};
+const counts = Object.fromEntries(
+  labels.workshop.sub.map((sub) => [
+    `workshop/${sub}/`,
+    content.workshop.filter((w) => w.sub === sub).length,
+  ]),
+);
+---
+
+<Base>
+  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
+    <Btn
+      slot="actions"
+      href={ctx.href("uses/#uses-woodshop")}
+      label={copy.action ?? ""}
+      lead="hammer"
+    />
+  </PageHeader>
+  <SubnavCards cards={copy.cards ?? []} counts={counts} />
+  <Section id="feat-h" title={sections["feat"]?.title ?? ""}>
+    <ul class="view" role="list">
+      {(copy.picks?.["feat"] ?? []).map((slug) => (
+        <li>
+          <FeaturedCard project={projectBySlug(slug)} withId={false} />
+        </li>
+      ))}
+    </ul>
+  </Section>
+  <Section id="wip-h" title={sections["wip"]?.title ?? ""}>
+    <ul class="view sc-grid" role="list">
+      {(copy.picks?.["wip"] ?? []).map((slug) => (
+        <li>
+          <SmallCard card={wsSmall(ctx, projectBySlug(slug))} />
+        </li>
+      ))}
+    </ul>
+  </Section>
+  <PostStrip section="workshop" />
+</Base>

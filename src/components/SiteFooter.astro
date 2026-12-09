@@ -1,0 +1,52 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The footer: the pages not in the header, every profile and the feed, and the licence line.
+import Icon from "./Icon.astro";
+import Lockup from "./Lockup.astro";
+import { useTranslations } from "../i18n/utils";
+import { siteConfig } from "../site.config";
+
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const links = siteConfig.more.filter(({ label }) => label !== "nav.rss");
+const socials = [
+  ...siteConfig.profiles.map(({ name, url, icon }) => ({ name, url, icon, rel: "me noopener" })),
+  { name: t("nav.rss"), url: ctx.href("blog/feed.xml"), icon: "rss", rel: undefined },
+];
+---
+
+<footer class="site-foot">
+  <div class="frame foot-in">
+    <div class="foot-right">
+      <nav aria-label={t("nav.footer")}>
+        <ul class="foot-links" role="list">
+          {links.map(({ label, path }) => (
+            <li>
+              <a href={ctx.href(path)}>{t(label)}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <ul class="soc" role="list">
+        {socials.map(({ name, url, icon, rel }) => (
+          <li>
+            <a class="icon-btn" href={url} rel={rel} title={name}>
+              <Icon name={icon} label={name} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="foot-base">
+      <Lockup />
+      <p>
+        <a href={ctx.href("colophon/#licences")}>{t("footer.licences")}</a> ·{" "}
+        <a href="https://github.com/markurtz/markurtz" rel="noopener">
+          {t("footer.source")}
+        </a>
+      </p>
+    </div>
+  </div>
+</footer>

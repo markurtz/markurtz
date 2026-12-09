@@ -2,22 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The document around every page, ported from the mock's `layout()`: the head (title, canonical,
- * link previews, icons, feeds, the Content Security Policy and the theme script) and the body's
- * shell. `Base.astro` places these strings and lets Astro add the bundled stylesheet and script.
+ * What the head of every page needs beyond its route's row: the theme script and its hash, the
+ * Content Security Policy, preview images and the Person data on Home. `Base.astro` writes the head.
  *
  * @module
  */
 
 import { createHash } from "node:crypto";
-import { footer, header, personLd, banner } from "./components/shell";
 import { MEDIA_BASE, absolute } from "./config";
-import { content } from "./content";
-import { esc, plain, type PageContext } from "./html";
-import type { Page } from "./pages/shared";
-import { unmark } from "./held";
-import { artSubjects, finish } from "./render";
+import type { PageMeta } from "./routes";
 import { ytThumb } from "./youtube";
+import { siteConfig } from "../site.config";
 
 /**
  * Applies the saved theme before first paint, so a dark-theme visitor never sees a light flash.
@@ -61,111 +56,21 @@ export const mediaUrl = (file: string): string =>
   MEDIA_BASE ? `${MEDIA_BASE}${file}` : absolute(`media/${file}`);
 
 /** The link-preview image for a page: its photo or film poster cropped to 1200×630, else the section banner. */
-export const ogImageKey = (page: Page): string =>
+export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>
   // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.
   page.film ? `${page.film.key}-poster` : page.image && !ytThumb(page.image) ? page.image : "";
 
-/**
- * The head's contents for one page.
- *
- * @param ctx The page's link helpers.
- * @param page What the page function returned.
- * @param finished The finished body, to find the art it shows.
- * @param base For the 404 page: a base address, so its relative links work at any depth.
- */
-export const head = (ctx: PageContext, page: Page, finished: string, base = ""): string => {
-  const { name, description: siteDescription } = content.site;
-  const description = page.description ?? siteDescription;
-  const title = page.home ? name : `${plain(page.title)} · ${name}`;
-  const shortTitle = page.home ? name : plain(page.title);
-  const url = absolute(ctx.path);
-  const ogKey = ogImageKey(page);
-  const ogImg = ogKey
-    ? absolute(`media/og/${ogKey}.jpg`)
-    : absolute(`media/art/png/banners/${banner(ctx.path)}.png`);
-  const subjects = artSubjects(finished);
-  const art = (file: string): string =>
-    `<script src="${ctx.asset(`assets/art/${file}`)}" defer></script>`;
-  // Held marks never show in the head: previews and search results get the plain words.
-  return unmark(
-    [
-      '<meta charset="utf-8">',
-      '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      `<meta http-equiv="Content-Security-Policy" content="${csp()}">`,
-      '<meta name="referrer" content="strict-origin-when-cross-origin">',
-      base ? `<base href="${base}">` : "",
-      '<meta name="color-scheme" content="light dark">',
-      '<meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">',
-      '<meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">',
-      `<title>${esc(title)}</title>`,
-      `<meta name="description" content="${esc(description)}">`,
-      page.noindex
-        ? '<meta name="robots" content="noindex">'
-        : `<link rel="canonical" href="${url}">`,
-      `<meta property="og:type" content="${page.home ? "website" : "article"}">`,
-      `<meta property="og:title" content="${esc(shortTitle)}">`,
-      `<meta property="og:description" content="${esc(description)}">`,
-      `<meta property="og:url" content="${url}">`,
-      `<meta property="og:site_name" content="${esc(name)}">`,
-      `<meta property="og:image" content="${ogImg}">`,
-      `<meta property="og:image:type" content="${ogKey ? "image/jpeg" : "image/png"}">`,
-      '<meta property="og:image:width" content="1200">',
-      '<meta property="og:image:height" content="630">',
-      ogKey
-        ? `<meta property="og:image:alt" content="${esc(page.imageAlt ?? plain(page.title))}">`
-        : "",
-      ...(page.film && ctx.film(page.film.key).src
-        ? [
-            `<meta property="og:video" content="${mediaUrl(`${page.film.key}.mp4`)}">`,
-            '<meta property="og:video:type" content="video/mp4">',
-            '<meta property="og:video:width" content="960">',
-            '<meta property="og:video:height" content="540">',
-          ]
-        : []),
-      '<meta name="twitter:card" content="summary_large_image">',
-      `<meta name="twitter:title" content="${esc(shortTitle)}">`,
-      `<meta name="twitter:description" content="${esc(description)}">`,
-      `<meta name="twitter:image" content="${ogImg}">`,
-      `<link rel="icon" href="${ctx.asset("media/art/mark/favicon.ico")}" sizes="16x16 32x32 48x48">`,
-      `<link rel="icon" href="${ctx.asset("media/art/mark/favicon.svg")}" type="image/svg+xml">`,
-      `<link rel="apple-touch-icon" href="${ctx.asset("media/art/png/mark/apple-touch-icon.png")}">`,
-      `<link rel="manifest" href="${ctx.asset("media/art/mark/site.webmanifest")}">`,
-      `<link rel="alternate" type="application/rss+xml" title="${esc(name)}: Blog" href="${ctx.href("blog/feed.xml")}">`,
-      `<link rel="alternate" type="application/atom+xml" title="${esc(name)}: Blog (Atom)" href="${ctx.href("blog/atom.xml")}">`,
-      `<link rel="alternate" type="application/feed+json" title="${esc(name)}: Blog (JSON)" href="${ctx.href("blog/feed.json")}">`,
-      `<script>${THEME_SCRIPT}</script>`,
-      ...(subjects.length
-        ? [
-            art("field2.js"),
-            ...subjects.map((k) => art(`subj/${k}.js`)),
-            art("art-motion.js"),
-            art("page-art.js"),
-          ]
-        : []),
-      page.home
-        ? `<script type="application/ld+json">${JSON.stringify(personLd()).replace(/</g, "\\u003c")}</script>`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  );
-};
+/** The schema.org Person on the home page. */
+export const personLd = (): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: siteConfig.name,
+  url: absolute(),
+  jobTitle: siteConfig.job.title,
+  worksFor: { "@type": "Organization", name: siteConfig.job.org },
+  sameAs: siteConfig.profiles.map((p) => p.url),
+});
 
-/** The body's contents: skip link, header, main and footer, finished. */
-export const body = (ctx: PageContext, page: Page): string =>
-  finish(`<a class="skip-link" href="#main">Skip to content</a>
-${header(ctx, page.current ?? "")}
-<main id="main">
-${page.body}
-</main>
-${footer(ctx)}`);
-
-/** One whole page: the head's and the body's contents. */
-export const renderPage = (
-  ctx: PageContext,
-  page: Page,
-  base = "",
-): { head: string; body: string } => {
-  const finished = body(ctx, page);
-  return { head: head(ctx, page, finished, base), body: finished };
-};
+/** The share banner for a page: PNG, because link previews don't read SVG. */
+export const banner = (path: string): string =>
+  ["professional", "workshop", "studio", "blog"].find((s) => path.startsWith(`${s}/`)) ?? "default";

@@ -1,0 +1,175 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The shared list template (N-055): a toolbar with the filters as one segmented switch (each
+// option with its count), search and a year menu, all kept in the address. Pinned work sits at the
+// top as small highlight cards; then every item appears at full size in the timeline, each year a
+// large numeral in a left rail beside its cards.
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import ItemCard from "./ItemCard.astro";
+import JumpBar from "./JumpBar.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import { unmark } from "../lib/html";
+import {
+  filterCounts,
+  groupMarks,
+  isYear,
+  itemAttrs,
+  viewCls,
+  yearGroups,
+  yearsOf,
+  type Filter,
+  type Group,
+  type ListItem,
+} from "../lib/list";
+
+interface Props {
+  /** What the items are, in the plural: "repositories". */
+  noun: string;
+  items: readonly ListItem[];
+  filters?: readonly Filter[] | undefined;
+  /** The groups; one per year by default. */
+  groups?: readonly Group[] | undefined;
+  view?: string | undefined;
+  pinLabel?: string | undefined;
+  noPins?: boolean | undefined;
+  noCount?: boolean | undefined;
+  countPlain?: boolean | undefined;
+  /** What shows when nothing matches: a heading and a hint with `{clear}` for the clear button. */
+  empty?: readonly [string, string] | undefined;
+}
+
+const t = useTranslations();
+const {
+  noun,
+  items,
+  filters = [],
+  groups,
+  view = "grid",
+  pinLabel = t("list.pinned"),
+  noPins = false,
+  noCount = false,
+  countPlain = false,
+  empty = [t("list.empty"), t("list.emptyHint")],
+} = Astro.props;
+const years = yearsOf(items);
+const pinned = noPins ? [] : items.filter((i) => i.pinned);
+const grouped = groups ?? yearGroups(items);
+const seg = filterCounts(items, filters);
+const marks = groupMarks(items, grouped);
+const [hintBefore, hintAfter = ""] = empty[1].split("{clear}");
+const count = fill(countPlain ? "list.countPlain" : "list.count", { n: items.length, noun });
+---
+
+<div class="list" data-list data-noun={noun} data-count-plain={countPlain ? "" : undefined}>
+  {pinned.length > 0 && (
+    <section class="pin-band" data-pinned aria-label={unmark(pinLabel)}>
+      <h2 class="pin-h">
+        <Icon name="star" />
+        <Held text={pinLabel} />
+      </h2>
+      <ul class={`view ${pinned[0]?.small ? "sc-grid" : "view--compact"}`} role="list">
+        {pinned.map((i) => (
+          <li>{i.compact && <ItemCard card={i.compact} />}</li>
+        ))}
+      </ul>
+    </section>
+  )}
+  <div class="toolbar">
+    {seg.length > 0 && (
+      <div class="seg" role="group" aria-label={fill("list.filter", { noun })}>
+        <a href="?" aria-current="true">
+          {t("list.all")}
+          <i>{items.length}</i>
+        </a>
+        {seg.map(({ param, value, label, n, parent }) => (
+          <a
+            href={`?${parent ? `section=${parent}&` : ""}${param}=${value}`}
+            data-param={param}
+            data-value={value}
+            data-parent={parent}
+            class={parent ? "seg-sub" : undefined}
+            hidden={Boolean(parent)}
+          >
+            <Held text={label} />
+            <i>{n}</i>
+          </a>
+        ))}
+      </div>
+    )}
+    <form class="search-box tb-search" data-search role="search" action="" method="get">
+      <label class="vh" for="q">
+        {fill("list.search", { noun })}
+      </label>
+      <Icon name="search" />
+      <input
+        id="q"
+        name="q"
+        type="search"
+        placeholder={fill("list.search", { noun })}
+        autocomplete="off"
+      />
+    </form>
+    <div class="select">
+      <label class="vh" for="year">
+        {t("list.year")}
+      </label>
+      <select id="year" name="year">
+        <option value="">{t("list.allYears")}</option>
+        {years.map((y) => (
+          <option>{y}</option>
+        ))}
+      </select>
+    </div>
+  </div>
+  {marks.length >= 3 ? (
+    <div class="tl-row">
+      <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
+        {count}
+      </p>
+      <JumpBar marks={marks} label={t("list.jumpYear")} />
+    </div>
+  ) : (
+    <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
+      {count}
+    </p>
+  )}
+  {grouped.map(([label, test, v = view, asRail]) => {
+    const inGroup = items.filter(test);
+    const rail = asRail || isYear(label);
+    return (
+      inGroup.length > 0 && (
+        <section
+          class={rail ? "rail" : "group"}
+          id={isYear(label) ? `y-${label}` : undefined}
+          data-group
+          aria-label={unmark(label)}
+        >
+          <h2 class={rail ? "rail-y" : "group-h"}>
+            <Held text={label} />
+          </h2>
+          <ul class={viewCls(v)} role="list">
+            {inGroup.map((i) => (
+              <li {...itemAttrs(i)}>
+                <ItemCard card={i.card} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    );
+  })}
+  <div class="empty" data-empty hidden>
+    <p class="empty-h">{empty[0]}</p>
+    <p>
+      {hintBefore}
+      <button class="link-btn" type="button" data-clear>
+        {t("list.clear")}
+      </button>
+      {hintAfter}
+    </p>
+  </div>
+</div>

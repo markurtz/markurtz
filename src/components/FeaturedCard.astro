@@ -1,0 +1,62 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Featured work: the short split, a full row with the photo at 5/12 width.
+import GridArt from "./GridArt.astro";
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import Img from "./Img.astro";
+import { useTranslations } from "../i18n/utils";
+import type { UiKey } from "../i18n/ui";
+import { subName } from "../lib/cards";
+import type { Project } from "../lib/content";
+
+interface Props {
+  project: Project;
+  withId?: boolean;
+}
+
+const { project: w, withId = true } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const material = w.materials
+  ? /⟦/.test(w.materials)
+    ? `⟦${w.materials.replace(/[⟦⟧]/g, "").split(",")[0]}⟧`
+    : w.materials.split(",")[0]
+  : "";
+const facts = [material, w.time, w.files].filter((f): f is string => Boolean(f));
+---
+
+<article class="card ft2 ft2--split" id={withId ? w.slug : undefined}>
+  <div class="ft2-media">
+    {w.img ? (
+      <Img key={w.img} sizes="(min-width: 820px) 480px, 100vw" />
+    ) : (
+      <GridArt label={t("art.grid")} cells={12} />
+    )}
+  </div>
+  <div class="ft2-body">
+    <p class="eyebrow">
+      {subName(w.sub)} · {w.year} · {t("workshop.featured")}
+    </p>
+    <h3 class="ft2-title">
+      <a class="stretch" href={ctx.href(`workshop/${w.sub}/${w.slug}/`)}>
+        <Held text={w.title} />
+      </a>
+    </h3>
+    <p class="ft2-desc ft2-clamp">
+      <Held text={w.desc} />
+    </p>
+    <p class="ft2-facts">
+      {facts.map((f) => (
+        <span>
+          <Held text={f} />
+        </span>
+      ))}
+    </p>
+    <span class="more" aria-hidden="true">
+      {t(`workshop.more.${w.sub}` as UiKey)} <Icon name="arrow-right" />
+    </span>
+  </div>
+</article>

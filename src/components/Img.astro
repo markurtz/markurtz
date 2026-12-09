@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A photo by key from content/media.yaml, with its space reserved: lazy unless it is the page's
+// main image. A placeholder shows media/placeholder.svg; a `yt-` key shows YouTube's thumbnail.
+import { imgAttrs, unmark } from "../lib/html";
+
+interface Props {
+  key: string;
+  alt?: string | undefined;
+  sizes?: string;
+  priority?: boolean;
+  cls?: string;
+}
+
+const { key, alt = "", sizes = "100vw", priority = false, cls } = Astro.props;
+const a = imgAttrs(Astro.locals.ctx, key);
+---
+
+<img
+  class={cls || undefined}
+  src={a.src}
+  srcset={a.srcset}
+  sizes={a.srcset ? sizes : undefined}
+  width={a.width}
+  height={a.height}
+  alt={unmark(alt)}
+  decoding="async"
+  fetchpriority={priority ? "high" : undefined}
+  loading={priority ? undefined : "lazy"}
+/>

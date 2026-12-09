@@ -1,0 +1,22 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The three-part line on pages without a page header (404, link expired, Studio item tops).
+import { useTranslations } from "../i18n/utils";
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const t = useTranslations();
+---
+
+<nav class="ph-trail" aria-label={t("a11y.aboutPage")}>
+  <ol role="list">
+    <li>
+      <span>{text}</span>
+    </li>
+  </ol>
+</nav>

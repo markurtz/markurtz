@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Workshop section's list: Builds, Designs or Code.
+import type { GetStaticPaths } from "astro";
+import ListPage from "../../../components/ListPage.astro";
+import PostStrip from "../../../components/PostStrip.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { content, labels, pageCopy } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+import { workshopItems } from "../../../lib/items";
+
+export const getStaticPaths = (() =>
+  labels.workshop.sub.map((sub) => ({ params: { sub } }))) satisfies GetStaticPaths;
+
+const { sub } = Astro.params as { sub: string };
+const ctx = pageContext(`workshop/${sub}/`);
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const copy = pageCopy(sub);
+---
+
+<Base>
+  <ListPage
+    copy={copy}
+    trail={[
+      [t("nav.workshop"), "workshop/"],
+      [copy.title, ""],
+    ]}
+    items={workshopItems(
+      ctx,
+      content.workshop.filter((w) => w.sub === sub),
+    )}
+  >
+    <PostStrip section="workshop" />
+  </ListPage>
+</Base>

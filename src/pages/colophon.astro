@@ -1,0 +1,66 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Colophon: type, color, build, and the licences for the code, writing and photos.
+import PageHeader from "../components/PageHeader.astro";
+import Prose from "../components/Prose.astro";
+import Base from "../layouts/Base.astro";
+import { pageCopy } from "../lib/content";
+import { pageContext } from "../lib/html";
+
+Astro.locals.ctx = pageContext("colophon/");
+const copy = pageCopy("colophon");
+const s = copy.strings ?? {};
+const rows = copy.rows ?? {};
+const REPO = "https://github.com/markurtz/markurtz";
+---
+
+<Base>
+  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede} art="home" />
+  <section class="section section--flush">
+    <div class="frame">
+      <h2 class="h3 colo-h">{copy.sections?.["type"]?.title}</h2>
+      <div class="colo-type">
+        {(rows["faces"] ?? []).map(([kind, face, use]) => (
+          <div class="card colo-face">
+            <p class={`colo-sample colo-sample--${kind}`}>{s["sample"]}</p>
+            <p>
+              <b>{face}</b>
+              <small>{use}</small>
+            </p>
+          </div>
+        ))}
+      </div>
+      <ul class="colo-swatches" role="list">
+        {(rows["swatches"] ?? []).map(([name, hex]) => (
+          <li class="card">
+            <span class="colo-chip" style={`background:${hex}`} />
+            <b>{name}</b>
+            <code>{hex}</code>
+          </li>
+        ))}
+      </ul>
+      <h2 class="h3 colo-h">{copy.sections?.["build"]?.title}</h2>
+      <dl class="facts colo-build">
+        {(rows["build"] ?? []).map(([k, v]) => (
+          <div>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>{s["source"]}</dt>
+          <dd>
+            <a href={REPO} rel="noopener">
+              {REPO.replace(/^https:\/\//, "")}
+            </a>
+          </dd>
+        </div>
+      </dl>
+      <div class="prose">
+        <Prose page="colophon" />
+      </div>
+    </div>
+  </section>
+</Base>

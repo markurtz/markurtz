@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A compact card for the highlights at the top of a list: a thumbnail or an icon tile, then
+// eyebrow and title.
+import Ext from "./Ext.astro";
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import Img from "./Img.astro";
+import type { CompactCard } from "../lib/cards";
+
+interface Props {
+  card: CompactCard;
+}
+
+const { href, eye, title, thumb = "", iconName = "file", external = false } = Astro.props.card;
+---
+
+<article class="card cp">
+  <span class={`cp-media${thumb ? "" : " cp-media--icon"}`}>
+    {thumb ? <Img key={thumb} sizes="64px" /> : <Icon name={iconName} />}
+  </span>
+  <div class="cp-body">
+    <p class="eyebrow">
+      <Held text={eye} />
+    </p>
+    <h3 class="cp-title">
+      <a class="stretch" href={href} rel={external ? "noopener" : undefined}>
+        <Held text={title} />
+      </a>
+      {external && <Ext />}
+    </h3>
+  </div>
+</article>

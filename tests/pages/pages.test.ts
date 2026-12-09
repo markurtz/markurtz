@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// Every page, rendered with Astro's container API: one h1, a full head, relative links and no raw
+// held marks; then the head's parts (CSP, canonical, previews, art scripts) on chosen pages.
+// @vitest-environment node
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { createHash } from "node:crypto";
+import { beforeAll, describe, expect, test } from "vitest";
+import { THEME_SCRIPT, csp } from "../../src/lib/layout";
+
+type MaybePromise<T> = T | Promise<T>;
+
+/** A page module: its component and, for a dynamic route, its paths. */
+interface PageModule {
+  default: Parameters<AstroContainer["renderToString"]>[0];
+  getStaticPaths?: () => MaybePromise<
+    { params: Record<string, string | undefined>; props?: object }[]
+  >;
+}
+
+const MODULES = import.meta.glob<PageModule>("../../src/pages/**/*.astro", { eager: true });
+
+/** Every page: where its file is, its params and props. */
+const PAGES = (
+  await Promise.all(
+    Object.entries(MODULES).map(async ([file, mod]) => ({
+      file,
+      mod,
+      paths: (await mod.getStaticPaths?.()) ?? [{ params: {} }],
+    })),
+  )
+).flatMap(({ file, mod, paths }) =>
+  paths.map(({ params, props = {} }) => ({
+    name: `${file.replace(/^.*src\/pages\//, "")} ${Object.values(params).join("/")}`.trim(),
+    file,
+    mod,
+    params,
+    props,
+  })),
+);
+
+const rendered = new Map<string, string>();
+let container: AstroContainer;
+
+beforeAll(async () => {
+  container = await AstroContainer.create();
+  const html = await Promise.all(
+    PAGES.map((p) =>
+      container.renderToString(p.mod.default, {
+        params: p.params as Record<string, string>,
+        props: p.props as Record<string, unknown>,
+      }),
+    ),
+  );
+  PAGES.forEach((p, i) => rendered.set(p.name, html[i] ?? ""));
+}, 120_000);
+
+/** A rendered page's head and body. */
+const parts = (name: string): { head: string; body: string } => {
+  const html = rendered.get(name) ?? "";
+  const head = /<head>([\s\S]*)<\/head>/.exec(html)?.[1] ?? "";
+  return { head, body: html.slice(html.indexOf("<body")) };
+};
+
+const SITE = PAGES.filter((p) => !p.file.includes("/embed/")).map((p) => p.name);
+const ALL = PAGES.map((p) => p.name);
+
+describe("pages @smoke", () => {
+  test("there is a page for every kind of route", () => {
+    expect(PAGES.length).toBeGreaterThan(100);
+  });
+
+  test.each(SITE)("%s has one h1, a title and a description", (name) => {
+    const { head, body } = parts(name);
+    expect(body.match(/<h1\b/g)?.length).toBe(1);
+    expect(head).toMatch(/<title>[^<]+<\/title>/);
+    expect(head).toMatch(/<meta name="description" content="[^"]+"/);
+  });
+
+  test.each(ALL)("%s links only relatively inside the site", (name) => {
+    const absolute = [...parts(name).body.matchAll(/\s(?:href|src)="([^"]*)"/g)]
+      .map((m) => m[1] ?? "")
+      // The bundled site script, which the container links to by its file.
+      .filter((u) => u.startsWith("/") && !u.includes("?astro&type=script"));
+    expect(absolute).toEqual([]);
+  });
+
+  test.each(ALL)("%s shows no raw held mark", (name) => {
+    const { head, body } = parts(name);
+    expect(head).not.toMatch(/⟦|\[confirm/);
+    const text = body
+      .replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, "")
+      .replace(/<script[\s\S]*?<\/script>/g, "");
+    expect(text).not.toMatch(/⟦/);
+    expect(text.replace(/>[^<]*</g, "><")).not.toMatch(/\[confirm/);
+  });
+});
+
+describe("head @smoke", () => {
+  test("the CSP allows the inline theme script by its hash and nothing else inline", () => {
+    const hash = createHash("sha256").update(THEME_SCRIPT).digest("base64");
+    const policy = csp();
+    expect(policy).toContain(`script-src 'self' 'sha256-${hash}'`);
+    expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("frame-src https://www.youtube-nocookie.com");
+  });
+
+  test("a page's head carries the CSP, its canonical and its previews", () => {
+    const { head } = parts("studio/index.astro");
+    expect(head).toContain('<meta http-equiv="Content-Security-Policy"');
+    expect(head).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/studio\/">/);
+    expect(head).toContain('<meta property="og:title" content="Studio">');
+    expect(head).toContain("banners/studio.png");
+    expect(head).toContain(THEME_SCRIPT);
+  });
+
+  test("a noindex page has no canonical", () => {
+    const { head } = parts("link-expired.astro");
+    expect(head).toContain('<meta name="robots" content="noindex">');
+    expect(head).not.toContain('rel="canonical"');
+  });
+
+  test("a photo page previews its own photo, and a film page its poster", () => {
+    const photo = parts("studio/[slug]/[which].astro antarctica-2024/1").head;
+    expect(photo).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+\.jpg"/);
+    const film = parts("studio/[slug]/[which].astro antarctica-2024/film").head;
+    expect(film).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+-poster\.jpg"/);
+    // A placeholder film has no MP4 to point og:video at.
+    expect(film).not.toContain('og:video" content="');
+  });
+
+  test("pages with art load only the art they show", () => {
+    const missing = parts("404.astro");
+    expect(missing.body).toContain('data-page-art="404"');
+    expect(missing.head).toMatch(/src="[^"]*assets\/art\/subj\/404\.js" defer/);
+    expect(missing.head).not.toContain("subj/home.js");
+    expect(parts("privacy.astro").head).toContain("subj/home.js");
+  });
+
+  test("the 404 page gets a base element", () => {
+    expect(parts("404.astro").head).toMatch(/<base href="[^"]+">/);
+  });
+
+  test("every embed page links back to its item's page", () => {
+    for (const p of PAGES.filter((q) => q.file.includes("/embed/"))) {
+      const { body } = parts(p.name);
+      expect(body).toMatch(/<(img|video)\b/);
+      expect(body).toContain(`/studio/${p.params["slug"]}/${p.params["which"]}/"`);
+    }
+  });
+});

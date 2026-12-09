@@ -1,0 +1,19 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A pattern that stands in for a project that has no photo yet (MAV Grid).
+interface Props {
+  label: string;
+  cells: number;
+  large?: boolean;
+}
+
+const { label, cells, large = false } = Astro.props;
+---
+
+<div class={`grid-art${large ? " grid-art--lg" : ""}`} role="img" aria-label={label}>
+  {Array.from({ length: cells }, () => (
+    <span />
+  ))}
+</div>

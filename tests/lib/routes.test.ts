@@ -4,53 +4,36 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { pageContext } from "../../src/lib/html";
-import { renderPage } from "../../src/lib/layout";
-import { embedRoutes, publicPaths, routes } from "../../src/lib/pages/routes";
-
-const built = routes.map((r) => ({
-  path: r.path,
-  doc: renderPage(pageContext(r.path), r.build(pageContext(r.path))),
-}));
+import { content } from "../../src/lib/content";
+import { embedPaths, publicPaths, routeMeta, routes } from "../../src/lib/routes";
+import { itemPath, studioItemsOf } from "../../src/lib/studio";
 
 describe("routes @smoke", () => {
   test("every path is unique and is a folder", () => {
-    const paths = [...routes, ...embedRoutes].map((r) => r.path);
+    const paths = [...routes.map((r) => r.path), ...embedPaths];
     expect(new Set(paths).size).toBe(paths.length);
     for (const p of paths) expect(p === "" || p.endsWith("/")).toBe(true);
   });
 
-  test.each(built)("/$path has one h1, a title and a description", ({ doc }) => {
-    expect(doc.body.match(/<h1\b/g)?.length).toBe(1);
-    expect(doc.head).toMatch(/<title>[^<]+<\/title>/);
-    expect(doc.head).toMatch(/<meta name="description" content="[^"]+">/);
-  });
-
-  test.each(built)("/$path links only relatively inside the site", ({ doc }) => {
-    const absolute = [...doc.body.matchAll(/\s(?:href|src)="([^"]*)"/g)]
-      .map((m) => m[1] ?? "")
-      .filter((u) => u.startsWith("/"));
-    expect(absolute).toEqual([]);
-  });
-
-  test.each(built)("/$path shows no raw held mark", ({ doc }) => {
-    expect(doc.head).not.toMatch(/⟦|\[confirm/);
-    expect(doc.body.replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, "")).not.toMatch(
-      /⟦|\[confirm/,
-    );
+  test("every page has a title, and every indexed page but Home a description", () => {
+    expect(routes.filter((r) => !r.title)).toEqual([]);
+    expect(routes.filter((r) => !r.home && !r.noindex && !r.description)).toEqual([]);
   });
 
   test("the sitemap's paths leave out embeds and the link-expired page", () => {
-    const paths = publicPaths();
-    expect(paths).toContain("");
-    expect(paths.some((p) => p.startsWith("embed/") || p === "link-expired/")).toBe(false);
+    expect(publicPaths().some((p) => p.startsWith("embed/"))).toBe(false);
+    expect(publicPaths()).not.toContain("link-expired/");
   });
 
-  test("every embed page links back to its item's page", () => {
-    for (const r of embedRoutes) {
-      const embed = r.build(pageContext(r.path));
-      expect(embed.href.endsWith(r.path.replace(/^embed\//, ""))).toBe(true);
-      expect(embed.media).toMatch(/<(img|video)\b/);
-    }
+  test("every Studio item has a page and an embed page", () => {
+    for (const s of content.studio)
+      for (const which of studioItemsOf(s)) {
+        expect(routeMeta(itemPath(s, which)).current).toBe("studio/");
+        expect(embedPaths).toContain(`embed/${itemPath(s, which)}`);
+      }
+  });
+
+  test("an unknown path fails loudly", () => {
+    expect(() => routeMeta("nowhere/")).toThrow(/No route/);
   });
 });

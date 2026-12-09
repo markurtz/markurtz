@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What the photo galleries show: one photo, one moment on a timeline, and the words each photo's
+ * share buttons copy.
+ *
+ * @module
+ */
+
+import { fill } from "./cards";
+import { plain } from "./html";
+
+/** One photo in a gallery: its key and its 0-based number in the work. */
+export interface GalleryItem {
+  readonly key: string;
+  readonly n: number;
+}
+
+/** One moment on a photo timeline. */
+export interface Moment {
+  readonly id: string;
+  readonly label: string;
+  readonly sub?: string;
+  readonly at: number;
+  readonly items: readonly GalleryItem[];
+}
+
+/** The width of an embed's frame. */
+export const EMBED_WIDTH = 960;
+
+/**
+ * The iframe the Embed button copies.
+ *
+ * @param embed The item's embed page, absolute.
+ * @param title The item's title.
+ * @param ratio Width over height.
+ */
+export const embedFrame = (embed: string, title: string, ratio: number): string => {
+  const h = Math.round(EMBED_WIDTH / ratio);
+  return `<iframe src="${embed}" width="${EMBED_WIDTH}" height="${h}" style="border:0;width:100%;height:auto;aspect-ratio:${EMBED_WIDTH}/${h}" title="${fill("share.frameTitle", { title: plain(title) })}" loading="lazy" allowfullscreen></iframe>`;
+};
+
+/** The credit line the More menu copies. */
+export const creditLine = (title: string, film: boolean, url: string): string =>
+  fill("share.credit", {
+    title: plain(title),
+    kind: fill(film ? "share.film" : "share.photo", {}),
+    url,
+  });

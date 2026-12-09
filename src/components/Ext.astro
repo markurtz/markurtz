@@ -1,0 +1,15 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The external link marker: an arrow, and words for screen readers.
+import Icon from "./Icon.astro";
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
+---
+
+<span class="ext" aria-hidden="true">
+  <Icon name="arrow-up-right" />
+</span>
+<span class="vh">{t("a11y.external")}</span>

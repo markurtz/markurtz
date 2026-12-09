@@ -1,0 +1,83 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The header: muted links, the current section in ink with a teal line on the bar's bottom edge,
+// the theme switch, and the menu that replaces the links on small screens.
+import Icon from "./Icon.astro";
+import Lockup from "./Lockup.astro";
+import { useTranslations } from "../i18n/utils";
+import { siteConfig } from "../site.config";
+
+interface Props {
+  /** The menu entry to mark as current, such as `professional/`. */
+  current: string;
+}
+
+const { current } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const links = siteConfig.menu.map(({ label, path }) => ({
+  label: t(label),
+  href: ctx.href(path),
+  here: path === current,
+}));
+---
+
+<header class="site-head">
+  <div class="frame head-in">
+    <Lockup />
+    <nav class="primary" aria-label={t("nav.primary")}>
+      <ul class="nav-links" role="list">
+        {links.map(({ label, href, here }) => (
+          <li>
+            <a href={href} aria-current={here ? "page" : undefined}>
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <button
+      class="icon-btn theme-btn"
+      type="button"
+      data-theme-toggle
+      aria-label={t("theme.system")}
+    >
+      <Icon name="monitor" />
+      <Icon name="sun" />
+      <Icon name="moon" />
+    </button>
+    <button
+      class="icon-btn menu-btn"
+      type="button"
+      popovertarget="menu"
+      aria-label={t("menu.open")}
+    >
+      <Icon name="menu" />
+    </button>
+    <div class="menu" id="menu" popover aria-label={t("menu.name")}>
+      <div class="menu-top">
+        <Lockup />
+        <button
+          class="icon-btn"
+          type="button"
+          popovertarget="menu"
+          popovertargetaction="hide"
+          aria-label={t("menu.close")}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
+      <ul role="list">
+        {links.map(({ label, href, here }) => (
+          <li>
+            <a href={href} aria-current={here ? "page" : undefined}>
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</header>

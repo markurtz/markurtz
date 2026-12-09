@@ -9,6 +9,10 @@
  * @module
  */
 
+import { useTranslations } from "../i18n/utils.ts";
+
+const t = useTranslations();
+
 /** Both marks: group 1 is a guess's text; a `[confirm …]` match has no group. */
 export const HELD = /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g;
 
@@ -33,7 +37,7 @@ export const markHeld = (html: string): string =>
         : part.replace(HELD, (match, inner: string | undefined) =>
             inner === undefined
               ? ` <span class="tbd tbd--ask">${match.trim()}</span>`
-              : `<span class="tbd" title="Placeholder: held for launch">${inner}</span>`,
+              : `<span class="tbd" title="${t("held.title")}">${inner}</span>`,
           ),
     )
     .join("");

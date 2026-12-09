@@ -3,7 +3,7 @@
 
 /**
  * The theme button (System, Light, Dark) and the header's border once the page scrolls. The saved
- * theme is applied before first paint by the inline script in the head (see src/lib/layout.ts).
+ * theme is applied before first paint by the inline script in the head (see src/layouts/Base.astro).
  *
  * @module
  */

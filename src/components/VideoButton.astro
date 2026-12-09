@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A video that loads YouTube only when pressed; the thumbnail is the real one.
+import Icon from "./Icon.astro";
+import Img from "./Img.astro";
+import { fill } from "../lib/cards";
+import { unmark } from "../lib/html";
+
+interface Props {
+  id: string;
+  title: string;
+  sizes?: string;
+  priority?: boolean;
+}
+
+const { id, title, sizes = "(min-width: 1000px) 33vw, 100vw", priority = false } = Astro.props;
+---
+
+<button
+  class="video"
+  type="button"
+  data-yt={id}
+  data-title={unmark(title)}
+  aria-label={unmark(fill("video.play", { title }))}
+>
+  <Img key={`yt-${id}`} sizes={sizes} priority={priority} />
+  <span class="play">
+    <Icon name="play" />
+  </span>
+</button>

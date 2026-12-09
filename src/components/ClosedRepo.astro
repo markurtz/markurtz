@@ -1,0 +1,31 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Earlier work that isn't open source: one stand-in card until Mark names the projects.
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
+---
+
+<article class="card repo repo--closed">
+  <div class="repo-top">
+    <span class="repo-icon">
+      <Icon name="lock" />
+    </span>
+    <h3 class="repo-name">
+      <Held text={t("repo.closed")} />
+    </h3>
+    <span class="badge">{t("repo.closedBadge")}</span>
+  </div>
+  <p class="repo-desc">
+    <Held text={t("repo.closedDesc")} />
+  </p>
+  <p class="repo-foot">
+    <span>
+      <Held text={t("repo.closedWhere")} />
+    </span>
+  </p>
+</article>

@@ -11,6 +11,9 @@
 
 import { MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
+import { markHeld, unmark } from "./held";
+
+export { unmark };
 import { YT_THUMB_SIZE, ytThumb } from "./youtube";
 
 export { icon } from "./icons";
@@ -26,6 +29,12 @@ const ENTITIES: Record<string, string> = {
 /** Escapes text for safe use in HTML content and double-quoted attributes. */
 export const esc = (value: unknown): string =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
+
+/** Content text as HTML: escaped, with its held marks shown (src/lib/held.ts). */
+export const heldText = (value: unknown): string => markHeld(esc(value));
+
+/** Content HTML with its held marks shown: for values that already hold markup. */
+export const heldHtml = (html: string): string => markHeld(html);
 
 /** Renders content text: escaped, with **name** in bold (used for Mark in author lists). */
 export const t = (value: unknown): string => esc(value).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -102,6 +111,36 @@ export interface PageContext {
   /** A film's MP4 and poster. */
   film(key: string): FilmSource;
 }
+
+/** An image's attributes: its largest file, its srcset when it has several sizes, and its size. */
+export interface ImgAttrs {
+  readonly src: string;
+  readonly srcset: string | undefined;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The attributes of one image by key, relative to a page.
+ *
+ * @param ctx The page's link helpers.
+ * @param key The image's key in content/media.yaml, or a `yt-` key.
+ * @returns Where it loads from and its size.
+ */
+export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
+  if (ytThumb(key)) return { src: ctx.src(key), srcset: undefined, ...YT_THUMB_SIZE };
+  const image = imageByKey(key);
+  const media = MEDIA_BASE || ctx.asset("media/");
+  return {
+    src: ctx.src(key),
+    srcset:
+      image.widths.length > 1 && !image.placeholder
+        ? image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")
+        : undefined,
+    width: image.width,
+    height: image.height,
+  };
+};
 
 /** How deep a page is: the number of folders between it and the root. */
 const depthOf = (path: string): number =>

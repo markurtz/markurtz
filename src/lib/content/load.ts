@@ -18,6 +18,7 @@ import type {
   Labels,
   Media,
   Paper,
+  HostedPost,
   Post,
   Project,
   RecordCollection,
@@ -108,6 +109,33 @@ const fail = (name: RecordCollection | DocumentCollection, issues: string[]): vo
 };
 
 /** A collection's records in their `order`; fails when a file's name and its record's id differ. */
+/** Where hosted posts live, one folder each; a folder starting with `_` is a template. */
+export const POSTS_DIR = "posts";
+
+/** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
+export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
+
+/**
+ * The posts.yaml list and the hosted posts as one list, newest first (a stable sort, so posts.yaml
+ * keeps its order within a date), each with its place as its order.
+ *
+ * @param listed The posts.yaml entries.
+ * @param hosted The hosted posts' front matter, by folder.
+ */
+export const mergePosts = (
+  listed: readonly Entry<Post>[],
+  hosted: readonly Entry<HostedPost>[],
+): Entry<Post>[] =>
+  [
+    ...listed,
+    ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
+      id: hostedSlug(id),
+      data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
+    })),
+  ]
+    .toSorted((a, b) => b.data.date.localeCompare(a.data.date))
+    .map((e, i) => ({ id: e.id, data: { ...e.data, order: i + 1 } }));
+
 const ordered = <T extends { readonly order: number }>(
   name: RecordCollection,
   entries: readonly Entry<T>[],

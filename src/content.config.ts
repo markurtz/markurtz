@@ -4,7 +4,7 @@
 /**
  * The content collections. Records are one YAML file each in `content/<collection>/`, except the
  * posts, which stay one list; the labels, kit, accessibility statement and media list are single
- * documents. A file that breaks its schema fails the build with its name and key.
+ * documents; each page's words are a Markdown file in `content/pages/<lang>/`. A file that breaks its schema fails the build with its name and key.
  *
  * @module
  */
@@ -18,9 +18,16 @@ import {
   DOCUMENT_SCHEMAS,
   LISTS,
   listEntries,
+  PAGES_DIR,
+  POSTS_DIR,
   readLabels,
 } from "./lib/content/files";
-import { schemasFor, type DocumentCollection, type RecordCollection } from "./lib/content/schema";
+import {
+  pageSchema,
+  schemasFor,
+  type DocumentCollection,
+  type RecordCollection,
+} from "./lib/content/schema";
 
 const schemas = schemasFor(readLabels());
 
@@ -53,4 +60,18 @@ export const collections = {
   uses: document("uses"),
   accessibility: document("accessibility"),
   media: document("media"),
+  /** Hosted posts, one MDX file in a folder each; a folder starting with `_` is a template. */
+  hosted: defineCollection({
+    loader: glob({
+      pattern: "[!_]*/index.mdx",
+      base: `./${CONTENT_DIR}/${POSTS_DIR}`,
+      generateId: ({ entry }) => entry.split("/")[0] ?? entry,
+    }),
+    schema: schemas.hosted,
+  }),
+  /** Each page's words, one Markdown file per page in a folder per language. */
+  pages: defineCollection({
+    loader: glob({ pattern: "**/*.md", base: `./${CONTENT_DIR}/${PAGES_DIR}` }),
+    schema: pageSchema,
+  }),
 };

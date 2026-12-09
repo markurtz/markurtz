@@ -45,12 +45,18 @@ export interface SiteConfig {
   readonly more: readonly MenuEntry[];
   readonly profiles: readonly Profile[];
   readonly stats: readonly Stat[];
+  /** The name as the lockup writes it: before, the teal letter, after. */
+  readonly logotype: readonly [before: string, mark: string, after: string];
+  /** Mark's job, for the Person data on Home. */
+  readonly job: { readonly title: string; readonly org: string };
 }
 
 /** The site's identity. */
 export const siteConfig: SiteConfig = {
   name: "Mark Kurtz",
   url: "https://markurtz.com/",
+  logotype: ["mar", "k", "urtz"],
+  job: { title: "Member of Technical Staff", org: "Red Hat" },
   menu: [
     { label: "nav.professional", path: "professional/" },
     { label: "nav.workshop", path: "workshop/" },

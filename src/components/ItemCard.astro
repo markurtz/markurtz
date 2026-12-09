@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One list item's card, by kind.
+import ClosedRepo from "./ClosedRepo.astro";
+import CompactCard from "./CompactCard.astro";
+import PostEntry from "./PostEntry.astro";
+import ProjectCard from "./ProjectCard.astro";
+import RepoCard from "./RepoCard.astro";
+import ResearchEntry from "./ResearchEntry.astro";
+import SmallCard from "./SmallCard.astro";
+import StudioCard from "./StudioCard.astro";
+import TalkCard from "./TalkCard.astro";
+import type { Card } from "../lib/list";
+
+interface Props {
+  card: Card;
+  /** Put the item's id on the card, for in-page links. */
+  withId?: boolean;
+}
+
+const { card, withId = true } = Astro.props;
+---
+
+{card.kind === "repo" && <RepoCard repo={card.repo} withId={withId} />}
+{card.kind === "closed" && <ClosedRepo />}
+{card.kind === "paper" && <ResearchEntry paper={card.paper} withId={withId} />}
+{card.kind === "talk" && <TalkCard talk={card.talk} withId={withId} />}
+{card.kind === "project" && <ProjectCard project={card.project} withId={withId} />}
+{card.kind === "studio" && <StudioCard work={card.work} withId={withId} hover={false} />}
+{card.kind === "post" && <PostEntry post={card.post} />}
+{card.kind === "compact" && <CompactCard card={card.card} />}
+{card.kind === "small" && <SmallCard card={card.card} />}

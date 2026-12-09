@@ -1,0 +1,24 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Four home cards in a row.
+import HomeCard from "./HomeCard.astro";
+import { homeCard, type HomeKind } from "../lib/cards";
+
+interface Props {
+  kind: HomeKind;
+  keys: readonly string[];
+}
+
+const { kind, keys } = Astro.props;
+const { ctx } = Astro.locals;
+---
+
+<ul class="view hm-row hm-row4" role="list">
+  {keys.map((key, i) => (
+    <li>
+      <HomeCard card={homeCard(ctx, kind, key, i)} />
+    </li>
+  ))}
+</ul>

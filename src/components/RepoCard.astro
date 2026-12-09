@@ -1,0 +1,48 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A GitHub-style repository card.
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+import { fill } from "../lib/cards";
+import type { Repo } from "../lib/content";
+import { slug } from "../lib/html";
+
+interface Props {
+  repo: Repo;
+  withId?: boolean;
+}
+
+const LANG: Record<string, string> = { Python: "python", Rust: "rust" };
+const { repo: r, withId = true } = Astro.props;
+---
+
+<article class="card repo" id={withId ? r.id : undefined}>
+  <div class="repo-top">
+    <span class="repo-icon">
+      <Icon name="book" />
+    </span>
+    <h3 class="repo-name">
+      <a class="stretch" href={`https://github.com/${r.owner}/${r.name}`} rel="noopener">
+        <span class="repo-owner">{r.owner}/</span>
+        {r.name}
+      </a>
+    </h3>
+    <span class="badge">{r.role}</span>
+  </div>
+  <p class="repo-desc">
+    <Held text={r.desc} />
+  </p>
+  <p class="repo-foot">
+    <span class="lang">
+      <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
+      {r.lang}
+    </span>
+    <span class={`status status--${slug(r.status)}`}>{r.status}</span>
+    <span>{fill("repo.since", { year: r.year })}</span>
+    <span class="repo-gh">
+      <Icon name="github" />
+    </span>
+  </p>
+</article>

@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@astrojs/mdx": "catalog:",
     "@astrojs/react": "catalog:",
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/inter": "catalog:",
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@astrojs/check": "catalog:",
     "@astrojs/compiler-rs": "catalog:",
+    "@astrojs/markdown-satteri": "catalog:",
     "@axe-core/playwright": "catalog:",
     "@lhci/cli": "catalog:",
     "@playwright/test": "catalog:",

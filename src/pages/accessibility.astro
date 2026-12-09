@@ -1,0 +1,60 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Accessibility: the target, how the site is tested, its known limits and how to report a barrier
+// (content/accessibility.yaml).
+import Btn from "../components/Btn.astro";
+import Held from "../components/Held.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Base from "../layouts/Base.astro";
+import { content, pageCopy } from "../lib/content";
+import { pageContext } from "../lib/html";
+import { ISSUE_FORM } from "../lib/config";
+
+Astro.locals.ctx = pageContext("accessibility/");
+const copy = pageCopy("accessibility");
+const a = content.accessibility;
+const h = (key: string): string => copy.sections?.[key]?.title ?? "";
+---
+
+<Base>
+  <PageHeader
+    kicker={copy.kicker}
+    title={copy.title}
+    lede={a.lede}
+    meta={copy.meta?.replace("{reviewed}", a.reviewed)}
+    art="home"
+  />
+  <section class="section section--flush">
+    <div class="frame prose">
+      <h2 id="target">{h("target")}</h2>
+      <p>
+        <Held text={a.target} />
+      </p>
+      <h2 id="testing">{h("testing")}</h2>
+      <ul>
+        {a.testing.map((item) => (
+          <li>
+            <Held text={item} />
+          </li>
+        ))}
+      </ul>
+      <h2 id="limitations">{h("limitations")}</h2>
+      <ul>
+        {a.limitations.map((item) => (
+          <li>
+            <Held text={item} />
+          </li>
+        ))}
+      </ul>
+      <h2 id="report">{h("report")}</h2>
+      <p>
+        <Held text={a.report} />
+      </p>
+      <div class="actions">
+        <Btn href={ISSUE_FORM} label={a.issue} kind="primary" />
+      </div>
+    </div>
+  </section>
+</Base>

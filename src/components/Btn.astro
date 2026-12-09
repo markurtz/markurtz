@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A button-styled link, with an icon before or after its words.
+import Held from "./Held.astro";
+import Icon from "./Icon.astro";
+
+interface Props {
+  href: string;
+  label: string;
+  kind?: string;
+  /** An icon before the words. */
+  lead?: string;
+  /** An icon after the words. */
+  icon?: string;
+}
+
+const { href, label, kind = "", lead, icon } = Astro.props;
+---
+
+<a class={`btn${kind ? ` btn--${kind}` : ""}`} href={href}>
+  {lead && (
+    <>
+      <Icon name={lead} />{" "}
+    </>
+  )}
+  <Held text={label} />
+  {icon && (
+    <>
+      {" "}
+      <Icon name={icon} />
+    </>
+  )}
+</a>

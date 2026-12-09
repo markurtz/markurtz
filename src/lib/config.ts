@@ -43,3 +43,6 @@ export const absolute = (path = ""): string => new URL(path.replace(/^\//, ""), 
 
 /** The site's origin and sub-path as the mock wrote `site.origin`, without the trailing slash. */
 export const ORIGIN: string = SITE_URL.replace(/\/$/, "");
+
+/** The public site report form on GitHub. */
+export const ISSUE_FORM = "https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml";

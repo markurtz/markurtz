@@ -1,0 +1,30 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The blog strip at the foot of a section's pages: the section's posts first, then the newest.
+import HomeRow from "./HomeRow.astro";
+import Section from "./Section.astro";
+import { useTranslations } from "../i18n/utils";
+import { stripPosts } from "../lib/cards";
+
+interface Props {
+  /** The site section the page is in. */
+  section: string;
+  /** The page's sub-section, whose posts come first. */
+  sub?: string;
+}
+
+const { section, sub = "" } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<Section
+  id="strip-h"
+  title={t("strip.title")}
+  cls="section--tint"
+  more={[ctx.href("blog/"), t("strip.more")]}
+>
+  <HomeRow kind="post" keys={stripPosts(section, sub)} />
+</Section>

@@ -1,0 +1,30 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Speaking list, with the Professional blog strip at its foot.
+import ListPage from "../../components/ListPage.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import { useTranslations } from "../../i18n/utils";
+import Base from "../../layouts/Base.astro";
+import { pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { talkItems } from "../../lib/items";
+
+Astro.locals.ctx = pageContext("professional/speaking/");
+const t = useTranslations();
+const copy = pageCopy("speaking");
+---
+
+<Base>
+  <ListPage
+    copy={copy}
+    trail={[
+      [t("nav.professional"), "professional/"],
+      [copy.title, ""],
+    ]}
+    items={talkItems()}
+  >
+    <PostStrip section="professional" sub="speaking" />
+  </ListPage>
+</Base>

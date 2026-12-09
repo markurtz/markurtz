@@ -1,13 +1,15 @@
+/// <reference types="vitest/config" />
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Unit and component tests in jsdom. MSW answers every request a test makes and
+// Unit and component tests in jsdom; Astro components render through the container API, so the
+// config comes from Astro's (getViteConfig). MSW answers every request a test makes and
 // fails the test on any request without a handler, so no test reaches the network.
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { getViteConfig } from "astro/config";
 
-export default defineConfig({
+export default getViteConfig({
   plugins: [react()],
   resolve: {
     // The content collections, read straight from content/ (Astro is not running).

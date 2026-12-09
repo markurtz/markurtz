@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Content records as list items (src/lib/list.ts): each kind's card, the words search matches and
+ * the values its filters read.
+ *
+ * @module
+ */
+
+import { useTranslations } from "../i18n/utils";
+import { postUrl, stPlace, venueOf, wsSmall } from "./cards";
+import { content, type Post, type Project } from "./content";
+import { month, plain, type PageContext } from "./html";
+import type { ListItem } from "./list";
+
+const t = useTranslations();
+
+/** Software as list items. */
+export const softwareItems = (): ListItem[] =>
+  content.software.map((r) => ({
+    card: { kind: "repo", repo: r },
+    compact: {
+      kind: "compact",
+      card: {
+        href: `https://github.com/${r.owner}/${r.name}`,
+        eye: `${r.owner} · ${r.role}`,
+        title: r.name,
+        iconName: "code",
+        external: true,
+      },
+    },
+    year: r.year,
+    text: `${r.owner} ${r.name} ${r.desc} ${r.lang} ${r.tags.join(" ")}`,
+    facets: { status: [r.status], kind: [r.kind], role: [r.org] },
+    pinned: r.pin,
+  }));
+
+/** Earlier work that isn't open source: one stand-in item in its own group. */
+export const closedItems = (): ListItem[] => [
+  {
+    card: { kind: "closed" },
+    year: 0,
+    text: "not public earlier work",
+    facets: { kind: ["not-public"] },
+    closed: true,
+  },
+];
+
+/** Research kinds for the filters: patents, preprints (arXiv) and conference papers. */
+const rsKind = (p: { kind: string; venue: string }): string =>
+  p.kind === "Patent" ? "patent" : p.venue === "arXiv" ? "preprint" : "conference";
+
+/** Papers and patents as list items. */
+export const researchItems = (): ListItem[] =>
+  content.research.map((p) => ({
+    card: { kind: "paper", paper: p },
+    compact: {
+      kind: "compact",
+      card: {
+        href: p.links[0]?.url ?? `#${p.id}`,
+        eye: p.kind === "Patent" ? `${venueOf(p)} · ${p.year}` : p.venue,
+        title: plain(p.title),
+        iconName: "file",
+        external: Boolean(p.links[0]),
+      },
+    },
+    year: p.year,
+    text: `${plain(p.title)} ${plain(p.authors)} ${p.venue} ${p.tags.join(" ")}`,
+    facets: { kind: [rsKind(p)], topic: p.tags, role: [p.org] },
+    pinned: p.pin,
+  }));
+
+/** Talks as list items. */
+export const talkItems = (): ListItem[] =>
+  content.talks.map((k) => ({
+    card: { kind: "talk", talk: k },
+    compact: {
+      kind: "compact",
+      card: { href: `#${k.id}`, eye: `${k.venue} · ${k.year}`, title: k.title, iconName: "mic" },
+    },
+    pinned: k.featured,
+    year: k.year,
+    text: `${k.title} ${k.venue} ${k.tags.join(" ")}`,
+    facets: { kind: k.tags, role: [k.org] },
+  }));
+
+/** Workshop projects as list items. */
+export const workshopItems = (
+  ctx: PageContext,
+  list: readonly Project[] = content.workshop,
+): ListItem[] =>
+  list.map((w) => ({
+    card: { kind: "project", project: w },
+    compact: { kind: "small", card: wsSmall(ctx, w) },
+    small: true,
+    year: w.year,
+    text: `${w.title} ${w.desc} ${w.tags.join(" ")}`,
+    facets: { sub: [w.sub], tag: w.tags, status: [w.badge ?? "Finished"] },
+    pinned: w.pin,
+  }));
+
+/** Studio works as list items. */
+export const studioItems = (ctx: PageContext): ListItem[] =>
+  content.studio.map((s) => ({
+    card: { kind: "studio", work: s },
+    compact: {
+      kind: "compact",
+      card: {
+        href: ctx.href(`studio/${s.slug}/`),
+        eye: `${stPlace(s)} · ${s.shown ?? s.year}`,
+        title: s.title,
+        iconName: s.film || s.yt ? "film" : "camera",
+      },
+    },
+    year: s.year,
+    text: `${s.title} ${s.place} ${s.region}`,
+    facets: { region: [s.region] },
+    pinned: s.pin,
+  }));
+
+/** Posts as list items. */
+export const postItems = (ctx: PageContext, list: readonly Post[] = content.posts): ListItem[] =>
+  list.map((p) => ({
+    card: { kind: "post", post: p },
+    compact: {
+      kind: "compact",
+      card: {
+        href: postUrl(ctx, p),
+        eye: `${month(p.date)} · ${p.hosted ? t("post.here") : (p.source ?? "")}`,
+        title: p.title,
+        iconName: "pen",
+        external: !p.hosted,
+      },
+    },
+    year: Number(p.date.slice(0, 4)),
+    text: `${p.title} ${p.section} ${p.sub} ${p.source ?? ""}`,
+    facets: { section: [p.section], sub: [p.sub] },
+    pinned: p.pin,
+  }));

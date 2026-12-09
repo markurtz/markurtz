@@ -1,0 +1,37 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Software list, with the Professional blog strip at its foot.
+import ListPage from "../../components/ListPage.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import { useTranslations } from "../../i18n/utils";
+import Base from "../../layouts/Base.astro";
+import { content, pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { closedItems, softwareItems } from "../../lib/items";
+import type { Group } from "../../lib/list";
+
+Astro.locals.ctx = pageContext("professional/software/");
+const t = useTranslations();
+const copy = pageCopy("software");
+const years = [...new Set(content.software.map((r) => r.year))].toSorted((a, b) => b - a);
+const groups: Group[] = [
+  ...years.map((y): Group => [String(y), (i) => i.year === y]),
+  [copy.strings?.["closed"] ?? "", (i) => Boolean(i.closed), "grid", true],
+];
+---
+
+<Base>
+  <ListPage
+    copy={copy}
+    trail={[
+      [t("nav.professional"), "professional/"],
+      [copy.title, ""],
+    ]}
+    items={[...softwareItems(), ...closedItems()]}
+    groups={groups}
+  >
+    <PostStrip section="professional" sub="software" />
+  </ListPage>
+</Base>
