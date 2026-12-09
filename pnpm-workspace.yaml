@@ -6,6 +6,8 @@
 # so a version changes here only; Renovate bumps the catalog (npm manager).
 packages:
   - "."
+  # Libraries, each in its own folder (hello-agentic's layout): packages/icons.
+  - "packages/*"
 
 catalog:
   # Tests: Vitest.

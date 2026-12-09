@@ -1,0 +1,28 @@
+{
+  "name": "@markurtz/icons",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The site's drawn icons: one source file per glyph, one renderer, SVG files, a sprite and typed names.",
+  "license": "Apache-2.0",
+  "files": [
+    "src",
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./Icon.astro": "./src/astro/Icon.astro",
+    "./integration": "./src/astro/integration.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "astro": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "astro": "catalog:"
+  }
+}

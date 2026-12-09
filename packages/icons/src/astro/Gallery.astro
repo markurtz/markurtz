@@ -1,0 +1,89 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The icon gallery (development only): every icon at three sizes, with its name, category,
+// aliases and tags. Its words are for whoever works on the icons, not the site's readers.
+import { ICONS, icon, type IconSize } from "../index.ts";
+
+const SIZES: readonly [IconSize, number][] = [
+  ["sm", 20],
+  ["md", 28],
+  ["lg", 48],
+];
+const categories = [...new Set(ICONS.map((i) => i.category))];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Icons · {ICONS.length} glyphs</title>
+    <style>
+      body {
+        font: 14px/1.4 system-ui, sans-serif;
+        margin: 2rem;
+        color: #1b2333;
+      }
+      ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+        gap: 1rem;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        border: 1px solid #d5dbe6;
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+      }
+      .sizes {
+        display: flex;
+        align-items: end;
+        gap: 1rem;
+      }
+      .sizes :global(svg) {
+        display: block;
+      }
+      code {
+        font-weight: 600;
+      }
+      small {
+        display: block;
+        color: #5b6477;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Icons</h1>
+    <p>{ICONS.length} glyphs. Each drawn at the three detail levels, 20, 28 and 48 pixels.</p>
+    {
+      categories.map((category) => (
+        <section>
+          <h2>{category}</h2>
+          <ul>
+            {ICONS.filter((i) => i.category === category).map((i) => (
+              <li>
+                <div class="sizes">
+                  {SIZES.map(([size, px]) => (
+                    <Fragment
+                      set:html={icon(i.name, "", size).replace(
+                        'width="20" height="20"',
+                        `width="${px}" height="${px}"`,
+                      )}
+                    />
+                  ))}
+                </div>
+                <code>{i.name}</code>
+                {i.aliases.length > 0 && <small>also: {i.aliases.join(", ")}</small>}
+                <small>tags: {i.tags.join(", ")}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </body>
+</html>

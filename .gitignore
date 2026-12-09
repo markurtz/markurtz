@@ -328,3 +328,6 @@ node_modules/
 
 # Patch files for protected paths, applied by a maintainer (never committed).
 patches/
+
+# Library builds (packages/*/dist) are never committed.
+packages/*/dist/

@@ -7,6 +7,7 @@
 // src/lib (N-136); Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
+import { iconGallery } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
 import { satteri } from "@astrojs/markdown-satteri";
 import { MARKDOWN } from "./src/lib/markdown.ts";
@@ -27,7 +28,7 @@ export default defineConfig({
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
   // MDX for hosted posts; it uses the Markdown processor and plugins below.
-  integrations: [react(), mdx()],
+  integrations: [react(), mdx(), iconGallery()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
   markdown: {
     processor: satteri(MARKDOWN),

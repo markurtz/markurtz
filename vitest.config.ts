@@ -20,7 +20,8 @@ export default getViteConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    include: ["tests/**/*.test.{ts,tsx}"],
+    // The site's tests and the libraries' in packages/.
+    include: ["tests/**/*.test.{ts,tsx}", "packages/*/tests/**/*.test.ts"],
     setupFiles: ["./tests/setup.ts"],
     coverage: {
       provider: "v8",

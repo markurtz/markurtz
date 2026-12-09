@@ -17,6 +17,7 @@
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/source-serif-4": "catalog:",
+    "@markurtz/icons": "workspace:*",
     "astro": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
