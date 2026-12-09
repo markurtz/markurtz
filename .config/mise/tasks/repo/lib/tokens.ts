@@ -168,7 +168,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 };
 
 /**
- * Formats the CSS with the repo's formatter (oxfmt, from mise), so the file it writes is the one
+ * Formats the CSS with the repo's formatter (oxfmt's npm build), so the file it writes is the one
  * `mise run format` keeps and the check compares like with like.
  */
 const formatted = (css: string): string => {
@@ -176,9 +176,13 @@ const formatted = (css: string): string => {
 	try {
 		const file = join(dir, "tokens.css");
 		writeFileSync(file, css);
-		const run = spawnSync("oxfmt", ["-c", ".config/oxfmtrc.json", "--write", file], {
-			encoding: "utf8",
-		});
+		const run = spawnSync(
+			"pnpm",
+			["exec", "oxfmt", "-c", ".config/oxfmtrc.json", "--write", file],
+			{
+				encoding: "utf8",
+			},
+		);
 		if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
 		return readFileSync(file, "utf8");
 	} finally {

@@ -50,7 +50,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
 | `web` | App | The Astro site: `src/`, `content/`, `e2e/`, `tests/` | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
-| `node` | Toolchain, hidden | pnpm, oxfmt, oxlint and the runtime licence check | `setup`, `format`, `clean`, `lint`, `scan` |
+| `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime licence allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
 Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
 
@@ -58,7 +58,7 @@ Key locations:
 
 - `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
-- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/files.sh` picks the files a task works on, and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css` and the README's site blocks for `repo:format`.
+- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on), and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css` and the README's site blocks for `repo:format`.
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
 

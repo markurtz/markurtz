@@ -9,7 +9,7 @@ case "${usage_target:-}" in
 	dev) base=/dev/ ;;
 	pr-[0-9]*) base="/${usage_target}/" ;;
 	*)
-		echo "web:build: unknown target ${usage_target} (dev or pr-<n>)" >&2
+		echo "web:build: unknown target ${usage_target}; use dev or pr-<n>" >&2
 		exit 2
 		;;
 esac

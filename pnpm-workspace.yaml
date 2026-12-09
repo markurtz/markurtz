@@ -15,8 +15,8 @@ catalog:
   astro: 7.4.12
   "@astrojs/react": 7.1.9
   "@astrojs/check": 0.9.12
-  # oxfmt's npm build formats .astro files with the Astro compiler; keep its
-  # version equal to the oxfmt pin in .config/mise/conf.d/repo.toml.
+  # oxfmt's npm build formats .astro files with the Astro compiler; node:format
+  # runs it for every file type it formats.
   oxfmt: 0.80.0
   "@astrojs/compiler-rs": 0.4.1
   react: 19.3.1

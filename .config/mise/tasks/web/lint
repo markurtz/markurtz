@@ -5,15 +5,12 @@
 #USAGE flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
 #USAGE arg "[paths]..." help="Limit the linter to these files or folders" var=#true
 set -euo pipefail
-# shellcheck source=.config/mise/tasks/lib/files.sh
-source .config/mise/tasks/lib/files.sh
-paths=()
-eval "paths=(${usage_paths:-})"
-files=()
-while IFS= read -r file; do files+=("$file"); done < <(
-	files_select '^((src|e2e|config|tests)/.*|[^/]+)[.]([cm]?[jt]sx?|astro)$' "${usage_changed:-false}" ${paths[@]+"${paths[@]}"}
-)
-rc=0
-if [ -n "${files[*]:-}" ]; then mise run --quiet node:lint -- "${files[@]}" || rc=1; fi
-files_run web types pnpm exec astro check --minimumSeverity warning || rc=1
-exit "$rc"
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+select_files '^((src|e2e|config|tests)/.*|[^/]+)\.([cm]?[jt]sx?|astro)$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
+fi
+step types pnpm exec astro check --minimumSeverity warning
+exit "$STATUS"

@@ -5,8 +5,8 @@
 #USAGE flag "--lock" help="Only write mise.lock and actions.lock (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
 #
-# Never installs or removes the hook unless asked: an installed hook stays.
-# Remove it with `prek uninstall`.
+# Without --hooks it never installs or removes the commit hook, so an installed
+# hook stays; `prek uninstall` removes it.
 set -euo pipefail
 if [ "${usage_lock:-false}" = "true" ]; then
 	mise lock
@@ -14,6 +14,7 @@ if [ "${usage_lock:-false}" = "true" ]; then
 	echo "-- repo: commit .config/mise/mise.lock and .github/workflows/actions.lock"
 	exit 0
 fi
+# --locked once mise.lock is committed: install exactly the locked versions.
 if [ -f .config/mise/mise.lock ]; then mise install --locked --quiet; else mise install --quiet; fi
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 if [ "${usage_hooks:-false}" = "true" ]; then

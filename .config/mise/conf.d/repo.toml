@@ -10,9 +10,7 @@ prek = "0.5.11"
 rumdl = "0.3.5"
 yamlfmt = "0.21.0"
 tombi = "1.11.3"
-# Also the npm oxfmt in pnpm-workspace.yaml's catalog, which node:format runs for
-# .astro files; keep the two versions equal.
-"aqua:oxc-project/oxc/oxfmt" = "0.80.0"
+# oxfmt (JSON) is the npm build in pnpm-workspace.yaml's catalog: node:format.
 shfmt = "3.14.1"
 # lint and test.
 "pypi:yamllint" = "1.38.0"

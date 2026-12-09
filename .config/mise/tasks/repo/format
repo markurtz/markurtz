@@ -6,70 +6,41 @@
 #USAGE flag "--changed" help="Only files that differ from HEAD"
 #USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
 #
-# rumdl (Markdown), yamlfmt (YAML), tombi (TOML), oxfmt (JSON) and shfmt (shell)
-# over every file of those types; node:format over the TypeScript helpers in
-# .config/mise/tasks/. First lib/tokens.ts writes src/styles/tokens.css from
-# design/tokens.json and lib/readme.ts rewrites the README's site blocks.
+# First the generators write src/styles/tokens.css and the README's site blocks,
+# then each formatter runs over its file type: rumdl (Markdown), yamlfmt (YAML),
+# tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
 set -euo pipefail
-# shellcheck source=.config/mise/tasks/lib/files.sh
-source .config/mise/tasks/lib/files.sh
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
 
 check=${usage_check:-false}
-changed=${usage_changed:-false}
-paths=()
-eval "paths=(${usage_paths:-})"
-
-# list <regex>: the selected files matching <regex>, into the array named "found".
-found=()
-list() {
-	found=()
-	local file
-	while IFS= read -r file; do found+=("$file"); done \
-		< <(files_select "$1" "$changed" ${paths[@]+"${paths[@]}"})
-}
-
-# The generators write the files the formatters then check.
-gen=()
-if [ "$check" = "true" ]; then gen=(--check); fi
-rc=0
-files_run repo tokens node .config/mise/tasks/repo/lib/tokens.ts ${gen[@]+"${gen[@]}"} || rc=1
-files_run repo "README blocks" node .config/mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"} || rc=1
-
 if [ "$check" = "true" ]; then
-	rumdl=(--check) yamlfmt=(-lint) tombi=(--check) oxfmt=(--check) shfmt=(--diff) node_check=(--check)
+	gen=(--check) rumdl=(--check) yamlfmt=(-lint) tombi=(--check) shfmt=(--diff) node=(--check)
 else
-	rumdl=() yamlfmt=() tombi=() oxfmt=(--write) shfmt=(--write) node_check=()
+	gen=() rumdl=() yamlfmt=() tombi=() shfmt=(--write) node=()
 fi
 
-list '\.md$'
-if [ ${#found[@]} -gt 0 ]; then
-	files_run repo markdown rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml "${found[@]}" || rc=1
+step tokens node .config/mise/tasks/repo/lib/tokens.ts ${gen[@]+"${gen[@]}"}
+step "README blocks" node .config/mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"}
+
+select_files '\.md$'
+if [ -n "${FILES[*]:-}" ]; then
+	step markdown rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml "${FILES[@]}"
 fi
-list '\.ya?ml$'
-if [ ${#found[@]} -gt 0 ]; then
-	files_run repo yaml yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"} "${found[@]}" || rc=1
+select_files '\.ya?ml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step yaml yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"} "${FILES[@]}"
 fi
-list '\.toml$'
-if [ ${#found[@]} -gt 0 ]; then
-	files_run repo toml tombi format --offline -qq ${tombi[@]+"${tombi[@]}"} "${found[@]}" || rc=1
+select_files '\.toml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step toml tombi format --offline -qq ${tombi[@]+"${tombi[@]}"} "${FILES[@]}"
 fi
-list '\.json[c5]?$'
-if [ ${#found[@]} -gt 0 ]; then
-	files_run repo json oxfmt -c .config/oxfmtrc.json "${oxfmt[@]}" "${found[@]}" || rc=1
+select_shell
+if [ -n "${FILES[*]:-}" ]; then
+	step shell shfmt "${shfmt[@]}" "${FILES[@]}"
 fi
-shell=()
-list '(\.(sh|bash)$|^\.config/mise/tasks/)'
-for file in ${found[@]+"${found[@]}"}; do
-	case "$file" in
-		*.sh | *.bash) shell+=("$file") ;;
-		*) if head -n 1 "$file" | grep -qE '^#!.*[/ ](ba)?sh( |$)'; then shell+=("$file"); fi ;;
-	esac
-done
-if [ ${#shell[@]} -gt 0 ]; then
-	files_run repo shell shfmt "${shfmt[@]}" "${shell[@]}" || rc=1
+select_files '(\.json[c5]?|^\.config/mise/tasks/.*\.[cm]?[jt]s)$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi
-list '^\.config/mise/tasks/.*\.[cm]?[jt]s$'
-if [ ${#found[@]} -gt 0 ]; then
-	mise run --quiet node:format ${node_check[@]+"${node_check[@]}"} -- "${found[@]}" || rc=1
-fi
-exit "$rc"
+exit "$STATUS"

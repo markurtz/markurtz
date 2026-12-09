@@ -5,8 +5,9 @@
 #MISE hide=true
 #USAGE arg "[paths]..." help="Files or folders (default: all)" var=#true
 set -euo pipefail
-paths=()
-eval "paths=(${usage_paths:-})"
-if [ -z "${paths[*]:-}" ]; then paths=(.); fi
-echo "-- node: oxlint"
-oxlint -c .config/oxlintrc.json --deny-warnings "${paths[@]}"
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+if [ -z "${PATHS[*]:-}" ]; then PATHS=(.); fi
+step oxlint oxlint -c .config/oxlintrc.json --deny-warnings "${PATHS[@]}"
+exit "$STATUS"
