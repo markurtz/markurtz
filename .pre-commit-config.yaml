@@ -20,14 +20,16 @@ repos:
       - id: check-merge-conflict
         args: [--assume-in-merge]
       - id: check-symlinks
+      # The art runtime (src/scripts/art) and the brand files (src/assets, public/) stay byte for
+      # byte as delivered, like the licence texts and lockfiles.
       - id: end-of-file-fixer
-        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
       - id: mixed-line-ending
         args: [--fix=lf]
-        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
-        exclude: ^(LICENSES/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
 
   - repo: local
     hooks:

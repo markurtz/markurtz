@@ -9,6 +9,7 @@
  * @module
  */
 
+import { localPhoto, PLACEHOLDER_IMAGE } from "./assets";
 import { MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { markHeld, unmark } from "./held";
@@ -73,26 +74,11 @@ export const dims = (key: string): [number, number] => {
   return [image.width, image.height];
 };
 
-/** Options for one responsive image. */
-export interface ImgOptions {
-  /** Alternative text; empty for decorative images. */
-  readonly alt?: string;
-  /** The `sizes` attribute. */
-  readonly sizes?: string;
-  /** The page's main image: loaded first and never lazily. */
-  readonly priority?: boolean;
-  /** A class for the img element. */
-  readonly cls?: string;
-}
-
 /** A film's MP4 and poster. A placeholder film has no MP4 and shows the placeholder as its poster. */
 export interface FilmSource {
   readonly src: string | null;
   readonly poster: string;
 }
-
-/** The image every placeholder photo and film shows until its file is uploaded. */
-export const PLACEHOLDER = "media/placeholder.svg";
 
 /** The link helpers for one page. */
 export interface PageContext {
@@ -102,12 +88,10 @@ export interface PageContext {
   readonly root: string;
   /** A relative link to a site path; folders end in `/`. */
   href(to?: string): string;
-  /** A relative link to a file in the site's static folder, such as `media/art/mark/mark.svg`. */
+  /** A relative link to a fixed-address file in public/, such as `favicon.svg`. */
   asset(path: string): string;
   /** The address of an image's largest file. */
   src(key: string): string;
-  /** A responsive image with its space reserved. Lazy unless it is the page's main image. */
-  img(key: string, options?: ImgOptions): string;
   /** A film's MP4 and poster. */
   film(key: string): FilmSource;
 }
@@ -129,6 +113,8 @@ export interface ImgAttrs {
  */
 export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
   if (ytThumb(key)) return { src: ctx.src(key), srcset: undefined, ...YT_THUMB_SIZE };
+  const local = localPhoto(key);
+  if (local) return { src: local.src, srcset: undefined, width: local.width, height: local.height };
   const image = imageByKey(key);
   const media = MEDIA_BASE || ctx.asset("media/");
   return {
@@ -160,27 +146,15 @@ export const pageContext = (path: string): PageContext => {
     const target = `${root}${to}`;
     return target === "" ? "./" : target.startsWith("?") ? `./${target}` : target;
   };
-  const placeholder = `${root}${PLACEHOLDER}`;
+  const placeholder = PLACEHOLDER_IMAGE.src;
   const src = (key: string): string => {
     const thumb = ytThumb(key);
     if (thumb) return thumb;
     const image = imageByKey(key);
     if (image.placeholder) return placeholder;
+    const local = localPhoto(key);
+    if (local) return local.src;
     return `${media}${key}-${Math.max(...image.widths)}.webp`;
-  };
-  const img = (
-    key: string,
-    { alt = "", sizes = "100vw", priority = false, cls = "" }: ImgOptions = {},
-  ): string => {
-    // A YouTube thumbnail has one size and no srcset.
-    const image = ytThumb(key) ? { ...YT_THUMB_SIZE, widths: [] } : imageByKey(key);
-    const set =
-      image.widths.length > 1 && !("placeholder" in image && image.placeholder)
-        ? ` srcset="${image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes}"`
-        : "";
-    return `<img${cls ? ` class="${cls}"` : ""} src="${src(key)}"${set} width="${image.width}" height="${image.height}" alt="${esc(alt)}" decoding="async" ${
-      priority ? 'fetchpriority="high"' : 'loading="lazy"'
-    }>`;
   };
   const film = (key: string): FilmSource => {
     const record = content.media.films.find((f) => f.key === key);
@@ -188,5 +162,5 @@ export const pageContext = (path: string): PageContext => {
     if (record.placeholder) return { src: null, poster: placeholder };
     return { src: `${media}${key}.mp4`, poster: `${media}${key}-poster.jpg` };
   };
-  return { path, root, href, asset: (p) => `${root}${p}`, src, img, film };
+  return { path, root, href, asset: (p) => `${root}${p}`, src, film };
 };

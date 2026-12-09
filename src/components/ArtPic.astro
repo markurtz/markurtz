@@ -5,9 +5,11 @@
 // One piece of page art (a cover, a hero or an edge picture) as a host the art runtime fills; the
 // still inside shows until it draws. Edge pictures loop like page tops; every other picture is a
 // card's and follows the pointer.
+import { artImage, type ArtKind } from "../lib/assets";
+
 interface Props {
   /** The art's folder: covers, heroes or edge. */
-  kind: "covers" | "heroes" | "edge";
+  kind: ArtKind;
   /** The art's file name without `.svg`; a numbered variant (`blog-2`) shows its subject's still. */
   name: string;
   width: number;
@@ -19,7 +21,7 @@ interface Props {
 const { kind, name, width, height, cls = "", lazy = false } = Astro.props;
 const subject = name.replace(/-\d$/, "");
 const edge = /\bedge-art\b/.test(cls);
-const src = Astro.locals.ctx.asset(`media/art/${kind}/${subject}.svg`);
+const { src } = artImage(kind, subject);
 ---
 
 {edge ? (

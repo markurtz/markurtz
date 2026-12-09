@@ -79,7 +79,7 @@ mise loads a local `.env` (ignored by git) if you keep one, but no task reads an
 | `SECURITY_OFFLINE` | 1 makes `scan` skip `mise audit` and osv-scanner and run zizmor offline. |
 | `GH_TOKEN` | Lets zizmor run its online audits (read-only is enough). |
 | `SITE_URL` | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap. |
-| `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash; unset serves `public/media/`. |
+| `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash; unset, only photos kept in `src/assets/photos` and placeholders show. |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 

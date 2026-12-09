@@ -137,6 +137,21 @@ test("photo pages carry their own link-preview image", async ({ page, request, b
 });
 
 test(
+  "the favicon, touch icon and manifest load from the site root (N-099)",
+  { tag: "@smoke" },
+  async ({ request, baseURL }) => {
+    const get = async (path: string) => {
+      const response = await request.get(new URL(path, baseURL).href);
+      expect(response.status(), path).toBe(200);
+      return response;
+    };
+    await Promise.all(["favicon.ico", "favicon.svg", "apple-touch-icon.png"].map(get));
+    const manifest = (await (await get("site.webmanifest")).json()) as { icons: { src: string }[] };
+    await Promise.all(manifest.icons.map(async (icon) => get(icon.src)));
+  },
+);
+
+test(
   "the feeds, sitemap and machine files parse",
   { tag: "@smoke" },
   async ({ request, baseURL }) => {

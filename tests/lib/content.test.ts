@@ -3,9 +3,18 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  type Dirent,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { parse, stringify } from "yaml";
 import { content } from "../../src/lib/content";
@@ -184,5 +193,49 @@ describe("hosted posts (N-036, N-095)", () => {
     const error = errorOf(() => readContent(root));
     expect(error.message).toContain("posts/2026-12-bad/index.mdx");
     expect(error.message).toMatch(/lang/);
+  });
+});
+
+describe("images and public/ (N-097)", () => {
+  test("a real file without alt text fails and names its key", () => {
+    const error = errorOf(
+      readWith("media.yaml", (data) => {
+        const media = data as { images: Record<string, unknown>[] };
+        media.images = media.images.map((m) =>
+          m["key"] === "avatar" ? { ...m, alt: undefined } : m,
+        );
+        return media;
+      }),
+    );
+    expect(error.message).toMatch(/media\.yaml/);
+    expect(error.message).toMatch(/alt/);
+  });
+
+  test("a real file without a licence fails", () => {
+    const error = errorOf(
+      readWith("media.yaml", (data) => {
+        const media = data as { images: Record<string, unknown>[] };
+        media.images = media.images.map((m) =>
+          m["key"] === "avatar" ? { ...m, licence: undefined } : m,
+        );
+        return media;
+      }),
+    );
+    expect(error.message).toMatch(/licence/);
+  });
+
+  test("every real image has alt text and a licence", () => {
+    for (const m of [...content.media.images, ...content.media.films].filter((i) => !i.placeholder))
+      expect([m.key, Boolean(m.alt && m.licence)]).toEqual([m.key, true]);
+  });
+
+  test("public/ holds only files that need a fixed address", () => {
+    const FIXED =
+      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png)$/;
+    const files = (readdirSync("public", { recursive: true, withFileTypes: true }) as Dirent[])
+      .filter((f) => f.isFile())
+      .map((f) => relative("public", join(f.parentPath, f.name)));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((f) => !FIXED.test(f))).toEqual([]);
   });
 });

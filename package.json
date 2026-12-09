@@ -54,13 +54,14 @@
       "name": "JavaScript",
       "path": [
         "out/_astro/*.js",
-        "!out/_astro/client.*.js"
+        "!out/_astro/client.*.js",
+        "!out/_astro/art-*.js"
       ],
       "limit": "25 kB"
     },
     {
       "name": "Art runtime",
-      "path": "out/assets/art/**/*.js",
+      "path": "out/_astro/art-*.js",
       "limit": "60 kB"
     },
     {

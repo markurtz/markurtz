@@ -49,9 +49,20 @@ SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
-# The brand: page art, icons, favicons and the portrait, all rights reserved. The
-# code that renders them, including the art runtime in public/assets/art, is Apache-2.0.
-path = ["public/media/art/**", "public/media/avatar-400.webp"]
+# The brand: page art, the mark, icons, favicons, link-preview banners and the portrait,
+# all rights reserved. The code that renders them, including the art runtime in
+# src/scripts/art, is Apache-2.0.
+path = [
+  "src/assets/art/**",
+  "src/assets/mark/**",
+  "src/assets/photos/**",
+  "public/favicon.ico",
+  "public/favicon.svg",
+  "public/apple-touch-icon.png",
+  "public/site.webmanifest",
+  "public/icons/**",
+  "public/og/**",
+]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
@@ -60,7 +71,7 @@ SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 # The placeholder every photo and film shows until it is uploaded: made for the code.
 # Mark's public photos and films are CC BY-NC 4.0 and live on R2; the first one
 # committed here brings LICENSES/CC-BY-NC-4.0.txt and its own entry.
-path = ["public/media/placeholder.svg"]
+path = ["src/assets/placeholder.svg"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
 SPDX-License-Identifier = "Apache-2.0"

@@ -5,7 +5,6 @@ kicker: Engineer · Woodworker · Photographer
 lede: By day I help AI run on less. The rest of the time I'm building furniture or chasing light somewhere far from home.
 strings:
   heading: Hi, I'm Mark.
-  portrait: Mark Kurtz
   bio: Bio
 sections:
   find:

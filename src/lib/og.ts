@@ -11,6 +11,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { localPhotoFile, PLACEHOLDER_FILE } from "./assets";
 import { MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
@@ -23,29 +24,32 @@ export const OG = { width: 1200, height: 630 } as const;
 export const ogKeys = (): string[] =>
   [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
 
-/** The placeholder's file name in public/media. */
-const PLACEHOLDER_FILE = "placeholder.svg";
-
 /** Whether a preview key is a placeholder photo or a placeholder film's poster. */
 const isPlaceholder = (key: string): boolean =>
   key.endsWith("-poster")
     ? content.media.films.some((f) => `${f.key}-poster` === key && f.placeholder)
     : imageByKey(key).placeholder === true;
 
-/** The source file's name for a preview key. */
-export const ogSource = (key: string): string => {
-  if (isPlaceholder(key)) return PLACEHOLDER_FILE;
-  return key.endsWith("-poster")
+/**
+ * Where a preview's source is: a file in src/assets (the placeholder, or a photo kept in the
+ * repo), or a file on the media host.
+ */
+export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
+  if (isPlaceholder(key)) return { file: PLACEHOLDER_FILE };
+  const local = key.endsWith("-poster") ? undefined : localPhotoFile(key);
+  if (local) return { file: local };
+  const name = key.endsWith("-poster")
     ? `${key}.jpg`
     : `${key}-${Math.max(...imageByKey(key).widths)}.webp`;
+  return { url: `${MEDIA_BASE}${name}` };
 };
 
-/** Reads a photo or poster from public/media (builds run at the repo root), or from the media host when one is set. */
-const load = async (file: string): Promise<Buffer> => {
-  if (!MEDIA_BASE || file === PLACEHOLDER_FILE)
-    return readFile(join(process.cwd(), "public/media", file));
-  const res = await fetch(`${MEDIA_BASE}${file}`);
-  if (!res.ok) throw new Error(`Could not fetch ${MEDIA_BASE}${file}: ${res.status}`);
+/** Reads a preview's source (builds run at the repo root). */
+const load = async (source: ReturnType<typeof ogSource>): Promise<Buffer> => {
+  if ("file" in source) return readFile(join(process.cwd(), source.file));
+  if (!MEDIA_BASE) throw new Error(`${source.url} is on the media host, and no host is set`);
+  const res = await fetch(source.url);
+  if (!res.ok) throw new Error(`Could not fetch ${source.url}: ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 };
 

@@ -64,6 +64,9 @@ const parts = (name: string): { head: string; body: string } => {
   return { head, body: html.slice(html.indexOf("<body")) };
 };
 
+/** An address Astro gave a bundled file. */
+const BUNDLED = /^\/(?:_astro\/|_image\/|@fs\/)|\?astro&type=script/;
+
 const SITE = PAGES.filter((p) => !p.file.includes("/embed/")).map((p) => p.name);
 const ALL = PAGES.map((p) => p.name);
 
@@ -79,11 +82,12 @@ describe("pages @smoke", () => {
     expect(head).toMatch(/<meta name="description" content="[^"]+"/);
   });
 
-  test.each(ALL)("%s links only relatively inside the site", (name) => {
-    const absolute = [...parts(name).body.matchAll(/\s(?:href|src)="([^"]*)"/g)]
+  test.each(ALL)("%s links its pages and fixed-address files relatively", (name) => {
+    const absolute = [...parts(name).body.matchAll(/\s(?:href|src|srcset)="([^"]*)"/g)]
       .map((m) => m[1] ?? "")
-      // The bundled site script, which the container links to by its file.
-      .filter((u) => u.startsWith("/") && !u.includes("?astro&type=script"));
+      // Files Astro bundles (scripts, src/assets images) get its own addresses: /_astro/ in a
+      // build, the source file in the container.
+      .filter((u) => u.startsWith("/") && !BUNDLED.test(u));
     expect(absolute).toEqual([]);
   });
 
@@ -113,7 +117,7 @@ describe("head @smoke", () => {
     expect(head).toContain('<meta http-equiv="Content-Security-Policy"');
     expect(head).toMatch(/<link rel="canonical" href="https?:\/\/[^"]+\/studio\/">/);
     expect(head).toContain('<meta property="og:title" content="Studio">');
-    expect(head).toContain("banners/studio.png");
+    expect(head).toMatch(/og:image" content="[^"]+\/og\/studio\.png"/);
     expect(head).toContain(THEME_SCRIPT);
   });
 
@@ -132,12 +136,10 @@ describe("head @smoke", () => {
     expect(film).not.toContain('og:video" content="');
   });
 
-  test("pages with art load only the art they show", () => {
+  test("pages with art name its subjects for the art runtime, and load no art scripts themselves", () => {
     const missing = parts("404.astro");
     expect(missing.body).toContain('data-page-art="404"');
-    expect(missing.head).toMatch(/src="[^"]*assets\/art\/subj\/404\.js" defer/);
-    expect(missing.head).not.toContain("subj/home.js");
-    expect(parts("privacy.astro").head).toContain("subj/home.js");
+    expect(missing.head).not.toMatch(/art-(field2|page|motion)/);
   });
 
   test("the 404 page gets a base element", () => {

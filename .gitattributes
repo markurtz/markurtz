@@ -47,4 +47,4 @@ pnpm-lock.yaml linguist-generated=true
 
 # The art runtime is the approved mock's, copied as delivered (N-141): formatters and
 # linters leave it as is, so it stays byte-for-byte the reviewed code.
-public/assets/art/** skip-checks=true linguist-vendored=true
+src/scripts/art/**/*.js skip-checks=true linguist-vendored=true

@@ -32,25 +32,21 @@ describe("pageContext @smoke", () => {
 
   test("never writes a root-relative link", () => {
     const ctx = pageContext("workshop/builds/");
-    for (const to of ["", "studio/", "blog/feed.xml", "media/art/mark/mark.svg"]) {
+    for (const to of ["", "studio/", "blog/feed.xml", "favicon.svg"]) {
       expect(ctx.href(to).startsWith("/")).toBe(false);
       expect(ctx.asset(to).startsWith("/")).toBe(false);
     }
   });
 
-  test("images reserve their space and load lazily unless they are the page's main image", () => {
+  test("a placeholder photo shows the placeholder, and a local photo its imported file", () => {
     const ctx = pageContext("studio/");
-    const lazy = ctx.img("avatar", { alt: "Mark" });
-    expect(lazy).toMatch(/width="\d+" height="\d+"/);
-    expect(lazy).toContain('loading="lazy"');
-    expect(lazy).toContain('alt="Mark"');
-    expect(lazy).toContain('src="../media/avatar-400.webp"');
-    expect(ctx.img("avatar", { priority: true })).toContain('fetchpriority="high"');
+    expect(ctx.src("amalfi-1")).toMatch(/placeholder(\.[\w-]+)?\.svg/);
+    expect(ctx.src("avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
   });
 
   test("throws on an image or film that media.yaml does not list", () => {
     const ctx = pageContext("");
-    expect(() => ctx.img("no-such-photo")).toThrow(/no-such-photo/);
+    expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/media\.yaml/);
   });
 });

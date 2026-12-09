@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The monogram and name, linking home.
+import { MARK_IMAGE } from "../lib/assets";
 import { siteConfig } from "../site.config";
 
 const { ctx } = Astro.locals;
@@ -10,7 +11,7 @@ const [before, mark, after] = siteConfig.logotype;
 ---
 
 <a class="lockup" href={ctx.href("")}>
-  <img class="mk" src={ctx.asset("media/art/mark/mark.svg")} width="34" height="34" alt="" />
+  <img class="mk" src={MARK_IMAGE.src} width="34" height="34" alt="" />
   <span class="lockup-name" aria-label={siteConfig.name}>
     {before}
     <span class="lockup-k">{mark}</span>

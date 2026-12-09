@@ -31,8 +31,8 @@ export const PAGES_URL = "https://markurtz.github.io/markurtz/";
 export const SITE_URL: string = folder(env("SITE_URL") ?? PAGES_URL);
 
 /**
- * Where photos and films are served from. Empty means the site's own `media/` folder, linked
- * relative to each page; an absolute address (the R2 bucket) is used as is.
+ * Where photos and films are served from (the R2 bucket), used as is. Empty until 0.2: photos
+ * kept in src/assets/photos and placeholders still show.
  */
 export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
   ? folder(env("PUBLIC_MEDIA_BASE") as string)

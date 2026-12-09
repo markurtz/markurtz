@@ -1,11 +1,14 @@
-# Every image and film and its size. A placeholder has no file yet: it shows
-# public/media/placeholder.svg until the real photo or film is uploaded.
+# Every image and film: its size, and for a real file its alt text, credit and licence (a
+# caption is optional). A placeholder has no file yet: it shows
+# src/assets/placeholder.svg until the real photo or film is uploaded.
 images:
   - key: avatar
     width: 400
     height: 400
     widths:
       - 400
+    alt: Mark Kurtz
+    licence: All rights reserved
   - key: amalfi-1
     width: 800
     height: 530

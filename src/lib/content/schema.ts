@@ -221,27 +221,66 @@ export const accessibilitySchema = z.strictObject({
   issue: text,
 });
 
+/** What a reader and a reuser need to know about one image or film (N-071). */
+const mediaFacts = {
+  /** What it shows, for people who cannot see it. A page may give its own. */
+  alt: text.optional(),
+  /** Who made it. */
+  credit: text.optional(),
+  /** Its licence, such as "All rights reserved" or "CC BY-NC 4.0". */
+  licence: text.optional(),
+  /** A line shown under it where a page shows captions. */
+  caption: text.optional(),
+};
+
+/** A real file needs its alt text and licence; a placeholder has neither yet. */
+const needsFacts = <
+  T extends {
+    placeholder?: boolean | undefined;
+    alt?: string | undefined;
+    licence?: string | undefined;
+  },
+>(
+  m: T,
+  ctx: z.RefinementCtx,
+): void => {
+  if (m.placeholder) return;
+  for (const key of ["alt", "licence"] as const)
+    if (!m[key])
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message: `a ${key} for every file that is not a placeholder`,
+      });
+};
+
 /**
- * `media.yaml`: every image and film, with its size. A placeholder has no file yet and shows
- * `media/placeholder.svg` until its photo or film is uploaded.
+ * `media.yaml`: every image and film, with its size, alt text, credit and licence. A placeholder
+ * has no file yet and shows `src/assets/placeholder.svg` until its photo or film is uploaded.
  */
 export const mediaSchema = z.strictObject({
   images: z.array(
-    z.strictObject({
-      key: text,
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-      widths: z.array(z.number().int().positive()).min(1),
-      placeholder: z.boolean().optional(),
-    }),
+    z
+      .strictObject({
+        key: text,
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+        widths: z.array(z.number().int().positive()).min(1),
+        placeholder: z.boolean().optional(),
+        ...mediaFacts,
+      })
+      .superRefine(needsFacts),
   ),
   films: z.array(
-    z.strictObject({
-      key: text,
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-      placeholder: z.boolean().optional(),
-    }),
+    z
+      .strictObject({
+        key: text,
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+        placeholder: z.boolean().optional(),
+        ...mediaFacts,
+      })
+      .superRefine(needsFacts),
   ),
 });
 

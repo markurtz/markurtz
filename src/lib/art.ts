@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Which hero art (media/art/heroes) each page shows, and the subjects a page's art needs.
+ * Which hero art (src/assets/art/heroes) each page shows.
  *
  * @module
  */
@@ -36,10 +36,3 @@ export const ART_KEYS: ReadonlySet<string> = new Set([...Object.values(HERO_ART)
  * @returns The art's key.
  */
 export const heroArt = (path: string, art?: string): string => art ?? HERO_ART[path] ?? DEFAULT_ART;
-
-/** The art subjects a page's HTML shows, so it loads only their scripts. */
-export const artSubjects = (html: string): string[] => [
-  ...new Set(
-    [...html.matchAll(/data-(?:page-art|sc-hand)="([a-z0-9-]+)"/g)].map((m) => m[1] as string),
-  ),
-];
