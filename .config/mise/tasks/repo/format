@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Format the repo's own files and write the brand tokens and README blocks (--check only reports)"
+#MISE description="Format the repo's own files and write the brand tokens, README blocks and README tables (--check only reports)"
 #USAGE flag "--check" help="Only report files that would change"
 #USAGE flag "--changed" help="Only files that differ from HEAD"
 #USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
 #
-# First the generators write src/styles/tokens.css and the README's site blocks,
+# First the generators write src/styles/tokens.css, the README's site blocks and
+# the folder READMEs' file tables,
 # then each formatter runs over its file type: rumdl (Markdown), yamlfmt (YAML),
 # tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
 # Last, the dev container's VS Code settings and extensions are copied from .vscode/.
@@ -23,6 +24,7 @@ fi
 
 step tokens node .config/mise/tasks/repo/lib/tokens.ts ${gen[@]+"${gen[@]}"}
 step "README blocks" node .config/mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"}
+step "README tables" node .config/mise/tasks/repo/lib/readmes.ts ${gen[@]+"${gen[@]}"}
 
 select_files '\.md$'
 if [ -n "${FILES[*]:-}" ]; then

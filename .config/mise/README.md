@@ -28,7 +28,7 @@ Every command is a mise task. The verbs and their flags are in [DEVELOPING.md](.
 
 The rule: no new verbs or tasks. A block gets one task per verb it needs; everything else is a helper.
 
-**Adding a tool.** Pin it in `conf.d/<block>.toml`, put its configuration in `.config/` (and a row in [its README](../README.md)), then call it with `step <label> <command>` in the block's verb task.
+**Adding a tool.** Pin it in `conf.d/<block>.toml`, put its configuration in `.config/`, then call it with `step <label> <command>` in the block's verb task. `mise run format` adds the file's row to [.config/README.md](../README.md) with a `TODO` for what the tool is, which `mise run lint` fails on until it is filled in.
 
 **Adding a task to a block.** Copy a sibling: a file at `tasks/<block>/<verb>`, executable, with the SPDX header, `#MISE description`, and the verb's `#USAGE` flags copied from `config.toml`. Source `tasks/lib/task.sh`, run each check with `step`, and end with `exit "$STATUS"`.
 

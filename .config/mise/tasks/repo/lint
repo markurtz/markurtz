@@ -14,25 +14,6 @@ set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
 
-# Fails when a file in .config/ or a workflow, action or script in .github/ has no
-# row in its folder's README.
-# shellcheck disable=SC2329 # called through step
-readmes() {
-	local readme name missing=0
-	while IFS=' ' read -r readme name; do
-		if ! grep -qF "\`$name\`" "$readme"; then
-			echo "$readme: no row for $name"
-			missing=1
-		fi
-	done < <(
-		git ls-files .config | awk -F/ 'NF == 2 && $2 != "README.md" { print ".config/README.md " $2 }'
-		git ls-files .github/workflows .github/actions .github/scripts \
-			| awk -F/ '$2 == "workflows" { print ".github/README.md " $3 } $2 != "workflows" { print ".github/README.md " $2 "/" $3 }' \
-			| sort -u
-	)
-	return "$missing"
-}
-
 # CHANGELOG.md opens with "## [Unreleased]", then each release as
 # "## [X.Y.Z] - YYYY-MM-DD", newest first. Prints one line per problem.
 # shellcheck disable=SC2329 # called through step
@@ -86,7 +67,7 @@ if [ -f .config/mise/mise.lock ]; then step "mise lockfile" mise lock --check; f
 step licensing reuse lint --lines
 step settings node .config/mise/tasks/repo/lib/settings.ts check
 step changelog changelog
-step readmes readmes
+step "README tables" node .config/mise/tasks/repo/lib/readmes.ts --todo
 if [ -n "${markdown[*]:-}" ]; then
 	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"
 fi
