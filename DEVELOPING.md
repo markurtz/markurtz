@@ -68,6 +68,8 @@ Key locations:
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
 
+Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/README.md) (the workflows, actions and settings) and [.devcontainer](.devcontainer/README.md).
+
 ## Environment
 
 mise loads a local `.env` (ignored by git) if you keep one, but no task reads any variable from it in 0.1.0. These variables change a run:
