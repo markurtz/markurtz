@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# PR pipeline: the PR checks plus the stage pipeline in ci.yml, then `ci-ok`
-# (which, alongside `pr | hygiene` from pr-hygiene.yml, forms the two required
-# checks on the main and release-branches rulesets). Read-only token; fork PRs run
-# the same jobs with no secrets. pr-report.yml and previews.yml run after it from
-# main's copy of their files. A title or body edit runs pr-hygiene.yml alone without
-# restarting CI here; labels do not restart CI either: after adding ci:full or
-# ci:full-os, re-run this workflow (the labels job reads them live).
+# Pull requests: the stage pipeline in ci.yml at the sanity level, dependency
+# review, then `ci-ok`, which with `pr | hygiene` (pr-hygiene.yml) is a required
+# check. Read-only token; fork PRs run the same jobs with no secrets. A PR
+# labelled ci:full runs every block at the weekly level: add the label and rerun
+# (the labels job reads labels live). release.yml dispatches this workflow on a
+# release PR's branch, since a PR opened with the built-in token starts no run.
 name: pr
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
   merge_group:
+  workflow_dispatch:
 
 permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 cache-mode: read
 
@@ -34,72 +37,64 @@ jobs:
       pull-requests: read
     outputs:
       full: ${{ steps.labels.outputs.full }}
-      matrix: ${{ steps.labels.outputs.matrix }}
-      cadence: ${{ steps.labels.outputs.cadence }}
+      level: ${{ steps.labels.outputs.level }}
     steps:
       # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
       # Live labels from the API: a re-run replays the original event, whose label
       # list is frozen at the time of the push.
-      - name: Read the PR's current ci:* labels
+      - name: Read the PR's ci:full label
         id: labels
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |-
-          if [ "$EVENT" != pull_request ]; then
-            printf 'full=true\nmatrix=pr\ncadence=main\n' >>"$GITHUB_OUTPUT"
-            exit 0
+          full=false level=sanity
+          if [ "$EVENT" = merge_group ] || [ "$EVENT" = workflow_dispatch ]; then
+            full=true
+          elif gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --paginate --jq '.[].name' | grep -qx 'ci:full'; then
+            full=true level=weekly
           fi
-          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --paginate --jq '.[].name')
-          full=false matrix=pr cadence=pr
-          if grep -qx 'ci:full' <<<"$labels"; then
-            full=true matrix=full cadence=nightly
-          elif grep -qx 'ci:full-os' <<<"$labels"; then
-            matrix=os
-          fi
-          printf 'full=%s\nmatrix=%s\ncadence=%s\n' "$full" "$matrix" "$cadence" >>"$GITHUB_OUTPUT"
+          printf 'full=%s\nlevel=%s\n' "$full" "$level" >>"$GITHUB_OUTPUT"
 
   ci:
     name: ci
     needs: [labels]
     uses: $/.github/workflows/ci.yml
-    # oci-build's `dhi` environment secrets reach a called workflow only when the
-    # caller passes its secrets on. ci.yml is this repo's own file; fork PRs get none.
-    secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
       pull-requests: read
+      security-events: write
     with:
       full: ${{ needs.labels.outputs.full == 'true' }}
-      matrix: ${{ needs.labels.outputs.matrix }}
-      cadence: ${{ needs.labels.outputs.cadence }}
+      level: ${{ needs.labels.outputs.level }}
+      cache: read
 
   dependency-review:
     name: pr | dependency review
-    # Dependency Review API is free on public repos and requires GHAS on private
-    # repos (opt in via vars.DEPENDENCY_REVIEW_ENABLED = 'true').
+    # Free on public repos; private repos need GHAS (vars.DEPENDENCY_REVIEW_ENABLED = 'true').
     if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Writes its vulnerability and license diff summary to $GITHUB_STEP_SUMMARY
-      # with read-only permissions, so fork PRs run identically to same-repo PRs.
+      # Fails on a new dependency with a known vulnerability or a licence outside
+      # the allowlist (the same list as node:scan).
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime
+          allow-licenses: Apache-2.0, LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, Unicode-3.0, Unicode-DFS-2016, Zlib
+          # sharp's image library (LGPL-3.0), used at build time only (node:scan's exception).
+          allow-dependencies-licenses: pkg:npm/%40img/sharp-libvips-linux-x64, pkg:npm/%40img/sharp-libvips-linux-arm64, pkg:npm/%40img/sharp-libvips-darwin-arm64, pkg:npm/%40img/sharp-libvips-linuxmusl-x64
 
-  # Required check alongside `pr | hygiene` from pr-hygiene.yml. alls-green fails on
-  # any failed or cancelled job, and on a skip outside allowed-skips (PR-only jobs
-  # skip in a merge queue, and dependency-review skips on private repos without
-  # vars.DEPENDENCY_REVIEW_ENABLED = 'true').
+  # Required check alongside `pr | hygiene`. alls-green fails on any failed or
+  # cancelled job, and on a skip outside allowed-skips (dependency review skips
+  # outside pull_request events, and on private repos without GHAS).
   ci-ok:
     name: ci-ok
     if: always()
@@ -112,4 +107,4 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: ${{ github.event_name == 'merge_group' && 'dependency-review' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true' && 'dependency-review' || '') }}
+          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'dependency-review' || '' }}

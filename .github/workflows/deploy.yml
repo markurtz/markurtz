@@ -1,27 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Deploys the site to GitHub Pages and the API to Cloud Run (N-091, N-099). main.yml calls
-# it after CI passes on main; the daily schedule rebuilds the site so GitHub stars refresh
-# and future-dated posts publish (N-093). Settings and secrets: .github/SECRETS.md.
+# Publishes the site to GitHub Pages as one Pages artifact: the newest v* tag at
+# the root (main's build before the first release) and main at /dev/. main.yml
+# calls it after CI passes, release.yml after a release, and periodic.yml on
+# Sundays so the site's GitHub numbers refresh. No schedule of its own; deploys
+# queue in one concurrency group. The github-pages environment lets only main
+# and release/* deploy. Needs the SITE_URL variable (.github/SECRETS.md).
 name: deploy
 
 on:
   workflow_call:
   workflow_dispatch:
-  schedule:
-    - cron: "17 6 * * *"
 
 permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  site:
+  pages:
     name: deploy | pages
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -29,75 +34,49 @@ jobs:
       contents: read
       pages: write
       id-token: write
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
+      - name: Require SITE_URL
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "::error::Set the SITE_URL repository variable (.github/SECRETS.md)"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: main
+          # The tags, to find the newest release.
+          fetch-depth: 0
       - uses: $/.github/actions/setup
         with:
-          tools: node pnpm
-          cache: read
-      - run: mise run node:setup
-      - name: Build the site
-        env:
-          SITE_URL: ${{ vars.SITE_URL }}
-          WEB_BASE_PATH: ${{ vars.WEB_BASE_PATH || '/markurtz/' }}
-          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
-          PUBLIC_MEDIA_BASE: ${{ vars.PUBLIC_MEDIA_BASE }}
-          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
-        run: mise run web:build
+          cache: none
+      - name: Build main for /dev/
+        run: |
+          mise run build --target dev
+          mkdir -p site
+          mv out site/dev
+      - name: Build the newest release for /
+        run: |
+          tag=$(git tag --list 'v*' --sort=-v:refname | grep -vE -- '-(rc|alpha|beta)' | head -n 1 || true)
+          if [ -z "$tag" ]; then
+            echo "No release yet: the root holds main's build."
+            mise run build
+          else
+            echo "The root holds $tag."
+            git worktree add --detach "$RUNNER_TEMP/release" "$tag"
+            (cd "$RUNNER_TEMP/release" && mise trust --yes && mise run setup && mise run build)
+            mv "$RUNNER_TEMP/release/out" out
+          fi
+          cp -R out/. site/
+          echo "- root: ${tag:-main}, /dev/: main ($(git rev-parse --short HEAD))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: out/
+          path: site/
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: Check the home page answers
         env:
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$PAGE_URL" >/dev/null
-
-  api:
-    name: deploy | cloud run
-    # The API ships with code changes, not on the daily rebuild, and only once it is set up.
-    if: github.event_name != 'schedule' && vars.GCP_PROJECT != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: cloud-run
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          tools: node pnpm
-          cache: read
-      - name: Log in to dhi.io
-        env:
-          DHI_USERNAME: ${{ vars.DHI_USERNAME }}
-          DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
-        run: printf '%s' "$DHI_TOKEN" | docker login dhi.io --username "$DHI_USERNAME" --password-stdin
-      # Keyless: Workload Identity Federation trades this run's OIDC token for a short-lived one.
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - name: Deploy the API
-        env:
-          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-          SITE_URL: ${{ vars.SITE_URL }}
-          CONTACT_TO: ${{ vars.CONTACT_TO }}
-          CONTACT_FROM: ${{ vars.CONTACT_FROM }}
-        run: mise run api:deploy

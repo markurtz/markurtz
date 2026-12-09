@@ -1,31 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # PR hygiene gate on every title or body edit, apart from pr.yml so metadata
 # edits never restart (or cancel) the stage pipeline. `pr | hygiene` is a required
 # check directly on the main and release-branches rulesets alongside `ci-ok`, so
 # fixing a title or PR description turns green immediately with read-only
-# permissions (including on fork PRs).
+# permissions (including on fork PRs). release.yml dispatches it with the release
+# PR's number, since a PR opened with the built-in token starts no run.
 name: pr-hygiene
 
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
   merge_group:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request to check
+        type: number
+        required: true
 
 permissions: {}
 
 cache-mode: none
 
 concurrency:
-  group: pr-hygiene-${{ github.event.pull_request.number || github.ref }}
+  group: pr-hygiene-${{ github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: true
 
 jobs:
   pr-hygiene:
     name: pr | hygiene
     # Skipped (which counts as passing) in a merge queue: checked on the PR.
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -33,7 +39,8 @@ jobs:
     steps:
       # ubuntu-slim runs in a container; bullfrog egress firewall targets Linux VMs only.
       # The squash commit takes the PR title: a Conventional Commit (optional known scope).
-      - uses: amannn/action-semantic-pull-request@c5e23b7e584519ee15caa684cf60d056aa9f035f # v6.1.3
+      - if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@c5e23b7e584519ee15caa684cf60d056aa9f035f # v6.1.3
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
@@ -51,8 +58,7 @@ jobs:
             deprecate
             release
           scopes: |
-            core
-            oci
+            repo
             node
             web
             deps
@@ -63,13 +69,18 @@ jobs:
       - name: Check required PR body sections and formatting
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
         with:
           script: |-
             const { data: pr } = await github.rest.pulls.get({
               ...context.repo,
               pull_number: Number(process.env.PR_NUMBER),
             });
+            // A dispatched run has no pull_request event for the title action: check it here.
+            if (context.eventName === "workflow_dispatch" && !/^release(\([\w-]+\))?: v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(pr.title ?? "")) {
+              core.setFailed(`Dispatched runs check release PRs only; "${pr.title}" is not \`release: vX.Y.Z\`.`);
+              return;
+            }
             const login = pr.user?.login ?? "";
             const isBot = pr.user?.type === "Bot" || login.endsWith("[bot]");
             const rawBody = pr.body ?? "";

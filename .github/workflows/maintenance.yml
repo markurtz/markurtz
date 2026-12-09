@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# Maintenance automation: cleanup when a PR closes and daily, stale issues and
-# PRs, and the yearly policy review. Dependency, tool and template
-# updates come from dependency automation (dependencies.yml or Dependabot).
-# Dispatch with a job name to run one job now.
+# Maintenance: evicts a closed PR's caches, and opens the yearly policy review
+# issue. Dependency updates come from Renovate (Mend's app, .github/renovate.json5).
+# Dispatch to open the policy review now.
 name: maintenance
 
 on:
   schedule:
-    - cron: "13 5 * * *" # daily: cleanup, stale
     - cron: "19 9 2 1 *" # yearly: policy review
   pull_request:
     types: [closed]
   workflow_dispatch:
-    inputs:
-      job:
-        description: Job to run
-        type: choice
-        options: [cleanup, stale, policy-review]
 
 permissions: {}
 
@@ -54,102 +46,11 @@ jobs:
             echo "- Evicted PR caches attempted: $deleted"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  cleanup-daily:
-    name: cleanup | daily
-    if: github.event.schedule == '13 5 * * *' || inputs.job == 'cleanup'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    cache-mode: none
-    permissions:
-      actions: write
-      pull-requests: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-      - name: Evict caches of closed PRs
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          open=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 500 --json number --jq '.[].number')
-          deleted=0
-          while read -r id ref; do
-            case "$ref" in
-              refs/pull/*/merge)
-                number=${ref#refs/pull/}
-                number=${number%/merge}
-                if ! grep -qx "$number" <<<"$open"; then
-                  gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
-                  deleted=$((deleted + 1))
-                fi
-                ;;
-            esac
-          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/caches" --paginate --jq '.actions_caches[] | "\(.id) \(.ref)"')
-          {
-            echo "## Daily Maintenance Cleanup"
-            echo "- Closed-PR caches targeted: $deleted"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  stale:
-    name: maintenance | stale
-    if: github.event.schedule == '13 5 * * *' || inputs.job == 'stale'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      issues: write
-      pull-requests: write
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      # Issues go stale after a year (label-only); only pull requests waiting on
-      # their author auto-close.
-      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
-        with:
-          days-before-issue-stale: 365
-          days-before-issue-close: -1
-          days-before-pr-stale: 60
-          days-before-pr-close: 14
-          only-pr-labels: waiting-on-author
-          stale-issue-label: stale
-          stale-pr-label: stale
-          stale-issue-message: >-
-            This issue has had no activity for a year and is marked stale. Comment if it
-            is still relevant, or a maintainer can add the `pinned` label to exempt it.
-          stale-pr-message: >-
-            This pull request has waited on its author for 60 days and is marked stale. It
-            closes in 14 days unless someone pushes or comments, or a maintainer adds `pinned`.
-          exempt-issue-labels: pinned,type:security,confirmed,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
-          exempt-pr-labels: pinned,type:security,confirmed,release:rc,release:skip,ci-failure,settings-drift,needs-human,deps
-          exempt-draft-pr: true
-          exempt-all-assignees: true
-          exempt-all-milestones: true
-          operations-per-run: 100
-
   # .github/SECURITY.md promises a yearly review (OpenSSF Baseline, ENISA): one issue a
   # year asks the maintainers to review the policies and bump the review year.
   policy-review:
     name: policy | yearly review
-    if: github.event.schedule == '19 9 2 1 *' || inputs.job == 'policy-review'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none
@@ -170,67 +71,22 @@ jobs:
             echo "- Policy review issue already open for \`$year\`" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label pinned --body "$(cat <<EOF
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$(cat <<EOF
           Once a year, review the repository's policies so they stay true:
 
           - [ ] .github/SECURITY.md: the scope, the response times and the reporting link
           - [ ] .github/ACCESSIBILITY.md and the site's accessibility page: known limitations and the review date
           - [ ] Account security: GitHub and every service the site uses sign in with 2FA (passkey or security key)
-          - [ ] Repository settings: confirm no \`settings-drift\` issue is open (or run \`mise run repo:apply --check\`)
+          - [ ] Repository settings: run \`mise run scan --settings\` with an admin login and apply or fix any drift
 
           Set \`last-reviewed\` in \`.github/security-insights.yml\` to $today, and close this issue with the pull request.
           EOF
           )"
           echo "- Opened \`$title\`" >> "$GITHUB_STEP_SUMMARY"
 
-  ci-failure-daily:
-    name: ci-failure | daily
-    if: always() && github.event_name != 'pull_request' && ((github.event_name != 'schedule' || github.event.schedule == '13 5 * * *') && (github.event_name != 'workflow_dispatch' || inputs.job == 'cleanup' || inputs.job == 'stale'))
-    needs: ["cleanup-daily", "stale"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}-daily
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      actions: read
-      issues: write
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          key: daily
-          allow-close: ${{ !contains(needs.*.result, 'skipped') }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
-
   ci-failure-yearly:
     name: ci-failure | yearly
-    if: always() && github.event_name != 'pull_request' && ((github.event_name != 'schedule' || github.event.schedule == '19 9 2 1 *') && (github.event_name != 'workflow_dispatch' || inputs.job == 'policy-review' || inputs.job == 'pages-reset'))
+    if: always() && github.event_name != 'pull_request'
     needs: ["policy-review"]
     runs-on: ubuntu-latest
     timeout-minutes: 5

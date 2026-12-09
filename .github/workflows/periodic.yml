@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The scheduled runs: every block at the nightly level Monday to Saturday, and
+# at the weekly level on Sunday instead (external links, every test), in three
+# browsers. The nightly run skips when main has not changed since the last green
+# run; the weekly run never skips. Sunday also compares GitHub's settings with
+# .github/settings.toml and redeploys the site, so its GitHub numbers refresh.
+# Dispatch with a level to run one now.
+name: periodic
+
+on:
+  schedule:
+    - cron: "23 6 * * 1-6" # nightly
+    - cron: "23 6 * * 0" # weekly
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Test level
+        type: choice
+        options: [nightly, weekly]
+        default: nightly
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: periodic
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: periodic | plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      level: ${{ steps.plan.outputs.level }}
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      # ubuntu-slim API-only job holds no secrets or checkouts; omits egress firewall for speed.
+      - name: Pick the level, and skip an unchanged nightly
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT: ${{ inputs.level }}
+        run: |
+          if [ -n "$INPUT" ]; then level=$INPUT
+          elif [ "$SCHEDULE" = "23 6 * * 0" ]; then level=weekly
+          else level=nightly; fi
+          run=true
+          if [ "$level" = nightly ] && [ -z "$INPUT" ]; then
+            last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow periodic.yml --branch main \
+              --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+            if [ "$last" = "$GITHUB_SHA" ]; then
+              run=false
+              echo "::notice::main is unchanged since the last green run; skipping"
+            fi
+          fi
+          printf 'level=%s\nrun=%s\n' "$level" "$run" >> "$GITHUB_OUTPUT"
+          echo "- level: $level, run: $run" >> "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    name: ci
+    needs: [plan]
+    if: needs.plan.outputs.run == 'true'
+    uses: $/.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    with:
+      full: true
+      level: ${{ needs.plan.outputs.level }}
+      cache: write
+
+  settings:
+    name: periodic | settings
+    needs: [plan]
+    if: needs.plan.outputs.level == 'weekly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          cache: read
+      # The built-in token reads most settings; those it may not are listed as skipped.
+      - run: mise run scan --settings --block repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    name: deploy
+    needs: [plan, ci]
+    if: needs.plan.outputs.level == 'weekly' && needs.ci.result == 'success'
+    uses: $/.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  ci-failure:
+    name: ci-failure
+    if: always()
+    needs: [plan, ci, settings, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          # A skipped nightly proves nothing, so it never closes the issue.
+          allow-close: ${{ needs.plan.outputs.run == 'true' }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

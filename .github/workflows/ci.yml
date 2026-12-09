@@ -1,741 +1,251 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# The stage pipeline, called by pr, main and nightly so every event runs the
-# same jobs. Stages (`quality`, `functional`, `build`, `e2e`) chain through
-# `stage-*` gates that skip cleanly when all members are skipped and fail fast
-# when an earlier stage fails. A block's jobs run only when its paths or the
-# shared config changed, unless `full` is set.
+# The stage pipeline that pr, main, periodic and release call, so every event
+# runs the same jobs. One job per stage verb fans out over the changed blocks
+# that have that verb (.github/scripts/blocks.mjs reads .github/filters.yml and
+# `mise tasks ls`), so a new block needs no change here. The stages (quality,
+# functional, build, e2e) chain through `stage-*` gates, which pass when all
+# their jobs pass or skip and fail when anything before them failed.
 name: ci
 
 on:
   workflow_call:
     inputs:
       full:
-        description: Run every block's jobs, whatever changed
+        description: Run every block, whatever changed
         type: boolean
         default: false
-      matrix:
-        description: "Version and OS matrix: pr (oldest and newest versions, Linux), os (pr plus macOS and Windows) or full"
+      level:
+        description: "Test level: sanity, regression, nightly or weekly"
         type: string
-        default: pr
+        default: sanity
       cache:
         description: "Cache trust level for the setup action: none, read or write (empty: write on main, read elsewhere)"
         type: string
         default: ""
-      coverage:
-        description: Run full-suite coverage jobs and upload coverage-* artifacts (nightly)
-        type: boolean
-        default: false
-      cadence:
-        description: "Test cadence: pr, main, nightly or weekly"
-        type: string
-        default: pr
 
 permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Weekly checks external links, which may be anywhere, so its firewall only logs.
+  EGRESS: ${{ inputs.level == 'weekly' && 'audit' || 'block' }}
 
 jobs:
   changes:
     name: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      shared: ${{ steps.filter.outputs.shared }}
-      oci: ${{ steps.filter.outputs.oci }}
-      node: ${{ steps.filter.outputs.node }}
-      web: ${{ steps.filter.outputs.web }}
+      quality: ${{ steps.blocks.outputs.quality }}
+      security: ${{ steps.blocks.outputs.security }}
+      test: ${{ steps.blocks.outputs.test }}
+      build: ${{ steps.blocks.outputs.build }}
+      e2e: ${{ steps.blocks.outputs.e2e }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect changed blocks
+      - uses: $/.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+      - name: Detect changed paths
         id: filter
         if: ${{ !inputs.full }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: .github/filters.yml
+      - name: List each stage's blocks
+        id: blocks
+        env:
+          FULL: ${{ inputs.full }}
+          CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
+        run: |
+          args=("$CHANGED")
+          if [ "$FULL" = "true" ]; then args+=(--all); fi
+          node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
+          cat "$RUNNER_TEMP/blocks" >> "$GITHUB_OUTPUT"
+          { echo "### Blocks by stage"; sed 's/^/- /' "$RUNNER_TEMP/blocks"; } >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------- quality
-  # Repo-wide checks (REUSE headers, typos, Markdown) cover every file, so they run
-  # on every PR, whatever it changed.
-  core-quality:
-    name: quality | core
-    needs: ["changes"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-      - run: mise run core:format --check
-      - run: mise run core:lint
-      - run: SKIP=format,check-fast,gitleaks prek run -c .pre-commit-config.yaml --all-files
-      - name: Record quality summary (core-quality)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: quality
-          REPORT_NAME: core-quality
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-quality-core-quality
-          path: .reports/quality-core-quality.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  # Secret and vulnerability scans run on every PR, whatever it changed.
-  core-security:
-    name: security | core
-    needs: ["changes"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-      - run: mise run core:security
-        env:
-          # zizmor's online audits and the scanners' API calls use the read-only token.
-          GH_TOKEN: ${{ github.token }}
-      - name: Verify the Actions lockfile against upstream
-        if: hashFiles('.github/workflows/actions.lock') != ''
-        run: mise run repo:lock-actions --verify
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Record quality summary (core-security)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: quality
-          REPORT_NAME: core-security
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-quality-core-security
-          path: .reports/quality-core-security.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  core-derived:
-    name: derived files | core
-    # Derived files read every block's sources, so any change can make them stale.
-    needs: ["changes"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-      - name: Check derived files and repo plumbing are up to date
-        run: mise run gen --check
-      - name: Record quality summary (core-derived)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: quality
-          REPORT_NAME: core-derived
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-quality-core-derived
-          path: .reports/quality-core-derived.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  # Needs no credentials, so fork PRs get it too; oci-build needs a dhi.io login.
-  oci-quality:
-    name: quality | oci
-    if: ${{ (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.oci == 'true') }}
-    needs: ["changes"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-      - run: mise run oci:format --check
-      - run: mise run oci:lint
-      - name: Record quality summary (oci-quality)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: quality
-          REPORT_NAME: oci-quality
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-quality-oci-quality
-          path: .reports/quality-oci-quality.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  node-quality:
-    name: quality | node
-    if: ${{ (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes"]
+  quality:
+    name: quality (${{ matrix.block }})
+    needs: [changes]
+    if: needs.changes.outputs.quality != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.quality) }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
-          tools: node pnpm aqua:oxc-project/oxc/oxfmt aqua:oxc-project/oxc/oxlint
           cache: ${{ inputs.cache }}
-      - run: mise run node:format --check
-      - run: mise run node:lint
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
-      - run: mise run node:security
-      - name: Record quality summary (node-quality)
-        if: always()
-        shell: bash
+          egress: ${{ env.EGRESS }}
+      - run: mise run format --check --block "$BLOCK"
         env:
-          REPORT_STAGE: quality
-          REPORT_NAME: node-quality
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          BLOCK: ${{ matrix.block }}
+      - run: mise run lint --block "$BLOCK"
+        if: ${{ !cancelled() }}
+        env:
+          BLOCK: ${{ matrix.block }}
+      - name: Summarize
         if: always()
-        with:
-          name: report-quality-node-quality
-          path: .reports/quality-node-quality.json
-          retention-days: 1
-          if-no-files-found: ignore
+        env:
+          BLOCK: ${{ matrix.block }}
+          STATUS: ${{ job.status }}
+        run: |
+          echo "quality ($BLOCK): format --check, lint: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
-  web-quality:
-    name: types | web
-    if: ${{ (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes"]
+  security:
+    name: security (${{ matrix.block }})
+    needs: [changes]
+    if: needs.changes.outputs.security != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.security) }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # gitleaks scans the history.
+          fetch-depth: 0
       - uses: $/.github/actions/setup
         with:
-          tools: node pnpm
           cache: ${{ inputs.cache }}
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
-      - run: mise run web:types
-      - run: mise run api:types
-      - name: Record quality summary (web-quality)
-        if: always()
-        shell: bash
+          egress: ${{ env.EGRESS }}
+      - run: mise run scan --block "$BLOCK" --sarif-dir sarif
         env:
-          REPORT_STAGE: quality
-          REPORT_NAME: web-quality
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+          BLOCK: ${{ matrix.block }}
+          # zizmor's online audits use the read-only token.
+          GH_TOKEN: ${{ github.token }}
+      # Fork pull requests get a read-only token, so they skip the upload.
+      - name: Upload the SARIF reports to code scanning
+        if: ${{ !cancelled() && hashFiles('sarif/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
-          name: report-quality-web-quality
-          path: .reports/quality-web-quality.json
-          retention-days: 1
-          if-no-files-found: ignore
+          sarif_file: sarif
+          category: scan-${{ matrix.block }}
 
   stage-quality:
     name: stage | quality
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.core-quality.result != 'skipped' || needs.core-security.result != 'skipped' || needs.core-derived.result != 'skipped' || needs.oci-quality.result != 'skipped' || needs.node-quality.result != 'skipped' || needs.web-quality.result != 'skipped') }}
-    needs: ["changes", "core-quality", "core-security", "core-derived", "oci-quality", "node-quality", "web-quality"]
+    if: ${{ !cancelled() }}
+    needs: [changes, quality, security]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
     steps:
       # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
-      - name: Fail if any quality job or an earlier stage failed
+      - name: Fail if any quality job failed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
 
   # ---------------------------------------------------------------- functional
-  web-test:
-    name: test-unit | web
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes", "stage-quality"]
+  test:
+    name: test (${{ matrix.block }})
+    needs: [changes, stage-quality]
+    if: ${{ !cancelled() && needs.stage-quality.result == 'success' && needs.changes.outputs.test != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
-    env:
-      TEST_CADENCE: ${{ inputs.cadence }}
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.test) }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      # Depth 2 keeps the PR merge commit's base parent for changed-line coverage.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - uses: $/.github/actions/setup
         with:
-          tools: node pnpm uv pypi:diff-cover
           cache: ${{ inputs.cache }}
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
-      - name: Run web unit tests
-        shell: bash
+          egress: ${{ env.EGRESS }}
+      # Unit and integration tests at the caller's level; coverage on pull
+      # requests and main (sanity and regression).
+      - run: |
+          args=(--unit --int --block "$BLOCK" "--$LEVEL")
+          if [ "$LEVEL" = sanity ] || [ "$LEVEL" = regression ]; then args+=(--cov); fi
+          mise run test "${args[@]}"
         env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            mise run web:test-unit -- --coverage
-          else
-            mise run web:test-unit
-          fi
-      - name: Run API unit tests
-        run: mise run api:test-unit
-      - name: Check web unit-test coverage of changed lines
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          if [ -s "coverage/lcov.info" ]; then
-            mkdir -p coverage
-            uv run --no-project --quiet python - <<'PY'
-          import pathlib
-          src = pathlib.Path("coverage/lcov.info")
-          prefix = ""
-          lines = []
-          for line in src.read_text(encoding="utf-8").splitlines():
-              if prefix and line.startswith("SF:") and not line.startswith(f"SF:{prefix}"):
-                  sf = line[3:].lstrip("./")
-                  line = f"SF:{prefix}{sf}"
-              lines.append(line)
-          pathlib.Path("coverage/web-diff.lcov").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-          PY
-            if [ -s coverage/web-diff.lcov ]; then
-              diff-cover coverage/web-diff.lcov --compare-branch HEAD^1 --diff-range-notation .. --format markdown:coverage/web-diff.md --quiet || true
-              if [ -s coverage/web-diff.md ]; then
-                {
-                  echo "### Changed-line unit coverage (web)"
-                  echo ""
-                  cat coverage/web-diff.md
-                } >>"$GITHUB_STEP_SUMMARY"
-              fi
-            fi
-          fi
-      - name: Record functional summary (web-test)
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+      - name: Summarize
         if: always()
-        shell: bash
         env:
-          REPORT_STAGE: functional
-          REPORT_NAME: web-test
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+          STATUS: ${{ job.status }}
         run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-functional-web-test
-          path: .reports/functional-web-test.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  web-cov:
-    name: coverage | web
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (inputs.coverage) && (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes", "stage-quality"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      # Depth 2 keeps the PR merge commit's base parent when available.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: $/.github/actions/setup
-        with:
-          tools: node pnpm uv pypi:diff-cover
-          cache: ${{ inputs.cache }}
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
-      - run: mise run web:cov
-        env:
-          COVERAGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-      - name: Add the coverage summary to the job summary
-        run: |-
-          uv run --no-project --quiet python -c 'import json; t = json.load(open("coverage/web.json"))["total"]; print(f"### Web coverage\n\nTotal line coverage: {t:.1f}%\n")' >> "$GITHUB_STEP_SUMMARY"
-          if [ -f coverage/web-diff.md ]; then cat coverage/web-diff.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-web
-          path: coverage/
-          retention-days: 14
-          if-no-files-found: error
-      - name: Record functional summary (web-cov)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: functional
-          REPORT_NAME: web-cov
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-functional-web-cov
-          path: .reports/functional-web-cov.json
-          retention-days: 1
-          if-no-files-found: ignore
+          echo "test ($BLOCK): unit and integration at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
   stage-functional:
     name: stage | functional
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.web-test.result != 'skipped' || needs.web-cov.result != 'skipped') }}
-    needs: ["changes", "stage-quality", "web-test", "web-cov"]
+    if: ${{ !cancelled() }}
+    needs: [stage-quality, test]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
     steps:
       # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
-      - name: Fail if any functional job or an earlier stage failed
+      - name: Fail if any test job or an earlier stage failed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
 
   # ---------------------------------------------------------------- build
-  # amd64 only, loaded into the runner's Docker, structure-tested and scanned. Pushes
-  # (multi-arch, with attestations) happen in main.yml and release.yml.
-  oci-build:
-    name: build | oci
-    # The image installs the python block's wheel, so a Python change rebuilds it.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.stage-functional.result == 'success' || needs.stage-functional.result == 'skipped') && (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.oci == 'true') }}
-    needs: ["changes", "stage-quality", "stage-functional"]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    environment: dhi
+  build:
+    name: build (${{ matrix.block }})
+    needs: [changes, stage-functional]
+    if: ${{ !cancelled() && needs.stage-functional.result == 'success' && needs.changes.outputs.build != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.build) }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
-      # Fork PRs and repos without the dhi environment set up have no credentials.
-      - id: dhi
-        name: Check for dhi.io credentials
+          egress: ${{ env.EGRESS }}
+      - run: mise run build --block "$BLOCK"
         env:
-          HAS_TOKEN: ${{ secrets.DHI_TOKEN != '' }}
-        run: |
-          echo "ok=$HAS_TOKEN" >>"$GITHUB_OUTPUT"
-          if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::notice::No DHI_TOKEN in the dhi environment (see .github/SECRETS.md); the image build is skipped"
-          fi
-      - if: steps.dhi.outputs.ok == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: dhi.io
-          username: ${{ vars.DHI_USERNAME }}
-          password: ${{ secrets.DHI_TOKEN }}
-      - if: steps.dhi.outputs.ok == 'true'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: steps.dhi.outputs.ok == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: markurtz:ci
-          cache-from: type=gha,scope=oci
-          # Only main writes the layer cache; PRs read it.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=oci' || '' }}
-      - if: steps.dhi.outputs.ok == 'true'
-        run: mise run oci:test-e2e
-        env:
-          OCI_IMAGE: markurtz:ci
-      - if: steps.dhi.outputs.ok == 'true'
-        run: mise run oci:security
-        env:
-          OCI_IMAGE: markurtz:ci
-      - name: Record build summary (oci-build)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: build
-          REPORT_NAME: oci-build
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-build-oci-build
-          path: .reports/build-oci-build.json
-          retention-days: 1
-          if-no-files-found: ignore
-
-  web-build:
-    name: build | web
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.stage-functional.result == 'success' || needs.stage-functional.result == 'skipped') && (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes", "stage-quality", "stage-functional"]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
-      # The static site within its size budget (Stage 4 runs Playwright/axe on web-out).
-      - run: mise run web:build
-      - run: mise run api:build
+          BLOCK: ${{ matrix.block }}
+      # The build, downloadable from the run's page (N-079), and e2e's input.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-out
+          name: ${{ matrix.block }}-out
           path: out/
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
-      - name: Record build summary (web-build)
-        if: always()
-        shell: bash
-        env:
-          REPORT_STAGE: build
-          REPORT_NAME: web-build
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
-        run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-build-web-build
-          path: .reports/build-web-build.json
-          retention-days: 1
-          if-no-files-found: ignore
 
   stage-build:
     name: stage | build
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.stage-functional.result == 'success' || needs.stage-functional.result == 'skipped') && (needs.oci-build.result != 'skipped' || needs.web-build.result != 'skipped') }}
-    needs: ["changes", "stage-quality", "stage-functional", "oci-build", "web-build"]
+    if: ${{ !cancelled() }}
+    needs: [stage-functional, build]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
@@ -746,131 +256,55 @@ jobs:
         run: exit 1
 
   # ---------------------------------------------------------------- e2e
-  web-test-e2e:
-    name: test-e2e | web
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.stage-functional.result == 'success' || needs.stage-functional.result == 'skipped') && (needs.stage-build.result == 'success' || needs.stage-build.result == 'skipped') && (inputs.full || needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true') }}
-    needs: ["changes", "stage-quality", "stage-functional", "stage-build"]
+  e2e:
+    name: e2e (${{ matrix.block }})
+    needs: [changes, stage-build]
+    if: ${{ !cancelled() && needs.stage-build.result == 'success' && needs.changes.outputs.e2e != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
-    env:
-      TEST_CADENCE: ${{ inputs.cadence }}
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.e2e) }}
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
-
-      - name: Find the pnpm store
-        id: pnpm-store
-        if: inputs.cache != 'none'
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore the pnpm store
-        if: (github.ref != 'refs/heads/main' || inputs.cache == 'read') && inputs.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Restore and save the pnpm store
-        if: github.ref == 'refs/heads/main' && inputs.cache != 'read' && inputs.cache != 'none'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: mise run node:setup
+          egress: ${{ env.EGRESS }}
+      # The site the build stage made, tested as is: no rebuild.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-out
+          name: ${{ matrix.block }}-out
           path: out/
-      - name: Install Playwright browsers and system libraries
-        shell: bash
-        run: |
-          if [ "${TEST_CADENCE:-}" = "pr" ]; then
-            pnpm --dir . exec playwright install --with-deps chromium
-          else
-            pnpm --dir . exec playwright install --with-deps chromium firefox webkit
-          fi
-      # Test the Stage 3 web-out bundle directly without rebuilding the site.
-      - run: mise run web:test-e2e
+      - run: mise run test --e2e --block "$BLOCK" "--$LEVEL"
         env:
-          WEB_E2E_SKIP_BUILD: "1"
-      - name: Score the built site with Lighthouse CI
-        run: pnpm --dir . exec lhci autorun --collect.staticDistDir=./out
-      - name: Summarize Lighthouse scores
-        if: always()
-        env:
-          LHCI_DIR: .lighthouseci
-        run: |-
-          python3 - "$LHCI_DIR" >>"$GITHUB_STEP_SUMMARY" <<'PY'
-          import json
-          import pathlib
-          import sys
-
-          lhci_dir = pathlib.Path(sys.argv[1])
-          print("### Lighthouse CI\n")
-          manifest = lhci_dir / "manifest.json"
-          if not manifest.is_file():
-              print("No `.lighthouseci/manifest.json` generated.")
-              raise SystemExit(0)
-          entries = json.loads(manifest.read_text(encoding="utf-8"))
-          rep = next((entry for entry in entries if entry.get("isRepresentativeRun")), entries[0] if entries else None)
-          summary = rep.get("summary") if isinstance(rep, dict) else None
-          if isinstance(summary, dict):
-              print("| Category | Score |")
-              print("| :--- | :---: |")
-              for key, value in summary.items():
-                  pct = f"{round(value * 100)}%" if isinstance(value, int | float) else "n/a"
-                  print(f"| `{key}` | {pct} |")
-          PY
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report
+          name: ${{ matrix.block }}-playwright-report
           path: playwright-report/
           retention-days: 14
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Summarize
         if: always()
-        with:
-          name: lighthouse
-          path: .lighthouseci/
-          retention-days: 14
-          if-no-files-found: ignore
-      - name: Record e2e summary (web-test-e2e)
-        if: always()
-        shell: bash
         env:
-          REPORT_STAGE: e2e
-          REPORT_NAME: web-test-e2e
-          REPORT_STATUS: ${{ job.status }}
-          REPORT_SHA: ${{ github.sha }}
-          REPORT_RUN_ID: ${{ github.run_id }}
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+          STATUS: ${{ job.status }}
         run: |
-          mkdir -p .reports
-          printf '{"stage":"%s","name":"%s","status":"%s","sha":"%s","run_id":"%s"}\n' \
-            "$REPORT_STAGE" "$REPORT_NAME" "$REPORT_STATUS" "$REPORT_SHA" "$REPORT_RUN_ID" > ".reports/${REPORT_STAGE}-${REPORT_NAME}.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: report-e2e-web-test-e2e
-          path: .reports/e2e-web-test-e2e.json
-          retention-days: 1
-          if-no-files-found: ignore
+          echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
   stage-e2e:
     name: stage | e2e
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.stage-quality.result == 'success' || needs.stage-quality.result == 'skipped') && (needs.stage-functional.result == 'success' || needs.stage-functional.result == 'skipped') && (needs.stage-build.result == 'success' || needs.stage-build.result == 'skipped') && (needs.web-test-e2e.result != 'skipped') }}
-    needs: ["changes", "stage-quality", "stage-functional", "stage-build", "web-test-e2e"]
+    if: ${{ !cancelled() }}
+    needs: [stage-build, e2e]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}

@@ -50,18 +50,19 @@ Tests written by an AI are marked as such (PR #2 convention).
 
 ## 4. CI workflows
 
-The rendered hello-agentic workflows: `pr.yml` and `main.yml` call `ci.yml` (quality, security, unit tests,
-build, image, end to end), plus `weekly.yml`, `nightly.yml`, `security.yml` and the release workflows.
-`deploy.yml` is added for this site.
+`pr.yml`, `main.yml` and `periodic.yml` call `ci.yml`, whose stages (quality, security, tests, build, end
+to end) each run once per changed block, at the caller's test level: sanity on pull requests, regression on
+`main`, nightly Monday to Saturday and weekly on Sunday. `security.yml` runs CodeQL and the daily scans,
+`release.yml` keeps the release pull request and publishes releases, and `deploy.yml` publishes the site.
 
 ## 5. Deploy
 
 | Step | Where |
 | --- | --- |
 | Pull requests | Built and tested in CI, with the API run locally; no hosted preview (0.1.0 plan N-091) |
-| Site | `deploy.yml` after CI passes on `main`: `web:build`, then GitHub Pages at `https://markurtz.github.io/markurtz/` |
+| Site | `deploy.yml` after CI passes on `main` and after each release: the newest release at `/` and `main` at `/dev/`, as one GitHub Pages artifact |
 | API | `deploy.yml`: `api:deploy` builds the image, pushes it to Artifact Registry and deploys it to Cloud Run, signed in by Workload Identity Federation (no stored key). Skipped until `GCP_PROJECT` is set |
-| Scheduled rebuild | `deploy.yml` daily at 06:17 UTC: rebuilds the site so future-dated posts publish |
+| Scheduled rebuild | `periodic.yml` on Sundays: rebuilds the site so its GitHub numbers refresh |
 | Photos | Cloudflare R2 public bucket (`PUBLIC_MEDIA_BASE`); `public/media` until it is set |
 | Domain | Later: set `SITE_URL` and `WEB_BASE_PATH=/`, point the domain at Pages, then serve `config/headers.ts` from a host that can send headers |
 | Secrets | Repository variables and the `cloud-run` environment (`.github/SECRETS.md`); Resend and Turnstile secrets in Google Secret Manager |

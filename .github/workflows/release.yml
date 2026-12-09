@@ -1,17 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# Release: verify, build, one owner approval in the `release` environment, then
-# the package registries, a draft GitHub release with assets and attestations,
-# published at the end (works with immutable releases), and the versioned docs.
-# It runs on a pushed v* tag. To release a tag again, run this workflow by hand
-# and pick the tag (not a branch) under "Use workflow from".
+# Releases, with the built-in token only (.github/scripts/release.mjs does the work).
+#
+# - pr: on each push to main or release/*, keeps one `release: vX.Y.Z` pull request
+#   current from branch release-pr/<base>, and dispatches pr.yml and pr-hygiene.yml
+#   on it, since a PR the built-in token opens starts no run of its own.
+# - cut: a dispatch with `cut` (such as 0.2) creates release/v0.2 from main, for
+#   fixes that ship while main moves on.
+# - publish: when the pushed commit merges a release PR from this repo, tags it,
+#   creates the GitHub release from its CHANGELOG section, deploys the site and,
+#   from a release/* branch, opens a PR carrying the CHANGELOG back to main.
+#
+# Who can release: CODEOWNERS owns the files a release PR changes, the release
+# environment can require reviewers before publish, and a dispatch that cuts or
+# forces a version fails unless its starter owns CHANGELOG.md. Nothing triggers on
+# tags; a v* tag never moves or goes (.github/settings.toml).
 name: release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main, "release/*"]
   workflow_dispatch:
+    inputs:
+      cut:
+        description: Create release/v<cut> from main, such as 0.2
+        type: string
+        default: ""
+      version:
+        description: Force the next version, such as 1.0.0 or 0.3.0-rc.1
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -21,247 +39,215 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 env:
-  TAG: ${{ github.ref_name }}
+  BOT_NAME: github-actions[bot]
+  BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
 
 jobs:
-  verify:
-    name: release | verify
-    # Environments only admit v* tags, so a run from a branch stops here.
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    cache-mode: none
-    permissions:
-      contents: read
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-            pypi.org
-            files.pythonhosted.org
-            registry.npmjs.org
-            nodejs.org
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: $/.github/actions/setup
-        with:
-          tools: uv
-          cache: none
-      - run: mise run release:verify --tagged "$TAG"
-
-  build:
-    name: release | build
-    needs: [verify]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    cache-mode: none
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-            pypi.org
-            files.pythonhosted.org
-            registry.npmjs.org
-            nodejs.org
-            fulcio.sigstore.dev
-            rekor.sigstore.dev
-            tuf-repo-cdn.sigstore.dev
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: $/.github/actions/setup
-        with:
-          cache: none
-      - run: mise run node:setup
-      - run: mise run release:build "$TAG"
-      - name: Name the SBOM
-        run: echo "SBOM=build/sbom/markurtz-${TAG#v}-source.spdx.json" >>"$GITHUB_ENV"
-      - name: Attest build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*
-      - name: Attest the SBOM for the source archive
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*-source.tar.gz
-          sbom-path: ${{ env.SBOM }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist/
-          retention-days: 14
-          if-no-files-found: error
-
-  approve:
-    name: release | approve
-    needs: ["build"]
-    runs-on: ubuntu-26.04
+  check:
+    name: release | check
+    runs-on: ubuntu-latest
     timeout-minutes: 5
-    cache-mode: none
-    environment: release
-    permissions: {}
-    steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-      - run: echo "::notice::$TAG approved"
-
-  github-release:
-    name: release | GitHub
-    needs: ["approve"]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    cache-mode: none
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
-          enable-sudo: false
           allowed-domains: |-
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-            pypi.org
-            files.pythonhosted.org
-            registry.npmjs.org
-            nodejs.org
-            fulcio.sigstore.dev
-            rekor.sigstore.dev
-            tuf-repo-cdn.sigstore.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: $/.github/actions/setup
-        with:
-          cache: none
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist/
-      # Ensure every asset has an SPDX 3.0 sidecar, emit one release-wide SPDX 2.3
-      # SBOM for GitHub attestation + download, and refresh SHA256SUMS over all files.
-      - name: Prepare SBOMs and checksums
-        id: sboms
+      # Only someone who owns CHANGELOG.md may cut a branch or force a version.
+      - name: Check the starter may release
+        if: github.event_name == 'workflow_dispatch' && (inputs.cut != '' || inputs.version != '')
+        env:
+          ACTOR: ${{ github.actor }}
         run: |
-          version="${TAG#v}"
-          sbom="dist/markurtz-$version-release-spdx2.spdx.json"
-          rm -rf build/subjects build/sbom-stage
-          mkdir -p build/subjects build/sbom-stage
-          for asset in dist/*; do
-            case "$asset" in *.spdx.json | *.txt | */SHA256SUMS | */dist-manifest.json) continue ;; esac
-            [ -f "$asset.spdx.json" ] || syft scan "file:$asset" --quiet --output "spdx-json@3.0=$asset.spdx.json"
-            cp "$asset" build/subjects/
-            cp "$asset" build/sbom-stage/
-          done
-          syft scan "dir:build/sbom-stage" --quiet --source-name "markurtz" --source-version "$version" \
-            --output "spdx-json@2.3=$sbom"
-          echo "path=$sbom" >>"$GITHUB_OUTPUT"
-          (cd dist && rm -f SHA256SUMS && sha256sum -- * >SHA256SUMS)
-      - name: Attest the release SBOM
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: build/subjects/*
-          sbom-path: ${{ steps.sboms.outputs.path }}
-      - name: Attest the release checksums
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/SHA256SUMS
-      - name: Publish the GitHub release
+          owners=$(awk '$1 == "/CHANGELOG.md" || $1 == "CHANGELOG.md" { $1 = ""; print }' .github/CODEOWNERS)
+          if ! grep -qw -- "@$ACTOR" <<<"$owners"; then
+            echo "::error::$ACTOR does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release"
+            exit 1
+          fi
+      # A release is the merge of a `release: vX.Y.Z` PR whose head is this repo's
+      # release-pr/ branch; the title of a fork's PR proves nothing.
+      - name: Is this push a release?
+        id: check
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise run release:publish "$TAG"
-      - name: Summarize the release
-        env:
-          REPO_URL: https://github.com/markurtz/markurtz
+          SHA: ${{ github.sha }}
         run: |
-          {
-            echo "### Release $TAG"
-            echo ""
-            echo "- **GitHub Release:** $REPO_URL/releases/tag/$TAG"
-            if [ -f dist/SHA256SUMS ]; then
-              echo "- **SHA256SUMS entries:** $(wc -l <dist/SHA256SUMS | tr -d ' ')"
-            fi
-          } >>"$GITHUB_STEP_SUMMARY"
+          version=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '
+            map(select(.merged_at != null
+              and .head.repo.full_name == env.GITHUB_REPOSITORY
+              and (.head.ref | startswith("release-pr/"))
+              and (.title | test("^release: v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))))
+            | first | .title // "" | sub("^release: v"; "")')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "- release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
+
+  cut:
+    name: release | cut
+    needs: [check]
+    if: github.event_name == 'workflow_dispatch' && inputs.cut != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Create release/v<cut> from main
+        env:
+          CUT: ${{ inputs.cut }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$CUT" =~ ^[0-9]+\.[0-9]+$ ]]; then echo "::error::cut must be X.Y, such as 0.2"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/release/v$CUT" -f "sha=$(git rev-parse HEAD)"
+          echo "- created release/v$CUT at $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+  pr:
+    name: release | pr
+    needs: [check]
+    if: needs.check.outputs.version == '' && (github.event_name == 'push' || inputs.cut == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history and tags, to find the commits since the last release.
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          cache: none
+      - name: Open or update the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+          FORCED: ${{ inputs.version }}
+        run: |
+          head="release-pr/$BASE"
+          open=$(gh pr list --head "$head" --base "$BASE" --state open --json number,body --jq 'first // {}')
+          number=$(jq -r '.number // ""' <<<"$open")
+          # A forced version stays until it ships, kept in the PR body.
+          if [ -z "$FORCED" ]; then
+            FORCED=$(jq -r '.body // ""' <<<"$open" | sed -n 's/^<!-- release-version: \(.*\) -->$/\1/p')
+          fi
+          args=()
+          if [ -n "$FORCED" ]; then args+=(--version "$FORCED"); fi
+          if [[ "$BASE" == release/* ]]; then args+=(--patch-only); fi
+          version=$(node .github/scripts/release.mjs next "${args[@]}")
+          if [ -z "$version" ]; then
+            echo "Nothing to release since the last tag."
+            if [ -n "$number" ]; then gh pr close "$number" --delete-branch --comment "Nothing to release."; fi
+            exit 0
+          fi
+          git switch -C "$head"
+          node .github/scripts/release.mjs prepare "$version"
+          git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" commit -qam "release: v$version"
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$head"
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Merging this releases v$version: release.yml tags the merge, creates the GitHub release and deploys the site." \
+            "$(node .github/scripts/release.mjs notes "$version")" \
+            "${FORCED:+<!-- release-version: $FORCED -->}")
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "release: v$version" --body "$body"
+          else
+            gh pr create --head "$head" --base "$BASE" --title "release: v$version" --body "$body"
+            number=$(gh pr view "$head" --json number --jq .number)
+          fi
+          # The built-in token's push and PR start no runs, so start the required checks.
+          gh workflow run pr.yml --ref "$head"
+          gh workflow run pr-hygiene.yml --ref "$head" -f "pr=$number"
+          echo "- release PR #$number: v$version" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: release | publish
+    needs: [check]
+    if: needs.check.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+        with:
+          cache: none
+      - name: Tag the merge and create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$SHA"
+          node .github/scripts/release.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
+          echo "- released v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Carry the CHANGELOG back to main
+        if: startsWith(github.ref_name, 'release/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          branch="release-sync/v$VERSION"
+          git switch -C "$branch" origin/main
+          node .github/scripts/release.mjs backport "$VERSION" "origin/$REF"
+          git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" commit -qam "docs: add v$VERSION to the CHANGELOG"
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$branch"
+          gh pr create --head "$branch" --base main --title "docs: add v$VERSION to the CHANGELOG" \
+            --body "v$VERSION shipped from $REF; this carries its CHANGELOG section to main."
+          gh workflow run pr.yml --ref "$branch"
+
+  deploy:
+    name: deploy
+    needs: [publish]
+    uses: $/.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
   ci-failure:
     name: ci-failure
-    if: always() && github.event_name != 'pull_request'
-    needs: ["verify", "build", "approve", "github-release"]
+    if: always()
+    needs: [check, cut, pr, publish, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One notice at a time per workflow, so two failed runs never open two issues.
@@ -274,29 +260,17 @@ jobs:
       issues: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
-          enable-sudo: false
           allowed-domains: |-
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/ci-failure
         with:
           token: ${{ github.token }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || (github.ref_type != 'tag' && 'skipped' || 'success') }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

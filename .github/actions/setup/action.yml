@@ -1,41 +1,60 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# Every job's first step after checkout: installs the pinned tools with mise
-# and restores the uv cache. `cache` sets the trust level: `write` on main
-# and the weekly run, `read` for pull requests, `none` for release and publish
-# jobs, so a poisoned cache can never reach an artifact. Empty picks write on main
-# and read anywhere else.
+# Every job's first step after checkout. It starts the egress firewall, installs
+# the pinned tools with mise (from mise.lock once it exists), restores the pnpm
+# and Playwright caches, and runs plain `mise run setup`. `cache` sets the trust
+# level: `write` on main and the periodic runs, `read` for pull requests, `none`
+# for release jobs, so a poisoned cache can never reach a release. Empty picks
+# write on main and read anywhere else.
 name: setup
-description: Install the repo's pinned tools with mise and restore the tool caches
+description: Start the egress firewall, install the pinned tools and set up the workspace
 
 inputs:
-  tools:
-    description: >-
-      Space-separated tools to install instead of all of them, for jobs that run many
-      times (the test matrix). Tasks then use only these: mise stops installing the
-      rest on demand.
-    required: false
-    default: ""
   cache:
     description: "Cache trust level: none, read or write (empty: write on main, read elsewhere)"
     required: false
     default: ""
+  egress:
+    description: "Egress firewall: block (only the hosts below) or audit (log only, for runs that check external links)"
+    required: false
+    default: block
 
 runs:
   using: composite
   steps:
-    # Inline mise tasks use POSIX shell syntax; Windows runners run them with Git
-    # Bash instead of cmd. mise reads this setting only from the environment.
-    - name: Run mise tasks with bash on Windows
-      if: runner.os == 'Windows'
-      shell: bash
-      run: echo "MISE_WINDOWS_DEFAULT_INLINE_SHELL_ARGS=bash -c" >> "$GITHUB_ENV"
-    # One uv cache path on every OS, so the cache steps below find it. The value is
-    # the runner's own temp folder, never input from a PR.
-    - name: Point uv at the runner's cache folder
-      shell: bash
-      run: echo "UV_CACHE_DIR=$RUNNER_TEMP/uv-cache" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
+    # GitHub, the tool and package registries, Sigstore (mise's attestation
+    # checks), the Playwright downloads and Ubuntu's mirrors (their libraries).
+    - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      with:
+        egress-policy: ${{ inputs.egress }}
+        dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
+        allowed-domains: |-
+          github.com
+          api.github.com
+          codeload.github.com
+          uploads.github.com
+          objects.githubusercontent.com
+          release-assets.githubusercontent.com
+          raw.githubusercontent.com
+          *.actions.githubusercontent.com
+          *.blob.core.windows.net
+          ghcr.io
+          pkg-containers.githubusercontent.com
+          mise.jdx.dev
+          mise-versions.jdx.dev
+          tuf-repo-cdn.sigstore.dev
+          fulcio.sigstore.dev
+          rekor.sigstore.dev
+          registry.npmjs.org
+          pypi.org
+          files.pythonhosted.org
+          api.osv.dev
+          api.deps.dev
+          cdn.playwright.dev
+          playwright.download.prss.microsoft.com
+          *.ubuntu.com
+          packages.microsoft.com
+          nodejs.org
     - name: Pick the cache mode
       id: cache
       shell: bash
@@ -49,38 +68,41 @@ runs:
           *) echo "::error::cache must be none, read or write, not $MODE"; exit 1 ;;
         esac
         echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-    - name: Install only the job's tools
-      if: inputs.tools != ''
-      shell: bash
-      run: echo "MISE_TASK_RUN_AUTO_INSTALL=false" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
     - name: Install tools with mise
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock', 'mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.config/mise/mise.lock', 'mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
       with:
-        # The cache key includes these arguments, so a partial install has its own cache.
-        install_args: ${{ inputs.tools }}
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' }}
         cache_save_post: true
-    - name: Restore the uv cache
+    - name: Find the pnpm store
+      id: paths
+      if: steps.cache.outputs.mode != 'none'
+      shell: bash
+      run: |
+        echo "pnpm=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        echo "playwright=$HOME/.cache/ms-playwright" >> "$GITHUB_OUTPUT"
+    - name: Restore the pnpm store and Playwright browsers
       if: steps.cache.outputs.mode == 'read'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ runner.temp }}/uv-cache
-        key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/uv.lock', '.config/mise/conf.d/*.toml') }}
-        restore-keys: uv-${{ runner.os }}-${{ runner.arch }}-
-    - name: Restore and save the uv cache
+        path: |
+          ${{ steps.paths.outputs.pnpm }}
+          ${{ steps.paths.outputs.playwright }}
+        key: node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: node-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore and save the pnpm store and Playwright browsers
       if: steps.cache.outputs.mode == 'write'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ runner.temp }}/uv-cache
-        key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/uv.lock', '.config/mise/conf.d/*.toml') }}
-        restore-keys: uv-${{ runner.os }}-${{ runner.arch }}-
-    # Exactly the default setup: the packages and git's blame ignore list. No
-    # commit hook; jobs that install only some tools skip it.
+        path: |
+          ${{ steps.paths.outputs.pnpm }}
+          ${{ steps.paths.outputs.playwright }}
+        key: node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: node-${{ runner.os }}-${{ runner.arch }}-
+    # The default setup: the packages and git's blame ignore list, no commit hook.
     - name: Set up the workspace
-      if: inputs.tools == ''
       shell: bash
       run: mise run setup
