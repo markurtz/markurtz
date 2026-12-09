@@ -1,0 +1,12 @@
+slug: coffee-table
+sub: builds
+tbd:
+  - year
+  - desc
+title: Coffee table
+desc: A thick slab top on a simple base.
+year: 2021
+img: ps201
+tags:
+  - furniture
+order: 9

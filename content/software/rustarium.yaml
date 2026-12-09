@@ -1,0 +1,14 @@
+id: rustarium
+owner: markurtz
+name: rustarium
+desc: Run Python and WASM safely from Rust.
+kind: tool
+role: Author
+lang: Rust
+year: 2025
+status: Active
+tags:
+  - sandbox
+org: personal
+size: s
+order: 5

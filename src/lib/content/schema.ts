@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Zod schemas for every content file in `content/` (N-123, N-128). The schemas that use labels
- * are built from `labels.yaml`, so a record with an unknown label fails to load.
+ * Zod schemas for every content collection in `content/`. `src/content.config.ts` gives them to
+ * Astro, and `files.ts` reads the same files for the scripts and tests that run outside Astro. The
+ * schemas that use labels are built from `labels.yaml`, so a record with an unknown label fails.
  *
  * @module
  */
@@ -43,26 +44,17 @@ const text = z.string().min(1);
 const year = z.number().int().min(1990).max(2100);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
 const url = z.url({ protocol: /^https?$/ });
-const link = z.strictObject({ label: text, path: text });
-
-/** `site.yaml`: name, description, public address, menus, profiles and headline numbers. */
-export const siteSchema = z.strictObject({
-  name: text,
-  description: text,
-  url,
-  menu: z.array(link).min(1),
-  more: z.array(link),
-  profiles: z.array(z.strictObject({ name: text, handle: text, url, icon: text })),
-  stats: z.array(z.strictObject({ value: text, label: text })),
-});
+/** Where a record sits in its list: pages show records in this order, not in file order. */
+const order = z.number().int().positive();
 
 /** One title held at a role or school. */
 const titleSchema = z.strictObject({ title: text, when: text });
 
-/** The schemas that check labels, built from the labels file. */
+/** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
   const org = oneOf(labels.orgs, "org");
   const role = z.strictObject({
+    order,
     id: text,
     org: text,
     when: text,
@@ -73,12 +65,14 @@ export const schemasFor = (labels: Labels) => {
       .optional(),
   });
   const school = z.strictObject({
+    order,
     id: text.optional(),
     org: text,
     when: text,
     titles: z.array(titleSchema).min(1),
   });
   const software = z.strictObject({
+    order,
     id: text,
     owner: text,
     name: text,
@@ -94,6 +88,7 @@ export const schemasFor = (labels: Labels) => {
     pin: z.boolean().optional(),
   });
   const research = z.strictObject({
+    order,
     id: text,
     kind: oneOf(labels.research.kind, "research kind"),
     pin: z.boolean().optional(),
@@ -108,6 +103,7 @@ export const schemasFor = (labels: Labels) => {
     result: text.optional(),
   });
   const talk = z.strictObject({
+    order,
     id: text,
     featured: z.boolean().optional(),
     tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -119,6 +115,7 @@ export const schemasFor = (labels: Labels) => {
     org,
   });
   const project = z.strictObject({
+    order,
     slug: text,
     sub: oneOf(labels.workshop.sub, "workshop section"),
     tbd: z.array(z.enum(["title", "year", "desc", "files"])).optional(),
@@ -140,6 +137,7 @@ export const schemasFor = (labels: Labels) => {
     files: text.optional(),
   });
   const work = z.strictObject({
+    order,
     slug: text,
     region: oneOf(labels.studio.region, "studio region"),
     guessed: z.boolean().optional(),
@@ -170,19 +168,20 @@ export const schemasFor = (labels: Labels) => {
       excerpt: text.optional(),
       img: text.optional(),
       read: z.number().int().positive().optional(),
+      order,
     })
     .refine((p) => (p.hosted ? Boolean(p.slug) : Boolean(p.url && p.source)), {
       error: "a hosted post needs a slug; an external post needs a url and a source",
     });
   return {
-    roles: z.array(role),
-    education: z.array(school),
-    software: z.array(software),
-    research: z.array(research),
-    talks: z.array(talk),
-    workshop: z.array(project),
-    studio: z.array(work),
-    posts: z.array(post),
+    roles: role,
+    education: school,
+    software,
+    research,
+    talks: talk,
+    workshop: project,
+    studio: work,
+    posts: post,
   };
 };
 
@@ -233,24 +232,22 @@ export const mediaSchema = z.strictObject({
 });
 
 type Schemas = ReturnType<typeof schemasFor>;
-/** The site's name, menus and profiles. */
-export type Site = z.infer<typeof siteSchema>;
 /** One role in the experience timeline. */
-export type Role = z.infer<Schemas["roles"]>[number];
+export type Role = z.infer<Schemas["roles"]>;
 /** One school. */
-export type School = z.infer<Schemas["education"]>[number];
+export type School = z.infer<Schemas["education"]>;
 /** One repository. */
-export type Repo = z.infer<Schemas["software"]>[number];
+export type Repo = z.infer<Schemas["software"]>;
 /** One paper or patent. */
-export type Paper = z.infer<Schemas["research"]>[number];
+export type Paper = z.infer<Schemas["research"]>;
 /** One recorded talk. */
-export type Talk = z.infer<Schemas["talks"]>[number];
+export type Talk = z.infer<Schemas["talks"]>;
 /** One workshop project. */
-export type Project = z.infer<Schemas["workshop"]>[number];
+export type Project = z.infer<Schemas["workshop"]>;
 /** One Studio work. */
-export type Work = z.infer<Schemas["studio"]>[number];
+export type Work = z.infer<Schemas["studio"]>;
 /** One post, hosted or external. */
-export type Post = z.infer<Schemas["posts"]>[number];
+export type Post = z.infer<Schemas["posts"]>;
 /** The kit page. */
 export type Uses = z.infer<typeof usesSchema>;
 /** The accessibility statement. */
@@ -261,3 +258,24 @@ export type Media = z.infer<typeof mediaSchema>;
 export type Image = Media["images"][number];
 /** One film in the media list. */
 export type Film = Media["films"][number];
+
+/** The record collections: a folder of one YAML file per record, except posts (one list). */
+export const RECORDS = [
+  "roles",
+  "education",
+  "software",
+  "research",
+  "talks",
+  "workshop",
+  "studio",
+  "posts",
+] as const;
+
+/** One record collection's name. */
+export type RecordCollection = (typeof RECORDS)[number];
+
+/** The single-document collections: one YAML file each. */
+export const DOCUMENTS = ["labels", "uses", "accessibility", "media"] as const;
+
+/** One single-document collection's name. */
+export type DocumentCollection = (typeof DOCUMENTS)[number];

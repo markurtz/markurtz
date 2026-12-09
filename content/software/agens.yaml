@@ -1,0 +1,14 @@
+id: agens
+owner: markurtz
+name: agens
+desc: Agents get scheduling, memory and tools.
+kind: tool
+role: Author
+lang: Rust
+year: 2026
+status: In progress
+tags:
+  - agents
+org: personal
+size: s
+order: 4

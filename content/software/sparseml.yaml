@@ -1,0 +1,14 @@
+id: sparseml
+owner: neuralmagic
+name: sparseml
+desc: Where LLM Compressor started.
+kind: library
+role: Creator
+lang: Python
+year: 2020
+status: Archived
+tags:
+  - sparsity
+org: neural-magic
+size: s
+order: 8

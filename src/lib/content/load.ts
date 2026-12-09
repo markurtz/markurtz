@@ -2,58 +2,68 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Parses and checks the content files. Takes the files' text, so the site (through Vite's raw
- * imports) and the scripts (through the file system) share one loader.
+ * Puts the checked collections together into the content pages read: records in their `order`, the
+ * site's identity from `src/site.config.ts` and its English strings, and the references between
+ * collections checked. The site gets the collections from Astro (`index.ts`); the scripts and tests
+ * read the same files themselves (`files.ts`).
  *
  * @module
  */
 
-import { parse } from "yaml";
-import type { z } from "zod";
-
-import {
-  accessibilitySchema,
-  labelsSchema,
-  mediaSchema,
-  schemasFor,
-  siteSchema,
-  usesSchema,
-  type Accessibility,
-  type Media,
-  type Paper,
-  type Post,
-  type Project,
-  type Repo,
-  type Role,
-  type School,
-  type Site,
-  type Talk,
-  type Uses,
-  type Work,
+import { siteConfig, type Profile, type Stat } from "../../site.config.ts";
+import { useTranslations } from "../../i18n/utils.ts";
+import type {
+  Accessibility,
+  DocumentCollection,
+  Labels,
+  Media,
+  Paper,
+  Post,
+  Project,
+  RecordCollection,
+  Repo,
+  Role,
+  School,
+  Talk,
+  Uses,
+  Work,
 } from "./schema.ts";
 import { ytThumb } from "../youtube.ts";
 
-/** The content file names, without `.yaml`. */
-export const CONTENT_FILES = [
-  "site",
-  "labels",
-  "roles",
-  "education",
-  "software",
-  "research",
-  "talks",
-  "workshop",
-  "studio",
-  "posts",
-  "uses",
-  "accessibility",
-  "media",
-] as const;
+/** One record and the id its file gives it. */
+export interface Entry<T> {
+  readonly id: string;
+  readonly data: T;
+}
 
-/** One content file's name. */
-export type ContentFile = (typeof CONTENT_FILES)[number];
+/** Every collection, each record checked against its schema. */
+export interface Collections {
+  readonly roles: readonly Entry<Role>[];
+  readonly education: readonly Entry<School>[];
+  readonly software: readonly Entry<Repo>[];
+  readonly research: readonly Entry<Paper>[];
+  readonly talks: readonly Entry<Talk>[];
+  readonly workshop: readonly Entry<Project>[];
+  readonly studio: readonly Entry<Work>[];
+  readonly posts: readonly Entry<Post>[];
+  readonly labels: Labels;
+  readonly uses: Uses;
+  readonly accessibility: Accessibility;
+  readonly media: Media;
+}
 
-/** Every content file, checked. */
+/** The site's identity with its English words, as the pages read it. */
+export interface Site {
+  readonly name: string;
+  readonly description: string;
+  readonly url: string;
+  readonly menu: readonly { readonly label: string; readonly path: string }[];
+  readonly more: readonly { readonly label: string; readonly path: string }[];
+  readonly profiles: readonly Profile[];
+  readonly stats: readonly { readonly value: string; readonly label: string }[];
+}
+
+/** Every collection, put together. */
 export interface Content {
   readonly site: Site;
   readonly roles: readonly Role[];
@@ -69,9 +79,16 @@ export interface Content {
   readonly media: Media;
 }
 
-/** A content file that does not match its schema. The message names the file and the record. */
+/** Where a collection's files are, for error messages. */
+export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
+  name === "posts" ||
+  !["roles", "education", "software", "research", "talks", "workshop", "studio"].includes(name)
+    ? `content/${name}.yaml`
+    : `content/${name}/`;
+
+/** Content that does not hold together. The message names the file and the record. */
 export class ContentError extends Error {
-  /** The file, such as `content/software.yaml`. */
+  /** The file or folder, such as `content/software/`. */
   readonly file: string;
   /** One line per problem. */
   readonly issues: readonly string[];
@@ -85,104 +102,82 @@ export class ContentError extends Error {
   }
 }
 
-/** Names a record in an error: its id, slug or title when it has one, else its position. */
-const recordName = (data: unknown, path: readonly PropertyKey[]): string => {
-  if (!path.length) return "the file";
-  const [first, ...rest] = path;
-  const record =
-    Array.isArray(data) && typeof first === "number"
-      ? (data[first] as Record<string, unknown> | undefined)
-      : undefined;
-  const id = record && (record["id"] ?? record["slug"] ?? record["key"] ?? record["title"]);
-  const head =
-    typeof first === "number"
-      ? `record ${first + 1}${typeof id === "string" ? ` (${id})` : ""}`
-      : String(first);
-  return [head, ...rest.map(String)].join(".");
+/** Throws when a collection's checks found problems. */
+const fail = (name: RecordCollection | DocumentCollection, issues: string[]): void => {
+  if (issues.length) throw new ContentError(collectionPath(name), issues);
 };
 
-/** Parses one file's YAML and checks it, or throws a ContentError naming the file and record. */
-const check = <S extends z.ZodType>(name: string, source: string, schema: S): z.infer<S> => {
-  const file = `content/${name}.yaml`;
-  let data: unknown;
-  try {
-    data = parse(source);
-  } catch (error) {
-    throw new ContentError(file, [error instanceof Error ? error.message : String(error)]);
-  }
-  const result = schema.safeParse(data);
-  if (!result.success) {
-    throw new ContentError(
-      file,
-      result.error.issues.map((issue) => `${recordName(data, issue.path)}: ${issue.message}`),
-    );
-  }
-  return result.data;
+/** A collection's records in their `order`; fails when a file's name and its record's id differ. */
+const ordered = <T extends { readonly order: number }>(
+  name: RecordCollection,
+  entries: readonly Entry<T>[],
+  key?: (data: T) => string | undefined,
+): T[] => {
+  fail(
+    name,
+    entries
+      .filter((e) => key && key(e.data) !== undefined && key(e.data) !== e.id)
+      .map((e) => `${e.id}.yaml: its id is "${key?.(e.data)}"; name the file after it`),
+  );
+  const seen = new Map<number, string>();
+  fail(
+    name,
+    entries.flatMap((e) => {
+      const other = seen.get(e.data.order);
+      seen.set(e.data.order, e.id);
+      return other ? [`${e.id} and ${other} both have order ${e.data.order}`] : [];
+    }),
+  );
+  return entries.map((e) => e.data).toSorted((a, b) => a.order - b.order);
 };
 
-/** Fails when two records in one file share an id. */
-const unique = (file: string, values: readonly string[]): void => {
-  const seen = new Set<string>();
-  const dupes = values.filter((v) => (seen.has(v) ? true : (seen.add(v), false)));
-  if (dupes.length)
-    throw new ContentError(
-      `content/${file}.yaml`,
-      dupes.map((d) => `"${d}" is used twice`),
-    );
-};
-
-/** Throws when a file's references found missing items. */
-const missing = (file: string, issues: string[]): void => {
-  if (issues.length) throw new ContentError(`content/${file}.yaml`, issues);
+/** The site's identity in English. */
+const site = (): Site => {
+  const t = useTranslations("en");
+  const link = ({ label, path }: { label: Parameters<typeof t>[0]; path: string }) => ({
+    label: t(label),
+    path,
+  });
+  return {
+    name: siteConfig.name,
+    description: t("site.description"),
+    url: siteConfig.url,
+    menu: siteConfig.menu.map(link),
+    more: siteConfig.more.map(link),
+    profiles: siteConfig.profiles,
+    stats: siteConfig.stats.map((s: Stat) => ({ value: s.value, label: t(s.label) })),
+  };
 };
 
 /**
- * Parses and checks every content file, and the references between them: a role's highlights, a
- * project's or work's images, and a work's film must all exist.
+ * Puts the collections together and checks the references between them: a role's highlights, a
+ * project's or work's images, a work's film and a talk's video must all exist.
  *
- * @param read Returns one file's text by name.
- * @returns The checked content.
+ * @param c Every collection, checked against its schema.
+ * @returns The content pages read.
  */
-export const loadContent = (read: (name: ContentFile) => string): Content => {
-  const labels = check("labels", read("labels"), labelsSchema);
-  const s = schemasFor(labels);
+export const assemble = (c: Collections): Content => {
   const content: Content = {
-    site: check("site", read("site"), siteSchema),
-    roles: check("roles", read("roles"), s.roles),
-    education: check("education", read("education"), s.education),
-    software: check("software", read("software"), s.software),
-    research: check("research", read("research"), s.research),
-    talks: check("talks", read("talks"), s.talks),
-    workshop: check("workshop", read("workshop"), s.workshop),
-    studio: check("studio", read("studio"), s.studio),
-    posts: check("posts", read("posts"), s.posts),
-    uses: check("uses", read("uses"), usesSchema),
-    accessibility: check("accessibility", read("accessibility"), accessibilitySchema),
-    media: check("media", read("media"), mediaSchema),
+    site: site(),
+    roles: ordered("roles", c.roles, (r) => r.id),
+    education: ordered("education", c.education, (r) => r.id),
+    software: ordered("software", c.software, (r) => r.id),
+    research: ordered("research", c.research, (r) => r.id),
+    talks: ordered("talks", c.talks, (r) => r.id),
+    workshop: ordered("workshop", c.workshop, (r) => r.slug),
+    studio: ordered("studio", c.studio, (r) => r.slug),
+    posts: ordered("posts", c.posts),
+    uses: c.uses,
+    accessibility: c.accessibility,
+    media: c.media,
   };
-  unique(
-    "software",
-    content.software.map((r) => r.id),
-  );
-  unique(
-    "research",
-    content.research.map((r) => r.id),
-  );
-  unique(
-    "talks",
-    content.talks.map((r) => r.id),
-  );
-  unique(
-    "workshop",
-    content.workshop.map((r) => r.slug),
-  );
-  unique(
-    "studio",
-    content.studio.map((r) => r.slug),
-  );
-  unique(
+  const seen = new Set<string>();
+  fail(
     "media",
-    [...content.media.images, ...content.media.films].map((m) => m.key),
+    [...content.media.images, ...content.media.films]
+      .map((m) => m.key)
+      .filter((k) => (seen.has(k) ? true : (seen.add(k), false)))
+      .map((k) => `"${k}" is used twice`),
   );
 
   const keys = new Set(content.media.images.map((m) => m.key));
@@ -194,7 +189,7 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
     research: new Set(content.research.map((r) => r.id)),
     talk: new Set(content.talks.map((r) => r.id)),
   };
-  missing(
+  fail(
     "roles",
     content.roles.flatMap((r) =>
       (r.built ?? [])
@@ -202,13 +197,13 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
         .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
     ),
   );
-  missing(
+  fail(
     "workshop",
     content.workshop
       .filter((w) => w.img && !images.has(w.img))
       .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
   );
-  missing("studio", [
+  fail("studio", [
     ...content.studio.flatMap((w) =>
       w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`),
     ),
@@ -216,7 +211,7 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
       .filter((w) => w.film && !films.has(w.film.key))
       .map((w) => `${w.slug}: no film "${w.film?.key}" in media.yaml`),
   ]);
-  missing(
+  fail(
     "talks",
     content.talks
       .filter((k) => !ytThumb(`yt-${k.yt}`))

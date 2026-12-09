@@ -1,0 +1,16 @@
+slug: mediterranean-2025
+region: Europe
+guessed: true
+title: Mediterranean cruise
+place: Italy, Greece and Turkey
+year: 2025
+kinds:
+  - photo
+  - travel
+photos:
+  - santorini-1
+  - amalfi-1
+  - cappadocia-1
+  - santorini-2
+  - amalfi-2
+order: 5

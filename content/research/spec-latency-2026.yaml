@@ -1,0 +1,13 @@
+id: spec-latency-2026
+kind: Paper
+title: An Interpretable Latency Model for Speculative Decoding in LLM Serving
+authors: "5 co-authors with **M. Kurtz** [confirm: full author list]"
+venue: arXiv
+year: 2026
+links:
+  - label: arXiv
+    url: https://arxiv.org/abs/2605.15051
+tags:
+  - speculative decoding
+org: red-hat
+order: 2

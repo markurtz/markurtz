@@ -1,0 +1,17 @@
+slug: iceland-2025
+region: Europe
+guessed: true
+title: Iceland
+place: The south coast
+year: 2025
+kinds:
+  - photo
+  - travel
+photos:
+  - iceland-1
+  - iceland-3
+  - iceland-2
+film:
+  key: iceland-film
+  dur: 0:09
+order: 6

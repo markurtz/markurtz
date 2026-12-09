@@ -1,0 +1,14 @@
+id: disdantic
+owner: markurtz
+name: disdantic
+desc: Pydantic models that know their subclasses.
+kind: tool
+role: Author
+lang: Python
+year: 2025
+status: Active
+tags:
+  - pydantic
+org: personal
+size: s
+order: 7

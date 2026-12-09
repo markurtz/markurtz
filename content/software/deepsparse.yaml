@@ -1,0 +1,15 @@
+id: deepsparse
+owner: neuralmagic
+name: deepsparse
+desc: GPU speed on the CPU you have.
+kind: library
+role: Co-creator
+lang: Python
+year: 2020
+status: Archived
+tags:
+  - sparsity
+  - inference
+org: neural-magic
+size: s
+order: 9

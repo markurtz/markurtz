@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The site's identity: what has no language. The public address, the menus' structure (which page,
+ * in which order), the profiles and the headline numbers. Anything a visitor reads as words, such as
+ * the description, the menu labels and the numbers' labels, is a key in `src/i18n/ui.ts`.
+ *
+ * Held facts use the two marks described in content/README.md, as in every content file.
+ *
+ * @module
+ */
+
+import type { UiKey } from "./i18n/ui.ts";
+
+/** A menu entry: its label's key and the site path it links to. */
+export interface MenuEntry {
+  readonly label: UiKey;
+  readonly path: string;
+}
+
+/** A profile elsewhere. `name` is the service's own name, which no language changes. */
+export interface Profile {
+  readonly name: string;
+  readonly handle: string;
+  readonly url: string;
+  readonly icon: string;
+}
+
+/** A headline number and its label's key. */
+export interface Stat {
+  readonly value: string;
+  readonly label: UiKey;
+}
+
+/** The site's identity. */
+export interface SiteConfig {
+  /** Mark's name, the site's name in every language. */
+  readonly name: string;
+  /** The public address, as the profile README links it. The build's own address is SITE_URL. */
+  readonly url: string;
+  /** The header menu. */
+  readonly menu: readonly MenuEntry[];
+  /** The footer's other pages. */
+  readonly more: readonly MenuEntry[];
+  readonly profiles: readonly Profile[];
+  readonly stats: readonly Stat[];
+}
+
+/** The site's identity. */
+export const siteConfig: SiteConfig = {
+  name: "Mark Kurtz",
+  url: "https://markurtz.com/",
+  menu: [
+    { label: "nav.professional", path: "professional/" },
+    { label: "nav.workshop", path: "workshop/" },
+    { label: "nav.studio", path: "studio/" },
+    { label: "nav.blog", path: "blog/" },
+    { label: "nav.about", path: "about/" },
+  ],
+  more: [
+    { label: "nav.uses", path: "uses/" },
+    { label: "nav.colophon", path: "colophon/" },
+    { label: "nav.privacy", path: "privacy/" },
+    { label: "nav.accessibility", path: "accessibility/" },
+    { label: "nav.rss", path: "blog/feed.xml" },
+  ],
+  profiles: [
+    { name: "GitHub", handle: "markurtz", url: "https://github.com/markurtz", icon: "github" },
+    {
+      name: "LinkedIn",
+      handle: "markkurtzjr",
+      url: "https://www.linkedin.com/in/markkurtzjr",
+      icon: "linkedin",
+    },
+    {
+      name: "Google Scholar",
+      handle: "⟦811 citations⟧",
+      url: "https://scholar.google.com/citations?user=IgQU48oAAAAJ",
+      icon: "graduation",
+    },
+    { name: "X", handle: "@markurtz_", url: "https://x.com/markurtz_", icon: "at" },
+    {
+      name: "Instagram",
+      handle: "@markjkurtz",
+      url: "https://www.instagram.com/markjkurtz/",
+      icon: "camera",
+    },
+    {
+      name: "Reddit",
+      handle: "u/markurtz",
+      url: "https://www.reddit.com/user/markurtz/",
+      icon: "message",
+    },
+    {
+      name: "Medium",
+      handle: "⟦@markurtz⟧",
+      url: "https://medium.com/@markurtz",
+      icon: "book",
+    },
+    {
+      name: "alphaXiv",
+      handle: "@mark-kurtz",
+      url: "https://www.alphaxiv.org/@mark-kurtz",
+      icon: "file",
+    },
+  ],
+  stats: [
+    { value: "9.2k", label: "stats.stars" },
+    { value: "10", label: "stats.papers" },
+    { value: "6", label: "stats.patents" },
+    { value: "28", label: "stats.talks" },
+  ],
+};

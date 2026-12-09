@@ -1,0 +1,13 @@
+id: sparse-llama-2024
+kind: Paper
+title: Enabling High-Sparsity Foundational Llama Models with Efficient Pretraining and Deployment
+authors: A. Agarwalla, A. Gupta, A. Marques, … , D. Alistarh, **M. Kurtz**
+venue: arXiv
+year: 2024
+links:
+  - label: arXiv
+    url: https://arxiv.org/abs/2405.03594
+tags:
+  - sparsity
+org: neural-magic
+order: 4

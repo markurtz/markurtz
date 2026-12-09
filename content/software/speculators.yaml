@@ -1,0 +1,15 @@
+id: speculators
+owner: vllm-project
+name: speculators
+desc: Faster generation, same outputs.
+kind: library
+role: Creator
+lang: Python
+year: 2025
+status: Active
+tags:
+  - speculative decoding
+org: red-hat
+size: f
+pin: true
+order: 3

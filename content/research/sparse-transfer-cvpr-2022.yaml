@@ -1,0 +1,16 @@
+id: sparse-transfer-cvpr-2022
+kind: Paper
+title: How Well Do Sparse ImageNet Models Transfer?
+authors: E. Iofinova, A. Peste, **M. Kurtz**, D. Alistarh
+venue: CVPR 2022
+year: 2022
+cites: 77
+links:
+  - label: arXiv
+    url: https://arxiv.org/abs/2111.13445
+  - label: Video
+    url: https://www.youtube.com/watch?v=77Yvxw92JMs
+tags:
+  - sparsity
+org: neural-magic
+order: 8

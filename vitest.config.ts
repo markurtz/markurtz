@@ -4,10 +4,17 @@
 // Unit and component tests in jsdom. MSW answers every request a test makes and
 // fails the test on any request without a handler, so no test reaches the network.
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // The content collections, read straight from content/ (Astro is not running).
+    alias: {
+      "astro:content": fileURLToPath(new URL("tests/shims/astro-content.ts", import.meta.url)),
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

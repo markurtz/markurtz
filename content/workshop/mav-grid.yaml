@@ -1,0 +1,14 @@
+slug: mav-grid
+sub: code
+tbd:
+  - desc
+ask: "[confirm: what MAV stands for, what it covers, public link]"
+title: MAV Grid
+desc: Every storage system invents its own grid. MAV Grid is one open grid for all of them.
+year: 2026
+img: null
+tags:
+  - storage
+  - open format
+badge: In progress
+order: 3

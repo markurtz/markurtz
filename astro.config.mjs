@@ -21,6 +21,8 @@ export default defineConfig({
   },
   // Pages that are folders keep their index.html; static machine files keep their names.
   devToolbar: { enabled: false },
+  // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
+  i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
   integrations: [react()],
   vite: {
     build: {

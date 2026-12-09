@@ -1,0 +1,14 @@
+id: burst
+org: Burst, Inc.
+when: 2016 – 2019
+titles:
+  - title: Lead Software / ML Engineer [confirm title, dates]
+    when: 2016 – 2019
+bullets:
+  - "[confirm: Mark's line]"
+built:
+  - kind: research
+    id: us-10743042
+  - kind: research
+    id: us-10362340
+order: 3

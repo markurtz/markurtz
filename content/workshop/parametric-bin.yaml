@@ -1,0 +1,16 @@
+slug: parametric-bin
+sub: designs
+tbd:
+  - title
+  - desc
+  - files
+ask: "[confirm: free, paid or licensed; where the files live]"
+title: Parametric storage bin
+desc: A printable bin that snaps into MAV Grid panels. Set the size and print.
+year: 2026
+img: print3d-1
+tags:
+  - 3d printing
+badge: Coming soon
+files: STL · STEP
+order: 5

@@ -1,0 +1,15 @@
+slug: furniture-series
+sub: builds
+tbd:
+  - year
+  - desc
+ask: "[confirm: which pieces, where the videos live]"
+title: New furniture series
+desc: A run of new pieces, each filmed and edited as I build it.
+year: 2026
+img: ps775
+tags:
+  - furniture
+  - video
+badge: In progress
+order: 2

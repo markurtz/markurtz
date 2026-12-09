@@ -1,0 +1,14 @@
+id: fp4-iclr-2026
+kind: Paper
+pin: true
+title: Bridging the Gap Between Promise and Performance for Microscaling FP4 Quantization
+authors: V. Egiazarian, R. L. Castro, D. Kuznedelev, A. Panferov, E. Kurtic, S. Pandit, A. Marques, **M. Kurtz**, S. Ashkboos, T. Hoefler, D. Alistarh
+venue: ICLR 2026
+year: 2026
+links:
+  - label: arXiv
+    url: https://arxiv.org/abs/2509.23202
+tags:
+  - quantization
+org: red-hat
+order: 1

@@ -1,0 +1,15 @@
+id: guidellm
+owner: vllm-project
+name: guidellm
+desc: Know your load before you buy the hardware.
+kind: library
+role: Creator
+lang: Python
+year: 2024
+status: Active
+tags:
+  - benchmarking
+org: neural-magic
+size: f
+pin: true
+order: 2

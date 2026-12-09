@@ -1,0 +1,12 @@
+slug: pet-shelf
+sub: builds
+tbd:
+  - year
+  - desc
+title: Pet shelf
+desc: A wall shelf that holds food, water and treats at the right height.
+year: 2024
+img: ps307
+tags:
+  - furniture
+order: 13

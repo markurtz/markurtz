@@ -1,0 +1,13 @@
+slug: dining-table
+sub: builds
+tbd:
+  - year
+  - desc
+title: Dining room table
+desc: A trestle table for eight, joined without metal fasteners.
+year: 2022
+img: ps625
+tags:
+  - furniture
+pin: true
+order: 6

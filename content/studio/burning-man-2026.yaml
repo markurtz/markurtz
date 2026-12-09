@@ -1,0 +1,20 @@
+slug: burning-man-2026
+region: Americas
+title: Burning Man
+place: Black Rock City, Nevada
+area: Nevada
+year: 2026
+kinds:
+  - photo
+  - travel
+photos:
+  - burning-1
+  - burning-2
+  - burning-4
+  - burning-5
+  - burning-3
+film:
+  key: burning-film
+  dur: 0:09
+pin: true
+order: 1

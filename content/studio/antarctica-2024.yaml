@@ -1,0 +1,22 @@
+slug: antarctica-2024
+region: Polar
+guessed: true
+title: Antarctica
+place: The Antarctic Peninsula
+year: 2024
+shown: 2024–25
+kinds:
+  - photo
+  - travel
+photos:
+  - antarctica-4
+  - antarctica-1
+  - antarctica-2
+  - antarctica-3
+  - antarctica-5
+  - antarctica-6
+film:
+  key: antarctica-film
+  dur: 0:12
+pin: true
+order: 7

@@ -1,0 +1,15 @@
+slug: italy-2023
+region: Europe
+guessed: true
+title: Italy
+place: The Dolomites and Florence
+year: 2023
+kinds:
+  - photo
+  - travel
+photos:
+  - dolomites-2
+  - florence-2
+  - dolomites-1
+  - florence-1
+order: 11

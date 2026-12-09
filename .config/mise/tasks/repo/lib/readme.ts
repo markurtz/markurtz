@@ -12,8 +12,8 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { loadContent, type Content } from "../../../../../src/lib/content/load.ts";
+import { readContent } from "../../../../../src/lib/content/files.ts";
+import type { Content } from "../../../../../src/lib/content/load.ts";
 import { unmark } from "../../../../../src/lib/held.ts";
 
 /** The README, relative to the repo. */
@@ -71,10 +71,6 @@ const fill = (readme: string, bodies: Record<string, string>): string =>
     if (!re.test(text)) throw new Error(`README.md has no site:${name} block`);
     return text.replace(re, (_m, open: string, close: string) => `${open}${body}\n${close}`);
   }, readme);
-
-/** Every content file, read from disk and checked. */
-const readContent = (): Content =>
-  loadContent((name) => readFileSync(join("content", `${name}.yaml`), "utf8"));
 
 /** Writes or checks the README. Returns the exit code. */
 const main = (check: boolean): number => {

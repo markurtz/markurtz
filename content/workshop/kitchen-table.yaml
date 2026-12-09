@@ -1,0 +1,12 @@
+slug: kitchen-table
+sub: builds
+tbd:
+  - year
+  - desc
+title: Kitchen table
+desc: A compact table sized for a city kitchen.
+year: 2022
+img: ps42
+tags:
+  - furniture
+order: 10

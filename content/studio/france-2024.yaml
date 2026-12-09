@@ -1,0 +1,15 @@
+slug: france-2024
+region: Europe
+guessed: true
+title: France
+place: Paris, just after the Olympics
+year: 2024
+kinds:
+  - photo
+  - travel
+photos:
+  - paris-1
+  - paris-3
+  - paris-2
+  - paris-4
+order: 8
