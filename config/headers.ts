@@ -18,7 +18,7 @@ export interface HeaderRule {
   readonly headers: Readonly<Record<string, string>>;
 }
 
-/** Headers every response gets (docs/site/engineering/21-access-security.md § 6). */
+/** Headers every response gets: HTTPS only, no MIME sniffing, and no powerful browser features. */
 const COMMON = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
   "X-Content-Type-Options": "nosniff",

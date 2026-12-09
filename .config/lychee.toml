@@ -22,12 +22,12 @@ exclude = [
   "^https://github\\.com/markurtz/markurtz([/#?]|$)",
   "^https://markurtz\\.github\\.io/markurtz([/#?]|$)",
   # TODO: markurtz.com is not live yet. Remove this exclude once the domain serves
-  # the site, so the README and docs links to it are checked again.
+  # the site, so the README's links to it are checked again.
   "^https://markurtz\\.com([/#?]|$)",
   # Pages that need a login.
   "^https://github\\.com/[^/]+/[^/]+/(edit|new)/",
   # Badges for services that know the repo only after it is published.
   "^https://img\\.shields\\.io/github/",
 ]
-# site/ is checked on purpose by docs:links; Markdown runs pass explicit files.
+# Markdown runs pass explicit files.
 exclude_path = [".venv", "node_modules"]

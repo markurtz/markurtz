@@ -7,9 +7,7 @@
 # script/iframe/form tags and supporting extended autolinks.
 flavor = "gfm"
 # Generated or vendored Markdown is not checked.
-# docs/plans holds ACLC plans: one node per line with aligned figure rows, read
-# line by line by the plan viewer, so rumdl's reflow would break them.
-exclude = [".venv/**", "node_modules/**", "site/**", "llms*.txt", "docs/plans/**"]
+exclude = [".venv/**", "node_modules/**", "site/**", "llms*.txt"]
 # Long lines are fine: prose wraps in editors, tables and links do not wrap well.
 line-length = 0
 

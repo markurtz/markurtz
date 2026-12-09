@@ -43,7 +43,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 # Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
 # the notice and the colophon say.
-path = ["content/**", "docs/site/records/page-content/**"]
+path = ["content/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
@@ -62,13 +62,6 @@ SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 # committed here brings LICENSES/CC-BY-NC-4.0.txt and its own entry.
 path = ["public/media/placeholder.svg"]
 precedence = "override"
-SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
-SPDX-License-Identifier = "Apache-2.0"
-
-[[annotations]]
-# The site's planning and documentation set, and the plan viewer.
-path = ["docs/site/**", "docs/plans/**"]
-precedence = "closest"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
 SPDX-License-Identifier = "Apache-2.0"
 # REUSE-IgnoreEnd
