@@ -115,6 +115,12 @@ const check = (s: Settings): string[] => {
     for (const actor of r.bypass ?? [])
       want(actor === "admin", `rulesets.${name}: bypass may only be "admin"`);
   }
+  const topics = s.repository?.["topics"];
+  want(
+    topics === undefined ||
+      (Array.isArray(topics) && topics.every((t) => /^[a-z0-9][a-z0-9-]{0,49}$/.test(String(t)))),
+    "repository.topics must be lowercase words joined by hyphens",
+  );
   const names = new Set<string>();
   for (const l of s.labels ?? []) {
     want(!names.has(l.name), `label "${l.name}" appears twice`);
@@ -212,7 +218,7 @@ interface Section {
 
 const sections = async (s: Settings): Promise<Section[]> => {
   const r = `/repos/${s.repo}`;
-  const { security_and_analysis: analysis = {}, ...general } = s.repository;
+  const { security_and_analysis: analysis = {}, topics, ...general } = s.repository;
   const list: Section[] = [
     {
       name: "repository",
@@ -232,6 +238,16 @@ const sections = async (s: Settings): Promise<Section[]> => {
         }),
     },
   ];
+  // Topics have their own endpoint; GitHub keeps them sorted.
+  if (Array.isArray(topics)) {
+    const names = (topics as string[]).toSorted();
+    list.push({
+      name: "repository.topics",
+      want: names,
+      read: async () => ((await api("GET", `${r}/topics`)) as Table | undefined)?.["names"],
+      write: () => api("PUT", `${r}/topics`, { names }),
+    });
+  }
   // vulnerability-alerts answers 204 or 404; the others answer { enabled }.
   for (const [key, on] of Object.entries(s.security)) {
     const path = `${r}/${key.replace(/_/g, "-")}`;

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # The one public way to raise something about markurtz.com: a problem with a
-# page, a request, or a question.
+# page, a request, a question, or a request for permission to use something.
 name: Report a problem with the site
-description: Something on markurtz.com is broken, missing or hard to use, or you have a request or question
+description: Something on markurtz.com is broken, missing or hard to use, or you have a request, a question or a permission request
 labels: ["type:bug"]
 body:
   - type: markdown
@@ -21,6 +21,7 @@ body:
         - Problem with the site
         - Request
         - Question
+        - Request permission
     validations:
       required: true
   - type: input
@@ -35,7 +36,7 @@ body:
     id: happened
     attributes:
       label: What happened
-      description: What you saw or did, or your request or question.
+      description: What you saw or did, or your request or question. To ask permission, say what you would like to use and how.
     validations:
       required: true
   - type: textarea

@@ -17,6 +17,7 @@ import { esc, plain, type PageContext } from "./html";
 import type { Page } from "./pages/shared";
 import { unmark } from "./held";
 import { artSubjects, finish } from "./render";
+import { ytThumb } from "./youtube";
 
 /**
  * Applies the saved theme before first paint, so a dark-theme visitor never sees a light flash.
@@ -61,7 +62,8 @@ export const mediaUrl = (file: string): string =>
 
 /** The link-preview image for a page: its photo or film poster cropped to 1200×630, else the section banner. */
 export const ogImageKey = (page: Page): string =>
-  page.film ? `${page.film.key}-poster` : (page.image ?? "");
+  // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.
+  page.film ? `${page.film.key}-poster` : page.image && !ytThumb(page.image) ? page.image : "";
 
 /**
  * The head's contents for one page.

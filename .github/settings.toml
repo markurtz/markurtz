@@ -15,6 +15,10 @@ repo = "markurtz/markurtz"
 # ------------------------------------------------------------------ general
 # PATCH /repos/{repo}. Squash merges only, so the PR title becomes the commit.
 [repository]
+description = "Mark Kurtz's personal website, markurtz.com, and his GitHub profile README"
+homepage = "https://markurtz.com"
+# PUT /repos/{repo}/topics, not the PATCH above.
+topics = ["personal-website", "astro", "github-pages", "portfolio"]
 allow_squash_merge = true
 allow_merge_commit = false
 allow_rebase_merge = false
@@ -135,7 +139,7 @@ description = "Documentation only"
 [[labels]]
 name = "type:question"
 color = "d876e3"
-description = "A question about using the project"
+description = "A question about the site"
 
 [[labels]]
 name = "type:chore"

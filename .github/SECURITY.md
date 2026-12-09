@@ -14,6 +14,8 @@ This is the vulnerability disclosure policy for markurtz.com, Mark Kurtz's perso
 - The live site at [markurtz.com](https://markurtz.com) and its pages, feeds and embeds.
 - This repository: its code, build and deploy workflows, and configuration.
 
+The site is static and has no API. The API returns in 0.2, and joins the scope then.
+
 **Out of scope:**
 
 - Third-party services the site uses or links to, such as GitHub, GitHub Pages, Cloudflare and social networks. Report those to their owners.

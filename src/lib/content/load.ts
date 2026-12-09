@@ -31,6 +31,7 @@ import {
   type Uses,
   type Work,
 } from "./schema.ts";
+import { ytThumb } from "../youtube.ts";
 
 /** The content file names, without `.yaml`. */
 export const CONTENT_FILES = [
@@ -184,7 +185,9 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
     [...content.media.images, ...content.media.films].map((m) => m.key),
   );
 
-  const images = new Set(content.media.images.map((m) => m.key));
+  const keys = new Set(content.media.images.map((m) => m.key));
+  // A `yt-` key is YouTube's own thumbnail, so it needs no entry in media.yaml.
+  const images = { has: (key: string): boolean => keys.has(key) || ytThumb(key) !== undefined };
   const films = new Set(content.media.films.map((m) => m.key));
   const ids = {
     software: new Set(content.software.map((r) => r.id)),
@@ -216,8 +219,8 @@ export const loadContent = (read: (name: ContentFile) => string): Content => {
   missing(
     "talks",
     content.talks
-      .filter((k) => !images.has(`yt-${k.yt}`))
-      .map((k) => `${k.id}: no thumbnail "yt-${k.yt}" in media.yaml`),
+      .filter((k) => !ytThumb(`yt-${k.yt}`))
+      .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
   return content;
 };

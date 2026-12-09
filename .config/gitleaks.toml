@@ -15,14 +15,21 @@ description = "Lockfiles"
 paths = ['''(^|/)uv\.lock$''', '''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
 
 [[allowlists]]
-# Photo and film keys in the media list and its tests (such as yt-<video id> or
-# iceland-trip-1) look like keys to generic-api-key; they are public file names.
-# The tests are gone, but `scan` reads git history, where they and the
-# multi-line `key:` matches the (\\n)? tail allows are still found.
+# Photo and film keys in the media list (such as iceland-trip-1) look like keys
+# to generic-api-key; they are public file names.
 description = "Media keys"
 targetRules = ["generic-api-key"]
 condition = "AND"
 # (^|/), not ^: `scan` also checks uncommitted files from a copy in a temporary folder.
-paths = ['''(^|/)content/media\.yaml$''', '''(^|/)tests/scripts/media\.test\.ts$''']
+paths = ['''(^|/)content/media\.yaml$''']
 regexTarget = "match"
-regexes = ['''^key: "?[A-Za-z0-9_-]+"?(\\n)?$''']
+regexes = ['''^key: "?[A-Za-z0-9_-]+"?$''']
+
+[[allowlists]]
+# The two commits that held tests/scripts/media.test.ts, since deleted: its
+# media keys are public file names, and `scan` reads the full history.
+description = "Deleted media test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+commits = ["a99d6c20caac294b4626eaa063b27f100e482aaf", "e212d17a27afe9185e4b9527216383a2c77faad5"]
+paths = ['''(^|/)tests/scripts/media\.test\.ts$''']

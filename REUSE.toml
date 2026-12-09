@@ -20,9 +20,6 @@ path = [
   "**/*.lock",
   # mise lock's per-tool dependency locks for the PyPI and npm tools.
   ".config/mise/locks/**",
-  "**/py.typed",
-  "**/*.pyi",
-  ".python-version",
   ".git-blame-ignore-revs",
   "**/*.json",
   "**/*.jsonc",
@@ -44,17 +41,29 @@ SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-# Mark's writing, page art, icons, favicons and brand: all rights reserved. The
-# code that renders them, including the art runtime in public/assets/art, is
-# Apache-2.0. The placeholder in public/media/placeholder.svg stands in for every
-# photo and film until they are uploaded.
-# Mark's public photos and films are CC BY-NC 4.0: give each one a CC-BY-NC-4.0
-# annotation (and add LICENSES/CC-BY-NC-4.0.txt) when it is added.
-# TODO(0.2.0): decide the licence for client-portal photos before they ship.
-path = ["content/**", "public/media/**", "docs/site/records/page-content/**"]
+# Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
+# the notice and the colophon say.
+path = ["content/**", "docs/site/records/page-content/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# The brand: page art, icons, favicons and the portrait, all rights reserved. The
+# code that renders them, including the art runtime in public/assets/art, is Apache-2.0.
+path = ["public/media/art/**", "public/media/avatar-400.webp"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright Mark Kurtz"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# The placeholder every photo and film shows until it is uploaded: made for the code.
+# Mark's public photos and films are CC BY-NC 4.0 and live on R2; the first one
+# committed here brings LICENSES/CC-BY-NC-4.0.txt and its own entry.
+path = ["public/media/placeholder.svg"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 # The site's planning and documentation set, and the plan viewer.

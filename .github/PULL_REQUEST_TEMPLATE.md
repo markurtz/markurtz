@@ -1,5 +1,5 @@
 <!--
-The PR title becomes the squash commit: use a Conventional Commit (optional known scope), e.g. `feat(core): add config loader`.
+The PR title becomes the squash commit: use a Conventional Commit (optional known scope), e.g. `feat(web): add the talks page`.
 -->
 
 ## Description

@@ -7,7 +7,8 @@ Copyright (c) 2026 Mark Kurtz. All rights reserved.
    other brand elements (together, the "Covered Material"). Photographs and
    films that markurtz.com publishes publicly under the Creative Commons
    Attribution-NonCommercial 4.0 licence (CC BY-NC 4.0) are licensed under
-   those terms instead, as the site states for each one.
+   those terms instead, as the site states for each one. Code snippets in
+   Mark Kurtz's posts are licensed under the Apache License, Version 2.0.
 
 2. No licence granted. Publication of the Covered Material, on markurtz.com,
    in this repository or elsewhere, does not grant any licence or other right
@@ -29,9 +30,10 @@ Copyright (c) 2026 Mark Kurtz. All rights reserved.
    (EU) 2019/790 and any similar law.
 
 5. Third-party material. This notice does not apply to material owned by
-   others, including stand-in photographs and films credited to other authors,
-   fonts and software. Such material is licensed under its own terms, as
-   recorded in REUSE.toml, the NOTICE file and the site's colophon.
+   others, including YouTube video thumbnails, which load from YouTube and
+   belong to each video's owner, fonts and software. Such material is
+   licensed under its own terms, as recorded in REUSE.toml, the NOTICE file
+   and the site's colophon.
 
 6. Trademarks. Nothing in this notice or in the Apache License, Version 2.0
    that covers this repository's source code grants permission to use the
@@ -42,4 +44,5 @@ Copyright (c) 2026 Mark Kurtz. All rights reserved.
    of any kind.
 
 8. Permissions. Requests for permission to use the Covered Material can be
-   sent through the contact form at https://markurtz.com/about/#contact.
+   made through the site report form, choosing "Request permission":
+   https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml

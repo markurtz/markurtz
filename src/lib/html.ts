@@ -11,6 +11,7 @@
 
 import { MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
+import { YT_THUMB_SIZE, ytThumb } from "./youtube";
 
 export { icon } from "./icons";
 
@@ -58,6 +59,7 @@ export const longDate = (iso: string): string =>
 
 /** Width and height of an image, for layout math such as justified photo rows. */
 export const dims = (key: string): [number, number] => {
+  if (ytThumb(key)) return [YT_THUMB_SIZE.width, YT_THUMB_SIZE.height];
   const image = imageByKey(key);
   return [image.width, image.height];
 };
@@ -121,6 +123,8 @@ export const pageContext = (path: string): PageContext => {
   };
   const placeholder = `${root}${PLACEHOLDER}`;
   const src = (key: string): string => {
+    const thumb = ytThumb(key);
+    if (thumb) return thumb;
     const image = imageByKey(key);
     if (image.placeholder) return placeholder;
     return `${media}${key}-${Math.max(...image.widths)}.webp`;
@@ -129,9 +133,10 @@ export const pageContext = (path: string): PageContext => {
     key: string,
     { alt = "", sizes = "100vw", priority = false, cls = "" }: ImgOptions = {},
   ): string => {
-    const image = imageByKey(key);
+    // A YouTube thumbnail has one size and no srcset.
+    const image = ytThumb(key) ? { ...YT_THUMB_SIZE, widths: [] } : imageByKey(key);
     const set =
-      image.widths.length > 1 && !image.placeholder
+      image.widths.length > 1 && !("placeholder" in image && image.placeholder)
         ? ` srcset="${image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes}"`
         : "";
     return `<img${cls ? ` class="${cls}"` : ""} src="${src(key)}"${set} width="${image.width}" height="${image.height}" alt="${esc(alt)}" decoding="async" ${

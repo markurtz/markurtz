@@ -4,10 +4,10 @@
 # Kept by hand: update last-updated and last-reviewed when it changes.
 header:
   schema-version: "2.2.0"
-  last-updated: "2026-12-08"
-  last-reviewed: "2026-12-08"
+  last-updated: "2026-12-09"
+  last-reviewed: "2026-12-09"
   url: "https://raw.githubusercontent.com/markurtz/markurtz/main/.github/security-insights.yml"
-  comment: "Mark Kurtz's personal website and its API, deployed from main. No packages or release artifacts are published."
+  comment: "Mark Kurtz's personal website: a static site on GitHub Pages, deployed from main, with no API. No packages or release artifacts are published."
 project:
   name: "markurtz"
   homepage: "https://markurtz.com"
@@ -18,7 +18,7 @@ project:
   repositories:
     - name: "markurtz"
       url: "https://github.com/markurtz/markurtz"
-      comment: "The source of markurtz.com: the static site on GitHub Pages and the contact and oEmbed API on Cloud Run."
+      comment: "The source of markurtz.com, a static site on GitHub Pages. There is no API."
   vulnerability-reporting:
     reports-accepted: true
     bug-bounty-available: false

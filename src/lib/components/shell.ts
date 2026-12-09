@@ -61,7 +61,7 @@ export const footer = (ctx: PageContext): string => {
       <nav aria-label="Footer"><ul class="foot-links" role="list">${links.map(({ label, path }) => `<li><a href="${ctx.href(path)}">${label}</a></li>`).join("")}</ul></nav>
       <ul class="soc" role="list">${socials.map(([l, url, ic, rel]) => `<li><a class="icon-btn" href="${url}"${rel} title="${l}">${icon(ic, l)}</a></li>`).join("")}</ul>
     </div>
-    <div class="foot-base">${lockup(ctx)}<p>© 2026 Mark Kurtz · <a href="${ctx.href("colophon/#photos")}">Photos CC BY-NC</a> · <a href="https://github.com/markurtz/markurtz" rel="noopener">Code on GitHub</a></p></div>
+    <div class="foot-base">${lockup(ctx)}<p><a href="${ctx.href("colophon/#licences")}">Code Apache-2.0 · Photos CC BY-NC · Writing and brand © Mark Kurtz</a> · <a href="https://github.com/markurtz/markurtz" rel="noopener">Code on GitHub</a></p></div>
   </div>
 </footer>`;
 };

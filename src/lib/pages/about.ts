@@ -76,11 +76,18 @@ export const privacy = (ctx: PageContext): Page => ({
   body: `${pageHeader(ctx, { kicker: "Engineer · Logs · Counts", title: "Privacy", lede: "What this site collects, why, and how long it keeps it.", art: "home" })}
 <section class="section section--flush"><div class="frame">
 <div class="table-wrap card privacy-table"><table><thead><tr><th scope="col">What</th><th scope="col">Why</th><th scope="col">How long</th></tr></thead><tbody>
-<tr><td>Server logs</td><td>Keep the site running</td><td>[confirm: 14 days]</td></tr>
+<tr><td>Server logs, kept by GitHub Pages</td><td>Keep the site running</td><td>[confirm: 14 days]</td></tr>
 <tr><td>Page counts</td><td>See what people read</td><td>Anonymous, [confirm: tool, or none]</td></tr>
-<tr><td>Client access log</td><td>Check and revoke access</td><td>[confirm: 90 days]</td></tr>
 </tbody></table></div>
-<p class="note-line">Videos load from YouTube's privacy-enhanced domain, and only after you press play.</p>
+<div class="prose">
+<h2>Who else sees a visit</h2>
+<ul>
+<li><b>GitHub Pages</b> hosts the site, so it sees each page request: your IP address and browser.</li>
+<li><b>YouTube</b> serves the thumbnail on every video card, so it sees the same when a page with a video loads. The player loads from YouTube's privacy-enhanced domain, and only after you press play.</li>
+<li><b>Cloudflare R2</b> will serve the photos and films once they are uploaded, and sees the same when one loads.</li>
+</ul>
+</div>
+<p class="note-line">The fonts are served from this site, not from a font service.</p>
 </div></section>`,
 });
 
@@ -138,12 +145,14 @@ export const colophon = (ctx: PageContext): Page => {
       )
       .join("")}</ul>
 <h2 class="h3 colo-h">Build</h2>
-<dl class="facts colo-build"><div><dt>Generator</dt><dd>Astro</dd></div><div><dt>Hosting</dt><dd>GitHub Pages</dd></div><div><dt>Photos</dt><dd>Cloudflare R2</dd></div><div><dt>Source</dt><dd><a href="https://github.com/markurtz/markurtz" rel="noopener">github.com/markurtz/markurtz</a> [confirm: public]</dd></div></dl>
+<dl class="facts colo-build"><div><dt>Generator</dt><dd>Astro</dd></div><div><dt>Hosting</dt><dd>GitHub Pages</dd></div><div><dt>Photos</dt><dd>Cloudflare R2</dd></div><div><dt>Source</dt><dd><a href="https://github.com/markurtz/markurtz" rel="noopener">github.com/markurtz/markurtz</a></dd></div></dl>
 <div class="prose">
-<h2 id="photos">Photos and films</h2>
-<p>The code behind this site is open source under the <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE" rel="noopener">Apache License 2.0</a>. My writing, art and brand are all rights reserved.</p>
-<p>All photos and films are mine. Public photos are shared under CC BY-NC, so you can use them for non-commercial work with credit. Ask if you'd like to use one another way.</p>
-<p>Until the photos and films are uploaded, each one shows a placeholder. Talk and video thumbnails are from my own YouTube recordings.</p>
+<h2 id="licences">Licences</h2>
+<p>The code behind this site is open source under the <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE" rel="noopener">Apache License 2.0</a>, and so are the code snippets in posts.</p>
+<p>My public photos and films are licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" rel="noopener">CC BY-NC 4.0</a>, so you can use them for non-commercial work with credit. Until they are uploaded, each one shows a placeholder.</p>
+<p>My writing, art and brand, including my name and logo, are all rights reserved (<a href="https://github.com/markurtz/markurtz/blob/main/LICENSES/LicenseRef-AllRightsReserved.txt" rel="noopener">notice</a>).</p>
+<p>Video thumbnails load from YouTube and belong to each video's owner.</p>
+<p>To use something another way, ask through the <a href="https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml" rel="noopener">site report form</a> and choose "Request permission".</p>
 </div></div></section>`,
   };
 };
