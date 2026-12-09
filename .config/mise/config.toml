@@ -21,148 +21,97 @@ _.file = ".env"
 ASTRO_TELEMETRY_DISABLED = "1"
 
 # ================================================================== root verbs
-# Each verb runs its block tasks in order (repo, then web) and forwards its flags
-# and paths. A failing block does not stop the next one, so one run reports
-# every problem; the verb fails if any block did.
+# Each verb runs its block tasks through lib/verb.sh, which forwards the verb's
+# flags and paths to every block (or only the --block ones) and reports every
+# block's failures before failing. check is the one verb with its own steps.
 
 # ------------------------------------------------------------------ workspace
 
 [tasks.setup]
 description = "Install the tools and the packages (--hooks also installs the commit hook). Never prompts"
 usage = '''
-flag "--lock" help="Only write mise.lock and actions.lock (needs the network)"
+flag "--lock" help="Only rewrite the lockfiles: mise.lock, actions.lock and pnpm-lock.yaml (needs the network)"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
+flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
 '''
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-if [ "${usage_lock:-false}" = "true" ]; then exec mise run --quiet repo:setup --lock; fi
-args=()
-if [ "${usage_hooks:-false}" = "true" ]; then args+=(--hooks); fi
-mise run --quiet repo:setup ${args[@]+"${args[@]}"}
-mise run --quiet web:setup
-"""
+run = "bash .config/mise/tasks/lib/verb.sh setup"
 
 [tasks.format]
 description = "Rewrite files into their format (--check only reports)"
 usage = '''
 flag "--check" help="Only report files that would change"
 flag "--changed" help="Only files that differ from HEAD"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
 arg "[paths]..." help="Limit to these files or folders" var=#true
 '''
-run = """
-#!/usr/bin/env bash
-set -uo pipefail
-args=()
-if [ "${usage_check:-false}" = "true" ]; then args+=(--check); fi
-if [ "${usage_changed:-false}" = "true" ]; then args+=(--changed); fi
-eval "paths=(${usage_paths:-})"
-status=0
-for task in repo:format web:format; do
-  mise run --quiet "$task" ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
-done
-exit "$status"
-"""
+run = "bash .config/mise/tasks/lib/verb.sh format"
 
 [tasks.clean]
 description = "Remove build output and tool caches (--all also removes node_modules). Never a tracked file or .env"
-usage = 'flag "--all" help="Also remove node_modules"'
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-args=()
-if [ "${usage_all:-false}" = "true" ]; then args+=(--all); fi
-mise run --quiet repo:clean
-mise run --quiet web:clean ${args[@]+"${args[@]}"}
-"""
+usage = '''
+flag "--all" help="Also remove node_modules"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh clean"
 
 # ------------------------------------------------------------------ verify
 
 [tasks.lint]
-description = "Static checks, the site's type check included"
+description = "Static checks, the site's type check and the settings file included"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
 arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 '''
-run = """
-#!/usr/bin/env bash
-set -uo pipefail
-args=()
-if [ "${usage_changed:-false}" = "true" ]; then args+=(--changed); fi
-eval "paths=(${usage_paths:-})"
-status=0
-for task in repo:lint web:lint; do
-  mise run --quiet "$task" ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
-done
-exit "$status"
-"""
+run = "bash .config/mise/tasks/lib/verb.sh lint"
 
 [tasks.test]
-description = "Tests by type (--unit, --int, --e2e) and level (--smoke, --sanity, --regression); unit smoke by default"
+description = "Tests by type (--unit, --int, --e2e; none: all three) and cumulative level (--smoke, sanity by default, --regression, --nightly, --weekly)"
 usage = '''
 flag "--unit" help="Unit and component tests"
-flag "--int" help="Integration tests: every Markdown link, external ones included"
-flag "--e2e" help="Browser tests on the built site"
-flag "--smoke" help="Tests tagged @smoke (the default level)"
-flag "--sanity" help="Tests tagged @smoke or @sanity"
-flag "--regression" help="Every test"
-flag "--on-pr" help="Add the tests tagged @on_pr"
-flag "--on-main" help="Add the tests tagged @on_main"
-flag "--on-nightly" help="Add the tests tagged @on_nightly"
-flag "--on-weekly" help="Add the tests tagged @on_weekly"
+flag "--int" help="Integration tests: the links in every Markdown file"
+flag "--e2e" help="Browser tests and Lighthouse on the built site"
+flag "--smoke" help="Only the tests tagged @smoke"
+flag "--sanity" help="Untagged and @smoke tests, in Chromium (the default)"
+flag "--regression" help="Sanity and @regression tests, in Chromium, Firefox and WebKit"
+flag "--nightly" help="Regression and @nightly tests"
+flag "--weekly" help="Every test, external links included"
 flag "--changed" help="Only the tests related to files that differ from HEAD"
 flag "--cov" help="Unit coverage, failing below the thresholds"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
 '''
-run = """
-#!/usr/bin/env bash
-set -uo pipefail
-args=()
-for name in unit int e2e smoke sanity regression on_pr on_main on_nightly on_weekly changed cov; do
-  var=usage_$name
-  if [ "${!var:-false}" = "true" ]; then args+=("--${name//_/-}"); fi
-done
-status=0
-# repo has only the link check (--int).
-if [ "${usage_int:-false}" = "true" ]; then mise run --quiet repo:test --int || status=1; fi
-mise run --quiet web:test ${args[@]+"${args[@]}"} || status=1
-exit "$status"
-"""
+run = "bash .config/mise/tasks/lib/verb.sh test"
 
 [tasks.scan]
-description = "Secret, tool, dependency, workflow and licence scans"
-usage = 'flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"'
-run = """
-#!/usr/bin/env bash
-set -uo pipefail
-args=()
-if [ -n "${usage_sarif_dir:-}" ]; then args+=(--sarif-dir "$usage_sarif_dir"); fi
-status=0
-mise run --quiet repo:scan ${args[@]+"${args[@]}"} || status=1
-mise run --quiet web:scan || status=1
-exit "$status"
-"""
+description = "Secret, tool, dependency, workflow and licence scans (--settings: GitHub settings drift)"
+usage = '''
+flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
+flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh scan"
 
 # ------------------------------------------------------------------ build
 
 [tasks.build]
 description = "Build the site into out/: for / by default, or --target dev or pr-<n>"
-usage = 'flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"'
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-args=()
-if [ -n "${usage_target:-}" ]; then args+=(--target "$usage_target"); fi
-mise run --quiet web:build ${args[@]+"${args[@]}"}
-"""
+usage = '''
+flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh build"
 
 [tasks.serve]
 description = "Run the site's dev server with live reload"
-run = "mise run --quiet web:serve"
+usage = 'flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true'
+run = "bash .config/mise/tasks/lib/verb.sh serve"
 
 [tasks.check]
-description = "The quick check: format --check, lint and test (unit smoke). The commit hook runs check --changed"
+description = "The quick check: format --check, lint and unit smoke tests. The commit hook runs check --changed"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD, and the tests related to them"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
 arg "[paths]..." help="Limit format and lint to these files or folders" var=#true
 '''
 run = """
@@ -170,10 +119,12 @@ run = """
 set -uo pipefail
 args=()
 if [ "${usage_changed:-false}" = "true" ]; then args+=(--changed); fi
+eval "blocks=(${usage_block:-})"
+for block in ${blocks[@]+"${blocks[@]}"}; do args+=(--block "$block"); done
 eval "paths=(${usage_paths:-})"
 status=0
 mise run --quiet format --check ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
 mise run --quiet lint ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
-mise run --quiet test ${args[@]+"${args[@]}"} || status=1
+mise run --quiet test --unit --smoke ${args[@]+"${args[@]}"} || status=1
 exit "$status"
 """

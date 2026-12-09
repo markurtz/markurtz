@@ -1,13 +1,31 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="With --int, check every Markdown link, external ones included (needs the network)"
-#USAGE flag "--int" help="Run the link check"
+#MISE description="Integration tests: the links in every Markdown file (external ones only at --weekly)"
+#USAGE flag "--unit" help="Nothing for repo"
+#USAGE flag "--int" help="Check the links in every Markdown file"
+#USAGE flag "--e2e" help="Nothing for repo"
+#USAGE flag "--smoke" help="Nothing for repo: links are not smoke tests"
+#USAGE flag "--sanity" help="Internal links (the default)"
+#USAGE flag "--regression" help="Internal links"
+#USAGE flag "--nightly" help="Internal links"
+#USAGE flag "--weekly" help="External links too (needs the network)"
+#USAGE flag "--changed" help="Only Markdown files that differ from HEAD"
+#USAGE flag "--cov" help="Nothing for repo"
+#
+# Runs with --int, or with no type flag (every type). Internal links are checked
+# offline at every level; external links only at --weekly, so a page that moves
+# elsewhere never fails a pull request.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
 
-if [ "${usage_int:-false}" != "true" ]; then exit 0; fi
+is() { [ "${1:-false}" = "true" ]; }
+if is "${usage_smoke:-false}"; then exit 0; fi
+if ! is "${usage_int:-false}" && { is "${usage_unit:-false}" || is "${usage_e2e:-false}"; }; then exit 0; fi
+
+lychee=(lychee --config .config/lychee.toml --no-progress)
+if is "${usage_weekly:-false}"; then lychee+=(--cache); else lychee+=(--offline); fi
 select_files '\.md$'
-step links lychee --config .config/lychee.toml --cache --no-progress ${FILES[@]+"${FILES[@]}"}
+if [ -n "${FILES[*]:-}" ]; then step links "${lychee[@]}" "${FILES[@]}"; fi
 exit "$STATUS"

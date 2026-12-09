@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Repository settings as code: reads `.github/settings.toml` and checks, compares or applies it.
+ *
+ * - `check`: the file's shape, offline (`repo:lint`).
+ * - `drift`: what differs on GitHub, printed and failing (`repo:scan --settings`). Settings the
+ *   token may not read are listed as skipped, not as drift.
+ * - `apply`: writes the file to GitHub (`repo:setup --settings`); safe to rerun.
+ *
+ * `drift` and `apply` also say when Renovate (Mend's app) is not installed. They call the REST API
+ * with GH_TOKEN, GITHUB_TOKEN or `gh auth token`; `apply` needs an admin.
+ *
+ * Usage: `node .config/mise/tasks/repo/lib/settings.ts check|drift|apply`
+ *
+ * @module
+ */
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { parse } from "smol-toml";
+
+const FILE = ".github/settings.toml";
+const API = "https://api.github.com";
+/** GitHub's built-in admin role, as a ruleset bypass actor. */
+const ADMIN_ROLE = 5;
+/** The GitHub Actions app: required checks must come from it. */
+const ACTIONS_APP = 15368;
+const RENOVATE_HINT =
+	"Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
+
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type Table = Record<string, Json>;
+
+interface Ruleset {
+	target: "branch" | "tag";
+	include: string[];
+	exclude?: string[];
+	bypass: "admin"[];
+	rules: string[];
+	required_status_checks?: string[];
+	strict?: boolean;
+	pull_request?: Table;
+}
+interface Environment {
+	branches?: string[];
+	reviewers?: string[];
+	prevent_self_review?: boolean;
+}
+interface Label {
+	name: string;
+	color: string;
+	description: string;
+}
+interface Settings {
+	repo: string;
+	repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
+	security: Record<string, boolean>;
+	actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
+	pages: { build_type: "workflow" | "legacy" };
+	environments: Record<string, Environment>;
+	rulesets: Record<string, Ruleset>;
+	labels: Label[];
+}
+
+// ------------------------------------------------------------------ check
+
+/** Lists what is wrong with the file's shape: unknown sections, wrong types, bad values. */
+const check = (s: Settings): string[] => {
+	const found: string[] = [];
+	const want = (ok: boolean, message: string): void => {
+		if (!ok) found.push(message);
+	};
+	const known = new Set([
+		"repo",
+		"repository",
+		"security",
+		"actions",
+		"pages",
+		"environments",
+		"rulesets",
+		"labels",
+	]);
+	for (const key of Object.keys(s)) want(known.has(key), `unknown section [${key}]`);
+	want(/^[\w.-]+\/[\w.-]+$/.test(s.repo ?? ""), `repo must be "owner/name"`);
+	for (const [key, value] of Object.entries(s.security ?? {}))
+		want(typeof value === "boolean", `security.${key} must be true or false`);
+	want(
+		["workflow", "legacy"].includes(s.pages?.build_type),
+		`pages.build_type must be workflow or legacy`,
+	);
+	for (const [name, env] of Object.entries(s.environments ?? {})) {
+		for (const key of Object.keys(env))
+			want(
+				["branches", "reviewers", "prevent_self_review"].includes(key),
+				`environments.${name}.${key} is unknown`,
+			);
+	}
+	const rules = new Set([
+		"creation",
+		"update",
+		"deletion",
+		"non_fast_forward",
+		"required_linear_history",
+	]);
+	for (const [name, r] of Object.entries(s.rulesets ?? {})) {
+		want(["branch", "tag"].includes(r.target), `rulesets.${name}.target must be branch or tag`);
+		want(
+			Array.isArray(r.include) && r.include.length > 0,
+			`rulesets.${name}.include must list refs`,
+		);
+		for (const rule of r.rules ?? [])
+			want(rules.has(rule), `rulesets.${name}: unknown rule "${rule}"`);
+		for (const actor of r.bypass ?? [])
+			want(actor === "admin", `rulesets.${name}: bypass may only be "admin"`);
+	}
+	const names = new Set<string>();
+	for (const l of s.labels ?? []) {
+		want(!names.has(l.name), `label "${l.name}" appears twice`);
+		names.add(l.name);
+		want(
+			/^[0-9a-f]{6}$/.test(l.color ?? ""),
+			`label "${l.name}": color must be six lowercase hex digits`,
+		);
+		want(typeof l.description === "string", `label "${l.name}" needs a description`);
+	}
+	return found;
+};
+
+// ------------------------------------------------------------------ GitHub
+
+const token = (): string => {
+	const fromEnv = process.env["GH_TOKEN"] || process.env["GITHUB_TOKEN"];
+	if (fromEnv) return fromEnv;
+	try {
+		return execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+	} catch {
+		throw new Error("No GitHub token: set GH_TOKEN, or install gh and run `gh auth login`");
+	}
+};
+
+/** One REST call. Returns undefined for 404, and throws Forbidden for 401/403. */
+class Forbidden extends Error {}
+const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
+	const response = await fetch(`${API}${path}`, {
+		method,
+		headers: {
+			accept: "application/vnd.github+json",
+			authorization: `Bearer ${token()}`,
+			"x-github-api-version": "2022-11-28",
+			...(body === undefined ? {} : { "content-type": "application/json" }),
+		},
+		...(body === undefined ? {} : { body: JSON.stringify(body) }),
+	});
+	if (response.status === 404) return undefined;
+	if (response.status === 401 || response.status === 403)
+		throw new Forbidden(`${method} ${path}`);
+	if (!response.ok)
+		throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+	return response.status === 204 ? null : ((await response.json()) as Json);
+};
+
+/** The REST body for one ruleset. */
+const rulesetBody = (name: string, r: Ruleset): Table => {
+	const rules: Json[] = r.rules.map((type) => ({ type }));
+	if (r.required_status_checks)
+		rules.push({
+			type: "required_status_checks",
+			parameters: {
+				strict_required_status_checks_policy: r.strict ?? false,
+				required_status_checks: r.required_status_checks.map((context) => ({
+					context,
+					integration_id: ACTIONS_APP,
+				})),
+			},
+		});
+	if (r.pull_request)
+		rules.push({
+			type: "pull_request",
+			parameters: {
+				dismiss_stale_reviews_on_push: false,
+				require_code_owner_review: false,
+				require_last_push_approval: false,
+				required_review_thread_resolution: false,
+				...r.pull_request,
+			},
+		});
+	return {
+		name,
+		target: r.target,
+		enforcement: "active",
+		conditions: { ref_name: { include: r.include, exclude: r.exclude ?? [] } },
+		bypass_actors: r.bypass.map(() => ({
+			actor_id: ADMIN_ROLE,
+			actor_type: "RepositoryRole",
+			bypass_mode: r.target === "branch" ? "pull_request" : "always",
+		})),
+		rules,
+	};
+};
+
+/** Everything settings.toml manages, as GitHub reports it, for `drift` to compare. */
+interface Section {
+	name: string;
+	/** What the file wants, in the API's shape. */
+	want: Json;
+	/** Reads the live value; undefined when it does not exist yet. */
+	read: () => Promise<Json | undefined>;
+	/** Writes `want`. */
+	write: () => Promise<unknown>;
+}
+
+const sections = async (s: Settings): Promise<Section[]> => {
+	const r = `/repos/${s.repo}`;
+	const { security_and_analysis: analysis = {}, ...general } = s.repository;
+	const list: Section[] = [
+		{
+			name: "repository",
+			want: {
+				...general,
+				security_and_analysis: Object.fromEntries(
+					Object.entries(analysis).map(([k, status]) => [k, { status }]),
+				),
+			},
+			read: () => api("GET", r),
+			write: () =>
+				api("PATCH", r, {
+					...general,
+					security_and_analysis: Object.fromEntries(
+						Object.entries(analysis).map(([k, status]) => [k, { status }]),
+					),
+				}),
+		},
+	];
+	// vulnerability-alerts answers 204 or 404; the others answer { enabled }.
+	for (const [key, on] of Object.entries(s.security)) {
+		const path = `${r}/${key.replace(/_/g, "-")}`;
+		list.push({
+			name: `security.${key}`,
+			want: on,
+			read: async () => {
+				const live = await api("GET", path);
+				if (key === "vulnerability_alerts") return live !== undefined;
+				return (live as Table | undefined)?.["enabled"] ?? false;
+			},
+			write: () => api(on ? "PUT" : "DELETE", path),
+		});
+	}
+	const { selected, workflow, retention, ...permissions } = s.actions;
+	for (const [name, path, want] of [
+		["actions", "permissions", permissions],
+		["actions.selected", "permissions/selected-actions", selected],
+		["actions.workflow", "permissions/workflow", workflow],
+		["actions.retention", "permissions/artifact-and-log-retention", retention],
+	] as const) {
+		list.push({
+			name,
+			want: want as Json,
+			read: () => api("GET", `${r}/actions/${path}`),
+			write: () => api("PUT", `${r}/actions/${path}`, want as Json),
+		});
+	}
+	list.push({
+		name: "pages",
+		want: s.pages,
+		read: () => api("GET", `${r}/pages`),
+		write: async () =>
+			(await api("GET", `${r}/pages`)) === undefined
+				? api("POST", `${r}/pages`, s.pages)
+				: api("PUT", `${r}/pages`, s.pages),
+	});
+	for (const [name, env] of Object.entries(s.environments)) {
+		const path = `${r}/environments/${encodeURIComponent(name)}`;
+		const reviewers = env.reviewers ?? [];
+		list.push({
+			name: `environments.${name}`,
+			want: {
+				reviewers: [...reviewers].toSorted(),
+				branches: [...(env.branches ?? [])].toSorted(),
+			},
+			read: async () => {
+				const live = (await api("GET", path)) as Table | undefined;
+				if (!live) return undefined;
+				const rules = (live["protection_rules"] as Table[] | undefined) ?? [];
+				const people = rules.flatMap(
+					(rule) => (rule["reviewers"] as Table[] | undefined) ?? [],
+				);
+				const policies = (await api("GET", `${path}/deployment-branch-policies`)) as
+					| Table
+					| undefined;
+				return {
+					reviewers: people
+						.map((p) => (p["reviewer"] as Table)["login"] as string)
+						.toSorted(),
+					branches: ((policies?.["branch_policies"] as Table[] | undefined) ?? [])
+						.map((p) => p["name"] as string)
+						.toSorted(),
+				};
+			},
+			write: async () => {
+				const ids = await Promise.all(
+					reviewers.map(async (login) => ({
+						type: "User",
+						id: ((await api("GET", `/users/${login}`)) as Table)["id"],
+					})),
+				);
+				await api("PUT", path, {
+					reviewers: ids as Json,
+					prevent_self_review: env.prevent_self_review ?? false,
+					deployment_branch_policy: env.branches
+						? { protected_branches: false, custom_branch_policies: true }
+						: null,
+				});
+				const live = (await api("GET", `${path}/deployment-branch-policies`)) as
+					| Table
+					| undefined;
+				const have = new Set(
+					((live?.["branch_policies"] as Table[] | undefined) ?? []).map(
+						(p) => p["name"],
+					),
+				);
+				for (const branch of env.branches ?? [])
+					if (!have.has(branch))
+						await api("POST", `${path}/deployment-branch-policies`, {
+							name: branch,
+							type: "branch",
+						});
+			},
+		});
+	}
+	const live = ((await api("GET", `${r}/rulesets`)) as Table[] | undefined) ?? [];
+	for (const [name, ruleset] of Object.entries(s.rulesets)) {
+		const id = live.find((x) => x["name"] === name)?.["id"];
+		const want = rulesetBody(name, ruleset);
+		list.push({
+			name: `rulesets.${name}`,
+			want,
+			read: async () => (id === undefined ? undefined : api("GET", `${r}/rulesets/${id}`)),
+			write: () =>
+				id === undefined
+					? api("POST", `${r}/rulesets`, want)
+					: api("PUT", `${r}/rulesets/${id}`, want),
+		});
+	}
+	for (const label of s.labels) {
+		const path = `${r}/labels/${encodeURIComponent(label.name)}`;
+		list.push({
+			name: `label ${label.name}`,
+			want: { ...label },
+			read: () => api("GET", path),
+			write: async () =>
+				(await api("GET", path)) === undefined
+					? api("POST", `${r}/labels`, { ...label })
+					: api("PATCH", path, {
+							new_name: label.name,
+							color: label.color,
+							description: label.description,
+						}),
+		});
+	}
+	return list;
+};
+
+/** The places where `live` differs from `want`, comparing only what `want` sets. */
+const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
+	const changed = (): string[] => [
+		`${at ? `${at}: ` : ""}${JSON.stringify(live)} → ${JSON.stringify(want)}`,
+	];
+	if (want !== null && typeof want === "object" && !Array.isArray(want)) {
+		if (live === null || typeof live !== "object" || Array.isArray(live))
+			return [`${at || "it"} is missing`];
+		return Object.entries(want).flatMap(([key, value]) =>
+			differences(value, (live as Table)[key], at ? `${at}.${key}` : key),
+		);
+	}
+	if (Array.isArray(want)) {
+		if (!Array.isArray(live) || want.length !== live.length) return changed();
+		return want.flatMap((value, i) => differences(value, live[i], `${at}[${i}]`));
+	}
+	return JSON.stringify(want) === JSON.stringify(live) ? [] : changed();
+};
+
+/** Whether Renovate has opened its dashboard issue or onboarding PR. */
+const renovateActive = async (repo: string): Promise<boolean> => {
+	const open =
+		((await api("GET", `/repos/${repo}/issues?state=open&per_page=100`)) as
+			| Table[]
+			| undefined) ?? [];
+	return open.some((i) =>
+		["Dependency Dashboard", "Configure Renovate"].includes(String(i["title"])),
+	);
+};
+
+// ------------------------------------------------------------------ main
+
+const main = async (mode: string): Promise<number> => {
+	const settings = parse(readFileSync(FILE, "utf8")) as unknown as Settings;
+	const problems = check(settings);
+	for (const p of problems) console.error(`${FILE}: ${p}`);
+	if (problems.length > 0 || mode === "check") return problems.length > 0 ? 1 : 0;
+
+	let drift = 0;
+	// One section at a time, in the file's order: environments before rulesets, and
+	// GitHub's rate limits stay far off.
+	/* oxlint-disable no-await-in-loop */
+	for (const section of await sections(settings)) {
+		try {
+			if (mode === "apply") {
+				await section.write();
+				console.log(`applied ${section.name}`);
+				continue;
+			}
+			const live = await section.read();
+			const found =
+				live === undefined
+					? [`${section.name} does not exist`]
+					: differences(section.want, live);
+			for (const d of found) console.error(`drift: ${section.name}: ${d}`);
+			drift += found.length;
+		} catch (error) {
+			if (!(error instanceof Forbidden)) throw error;
+			console.log(
+				`skipped ${section.name}: the token may not ${mode === "apply" ? "write" : "read"} it`,
+			);
+		}
+	}
+	/* oxlint-enable no-await-in-loop */
+	if (!(await renovateActive(settings.repo))) {
+		console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);
+		if (mode === "drift") drift += 1;
+	}
+	if (mode === "drift") console.log(`${drift} difference(s) from ${FILE}`);
+	return drift > 0 ? 1 : 0;
+};
+
+const mode = process.argv[2] ?? "";
+if (["check", "drift", "apply"].includes(mode)) {
+	try {
+		process.exitCode = await main(mode);
+	} catch (error) {
+		console.error(`settings: ${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	}
+} else {
+	console.error("usage: node .config/mise/tasks/repo/lib/settings.ts check|drift|apply");
+	process.exitCode = 2;
+}

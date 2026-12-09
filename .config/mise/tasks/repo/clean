@@ -2,5 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Remove the tool caches"
+#USAGE flag "--all" help="Nothing more for repo"
 set -euo pipefail
-rm -rf .rumdl_cache .lycheecache
+rm -rf .rumdl_cache .lycheecache .lighthouseci

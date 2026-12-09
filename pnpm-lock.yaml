@@ -254,6 +254,9 @@ catalogs:
     size-limit:
       specifier: 14.3.0
       version: 14.3.0
+    smol-toml:
+      specifier: 1.9.1
+      version: 1.9.1
     typescript:
       specifier: 6.0.3
       version: 6.0.3
@@ -359,6 +362,9 @@ importers:
       size-limit:
         specifier: 'catalog:'
         version: 14.3.0
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

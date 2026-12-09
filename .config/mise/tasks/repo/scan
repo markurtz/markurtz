@@ -3,14 +3,21 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Scan for secrets, vulnerable tools and dependencies, and workflow issues"
 #USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports (osv-scanner.sarif, zizmor.sarif) into <dir>"
+#USAGE flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml"
 #
 # gitleaks over git history and the files not yet committed; mise audit over the
 # tool pins (fails on an advisory with a fix, or of high or critical severity);
 # osv-scanner over every lockfile; zizmor over the workflows (online audits need
 # GH_TOKEN). SECURITY_OFFLINE=1 skips the scanners that need the network.
+# --settings instead compares GitHub's live settings with .github/settings.toml.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
+
+if [ "${usage_settings:-false}" = "true" ]; then
+	step settings node .config/mise/tasks/repo/lib/settings.ts drift
+	exit "$STATUS"
+fi
 
 sarif_dir=${usage_sarif_dir:-}
 offline=${SECURITY_OFFLINE:-0}

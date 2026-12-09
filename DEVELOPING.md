@@ -24,23 +24,28 @@ mise run serve          # the site at http://localhost:4321/ with live reload
 
 Run `setup --hooks` once after cloning; afterwards plain `mise run setup` keeps the tools and packages current and leaves the hook alone. The dev container installs mise and runs `mise run setup` for you.
 
+A new repository on GitHub needs two more steps, once:
+
+1. `mise run setup --settings` applies `.github/settings.toml` (merge rules, rulesets, environments, Pages and labels). It needs an admin: `gh auth login`, or `GH_TOKEN`.
+2. Install [Renovate](https://github.com/apps/renovate) and choose **All repositories**. This is the one step no command can do; `setup --settings` and `scan --settings` say so until Renovate's dashboard issue or onboarding pull request appears.
+
 ## Verbs
 
 Every command is a mise task. Nine verbs cover everything, in three groups:
 
 | Group | Command | What it does |
 | :---- | :------ | :----------- |
-| Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only writes `mise.lock` and `actions.lock` |
+| Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock`, `actions.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub |
 | Workspace | `mise run format` | Rewrites files into their format, and writes `src/styles/tokens.css` and the README's site blocks. `--check` only reports |
 | Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
 | Verify | `mise run lint` | Static checks, the site's type check included |
-| Verify | `mise run test` | Tests by type and level: unit smoke by default (see [Testing](#testing)) |
-| Verify | `mise run scan` | Secret, tool, dependency, workflow and licence scans; `--sarif-dir <dir>` writes SARIF reports |
+| Verify | `mise run test` | Tests by type and level: every type at sanity by default (see [Testing](#testing)) |
+| Verify | `mise run scan` | Secret, tool, dependency, workflow and licence scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed |
 | Build | `mise run build` | Builds the site into `out/` for `/`; `--target dev` builds for `/dev/` and `--target pr-<n>` for `/pr-<n>/` |
 | Build | `mise run serve` | Runs the site's dev server with live reload |
-| Build | `mise run check` | The quick check: `format --check`, `lint` and `test`. The commit hook runs `check --changed` |
+| Build | `mise run check` | The quick check: `format --check`, `lint` and `test --unit --smoke`. The commit hook runs `check --changed` |
 
-File paths limit `format`, `lint` and `check`, such as `mise run format README.md`. `--changed` limits them to the tracked files that differ from `HEAD`, and `test` to the tests related to them.
+File paths limit `format`, `lint` and `check`, such as `mise run format README.md`. `--changed` limits them to the tracked files that differ from `HEAD`, and `test` to the tests related to them. `--block <name>` (repeatable) runs one block's part of any verb, down its tiers, such as `mise run lint --block web`; CI runs each block this way. Every block task takes its verb's whole flag set and ignores the flags that mean nothing to it.
 
 ## How the tasks are laid out
 
@@ -59,6 +64,7 @@ Key locations:
 - `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
 - `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on), and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css` and the README's site blocks for `repo:format`.
+- `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
 
@@ -83,21 +89,22 @@ mise loads a local `.env` (ignored by git) if you keep one, but no task reads an
 
 ## Testing
 
-`mise run test` takes a type and a level, which mix freely. With no type it runs `--unit`, and with no level `--smoke`.
+`mise run test` takes types and a level. With no type it runs all three, and with no level `--sanity`.
 
 | Flag | What it runs |
 | :--- | :----------- |
 | `--unit` | Vitest over `tests/`, in jsdom, with every network request mocked |
-| `--int` | lychee over every Markdown link, external ones included (needs the network) |
-| `--e2e` | Builds the site, serves it with `astro preview` and runs Playwright with axe over `e2e/`: Chromium at smoke, all three browsers above |
-| `--smoke` | Tests tagged `@smoke` |
-| `--sanity` | Tests tagged `@smoke` or `@sanity` |
-| `--regression` | Every test |
-| `--on-pr`, `--on-main`, `--on-nightly`, `--on-weekly` | Add the tests tagged `@on_pr`, `@on_main`, `@on_nightly` or `@on_weekly`, which run only when their flag is given |
+| `--int` | lychee over every Markdown link: internal links offline, and external ones too at `--weekly` (needs the network) |
+| `--e2e` | Builds the site (CI tests the build stage's `out/`), serves it with `astro preview`, runs Playwright with axe over `e2e/`, then Lighthouse with `lighthouserc.json`'s budgets above smoke |
+| `--smoke` | Only tests tagged `@smoke`, in Chromium |
+| `--sanity` | The default: untagged and `@smoke` tests, in Chromium |
+| `--regression` | Sanity and `@regression` tests, in Chromium, Firefox and WebKit |
+| `--nightly` | Regression and `@nightly` tests |
+| `--weekly` | Every test, external links included |
 | `--changed` | Only the tests related to files that differ from `HEAD` |
-| `--cov` | V8 coverage; fails below the thresholds in `vitest.config.ts`, which rise when a run beats them. Use it with `--regression` |
+| `--cov` | V8 coverage; fails below the thresholds in `vitest.config.ts`, which rise when a run beats them |
 
-A test is tagged in its title: a `describe` name such as `"routes @smoke"`, or Playwright's `tag` option.
+Levels add up, and most tests carry no tag: a tag in a test's title, such as `"routes @smoke"` or Playwright's `tag` option, only moves a test to a later level, or marks it as a smoke test. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly.
 
 ## Git Hook
 
@@ -112,10 +119,12 @@ A test is tagged in its title: a `describe` name such as `"routes @smoke"`, or P
 
 ## Releasing
 
-The version and the CHANGELOG are written by hand for now. Before a release, move the `[Unreleased]` entries in `CHANGELOG.md` into a `## [X.Y.Z] - YYYY-MM-DD` section; `mise run lint` checks the sections are in order. A release builds the site for `/` with `mise run build`, `main` builds for `/dev/`, and each pull request's preview for `/pr-<n>/`. Publishing them is the GitHub workflows' job.
+`release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the site: the newest release at `/` and `main` at `/dev/`. Each pull request's build is a downloadable artifact on its run.
+
+Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
 
 ## Troubleshooting
 
 - **A tool is missing or the wrong version:** run `mise run setup`, then `mise doctor`. Make sure mise is [activated](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell, so the pinned tools come first on your `PATH`.
 - **`format --check` says tokens.css or the README is out of date:** run `mise run format` and commit the result. Edit `design/tokens.json` or `content/`, never the generated files.
-- **Link check failures:** `mise run lint` checks local links; `mise run test --int` checks external ones too. For an external link that is down, wait before adding it to `.config/lychee.toml`.
+- **Link check failures:** `mise run lint` and `mise run test --int` check local links; `mise run test --int --weekly` checks external ones too. For an external link that is down, wait before adding it to `.config/lychee.toml`.

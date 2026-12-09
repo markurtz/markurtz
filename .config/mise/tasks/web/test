@@ -1,64 +1,74 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="The site's tests: Vitest for --unit, Playwright with axe on the built site for --e2e"
+#MISE description="The site's tests: Vitest for --unit; Playwright with axe, then Lighthouse, on the built site for --e2e"
 #USAGE flag "--unit" help="Unit and component tests (Vitest)"
-#USAGE flag "--int" help="Integration tests (the site has none; repo:test checks links)"
-#USAGE flag "--e2e" help="Browser tests on the built site (Playwright with axe)"
-#USAGE flag "--smoke" help="Tests tagged @smoke (the default level)"
-#USAGE flag "--sanity" help="Tests tagged @smoke or @sanity"
-#USAGE flag "--regression" help="Every test"
-#USAGE flag "--on-pr" help="Add the tests tagged @on_pr"
-#USAGE flag "--on-main" help="Add the tests tagged @on_main"
-#USAGE flag "--on-nightly" help="Add the tests tagged @on_nightly"
-#USAGE flag "--on-weekly" help="Add the tests tagged @on_weekly"
+#USAGE flag "--int" help="Nothing for web: repo:test checks the links"
+#USAGE flag "--e2e" help="Browser tests (Playwright with axe), then Lighthouse"
+#USAGE flag "--smoke" help="Only the tests tagged @smoke"
+#USAGE flag "--sanity" help="Untagged and @smoke tests, in Chromium (the default)"
+#USAGE flag "--regression" help="Sanity and @regression tests, in Chromium, Firefox and WebKit"
+#USAGE flag "--nightly" help="Regression and @nightly tests"
+#USAGE flag "--weekly" help="Every test"
 #USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
 #USAGE flag "--cov" help="Unit coverage, failing below vitest.config.ts's thresholds"
 #
-# Types and levels mix freely: no type runs --unit, and no level --smoke. A test
-# tagged @on_<trigger> runs only when its flag is given. Both runners pick tests
-# by title with the same regex. End-to-end runs Chromium at smoke, all three
-# browsers above it.
+# With no type flag it runs every type. Levels add up: each runs the tests of
+# the levels before it, and a tag in a test's title only moves it to a later
+# level (most tests have none). End-to-end runs Chromium up to sanity and all
+# three browsers from regression, then Lighthouse with lighthouserc.json's
+# budgets at every level but smoke. In CI an existing out/ is tested as is.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
 
 is() { [ "${1:-false}" = "true" ]; }
 
-unit=${usage_unit:-false}
-e2e=${usage_e2e:-false}
-if ! is "$unit" && ! is "$e2e" && ! is "${usage_int:-false}"; then unit=true; fi
+unit=${usage_unit:-false} e2e=${usage_e2e:-false}
+if ! is "$unit" && ! is "$e2e" && ! is "${usage_int:-false}"; then unit=true e2e=true; fi
 
-# The level's tag, as a lookahead; regression has none.
-if is "${usage_regression:-false}"; then
-	level='' browsers=(chromium firefox webkit)
-elif is "${usage_sanity:-false}"; then
-	level='(?=.*@(smoke|sanity)\b)' browsers=(chromium firefox webkit)
+# Each level as a test-title regex (Vitest -t, Playwright --grep): the tags of
+# the levels above it may not appear. Smoke instead selects @smoke.
+if is "${usage_smoke:-false}"; then
+	level=smoke pattern='@smoke\b'
+elif is "${usage_weekly:-false}"; then
+	level=weekly pattern=''
+elif is "${usage_nightly:-false}"; then
+	level=nightly pattern='^(?!.*@weekly\b)'
+elif is "${usage_regression:-false}"; then
+	level=regression pattern='^(?!.*@(nightly|weekly)\b)'
 else
-	level='(?=.*@smoke\b)' browsers=(chromium)
+	level=sanity pattern='^(?!.*@(regression|nightly|weekly)\b)'
 fi
-
-# Tests at the level with no trigger tag, or with a trigger tag asked for.
-pattern="^(?!.*@on_(pr|main|nightly|weekly)\\b)${level}"
-triggers=''
-for trigger in pr main nightly weekly; do
-	var=usage_on_$trigger
-	if is "${!var:-false}"; then triggers=${triggers:+$triggers|}$trigger; fi
-done
-if [ -n "$triggers" ]; then pattern="$pattern|@on_($triggers)\\b"; fi
+case "$level" in
+	smoke | sanity) browsers=(chromium) ;;
+	*) browsers=(chromium firefox webkit) ;;
+esac
 
 if is "$unit"; then
-	vitest=(vitest run --passWithNoTests -t "$pattern")
+	vitest=(vitest run --passWithNoTests)
+	if [ -n "$pattern" ]; then vitest+=(-t "$pattern"); fi
 	if is "${usage_changed:-false}"; then vitest+=(--changed); fi
 	if is "${usage_cov:-false}"; then vitest+=(--coverage); fi
-	step unit pnpm exec "${vitest[@]}"
+	step "unit ($level)" pnpm exec "${vitest[@]}"
 fi
+
 if is "$e2e"; then
-	mise run --quiet web:build
-	if [ "${CI:-}" != "true" ]; then pnpm exec playwright install "${browsers[@]}"; fi
-	playwright=(playwright test --pass-with-no-tests --grep "$pattern")
+	if [ "${CI:-}" != "true" ] || [ ! -f out/index.html ]; then mise run --quiet web:build; fi
+	install=(playwright install)
+	if [ "${CI:-}" = "true" ]; then install+=(--with-deps); fi
+	pnpm exec "${install[@]}" "${browsers[@]}"
+	playwright=(playwright test --pass-with-no-tests)
+	if [ -n "$pattern" ]; then playwright+=(--grep "$pattern"); fi
 	for browser in "${browsers[@]}"; do playwright+=("--project=$browser"); done
 	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
-	step e2e pnpm exec "${playwright[@]}"
+	step "e2e ($level: ${browsers[*]})" pnpm exec "${playwright[@]}"
+	if [ "$level" != "smoke" ]; then
+		# Lighthouse runs in Playwright's Chromium, so it needs no browser of its own.
+		CHROME_PATH=$(node --input-type=module -e \
+			'console.log((await import("@playwright/test")).chromium.executablePath())')
+		export CHROME_PATH
+		step lighthouse pnpm exec lhci autorun --config=lighthouserc.json
+	fi
 fi
 exit "$STATUS"

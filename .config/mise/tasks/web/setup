@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Install the site's packages"
+#MISE description="Install the site's packages (--lock: rewrite pnpm-lock.yaml)"
+#USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
+#USAGE flag "--hooks" help="Also install the commit hook"
+#USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
+#
+# --hooks and --settings are repo's; the site has nothing to do for them.
 set -euo pipefail
-mise run --quiet node:setup
+if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+if [ "${usage_lock:-false}" = "true" ]; then exec mise run --quiet node:setup --lock; fi
+exec mise run --quiet node:setup

@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 //MISE description="Fail on a runtime dependency licence outside the allowlist"
 //MISE hide=true
-//USAGE arg "[dir]" help="The package folder" default="."
+//USAGE flag "--sarif-dir <dir>" help="Ignored: the licence check writes no SARIF"
+//USAGE flag "--settings" help="Ignored: settings are repo's"
 
 /**
  * Checks every runtime dependency's licence (`pnpm licenses list --prod`) against
@@ -99,9 +100,10 @@ const satisfies = (expression: string): boolean => {
 const excepted = (name: string, license: string): boolean =>
 	EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
+if (process.env["usage_settings"] === "true") process.exit(0);
+
 const report = JSON.parse(
 	execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
-		cwd: process.env["usage_dir"] || ".",
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
 	}) || "{}",

@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Install the pinned tools and set git's blame ignore list (--hooks also installs the commit hook)"
-#USAGE flag "--lock" help="Only write mise.lock and actions.lock (needs the network)"
+#MISE description="Install the pinned tools and set git's blame ignore list (--hooks: the commit hook; --lock: lockfiles; --settings: apply GitHub settings)"
+#USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
+#USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
 #
 # Without --hooks it never installs or removes the commit hook, so an installed
 # hook stays; `prek uninstall` removes it.
 set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+if [ "${usage_settings:-false}" = "true" ]; then
+	step settings node .config/mise/tasks/repo/lib/settings.ts apply
+	exit "$STATUS"
+fi
 if [ "${usage_lock:-false}" = "true" ]; then
-	mise lock
-	gh-actions-lock
-	echo "-- repo: commit .config/mise/mise.lock and .github/workflows/actions.lock"
-	exit 0
+	step "mise.lock" mise lock
+	step "actions.lock" gh-actions-lock
+	exit "$STATUS"
 fi
 # --locked once mise.lock is committed: install exactly the locked versions.
 if [ -f .config/mise/mise.lock ]; then mise install --locked --quiet; else mise install --quiet; fi
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 if [ "${usage_hooks:-false}" = "true" ]; then
-	prek install --force -c .pre-commit-config.yaml
+	step hooks prek install --force -c .pre-commit-config.yaml
 fi
+exit "$STATUS"

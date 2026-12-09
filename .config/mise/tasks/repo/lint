@@ -8,7 +8,8 @@
 # Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links
 # only; `test --int` checks external ones) and node:lint over the JavaScript and
 # TypeScript helpers. Whole repo: typos, jactionlint, the two lockfiles (once
-# committed), reuse and the CHANGELOG's section order.
+# committed), reuse, .github/settings.toml's shape and the CHANGELOG's section
+# order.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
@@ -64,6 +65,7 @@ if [ -f .github/workflows/actions.lock ]; then step "actions lockfile" gh-action
 if [ -f .config/mise/mise.lock ]; then step "mise lockfile" mise lock --check; fi
 # --lines prints one line per problem, and nothing when the repo is compliant.
 step licensing reuse lint --lines
+step settings node .config/mise/tasks/repo/lib/settings.ts check
 step changelog changelog
 if [ -n "${markdown[*]:-}" ]; then
 	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"

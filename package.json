@@ -43,6 +43,7 @@
     "oxfmt": "catalog:",
     "sharp": "catalog:",
     "size-limit": "catalog:",
+    "smol-toml": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

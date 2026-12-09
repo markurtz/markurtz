@@ -6,7 +6,7 @@
 import { describe, expect, test } from "vitest";
 import { headerRules, headersFile } from "../../config/headers";
 
-describe("the full header set (N-095) @sanity", () => {
+describe("the full header set (N-095)", () => {
   test("pages may not be framed, and embeds may be framed anywhere", () => {
     const [pages, embeds] = headerRules();
     expect(pages?.headers["Content-Security-Policy"]).toMatch(/frame-ancestors 'none'$/);

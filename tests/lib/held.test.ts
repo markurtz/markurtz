@@ -5,7 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { findHeld, markHeld, unmark } from "../../src/lib/held";
 
-describe("held marks @sanity", () => {
+describe("held marks", () => {
   test("unmark keeps a guess's words and drops a missing fact", () => {
     expect(unmark("Built from ⟦raw lumber⟧ in ⟦2022⟧.")).toBe("Built from raw lumber in 2022.");
     expect(unmark("Six years [confirm: dates] at Neural Magic")).toBe("Six years at Neural Magic");
