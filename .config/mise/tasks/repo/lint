@@ -6,12 +6,12 @@
 #USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 #
 # Per-file: rumdl, yamllint (strict), tombi, shellcheck and lychee (offline, local
-# links only); node:lint over .config/mise/scripts/ and tests/mise/. Whole repo:
+# links only); node:lint over the JavaScript and TypeScript in .config/mise/tasks/. Whole repo:
 # typos, jactionlint, gh-actions-lock --verify-local and mise lock --check (once
 # each lockfile is committed), reuse lint and the CHANGELOG check.
 set -euo pipefail
-# shellcheck source=.config/mise/scripts/files.sh
-source .config/mise/scripts/files.sh
+# shellcheck source=.config/mise/tasks/lib/files.sh
+source .config/mise/tasks/lib/files.sh
 
 changed=${usage_changed:-false}
 paths=()
@@ -23,6 +23,23 @@ list() {
 	local file
 	while IFS= read -r file; do found+=("$file"); done \
 		< <(files_select "$1" "$changed" ${paths[@]+"${paths[@]}"})
+}
+
+# changelog: CHANGELOG.md opens with "## [Unreleased]", then each release as
+# "## [X.Y.Z] - YYYY-MM-DD", newest first. Prints one line per problem.
+changelog() {
+	awk '
+		/^## / {
+			n++
+			if (n == 1) { if ($0 != "## [Unreleased]") print "CHANGELOG.md: the first section must be \"## [Unreleased]\""; next }
+			if ($0 !~ /^## \[[0-9]+\.[0-9]+\.[0-9]+\] - [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { print "CHANGELOG.md: \"" $0 "\" is not \"## [X.Y.Z] - YYYY-MM-DD\""; next }
+			split(substr($2, 2, length($2) - 2), v, ".")
+			key = sprintf("%09d%09d%09d", v[1], v[2], v[3])
+			if (seen && (key >= last || $4 > lastdate)) print "CHANGELOG.md: \"" $0 "\" must come after \"" lasthead "\""
+			seen = 1; last = key; lastdate = $4; lasthead = $0
+		}
+		END { if (n == 0) print "CHANGELOG.md: the first section must be \"## [Unreleased]\"" }
+	' CHANGELOG.md | { if grep . >&2; then return 1; fi; }
 }
 
 rc=0
@@ -64,12 +81,13 @@ if [ -f .config/mise/mise.lock ]; then
 fi
 # --lines prints one line per problem, and nothing when the repo is compliant.
 files_run repo licensing reuse lint --lines || rc=1
-files_run repo changelog node .config/mise/scripts/changelog.ts || rc=1
+echo "-- repo: changelog"
+changelog || rc=1
 # Local links only: relative paths and anchors. `test --int` checks the external ones.
 if [ ${#markdown[@]} -gt 0 ]; then
 	files_run repo links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}" || rc=1
 fi
-list '^(\.config/mise/scripts|tests/mise)/.*\.[cm]?[jt]s$'
+list '^\.config/mise/tasks/.*\.[cm]?[jt]s$'
 if [ ${#found[@]} -gt 0 ]; then
 	mise run --quiet node:lint -- "${found[@]}" || rc=1
 fi

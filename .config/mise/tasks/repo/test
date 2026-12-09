@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="With --int, check every Markdown link, external ones included (needs the network)"
+#USAGE flag "--int" help="Run the link check"
+set -euo pipefail
+if [ "${usage_int:-false}" != "true" ]; then
+	echo "-- repo: test has only --int"
+	exit 0
+fi
+# shellcheck source=.config/mise/tasks/lib/files.sh
+source .config/mise/tasks/lib/files.sh
+markdown=()
+while IFS= read -r file; do markdown+=("$file"); done < <(files_select '[.]md$' false)
+files_run repo links lychee --config .config/lychee.toml --cache --no-progress ${markdown[@]+"${markdown[@]}"}

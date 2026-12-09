@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format JavaScript, TypeScript, CSS and Astro files with oxfmt (--check only reports)"
+#MISE hide=true
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE arg "[paths]..." help="Files or folders (default: all)" var=#true
+set -euo pipefail
+paths=()
+eval "paths=(${usage_paths:-})"
+if [ -z "${paths[*]:-}" ]; then paths=(.); fi
+mode=--write
+if [ "${usage_check:-false}" = "true" ]; then mode=--check; fi
+echo "-- node: oxfmt"
+# The npm build of oxfmt, which formats .astro files with @astrojs/compiler-rs.
+pnpm exec oxfmt -c .config/oxfmtrc.json "$mode" "${paths[@]}"

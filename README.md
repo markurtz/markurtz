@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Hi, I'm Mark Kurtz
 
-<!-- The blocks between site: markers come from content/ (.config/mise/scripts/readme.ts); edit the content, then run `mise run format`. -->
+<!-- The blocks between site: markers come from content/ (.config/mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
 
 <!-- >>> site:intro -->
 Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from raw lumber and photographs far-off places.

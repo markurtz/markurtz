@@ -26,7 +26,7 @@
     "src",
     "tests",
     "e2e",
-    ".config/mise/scripts",
+    ".config/mise/tasks/**/*.ts",
     "config",
     "*.ts",
     "*.mjs"

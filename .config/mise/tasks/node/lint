@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Lint JavaScript, TypeScript and Astro files with oxlint (warnings fail)"
+#MISE hide=true
+#USAGE arg "[paths]..." help="Files or folders (default: all)" var=#true
+set -euo pipefail
+paths=()
+eval "paths=(${usage_paths:-})"
+if [ -z "${paths[*]:-}" ]; then paths=(.); fi
+echo "-- node: oxlint"
+oxlint -c .config/oxlintrc.json --deny-warnings "${paths[@]}"

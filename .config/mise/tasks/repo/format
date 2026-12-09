@@ -7,12 +7,12 @@
 #USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
 #
 # rumdl (Markdown), yamlfmt (YAML), tombi (TOML), oxfmt (JSON) and shfmt (shell)
-# over every file of those types; node:format over the TypeScript in
-# .config/mise/scripts/ and tests/mise/. Then tokens.ts writes src/styles/tokens.css
-# from design/tokens.json and readme.ts rewrites the README's site blocks.
+# over every file of those types; node:format over the TypeScript helpers in
+# .config/mise/tasks/. First lib/tokens.ts writes src/styles/tokens.css from
+# design/tokens.json and lib/readme.ts rewrites the README's site blocks.
 set -euo pipefail
-# shellcheck source=.config/mise/scripts/files.sh
-source .config/mise/scripts/files.sh
+# shellcheck source=.config/mise/tasks/lib/files.sh
+source .config/mise/tasks/lib/files.sh
 
 check=${usage_check:-false}
 changed=${usage_changed:-false}
@@ -32,8 +32,8 @@ list() {
 gen=()
 if [ "$check" = "true" ]; then gen=(--check); fi
 rc=0
-files_run repo tokens node .config/mise/scripts/tokens.ts ${gen[@]+"${gen[@]}"} || rc=1
-files_run repo "README blocks" node .config/mise/scripts/readme.ts ${gen[@]+"${gen[@]}"} || rc=1
+files_run repo tokens node .config/mise/tasks/repo/lib/tokens.ts ${gen[@]+"${gen[@]}"} || rc=1
+files_run repo "README blocks" node .config/mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"} || rc=1
 
 if [ "$check" = "true" ]; then
 	rumdl=(--check) yamlfmt=(-lint) tombi=(--check) oxfmt=(--check) shfmt=(--diff) node_check=(--check)
@@ -68,7 +68,7 @@ done
 if [ ${#shell[@]} -gt 0 ]; then
 	files_run repo shell shfmt "${shfmt[@]}" "${shell[@]}" || rc=1
 fi
-list '^(\.config/mise/scripts|tests/mise)/.*\.[cm]?[jt]s$'
+list '^\.config/mise/tasks/.*\.[cm]?[jt]s$'
 if [ ${#found[@]} -gt 0 ]; then
 	mise run --quiet node:format ${node_check[@]+"${node_check[@]}"} -- "${found[@]}" || rc=1
 fi

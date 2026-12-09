@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format the site's scripts, styles and Astro files (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/files.sh
+source .config/mise/tasks/lib/files.sh
+paths=()
+eval "paths=(${usage_paths:-})"
+files=()
+while IFS= read -r file; do files+=("$file"); done < <(
+	files_select '^((src|e2e|config|tests)/.*|[^/]+)[.]([cm]?[jt]sx?|css|astro)$' "${usage_changed:-false}" ${paths[@]+"${paths[@]}"}
+)
+if [ -z "${files[*]:-}" ]; then exit 0; fi
+if [ "${usage_check:-false}" = "true" ]; then
+	mise run --quiet node:format --check -- "${files[@]}"
+else
+	mise run --quiet node:format -- "${files[@]}"
+fi

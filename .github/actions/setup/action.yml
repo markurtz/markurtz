@@ -78,3 +78,9 @@ runs:
         path: ${{ runner.temp }}/uv-cache
         key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/uv.lock', '.config/mise/conf.d/*.toml') }}
         restore-keys: uv-${{ runner.os }}-${{ runner.arch }}-
+    # Exactly the default setup: the packages and git's blame ignore list. No
+    # commit hook; jobs that install only some tools skip it.
+    - name: Set up the workspace
+      if: inputs.tools == ''
+      shell: bash
+      run: mise run setup

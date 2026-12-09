@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Build the site into out/ for its folder, then check its size budget"
+#USAGE flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
+set -euo pipefail
+case "${usage_target:-}" in
+	"") base=/ ;;
+	dev) base=/dev/ ;;
+	pr-[0-9]*) base="/${usage_target}/" ;;
+	*)
+		echo "web:build: unknown target ${usage_target} (dev or pr-<n>)" >&2
+		exit 2
+		;;
+esac
+export WEB_BASE_PATH="$base"
+echo "-- web: build for $base"
+pnpm exec astro build
+pnpm exec size-limit

@@ -16,13 +16,13 @@ Every tool is pinned and installed by [mise](https://mise.jdx.dev), so a laptop,
 ```bash
 git clone https://github.com/markurtz/markurtz.git
 cd markurtz
-mise trust          # allow this repository's .config/mise/config.toml
-mise run setup      # install the pinned tools, the packages and the commit hook; never prompts
-mise run check      # the quick check: it should pass on a fresh clone
-mise run serve      # the site at http://localhost:4321/ with live reload
+mise trust              # allow this repository's .config/mise/config.toml
+mise run setup --hooks  # install the pinned tools, the packages and the commit hook; never prompts
+mise run check          # the quick check: it should pass on a fresh clone
+mise run serve          # the site at http://localhost:4321/ with live reload
 ```
 
-The dev container installs mise and runs `mise run setup` for you.
+Run `setup --hooks` once after cloning; afterwards plain `mise run setup` keeps the tools and packages current and leaves the hook alone. The dev container installs mise and runs `mise run setup` for you.
 
 ## Verbs
 
@@ -30,7 +30,7 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 
 | Group | Command | What it does |
 | :---- | :------ | :----------- |
-| Workspace | `mise run setup` | Installs the tools, the packages and the commit hook. `--lock` only writes `mise.lock` and `actions.lock`; `--hooks` only installs the hook; `--no-hooks` removes it (CI) |
+| Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only writes `mise.lock` and `actions.lock` |
 | Workspace | `mise run format` | Rewrites files into their format, and writes `src/styles/tokens.css` and the README's site blocks. `--check` only reports |
 | Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
 | Verify | `mise run lint` | Static checks, the site's type check included |
@@ -48,7 +48,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 
 | Block | Kind | What it holds | Tasks |
 | :---- | :--- | :------------ | :---- |
-| `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows, `.config/` and `.config/mise/scripts/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
+| `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
 | `web` | App | The Astro site: `src/`, `content/`, `e2e/`, `tests/` | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
 | `node` | Toolchain, hidden | pnpm, oxfmt, oxlint and the runtime licence check | `setup`, `format`, `clean`, `lint`, `scan` |
 
@@ -56,9 +56,9 @@ Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a 
 
 Key locations:
 
-- `.config/mise/config.toml`: settings, `[env]`, the verbs and the short block tasks.
-- `.config/mise/tasks/<block>/`: the longer block tasks, such as `repo/lint`.
-- `.config/mise/scripts/`: the TypeScript the tasks run (tokens, README blocks, the CHANGELOG check, the test server) and `files.sh`, which picks the files a task works on. Their tests are in `tests/mise/`.
+- `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
+- `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
+- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/files.sh` picks the files a task works on, and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css` and the README's site blocks for `repo:format`.
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
 
@@ -89,7 +89,7 @@ mise loads a local `.env` (ignored by git) if you keep one, but no task reads an
 | :--- | :----------- |
 | `--unit` | Vitest over `tests/`, in jsdom, with every network request mocked |
 | `--int` | lychee over every Markdown link, external ones included (needs the network) |
-| `--e2e` | Builds the site and runs Playwright with axe over `e2e/`: Chromium at smoke, all three browsers above |
+| `--e2e` | Builds the site, serves it with `astro preview` and runs Playwright with axe over `e2e/`: Chromium at smoke, all three browsers above |
 | `--smoke` | Tests tagged `@smoke` |
 | `--sanity` | Tests tagged `@smoke` or `@sanity` |
 | `--regression` | Every test |
@@ -101,7 +101,7 @@ A test is tagged in its title: a `describe` name such as `"routes @smoke"`, or P
 
 ## Git Hook
 
-`mise run setup` installs the pre-commit hook with [prek](https://prek.j178.dev) (`mise run setup --no-hooks` removes it). On each commit it fixes file hygiene, runs `mise run check --changed` and scans the staged changes for secrets. It is a quick check; CI is the gate. If it fails, run the command it names, stage the fixes and commit again.
+`mise run setup --hooks` installs the pre-commit hook with [prek](https://prek.j178.dev); plain `setup` never installs or removes it, and `prek uninstall` removes it. On each commit it fixes file hygiene, runs `mise run check --changed` and scans the staged changes for secrets. It is a quick check; CI is the gate. If it fails, run the command it names, stage the fixes and commit again.
 
 ## Dependency Policy
 

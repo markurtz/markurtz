@@ -15,23 +15,23 @@
 #       Prints "-- <scope>: <label>" and runs the command.
 
 files_select() {
-  local pattern=$1 changed=$2
-  shift 2
-  {
-    if [ "$changed" = "true" ]; then
-      git -c core.quotepath=off diff --name-only --diff-filter=d HEAD -- "$@"
-    else
-      git -c core.quotepath=off ls-files --cached --others --exclude-standard -- "$@"
-    fi
-  } | { grep -E "$pattern" || true; } | sort -u | while IFS= read -r file; do
-    if [ -f "$file" ]; then printf '%s\n' "$file"; fi
-  done | git -c core.quotepath=off check-attr --stdin skip-checks |
-    awk -F': skip-checks: ' '$2 != "set" && $2 != "true" { print $1 }'
+	local pattern=$1 changed=$2
+	shift 2
+	{
+		if [ "$changed" = "true" ]; then
+			git -c core.quotepath=off diff --name-only --diff-filter=d HEAD -- "$@"
+		else
+			git -c core.quotepath=off ls-files --cached --others --exclude-standard -- "$@"
+		fi
+	} | { grep -E "$pattern" || true; } | sort -u | while IFS= read -r file; do
+		if [ -f "$file" ]; then printf '%s\n' "$file"; fi
+	done | git -c core.quotepath=off check-attr --stdin skip-checks \
+		| awk -F': skip-checks: ' '$2 != "set" && $2 != "true" { print $1 }'
 }
 
 files_run() {
-  local scope=$1 label=$2
-  shift 2
-  printf '%s\n' "-- ${scope}: ${label}"
-  "$@"
+	local scope=$1 label=$2
+	shift 2
+	printf '%s\n' "-- ${scope}: ${label}"
+	"$@"
 }

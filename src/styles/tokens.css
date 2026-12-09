@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
-/* Mark Kurtz brand tokens. Generated from design/tokens.json (W3C Design Tokens 2025.10) by .config/mise/scripts/tokens.ts. Edit the JSON, not this file. */
+/* Mark Kurtz brand tokens. Generated from design/tokens.json (W3C Design Tokens 2025.10) by .config/mise/tasks/repo/lib/tokens.ts. Edit the JSON, not this file. */
 :root {
   --palette-teal-400: #50afaa; /* oklch(69.6% 0.090 190.6) */
   --palette-teal-500: #489d99; /* oklch(64.3% 0.082 191.2) */

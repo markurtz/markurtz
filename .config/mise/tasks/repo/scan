@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 #MISE description="Scan for secrets, vulnerable tools and dependencies, and workflow issues"
 #USAGE flag "--sarif-dir <dir>" help="Write SARIF reports (osv-scanner.sarif, zizmor.sarif) into <dir>"
 #
@@ -10,8 +9,8 @@
 # osv-scanner (every lockfile) and zizmor (workflows; online audits need GH_TOKEN,
 # otherwise it runs offline). SECURITY_OFFLINE=1 skips the scanners that need the network.
 set -euo pipefail
-# shellcheck source=.config/mise/scripts/files.sh
-source .config/mise/scripts/files.sh
+# shellcheck source=.config/mise/tasks/lib/files.sh
+source .config/mise/tasks/lib/files.sh
 scan_run() { files_run repo "$@"; }
 
 sarif_dir=${usage_sarif_dir:-}
