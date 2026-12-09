@@ -141,8 +141,9 @@ export const photoCard = (
   let lead = "";
   if (film) {
     const { src, poster } = ctx.film(film.key);
-    lead = `<span class="vlead"${hover ? " data-hoverplay" : ""}><img src="${poster}" width="960" height="540" alt="" loading="lazy" decoding="async">${
-      hover
+    const play = hover && src !== null;
+    lead = `<span class="vlead"${play ? " data-hoverplay" : ""}><img src="${poster}" width="960" height="540" alt="" loading="lazy" decoding="async">${
+      play
         ? `<video class="vm-clip" muted loop playsinline preload="none" data-src="${src}" aria-hidden="true"></video>`
         : ""
     }<span class="vm-hover"><span class="vh">Film, </span>${icon("play")}⟦${film.dur}⟧</span></span>`;

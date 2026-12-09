@@ -16,7 +16,7 @@ import {
   type Group,
   type ListOptions,
 } from "../components/list";
-import { btn, hero, pageHeader, section, type Trail } from "../components/page-header";
+import { hero, pageHeader, section, type Trail } from "../components/page-header";
 import { content, paperById, repoById, talkById, type Role, type School } from "../content";
 import { esc, icon, plain, slug, t, type PageContext } from "../html";
 import {
@@ -106,7 +106,7 @@ export const professional = (ctx: PageContext): Page => ({
     kicker: "Researcher · Engineer · Speaker",
     title: "Professional",
     lede: "AI research, open-source software and talks. Red Hat today; formerly CTO of Neural Magic.",
-    actions: `${btn("#contact", "Work with me", "primary", "arrow-right")}<button class="btn" type="button" data-print>${icon("printer")} Download résumé</button>`,
+    actions: `<button class="btn" type="button" data-print>${icon("printer")} Download résumé</button>`,
   })}
 <section class="section section--flush" aria-label="Sections">
   <div class="frame">

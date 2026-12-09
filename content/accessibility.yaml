@@ -10,7 +10,6 @@ testing:
   - Text is checked against the AA contrast ratios, and motion stops when your system asks for reduced motion.
 limitations:
   - The drawn art on each page is decorative, so screen readers skip it.
-  - The films on the Studio pages are stand-ins without captions. Captions come with the real films.
+  - The photos and films on the Studio pages are placeholders for now. Each film will have captions when it is uploaded.
 report: If something on the site gets in your way, please tell me what you were trying to do, what stopped you, and the browser and any assistive technology you use. You don't need to share anything about yourself to report a barrier, and I treat every report as a bug.
-contact: Send a private message
 issue: Open a public report on GitHub

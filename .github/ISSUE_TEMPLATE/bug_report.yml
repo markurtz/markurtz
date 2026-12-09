@@ -11,7 +11,7 @@ body:
       value: |
         Thanks for letting me know. This form is public, so leave out anything personal.
         > [!IMPORTANT]
-        > Found a security issue? Please [report it privately](https://github.com/markurtz/markurtz/security/advisories/new) instead (see the [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md)). For a private message, use the [contact form](https://markurtz.com/about/#contact).
+        > Found a security issue? Please [report it privately](https://github.com/markurtz/markurtz/security/advisories/new) instead (see the [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md)).
   - type: dropdown
     id: kind
     attributes:

@@ -13,7 +13,7 @@ const built = routes.map((r) => ({
   doc: renderPage(pageContext(r.path), r.build(pageContext(r.path))),
 }));
 
-describe("routes", () => {
+describe("routes @smoke", () => {
   test("every path is unique and is a folder", () => {
     const paths = [...routes, ...embedRoutes].map((r) => r.path);
     expect(new Set(paths).size).toBe(paths.length);

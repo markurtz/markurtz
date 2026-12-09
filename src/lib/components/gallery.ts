@@ -77,6 +77,7 @@ const filmAttrs = (
 ): string => {
   if (!film) return "";
   const f = ctx.film(film.key);
+  if (!f.src) return "";
   return ` data-film="${f.src}" data-film-poster="${f.poster}"${links ? ` data-film-link="${links("film").page}"` : ""}`;
 };
 

@@ -74,11 +74,14 @@ export interface ImgOptions {
   readonly cls?: string;
 }
 
-/** A film's MP4 and poster. */
+/** A film's MP4 and poster. A placeholder film has no MP4 and shows the placeholder as its poster. */
 export interface FilmSource {
-  readonly src: string;
+  readonly src: string | null;
   readonly poster: string;
 }
+
+/** The image every placeholder photo and film shows until its file is uploaded. */
+export const PLACEHOLDER = "media/placeholder.svg";
 
 /** The link helpers for one page. */
 export interface PageContext {
@@ -116,8 +119,10 @@ export const pageContext = (path: string): PageContext => {
     const target = `${root}${to}`;
     return target === "" ? "./" : target.startsWith("?") ? `./${target}` : target;
   };
+  const placeholder = `${root}${PLACEHOLDER}`;
   const src = (key: string): string => {
     const image = imageByKey(key);
+    if (image.placeholder) return placeholder;
     return `${media}${key}-${Math.max(...image.widths)}.webp`;
   };
   const img = (
@@ -126,7 +131,7 @@ export const pageContext = (path: string): PageContext => {
   ): string => {
     const image = imageByKey(key);
     const set =
-      image.widths.length > 1
+      image.widths.length > 1 && !image.placeholder
         ? ` srcset="${image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")}" sizes="${sizes}"`
         : "";
     return `<img${cls ? ` class="${cls}"` : ""} src="${src(key)}"${set} width="${image.width}" height="${image.height}" alt="${esc(alt)}" decoding="async" ${
@@ -134,8 +139,9 @@ export const pageContext = (path: string): PageContext => {
     }>`;
   };
   const film = (key: string): FilmSource => {
-    if (!content.media.films.some((f) => f.key === key))
-      throw new Error(`No film "${key}" in content/media.yaml`);
+    const record = content.media.films.find((f) => f.key === key);
+    if (!record) throw new Error(`No film "${key}" in content/media.yaml`);
+    if (record.placeholder) return { src: null, poster: placeholder };
     return { src: `${media}${key}.mp4`, poster: `${media}${key}-poster.jpg` };
   };
   return { path, root, href, asset: (p) => `${root}${p}`, src, img, film };

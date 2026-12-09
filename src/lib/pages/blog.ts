@@ -11,12 +11,11 @@
 import { btn } from "../components/page-header";
 import { icon } from "../html";
 import { listPage } from "./professional";
-import { postItems, workWith } from "./shared";
+import { postItems } from "./shared";
 
 /** The Blog list. */
 export const blogList = listPage({
-  actions: (ctx) =>
-    workWith(btn(ctx.href("blog/feed.xml"), `${icon("rss")} Subscribe`), "Write with me"),
+  actions: (ctx) => btn(ctx.href("blog/feed.xml"), `${icon("rss")} Subscribe`),
   title: "Blog",
   kicker: "Creator · Writer · Storyteller",
   current: "blog/",

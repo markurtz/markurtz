@@ -78,51 +78,53 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
-test("the photo viewer opens on a photo and steps with the arrow keys", async ({ page }) => {
-  await page.goto("./studio/hawaii-2022/");
-  await page.locator("[data-lightbox]").first().click();
-  const viewer = page.locator("dialog.pv");
-  await expect(viewer).toBeVisible();
-  await expect(viewer.locator("[data-pos]")).toHaveText(/^1 \/ \d+$/);
-  await page.keyboard.press("ArrowRight");
-  await expect(viewer.locator("[data-pos]")).toHaveText(/^2 \/ \d+$/);
-  await page.keyboard.press("Escape");
-  await expect(viewer).toBeHidden();
-});
+test(
+  "the photo viewer opens on a photo and steps with the arrow keys",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./studio/hawaii-2022/");
+    await page.locator("[data-lightbox]").first().click();
+    const viewer = page.locator("dialog.pv");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator("[data-pos]")).toHaveText(/^1 \/ \d+$/);
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.locator("[data-pos]")).toHaveText(/^2 \/ \d+$/);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+  },
+);
 
-test("the theme button cycles System, Light and Dark and remembers it", async ({ page }) => {
-  await page.goto("./");
-  const button = page.locator("[data-theme-toggle]");
-  await button.click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await button.click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-});
-
-test("Get in touch opens the contact form and checks it in words", async ({ page }) => {
-  await page.goto("./about/");
-  await page.locator("[data-contact-open]").first().click();
-  const dialog = page.locator("#contact");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: /Send message/ }).click();
-  await expect(dialog.locator("#c-name-err")).toHaveText("Enter your name.");
-  await expect(dialog.locator("#c-name")).toBeFocused();
-});
+test(
+  "the theme button cycles System, Light and Dark and remembers it",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./");
+    const button = page.locator("[data-theme-toggle]");
+    await button.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await button.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  },
+);
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("pages read in full and photos link to their files", async ({ page }) => {
-    await page.goto("./studio/hawaii-2022/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Hawaii");
-    expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
-    await page.goto("./professional/research/");
-    await expect(page.locator("[data-item]:visible")).toHaveCount(
-      await page.locator("[data-item]").count(),
-    );
-  });
+  test(
+    "pages read in full and photos link to their files",
+    { tag: "@sanity" },
+    async ({ page }) => {
+      await page.goto("./studio/hawaii-2022/");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Hawaii");
+      expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
+      await page.goto("./professional/research/");
+      await expect(page.locator("[data-item]:visible")).toHaveCount(
+        await page.locator("[data-item]").count(),
+      );
+    },
+  );
 });
 
 test(
@@ -136,15 +138,19 @@ test(
   },
 );
 
-test("photo pages carry their own link-preview image", async ({ page, request, baseURL }) => {
-  await page.goto("./studio/hawaii-2022/2/");
-  const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
-  const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
-  expect(key, og).toBeTruthy();
-  const response = await request.get(new URL(`media/og/${key}.jpg`, baseURL).href);
-  expect(response.status()).toBe(200);
-  expect(response.headers()["content-type"]).toBe("image/jpeg");
-});
+test(
+  "photo pages carry their own link-preview image",
+  { tag: "@sanity" },
+  async ({ page, request, baseURL }) => {
+    await page.goto("./studio/hawaii-2022/2/");
+    const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
+    const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
+    expect(key, og).toBeTruthy();
+    const response = await request.get(new URL(`media/og/${key}.jpg`, baseURL).href);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toBe("image/jpeg");
+  },
+);
 
 test(
   "the feeds, sitemap and machine files parse",

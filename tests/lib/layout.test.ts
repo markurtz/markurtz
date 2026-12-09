@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { pageContext } from "../../src/lib/html";
 import { THEME_SCRIPT, csp, renderPage } from "../../src/lib/layout";
 
-describe("layout", () => {
+describe("layout @smoke", () => {
   test("the CSP allows the inline theme script by its hash and nothing else inline", () => {
     const hash = createHash("sha256").update(THEME_SCRIPT).digest("base64");
     const policy = csp();
@@ -40,7 +40,7 @@ describe("layout", () => {
     expect(head).not.toContain('rel="canonical"');
   });
 
-  test("a photo page previews its own photo, and a film page its poster and film", () => {
+  test("a photo page previews its own photo, and a film page its poster", () => {
     const photo = renderPage(pageContext("studio/x/1/"), {
       title: "X",
       body: "<h1>X</h1>",
@@ -53,7 +53,8 @@ describe("layout", () => {
       film: { key: "antarctica-film" },
     }).head;
     expect(film).toMatch(/og:image" content="[^"]+\/media\/og\/antarctica-film-poster\.jpg"/);
-    expect(film).toContain('og:video" content="');
+    // A placeholder film has no MP4 to point og:video at.
+    expect(film).not.toContain('og:video" content="');
   });
 
   test("pages with art load only the art they show", () => {

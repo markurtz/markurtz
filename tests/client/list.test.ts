@@ -11,7 +11,7 @@ const item = (attrs: Record<string, string>): HTMLElement => {
   return li;
 };
 
-describe("list filters", () => {
+describe("list filters @sanity", () => {
   test("search, year and facets narrow together", () => {
     const el = item({
       "data-text": "sparse llama on gpus",
@@ -33,7 +33,7 @@ describe("list filters", () => {
   });
 });
 
-describe("the list on a page", () => {
+describe("the list on a page @sanity", () => {
   beforeEach(() => {
     history.replaceState(null, "", "/?q=bert");
     document.body.innerHTML = `<div data-list data-noun="papers">

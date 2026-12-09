@@ -10,8 +10,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { contactDialog, footer, header, personLd, banner } from "./components/shell";
-import { API_URL, MEDIA_BASE, TURNSTILE_SITE_KEY, absolute } from "./config";
+import { footer, header, personLd, banner } from "./components/shell";
+import { MEDIA_BASE, absolute } from "./config";
 import { content } from "./content";
 import { esc, plain, type PageContext } from "./html";
 import type { Page } from "./pages/shared";
@@ -32,28 +32,23 @@ export const scriptHash = (script: string): string =>
 /** The origin of an absolute address, or nothing for a relative one. */
 const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
 
-/** Where Turnstile's script and frame come from. */
-const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
-
 /**
  * The Content Security Policy every page carries in a meta element (N-153). Pages on GitHub Pages
  * cannot send headers, so frame-ancestors and reporting wait for the domain (config/headers.ts).
  */
 export const csp = (): string => {
   const media = originOf(MEDIA_BASE);
-  const api = originOf(API_URL);
-  const turnstile = TURNSTILE_SITE_KEY ? [TURNSTILE_ORIGIN] : [];
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...turnstile]],
+    ["script-src", ["'self'", scriptHash(THEME_SCRIPT)]],
     // Inline style attributes carry layout numbers such as a photo's aspect ratio.
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "data:", "https://i.ytimg.com", ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
-    ["frame-src", ["https://www.youtube-nocookie.com", ...turnstile]],
-    ["connect-src", ["'self'", ...api, ...turnstile]],
-    ["form-action", ["'self'", ...api]],
+    ["frame-src", ["https://www.youtube-nocookie.com"]],
+    ["connect-src", ["'self'"]],
+    ["form-action", ["'self'"]],
     ["base-uri", ["'self'"]],
     ["object-src", ["'none'"]],
   ];
@@ -117,7 +112,7 @@ export const head = (ctx: PageContext, page: Page, finished: string, base = ""):
       ogKey
         ? `<meta property="og:image:alt" content="${esc(page.imageAlt ?? plain(page.title))}">`
         : "",
-      ...(page.film
+      ...(page.film && ctx.film(page.film.key).src
         ? [
             `<meta property="og:video" content="${mediaUrl(`${page.film.key}.mp4`)}">`,
             '<meta property="og:video:type" content="video/mp4">',
@@ -136,11 +131,6 @@ export const head = (ctx: PageContext, page: Page, finished: string, base = ""):
       `<link rel="alternate" type="application/rss+xml" title="${esc(name)}: Blog" href="${ctx.href("blog/feed.xml")}">`,
       `<link rel="alternate" type="application/atom+xml" title="${esc(name)}: Blog (Atom)" href="${ctx.href("blog/atom.xml")}">`,
       `<link rel="alternate" type="application/feed+json" title="${esc(name)}: Blog (JSON)" href="${ctx.href("blog/feed.json")}">`,
-      ...(page.oembed && API_URL
-        ? [
-            `<link rel="alternate" type="application/json+oembed" href="${API_URL}/oembed?url=${encodeURIComponent(url)}" title="${esc(shortTitle)}">`,
-          ]
-        : []),
       `<script>${THEME_SCRIPT}</script>`,
       ...(subjects.length
         ? [
@@ -159,15 +149,14 @@ export const head = (ctx: PageContext, page: Page, finished: string, base = ""):
   );
 };
 
-/** The body's contents: skip link, header, main, footer and the contact dialog, finished. */
+/** The body's contents: skip link, header, main and footer, finished. */
 export const body = (ctx: PageContext, page: Page): string =>
   finish(`<a class="skip-link" href="#main">Skip to content</a>
 ${header(ctx, page.current ?? "")}
 <main id="main">
 ${page.body}
 </main>
-${footer(ctx)}
-${contactDialog(ctx)}`);
+${footer(ctx)}`);
 
 /** One whole page: the head's and the body's contents. */
 export const renderPage = (

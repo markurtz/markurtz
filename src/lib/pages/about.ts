@@ -78,7 +78,6 @@ export const privacy = (ctx: PageContext): Page => ({
 <div class="table-wrap card privacy-table"><table><thead><tr><th scope="col">What</th><th scope="col">Why</th><th scope="col">How long</th></tr></thead><tbody>
 <tr><td>Server logs</td><td>Keep the site running</td><td>[confirm: 14 days]</td></tr>
 <tr><td>Page counts</td><td>See what people read</td><td>Anonymous, [confirm: tool, or none]</td></tr>
-<tr><td>Contact messages</td><td>Reply to you</td><td>In my email only</td></tr>
 <tr><td>Client access log</td><td>Check and revoke access</td><td>[confirm: 90 days]</td></tr>
 </tbody></table></div>
 <p class="note-line">Videos load from YouTube's privacy-enhanced domain, and only after you press play.</p>
@@ -108,25 +107,13 @@ ${list(a.testing)}
 ${list(a.limitations)}
 <h2 id="report">Report a barrier</h2>
 <p>${esc(a.report)}</p>
-<div class="actions">${btn("#contact", esc(a.contact), "primary")}${btn(ISSUE_FORM, esc(a.issue))}</div>
+<div class="actions">${btn(ISSUE_FORM, esc(a.issue), "primary")}</div>
 </div></section>`,
   };
 };
 
-/** The credited artist of a stand-in photo, by key. */
-const artistOf = (key: string): string =>
-  content.media.images.find((m) => m.key === key)?.credit?.artist ?? key;
-
-/** Colophon: type, color, build, and the credits for every stand-in photo and film. */
+/** Colophon: type, color, build, and the licences for the code, writing and photos. */
 export const colophon = (ctx: PageContext): Page => {
-  const credited = content.media.images
-    .filter((m) => m.standin && m.credit)
-    .toSorted((a, b) => a.key.localeCompare(b.key));
-  const films = content.studio.flatMap((s) => {
-    const film = s.film;
-    const media = film && content.media.films.find((f) => f.key === film.key);
-    return film && media?.standin ? [{ work: s, dur: film.dur, from: media.from ?? [] }] : [];
-  });
   return {
     title: "Colophon",
     description: "Built by hand, like the furniture: the type, colors and build behind this site.",
@@ -154,28 +141,10 @@ export const colophon = (ctx: PageContext): Page => {
 <dl class="facts colo-build"><div><dt>Generator</dt><dd>Astro</dd></div><div><dt>Hosting</dt><dd>GitHub Pages</dd></div><div><dt>Photos</dt><dd>Cloudflare R2</dd></div><div><dt>Source</dt><dd><a href="https://github.com/markurtz/markurtz" rel="noopener">github.com/markurtz/markurtz</a> [confirm: public]</dd></div></dl>
 <div class="prose">
 <h2 id="photos">Photos and films</h2>
-<p>The code behind this site is open source under the <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE" rel="noopener">Apache License 2.0</a>. My writing, art and brand are all rights reserved, and stand-ins keep their own licenses.</p>
+<p>The code behind this site is open source under the <a href="https://github.com/markurtz/markurtz/blob/main/LICENSE" rel="noopener">Apache License 2.0</a>. My writing, art and brand are all rights reserved.</p>
 <p>All photos and films are mine. Public photos are shared under CC BY-NC, so you can use them for non-commercial work with credit. Ask if you'd like to use one another way.</p>
-<h2 id="credits">Stand-in credits</h2>
-<p>Until launch, the photos on this site are stand-ins used under their licenses. Talk and video thumbnails are from my own YouTube recordings.</p>
-</div>
-<div class="table-wrap card credits"><table><thead><tr><th scope="col">Photo</th><th scope="col">By</th><th scope="col">License</th></tr></thead><tbody>${credited
-      .map(({ credit }) =>
-        credit
-          ? `<tr><td><a href="${credit.source}" rel="noopener">${esc(credit.title)}</a></td><td>${esc(credit.artist)}</td><td>${esc(credit.license)}</td></tr>`
-          : "",
-      )
-      .join("")}</tbody></table></div>
-<div class="prose colophon-films">
-<h2 id="films">Stand-in films</h2>
-<p>The films in Studio are stand-ins, not my footage. Each is a short clip made by slowly panning across the stand-in photos credited above, so the cards, the cinema band and the viewer have something to play. My own films will replace them, along with a short muted preview for each card.</p>
-</div>
-<div class="table-wrap card credits"><table><thead><tr><th scope="col">Film</th><th scope="col">Made from</th><th scope="col">Length</th></tr></thead><tbody>${films
-      .map(
-        ({ work, dur, from }) =>
-          `<tr><td><a href="${ctx.href(`studio/${work.slug}/`)}">${esc(work.title)}</a> (stand-in)</td><td>${[...new Set(from.map(artistOf))].map(esc).join(", ")}</td><td>${dur}</td></tr>`,
-      )
-      .join("")}</tbody></table></div></div></section>`,
+<p>Until the photos and films are uploaded, each one shows a placeholder. Talk and video thumbnails are from my own YouTube recordings.</p>
+</div></div></section>`,
   };
 };
 
@@ -204,8 +173,8 @@ export const linkExpired = (ctx: PageContext): Page => ({
     <img class="edge-art" src="${ctx.asset("media/art/edge/link-expired.svg")}" width="960" height="440" alt="">
     ${kickLine("Engineer · Expired · Revoked")}
     <h1 class="h1">Gone, but not lost</h1>
-    <p class="lede">This link was turned off. Ask whoever sent it, or write to me and I'll sort it out.</p>
-    <div class="actions">${btn("#contact", "Contact Mark", "primary")}${btn(ctx.href("studio/"), "See Studio")}</div>
+    <p class="lede">This link was turned off. Ask whoever sent it for a new one.</p>
+    <div class="actions">${btn(ctx.href("studio/"), "See Studio", "primary")}</div>
   </div>
 </section>`,
 });

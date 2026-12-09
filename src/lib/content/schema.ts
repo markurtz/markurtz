@@ -205,19 +205,13 @@ export const accessibilitySchema = z.strictObject({
   testing: z.array(text).min(1),
   limitations: z.array(text),
   report: text,
-  contact: text,
   issue: text,
 });
 
-/** Who made a stand-in photo, and under what licence. */
-const creditSchema = z.strictObject({
-  title: text,
-  artist: text,
-  license: z.string(),
-  source: url,
-});
-
-/** `media.yaml`: every image and film, with its size and whether it is a stand-in. */
+/**
+ * `media.yaml`: every image and film, with its size. A placeholder has no file yet and shows
+ * `media/placeholder.svg` until its photo or film is uploaded.
+ */
 export const mediaSchema = z.strictObject({
   images: z.array(
     z.strictObject({
@@ -225,8 +219,7 @@ export const mediaSchema = z.strictObject({
       width: z.number().int().positive(),
       height: z.number().int().positive(),
       widths: z.array(z.number().int().positive()).min(1),
-      standin: z.boolean(),
-      credit: creditSchema.optional(),
+      placeholder: z.boolean().optional(),
     }),
   ),
   films: z.array(
@@ -234,8 +227,7 @@ export const mediaSchema = z.strictObject({
       key: text,
       width: z.number().int().positive(),
       height: z.number().int().positive(),
-      standin: z.boolean(),
-      from: z.array(text).optional(),
+      placeholder: z.boolean().optional(),
     }),
   ),
 });

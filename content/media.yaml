@@ -1,1064 +1,613 @@
-# Every image and film: size, credit, and whether it is a stand-in (stand-ins block launch).
-# Held facts use the two marks in content/README.md, and every one is counted before launch.
+# Every image and film and its size. A placeholder has no file yet: it shows
+# public/media/placeholder.svg until the real photo or film is uploaded.
 images:
   - key: avatar
     width: 400
     height: 400
     widths:
       - 400
-    standin: false
   - key: amalfi-1
     width: 800
     height: 530
     widths:
       - 800
-    standin: true
-    credit:
-      title: Positano (Italy) 04
-      artist: Bernard Gagnon
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Positano_(Italy)_04.jpg
+    placeholder: true
   - key: amalfi-2
     width: 800
     height: 454
     widths:
       - 800
-    standin: true
-    credit:
-      title: Positano (Italy) 02
-      artist: Bernard Gagnon
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Positano_(Italy)_02.jpg
+    placeholder: true
   - key: antarctica-1
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg in Paradise Harbour, Antarctica (6087379161)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_in_Paradise_Harbour,_Antarctica_(6087379161).jpg
+    placeholder: true
   - key: antarctica-2
     width: 800
     height: 464
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg in Paradise Harbour, Antarctica (6087838076)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_in_Paradise_Harbour,_Antarctica_(6087838076).jpg
+    placeholder: true
   - key: antarctica-3
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg in Paradise Harbour, Antarctica (6087871084)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_in_Paradise_Harbour,_Antarctica_(6087871084).jpg
+    placeholder: true
   - key: antarctica-4
     width: 800
     height: 400
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg in Paradise Harbour, Antarctica (6087903658)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_in_Paradise_Harbour,_Antarctica_(6087903658).jpg
+    placeholder: true
   - key: antarctica-5
     width: 800
     height: 435
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg in Paradise Harbour, Antarctica (6087919256)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_in_Paradise_Harbour,_Antarctica_(6087919256).jpg
+    placeholder: true
   - key: antarctica-6
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Iceberg with Crabeater Seal in Paradise Harbour, Antarctica (6087880422)
-      artist: Liam Quinn from Canada
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Iceberg_with_Crabeater_Seal_in_Paradise_Harbour,_Antarctica_(6087880422).jpg
+    placeholder: true
   - key: bled-1
     width: 800
     height: 316
     widths:
       - 800
-    standin: true
-    credit:
-      title: Panorama Bled 01
-      artist: Mihael Grmek
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Panorama_Bled_01.jpg
+    placeholder: true
   - key: bled-2
     width: 800
     height: 254
     widths:
       - 800
-    standin: true
-    credit:
-      title: Bled Island & Bled Castle (1)
-      artist: Krzysztof Golik
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Bled_Island_%26_Bled_Castle_(1).jpg
+    placeholder: true
   - key: bled-3
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: SloveeniaBled
-      artist: Abrget47j
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:SloveeniaBled.jpg
+    placeholder: true
   - key: bled-4
     width: 800
     height: 395
     widths:
       - 800
-    standin: true
-    credit:
-      title: Bled Lake Slovenia Loop Air Show Bled 2013
-      artist: Gregor Trampuš
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Bled_Lake_Slovenia_Loop_Air_Show_Bled_2013.jpg
+    placeholder: true
   - key: boston-1
     width: 800
     height: 450
     widths:
       - 800
-    standin: true
-    credit:
-      title: Charles River Esplanade Boston May 2018 panorama
-      artist: King of Hearts
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Charles_River_Esplanade_Boston_May_2018_panorama.jpg
+    placeholder: true
   - key: burning-1
     width: 800
     height: 370
     widths:
       - 800
-    standin: true
-    credit:
-      title: MAYAN WARRIOR BURNING MAN 2025 PHOTOS-277
-      artist: Agentreyx
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:MAYAN_WARRIOR_BURNING_MAN_2025_PHOTOS-277.jpg
+    placeholder: true
   - key: burning-2
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: MAYAN WARRIOR BURNING MAN 2025 PHOTOS-765
-      artist: Agentreyx
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:MAYAN_WARRIOR_BURNING_MAN_2025_PHOTOS-765.jpg
+    placeholder: true
   - key: burning-3
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: “Nested Heart’ by Stephen Reynolds
-      artist: Agentreyx
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:%E2%80%9CNested_Heart%E2%80%99_by_Stephen_Reynolds.jpg
+    placeholder: true
   - key: burning-4
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Nested Heart by Stephen Reynolds 2
-      artist: Agentreyx
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Nested_Heart_by_Stephen_Reynolds_2.jpg
+    placeholder: true
   - key: burning-5
     width: 800
     height: 328
     widths:
       - 800
-    standin: true
-    credit:
-      title: Nested Heart by Stephen Reynolds 6
-      artist: Agentreyx
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Nested_Heart_by_Stephen_Reynolds_6.jpg
+    placeholder: true
   - key: canyon-1
     width: 800
     height: 255
     widths:
       - 800
-    standin: true
-    credit:
-      title: Grand Canyon South Rim at Sunset
-      artist: Mgimelfarb
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Grand_Canyon_South_Rim_at_Sunset.jpg
+    placeholder: true
   - key: canyon-2
     width: 800
     height: 554
     widths:
       - 800
-    standin: true
-    credit:
-      title: Hazy blue hour in Grand Canyon
-      artist: Michael Gäbler
-      license: CC BY 3.0
-      source: https://commons.wikimedia.org/wiki/File:Hazy_blue_hour_in_Grand_Canyon.JPG
+    placeholder: true
   - key: cappadocia-1
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Cappadocia Balloon Inflating Wikimedia Commons
-      artist: Benh LIEU SONG (Flickr)
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Cappadocia_Balloon_Inflating_Wikimedia_Commons.JPG
+    placeholder: true
   - key: dolomites-1
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Drei Zinnen Tre Cime di Lavaredo Dolomites
-      artist: |-
-        This Photo was taken by Wolfgang Moroder.
-
-        Feel free to use my photos, but please mention me as the author and send me a  message.
-
-        This image is not in the public domain. Please respect the copyright protection. It may only be used according to the rules mentioned here. This specifically excludes use in social media, if applicable terms of the licenses listed here are not appropriate.
-
-        Please do not upload an updated image here without consultation with the Author. The author would like to make corrections only at his own source. This ensures that the changes are preserved.Please if you think that any changes should be required, please inform the author.Otherwise you can upload a new image with a new name. Please use one of the templates derivative or extract.
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Drei_Zinnen_Tre_Cime_di_Lavaredo_Dolomites.jpg
+    placeholder: true
   - key: dolomites-2
     width: 800
     height: 444
     widths:
       - 800
-    standin: true
-    credit:
-      title: Valle della Rienza and Tre Cime di Lavaredo from Alpe Specie, Val Pusteria, Trentino-Alto Adige, Italy, 2025 October
-      artist: Ximonic (Simo Räsänen)
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Valle_della_Rienza_and_Tre_Cime_di_Lavaredo_from_Alpe_Specie,_Val_Pusteria,_Trentino-Alto_Adige,_Italy,_2025_October.jpg
+    placeholder: true
   - key: eclipse-1
     width: 800
     height: 333
     widths:
       - 800
-    standin: true
-    credit:
-      title: The Sun’s corona shining brightly during a total solar eclipse (noirlab1902a)
-      artist: 2009 Miloslav Druckmüller, Peter Aniol, Vojtech Rušin, Ľubomír Klocok, Karel Martišek, Martin Dietzel
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:The_Sun%E2%80%99s_corona_shining_brightly_during_a_total_solar_eclipse_(noirlab1902a).jpg
+    placeholder: true
   - key: egypt-1
     width: 800
     height: 531
     widths:
       - 800
-    standin: true
-    credit:
-      title: Aswan Nile R23
-      artist: Marc Ryckaert (MJJR)
-      license: CC BY 3.0
-      source: https://commons.wikimedia.org/wiki/File:Aswan_Nile_R23.jpg
+    placeholder: true
   - key: egypt-3
     width: 800
     height: 547
     widths:
       - 800
-    standin: true
-    credit:
-      title: Aswan Nile R17
-      artist: Marc Ryckaert (MJJR)
-      license: CC BY 3.0
-      source: https://commons.wikimedia.org/wiki/File:Aswan_Nile_R17.jpg
+    placeholder: true
   - key: florence-1
     width: 800
     height: 468
     widths:
       - 800
-    standin: true
-    credit:
-      title: Florence from the Duomo terrace (61408p)
-      artist: Rhododendrites
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Florence_from_the_Duomo_terrace_(61408p).jpg
+    placeholder: true
   - key: florence-2
     width: 800
     height: 498
     widths:
       - 800
-    standin: true
-    credit:
-      title: Firenze Panorama del Centro con il Duomo e Palazzo Vecchio
-      artist: PROPOLI87
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Firenze_Panorama_del_Centro_con_il_Duomo_e_Palazzo_Vecchio.jpg
+    placeholder: true
   - key: greenland-1
     width: 800
     height: 237
     widths:
       - 800
-    standin: true
-    credit:
-      title: Scoresby-sund view hg
-      artist: Hannes Grobe, AWI
-      license: CC BY-SA 2.5
-      source: https://commons.wikimedia.org/wiki/File:Scoresby-sund_view_hg.jpg
+    placeholder: true
   - key: greenland-2
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Greenland scoresby-sydkapp2 hg
-      artist: Hannes Grobe, AWI
-      license: CC BY-SA 2.5
-      source: https://commons.wikimedia.org/wiki/File:Greenland_scoresby-sydkapp2_hg.jpg
+    placeholder: true
   - key: greenland-3
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Greenland scoresby-sydkapp hg
-      artist: Hannes Grobe, AWI
-      license: CC BY-SA 2.5
-      source: https://commons.wikimedia.org/wiki/File:Greenland_scoresby-sydkapp_hg.jpg
+    placeholder: true
   - key: greenland-4
     width: 800
     height: 517
     widths:
       - 800
-    standin: true
-    credit:
-      title: Greenland-light 056 hg
-      artist: Hannes Grobe/AWI
-      license: CC BY 3.0
-      source: https://commons.wikimedia.org/wiki/File:Greenland-light_056_hg.jpg
+    placeholder: true
   - key: iceland-1
     width: 800
     height: 428
     widths:
       - 800
-    standin: true
-    credit:
-      title: Skógafoss July 2014
-      artist: Martin Falbisoner
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Sk%C3%B3gafoss_July_2014.JPG
+    placeholder: true
   - key: iceland-2
     width: 800
     height: 531
     widths:
       - 800
-    standin: true
-    credit:
-      title: Skógafoss Waterfall, Iceland, 20240720 1330 2993
-      artist: Jakub Hałun
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Sk%C3%B3gafoss_Waterfall,_Iceland,_20240720_1330_2993.jpg
+    placeholder: true
   - key: iceland-3
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: Skógafoss Waterfall, Iceland, 20240720 1411 3075
-      artist: Jakub Hałun
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Sk%C3%B3gafoss_Waterfall,_Iceland,_20240720_1411_3075.jpg
+    placeholder: true
   - key: lofoten-1
     width: 800
     height: 566
     widths:
       - 800
-    standin: true
-    credit:
-      title: Reine i Lofoten LC0148
-      artist: Jörg Hempel
-      license: CC BY-SA 2.0 de
-      source: https://commons.wikimedia.org/wiki/File:Reine_i_Lofoten_LC0148.jpg
+    placeholder: true
   - key: lofoten-2
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Houses of Reine by Gravdalsbukta, Moskenes, Nordland, Norway, 2022 June
-      artist: Ximonic (Simo Räsänen)
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Houses_of_Reine_by_Gravdalsbukta,_Moskenes,_Nordland,_Norway,_2022_June.jpg
+    placeholder: true
   - key: napali-1
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Na Pali Coast
-      artist: MEBurkhart
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Na_Pali_Coast.jpg
+    placeholder: true
   - key: napali-2
     width: 800
     height: 353
     widths:
       - 800
-    standin: true
-    credit:
-      title: Na Pali Coast (Unsplash)
-      artist: Christian Joudrey cjoudrey
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Na_Pali_Coast_(Unsplash).jpg
+    placeholder: true
   - key: napali-3
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Na Pali Coast taken from Helicopter
-      artist: JAFactsDude
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Na_Pali_Coast_taken_from_Helicopter.jpg
+    placeholder: true
   - key: napali-4
     width: 800
     height: 535
     widths:
       - 800
-    standin: true
-    credit:
-      title: Na Pali coast (22092089675)
-      artist: Jim Bahn
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Na_Pali_coast_(22092089675).jpg
+    placeholder: true
   - key: nyc-1
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Midtown Manhattan Skyline in Evening (Unsplash 5omwAMDxmkU)
-      artist: Michael Discenza mdisc
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Midtown_Manhattan_Skyline_in_Evening_(Unsplash_5omwAMDxmkU).jpg
+    placeholder: true
   - key: nyc-2
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Manhattan evening skyline - panoramio
-      artist: Daniel Nussbaum
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Manhattan_evening_skyline_-_panoramio.jpg
+    placeholder: true
   - key: paris-1
     width: 800
     height: 512
     widths:
       - 800
-    standin: true
-    credit:
-      title: Eiffel Tower and Pont Alexandre III at night
-      artist: Getfunky Paris
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Eiffel_Tower_and_Pont_Alexandre_III_at_night.jpg
+    placeholder: true
   - key: paris-2
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Vedettes de Paris from the Eiffel Tower, April 2011
-      artist: Cristian Bortes from Cluj-Napoca, Romania
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Vedettes_de_Paris_from_the_Eiffel_Tower,_April_2011.jpg
+    placeholder: true
   - key: paris-3
     width: 800
     height: 320
     widths:
       - 800
-    standin: true
-    credit:
-      title: Front de Seine as seen from Pont Mirabeau 140412 1
-      artist: DXR
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Front_de_Seine_as_seen_from_Pont_Mirabeau_140412_1.jpg
+    placeholder: true
   - key: paris-4
     width: 800
     height: 286
     widths:
       - 800
-    standin: true
-    credit:
-      title: Front de Seine as seen from Pont Mirabeau, 22 April 2014
-      artist: DXR
-      license: CC BY-SA 2.0
-      source: https://commons.wikimedia.org/wiki/File:Front_de_Seine_as_seen_from_Pont_Mirabeau,_22_April_2014.jpg
+    placeholder: true
   - key: petra-1
     width: 800
     height: 614
     widths:
       - 800
-    standin: true
-    credit:
-      title: Al Khazneh 02
-      artist: Bernard Gagnon
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Al_Khazneh_02.jpg
+    placeholder: true
   - key: petra-2
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Al-Khazneh (The Treasury) 2, Petra, Jordan
-      artist: Vyacheslav Argenberg
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Al-Khazneh_(The_Treasury)_2,_Petra,_Jordan.jpg
+    placeholder: true
   - key: print3d-1
     width: 800
     height: 530
     widths:
       - 800
-    standin: true
-    credit:
-      title: Printing with a 3D printer at Makers Party Bangalore 2013 11
-      artist: Subhashish Panigrahi
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Printing_with_a_3D_printer_at_Makers_Party_Bangalore_2013_11.JPG
+    placeholder: true
   - key: print3d-2
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: 3D printer farm at Hackerspace Wrocław
-      artist: Majabojarska
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:3D_printer_farm_at_Hackerspace_Wroc%C5%82aw.jpg
+    placeholder: true
   - key: ps180
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps180
-      artist: Galymzhan Abdugalimov
-      license: Unsplash License
-      source: https://unsplash.com/photos/ICW6QYOcdlg
+    placeholder: true
   - key: ps201
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps201
-      artist: Craig Garner
-      license: Unsplash License
-      source: https://unsplash.com/photos/YoadQb46v6k
+    placeholder: true
   - key: ps307
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps307
-      artist: Keith Misner
-      license: Unsplash License
-      source: https://unsplash.com/photos/h0Vxgz5tyXA
+    placeholder: true
   - key: ps42
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps42
-      artist: Luke Chesser
-      license: Unsplash License
-      source: https://unsplash.com/photos/KR2mdHJ5qMg
+    placeholder: true
   - key: ps490
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps490
-      artist: Todd Quackenbush
-      license: Unsplash License
-      source: https://unsplash.com/photos/x5SRhkFajrA
+    placeholder: true
   - key: ps491
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps491
-      artist: Todd Quackenbush
-      license: Unsplash License
-      source: https://unsplash.com/photos/IClZBVw5W5A
+    placeholder: true
   - key: ps527
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps527
-      artist: Jeff Sheldon
-      license: Unsplash License
-      source: https://unsplash.com/photos/8z2Q6XWLYa4
+    placeholder: true
   - key: ps528
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps528
-      artist: Jeff Sheldon
-      license: Unsplash License
-      source: https://unsplash.com/photos/o6Y9E-DdG6w
+    placeholder: true
   - key: ps534
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps534
-      artist: Jeff Sheldon
-      license: Unsplash License
-      source: https://unsplash.com/photos/JWiMShWiF14
+    placeholder: true
   - key: ps553
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps553
-      artist: Rula Sibai
-      license: Unsplash License
-      source: https://unsplash.com/photos/nIkuMWT4Imc
+    placeholder: true
   - key: ps625
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps625
-      artist: Breather
-      license: Unsplash License
-      source: https://unsplash.com/photos/DEdM9Vs6s8w
+    placeholder: true
   - key: ps775
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: ps775
-      artist: Austin Ban
-      license: Unsplash License
-      source: https://unsplash.com/photos/XaU08x_MKhM
+    placeholder: true
   - key: santorini-1
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: 1000 Three domes of Oia in Santorini Photo by Giles Laurent
-      artist: Giles Laurent
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:1000_Three_domes_of_Oia_in_Santorini_Photo_by_Giles_Laurent.jpg
+    placeholder: true
   - key: santorini-2
     width: 800
     height: 302
     widths:
       - 800
-    standin: true
-    credit:
-      title: Panoramic view of Oia, Santorini island (Thira), Greece
-      artist: Mstyslav Chernov
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Panoramic_view_of_Oia,_Santorini_island_(Thira),_Greece.jpg
+    placeholder: true
   - key: shop-1
     width: 800
     height: 486
     widths:
       - 800
-    standin: true
-    credit:
-      title: Shaving wood (Unsplash)
-      artist: fireskystudios.com asthetik
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Shaving_wood_(Unsplash).jpg
+    placeholder: true
   - key: tallinn-1
     width: 800
     height: 322
     widths:
       - 800
-    standin: true
-    credit:
-      title: Old town of Tallinn 06-03-2012
-      artist: Ivar Leidus (Iifar)
-      license: CC BY-SA 3.0 ee
-      source: https://commons.wikimedia.org/wiki/File:Old_town_of_Tallinn_06-03-2012.jpg
+    placeholder: true
   - key: tallinn-2
     width: 800
     height: 534
     widths:
       - 800
-    standin: true
-    credit:
-      title: Tallinna vanalinn päikesetõusu ajal
-      artist: Hendrik Mändla
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Tallinna_vanalinn_p%C3%A4ikeset%C3%B5usu_ajal.jpg
+    placeholder: true
   - key: tulum-1
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Maya ruins at Tulum 2023 - beach
-      artist: Erik Cleves Kristensen
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Maya_ruins_at_Tulum_2023_-_beach.jpg
+    placeholder: true
   - key: tulum-2
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Maya ruins at Tulum - Palms and beach
-      artist: Erik Cleves Kristensen
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Maya_ruins_at_Tulum_-_Palms_and_beach.jpg
+    placeholder: true
   - key: tulum-3
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Ruins of Tulum, QR
-      artist: Erik Cleves Kristensen
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Ruins_of_Tulum,_QR.jpg
+    placeholder: true
   - key: tulum-4
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Beach at Tulum Ruins - panoramio
-      artist: ogwen
-      license: CC BY-SA 3.0
-      source: https://commons.wikimedia.org/wiki/File:Beach_at_Tulum_Ruins_-_panoramio.jpg
+    placeholder: true
   - key: wedding-1
     width: 800
     height: 497
     widths:
       - 800
-    standin: true
-    credit:
-      title: Bride holding a bouquet of pink roses with greenery at a wedding venue decorated for the celebration
-      artist: Shixart1985
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Bride_holding_a_bouquet_of_pink_roses_with_greenery_at_a_wedding_venue_decorated_for_the_celebration.jpg
+    placeholder: true
   - key: wedding-2
     width: 800
     height: 531
     widths:
       - 800
-    standin: true
-    credit:
-      title: Wedding-Flowers
-      artist: Djmuenchen s4l
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Wedding-Flowers.jpg
+    placeholder: true
   - key: wedding-3
     width: 800
     height: 537
     widths:
       - 800
-    standin: true
-    credit:
-      title: THE BRIDE AND GROOM AND A MEMBER OF THE WEDDING PARTY WITH A BOUQUET AT NEW ULM, MINNESOTA. FOLLOWING A CHURCH... - NARA - 558237
-      artist: Art Hanson
-      license: Public domain
-      source: https://commons.wikimedia.org/wiki/File:THE_BRIDE_AND_GROOM_AND_A_MEMBER_OF_THE_WEDDING_PARTY_WITH_A_BOUQUET_AT_NEW_ULM,_MINNESOTA._FOLLOWING_A_CHURCH..._-_NARA_-_558237.jpg
+    placeholder: true
   - key: wedding-4
     width: 800
     height: 450
     widths:
       - 800
-    standin: true
-    credit:
-      title: Scarborough House outdoor wedding ceremony
-      artist: SiteBuilderSolutions
-      license: CC BY 4.0
-      source: https://commons.wikimedia.org/wiki/File:Scarborough_House_outdoor_wedding_ceremony.jpg
+    placeholder: true
   - key: wedding-5
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Wedding Day Rain Out - Flickr - Sister72
-      artist: Jackie from Monmouth County, NJ, USA
-      license: CC BY 2.0
-      source: https://commons.wikimedia.org/wiki/File:Wedding_Day_Rain_Out_-_Flickr_-_Sister72.jpg
+    placeholder: true
   - key: wedding-6
     width: 800
     height: 600
     widths:
       - 800
-    standin: true
-    credit:
-      title: Hochzeit, Pester Serbisch-Orthodoxe Kirche, 2024 Belváros-Lipótváros
-      artist: Globetrotter19
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Hochzeit,_Pester_Serbisch-Orthodoxe_Kirche,_2024_Belv%C3%A1ros-Lip%C3%B3tv%C3%A1ros.jpg
+    placeholder: true
   - key: wood-3
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Woodworking hand tools on timber planks 02
-      artist: A S M Jobaer
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Woodworking_hand_tools_on_timber_planks_02.jpg
+    placeholder: true
   - key: wood-4
     width: 800
     height: 533
     widths:
       - 800
-    standin: true
-    credit:
-      title: Woodworking hand tools on timber planks 01
-      artist: A S M Jobaer
-      license: CC BY-SA 4.0
-      source: https://commons.wikimedia.org/wiki/File:Woodworking_hand_tools_on_timber_planks_01.jpg
+    placeholder: true
   - key: wood-7
     width: 800
     height: 476
     widths:
       - 800
-    standin: true
-    credit:
-      title: Fragment of a bed frame, wood - Museo Egizio Turin S 11111 2 p01
-      artist: Unknown
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Fragment_of_a_bed_frame,_wood_-_Museo_Egizio_Turin_S_11111_2_p01.jpg
+    placeholder: true
   - key: wood-9
     width: 800
     height: 522
     widths:
       - 800
-    standin: true
-    credit:
-      title: Coffee table by a wooden wall (Unsplash)
-      artist: Crew crew
-      license: CC0
-      source: https://commons.wikimedia.org/wiki/File:Coffee_table_by_a_wooden_wall_(Unsplash).jpg
+    placeholder: true
   - key: yt--VU4b5b8l_Y
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-4ogqU_jf02U
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-4TzPQj7sTN8
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-5HiYlF8Gxy8
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-6O9gJf8F2D8
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-crwoAti-mOI
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-hk-6j6hgsVU
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-j1Zk_nGLoa8
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-KRlOEGtb3gk
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-lpAQRSVkGfY
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-NRHyMDSTU5A
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-q6BotP57Dnc
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-qtJ7bdt52x8
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-RonBZkh89-s
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-sQ_zhlDpF04
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-T8XDkZuv7O4
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-vhcb7hMyXwA
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-W6Tmg3MJHWk
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-ypxaR4I75qI
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
   - key: yt-z0AOlteSDps
     width: 640
     height: 360
     widths:
       - 640
-    standin: false
 films:
   - key: antarctica-film
     width: 960
     height: 540
-    standin: true
-    from:
-      - antarctica-4
-      - antarctica-1
-      - antarctica-3
-      - antarctica-5
+    placeholder: true
   - key: burning-film
     width: 960
     height: 540
-    standin: true
-    from:
-      - burning-1
-      - burning-4
-      - burning-3
+    placeholder: true
   - key: iceland-film
     width: 960
     height: 540
-    standin: true
-    from:
-      - iceland-1
-      - iceland-3
-      - iceland-2
+    placeholder: true

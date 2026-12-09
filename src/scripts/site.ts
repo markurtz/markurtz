@@ -4,12 +4,11 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu and the contact form.
+ * photo viewer, copy buttons and the More menu.
  *
  * @module
  */
 
-import { initContact } from "./contact";
 import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
@@ -25,7 +24,6 @@ export const initSite = (): void => {
   initList();
   initMedia();
   initViewer();
-  initContact();
   initMore();
   initJumps();
   initSubnav();

@@ -84,7 +84,7 @@ export const postByKey: (key: string) => Post = index(
   (p) => p.slug ?? p.title,
   "post",
 );
-/** An image's size and credit by key. */
+/** An image's size by key. */
 export const imageByKey: (key: string) => Image = index(
   content.media.images,
   (m) => m.key,

@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Issue chooser: the site report form, plus links for private messages and security reports.
+# Issue chooser: the site report form, plus a link for security reports.
 blank_issues_enabled: false
 contact_links:
-  - name: Send a private message
-    url: https://markurtz.com/about/#contact
-    about: Use the contact form on the site for anything you would rather not post in public.
   - name: Report a security vulnerability
     url: https://github.com/markurtz/markurtz/security/advisories/new
     about: Please report vulnerabilities privately, never in a public issue. See .github/SECURITY.md.

@@ -14,7 +14,7 @@ import { btn, facts, more, pageHeader, section } from "../components/page-header
 import { ext } from "../components/shell";
 import { content, projectBySlug, type Project } from "../content";
 import { esc, icon, type PageContext } from "../html";
-import { workWith, wsSmall, wsStrip, workshopItems, type Page } from "./shared";
+import { wsSmall, wsStrip, workshopItems, type Page } from "./shared";
 
 /** Each section: name, intro, the line on its card, and its art. */
 export const SUBS: Record<
@@ -81,10 +81,7 @@ export const workshopHub = (ctx: PageContext): Page => ({
     kicker: "Creator · Woodworker · Maker",
     title: "Workshop",
     lede: "Furniture, printed parts and the code behind them. ⟦Built on weekends, mostly by hand.⟧",
-    actions: workWith(
-      btn(ctx.href("uses/#uses-woodshop"), `${icon("hammer")} See my tools`),
-      "Build with me",
-    ),
+    actions: btn(ctx.href("uses/#uses-woodshop"), `${icon("hammer")} See my tools`),
   })}
 <section class="section section--flush" aria-label="Sections"><div class="frame"><ul class="sp-grid3 sp-handlist subnav-cards" role="list">${Object.entries(
     SUBS,

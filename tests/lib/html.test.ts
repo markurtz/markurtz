@@ -5,7 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { pageContext } from "../../src/lib/html";
 
-describe("pageContext", () => {
+describe("pageContext @smoke", () => {
   test.each([
     ["", "", "./", "professional/"],
     ["professional/", "../", "../", "../professional/"],
@@ -26,7 +26,7 @@ describe("pageContext", () => {
   test("keeps external links, fragments and queries working", () => {
     const ctx = pageContext("");
     expect(ctx.href("https://github.com/markurtz")).toBe("https://github.com/markurtz");
-    expect(ctx.href("#contact")).toBe("#contact");
+    expect(ctx.href("#report")).toBe("#report");
     expect(ctx.href("?kind=talk")).toBe("./?kind=talk");
   });
 

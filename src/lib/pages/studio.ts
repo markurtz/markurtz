@@ -12,7 +12,7 @@ import { smallCard, stLine, stPlace, video } from "../components/cards";
 import { linkBtn, photoTimeline, type Moment } from "../components/gallery";
 import { btn, facts, kickLine, more, pager, section } from "../components/page-header";
 import { content, type Work } from "../content";
-import { dims, esc, icon, plain, type PageContext } from "../html";
+import { dims, esc, icon, plain, type FilmSource, type PageContext } from "../html";
 import { listPage } from "./professional";
 import {
   itemLinks,
@@ -21,18 +21,13 @@ import {
   studioItemsOf,
   studioUp,
   workKick,
-  workWith,
   type Page,
   type Which,
 } from "./shared";
 
 /** The Studio list. */
 export const studioList = listPage({
-  actions: (ctx) =>
-    workWith(
-      btn(ctx.href("uses/#uses-camera-and-editing"), `${icon("camera")} See my kit`),
-      "Shoot with me",
-    ),
+  actions: (ctx) => btn(ctx.href("uses/#uses-camera-and-editing"), `${icon("camera")} See my kit`),
   title: "Studio",
   kicker: "Creator · Photographer · Filmmaker",
   current: "studio/",
@@ -57,6 +52,20 @@ export const studioList = listPage({
     }),
 });
 
+/**
+ * A film player, or the placeholder image while the film has no file.
+ *
+ * @param f The film's MP4 and poster.
+ * @param label The player's accessible name, already escaped.
+ * @param sized Whether to reserve the film's 960×540 box.
+ */
+const filmTag = (f: FilmSource, label: string, sized = true): string => {
+  const size = sized ? ' width="960" height="540"' : "";
+  return f.src
+    ? `<video controls playsinline preload="none" poster="${f.poster}" src="${f.src}"${size} aria-label="${label}"></video>`
+    : `<img src="${f.poster}"${size} alt="${label}, coming soon" decoding="async">`;
+};
+
 /** The header line on a work page: place · month year · what's inside. */
 const stMeta = (s: Work): string =>
   `${stPlace(s, false)} · [confirm month] ${s.shown ?? s.year} · ${s.yt ? "Film" : `${s.film ? "Film and " : ""}${s.photos.length} photos`}`;
@@ -66,7 +75,7 @@ const filmBand = (ctx: PageContext, s: Work, film: { key: string }): string => {
   const f = ctx.film(film.key);
   const link = itemLinks(ctx, s)("film");
   return `<header class="cin">
-    <div class="cin-in"><div class="cin-box"><video controls playsinline preload="none" poster="${f.poster}" src="${f.src}" width="960" height="540" aria-label="${esc(s.title)} film"></video>${linkBtn({ copy: link.page, embed: link.embed, local: link.local, label: `the ${s.title} film`, title: `${s.title} film` })}</div></div>
+    <div class="cin-in"><div class="cin-box">${filmTag(f, `${esc(s.title)} film`)}${linkBtn({ copy: link.page, embed: link.embed, local: link.local, label: `the ${s.title} film`, title: `${s.title} film` })}</div></div>
     <div class="cin-text">
       ${kickLine(workKick(s))}
       <h1 class="wk-title">${studioUp(ctx)}<span class="ph-here">${esc(s.title)}</span></h1>
@@ -148,7 +157,7 @@ export const studioWork =
     ])}
   </div>
   <div class="frame">${s.yt ? `<div class="detail-video">${video(ctx, s.yt, s.title, { sizes: "(min-width: 1000px) 1100px, 100vw" })}</div>` : s.film ? storyRows(ctx, s, s.photos, 0) : storyRows(ctx, s, s.photos.slice(1), 1)}</div>
-  <p class="frame note-line">Photos${s.film ? " and the film" : ""} on this page are licensed CC BY-NC. For now they are stand-ins; see the <a href="${ctx.href("colophon/#credits")}">credits</a>.</p>
+  <p class="frame note-line">Photos${s.film ? " and the film" : ""} on this page are licensed CC BY-NC. For now each one shows a placeholder until it is uploaded.</p>
 </article>
 ${section({
   id: "more-h",
@@ -180,7 +189,7 @@ export const studioItem =
     let media = "";
     if (film) {
       const { src, poster } = ctx.film(film.key);
-      media = `<div class="item-media item-media--film"><video controls playsinline preload="none" poster="${poster}" src="${src}" width="960" height="540" aria-label="${esc(alt)}"></video>${linkBtn({ copy: link.page, embed: link.embed, label: "this film", title: `${s.title} film` })}</div>`;
+      media = `<div class="item-media item-media--film">${filmTag({ src, poster }, esc(alt))}${linkBtn({ copy: link.page, embed: link.embed, label: "this film", title: `${s.title} film` })}</div>`;
     } else if (key) {
       const [w, h] = dims(key);
       media = `<div class="item-media" data-gallery data-caption="${esc(s.title)}"><a href="${ctx.src(key)}" data-lightbox data-link="${link.page}">${ctx.img(key, { alt, sizes: "(min-width: 1100px) 1100px, 100vw", priority: true })}</a>${linkBtn({ copy: link.page, embed: link.embed, label: "this photo", ratio: w / h, title: alt })}</div>`;
@@ -192,7 +201,6 @@ export const studioItem =
       image: key ?? "",
       imageAlt: alt,
       film: film ?? null,
-      oembed: true,
       body: `<article class="item-page">
   <div class="frame item-head">
     ${kickLine(workKick(s))}
@@ -222,7 +230,7 @@ export const studioEmbed =
     let media = "";
     if (film) {
       const { src, poster } = ctx.film(film.key);
-      media = `<video controls playsinline preload="none" poster="${poster}" src="${src}" aria-label="${esc(plain(s.title))} film"></video>`;
+      media = filmTag({ src, poster }, `${esc(plain(s.title))} film`, false);
     } else if (key)
       media = ctx.img(key, {
         alt: `${plain(s.title)}, photo ${which} of ${s.photos.length}`,

@@ -12,7 +12,7 @@ const xml = (text: string): Document => {
   return doc;
 };
 
-describe("machine files", () => {
+describe("machine files @sanity", () => {
   test("the RSS feed parses and lists every post with an absolute link", () => {
     const items = [...xml(rss()).querySelectorAll("item")];
     expect(items).toHaveLength(content.posts.length);

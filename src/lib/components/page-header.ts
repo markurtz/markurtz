@@ -119,9 +119,9 @@ export const section = ({
 export const more = (href: string, label: string): string =>
   `<a class="more" href="${href}">${label} ${icon("arrow-right")}</a>`;
 
-/** A button-styled link; `#contact` opens the contact form. */
+/** A button-styled link. */
 export const btn = (href: string, label: string, kind = "", iconName = ""): string =>
-  `<a class="btn${kind ? ` btn--${kind}` : ""}" href="${href}"${href === "#contact" ? " data-contact-open" : ""}>${label}${iconName ? ` ${icon(iconName)}` : ""}</a>`;
+  `<a class="btn${kind ? ` btn--${kind}` : ""}" href="${href}">${label}${iconName ? ` ${icon(iconName)}` : ""}</a>`;
 
 /** Fact list for a detail page sidebar, such as year, materials and time. */
 export const facts = (rows: readonly (readonly [string, string | undefined | false])[]): string =>

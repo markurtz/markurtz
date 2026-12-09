@@ -26,7 +26,7 @@ import {
   wf,
 } from "../components/cards";
 import type { ListItem } from "../components/list";
-import { btn, more, section } from "../components/page-header";
+import { more, section } from "../components/page-header";
 import { absolute } from "../config";
 import {
   content,
@@ -62,8 +62,6 @@ export interface Page {
   readonly imageAlt?: string;
   /** The film the page is about, for its link preview. */
   readonly film?: { readonly key: string } | null;
-  /** The page shows one photo or film that others can embed, so it lists the oEmbed endpoint (N-144). */
-  readonly oembed?: boolean;
 }
 
 /** A generated cover from the imagery set (media/art/covers), for the cards that link to a section page. */
@@ -208,10 +206,6 @@ export const wsStrip = (ctx: PageContext): string => {
     body: homeRow(ctx, "post", list.map(postKey)),
   });
 };
-
-/** Header buttons: a contact button worded for the page, then one page-specific button. */
-export const workWith = (second: string, label = "Work with me"): string =>
-  `${btn("#contact", label, "primary", "arrow-right")}${second}`;
 
 /* ---------- normalizers: content records into list-template items ---------- */
 

@@ -34,7 +34,7 @@ const errorOf = (load: () => unknown): ContentError => {
   throw new Error("expected a ContentError");
 };
 
-describe("content", () => {
+describe("content @smoke", () => {
   test("the content as committed loads", () => {
     expect(content.software.length).toBeGreaterThan(0);
     expect(content.studio.length).toBeGreaterThan(0);

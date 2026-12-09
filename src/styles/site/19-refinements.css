@@ -114,42 +114,6 @@
   }
 }
 
-/* Contact modal */
-.contact-dlg {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 0;
-  border: 1px solid var(--color-line);
-  border-radius: var(--r-lg);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-overlay);
-}
-.contact-dlg::backdrop {
-  background: rgb(11 18 32 / 0.55);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-}
-.contact-in {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: clamp(20px, 4vw, 32px);
-}
-.contact-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-right: -8px;
-}
-.contact-dlg .contact-points {
-  margin: 0 0 8px;
-}
-.contact-dlg .contact-points li {
-  padding: 10px 0;
-}
 .say {
   display: flex;
   flex-wrap: wrap;
@@ -181,11 +145,6 @@
 .cat-tile--art .cat-body {
   flex: 1;
   padding-top: 4px;
-}
-@media (max-width: 600px) {
-  .contact-dlg .contact-points {
-    display: none;
-  }
 }
 .cat-tile--art .door-icon {
   display: none;

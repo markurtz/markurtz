@@ -38,12 +38,6 @@ export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
   ? folder(env("PUBLIC_MEDIA_BASE") as string)
   : "";
 
-/** The API's address, for the contact form and oEmbed discovery. Empty turns both off. */
-export const API_URL: string = (env("PUBLIC_API_URL") ?? "").replace(/\/$/, "");
-
-/** The Turnstile site key; when it is set, the contact form asks Turnstile before it sends. */
-export const TURNSTILE_SITE_KEY: string = env("PUBLIC_TURNSTILE_SITE_KEY") ?? "";
-
 /** An absolute address on the site, for canonicals, previews and feeds. */
 export const absolute = (path = ""): string => new URL(path.replace(/^\//, ""), SITE_URL).href;
 
