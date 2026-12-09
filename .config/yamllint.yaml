@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # yamllint: YAML linter (mise run lint). Formatting is yamlfmt's job, so the
 # layout rules here agree with .config/yamlfmt.yaml. Rules: https://yamllint.readthedocs.io/
 extends: default
@@ -10,7 +9,6 @@ ignore: |
   node_modules/
   site/
   pnpm-lock.yaml
-  .copier-answers.yml
   .github/workflows/*.lock.yml
 
 rules:

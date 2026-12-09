@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# hadolint: Dockerfile linter (mise run lint). Docs: https://github.com/hadolint/hadolint
-failure-threshold: warning
-# Base images come only from Docker Hardened Images (DL3026).
-trustedRegistries:
-  - dhi.io

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # Tombi: TOML formatter and schema linter (mise run format / lint).
 # Auto-discovered from .config/tombi.toml. Options: https://tombi-toml.github.io/tombi/docs/configuration/
 toml-version = "v1.0.0"

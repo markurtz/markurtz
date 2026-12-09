@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# Sections below come from the enabled blocks. Add repo-specific patterns at the
-# end, below the generated section; `mise run repo:gen` only rewrites that section.
+# Ignored files, by kind. Add repo-specific patterns at the end.
 
 # ==============================================================================
 # Operating Systems
@@ -315,7 +313,6 @@ sbom*.json
 *.spdx.json
 *.cdx.json
 
-# >>> hello-agentic:repo-gen
 # node
 node_modules/
 # web
@@ -328,11 +325,6 @@ node_modules/
 /test-results/
 /playwright-report/
 /.lighthouseci/
-# <<< hello-agentic:repo-gen
 
 # Patch files for protected paths, applied by a maintainer (never committed).
 patches/
-
-# The API's bundle and coverage (apps/api).
-apps/api/dist/
-apps/api/coverage/

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # Git hooks, run by prek (reads standard .pre-commit-config.yaml so Renovate tracks hook SHAs).
-# Every local hook calls a mise verb, so a commit runs what CI runs. Install: mise run hooks:install.
+# `mise run setup` installs the hook (setup --no-hooks removes it). A commit runs
+# the file hygiene below, then `mise run check --changed`, then a staged secret scan.
+# It is a quick check; CI is the gate.
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 fail_fast: false
@@ -30,16 +31,11 @@ repos:
 
   - repo: local
     hooks:
-      # Formats only the staged files; the commit stops when anything changed.
-      - id: format
-        name: mise run format
-        entry: mise run --quiet format
-        language: system
-        require_serial: true
-      # Format check and per-file lint on changed files, plus full-project types (check:fast).
-      - id: check-fast
-        name: mise run check:fast
-        entry: mise run --quiet check:fast
+      # Format check and lint over the changed files, the site's type check, and
+      # the unit smoke tests related to the changed files.
+      - id: check
+        name: mise run check --changed
+        entry: mise run --quiet check --changed
         language: system
         pass_filenames: false
         require_serial: true

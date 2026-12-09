@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format the repo's own files and write the brand tokens and README blocks (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
+#
+# rumdl (Markdown), yamlfmt (YAML), tombi (TOML), oxfmt (JSON) and shfmt (shell)
+# over every file of those types; node:format over the TypeScript in
+# .config/mise/scripts/ and tests/mise/. Then tokens.ts writes src/styles/tokens.css
+# from design/tokens.json and readme.ts rewrites the README's site blocks.
+set -euo pipefail
+# shellcheck source=.config/mise/scripts/files.sh
+source .config/mise/scripts/files.sh
+
+check=${usage_check:-false}
+changed=${usage_changed:-false}
+paths=()
+eval "paths=(${usage_paths:-})"
+
+# list <regex>: the selected files matching <regex>, into the array named "found".
+found=()
+list() {
+	found=()
+	local file
+	while IFS= read -r file; do found+=("$file"); done \
+		< <(files_select "$1" "$changed" ${paths[@]+"${paths[@]}"})
+}
+
+# The generators write the files the formatters then check.
+gen=()
+if [ "$check" = "true" ]; then gen=(--check); fi
+rc=0
+files_run repo tokens node .config/mise/scripts/tokens.ts ${gen[@]+"${gen[@]}"} || rc=1
+files_run repo "README blocks" node .config/mise/scripts/readme.ts ${gen[@]+"${gen[@]}"} || rc=1
+
+if [ "$check" = "true" ]; then
+	rumdl=(--check) yamlfmt=(-lint) tombi=(--check) oxfmt=(--check) shfmt=(--diff) node_check=(--check)
+else
+	rumdl=() yamlfmt=() tombi=() oxfmt=(--write) shfmt=(--write) node_check=()
+fi
+
+list '\.md$'
+if [ ${#found[@]} -gt 0 ]; then
+	files_run repo markdown rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml "${found[@]}" || rc=1
+fi
+list '\.ya?ml$'
+if [ ${#found[@]} -gt 0 ]; then
+	files_run repo yaml yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"} "${found[@]}" || rc=1
+fi
+list '\.toml$'
+if [ ${#found[@]} -gt 0 ]; then
+	files_run repo toml tombi format --offline -qq ${tombi[@]+"${tombi[@]}"} "${found[@]}" || rc=1
+fi
+list '\.json[c5]?$'
+if [ ${#found[@]} -gt 0 ]; then
+	files_run repo json oxfmt -c .config/oxfmtrc.json "${oxfmt[@]}" "${found[@]}" || rc=1
+fi
+shell=()
+list '(\.(sh|bash)$|^\.config/mise/tasks/)'
+for file in ${found[@]+"${found[@]}"}; do
+	case "$file" in
+		*.sh | *.bash) shell+=("$file") ;;
+		*) if head -n 1 "$file" | grep -qE '^#!.*[/ ](ba)?sh( |$)'; then shell+=("$file"); fi ;;
+	esac
+done
+if [ ${#shell[@]} -gt 0 ]; then
+	files_run repo shell shfmt "${shfmt[@]}" "${shell[@]}" || rc=1
+fi
+list '^(\.config/mise/scripts|tests/mise)/.*\.[cm]?[jt]s$'
+if [ ${#found[@]} -gt 0 ]; then
+	mise run --quiet node:format ${node_check[@]+"${node_check[@]}"} -- "${found[@]}" || rc=1
+fi
+exit "$rc"

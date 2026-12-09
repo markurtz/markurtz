@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# gitleaks: secret scanner (mise run security, and a prek hook on staged changes).
+# gitleaks: secret scanner (mise run scan, and a prek hook on staged changes).
 # Extends the default rules. Add an allowlist entry only with a comment saying why.
 # Note: global [[allowlists]] paths skip whole files in `gitleaks dir` across all
 # rules; use `targetRules` or rule-level allowlists for targeted exceptions.
@@ -18,9 +17,12 @@ paths = ['''(^|/)uv\.lock$''', '''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$
 [[allowlists]]
 # Photo and film keys in the media list and its tests (such as yt-<video id> or
 # iceland-trip-1) look like keys to generic-api-key; they are public file names.
+# The tests are gone, but `scan` reads git history, where they and the
+# multi-line `key:` matches the (\\n)? tail allows are still found.
 description = "Media keys"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^content/media\.yaml$''', '''^tests/scripts/media\.test\.ts$''']
+# (^|/), not ^: `scan` also checks uncommitted files from a copy in a temporary folder.
+paths = ['''(^|/)content/media\.yaml$''', '''(^|/)tests/scripts/media\.test\.ts$''']
 regexTarget = "match"
 regexes = ['''^key: "?[A-Za-z0-9_-]+"?(\\n)?$''']

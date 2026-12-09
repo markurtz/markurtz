@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # typos: spell checker for code and prose (mise run lint).
 # Add project words under [default.extend-words] as `word = "word"`.
 # Docs: https://github.com/crate-ci/typos/blob/master/docs/reference.md

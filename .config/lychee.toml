@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# lychee: link checker (mise run test-int). Options: https://lychee.cli.rs/usage/config/
+# lychee: link checker (mise run lint for local links, mise run test --int for all). Options: https://lychee.cli.rs/usage/config/
 
 # Results are cached in .lycheecache (gitignored) for a day.
 max_cache_age = "1d"

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # Editor basics for every editor (https://editorconfig.org). shfmt reads the shell section.
 root = true
 
@@ -27,11 +26,6 @@ indent_size = 4
 shell_variant = bash
 binary_next_line = true
 switch_case_indent = true
-
-# Python helpers and PEP 723 file tasks under .config/mise/tasks/ follow Python's four spaces.
-[.config/mise/tasks/{*.py,**/*.py,agents/gen,agents/verify,core/coverage-baseline,core/readme,docs/gen,example,examples/gen,repo/apply,repo/gen,hello-agentic/blocks,hello-agentic/init,hello-agentic/strip,test-examples}]
-indent_style = space
-indent_size = 4
 
 [{Makefile,*.mk,go.mod,go.sum,*.go}]
 indent_style = tab

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Hi, I'm Mark Kurtz
 
-<!-- The blocks between site: markers come from content/ (scripts/readme/generate.ts); edit the content, then run `mise run gen`. -->
+<!-- The blocks between site: markers come from content/ (.config/mise/scripts/readme.ts); edit the content, then run `mise run format`. -->
 
 <!-- >>> site:intro -->
 Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from raw lumber and photographs far-off places.
@@ -54,7 +54,7 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 
 ## About this repository
 
-This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/) and deployed to GitHub Pages, with a small API for the contact form in [`apps/api/`](apps/api/). [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
+This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/) and deployed to GitHub Pages. [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
 
 The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)). Stand-in media keep their own licences, listed in [REUSE.toml](REUSE.toml) and on the site's [colophon](https://markurtz.com/colophon/#credits).
 

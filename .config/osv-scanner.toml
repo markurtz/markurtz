@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# osv-scanner: dependency vulnerability scan over every lockfile (mise run security).
+# osv-scanner: dependency vulnerability scan over every lockfile (mise run scan).
 # Each ignore needs a reason and an expiry date; expired ignores fail the scan again.
 # Docs: https://google.github.io/osv-scanner/configuration/
 #

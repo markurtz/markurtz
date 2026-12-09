@@ -1,5 +1,6 @@
 {
   "printWidth": 100,
+  "astro": {},
   "ignorePatterns": [
     "**/pkg/**",
     "**/dist/**",

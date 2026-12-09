@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# zizmor: security audits for GitHub Actions workflows (mise run security).
+# zizmor: security audits for GitHub Actions workflows (mise run scan).
 # Disable a rule only with a comment saying why. Docs: https://docs.zizmor.sh/configuration/
 rules:
   unpinned-uses:

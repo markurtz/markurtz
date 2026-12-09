@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
-# dclint: compose file linter and formatter (mise run lint, mise run format).
-# Docs: https://github.com/zavoloklom/docker-compose-linter
-rules:
-  no-unbound-port-interfaces: 2

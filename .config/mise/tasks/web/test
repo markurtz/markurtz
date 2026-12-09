@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The site's tests: Vitest for --unit, Playwright with axe on the built site for --e2e"
+#USAGE flag "--unit" help="Unit and component tests (Vitest)"
+#USAGE flag "--int" help="Integration tests (the site has none; repo:test checks links)"
+#USAGE flag "--e2e" help="Browser tests on the built site (Playwright with axe)"
+#USAGE flag "--smoke" help="Tests tagged @smoke (the default level)"
+#USAGE flag "--sanity" help="Tests tagged @smoke or @sanity"
+#USAGE flag "--regression" help="Every test"
+#USAGE flag "--on-pr" help="Add the tests tagged @on_pr"
+#USAGE flag "--on-main" help="Add the tests tagged @on_main"
+#USAGE flag "--on-nightly" help="Add the tests tagged @on_nightly"
+#USAGE flag "--on-weekly" help="Add the tests tagged @on_weekly"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
+#USAGE flag "--cov" help="Unit coverage, failing below vitest.config.ts's thresholds"
+#
+# Types and levels mix freely; with no type it runs --unit, and with no level
+# --smoke. A test tagged @on_<trigger> runs only when its flag is given.
+# End-to-end runs Chromium at smoke and all three browsers above it.
+set -euo pipefail
+
+is() { [ "${1:-false}" = "true" ]; }
+
+unit=${usage_unit:-false}
+e2e=${usage_e2e:-false}
+if ! is "$unit" && ! is "$e2e" && ! is "${usage_int:-false}"; then unit=true; fi
+
+# The level's tag test, as a lookahead; regression has none.
+level='(?=.*@smoke\b)'
+if is "${usage_sanity:-false}"; then level='(?=.*@(smoke|sanity)\b)'; fi
+if is "${usage_regression:-false}"; then level=''; fi
+smoke_only=true
+if is "${usage_sanity:-false}" || is "${usage_regression:-false}"; then smoke_only=false; fi
+
+triggers=()
+is "${usage_on_pr:-false}" && triggers+=(pr)
+is "${usage_on_main:-false}" && triggers+=(main)
+is "${usage_on_nightly:-false}" && triggers+=(nightly)
+is "${usage_on_weekly:-false}" && triggers+=(weekly)
+
+# Tests at the level without a trigger tag, or with a trigger tag that was asked for.
+pattern="^(?!.*@on_(pr|main|nightly|weekly)\\b)${level}"
+if [ ${#triggers[@]} -gt 0 ]; then
+	joined=$(
+		IFS='|'
+		printf '%s' "${triggers[*]}"
+	)
+	pattern="${pattern}|@on_(${joined})\\b"
+fi
+
+rc=0
+if is "$unit"; then
+	args=(vitest run --passWithNoTests -t "$pattern")
+	is "${usage_changed:-false}" && args+=(--changed)
+	is "${usage_cov:-false}" && args+=(--coverage)
+	printf '%s\n' "-- web: unit"
+	pnpm exec "${args[@]}" || rc=1
+fi
+if is "$e2e"; then
+	browsers=(chromium firefox webkit)
+	if [ "$smoke_only" = "true" ]; then browsers=(chromium); fi
+	mise run --quiet web:build
+	if [ "${CI:-}" != "true" ]; then pnpm exec playwright install "${browsers[@]}"; fi
+	args=(playwright test --pass-with-no-tests --grep "$pattern")
+	for browser in "${browsers[@]}"; do args+=("--project=$browser"); done
+	is "${usage_changed:-false}" && args+=(--only-changed)
+	printf '%s\n' "-- web: e2e"
+	pnpm exec "${args[@]}" || rc=1
+fi
+exit "$rc"

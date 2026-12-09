@@ -21,6 +21,15 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"]
   },
-  "include": [".astro/types.d.ts", "src", "tests", "e2e", "scripts", "config", "*.ts", "*.mjs"],
+  "include": [
+    ".astro/types.d.ts",
+    "src",
+    "tests",
+    "e2e",
+    ".config/mise/scripts",
+    "config",
+    "*.ts",
+    "*.mjs"
+  ],
   "exclude": ["node_modules", "out"]
 }

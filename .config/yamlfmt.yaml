@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # yamlfmt: YAML formatter (mise run format). Options: https://github.com/google/yamlfmt/blob/main/docs/config-file.md
 # Match include and exclude with doublestar globs, so ** spans folders.
 doublestar: true
@@ -9,8 +8,6 @@ exclude:
   - node_modules/**
   - site/**
   - pnpm-lock.yaml
-  # Written by copier on every update.
-  - .copier-answers.yml
 formatter:
   type: basic
   indent: 2

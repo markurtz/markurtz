@@ -6,8 +6,6 @@
 # so a version changes here only; Renovate bumps the catalog (npm manager).
 packages:
   - "."
-  # The contact and oEmbed API for Cloud Run (N-109).
-  - apps/api
 
 catalog:
   # Tests: Vitest.
@@ -17,6 +15,10 @@ catalog:
   astro: 7.4.12
   "@astrojs/react": 7.1.9
   "@astrojs/check": 0.9.12
+  # oxfmt's npm build formats .astro files with the Astro compiler; keep its
+  # version equal to the oxfmt pin in .config/mise/conf.d/repo.toml.
+  oxfmt: 0.80.0
+  "@astrojs/compiler-rs": 0.4.1
   react: 19.3.1
   react-dom: 19.3.1
   "@types/react": 19.3.0
@@ -41,16 +43,11 @@ catalog:
   "@fontsource-variable/geist-mono": 5.3.0
   "@fontsource-variable/inter": 5.3.0
   "@fontsource-variable/source-serif-4": 5.3.1
-  # Images: preview crops at build time and the media tool.
+  # Images: link-preview crops at build time.
   sharp: 0.35.6
-  # Content: YAML files checked by Zod schemas, shared by the site and the API.
+  # Content: YAML files checked by Zod schemas.
   yaml: 2.9.1
   zod: 4.6.7
-  # The API (apps/api).
-  hono: 4.13.23
-  "@hono/node-server": 2.1.11
-  # Bundles the API into one file for its image (the same bundler Vite uses).
-  rolldown: 1.3.4
 
 # Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
 # auto-prune unused catalog/exclude entries, wait 7 days before installing new

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Browser tests on the built site (web:build), served like GitHub Pages serves it: under
-// WEB_BASE_PATH, with 404.html for missing paths (scripts/serve.ts).
+// WEB_BASE_PATH, with 404.html for missing paths (.config/mise/scripts/serve.ts).
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 4173;
@@ -23,7 +23,7 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
-    command: `node scripts/serve.ts --port ${port}`,
+    command: `node .config/mise/scripts/serve.ts --port ${port}`,
     url: `http://127.0.0.1:${port}${base}`,
     reuseExistingServer: !process.env.CI,
   },

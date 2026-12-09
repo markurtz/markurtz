@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@astrojs/compiler-rs": "catalog:",
     "@axe-core/playwright": "catalog:",
     "@lhci/cli": "catalog:",
     "@playwright/test": "catalog:",
@@ -39,6 +40,7 @@
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
+    "oxfmt": "catalog:",
     "sharp": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
@@ -66,5 +68,6 @@
   ],
   "engines": {
     "node": ">=24"
-  }
+  },
+  "packageManager": "pnpm@12.21.0"
 }

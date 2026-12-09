@@ -18,6 +18,15 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage",
+      // The ratchet: a run that beats a threshold raises it (rounded down), so coverage
+      // never slips. `mise run test --cov` measures; run it with --regression for every test.
+      thresholds: {
+        autoUpdate: (value: number) => Math.floor(value),
+        lines: 71,
+        statements: 70,
+        functions: 80,
+        branches: 63,
+      },
     },
   },
 });
