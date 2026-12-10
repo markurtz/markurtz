@@ -58,7 +58,8 @@ interface Settings {
   repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
   security: Record<string, boolean>;
   actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
-  pages: { build_type: "workflow" | "legacy" };
+  /** cname: the custom domain (launch plan N-031). */
+  pages: { build_type: "workflow" | "legacy"; cname?: string };
   environments: Record<string, Environment>;
   rulesets: Record<string, Ruleset>;
   labels: Label[];
@@ -89,6 +90,10 @@ const check = (s: Settings): string[] => {
   want(
     ["workflow", "legacy"].includes(s.pages?.build_type),
     `pages.build_type must be workflow or legacy`,
+  );
+  want(
+    s.pages?.cname === undefined || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s.pages.cname),
+    `pages.cname must be a domain name, such as "example.com"`,
   );
   for (const [name, env] of Object.entries(s.environments ?? {})) {
     for (const key of Object.keys(env))

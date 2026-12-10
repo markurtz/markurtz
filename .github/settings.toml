@@ -68,9 +68,13 @@ can_approve_pull_request_reviews = false
 days = 14
 
 # ------------------------------------------------------------------ pages
-# deploy.yml publishes a Pages artifact; there is no gh-pages branch.
+# deploy.yml publishes a Pages artifact; there is no gh-pages branch. cname is the
+# custom domain: GitHub redirects www and markurtz.github.io/markurtz/ to it
+# (launch plan N-021, N-032). Turn on HTTPS enforcement in Settings, Pages once
+# GitHub has issued the certificate.
 [pages]
 build_type = "workflow"
+cname = "markurtz.com"
 
 # ------------------------------------------------------------------ environments
 # branches limits what may deploy; reviewers pause a deployment for approval.

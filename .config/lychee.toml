@@ -21,9 +21,6 @@ exclude_all_private = true
 exclude = [
   "^https://github\\.com/markurtz/markurtz([/#?]|$)",
   "^https://markurtz\\.github\\.io/markurtz([/#?]|$)",
-  # TODO: markurtz.com is not live yet. Remove this exclude once the domain serves
-  # the site, so the README's links to it are checked again.
-  "^https://markurtz\\.com([/#?]|$)",
   # Pages that need a login.
   "^https://github\\.com/[^/]+/[^/]+/(edit|new)/",
   # Badges for services that know the repo only after it is published.

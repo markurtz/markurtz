@@ -59,5 +59,3 @@ This repository is the source of [markurtz.com](https://markurtz.com/): an [Astr
 The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)); my name and logo are not licensed. The site's [colophon](https://markurtz.com/colophon/#licences) says the same.
 
 Found a problem with the site? [Report it here](https://github.com/markurtz/markurtz/issues/new/choose). Security issues go through the [security policy](.github/SECURITY.md).
-
-<!-- TODO: once markurtz.com is live, remove its exclude from .config/lychee.toml so the link checker covers these links. -->
