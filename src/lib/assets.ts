@@ -52,12 +52,13 @@ export const artImage = (kind: ArtKind, subject: string): ImageMetadata => {
   return found.default;
 };
 
-/** The file name of a photo kept in src/assets/photos, by key. */
+/** The file name of a photo kept in src/assets/photos, by key: `photos/avatar.webp` is `site/avatar`. */
 const photoFile = (key: string): string | undefined =>
-  Object.keys(PHOTOS).find((p) => p.replace(/^.*\/|\.\w+$/g, "") === key);
+  Object.keys(PHOTOS).find((p) => `site/${p.replace(/^.*\/|\.\w+$/g, "")}` === key);
 
 /**
- * A photo kept in this repo (src/assets/photos/<key>.webp), rather than on the media host.
+ * A photo kept in this repo (`site/<name>` is src/assets/photos/<name>.webp), rather than on the
+ * media host.
  *
  * @param key The photo's key in content/media.yaml.
  * @returns The imported file, or undefined when the photo lives on the media host.

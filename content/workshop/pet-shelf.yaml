@@ -2,7 +2,7 @@ slug: pet-shelf
 title: Pet shelf
 desc: "A pet station with a custom fountain that flows from the cat's bowl down to the dog's."
 year: 2024
-img: ps307
+img: workshop/pet-shelf/01
 tags:
   - furniture
 build:

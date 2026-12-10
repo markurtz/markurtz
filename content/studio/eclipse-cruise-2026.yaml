@@ -13,11 +13,11 @@ kinds:
   - photo
   - travel
 photos:
-  - greenland-1
-  - eclipse-1
-  - greenland-2
-  - greenland-4
-  - iceland-2
-  - greenland-3
+  - studio/eclipse-cruise-2026/01
+  - studio/eclipse-cruise-2026/02
+  - studio/eclipse-cruise-2026/03
+  - studio/eclipse-cruise-2026/04
+  - studio/iceland-2025/03
+  - studio/eclipse-cruise-2026/05
 pin: true
 order: 2

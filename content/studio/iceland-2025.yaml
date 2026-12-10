@@ -13,10 +13,10 @@ kinds:
   - photo
   - travel
 photos:
-  - iceland-1
-  - iceland-3
-  - iceland-2
+  - studio/iceland-2025/01
+  - studio/iceland-2025/02
+  - studio/iceland-2025/03
 film:
-  key: iceland-film
+  key: studio/iceland-2025/film
   dur: 0:09
 order: 8

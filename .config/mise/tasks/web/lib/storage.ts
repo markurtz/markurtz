@@ -12,7 +12,7 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
-import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
 /** What every storage driver offers. */
@@ -25,6 +25,8 @@ export interface Storage {
   has(key: string): Promise<boolean>;
   /** Every key that starts with a prefix, sorted. */
   list(prefix?: string): Promise<string[]>;
+  /** Removes one file; a file that is already gone is not an error. */
+  delete(key: string): Promise<void>;
   /** The public address of a key. */
   url(key: string): string;
 }
@@ -69,6 +71,9 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
       .map((f) => relative(dir, f).split("\\").join("/"))
       .filter((k) => k.startsWith(prefix))
       .toSorted();
+  },
+  async delete(key) {
+    await rm(join(dir, checkKey(key)), { force: true });
   },
   url: (key) => `${publicBase}${checkKey(key)}`,
 });
@@ -223,6 +228,12 @@ export const r2Storage = (o: R2Options): Storage => {
         return next ? [...keys, ...(await page(next))] : keys;
       };
       return (await page("")).toSorted();
+    },
+    async delete(key) {
+      // S3 answers 204 whether or not the file was there.
+      const res = await call("DELETE", `/${checkKey(key)}`);
+      if (!res.ok && res.status !== 404)
+        throw new Error(`R2 delete ${key} failed: ${res.status} ${await res.text()}`);
     },
     url: (key) => `${publicUrl}${checkKey(key)}`,
   };

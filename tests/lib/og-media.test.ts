@@ -16,10 +16,10 @@ const answer =
 const offline: typeof fetch = async () => {
   throw new TypeError("fetch failed");
 };
-/** A media host with only a-480.webp on it. */
+/** A media host with only a/480-00000000.webp on it. */
 const there: typeof fetch = async (input) =>
-  new Response(null, { status: String(input).endsWith("a-480.webp") ? 200 : 404 });
-const PHOTO_URL = "https://media.test/antarctica-1-2400.webp";
+  new Response(null, { status: String(input).endsWith("a/480-00000000.webp") ? 200 : 404 });
+const PHOTO_URL = "https://media.test/studio/antarctica/02/2400-3fa9c2e1.webp";
 
 describe("a missing media file", () => {
   test("a test build is not the deploy build", () => {
@@ -45,11 +45,11 @@ describe("a missing media file", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/missing.*showing the placeholder/));
     // With no media host set at all, too.
     await expect(
-      loadSource({ url: "antarctica-1-2400.webp" }, { strict: false, warn }),
+      loadSource({ url: "studio/antarctica/02/2400-3fa9c2e1.webp" }, { strict: false, warn }),
     ).resolves.toBeInstanceOf(Buffer);
-    await expect(loadSource({ url: "antarctica-1-2400.webp" }, { strict: true })).rejects.toThrow(
-      /PUBLIC_MEDIA_BASE/,
-    );
+    await expect(
+      loadSource({ url: "studio/antarctica/02/2400-3fa9c2e1.webp" }, { strict: true }),
+    ).rejects.toThrow(/PUBLIC_MEDIA_BASE/);
   });
 
   test("a file that is there is used", async () => {
@@ -58,14 +58,14 @@ describe("a missing media file", () => {
   });
 
   test("the deploy check names every missing file", async () => {
-    const files = ["a-480.webp", "a-960.webp", "f.mp4"];
+    const files = ["a/480-00000000.webp", "a/960-00000000.webp", "f/video-00000000.mp4"];
     await expect(
       checkMedia({ strict: true, fetcher: there }, files, "https://media.test/"),
-    ).rejects.toThrow("Missing from the media host: a-960.webp, f.mp4");
+    ).rejects.toThrow("Missing from the media host: a/960-00000000.webp, f/video-00000000.mp4");
     const warn = vi.fn<(message: string) => void>();
     expect(
       await checkMedia({ strict: false, fetcher: there, warn }, files, "https://media.test/"),
-    ).toEqual(["a-960.webp", "f.mp4"]);
+    ).toEqual(["a/960-00000000.webp", "f/video-00000000.mp4"]);
     expect(warn).toHaveBeenCalledTimes(1);
     await expect(checkMedia({ strict: true }, files, "")).rejects.toThrow(
       /PUBLIC_MEDIA_BASE is not set/,
@@ -73,6 +73,8 @@ describe("a missing media file", () => {
   });
 
   test("placeholders and photos kept in the repo are never checked", () => {
-    expect(remoteMediaFiles().filter((f) => /^(avatar|antarctica-1)-/.test(f))).toEqual([]);
+    expect(
+      remoteMediaFiles().filter((f) => /^(site\/avatar|studio\/antarctica\/02)\//.test(f)),
+    ).toEqual([]);
   });
 });

@@ -243,7 +243,7 @@ describe("images and public/ (N-097)", () => {
       readWith("media.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
-          m["key"] === "avatar" ? { ...m, alt: undefined } : m,
+          m["key"] === "site/avatar" ? { ...m, alt: undefined } : m,
         );
         return media;
       }),
@@ -257,7 +257,7 @@ describe("images and public/ (N-097)", () => {
       readWith("media.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
-          m["key"] === "avatar" ? { ...m, licence: undefined } : m,
+          m["key"] === "site/avatar" ? { ...m, licence: undefined } : m,
         );
         return media;
       }),

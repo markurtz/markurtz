@@ -3,27 +3,30 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// web:setup --media (media plan N-023 to N-026): checks N-090, N-094, N-095 and N-096. Fixture
-// photos are made here with sharp and exiftool; the bucket is a map in memory.
+// web:setup --media (media plan N-023 to N-029): checks N-090 and N-094 to N-100. Fixture photos
+// are made here with sharp and exiftool; the bucket is a map in memory, and media.yaml and the
+// album are copies in a temporary folder.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { beforeAll, describe, expect, test } from "vitest";
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 import {
   DEFAULT_LICENCE,
   gaps,
   makePoster,
   readPhotos,
   repair,
+  plan,
+  putEntry,
+  dropEntry,
   run,
   sequenceOf,
   sidecarOf,
   trackPositions,
   widthsFor,
-  writeEntries,
   zoneAt,
   zoneOffset,
   type Photo,
@@ -43,6 +46,9 @@ const memory = (): Storage & { objects: Map<string, Uint8Array> } => {
       objects.set(key, body);
     },
     has: async (key) => objects.has(key),
+    delete: async (key) => {
+      objects.delete(key);
+    },
     list: async (prefix = "") => [...objects.keys()].filter((k) => k.startsWith(prefix)).toSorted(),
     url: (key) => `https://media.test/${key}`,
   };
@@ -194,7 +200,7 @@ describe("repair rules (N-096)", () => {
 describe("media.yaml entries (N-090)", () => {
   const yaml = `# The media list.
 images:
-  - key: antarctica-1
+  - key: studio/antarctica/01
     width: 800
     height: 533
     widths:
@@ -204,44 +210,129 @@ films: []
 `;
   const entry = {
     kind: "images" as const,
-    key: "antarctica-1",
+    key: "studio/antarctica/01",
     width: 2600,
     height: 1733,
     widths: [480, 960, 1600, 2400],
+    version: "3fa9c2e1",
+    source: { name: "IMG_1.jpg", sha256: "3fa9c2e1".padEnd(64, "0") },
     alt: "A ship in the ice",
     credit: "Mark Kurtz",
     licence: DEFAULT_LICENCE,
   };
 
-  test("a new photo replaces its placeholder, keeps the comments and passes the schema", () => {
-    const out = writeEntries(yaml, [entry]);
+  test("a new photo takes its placeholder's place, keeps the comments and passes the schema", () => {
+    const doc = parseDocument(yaml);
+    putEntry(doc, entry);
+    const out = doc.toString();
     expect(out).toContain("# The media list.");
     expect(out).not.toContain("placeholder");
-    const parsed = mediaSchema.parse(parse(out));
-    expect(parsed.images[0]).toEqual({ ...entry, kind: undefined, licence: "CC BY-NC 4.0" });
+    const { kind: _kind, ...fields } = entry;
+    expect(mediaSchema.parse(parse(out)).images).toEqual([fields]);
   });
 
-  test("a real entry with the same key stops the run: the helper only adds", () => {
-    expect(() => writeEntries(writeEntries(yaml, [entry]), [entry])).toThrow(/already in/);
+  test("a replacement keeps the words, and an entry can be dropped", () => {
+    const doc = parseDocument(yaml);
+    putEntry(doc, { ...entry, caption: "Kept" } as typeof entry);
+    putEntry(doc, {
+      kind: "images",
+      key: entry.key,
+      width: 10,
+      height: 10,
+      widths: [10],
+      version: "00000000",
+    });
+    expect(parse(doc.toString()).images[0]).toEqual(
+      expect.objectContaining({ alt: "A ship in the ice", caption: "Kept", version: "00000000" }),
+    );
+    dropEntry(doc, "images", entry.key);
+    expect(parse(doc.toString()).images).toEqual([]);
   });
 
   test("a film entry has no widths and passes the schema", () => {
-    const out = writeEntries(yaml, [
-      {
-        kind: "films",
-        key: "antarctica-film",
-        width: 2600,
-        height: 1733,
-        alt: "Ice",
-        credit: "Mark Kurtz",
-        licence: DEFAULT_LICENCE,
-      },
-    ]);
-    expect(mediaSchema.parse(parse(out)).films).toEqual([
-      expect.objectContaining({ key: "antarctica-film", width: 2600, height: 1733 }),
+    const doc = parseDocument(yaml);
+    putEntry(doc, { ...entry, kind: "films", key: "studio/antarctica/film", widths: undefined });
+    expect(mediaSchema.parse(parse(doc.toString())).films).toEqual([
+      expect.objectContaining({ key: "studio/antarctica/film", version: "3fa9c2e1" }),
     ]);
   });
 });
+
+/** A fake sha256 made of one character. */
+const sha = (c: string): string => c.repeat(64);
+
+describe("the sync plan (N-028)", () => {
+  const doc = (): ReturnType<typeof parseDocument> =>
+    parseDocument(`images:
+  - { key: studio/a/01, width: 1, height: 1, widths: [480], placeholder: true }
+  - { key: studio/a/02, width: 1, height: 1, widths: [480], version: aaaaaaaa, source: { name: A.jpg, sha256: ${sha("a")} }, alt: A, licence: L }
+  - { key: studio/a/03, width: 1, height: 1, widths: [480], version: bbbbbbbb, source: { name: B.jpg, sha256: ${sha("b")} }, alt: B, licence: L }
+  - { key: studio/a/04, width: 1, height: 1, widths: [480], placeholder: true }
+  - { key: studio/other/09, width: 1, height: 1, widths: [480], placeholder: true }
+films: []
+`);
+  const hashes: Record<string, string> = {
+    "A.jpg": sha("a"),
+    "B.jpg": sha("c"),
+    "C.jpg": sha("d"),
+    "D.jpg": sha("e"),
+    "E.jpg": sha("f"),
+  };
+  const hashOf = (f: string): string => hashes[f.replace(/^.*\//, "")] as string;
+  const bucket = new Set([
+    "studio/a/02/480-aaaaaaaa.webp",
+    "studio/a/03/480-bbbbbbbb.webp",
+    "studio/a/07/480-00000000.webp",
+  ]);
+
+  test("same hash skips, a new hash replaces, new names fill placeholders and then new numbers", () => {
+    const steps = plan(
+      "a",
+      { films: [], photos: ["/f/A.jpg", "/f/B.jpg", "/f/C.jpg", "/f/D.jpg", "/f/E.jpg"] },
+      doc(),
+      ["studio/a/04", "studio/a/02", "studio/a/03", "studio/a/01"],
+      bucket,
+      hashOf,
+    );
+    expect(steps.map((s) => [s.do, "key" in s ? s.key : s.entry.key])).toEqual([
+      ["skip", "studio/a/02"],
+      ["replace", "studio/a/03"],
+      // Placeholders in the album's order first, then past every number used, the bucket's too.
+      ["add", "studio/a/04"],
+      ["add", "studio/a/01"],
+      ["add", "studio/a/08"],
+    ]);
+  });
+
+  test("a size missing from the bucket is listed for upload, and a file gone from the folder is listed", () => {
+    const steps = plan("a", { films: [], photos: ["/f/A.jpg"] }, doc(), [], new Set(), hashOf);
+    expect(steps).toEqual([
+      expect.objectContaining({ do: "missing", absent: ["studio/a/02/480-aaaaaaaa.webp"] }),
+      expect.objectContaining({
+        do: "gone",
+        entry: expect.objectContaining({ key: "studio/a/03" }),
+      }),
+    ]);
+  });
+});
+
+/** A copy of media.yaml and one album, so a run changes nothing in the repo. */
+const sandbox = (album: string): { media: string; studioDir: string; albumFile: string } => {
+  const root = mkdtempSync(join(tmpdir(), "content-"));
+  const studioDir = join(root, "studio");
+  mkdirSync(studioDir);
+  const media = join(root, "media.yaml");
+  copyFileSync("content/media.yaml", media);
+  const albumFile = join(studioDir, `${album}.yaml`);
+  try {
+    copyFileSync(`content/studio/${album}.yaml`, albumFile);
+  } catch {
+    writeFileSync(albumFile, "photos: []\n");
+  }
+  return { media, studioDir, albumFile };
+};
+const entries = (media: string): ReturnType<typeof mediaSchema.parse>["images"] =>
+  mediaSchema.parse(parse(readFileSync(media, "utf8"))).images;
 
 describe("with exiftool", () => {
   let dir: string;
@@ -287,12 +378,28 @@ describe("with exiftool", () => {
     expect((await sharp(out).metadata()).width).toBe(1280);
   });
 
-  describe("a run on a folder (N-090, N-094, N-095)", () => {
+  describe("syncing a folder with its album (N-090, N-094, N-097 to N-099)", () => {
     let folder: string;
-    let media: string;
     let alts: string;
+    let box: ReturnType<typeof sandbox>;
+    const bucket = memory();
+    const lines: string[] = [];
+    const sync = (more: Partial<Parameters<typeof run>[0]> = {}): ReturnType<typeof run> =>
+      run({
+        folder,
+        yes: true,
+        altFile: alts,
+        mediaYaml: box.media,
+        studioDir: box.studioDir,
+        storage: bucket,
+        log: (l) => lines.push(l),
+        zoneAt: () => "America/Punta_Arenas",
+        ...more,
+      });
     beforeAll(async () => {
-      folder = mkdtempSync(join(tmpdir(), "antarctica-"));
+      // The folder is named for the album, so no --album is needed.
+      folder = join(mkdtempSync(join(tmpdir(), "pictures-")), "antarctica");
+      mkdirSync(folder);
       await photo(folder, "DSC_0001.jpg", {
         time: "2026:01:10 14:00:00",
         offset: "-03:00",
@@ -306,58 +413,54 @@ describe("with exiftool", () => {
         lat: -64.81,
         lon: -63.51,
       });
-      media = join(mkdtempSync(join(tmpdir(), "content-")), "media.yaml");
-      copyFileSync("content/media.yaml", media);
-      alts = join(folder, "..", `${Date.now()}-alts.yaml`);
+      alts = join(folder, "..", "alts.yaml");
       writeFileSync(alts, "DSC_0001.jpg: Ice\nDSC_0002.jpg: A ship\nDSC_0003.jpg: Penguins\n");
+      box = sandbox("antarctica");
     });
 
-    test("checks, repairs to a sidecar, sizes, uploads and records every photo", async () => {
+    test("a first run checks, repairs to a sidecar, sizes, uploads and records every photo", async () => {
       const original = readFileSync(join(folder, "DSC_0002.jpg"));
-      const bucket = memory();
-      const lines: string[] = [];
-      const result = await run({
-        folder,
-        key: "antarctica",
-        yes: true,
-        altFile: alts,
-        mediaYaml: media,
-        storage: bucket,
-        log: (l) => lines.push(l),
-        zoneAt: () => "America/Punta_Arenas",
-      });
+      const result = await sync();
       // The one repair is listed and written beside the original, which is untouched.
       expect(result.repairs).toEqual([
         expect.objectContaining({ field: "location", file: join(folder, "DSC_0002.jpg") }),
       ]);
-      expect(lines.some((l) => l.startsWith("repair  DSC_0002.jpg  location"))).toBe(true);
+      expect(lines.some((l) => /^repair +DSC_0002\.jpg +location/.test(l))).toBe(true);
       expect(readFileSync(join(folder, "DSC_0002.jpg"))).toEqual(original);
       expect(
         exif(["-s3", "-n", "-GPSLatitude", sidecarOf(join(folder, "DSC_0002.jpg"))]).trim(),
       ).toBe("-64.805");
-      // Four sizes each, and three schema-valid entries in place of the placeholders.
-      expect([...bucket.objects.keys()].toSorted()).toEqual(
-        ["1", "2", "3"]
-          .flatMap((n) => [480, 960, 1600, 2400].map((w) => `antarctica-${n}-${w}.webp`))
-          .toSorted(),
-      );
-      const images = mediaSchema.parse(parse(readFileSync(media, "utf8"))).images;
-      const one = images.find((i) => i.key === "antarctica-2");
+      // The photos fill the album's placeholders in its order, each a folder of four sizes.
+      const images = entries(box.media);
+      const one = images.find((i) => i.source?.name === "DSC_0002.jpg");
       expect(one).toEqual(
         expect.objectContaining({
+          key: "studio/antarctica/02",
           width: 2600,
           widths: [480, 960, 1600, 2400],
+          version: one?.source?.sha256.slice(0, 8),
           alt: "A ship",
           licence: "CC BY-NC 4.0",
         }),
       );
       expect(one?.placeholder).toBeUndefined();
+      expect([...bucket.objects.keys()].toSorted()).toEqual(
+        images
+          .filter((i) => i.version)
+          .flatMap((i) => [480, 960, 1600, 2400].map((w) => `${i.key}/${w}-${i.version}.webp`))
+          .toSorted(),
+      );
+      expect(bucket.objects.size).toBe(12);
+      expect(readFileSync(box.albumFile, "utf8")).toContain("  - studio/antarctica/06");
 
       // Every size keeps the camera, lens, time with offset and place (N-094), repairs included.
       const out = mkdtempSync(join(tmpdir(), "sizes-"));
       for (const w of [480, 2400]) {
-        const file = join(out, `2-${w}.webp`);
-        writeFileSync(file, bucket.objects.get(`antarctica-2-${w}.webp`) as Uint8Array);
+        const file = join(out, `${w}.webp`);
+        writeFileSync(
+          file,
+          bucket.objects.get(`${one?.key}/${w}-${one?.version}.webp`) as Uint8Array,
+        );
         const [tags] = JSON.parse(
           exif([
             "-j",
@@ -386,24 +489,71 @@ describe("with exiftool", () => {
       }
     });
 
-    test("a key already in the bucket stops the run", async () => {
-      const bucket = memory();
-      await bucket.put("antarctica-1-480.webp", new Uint8Array([1]), "image/webp");
-      const fresh = join(mkdtempSync(join(tmpdir(), "content-")), "media.yaml");
-      copyFileSync("content/media.yaml", fresh);
-      await expect(
-        run({
-          folder,
-          key: "antarctica",
-          yes: true,
-          altFile: alts,
-          mediaYaml: fresh,
-          storage: bucket,
-          log: () => undefined,
-          zoneAt: noZone,
-        }),
-      ).rejects.toThrow(/already in memory/);
+    test("a second run uploads nothing (N-097)", async () => {
+      const result = await sync();
+      expect(result.uploaded).toEqual([]);
+      expect(result.steps.every((s) => s.do === "skip")).toBe(true);
+      expect(lines.at(-1)).toMatch(/Nothing to do/);
     });
+
+    test("a re-exported photo is replaced under a new version, and its old files go (N-098)", async () => {
+      const before = entries(box.media).find((i) => i.source?.name === "DSC_0003.jpg");
+      await photo(
+        folder,
+        "DSC_0003.jpg",
+        { time: "2026:01:10 14:20:00", offset: "-03:00", lat: -64.81, lon: -63.51 },
+        2000,
+      );
+      const result = await sync();
+      expect(result.steps.map((s) => s.do)).toEqual(["skip", "skip", "replace"]);
+      const after = entries(box.media).find((i) => i.source?.name === "DSC_0003.jpg");
+      expect(after?.key).toBe(before?.key);
+      expect(after?.version).not.toBe(before?.version);
+      expect(after?.source?.sha256).not.toBe(before?.source?.sha256);
+      expect(after).toEqual(expect.objectContaining({ width: 2000, alt: "Penguins" }));
+      expect(
+        [...bucket.objects.keys()].filter((k) => k.includes(before?.version as string)),
+      ).toEqual([]);
+      expect(result.deleted).toHaveLength(4);
+      // 2000 px wide now, so three sizes: nothing is made wider than the original.
+      expect(bucket.objects.size).toBe(11);
+    });
+
+    test("a size missing from the bucket is uploaded again (N-099)", async () => {
+      const one = entries(box.media).find((i) => i.source?.name === "DSC_0001.jpg");
+      const lost = `${one?.key}/960-${one?.version}.webp`;
+      bucket.objects.delete(lost);
+      const result = await sync();
+      expect(result.uploaded).toEqual([lost]);
+    });
+
+    test("a photo gone from the folder is listed and left, and --prune removes it", async () => {
+      rmSync(join(folder, "DSC_0001.jpg"));
+      const gone = entries(box.media).find((i) => i.source?.name === "DSC_0001.jpg");
+      const kept = await sync();
+      expect(kept.deleted).toEqual([]);
+      expect(lines.some((l) => l.startsWith("gone") && l.includes("--prune"))).toBe(true);
+      const pruned = await sync({ prune: true });
+      expect(pruned.deleted).toHaveLength(4);
+      expect(entries(box.media).some((i) => i.key === gone?.key)).toBe(false);
+      expect(readFileSync(box.albumFile, "utf8")).not.toContain(`- ${gone?.key}\n`);
+    });
+  });
+
+  test("a folder that isn't an album's slug needs --album", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "not-an-album-"));
+    await photo(folder, "IMG_1.jpg", {}, 64);
+    const box = sandbox("antarctica");
+    await expect(
+      run({
+        folder,
+        yes: true,
+        mediaYaml: box.media,
+        studioDir: box.studioDir,
+        storage: memory(),
+        log: () => undefined,
+      }),
+    ).rejects.toThrow(/--album/);
   });
 
   test("a photo with a gap stops the run unless --allow-missing (N-095)", async () => {
@@ -416,23 +566,26 @@ describe("with exiftool", () => {
     );
     const alts = join(folder, "..", `${Date.now()}-gap-alts.yaml`);
     writeFileSync(alts, "IMG_1.jpg: A photo\n");
-    const media = join(mkdtempSync(join(tmpdir(), "content-")), "media.yaml");
-    copyFileSync("content/media.yaml", media);
+    const box = sandbox("gaps");
     const base = {
       folder,
-      key: "gaps",
+      album: "gaps",
       yes: true,
       altFile: alts,
-      mediaYaml: media,
+      mediaYaml: box.media,
+      studioDir: box.studioDir,
       log: () => undefined,
       zoneAt: noZone,
     };
     const bucket = memory();
     await expect(run({ ...base, storage: bucket })).rejects.toThrow(/still have gaps/);
     expect(bucket.objects.size).toBe(0);
-    const let_through = await run({ ...base, storage: bucket, allowMissing: true });
-    expect(let_through.gaps.get(join(folder, "IMG_1.jpg"))).toEqual(["lens"]);
-    expect([...bucket.objects.keys()]).toEqual(["gaps-1-480.webp"]);
+    const letThrough = await run({ ...base, storage: bucket, allowMissing: true });
+    expect(letThrough.gaps.get(join(folder, "IMG_1.jpg"))).toEqual(["lens"]);
+    const entry = entries(box.media).find((i) => i.key.startsWith("studio/gaps/"));
+    expect([...bucket.objects.keys()]).toEqual([`studio/gaps/01/480-${entry?.version}.webp`]);
+    // An album with no placeholders gets the next number, appended to its photos.
+    expect(parse(readFileSync(box.albumFile, "utf8"))).toEqual({ photos: ["studio/gaps/01"] });
   });
 
   test("--strip-gps leaves the location out of every size", async () => {
@@ -445,22 +598,22 @@ describe("with exiftool", () => {
     );
     const alts = join(folder, "..", `${Date.now()}-private-alts.yaml`);
     writeFileSync(alts, "IMG_1.jpg: Home\n");
-    const media = join(mkdtempSync(join(tmpdir(), "content-")), "media.yaml");
-    copyFileSync("content/media.yaml", media);
+    const box = sandbox("private");
     const bucket = memory();
     await run({
       folder,
-      key: "private",
+      album: "private",
       yes: true,
       altFile: alts,
-      mediaYaml: media,
+      mediaYaml: box.media,
+      studioDir: box.studioDir,
       storage: bucket,
       log: () => undefined,
       zoneAt: noZone,
       stripGps: true,
     });
     const file = join(folder, "out.webp");
-    writeFileSync(file, bucket.objects.get("private-1-480.webp") as Uint8Array);
+    writeFileSync(file, [...bucket.objects.values()][0] as Uint8Array);
     expect(exif(["-s3", "-GPSLatitude", "-Make", file]).trim()).toBe("Sony");
   });
 });

@@ -14,14 +14,14 @@ kinds:
   - photo
   - travel
 photos:
-  - antarctica-4
-  - antarctica-1
-  - antarctica-2
-  - antarctica-3
-  - antarctica-5
-  - antarctica-6
+  - studio/antarctica/01
+  - studio/antarctica/02
+  - studio/antarctica/03
+  - studio/antarctica/04
+  - studio/antarctica/05
+  - studio/antarctica/06
 film:
-  key: antarctica-film
+  key: studio/antarctica/film
   dur: 0:12
 pin: true
 order: 10

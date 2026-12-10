@@ -13,8 +13,8 @@ kinds:
   - photo
   - travel
 photos:
-  - paris-1
-  - paris-3
-  - paris-2
-  - paris-4
+  - studio/france-2024/01
+  - studio/france-2024/02
+  - studio/france-2024/03
+  - studio/france-2024/04
 order: 12

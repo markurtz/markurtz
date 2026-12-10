@@ -17,7 +17,7 @@ import {
   type Storage,
 } from "../../.config/mise/tasks/web/lib/storage";
 
-/** An S3 bucket in memory, answering the three calls the R2 driver makes. */
+/** An S3 bucket in memory, answering the four calls the R2 driver makes. */
 const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth: string[] } => {
   const objects = new Map<string, Uint8Array>();
   const auth: string[] = [];
@@ -36,6 +36,10 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
     if (method === "PUT") {
       objects.set(key, new Uint8Array(init?.body as ArrayBuffer));
       return new Response(null, { status: 200 });
+    }
+    if (method === "DELETE") {
+      objects.delete(key);
+      return new Response(null, { status: 204 });
     }
     if (method === "HEAD") return new Response(null, { status: objects.has(key) ? 200 : 404 });
     const prefix = url.searchParams.get("prefix") ?? "";
@@ -67,13 +71,25 @@ const drivers: [string, () => Storage][] = [
 describe.each(drivers)("the %s storage driver (N-153)", (_name, make) => {
   test("stores, finds and lists files", async () => {
     const storage = make();
-    expect(await storage.has("iceland-1-800.webp")).toBe(false);
-    await storage.put("iceland-1-800.webp", new Uint8Array([1, 2, 3]), "image/webp");
-    await storage.put("iceland-1-1600.webp", new Uint8Array([4]), "image/webp");
-    await storage.put("other-1-800.webp", new Uint8Array([5]), "image/webp");
-    expect(await storage.has("iceland-1-800.webp")).toBe(true);
-    expect(await storage.list("iceland-")).toEqual(["iceland-1-1600.webp", "iceland-1-800.webp"]);
-    expect(storage.url("iceland-1-800.webp")).toMatch(/iceland-1-800\.webp$/);
+    const a = "studio/iceland-2025/01/480-3fa9c2e1.webp";
+    const b = "studio/iceland-2025/01/960-3fa9c2e1.webp";
+    expect(await storage.has(a)).toBe(false);
+    await storage.put(a, new Uint8Array([1, 2, 3]), "image/webp");
+    await storage.put(b, new Uint8Array([4]), "image/webp");
+    await storage.put("studio/other/01/480-00000000.webp", new Uint8Array([5]), "image/webp");
+    expect(await storage.has(a)).toBe(true);
+    expect(await storage.list("studio/iceland-2025/")).toEqual([a, b]);
+    expect(storage.url(a)).toMatch(/studio\/iceland-2025\/01\/480-3fa9c2e1\.webp$/);
+  });
+
+  test("deletes a file, and deleting one already gone is no error", async () => {
+    const storage = make();
+    const a = "studio/x/01/480-3fa9c2e1.webp";
+    await storage.put(a, new Uint8Array([1]), "image/webp");
+    await storage.delete(a);
+    await storage.delete(a);
+    expect(await storage.has(a)).toBe(false);
+    expect(await storage.list("studio/x/")).toEqual([]);
   });
 
   test("refuses keys that leave the folder", async () => {

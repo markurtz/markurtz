@@ -2,32 +2,35 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Adds photos and films to the site (media plan N-023 to N-026): `mise run web:setup --media
- * <folder>`, or `node .config/mise/tasks/web/lib/media.ts <folder> [options]`.
+ * Syncs a folder of photos and films with its Studio album (media plan N-023 to N-029):
+ * `mise run web:setup --media <folder>`, or `node .config/mise/tasks/web/lib/media.ts <folder>`.
  *
- * For a folder of photos (JPEG, HEIC, TIFF, PNG or WebP) and films (MP4), in order:
+ * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`. Each
+ * file is matched by name to the album's entries in content/media.yaml, which record the file
+ * each came from (`source: { name, sha256 }`):
  *
- * 1. Checks each photo for its camera, lens, capture time, time zone offset and location (N-025).
- * 2. Repairs what it reasonably can (N-026), writing each repair to a sidecar `<name>.xmp` next to
- *    the original and never touching the original:
- *    - `--shift <±HH:MM>` first moves every capture time by one offset (a camera left on home
- *      time), so the rules below match the real moment.
- *    - `--track <file.gpx>` geotags each photo with no location from the GPS track, by capture time.
- *    - A photo with no location between two photos with one, at most `--near-minutes` (30) apart
- *      and `--near-km` (2) apart, gets their midpoint.
- *    - A photo with no capture time in a numbered sequence gets a time between its neighbors.
- *    - A photo with no offset gets the one its location's time zone had on that date.
- * 3. Lists every repair and every gap left, stops on any gap unless `--allow-missing`, and asks
- *    before it uploads (`--yes` skips the question).
- * 4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original) with sharp,
- *    keeping the original's EXIF and XMP plus the repairs in every size; `--strip-gps` removes the
- *    location from the sizes instead, for a one-off private photo.
- * 5. For a film, uploads the MP4 and makes its poster from a still beside it (`<name>.jpg`), or
- *    from the film's first frame when ffmpeg is installed.
- * 6. Uploads through storage.ts (the R2 bucket when MEDIA_DRIVER=r2, else public/media/), adding
- *    only: a key already there stops the run.
- * 7. Writes each file's entry in content/media.yaml (width, height, widths, alt, credit and a
- *    licence that defaults to CC BY-NC 4.0), replacing a placeholder with the same key.
+ * - Same hash: skipped. A size missing from the bucket is uploaded again, so a run that stopped
+ *   halfway heals on the next one.
+ * - New hash: replaced under a new version, then the old version's files are deleted.
+ * - New name: added, into the album's first placeholder, else under the next number nobody has
+ *   used, and appended to the album's `photos` list.
+ * - Gone from the folder: listed and left alone; `--prune` removes its entry and files.
+ *
+ * Each photo is a folder on the media host, `studio/<album>/<nn>/<width>-<version>.webp`, and a
+ * film `studio/<album>/film/video-<version>.mp4` with `poster-<version>.jpg`; the version is the
+ * first 8 hex characters of the source's sha256 (src/lib/media-files.ts).
+ *
+ * Only added and replaced photos are checked for camera, lens, capture time, offset and location
+ * (N-025) and repaired where it can into a sidecar `<name>.xmp`, never the original (N-026):
+ * `--shift <±HH:MM>` first, then `--track <file.gpx>`, the midpoint of close neighbors
+ * (`--near-minutes` 30, `--near-km` 2), a time from sequence order, and the offset from the place.
+ * A gap stops the run unless `--allow-missing`. The plan, repairs and gaps are printed, and it asks
+ * before changing anything (`--yes` skips the question).
+ *
+ * Sizes are WebP at 480, 960, 1600 and 2400 px (never wider than the original), keeping the
+ * metadata and the sidecar's repairs; `--strip-gps` leaves the location out. A film's poster is a
+ * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
+ * (asked, or from `--alt-file`), the credit Mark Kurtz and the licence CC BY-NC 4.0.
  *
  * The bucket's settings come from Mark's own .env, never from CI: MEDIA_DRIVER=r2, R2_ACCOUNT_ID,
  * R2_BUCKET (markurtz-media), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and PUBLIC_MEDIA_BASE, from
@@ -38,13 +41,15 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import sharp from "sharp";
-import { isMap, isSeq, parseDocument, type Document } from "yaml";
+import { isMap, isScalar, isSeq, parseDocument, type Document, type YAMLMap } from "yaml";
+import { filmFile, imageFile, posterFile } from "../../../../../src/lib/media-files.ts";
 import { storageFromEnv, type Storage } from "./storage.ts";
 
 /** The widths the site serves, in px (src/lib/html.ts reads them from media.yaml). */
@@ -57,6 +62,10 @@ export const DEFAULT_CREDIT = "Mark Kurtz";
 export const NEAR = { minutes: 30, km: 2 } as const;
 /** The media list, relative to the repo. */
 export const MEDIA_YAML = "content/media.yaml";
+/** The Studio albums, relative to the repo. */
+export const STUDIO_DIR = "content/studio";
+/** How many hex characters of the source's sha256 make its version (N-029). */
+const VERSION_LENGTH = 8;
 /** WebP quality for every size. */
 const WEBP_QUALITY = 82;
 /** Poster JPEG quality. */
@@ -477,42 +486,192 @@ export const makePoster = async (film: string, width: number, out: string): Prom
     .toFile(out);
 };
 
-// --- media.yaml -------------------------------------------------------------------------------
+// --- the index: media.yaml and the album ------------------------------------------------
 
-/** One new entry in media.yaml. */
+/** One entry in media.yaml, as the helper writes it. */
 export interface Entry {
   readonly kind: "images" | "films";
   readonly key: string;
   readonly width: number;
   readonly height: number;
-  readonly widths?: readonly number[];
-  readonly alt: string;
-  readonly credit: string;
-  readonly licence: string;
+  readonly widths?: readonly number[] | undefined;
+  readonly version?: string | undefined;
+  readonly source?: { readonly name: string; readonly sha256: string } | undefined;
+  readonly placeholder?: boolean | undefined;
+  readonly alt?: string | undefined;
+  readonly credit?: string | undefined;
+  readonly licence?: string | undefined;
 }
 
+/** An album's folder on the media host: `studio/<slug>/`. */
+export const albumPrefix = (album: string): string => `studio/${album}/`;
+
+/** The file's sha256, in hex. */
+export const sha256Of = (file: string): string =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** Every file an entry has on the media host (N-027). */
+export const filesOf = (e: Entry): string[] => {
+  if (!e.version) return [];
+  if (e.kind === "films") return [filmFile(e.key, e.version), posterFile(e.key, e.version)];
+  return (e.widths ?? []).map((w) => imageFile(e.key, e.version as string, w));
+};
+
+/** The entries of one kind in media.yaml whose key is inside a prefix. */
+const entriesIn = (doc: Document, kind: Entry["kind"], prefix: string): Entry[] => {
+  const list = doc.get(kind);
+  if (!isSeq(list)) throw new Error(`${MEDIA_YAML} has no ${kind} list`);
+  return list.items
+    .filter((it) => isMap(it) && String(it.get("key")).startsWith(prefix))
+    .map((it) => Object.assign((it as YAMLMap).toJSON() as object, { kind }) as Entry);
+};
+
 /**
- * Adds entries to media.yaml's text, keeping its comments: a placeholder with the same key is
- * replaced in place; a real entry with the same key stops the run (the helper only adds, N-041).
+ * Writes one entry into media.yaml, keeping its comments and the order: replaces the entry
+ * with the same key in place (keeping its caption and anything else the helper doesn't set),
+ * or appends a new one.
  */
-export const writeEntries = (text: string, entries: readonly Entry[]): string => {
-  const doc: Document = parseDocument(text);
-  for (const e of entries) {
-    const list = doc.get(e.kind);
-    if (!isSeq(list)) throw new Error(`${MEDIA_YAML} has no ${e.kind} list`);
-    const { kind: _kind, ...fields } = e;
-    const node = doc.createNode(fields.widths ? fields : { ...fields, widths: undefined });
-    const at = list.items.findIndex((it) => isMap(it) && it.get("key") === e.key);
-    if (at >= 0) {
-      const old = list.items[at];
-      if (!(isMap(old) && old.get("placeholder") === true))
-        throw new Error(
-          `${e.key} is already in ${MEDIA_YAML} with a real file: give the new one a new key`,
-        );
-      list.items[at] = node;
-    } else list.items.push(node);
+export const putEntry = (doc: Document, e: Entry): void => {
+  const list = doc.get(e.kind);
+  if (!isSeq(list)) throw new Error(`${MEDIA_YAML} has no ${e.kind} list`);
+  const { kind: _kind, ...fields } = e;
+  const at = list.items.findIndex((it) => isMap(it) && it.get("key") === e.key);
+  const old = at >= 0 ? (list.items[at] as YAMLMap).toJSON() : {};
+  const merged: Record<string, unknown> = { ...old, ...fields };
+  delete merged["placeholder"];
+  if (e.kind === "films") delete merged["widths"];
+  // The order a reader expects: key and size, then the file, then the words.
+  const order = ["key", "width", "height", "widths", "version", "source"];
+  const node = doc.createNode(
+    Object.fromEntries([
+      ...order.filter((k) => merged[k] !== undefined).map((k) => [k, merged[k]]),
+      ...Object.entries(merged).filter(([k, v]) => !order.includes(k) && v !== undefined),
+    ]),
+  );
+  if (at >= 0) list.items[at] = node;
+  else list.items.push(node);
+};
+
+/** Removes the entry with a key from media.yaml. */
+export const dropEntry = (doc: Document, kind: Entry["kind"], key: string): void => {
+  const list = doc.get(kind);
+  if (!isSeq(list)) return;
+  list.items = list.items.filter((it) => !(isMap(it) && it.get("key") === key));
+};
+
+/** The number a photo key ends in (`studio/antarctica/07` → 7). */
+const numberOf = (key: string): number => Number(/\/(\d+)$/.exec(key)?.[1] ?? 0);
+
+// --- the plan -----------------------------------------------------------------------------
+
+/** What a run does with each file and entry (N-028). */
+export type Step =
+  | { readonly do: "skip"; readonly file: string; readonly entry: Entry }
+  | { readonly do: "add"; readonly file: string; readonly key: string; readonly film: boolean }
+  | { readonly do: "replace"; readonly file: string; readonly entry: Entry }
+  | {
+      readonly do: "missing";
+      readonly file: string;
+      readonly entry: Entry;
+      readonly absent: readonly string[];
+    }
+  | { readonly do: "gone"; readonly entry: Entry };
+
+/** A folder's files, split into films and photos, in name order. */
+export const folderFiles = (folder: string): { films: string[]; photos: string[] } => {
+  const files = readdirSync(folder)
+    .filter((f) => !f.startsWith("."))
+    .map((f) => join(folder, f))
+    .toSorted((a, b) => (sequenceOf(a) ?? 0) - (sequenceOf(b) ?? 0) || a.localeCompare(b));
+  const films = files.filter((f) => FILM_EXT.has(extname(f).toLowerCase()));
+  const stills = new Set(
+    films.flatMap((f) => STILL_EXT.map((e) => f.slice(0, -extname(f).length) + e)),
+  );
+  const photos = files.filter((f) => PHOTO_EXT.has(extname(f).toLowerCase()) && !stills.has(f));
+  return { films, photos };
+};
+
+/**
+ * Works out what to do (N-028): each file is matched to the album's entries by its name. The
+ * same hash is skipped (or healed, when a size is missing from the bucket); a new hash is
+ * replaced; a new name is added, into the album's first placeholder, else under the next number
+ * nobody has used; an entry whose file is gone from the folder is listed.
+ *
+ * @param bucket Every file under the album's prefix on the media host.
+ */
+export const plan = (
+  album: string,
+  files: { readonly films: readonly string[]; readonly photos: readonly string[] },
+  doc: Document,
+  albumPhotos: readonly string[],
+  bucket: ReadonlySet<string>,
+  hashOf: (file: string) => string = sha256Of,
+): Step[] => {
+  const prefix = albumPrefix(album);
+  const entries = [...entriesIn(doc, "images", prefix), ...entriesIn(doc, "films", prefix)];
+  const byName = new Map(entries.filter((e) => e.source).map((e) => [e.source?.name, e]));
+  const steps: Step[] = [];
+  // Placeholders in the album's order, then numbers past every one used, here or in the bucket.
+  const free = albumPhotos.filter((k) =>
+    entries.some((e) => e.kind === "images" && e.key === k && e.placeholder),
+  );
+  let next =
+    Math.max(
+      0,
+      ...entries.filter((e) => e.kind === "images").map((e) => numberOf(e.key)),
+      ...[...bucket].map((f) => numberOf(f.slice(0, f.lastIndexOf("/")))),
+    ) + 1;
+  const filmKey = `${prefix}film`;
+  for (const file of [...files.films, ...files.photos]) {
+    const film = files.films.includes(file);
+    const known = byName.get(basename(file));
+    if (!known) {
+      if (film) {
+        const real = entries.find((e) => e.key === filmKey && !e.placeholder);
+        if (real)
+          throw new Error(
+            `${album} already has a film, ${real.source?.name ?? filmKey}: an album has one film`,
+          );
+        steps.push({ do: "add", file, key: filmKey, film });
+      } else {
+        const key = free.shift() ?? `${prefix}${String(next++).padStart(2, "0")}`;
+        steps.push({ do: "add", file, key, film });
+      }
+      continue;
+    }
+    if (known.source?.sha256 !== hashOf(file)) {
+      steps.push({ do: "replace", file, entry: known });
+      continue;
+    }
+    const absent = filesOf(known).filter((f) => !bucket.has(f));
+    steps.push(
+      absent.length
+        ? { do: "missing", file, entry: known, absent }
+        : { do: "skip", file, entry: known },
+    );
   }
-  return doc.toString({ lineWidth: 0 });
+  const names = new Set([...files.films, ...files.photos].map((f) => basename(f)));
+  for (const e of entries)
+    if (e.source && !names.has(e.source.name)) steps.push({ do: "gone", entry: e });
+  return steps;
+};
+
+/** One line per step, for the review before anything changes. */
+export const describe = (s: Step, prune = false): string => {
+  switch (s.do) {
+    case "skip":
+      return `skip     ${basename(s.file)}  (${s.entry.key}, unchanged)`;
+    case "add":
+      return `add      ${basename(s.file)}  → ${s.key}`;
+    case "replace":
+      return `replace  ${basename(s.file)}  → ${s.entry.key}  (changed since ${s.entry.version})`;
+    case "missing":
+      return `missing  ${basename(s.file)}  → ${s.entry.key}: upload ${s.absent.map((f) => basename(f)).join(", ")}`;
+    case "gone":
+      return prune
+        ? `prune    ${s.entry.source?.name}  (${s.entry.key}: entry and files removed)`
+        : `gone     ${s.entry.source?.name}  (${s.entry.key}: not in the folder, left alone; --prune removes it)`;
+  }
 };
 
 // --- the run ----------------------------------------------------------------------------------
@@ -520,16 +679,16 @@ export const writeEntries = (text: string, entries: readonly Entry[]): string =>
 /** Options for one run. */
 export interface RunOptions {
   readonly folder: string;
-  /** The key prefix: `<prefix>-<n>` (default: the folder's name). */
-  readonly key?: string | undefined;
-  /** The first number (default 1). */
-  readonly start?: number | undefined;
+  /** The Studio album's slug (default: the folder's name, when it is one). */
+  readonly album?: string | undefined;
   readonly track?: string | undefined;
   readonly shift?: string | undefined;
   readonly nearMinutes?: number | undefined;
   readonly nearKm?: number | undefined;
   readonly allowMissing?: boolean | undefined;
   readonly stripGps?: boolean | undefined;
+  /** Removes the entries and files of photos gone from the folder. */
+  readonly prune?: boolean | undefined;
   readonly credit?: string | undefined;
   readonly licence?: string | undefined;
   /** Answers every question with yes and asks for no alt text (it must then be in the alt file). */
@@ -537,6 +696,8 @@ export interface RunOptions {
   /** A YAML or JSON map of file name to alt text, instead of asking. */
   readonly altFile?: string | undefined;
   readonly mediaYaml?: string | undefined;
+  /** Where the Studio albums are (default content/studio). */
+  readonly studioDir?: string | undefined;
   /** Where files go (default: the driver MEDIA_DRIVER names, R2 or public/media/). */
   readonly storage?: Storage | undefined;
   readonly log?: (line: string) => void;
@@ -547,80 +708,112 @@ export interface RunOptions {
 
 /** What one run did. */
 export interface RunResult {
+  readonly steps: readonly Step[];
   readonly repairs: readonly Repair[];
   readonly gaps: ReadonlyMap<string, readonly Field[]>;
   readonly uploaded: readonly string[];
-  readonly entries: readonly Entry[];
+  readonly deleted: readonly string[];
 }
 
-/** Checks, repairs, sizes, uploads and records a folder. */
+/** The entry a file makes: its size, version and source. */
+export const entryFor = async (file: string, key: string, film: boolean): Promise<Entry> => {
+  const sha256 = sha256Of(file);
+  const common = {
+    key,
+    version: sha256.slice(0, VERSION_LENGTH),
+    source: { name: basename(file), sha256 },
+  };
+  if (film) {
+    const [t] = readTags([file]);
+    return {
+      kind: "films",
+      ...common,
+      width: Number(t?.["ImageWidth"]),
+      height: Number(t?.["ImageHeight"]),
+    };
+  }
+  const meta = await sharp(file).rotate().metadata();
+  const width = meta.autoOrient?.width ?? meta.width;
+  const height = meta.autoOrient?.height ?? meta.height;
+  return { kind: "images", ...common, width, height, widths: widthsFor(width) };
+};
+
+/** The fields the sizes always get from the original and its sidecar, so earlier repairs stay. */
+const CARRIED: ReadonlySet<Field> = new Set(["time", "offset", "location"]);
+
+/** Syncs a folder with its Studio album: checks, repairs, sizes, uploads and records (N-028). */
 export const run = async (o: RunOptions): Promise<RunResult> => {
   const log = o.log ?? ((line: string) => console.log(line));
+  const ask = o.ask ?? prompt;
   const folder = resolve(o.folder);
-  const files = readdirSync(folder)
-    .filter((f) => !f.startsWith("."))
-    .map((f) => join(folder, f))
-    .toSorted((a, b) => (sequenceOf(a) ?? 0) - (sequenceOf(b) ?? 0) || a.localeCompare(b));
-  const films = files.filter((f) => FILM_EXT.has(extname(f).toLowerCase()));
-  const filmStills = new Set(
-    films.flatMap((f) => STILL_EXT.map((e) => f.slice(0, -extname(f).length) + e)),
-  );
-  const photoFiles = files.filter(
-    (f) => PHOTO_EXT.has(extname(f).toLowerCase()) && !filmStills.has(f),
-  );
-  if (!photoFiles.length && !films.length) throw new Error(`No photos or films in ${folder}`);
+  const studio = o.studioDir ?? STUDIO_DIR;
+  const album = o.album ?? basename(folder);
+  const albumFile = join(studio, `${album}.yaml`);
+  if (!existsSync(albumFile))
+    throw new Error(
+      o.album
+        ? `No Studio album "${album}" (${albumFile})`
+        : `"${album}" is not a Studio album's slug: name the album with --album <slug>`,
+    );
+  const files = folderFiles(folder);
+  if (!files.photos.length && !files.films.length)
+    throw new Error(`No photos or films in ${folder}`);
 
-  // 1-2. Check and repair.
+  const media = o.mediaYaml ?? MEDIA_YAML;
+  const doc = parseDocument(readFileSync(media, "utf8"));
+  const albumDoc = parseDocument(readFileSync(albumFile, "utf8"));
+  const photosNode = albumDoc.get("photos");
+  const albumPhotos = isSeq(photosNode)
+    ? photosNode.items.map((it) => String(isScalar(it) ? it.value : it))
+    : [];
+  const storage = o.storage ?? storageFromEnv();
+  const bucket = new Set(await storage.list(albumPrefix(album)));
+  const steps = plan(album, files, doc, albumPhotos, bucket);
+
+  // Check and repair only what is added or replaced.
+  const changing = steps.filter((s) => s.do === "add" || s.do === "replace");
+  const photoFiles = changing.filter((s) => !files.films.includes(s.file)).map((s) => s.file);
   const photos = readPhotos(photoFiles);
-  const repairs = repair(photos, {
-    shift: o.shift,
-    nearMinutes: o.nearMinutes,
-    nearKm: o.nearKm,
-    zoneAt: o.zoneAt ?? zoneAt(photoFiles[0] ?? films[0] ?? ""),
-    track: o.track ? trackPositions(resolve(o.track)) : undefined,
-  });
+  const repairs = photos.length
+    ? repair(photos, {
+        shift: o.shift,
+        nearMinutes: o.nearMinutes,
+        nearKm: o.nearKm,
+        zoneAt: o.zoneAt ?? zoneAt(photoFiles[0] as string),
+        track: o.track ? trackPositions(resolve(o.track)) : undefined,
+      })
+    : [];
   const missing = new Map(
     photos
       .map((p) => [p.file, gaps(p, { stripGps: o.stripGps })] as const)
       .filter(([, g]) => g.length),
   );
 
-  // 3. List them, and stop on a gap unless let through.
-  for (const r of repairs) log(`repair  ${basename(r.file)}  ${r.field} = ${r.value}  (${r.rule})`);
-  for (const [f, g] of missing) log(`missing ${basename(f)}  ${g.join(", ")}`);
+  log(
+    `album ${album}: ${files.photos.length} photo(s), ${files.films.length} film(s) in the folder`,
+  );
+  for (const s of steps) log(describe(s, o.prune));
+  for (const r of repairs)
+    log(`repair   ${basename(r.file)}  ${r.field} = ${r.value}  (${r.rule})`);
+  for (const [f, g] of missing) log(`gap      ${basename(f)}  ${g.join(", ")}`);
   if (missing.size && !o.allowMissing)
     throw new Error(`${missing.size} photo(s) still have gaps: fix them, or pass --allow-missing`);
-  const ask = o.ask ?? prompt;
-  if (
-    !o.yes &&
-    (
-      await ask(`Write ${repairs.length} repair(s) to sidecars and upload? [y/N] `)
-    ).toLowerCase() !== "y"
-  )
-    throw new Error("Stopped before writing anything");
+  const work = steps.filter((s) => s.do !== "skip" && (s.do !== "gone" || o.prune));
+  if (!work.length) {
+    log("Nothing to do: the album matches the folder.");
+    return { steps, repairs, gaps: missing, uploaded: [], deleted: [] };
+  }
+  if (!o.yes && (await ask(`Go ahead with ${work.length} change(s)? [y/N] `)).toLowerCase() !== "y")
+    throw new Error("Stopped before changing anything");
+
   const repaired = new Map<string, Set<Field>>();
   for (const r of repairs) repaired.set(r.file, (repaired.get(r.file) ?? new Set()).add(r.field));
   for (const p of photos) writeSidecar(p, repaired.get(p.file) ?? new Set());
+  const all = new Map(readPhotos(files.photos).map((p) => [p.file, p]));
 
-  // Keys and words.
-  const prefix = o.key ?? basename(folder);
-  const start = o.start ?? 1;
-  const media = o.mediaYaml ?? MEDIA_YAML;
   const alts = o.altFile
     ? (parseDocument(readFileSync(o.altFile, "utf8")).toJS() as Record<string, string>)
     : {};
-  const items = [
-    ...films.map((f) => ({ file: f, film: true })),
-    ...photoFiles.map((f) => ({ file: f, film: false })),
-  ];
-  const keyOf = new Map(
-    items.map((it, i) => [
-      it.file,
-      it.film
-        ? `${prefix}-film${films.length > 1 ? `-${i + 1}` : ""}`
-        : `${prefix}-${start + i - films.length}`,
-    ]),
-  );
   const altFor = async (file: string): Promise<string> => {
     const given = alts[basename(file)];
     if (given) return given;
@@ -630,71 +823,93 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     return a;
   };
 
-  // 4-6. Sizes, films and uploads.
-  const storage = o.storage ?? storageFromEnv();
-  const work = mkdtempSync(join(tmpdir(), "media-"));
+  const tmp = mkdtempSync(join(tmpdir(), "media-"));
   const uploaded: string[] = [];
-  const entries: Entry[] = [];
+  const deleted: string[] = [];
   const put = async (key: string, file: string, type: string): Promise<void> => {
-    if (await storage.has(key))
-      throw new Error(`${key} is already in ${storage.name}: the helper only adds`);
     await storage.put(key, readFileSync(file), type);
     uploaded.push(key);
-    log(`upload  ${key}`);
+    log(`upload   ${key}`);
   };
-  /* oxlint-disable no-await-in-loop -- one file at a time, in order, so a failure stops the run where it is */
-  try {
-    for (const film of films) {
-      const key = keyOf.get(film) as string;
-      const [t] = readTags([film]);
-      const width = Number(t?.["ImageWidth"]);
-      const height = Number(t?.["ImageHeight"]);
-      const poster = join(work, `${key}-poster.jpg`);
-      await makePoster(film, width, poster);
-      await put(`${key}.mp4`, film, "video/mp4");
-      await put(`${key}-poster.jpg`, poster, "image/jpeg");
-      entries.push({
-        kind: "films",
-        key,
-        width,
-        height,
-        alt: await altFor(film),
-        credit: o.credit ?? DEFAULT_CREDIT,
-        licence: o.licence ?? DEFAULT_LICENCE,
-      });
-    }
-    for (const p of photos) {
-      const key = keyOf.get(p.file) as string;
-      const meta = await sharp(p.file).rotate().metadata();
-      const width = meta.autoOrient?.width ?? meta.width ?? p.width;
-      const height = meta.autoOrient?.height ?? meta.height ?? p.height;
-      const widths = widthsFor(width);
-      const alt = await altFor(p.file);
-      for (const w of widths) {
-        const out = join(work, `${key}-${w}.webp`);
-        await makeSize(p, w, out, repaired.get(p.file) ?? new Set(), o.stripGps);
-        await put(`${key}-${w}.webp`, out, "image/webp");
+  const remove = async (key: string): Promise<void> => {
+    await storage.delete(key);
+    deleted.push(key);
+    log(`delete   ${key}`);
+  };
+  /** Makes and uploads an entry's files, only those in `only` when given. */
+  /* oxlint-disable no-await-in-loop -- one size at a time keeps memory and the log in order */
+  const upload = async (file: string, e: Entry, only?: ReadonlySet<string>): Promise<void> => {
+    const want = (f: string): boolean => !only || only.has(f);
+    if (e.kind === "films") {
+      const poster = join(tmp, "poster.jpg");
+      if (want(filmFile(e.key, e.version as string)))
+        await put(filmFile(e.key, e.version as string), file, "video/mp4");
+      if (want(posterFile(e.key, e.version as string))) {
+        await makePoster(file, e.width, poster);
+        await put(posterFile(e.key, e.version as string), poster, "image/jpeg");
       }
-      entries.push({
-        kind: "images",
-        key,
-        width,
-        height,
-        widths,
-        alt,
-        credit: o.credit ?? DEFAULT_CREDIT,
-        licence: o.licence ?? DEFAULT_LICENCE,
-      });
+      return;
     }
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+    const p = all.get(file) as Photo;
+    for (const w of e.widths ?? []) {
+      const name = imageFile(e.key, e.version as string, w);
+      if (!want(name)) continue;
+      const out = join(tmp, `${w}.webp`);
+      await makeSize(p, w, out, CARRIED, o.stripGps);
+      await put(name, out, "image/webp");
+    }
+  };
   /* oxlint-enable no-await-in-loop */
 
-  // 7. Record them.
-  writeFileSync(media, writeEntries(readFileSync(media, "utf8"), entries));
-  log(`wrote   ${entries.length} entr${entries.length === 1 ? "y" : "ies"} to ${media}`);
-  return { repairs, gaps: missing, uploaded, entries };
+  /* oxlint-disable no-await-in-loop -- one file at a time, in order, so a failure stops the run where it is */
+  try {
+    for (const s of work) {
+      if (s.do === "add") {
+        const e = await entryFor(s.file, s.key, s.film);
+        const named: Entry = {
+          ...e,
+          alt: await altFor(s.file),
+          credit: o.credit ?? DEFAULT_CREDIT,
+          licence: o.licence ?? DEFAULT_LICENCE,
+        };
+        await upload(s.file, named);
+        putEntry(doc, named);
+        if (s.film) {
+          const filmNode = albumDoc.get("film");
+          if (!isMap(filmNode)) log(`note     add a film: block to ${albumFile} for ${s.key}`);
+        } else if (!albumPhotos.includes(s.key)) {
+          if (isSeq(photosNode)) photosNode.add(albumDoc.createNode(s.key));
+          else albumDoc.set("photos", [s.key]);
+          albumPhotos.push(s.key);
+        }
+      } else if (s.do === "replace") {
+        const e = await entryFor(s.file, s.entry.key, s.entry.kind === "films");
+        await upload(s.file, e);
+        putEntry(doc, e);
+        // The old files go only after the new ones are in.
+        for (const f of filesOf(s.entry)) await remove(f);
+      } else if (s.do === "missing") {
+        await upload(s.file, s.entry, new Set(s.absent));
+      } else if (s.do === "gone") {
+        for (const f of filesOf(s.entry)) await remove(f);
+        dropEntry(doc, s.entry.kind, s.entry.key);
+        if (isSeq(photosNode))
+          photosNode.items = photosNode.items.filter(
+            (it) => !(isScalar(it) && it.value === s.entry.key),
+          );
+      }
+      // Record as we go, so a run that stops halfway leaves an index that matches the bucket.
+      writeFileSync(media, doc.toString({ lineWidth: 0 }));
+      writeFileSync(albumFile, albumDoc.toString({ lineWidth: 0 }));
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  /* oxlint-enable no-await-in-loop */
+  log(
+    `done     ${uploaded.length} uploaded, ${deleted.length} deleted; review and commit ${media} and ${albumFile}`,
+  );
+  return { steps, repairs, gaps: missing, uploaded, deleted };
 };
 
 /** Asks one question on the terminal. */
@@ -718,7 +933,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
       continue;
     }
     const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
-    const boolean = ["allow-missing", "strip-gps", "yes"].includes(name);
+    const boolean = ["allow-missing", "strip-gps", "prune", "yes"].includes(name);
     flags.set(name, inline ?? (boolean ? true : (argv[++i] ?? "")));
   }
   const text = (k: string): string | undefined => {
@@ -730,18 +945,18 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
   const folder = rest[0] ?? text("media");
   if (!folder)
     throw new Error(
-      "usage: web:setup --media <folder> [--track file.gpx] [--shift ±HH:MM] [--allow-missing] [--strip-gps]",
+      "usage: web:setup --media <folder> [--album slug] [--track file.gpx] [--shift ±HH:MM] [--allow-missing] [--strip-gps] [--prune] [--yes]",
     );
   return {
     folder,
-    key: text("key"),
-    start: num("start"),
+    album: text("album"),
     track: text("track"),
     shift: text("shift"),
     nearMinutes: num("near-minutes"),
     nearKm: num("near-km"),
     allowMissing: flags.has("allow-missing"),
     stripGps: flags.has("strip-gps"),
+    prune: flags.has("prune"),
     credit: text("credit"),
     licence: text("licence"),
     yes: flags.has("yes"),

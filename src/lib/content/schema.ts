@@ -10,6 +10,7 @@
  */
 
 import { z } from "zod";
+import { MEDIA_KEY, MEDIA_VERSION } from "../media-files.ts";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -302,8 +303,27 @@ export const accessibilitySchema = z.strictObject({
   issue: text,
 });
 
+/** A media key: its folder on the media host, under a section (media plan N-027). */
+const mediaKey = z
+  .string()
+  .regex(MEDIA_KEY, "a folder under a section, such as studio/antarctica/01 or site/avatar");
+
+/** What an uploaded file came from, so the helper can tell a changed file (media plan N-028). */
+const mediaSource = z.strictObject({
+  /** The original's file name in the album's folder. */
+  name: text,
+  /** Its sha256, in hex. */
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, "a sha256 in hex"),
+});
+
 /** What a reader and a reuser need to know about one image or film (N-071). */
 const mediaFacts = {
+  /** The first 8 hex characters of the source's sha256, in every file name (media plan N-029). */
+  version: z.string().regex(MEDIA_VERSION, "8 hex characters").optional(),
+  /** What it was uploaded from. */
+  source: mediaSource.optional(),
+  /** Reserved for the tags plan; nothing reads it yet. */
+  tags: z.array(text).optional(),
   /** What it shows, for people who cannot see it. A page may give its own. */
   alt: text.optional(),
   /** Who made it. */
@@ -343,7 +363,7 @@ export const mediaSchema = z.strictObject({
   images: z.array(
     z
       .strictObject({
-        key: text,
+        key: mediaKey,
         width: z.number().int().positive(),
         height: z.number().int().positive(),
         widths: z.array(z.number().int().positive()).min(1),
@@ -355,7 +375,7 @@ export const mediaSchema = z.strictObject({
   films: z.array(
     z
       .strictObject({
-        key: text,
+        key: mediaKey,
         width: z.number().int().positive(),
         height: z.number().int().positive(),
         placeholder: z.boolean().optional(),

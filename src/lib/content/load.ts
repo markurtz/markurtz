@@ -271,7 +271,7 @@ const projectViews = (r: ProjectRecord): Project[] => {
 };
 
 /** The key of the one placeholder an album with no uploaded photos or film shows. */
-export const COMING_SOON = "coming-soon";
+export const COMING_SOON = "site/coming-soon";
 
 /**
  * An album as its pages show it: only uploaded photos and film. One with neither, and no video,

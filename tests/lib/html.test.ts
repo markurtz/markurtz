@@ -35,8 +35,8 @@ describe("pageContext @smoke", () => {
 
   test("a placeholder photo shows the placeholder, and a local photo its imported file", () => {
     const ctx = pageContext("studio/");
-    expect(ctx.src("amalfi-1")).toMatch(/placeholder(\.[\w-]+)?\.svg/);
-    expect(ctx.src("avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
+    expect(ctx.src("studio/mediterranean-2025/01")).toMatch(/placeholder(\.[\w-]+)?\.svg/);
+    expect(ctx.src("site/avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
   });
 
   test("throws on an image or film that media.yaml does not list", () => {

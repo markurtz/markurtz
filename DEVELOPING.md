@@ -115,21 +115,35 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
 
-### Add photos or a film
+### Add or update an album
 
 ```bash
 mise run web:setup --media ~/Pictures/antarctica
+mise run web:setup --media ~/Pictures/"Petermann Island" --album antarctica
 ```
 
-For each photo the helper:
+Point the helper at a folder of photos (and at most one `.mp4` film) for one Studio album. The album is the folder's name when that is an album's slug (`content/studio/<slug>.yaml`); otherwise name it with `--album`. Run it again whenever the folder changes: it keeps the album in step with the folder and never repeats an upload.
+
+Each entry in `content/media.yaml` records the file it came from (`source: { name, sha256 }`), so the helper matches each file in the folder by name:
+
+| The file | What happens |
+|---|---|
+| Same name, same hash | Skipped. A size missing from the bucket is uploaded again, so a run that stopped halfway heals on the next one. |
+| Same name, new hash (re-edited or re-exported) | Replaced: a new version is uploaded, the entry is updated, and the old version's files are deleted once the new ones are in. Alt text and captions stay. |
+| New name | Added, into the album's first placeholder, else under the next number nobody has used, and appended to the album's `photos` list (reorder it by hand if you like). |
+| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry and its files. |
+
+Before changing anything it prints that plan and asks (`--yes` skips the question). Then, for each photo it adds or replaces:
 
 1. Checks the camera, lens, capture time, time zone offset and location.
-2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date.
-3. Lists every repair and every gap. It stops on a gap unless you pass `--allow-missing`, and asks before it uploads (`--yes` skips the question).
-4. Makes WebP at 480, 960, 1600 and 2400 px wide, keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
-5. Asks for each photo's alt text (or reads a YAML map of file name to alt text from `--alt-file`), uploads, and writes the entries to `content/media.yaml` with the credit "Mark Kurtz" and the licence CC BY-NC 4.0. An entry replaces the placeholder with the same key.
+2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date. A sidecar you write yourself counts too.
+3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
+4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
+5. For a new photo, asks for its alt text (or reads a YAML map of file name to alt text from `--alt-file`) and gives it the credit "Mark Kurtz" and the licence CC BY-NC 4.0.
 
-Keys are `<folder name>-1`, `-2` and so on in file order (`--key` and `--start` change them). A film (`.mp4`) is uploaded as is, with a poster made from a still of the same name beside it, or from its first frame if ffmpeg is installed. The helper only adds: a key already in the bucket or in `media.yaml` stops the run, so a replaced photo gets a new key.
+Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
+
+The helper saves `media.yaml` and the album file after each photo. Review them with `git diff` and commit them.
 
 Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally.
 

@@ -12,8 +12,8 @@ kinds:
   - photo
   - travel
 photos:
-  - tulum-3
-  - tulum-1
-  - tulum-2
-  - tulum-4
+  - studio/cancun-tulum-2024/01
+  - studio/cancun-tulum-2024/02
+  - studio/cancun-tulum-2024/03
+  - studio/cancun-tulum-2024/04
 order: 13

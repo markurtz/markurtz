@@ -15,6 +15,7 @@ import { localPhotoFile, PLACEHOLDER_FILE } from "./assets";
 import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
+import { filmFile, imageFile, posterFile, versionOf } from "./media-files";
 import { routes } from "./routes";
 
 /** Preview size. */
@@ -27,8 +28,15 @@ export const ogKeys = (): string[] =>
 /** Whether a preview key is a placeholder photo or a placeholder film's poster. */
 const isPlaceholder = (key: string): boolean =>
   key.endsWith("-poster")
-    ? content.media.films.some((f) => `${f.key}-poster` === key && f.placeholder)
+    ? filmOfPoster(key).placeholder === true
     : imageByKey(key).placeholder === true;
+
+/** The film a `<film key>-poster` preview key belongs to. */
+const filmOfPoster = (key: string): (typeof content.media.films)[number] => {
+  const film = content.media.films.find((f) => `${f.key}-poster` === key);
+  if (!film) throw new Error(`No film for the preview ${key} in content/media.yaml`);
+  return film;
+};
 
 /**
  * Where a preview's source is: a file in src/assets (the placeholder, or a photo kept in the
@@ -39,8 +47,8 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
   const local = key.endsWith("-poster") ? undefined : localPhotoFile(key);
   if (local) return { file: local };
   const name = key.endsWith("-poster")
-    ? `${key}.jpg`
-    : `${key}-${Math.max(...imageByKey(key).widths)}.webp`;
+    ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
+    : imageFile(key, versionOf(imageByKey(key)), Math.max(...imageByKey(key).widths));
   return { url: `${MEDIA_BASE}${name}` };
 };
 
@@ -88,10 +96,12 @@ export const loadSource = async (
 /** Every real file a page points at on the media host: each photo size, each film and poster. */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
-    i.placeholder || localPhotoFile(i.key) ? [] : i.widths.map((w) => `${i.key}-${w}.webp`),
+    i.placeholder || localPhotoFile(i.key)
+      ? []
+      : i.widths.map((w) => imageFile(i.key, versionOf(i), w)),
   ),
   ...content.media.films.flatMap((f) =>
-    f.placeholder ? [] : [`${f.key}.mp4`, `${f.key}-poster.jpg`],
+    f.placeholder ? [] : [filmFile(f.key, versionOf(f)), posterFile(f.key, versionOf(f))],
   ),
 ];
 

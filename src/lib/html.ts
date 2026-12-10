@@ -11,6 +11,7 @@
 
 import { localPhoto, PLACEHOLDER_IMAGE } from "./assets";
 import { MEDIA_BASE } from "./config";
+import { filmFile, imageFile, posterFile, versionOf } from "./media-files";
 import { content, imageByKey } from "./content";
 import { markHeld, unmark } from "./held";
 
@@ -121,7 +122,7 @@ export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
     src: ctx.src(key),
     srcset:
       image.widths.length > 1 && !image.placeholder
-        ? image.widths.map((w) => `${media}${key}-${w}.webp ${w}w`).join(", ")
+        ? image.widths.map((w) => `${media}${imageFile(key, versionOf(image), w)} ${w}w`).join(", ")
         : undefined,
     width: image.width,
     height: image.height,
@@ -154,13 +155,14 @@ export const pageContext = (path: string): PageContext => {
     if (image.placeholder) return placeholder;
     const local = localPhoto(key);
     if (local) return local.src;
-    return `${media}${key}-${Math.max(...image.widths)}.webp`;
+    return `${media}${imageFile(key, versionOf(image), Math.max(...image.widths))}`;
   };
   const film = (key: string): FilmSource => {
     const record = content.media.films.find((f) => f.key === key);
     if (!record) throw new Error(`No film "${key}" in content/media.yaml`);
     if (record.placeholder) return { src: null, poster: placeholder };
-    return { src: `${media}${key}.mp4`, poster: `${media}${key}-poster.jpg` };
+    const v = versionOf(record);
+    return { src: `${media}${filmFile(key, v)}`, poster: `${media}${posterFile(key, v)}` };
   };
   return { path, root, href, asset: (p) => `${root}${p}`, src, film };
 };

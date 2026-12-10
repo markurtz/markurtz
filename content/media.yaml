@@ -2,539 +2,443 @@
 # caption is optional). A placeholder has no file yet: it shows
 # src/assets/placeholder.svg until the real photo or film is uploaded.
 images:
-  - key: avatar
+  - key: site/avatar
     width: 400
     height: 400
     widths:
       - 400
     alt: Mark Kurtz
     licence: All rights reserved
-  - key: amalfi-1
+  - key: studio/mediterranean-2025/02
     width: 800
     height: 530
     widths:
       - 800
     placeholder: true
-  - key: amalfi-2
+  - key: studio/mediterranean-2025/05
     width: 800
     height: 454
     widths:
       - 800
     placeholder: true
-  - key: antarctica-1
+  - key: studio/antarctica/02
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: antarctica-2
+  - key: studio/antarctica/03
     width: 800
     height: 464
     widths:
       - 800
     placeholder: true
-  - key: antarctica-3
+  - key: studio/antarctica/04
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: antarctica-4
+  - key: studio/antarctica/01
     width: 800
     height: 400
     widths:
       - 800
     placeholder: true
-  - key: antarctica-5
+  - key: studio/antarctica/05
     width: 800
     height: 435
     widths:
       - 800
     placeholder: true
-  - key: antarctica-6
+  - key: studio/antarctica/06
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: bled-1
+  - key: studio/slovenia-2023/02
     width: 800
     height: 316
     widths:
       - 800
     placeholder: true
-  - key: bled-2
+  - key: studio/slovenia-2023/04
     width: 800
     height: 254
     widths:
       - 800
     placeholder: true
-  - key: bled-3
+  - key: studio/slovenia-2023/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: bled-4
+  - key: studio/slovenia-2023/03
     width: 800
     height: 395
     widths:
       - 800
     placeholder: true
-  - key: boston-1
+  - key: studio/jetblue-25-for-25/05
     width: 800
     height: 450
     widths:
       - 800
     placeholder: true
-  - key: burning-1
+  - key: studio/burning-man-2026/01
     width: 800
     height: 370
     widths:
       - 800
     placeholder: true
-  - key: burning-2
+  - key: studio/burning-man-2026/02
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: burning-3
+  - key: studio/burning-man-2026/05
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: burning-4
+  - key: studio/burning-man-2026/03
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: burning-5
+  - key: studio/burning-man-2026/04
     width: 800
     height: 328
     widths:
       - 800
     placeholder: true
-  - key: canyon-1
+  - key: studio/jetblue-25-for-25/01
     width: 800
     height: 255
     widths:
       - 800
     placeholder: true
-  - key: canyon-2
+  - key: studio/jetblue-25-for-25/03
     width: 800
     height: 554
     widths:
       - 800
     placeholder: true
-  - key: cappadocia-1
+  - key: studio/mediterranean-2025/03
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: dolomites-1
+  - key: studio/italy-2023/03
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: dolomites-2
+  - key: studio/italy-2023/01
     width: 800
     height: 444
     widths:
       - 800
     placeholder: true
-  - key: eclipse-1
+  - key: studio/eclipse-cruise-2026/02
     width: 800
     height: 333
     widths:
       - 800
     placeholder: true
-  - key: egypt-1
+  - key: studio/egypt-2026/03
     width: 800
     height: 531
     widths:
       - 800
     placeholder: true
-  - key: egypt-3
+  - key: studio/egypt-2026/01
     width: 800
     height: 547
     widths:
       - 800
     placeholder: true
-  - key: florence-1
+  - key: studio/italy-2023/04
     width: 800
     height: 468
     widths:
       - 800
     placeholder: true
-  - key: florence-2
+  - key: studio/italy-2023/02
     width: 800
     height: 498
     widths:
       - 800
     placeholder: true
-  - key: greenland-1
+  - key: studio/eclipse-cruise-2026/01
     width: 800
     height: 237
     widths:
       - 800
     placeholder: true
-  - key: greenland-2
+  - key: studio/eclipse-cruise-2026/03
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: greenland-3
+  - key: studio/eclipse-cruise-2026/05
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: greenland-4
+  - key: studio/eclipse-cruise-2026/04
     width: 800
     height: 517
     widths:
       - 800
     placeholder: true
-  - key: iceland-1
+  - key: studio/iceland-2025/01
     width: 800
     height: 428
     widths:
       - 800
     placeholder: true
-  - key: iceland-2
+  - key: studio/iceland-2025/03
     width: 800
     height: 531
     widths:
       - 800
     placeholder: true
-  - key: iceland-3
+  - key: studio/iceland-2025/02
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: lofoten-1
+  - key: studio/nordics-2023/03
     width: 800
     height: 566
     widths:
       - 800
     placeholder: true
-  - key: lofoten-2
+  - key: studio/nordics-2023/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: napali-1
+  - key: studio/hawaii-2022/02
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: napali-2
+  - key: studio/hawaii-2022/03
     width: 800
     height: 353
     widths:
       - 800
     placeholder: true
-  - key: napali-3
+  - key: studio/hawaii-2022/01
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: napali-4
+  - key: studio/hawaii-2022/04
     width: 800
     height: 535
     widths:
       - 800
     placeholder: true
-  - key: nyc-1
+  - key: studio/jetblue-25-for-25/02
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: nyc-2
+  - key: studio/jetblue-25-for-25/04
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: paris-1
+  - key: studio/france-2024/01
     width: 800
     height: 512
     widths:
       - 800
     placeholder: true
-  - key: paris-2
+  - key: studio/france-2024/03
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: paris-3
+  - key: studio/france-2024/02
     width: 800
     height: 320
     widths:
       - 800
     placeholder: true
-  - key: paris-4
+  - key: studio/france-2024/04
     width: 800
     height: 286
     widths:
       - 800
     placeholder: true
-  - key: petra-1
+  - key: studio/jordan-2026/01
     width: 800
     height: 614
     widths:
       - 800
     placeholder: true
-  - key: petra-2
+  - key: studio/egypt-2026/02
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: print3d-1
-    width: 800
-    height: 530
-    widths:
-      - 800
-    placeholder: true
-  - key: print3d-2
-    width: 800
-    height: 600
-    widths:
-      - 800
-    placeholder: true
-  - key: ps180
+  - key: workshop/coffee-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps201
+  - key: workshop/pet-shelf/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps307
+  - key: workshop/kitchen-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps42
+  - key: workshop/queen-bed/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps490
+  - key: workshop/curved-bar-and-shelving/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps491
+  - key: workshop/couches/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps527
+  - key: workshop/entryway-bench/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps528
+  - key: workshop/dining-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: ps534
-    width: 800
-    height: 534
-    widths:
-      - 800
-    placeholder: true
-  - key: ps553
-    width: 800
-    height: 534
-    widths:
-      - 800
-    placeholder: true
-  - key: ps625
-    width: 800
-    height: 534
-    widths:
-      - 800
-    placeholder: true
-  - key: ps775
-    width: 800
-    height: 534
-    widths:
-      - 800
-    placeholder: true
-  - key: santorini-1
+  - key: studio/mediterranean-2025/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: santorini-2
+  - key: studio/mediterranean-2025/04
     width: 800
     height: 302
     widths:
       - 800
     placeholder: true
-  - key: shop-1
-    width: 800
-    height: 486
-    widths:
-      - 800
-    placeholder: true
-  - key: tallinn-1
+  - key: studio/nordics-2023/02
     width: 800
     height: 322
     widths:
       - 800
     placeholder: true
-  - key: tallinn-2
+  - key: studio/nordics-2023/04
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: tulum-1
+  - key: studio/cancun-tulum-2024/02
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: tulum-2
+  - key: studio/cancun-tulum-2024/03
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: tulum-3
+  - key: studio/cancun-tulum-2024/01
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: tulum-4
+  - key: studio/cancun-tulum-2024/04
     width: 800
     height: 600
     widths:
       - 800
     placeholder: true
-  - key: wedding-1
-    width: 800
-    height: 497
-    widths:
-      - 800
-    placeholder: true
-  - key: wedding-2
-    width: 800
-    height: 531
-    widths:
-      - 800
-    placeholder: true
-  - key: wedding-3
-    width: 800
-    height: 537
-    widths:
-      - 800
-    placeholder: true
-  - key: wedding-4
-    width: 800
-    height: 450
-    widths:
-      - 800
-    placeholder: true
-  - key: wedding-5
-    width: 800
-    height: 600
-    widths:
-      - 800
-    placeholder: true
-  - key: wedding-6
-    width: 800
-    height: 600
-    widths:
-      - 800
-    placeholder: true
-  - key: wood-3
-    width: 800
-    height: 533
-    widths:
-      - 800
-    placeholder: true
-  - key: wood-4
-    width: 800
-    height: 533
-    widths:
-      - 800
-    placeholder: true
-  - key: wood-7
-    width: 800
-    height: 476
-    widths:
-      - 800
-    placeholder: true
-  - key: wood-9
+  - key: workshop/entertainment-center/01
     width: 800
     height: 522
     widths:
       - 800
     placeholder: true
-  - key: roof-deck-sectional-1
+  - key: workshop/roof-deck-sectional/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: fj-cruiser-bass-lights-1
+  - key: workshop/fj-cruiser-bass-lights/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: first-robotics-robot-1
+  - key: workshop/first-robotics-robot/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: coming-soon
+  - key: site/coming-soon
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
 films:
-  - key: antarctica-film
+  - key: studio/antarctica/film
     width: 960
     height: 540
     placeholder: true
-  - key: burning-film
+  - key: studio/burning-man-2026/film
     width: 960
     height: 540
     placeholder: true
-  - key: iceland-film
+  - key: studio/iceland-2025/film
     width: 960
     height: 540
     placeholder: true
