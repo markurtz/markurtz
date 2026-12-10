@@ -20,6 +20,8 @@ import {
   readPhotos,
   repair,
   plan,
+  TAG_GROUPS,
+  tagsFrom,
   putEntry,
   dropEntry,
   run,
@@ -32,7 +34,7 @@ import {
   type Photo,
 } from "../../.config/mise/tasks/web/lib/media";
 import type { Storage } from "../../.config/mise/tasks/web/lib/storage";
-import { mediaSchema } from "../../src/lib/content/schema";
+import { mediaSchema, TAG_GROUPS as SITE_TAG_GROUPS } from "../../src/lib/content/schema";
 
 const exif = (args: string[]): string => execFileSync("exiftool", args, { encoding: "utf8" });
 
@@ -61,6 +63,8 @@ interface Fixture {
   readonly lat?: number;
   readonly lon?: number;
   readonly lens?: boolean;
+  /** Lightroom keywords, as lr:hierarchicalSubject paths. */
+  readonly keywords?: readonly string[];
 }
 
 /** Writes a JPEG with EXIF to a folder. */
@@ -82,6 +86,7 @@ const photo = async (dir: string, name: string, f: Fixture, width = 2600): Promi
       `-GPSLongitude=${f.lon}`,
       `-GPSLongitudeRef=${f.lon < 0 ? "W" : "E"}`,
     );
+  for (const k of f.keywords ?? []) args.push(`-XMP-lr:HierarchicalSubject+=${k}`);
   exif([...args, file]);
   return file;
 };
@@ -261,6 +266,32 @@ films: []
 /** A fake sha256 made of one character. */
 const sha = (c: string): string => c.repeat(64);
 
+describe("tags from Lightroom keywords (photo tags N-091, N-092)", () => {
+  const lists = { subject: ["penguin", "glacier"], people: ["Mark Kurtz"], theme: ["wildlife"] };
+
+  test("the helper and the site agree on the groups", () => {
+    expect(TAG_GROUPS).toEqual(SITE_TAG_GROUPS);
+  });
+
+  test("the parent keyword names the group, and only people keep their capitals", () => {
+    expect(
+      tagsFrom(["Subject|Penguin", "People|Mark Kurtz", "Theme|Wildlife", "Subject"], lists),
+    ).toEqual({
+      tags: { subject: ["penguin"], people: ["Mark Kurtz"], theme: ["wildlife"] },
+      problems: [],
+    });
+    expect(tagsFrom([], lists)).toEqual({ tags: undefined, problems: [] });
+  });
+
+  test("a keyword with no group, another parent or not in its list is named", () => {
+    expect(tagsFrom(["Penguin", "Places|Antarctica", "Subject|Seal"], lists).problems).toEqual([
+      '"Penguin" has no group: file it under Subject, People or Theme in Lightroom',
+      '"Places|Antarctica" is under "Places", not Subject, People or Theme',
+      'subject tag "seal" is not in content/labels.yaml: add it, or fix the keyword',
+    ]);
+  });
+});
+
 describe("the sync plan (N-028)", () => {
   const doc = (): ReturnType<typeof parseDocument> =>
     parseDocument(`images:
@@ -317,19 +348,26 @@ films: []
 });
 
 /** A copy of media.yaml and one album, so a run changes nothing in the repo. */
-const sandbox = (album: string): { media: string; studioDir: string; albumFile: string } => {
+const sandbox = (
+  album: string,
+): { media: string; studioDir: string; albumFile: string; labelsYaml: string } => {
   const root = mkdtempSync(join(tmpdir(), "content-"));
   const studioDir = join(root, "studio");
   mkdirSync(studioDir);
   const media = join(root, "media.yaml");
   copyFileSync("content/media.yaml", media);
+  const labelsYaml = join(root, "labels.yaml");
+  writeFileSync(
+    labelsYaml,
+    "media:\n  subject: [penguin, glacier]\n  people: [Mark Kurtz]\n  theme: [wildlife]\n",
+  );
   const albumFile = join(studioDir, `${album}.yaml`);
   try {
     copyFileSync(`content/studio/${album}.yaml`, albumFile);
   } catch {
     writeFileSync(albumFile, "photos: []\n");
   }
-  return { media, studioDir, albumFile };
+  return { media, studioDir, albumFile, labelsYaml };
 };
 const entries = (media: string): ReturnType<typeof mediaSchema.parse>["images"] =>
   mediaSchema.parse(parse(readFileSync(media, "utf8"))).images;
@@ -391,6 +429,7 @@ describe("with exiftool", () => {
         altFile: alts,
         mediaYaml: box.media,
         studioDir: box.studioDir,
+        labelsYaml: box.labelsYaml,
         storage: bucket,
         log: (l) => lines.push(l),
         zoneAt: () => "America/Punta_Arenas",
@@ -560,6 +599,69 @@ describe("with exiftool", () => {
     });
   });
 
+  test("keywords become tags, an unknown one stops the run, and --tags-only uploads nothing (photo tags N-091, N-092, N-094)", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "keywords-"));
+    const file = await photo(
+      folder,
+      "IMG_1.jpg",
+      {
+        time: "2026:01:10 14:00:00",
+        offset: "-03:00",
+        lat: -64.8,
+        lon: -63.5,
+        keywords: [
+          "Subject|Penguin",
+          "People|Mark Kurtz",
+          "Theme|Wildlife",
+          "Subject|Leopard Seal",
+        ],
+      },
+      600,
+    );
+    const alts = join(folder, "..", `${Date.now()}-kw-alts.yaml`);
+    writeFileSync(alts, "IMG_1.jpg: A penguin\n");
+    const box = sandbox("kw");
+    const bucket = memory();
+    const lines: string[] = [];
+    const base = {
+      folder,
+      album: "kw",
+      yes: true,
+      altFile: alts,
+      mediaYaml: box.media,
+      studioDir: box.studioDir,
+      labelsYaml: box.labelsYaml,
+      storage: bucket,
+      log: (l: string) => lines.push(l),
+      zoneAt: noZone,
+    };
+    // "leopard seal" is not in the list: the run stops before anything is uploaded, and names it.
+    await expect(run(base)).rejects.toThrow(/can't be filed as tags/);
+    expect(lines.some((l) => l.includes('subject tag "leopard seal" is not in'))).toBe(true);
+    expect(bucket.objects.size).toBe(0);
+
+    // With the keyword fixed, each tag lands in its group.
+    exif(["-q", "-overwrite_original", "-XMP-lr:HierarchicalSubject-=Subject|Leopard Seal", file]);
+    await run(base);
+    const tagged = entries(box.media).find((i) => i.key === "studio/kw/01");
+    expect(tagged?.tags).toEqual({
+      subject: ["penguin"],
+      people: ["Mark Kurtz"],
+      theme: ["wildlife"],
+    });
+    const uploaded = bucket.objects.size;
+
+    // A keyword edit with --tags-only updates media.yaml and uploads and deletes nothing.
+    exif(["-q", "-overwrite_original", "-XMP-lr:HierarchicalSubject+=Subject|Glacier", file]);
+    const retagged = await run({ ...base, tagsOnly: true });
+    expect(retagged.uploaded).toEqual([]);
+    expect(retagged.deleted).toEqual([]);
+    expect(bucket.objects.size).toBe(uploaded);
+    const after = entries(box.media).find((i) => i.key === "studio/kw/01");
+    expect(after?.tags?.subject).toEqual(["penguin", "glacier"]);
+    expect(after?.version).toBe(tagged?.version);
+  });
+
   test("a folder that isn't an album's slug needs --album", async () => {
     const folder = mkdtempSync(join(tmpdir(), "not-an-album-"));
     await photo(folder, "IMG_1.jpg", {}, 64);
@@ -570,6 +672,7 @@ describe("with exiftool", () => {
         yes: true,
         mediaYaml: box.media,
         studioDir: box.studioDir,
+        labelsYaml: box.labelsYaml,
         storage: memory(),
         log: () => undefined,
       }),
@@ -594,6 +697,7 @@ describe("with exiftool", () => {
       altFile: alts,
       mediaYaml: box.media,
       studioDir: box.studioDir,
+      labelsYaml: box.labelsYaml,
       log: () => undefined,
       zoneAt: noZone,
     };
@@ -627,6 +731,7 @@ describe("with exiftool", () => {
       altFile: alts,
       mediaYaml: box.media,
       studioDir: box.studioDir,
+      labelsYaml: box.labelsYaml,
       storage: bucket,
       log: () => undefined,
       zoneAt: noZone,

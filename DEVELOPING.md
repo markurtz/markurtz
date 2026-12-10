@@ -149,6 +149,19 @@ Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it
 
 The deploy build checks that every real file in `media.yaml` is on the media host and fails if one is missing. Pull request and local builds show the placeholder and warn instead.
 
+### Tag photos in Lightroom
+
+Tags say what a photo shows, who is in it and what it belongs to. In 0.1.0 they're stored in `media.yaml` and checked, and nothing on the site shows them yet.
+
+1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
+2. Add each tag to its list under `media` in `content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`).
+3. Export as usual, with keywords included. The helper reads them from the export's `lr:hierarchicalSubject` and writes them to the photo's `tags`. Synonyms and keywords marked "don't export" are left out.
+4. A keyword with no group, under another parent, or missing from its list stops the run before anything is uploaded, and the helper names it. Add it to the list or fix it in Lightroom, then run again.
+
+Names stay in the public files: anyone can read the keywords in a photo on the site. To keep someone private, leave them untagged.
+
+To change tags on photos already uploaded without exporting again, update the keywords on the files in the folder and run the helper with `--tags-only`. It updates `tags` in `media.yaml` and uploads nothing.
+
 ## Quality Checks
 
 - **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro.

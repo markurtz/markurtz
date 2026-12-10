@@ -29,7 +29,18 @@ export const labelsSchema = z.strictObject({
   }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
+  /** The tags a photo or film may carry, by group (photo tags plan N-020). */
+  media: z.strictObject({
+    subject: z.array(z.string()),
+    people: z.array(z.string()),
+    theme: z.array(z.string()),
+  }),
 });
+
+/** The tag groups, in the order they are listed. */
+export const TAG_GROUPS = ["subject", "people", "theme"] as const;
+/** One tag group. */
+export type TagGroup = (typeof TAG_GROUPS)[number];
 
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
@@ -327,8 +338,17 @@ const mediaFacts = {
   version: z.string().regex(MEDIA_VERSION, "8 hex characters").optional(),
   /** What it was uploaded from. */
   source: mediaSource.optional(),
-  /** Reserved for the tags plan; nothing reads it yet. */
-  tags: z.array(text).optional(),
+  /**
+   * What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its
+   * list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet.
+   */
+  tags: z
+    .strictObject({
+      subject: z.array(text).optional(),
+      people: z.array(text).optional(),
+      theme: z.array(text).optional(),
+    })
+    .optional(),
   /** What it shows, for people who cannot see it. A page may give its own. */
   alt: text.optional(),
   /** Who made it. */

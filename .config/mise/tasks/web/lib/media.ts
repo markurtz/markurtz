@@ -28,6 +28,11 @@
  * A gap stops the run unless `--allow-missing`. The plan, repairs and gaps are printed, and it asks
  * before changing anything (`--yes` skips the question).
  *
+ * Tags come from Lightroom's keywords (photo tags plan N-021, N-026): a keyword under a top-level
+ * Subject, People or Theme keyword is a tag in that group, checked against content/labels.yaml; a
+ * keyword with no group or not in the list stops the run, named. `--tags-only` rereads the keywords
+ * of photos already uploaded into media.yaml and uploads nothing.
+ *
  * Sizes are WebP at 480, 960, 1600 and 2400 px (never wider than the original), keeping the
  * metadata and the sidecar's repairs; `--strip-gps` leaves the location out. A film's poster is a
  * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
@@ -487,6 +492,90 @@ export const makePoster = async (film: string, width: number, out: string): Prom
     .toFile(out);
 };
 
+// --- tags ------------------------------------------------------------------------------------
+
+/** The tag groups (photo tags plan N-020), as Lightroom's top-level keywords name them. */
+export const TAG_GROUPS = ["subject", "people", "theme"] as const;
+export type TagGroup = (typeof TAG_GROUPS)[number];
+/** A photo's tags, by group; a group with none is left out. */
+export type PhotoTags = Partial<Record<TagGroup, string[]>>;
+/** The checked lists, from content/labels.yaml's `media`. */
+export type TagLists = Readonly<Record<TagGroup, readonly string[]>>;
+/** The labels file, relative to the repo. */
+export const LABELS_YAML = "content/labels.yaml";
+
+/** Reads the tag lists from the labels file. */
+export const readTagLists = (file: string = LABELS_YAML): TagLists => {
+  const media = (parseDocument(readFileSync(file, "utf8")).toJS() as { media?: Partial<TagLists> })
+    .media;
+  return Object.fromEntries(TAG_GROUPS.map((g) => [g, media?.[g] ?? []])) as TagLists;
+};
+
+/**
+ * Each file's Lightroom keywords, as exported in lr:hierarchicalSubject (`Subject|Penguin`), from
+ * the file and its sidecar. Lightroom leaves synonyms and keywords marked "don't export" out of
+ * that field, so they are never read.
+ */
+export const readKeywords = (files: readonly string[]): Map<string, string[]> => {
+  const all = [...files, ...files.map(sidecarOf).filter((f) => existsSync(f))];
+  if (!all.length) return new Map();
+  const rows = JSON.parse(exiftool(["-j", "-XMP-lr:HierarchicalSubject", ...all])) as Tags[];
+  const found = new Map<string, string[]>(files.map((f) => [f, []]));
+  for (const row of rows) {
+    const source = String(row["SourceFile"]);
+    const file = files.find((f) => f === source || sidecarOf(f) === source);
+    const value = row["HierarchicalSubject"] as unknown;
+    const list = Array.isArray(value)
+      ? value.map(String)
+      : value === undefined
+        ? []
+        : [String(value)];
+    if (file) found.set(file, [...new Set([...(found.get(file) ?? []), ...list])]);
+  }
+  return found;
+};
+
+/**
+ * Files keywords into tag groups (photo tags plan N-026): the top-level keyword (Subject, People or
+ * Theme) names the group, and the keyword itself is the tag, in lower case except people's names.
+ * A keyword with no group, under another parent, or missing from its list is a problem, named.
+ */
+export const tagsFrom = (
+  keywords: readonly string[],
+  lists: TagLists,
+): { tags: PhotoTags | undefined; problems: string[] } => {
+  const tags: PhotoTags = {};
+  const problems: string[] = [];
+  for (const keyword of keywords) {
+    const parts = keyword
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const group = parts[0]?.toLowerCase() as TagGroup | undefined;
+    const leaf = parts.at(-1) ?? "";
+    if (parts.length === 1) {
+      // A group's own keyword on its own carries no tag.
+      if (!TAG_GROUPS.includes(group as TagGroup))
+        problems.push(
+          `"${keyword}" has no group: file it under Subject, People or Theme in Lightroom`,
+        );
+      continue;
+    }
+    if (!group || !TAG_GROUPS.includes(group)) {
+      problems.push(`"${keyword}" is under "${parts[0]}", not Subject, People or Theme`);
+      continue;
+    }
+    const tag = group === "people" ? leaf : leaf.toLowerCase();
+    if (!lists[group].includes(tag)) {
+      problems.push(`${group} tag "${tag}" is not in ${LABELS_YAML}: add it, or fix the keyword`);
+      continue;
+    }
+    tags[group] = [...new Set([...(tags[group] ?? []), tag])];
+  }
+  const any = TAG_GROUPS.some((g) => tags[g]?.length);
+  return { tags: any ? tags : undefined, problems };
+};
+
 // --- the index: media.yaml and the album ------------------------------------------------
 
 /** One entry in media.yaml, as the helper writes it. */
@@ -502,6 +591,7 @@ export interface Entry {
   readonly alt?: string | undefined;
   readonly credit?: string | undefined;
   readonly licence?: string | undefined;
+  readonly tags?: PhotoTags | undefined;
 }
 
 /** An album's folder on the media host: `studio/<slug>/`. */
@@ -693,6 +783,10 @@ export interface RunOptions {
   readonly stripGps?: boolean | undefined;
   /** Removes the entries and files of photos gone from the folder. */
   readonly prune?: boolean | undefined;
+  /** Only rereads the keywords of photos already uploaded into media.yaml; uploads nothing. */
+  readonly tagsOnly?: boolean | undefined;
+  /** The labels file with the tag lists (default content/labels.yaml). */
+  readonly labelsYaml?: string | undefined;
   readonly credit?: string | undefined;
   readonly licence?: string | undefined;
   /** Answers every question with yes and asks for no alt text (it must then be in the alt file). */
@@ -745,6 +839,49 @@ export const entryFor = async (file: string, key: string, film: boolean): Promis
 /** The fields the sizes always get from the original and its sidecar, so earlier repairs stay. */
 const CARRIED: ReadonlySet<Field> = new Set(["time", "offset", "location"]);
 
+/**
+ * --tags-only (photo tags plan N-027): writes each uploaded photo's tags to media.yaml from its
+ * keywords, and uploads and deletes nothing. The public files keep the keywords they had.
+ */
+const retag = async (
+  o: RunOptions,
+  r: {
+    readonly steps: readonly Step[];
+    readonly tagged: readonly Step[];
+    readonly tagsOf: ReadonlyMap<string, PhotoTags | undefined>;
+    readonly doc: Document;
+    readonly media: string;
+    readonly log: (line: string) => void;
+    readonly ask: (question: string) => Promise<string>;
+  },
+): Promise<RunResult> => {
+  const same = (a: PhotoTags | undefined, b: PhotoTags | undefined): boolean =>
+    JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  const changes = r.tagged.flatMap((s) =>
+    "entry" in s && "file" in s && !same(s.entry.tags, r.tagsOf.get(s.file))
+      ? [{ entry: s.entry, tags: r.tagsOf.get(s.file) }]
+      : [],
+  );
+  for (const s of r.steps)
+    if (s.do === "add")
+      r.log(`not yet  ${basename(s.file)}  (not uploaded: run without --tags-only)`);
+  for (const c of changes) r.log(`retag    ${c.entry.key}  ${JSON.stringify(c.tags ?? {})}`);
+  const result = { steps: r.steps, repairs: [], gaps: new Map(), uploaded: [], deleted: [] };
+  if (!changes.length) {
+    r.log("Nothing to do: every uploaded photo's tags match its keywords.");
+    return result;
+  }
+  if (
+    !o.yes &&
+    (await r.ask(`Update the tags of ${changes.length} photo(s)? [y/N] `)).toLowerCase() !== "y"
+  )
+    throw new Error("Stopped before changing anything");
+  for (const c of changes) putEntry(r.doc, { ...c.entry, tags: c.tags });
+  writeFileSync(r.media, r.doc.toString({ lineWidth: 0 }));
+  r.log(`done     ${changes.length} photo(s) retagged; review and commit ${r.media}`);
+  return result;
+};
+
 /** Syncs a folder with its Studio album: checks, repairs, sizes, uploads and records (N-028). */
 export const run = async (o: RunOptions): Promise<RunResult> => {
   const log = o.log ?? ((line: string) => console.log(line));
@@ -777,6 +914,29 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     ? retiredNode.items.map((it) => Number(isScalar(it) ? it.value : it))
     : [];
   const steps = plan(album, files, doc, albumPhotos, bucket, sha256Of, retired);
+
+  // Tags from Lightroom's keywords (photo tags plan N-021, N-026): for what is added or replaced,
+  // or with --tags-only for every photo already uploaded. An unknown keyword stops the run.
+  const lists = readTagLists(o.labelsYaml);
+  const tagged = steps.filter((s) =>
+    o.tagsOnly
+      ? s.do === "skip" || s.do === "replace" || s.do === "missing"
+      : s.do === "add" || s.do === "replace",
+  );
+  const keywords = readKeywords(tagged.map((s) => ("file" in s ? s.file : "")).filter(Boolean));
+  const tagsOf = new Map<string, PhotoTags | undefined>();
+  const problems: string[] = [];
+  for (const [file, kws] of keywords) {
+    const r = tagsFrom(kws, lists);
+    tagsOf.set(file, r.tags);
+    problems.push(...r.problems.map((p) => `${basename(file)}: ${p}`));
+  }
+  for (const p of problems) log(`keyword  ${p}`);
+  if (problems.length)
+    throw new Error(
+      `${problems.length} keyword(s) can't be filed as tags: fix them, then run again`,
+    );
+  if (o.tagsOnly) return retag(o, { steps, tagged, tagsOf, doc, media, log, ask });
 
   // Check and repair only what is added or replaced.
   const changing = steps.filter((s) => s.do === "add" || s.do === "replace");
@@ -876,6 +1036,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         const e = await entryFor(s.file, s.key, s.film);
         const named: Entry = {
           ...e,
+          tags: tagsOf.get(s.file),
           alt: await altFor(s.file),
           credit: o.credit ?? DEFAULT_CREDIT,
           licence: o.licence ?? DEFAULT_LICENCE,
@@ -891,7 +1052,10 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
           albumPhotos.push(s.key);
         }
       } else if (s.do === "replace") {
-        const e = await entryFor(s.file, s.entry.key, s.entry.kind === "films");
+        const e = {
+          ...(await entryFor(s.file, s.entry.key, s.entry.kind === "films")),
+          tags: tagsOf.get(s.file),
+        };
         await upload(s.file, e);
         putEntry(doc, e);
         // The old files go only after the new ones are in.
@@ -952,7 +1116,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
       continue;
     }
     const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
-    const boolean = ["allow-missing", "strip-gps", "prune", "yes"].includes(name);
+    const boolean = ["allow-missing", "strip-gps", "prune", "tags-only", "yes"].includes(name);
     flags.set(name, inline ?? (boolean ? true : (argv[++i] ?? "")));
   }
   const text = (k: string): string | undefined => {
@@ -976,6 +1140,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
     allowMissing: flags.has("allow-missing"),
     stripGps: flags.has("strip-gps"),
     prune: flags.has("prune"),
+    tagsOnly: flags.has("tags-only"),
     credit: text("credit"),
     licence: text("licence"),
     yes: flags.has("yes"),

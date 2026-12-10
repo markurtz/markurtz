@@ -265,6 +265,19 @@ describe("images and public/ (N-097)", () => {
     expect(error.message).toMatch(/licence/);
   });
 
+  test("a tag not in its group's list fails and names it (photo tags N-090)", () => {
+    const error = errorOf(
+      readWith("media.yaml", (data) => {
+        const media = data as { images: Record<string, unknown>[] };
+        media.images = media.images.map((m) =>
+          m["key"] === "site/avatar" ? { ...m, tags: { subject: ["unicorn"] } } : m,
+        );
+        return media;
+      }),
+    );
+    expect(error.message).toMatch(/site\/avatar: unknown subject tag "unicorn"/);
+  });
+
   test("every real image has alt text and a licence", () => {
     for (const m of [...content.media.images, ...content.media.films].filter((i) => !i.placeholder))
       expect([m.key, Boolean(m.alt && m.licence)]).toEqual([m.key, true]);

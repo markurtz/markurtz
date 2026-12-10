@@ -31,7 +31,7 @@ import type {
   Uses,
   Work,
 } from "./schema.ts";
-import { WORKSHOP_VIEWS } from "./schema.ts";
+import { TAG_GROUPS, WORKSHOP_VIEWS } from "./schema.ts";
 import { ytThumb } from "../youtube.ts";
 
 /** One record and the id its file gives it. */
@@ -211,6 +211,17 @@ export const assemble = (c: Collections): Content => {
       .map((m) => m.key)
       .filter((k) => (seen.has(k) ? true : (seen.add(k), false)))
       .map((k) => `"${k}" is used twice`),
+  );
+  // Every tag is one from its group's list (photo tags plan N-025).
+  fail(
+    "media",
+    [...content.media.images, ...content.media.films].flatMap((m) =>
+      TAG_GROUPS.flatMap((g) =>
+        (m.tags?.[g] ?? [])
+          .filter((t) => !c.labels.media[g].includes(t))
+          .map((t) => `${m.key}: unknown ${g} tag "${t}"; add it to content/labels.yaml`),
+      ),
+    ),
   );
 
   const keys = new Set(content.media.images.map((m) => m.key));

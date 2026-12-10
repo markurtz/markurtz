@@ -11,6 +11,7 @@
 #USAGE flag "--near-minutes <n>" help="With --media: how far apart in time two neighbors may be for a midpoint location (30)"
 #USAGE flag "--near-km <n>" help="With --media: how far apart two neighbors may be for a midpoint location (2)"
 #USAGE flag "--album <slug>" help="With --media: the Studio album, when the folder's name is not its slug"
+#USAGE flag "--tags-only" help="With --media: only update the tags in media.yaml from Lightroom keywords; upload nothing"
 #USAGE flag "--prune" help="With --media: remove the entries and files of photos gone from the folder"
 #USAGE flag "--alt-file <file>" help="With --media: a YAML map of file name to alt text, instead of asking"
 #USAGE flag "--allow-missing" help="With --media: upload photos that still have gaps in their metadata"
@@ -26,7 +27,7 @@ if [ -n "${usage_media:-}" ]; then
 		var="usage_${flag}"
 		if [ -n "${!var:-}" ]; then args+=("--${flag//_/-}" "${!var}"); fi
 	done
-	for flag in allow_missing strip_gps prune yes; do
+	for flag in allow_missing strip_gps prune tags_only yes; do
 		var="usage_${flag}"
 		if [ "${!var:-false}" = "true" ]; then args+=("--${flag//_/-}"); fi
 	done

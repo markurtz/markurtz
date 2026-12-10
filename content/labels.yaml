@@ -19,3 +19,10 @@ studio:
 posts:
   section: [professional, workshop, studio]
   sub: [software, research, builds, designs, code, travel]
+# Photo and film tags, one list per group (photo tags plan N-020). In Lightroom, file each keyword
+# under a top-level keyword named Subject, People or Theme; web:setup --media stops on any keyword
+# not listed here. Subjects and themes are lower case; people keep their names' capitals.
+media:
+  subject: []
+  people: []
+  theme: []
