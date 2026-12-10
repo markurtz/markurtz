@@ -10,7 +10,7 @@
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { useTranslations } from "../i18n/utils";
-import { ANALYTICS_SCRIPT, ANALYTICS_TOKEN, absolute } from "../lib/config";
+import { ANALYTICS_SCRIPT, ANALYTICS_TOKEN, PREVIEW_BUILD, absolute } from "../lib/config";
 import { plain, unmark } from "../lib/html";
 import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../lib/layout";
 import { routeMeta, type PageMeta } from "../lib/routes";
@@ -53,7 +53,11 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {p.noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
+    {p.noindex || PREVIEW_BUILD ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={url} />
+    )}
     <meta property="og:type" content={p.home ? "website" : "article"} />
     <meta property="og:title" content={shortTitle} />
     <meta property="og:description" content={description} />

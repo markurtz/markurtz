@@ -15,6 +15,11 @@ const xml = (text: string): Document => {
 };
 
 describe("machine files", () => {
+  test("a preview build (/dev/ or a pull request) lists no pages in its sitemap", () => {
+    expect(xml(sitemap(true)).querySelectorAll("url")).toHaveLength(0);
+    expect(xml(sitemap(false)).querySelectorAll("url").length).toBeGreaterThan(0);
+  });
+
   test("the site address comes from site.config.ts, and the sitemap and llms.txt use it", () => {
     expect(SITE_URL).toBe(siteConfig.url);
     const locs = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");

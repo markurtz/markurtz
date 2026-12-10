@@ -41,6 +41,13 @@ export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
 /** A Cloudflare Web Analytics site token: 32 hex digits. It ships in the page, so it isn't a secret. */
 const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 
+/**
+ * Whether this build is a preview in a folder of the live site: main's at /dev/, or a pull
+ * request's at /pr-<n>/. Its pages carry noindex and its sitemap is empty, so search engines keep
+ * to the release at the root (launch plan N-022).
+ */
+export const PREVIEW_BUILD: boolean = (process.env["WEB_BASE_PATH"] || "/") !== "/";
+
 /** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
 const productionRoot = (): boolean =>
   (process.env["WEB_BASE_PATH"] || "/") === "/" &&

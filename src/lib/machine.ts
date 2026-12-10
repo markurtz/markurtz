@@ -9,7 +9,7 @@
  * @module
  */
 
-import { absolute } from "./config";
+import { PREVIEW_BUILD, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
 import { esc, plain } from "./html";
@@ -90,12 +90,15 @@ export const jsonFeed = (): string => {
   )}\n`;
 };
 
-/** Every indexable page, for search engines. */
-export const sitemap = (): string => `<?xml version="1.0" encoding="UTF-8"?>
+/**
+ * Every indexable page, for search engines. A preview build (/dev/ or a pull request's folder)
+ * lists none, so its pages stay out of search (launch plan N-022).
+ */
+export const sitemap = (
+  preview: boolean = PREVIEW_BUILD,
+): string => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${publicPaths()
-  .map((p) => `  <url><loc>${absolute(p)}</loc></url>`)
-  .join("\n")}
+${(preview ? [] : publicPaths()).map((p) => `  <url><loc>${absolute(p)}</loc></url>`).join("\n")}
 </urlset>
 `;
 
