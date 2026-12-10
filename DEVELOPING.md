@@ -72,7 +72,7 @@ Each folder has a short README: [.config](.config/README.md) (which tool reads w
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one, but no task reads any variable from it in 0.1.0. These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --media` reads its own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable | What it does |
 | :------- | :----------- |
@@ -83,8 +83,56 @@ mise loads a local `.env` (ignored by git) if you keep one, but no task reads an
 | `PUBLIC_CF_ANALYTICS_TOKEN` | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview. |
 | `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. |
 | `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
+| `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
+
+## Photos and films
+
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. `mise run web:setup --media <folder>` checks each photo's metadata, sizes it, uploads it and writes its entry in `content/media.yaml`; you commit that file.
+
+### Set up the bucket (once)
+
+1. **Create the bucket.** In the Cloudflare dashboard, open R2 and create a bucket named `markurtz-media` (Standard storage, automatic location). Leave its `r2.dev` public address turned off.
+
+2. **Connect the domain.** In the bucket's Settings, under Custom Domains, connect `media.markurtz.com`. This needs markurtz.com's DNS on Cloudflare. Wait until the domain shows Active.
+
+3. **Make a token for this bucket only.** In R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
+
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the helper refuses to upload when `CI` is set.
+
+   ```bash
+   MEDIA_DRIVER=r2
+   R2_ACCOUNT_ID=<account id>
+   R2_BUCKET=markurtz-media
+   R2_ACCESS_KEY_ID=<access key id>
+   R2_SECRET_ACCESS_KEY=<secret access key>
+   PUBLIC_MEDIA_BASE=https://media.markurtz.com/
+   ```
+
+   `R2_CLIENT_BUCKET` (`markurtz-clients`, private) is for 0.2's client galleries; nothing reads it yet.
+
+5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
+
+### Add photos or a film
+
+```bash
+mise run web:setup --media ~/Pictures/antarctica
+```
+
+For each photo the helper:
+
+1. Checks the camera, lens, capture time, time zone offset and location.
+2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date.
+3. Lists every repair and every gap. It stops on a gap unless you pass `--allow-missing`, and asks before it uploads (`--yes` skips the question).
+4. Makes WebP at 480, 960, 1600 and 2400 px wide, keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
+5. Asks for each photo's alt text (or reads a YAML map of file name to alt text from `--alt-file`), uploads, and writes the entries to `content/media.yaml` with the credit "Mark Kurtz" and the licence CC BY-NC 4.0. An entry replaces the placeholder with the same key.
+
+Keys are `<folder name>-1`, `-2` and so on in file order (`--key` and `--start` change them). A film (`.mp4`) is uploaded as is, with a poster made from a still of the same name beside it, or from its first frame if ffmpeg is installed. The helper only adds: a key already in the bucket or in `media.yaml` stops the run, so a replaced photo gets a new key.
+
+Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally.
+
+The deploy build checks that every real file in `media.yaml` is on the media host and fails if one is missing. Pull request and local builds show the placeholder and warn instead.
 
 ## Quality Checks
 
