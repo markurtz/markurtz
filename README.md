@@ -42,7 +42,7 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 <!-- >>> site:talks -->
 - [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
 - [Neural Magic keynote at Cerebras AI Day](https://www.youtube.com/watch?v=lpAQRSVkGfY), Cerebras AI Day, 2024
-- [Lossless LLM inference acceleration with Speculators](https://www.youtube.com/watch?v=4TzPQj7sTN8), Red Hat, 2025
+- [Lossless LLM inference acceleration with Speculators](https://www.youtube.com/watch?v=4TzPQj7sTN8), Red Hat AI Day of Learning, 2025
 - [State of LLM Compression from Research to Production](https://www.youtube.com/watch?v=T8XDkZuv7O4), Random Samples AI, 2025
 <!-- <<< site:talks -->
 

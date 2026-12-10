@@ -162,7 +162,8 @@
 .status--in-progress {
   color: var(--color-warning);
 }
-.status--archived {
+.status--archived,
+.status--retired {
   color: var(--color-ink-muted);
 }
 .icon-btn {

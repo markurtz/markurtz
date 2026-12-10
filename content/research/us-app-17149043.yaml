@@ -1,0 +1,13 @@
+id: us-app-17149043
+kind: Patent
+title: System and method of training a neural network
+authors: "US application 17/149,043 · Neural Magic · **M. Kurtz**, D. Alistarh"
+venue: Patent application
+year: 2021
+links:
+  - label: USPTO
+    url: "https://uspto.report/patent/app/20210216872"
+tags:
+  - sparsity
+org: neural-magic
+order: 13

@@ -3,9 +3,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A GitHub-style repository card.
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
-import { fill } from "../lib/cards";
+import { useTranslations } from "../i18n/utils";
+import { fill, repoUrl } from "../lib/cards";
 import type { Repo } from "../lib/content";
 import { slug } from "../lib/html";
 
@@ -14,22 +16,24 @@ interface Props {
   withId?: boolean;
 }
 
-const LANG: Record<string, string> = { Python: "python", Rust: "rust" };
+const LANG: Record<string, string> = { Python: "python", Rust: "rust", Java: "java" };
 const { repo: r, withId = true } = Astro.props;
+const t = useTranslations();
 ---
 
-<article class="card repo" id={withId ? r.id : undefined}>
+<article class={r.closed ? "card repo repo--closed" : "card repo"} id={withId ? r.id : undefined}>
   <div class="repo-top">
     <span class="repo-icon">
-      <Icon name="book" />
+      <Icon name={r.closed ? "lock" : "book"} />
     </span>
     <h3 class="repo-name">
-      <a class="stretch" href={`https://github.com/${r.owner}/${r.name}`} rel="noopener">
+      <a class="stretch" href={repoUrl(r)} rel="noopener">
         <span class="repo-owner">{r.owner}/</span>
         {r.name}
+        {r.closed && <Ext />}
       </a>
     </h3>
-    <span class="badge">{r.role}</span>
+    <span class="badge">{r.closed ? t("repo.closedBadge") : r.role}</span>
   </div>
   <p class="repo-desc">
     <Held text={r.desc} />
@@ -41,8 +45,10 @@ const { repo: r, withId = true } = Astro.props;
     </span>
     <span class={`status status--${slug(r.status)}`}>{r.status}</span>
     <span>{fill("repo.since", { year: r.year })}</span>
-    <span class="repo-gh">
-      <Icon name="github" />
-    </span>
+    {!r.closed && (
+      <span class="repo-gh">
+        <Icon name="github" />
+      </span>
+    )}
   </p>
 </article>

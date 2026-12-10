@@ -43,9 +43,15 @@ export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 /** The words for a talk's tier. */
 export const tierName = (tier: number): string => t(`tier.${tier}` as UiKey);
 
-/** A paper's or patent's venue line: "Granted patent" for patents. */
-export const venueOf = (p: { kind: string; venue: string }): string =>
-  p.kind === "Patent" ? t("card.patent") : p.venue;
+/** Where a software card links: its repository on GitHub, or its own page when it isn't open source. */
+export const repoUrl = (r: {
+  readonly owner: string;
+  readonly name: string;
+  readonly url?: string | undefined;
+}): string => r.url ?? `https://github.com/${r.owner}/${r.name}`;
+
+/** A paper's or patent's venue line, as its record gives it ("Granted patent", "Patent application"). */
+export const venueOf = (p: { kind: string; venue: string }): string => p.venue;
 
 /** A workshop project's field, marked as a guess where `tbd` holds it for launch. */
 export const wf = (
@@ -68,7 +74,10 @@ export const stLine = (s: Work): string => `${stPlace(s)} · [confirm month] ${s
 
 /** Where a post lives: its page here, or the original elsewhere. */
 export const postUrl = (ctx: PageContext, p: Post): string =>
-  p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? "");
+  p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? ctx.href("blog/"));
+
+/** A post that links to another site: external and not archived. */
+export const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
 
 /** A post's key for lookups: its slug, or its title when it is external. */
 export const postKey = (p: Post): string => p.slug ?? p.title;
@@ -159,8 +168,8 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const k = talkById(key);
       return {
         href: ctx.href(`professional/speaking/#${k.id}`),
-        media: { img: `yt-${k.yt}` },
-        play: true,
+        media: k.yt ? { img: `yt-${k.yt}` } : cover("speaking"),
+        play: Boolean(k.yt),
         eye: `${tierName(k.tier)} · ${k.year}`,
         title: k.title,
       };
@@ -199,7 +208,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const p = postByKey(key);
       return {
         href: postUrl(ctx, p),
-        external: !p.hosted,
+        external: postExternal(p),
         media: p.img ? { img: p.img } : cover("blog"),
         tag: p.hosted ? undefined : { text: p.source ?? "", trail: "arrow-up-right" },
         eye: `${sectionName(p.section)} · ${month(p.date)}`,

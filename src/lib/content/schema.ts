@@ -75,22 +75,29 @@ export const schemasFor = (labels: Labels) => {
     when: text,
     titles: z.array(titleSchema).min(1),
   });
-  const software = z.strictObject({
-    order,
-    id: text,
-    owner: text,
-    name: text,
-    desc: text,
-    kind: oneOf(labels.software.kind, "software kind"),
-    role: text,
-    lang: oneOf(labels.software.lang, "language"),
-    year,
-    status: oneOf(labels.software.status, "software status"),
-    tags: z.array(text),
-    org,
-    size: z.enum(["f", "s"]),
-    pin: z.boolean().optional(),
-  });
+  const software = z
+    .strictObject({
+      order,
+      id: text,
+      owner: text,
+      name: text,
+      desc: text,
+      kind: oneOf(labels.software.kind, "software kind"),
+      role: text,
+      lang: oneOf(labels.software.lang, "language"),
+      year,
+      status: oneOf(labels.software.status, "software status"),
+      tags: z.array(text),
+      org,
+      size: z.enum(["f", "s"]),
+      pin: z.boolean().optional(),
+      /** Not open source: the card says "Not public" and links to `url` instead of GitHub. */
+      closed: z.boolean().optional(),
+      url: url.optional(),
+    })
+    .refine((r) => !r.closed || Boolean(r.url), {
+      error: "a closed-source project needs a url to link to",
+    });
   const research = z.strictObject({
     order,
     id: text,
@@ -106,18 +113,24 @@ export const schemasFor = (labels: Labels) => {
     org,
     result: text.optional(),
   });
-  const talk = z.strictObject({
-    order,
-    id: text,
-    featured: z.boolean().optional(),
-    tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-    title: text,
-    venue: text,
-    year,
-    yt: text,
-    tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
-    org,
-  });
+  /** A talk: its recording (`yt`), its event page (`event`), or both. */
+  const talk = z
+    .strictObject({
+      order,
+      id: text,
+      featured: z.boolean().optional(),
+      tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      title: text,
+      venue: text,
+      year,
+      yt: text.optional(),
+      event: url.optional(),
+      tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
+      org,
+    })
+    .refine((k) => Boolean(k.yt ?? k.event), {
+      error: "a talk needs a video (yt) or an event page (event)",
+    });
   const project = z.strictObject({
     order,
     slug: text,
@@ -159,18 +172,24 @@ export const schemasFor = (labels: Labels) => {
     pin: z.boolean().optional(),
   });
   /** An external post's file (content/posts/<yyyy-mm>-<slug>.yaml): a link to the original. */
-  const post = z.strictObject({
-    title: text,
-    date: isoDate,
-    section: oneOf(labels.posts.section, "post section"),
-    sub: oneOf(labels.posts.sub, "post sub-section"),
-    source: text,
-    url,
-    pin: z.boolean().optional(),
-    excerpt: text.optional(),
-    img: text.optional(),
-    read: z.number().int().positive().optional(),
-  });
+  const post = z
+    .strictObject({
+      title: text,
+      date: isoDate,
+      section: oneOf(labels.posts.section, "post section"),
+      sub: oneOf(labels.posts.sub, "post sub-section"),
+      source: text,
+      url: url.optional(),
+      /** No copy is left online: the post is listed with no link and an Archived label. */
+      archived: z.boolean().optional(),
+      pin: z.boolean().optional(),
+      excerpt: text.optional(),
+      img: text.optional(),
+      read: z.number().int().positive().optional(),
+    })
+    .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
+      error: "an external post needs a url, or archived: true (and no url) when no copy is online",
+    });
   /** A hosted post's front matter (content/posts/<yyyy-mm>-<slug>/index.mdx). */
   const hosted = z.strictObject({
     title: text,
@@ -350,6 +369,7 @@ export type ExternalPost = z.infer<Schemas["posts"]>;
 export type Post = Omit<ExternalPost, "source" | "url"> & {
   readonly source?: string | undefined;
   readonly url?: string | undefined;
+  readonly archived?: boolean | undefined;
   readonly hosted?: boolean;
   readonly slug?: string;
   readonly order: number;

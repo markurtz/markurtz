@@ -12,4 +12,4 @@ tags:
 org: neural-magic
 pin: true
 result: Half a million evaluations show that well-tuned 8-bit and 4-bit models keep accuracy within a percent of BF16.
-order: 3
+order: 4

@@ -1,0 +1,10 @@
+id: summit-2025-vllm
+tier: 2
+title: Real-world artificial intelligence deployments with vLLM
+venue: "Red Hat Summit 2025, Boston"
+year: 2025
+event: "https://events.experiences.redhat.com/widget/redhat/sum25/SessionCatalog2025/session/1744402216627001ABKC"
+tags:
+  - talk
+org: red-hat
+order: 7

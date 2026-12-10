@@ -1,14 +1,14 @@
 # The labels filters narrow by. A record that uses a label not listed here fails the build (N-128).
 orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal]
 software:
-  kind: [library, tool]
-  status: [Active, In progress, Archived]
-  lang: [Python, Rust]
+  kind: [library, tool, app]
+  status: [Active, In progress, Archived, Retired]
+  lang: [Python, Rust, Java]
 research:
-  kind: [Paper, Patent]
+  kind: [Paper, Patent, Report]
   topic: [quantization, speculative decoding, sparsity, pruning]
 talks:
-  kind: [talk, lecture, webinar, podcast]
+  kind: [talk, lecture, webinar, podcast, demo]
 workshop:
   sub: [builds, designs, code]
   tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]

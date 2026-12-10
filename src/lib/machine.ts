@@ -78,7 +78,7 @@ export const jsonFeed = (): string => {
       authors: [{ name, url: absolute() }],
       items: postsByDate.map((p) => {
         const item: Record<string, unknown> = { id: link(p), url: link(p) };
-        if (!p.hosted) item["external_url"] = link(p);
+        if (!p.hosted && p.url) item["external_url"] = link(p);
         item["title"] = unmark(plain(p.title));
         item["date_published"] = stamp(p.date).toISOString();
         item["tags"] = [p.section, p.sub];

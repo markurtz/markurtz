@@ -1,0 +1,10 @@
+id: taming-tco-panel
+tier: 3
+title: "Insights Panel: Taming TCO and Scaling Inference for AI"
+venue: Red Hat webinar (moderator)
+year: 2026
+event: "https://www.redhat.com/en/events/webinar/insights-panel-taming-tco-and-scaling-inference-for-ai"
+tags:
+  - webinar
+org: red-hat
+order: 15

@@ -42,7 +42,7 @@ sections:
     title: Written between projects
     more: See all posts
 picks:
-  built: [llm-compressor, guidellm, speculators, rustarium]
+  built: [llm-compressor, guidellm, speculators, git-versioned]
   stage: [genai-at-scale, speculators-talk, state-of-compression, cerebras-ai-day]
   pub: [fp4-iclr-2026, bf16-acl-2025, activation-sparsity-icml-2020, us-11797855]
   made: [furniture-series, parametric-bin, pet-shelf, entryway-bench]

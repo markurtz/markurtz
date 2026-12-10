@@ -94,6 +94,37 @@ describe("content @smoke", () => {
     expect(error.message).toMatch(/both have order 1/);
   });
 
+  test("a talk needs a recording or an event page, and either one is enough", () => {
+    const error = errorOf(
+      readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
+    );
+    expect(error.message).toContain("talks/genai-at-scale.yaml");
+    expect(error.message).toMatch(/video \(yt\) or an event page/);
+    const read = readWith(
+      "talks/genai-at-scale.yaml",
+      changed({ yt: undefined, event: "https://example.com/event" }),
+    )() as ReturnType<typeof readContent>;
+    expect(read.talks.find((k) => k.id === "genai-at-scale")?.event).toBe(
+      "https://example.com/event",
+    );
+  });
+
+  test("a closed-source project without a url fails", () => {
+    const error = errorOf(readWith("software/shops-by-aisle411.yaml", changed({ url: undefined })));
+    expect(error.message).toContain("software/shops-by-aisle411.yaml");
+    expect(error.message).toMatch(/closed-source project needs a url/);
+  });
+
+  test("an archived post has no url, and a post with neither fails", () => {
+    const file =
+      "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml";
+    expect(errorOf(readWith(file, changed({ archived: true }))).message).toMatch(/archived: true/);
+    const read = readWith(file, changed({ url: undefined, archived: true }))() as ReturnType<
+      typeof readContent
+    >;
+    expect(read.posts.find((p) => p.title.startsWith("Speculators"))?.archived).toBe(true);
+  });
+
   test("an external post without a url fails and names its file", () => {
     const error = errorOf(
       readWith(

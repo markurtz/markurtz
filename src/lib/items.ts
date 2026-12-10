@@ -9,21 +9,24 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import { postUrl, stPlace, venueOf, wsSmall } from "./cards";
+import { postExternal, postUrl, repoUrl, stPlace, venueOf, wsSmall } from "./cards";
 import { content, type Post, type Project } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
 
 const t = useTranslations();
 
-/** Software as list items. */
+/** The kind facet value of software that isn't open source. */
+export const NOT_PUBLIC = "not-public";
+
+/** Software as list items; a closed-source project goes in its own group. */
 export const softwareItems = (): ListItem[] =>
   content.software.map((r) => ({
     card: { kind: "repo", repo: r },
     compact: {
       kind: "compact",
       card: {
-        href: `https://github.com/${r.owner}/${r.name}`,
+        href: repoUrl(r),
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
         iconName: "code",
@@ -32,24 +35,24 @@ export const softwareItems = (): ListItem[] =>
     },
     year: r.year,
     text: `${r.owner} ${r.name} ${r.desc} ${r.lang} ${r.tags.join(" ")}`,
-    facets: { status: [r.status], kind: [r.kind], role: [r.org] },
+    facets: {
+      status: [r.status],
+      kind: r.closed ? [r.kind, NOT_PUBLIC] : [r.kind],
+      role: [r.org],
+    },
     pinned: r.pin,
+    closed: r.closed,
   }));
 
-/** Earlier work that isn't open source: one stand-in item in its own group. */
-export const closedItems = (): ListItem[] => [
-  {
-    card: { kind: "closed" },
-    year: 0,
-    text: "not public earlier work",
-    facets: { kind: ["not-public"] },
-    closed: true,
-  },
-];
-
-/** Research kinds for the filters: patents, preprints (arXiv) and conference papers. */
+/** Research kinds for the filters: patents, student reports, preprints (arXiv) and conference papers. */
 const rsKind = (p: { kind: string; venue: string }): string =>
-  p.kind === "Patent" ? "patent" : p.venue === "arXiv" ? "preprint" : "conference";
+  p.kind === "Patent"
+    ? "patent"
+    : p.kind === "Report"
+      ? "report"
+      : p.venue === "arXiv"
+        ? "preprint"
+        : "conference";
 
 /** Papers and patents as list items. */
 export const researchItems = (): ListItem[] =>
@@ -130,7 +133,7 @@ export const postItems = (ctx: PageContext, list: readonly Post[] = content.post
         eye: `${month(p.date)} · ${p.hosted ? t("post.here") : (p.source ?? "")}`,
         title: p.title,
         iconName: "pen",
-        external: !p.hosted,
+        external: postExternal(p),
       },
     },
     year: Number(p.date.slice(0, 4)),

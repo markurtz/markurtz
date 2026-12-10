@@ -30,5 +30,5 @@ sections:
     title: In progress
 picks:
   feat: [entertainment-center]
-  wip: [furniture-series, mav-grid, plans-dining-table, parametric-bin]
+  wip: [furniture-series, plans-dining-table, parametric-bin]
 ---

@@ -15,7 +15,6 @@ import { slug, unmark } from "./html";
 /** The card an item shows, by kind. */
 export type Card =
   | { readonly kind: "repo"; readonly repo: Repo }
-  | { readonly kind: "closed" }
   | { readonly kind: "paper"; readonly paper: Paper }
   | { readonly kind: "talk"; readonly talk: Talk }
   | { readonly kind: "project"; readonly project: Project }
@@ -40,8 +39,8 @@ export interface ListItem {
   readonly pinned?: boolean | undefined;
   /** The pinned band uses small cards. */
   readonly small?: boolean;
-  /** An item outside the year groups (Software's closed-source stand-in). */
-  readonly closed?: boolean;
+  /** An item outside the year groups (Software that isn't open source). */
+  readonly closed?: boolean | undefined;
 }
 
 /** One filter switch option: query parameter, value, label, and the parent section for sub-labels. */

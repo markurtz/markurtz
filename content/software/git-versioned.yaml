@@ -5,10 +5,10 @@ desc: Let Git set your version.
 kind: tool
 role: Author
 lang: Python
-year: 2025
+year: 2026
 status: Active
 tags:
   - packaging
 org: personal
 size: s
-order: 6
+order: 4

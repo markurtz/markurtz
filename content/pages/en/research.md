@@ -9,4 +9,5 @@ rows:
     - [kind, conference, Conference papers]
     - [kind, preprint, Preprints]
     - [kind, patent, Patents]
+    - [kind, report, Student reports]
 ---

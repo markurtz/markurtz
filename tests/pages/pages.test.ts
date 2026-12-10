@@ -146,6 +146,39 @@ describe("head @smoke", () => {
     expect(parts("404.astro").head).toMatch(/<base href="[^"]+">/);
   });
 
+  test("a talk with no recording links its event page; one with both links it under the venue", () => {
+    const { body } = parts("professional/speaking.astro");
+    expect(body).toMatch(
+      /<a class="video video--event"[^>]*href="https:\/\/changelog\.com\/practicalai\/221"/,
+    );
+    expect(body).toMatch(
+      /<p class="talk-event"><a href="https:\/\/www\.redhat\.com\/en\/events\/webinar\/redhat-ai-day-of-learning/,
+    );
+  });
+
+  test("a closed-source project links its own page, says Not public, and shows no GitHub mark", () => {
+    const { body } = parts("professional/software.astro");
+    const card =
+      /<article class="card repo repo--closed" id="shops-by-aisle411"[\s\S]*?<\/article>/.exec(
+        body,
+      )?.[0] ?? "";
+    expect(card).toContain(
+      'href="https://www.appbrain.com/app/shops-by-aisle411/com.aisle411.shops"',
+    );
+    expect(card).toContain("Not public");
+    expect(card).not.toContain("repo-gh");
+  });
+
+  test("an archived post is listed with no link and an Archived label", () => {
+    const { body } = parts("blog/index.astro");
+    const card =
+      /<article class="card rc bc"><div class="bc-main">(?:(?!<\/article>)[\s\S])*Removing Billions of Parameters[\s\S]*?<\/article>/.exec(
+        body,
+      )?.[0] ?? "";
+    expect(card).not.toContain("<a ");
+    expect(card).toContain(">Archived<");
+  });
+
   test("every embed page links back to its item's page", () => {
     for (const p of PAGES.filter((q) => q.file.includes("/embed/"))) {
       const { body } = parts(p.name);

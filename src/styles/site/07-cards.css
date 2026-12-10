@@ -142,6 +142,9 @@
 .dot--rust {
   background: #dea584;
 }
+.dot--java {
+  background: #b07219;
+}
 .repo-gh {
   margin-left: auto;
   display: flex;
@@ -311,6 +314,9 @@
   font-size: 1.3rem;
 }
 .talk .muted {
+  font-size: 0.92rem;
+}
+.talk-event {
   font-size: 0.92rem;
 }
 

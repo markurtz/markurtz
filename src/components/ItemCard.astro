@@ -3,7 +3,6 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One list item's card, by kind.
-import ClosedRepo from "./ClosedRepo.astro";
 import CompactCard from "./CompactCard.astro";
 import PostEntry from "./PostEntry.astro";
 import ProjectCard from "./ProjectCard.astro";
@@ -24,7 +23,6 @@ const { card, withId = true } = Astro.props;
 ---
 
 {card.kind === "repo" && <RepoCard repo={card.repo} withId={withId} />}
-{card.kind === "closed" && <ClosedRepo />}
 {card.kind === "paper" && <ResearchEntry paper={card.paper} withId={withId} />}
 {card.kind === "talk" && <TalkCard talk={card.talk} withId={withId} />}
 {card.kind === "project" && <ProjectCard project={card.project} withId={withId} />}

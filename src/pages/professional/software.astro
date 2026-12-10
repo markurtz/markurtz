@@ -9,16 +9,22 @@ import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { closedItems, softwareItems } from "../../lib/items";
+import { softwareItems } from "../../lib/items";
 import type { Group } from "../../lib/list";
 
 Astro.locals.ctx = pageContext("professional/software/");
 const t = useTranslations();
 const copy = pageCopy("software");
-const years = [...new Set(content.software.map((r) => r.year))].toSorted((a, b) => b - a);
+const open = content.software.filter((r) => !r.closed);
+const closed = content.software.filter((r) => r.closed).map((r) => r.year);
+const years = [...new Set(open.map((r) => r.year))].toSorted((a, b) => b - a);
+/** The closed-source group's heading: its years, such as 2015 or 2012–2015. */
+const closedYears = closed.length
+  ? [...new Set([Math.min(...closed), Math.max(...closed)])].join("–")
+  : "";
 const groups: Group[] = [
-  ...years.map((y): Group => [String(y), (i) => i.year === y]),
-  [copy.strings?.["closed"] ?? "", (i) => Boolean(i.closed), "grid", true],
+  ...years.map((y): Group => [String(y), (i) => !i.closed && i.year === y]),
+  [closedYears, (i) => Boolean(i.closed), "grid", true],
 ];
 ---
 
@@ -29,7 +35,7 @@ const groups: Group[] = [
       [t("nav.professional"), "professional/"],
       [copy.title, ""],
     ]}
-    items={[...softwareItems(), ...closedItems()]}
+    items={softwareItems()}
     groups={groups}
   >
     <PostStrip section="professional" sub="software" />

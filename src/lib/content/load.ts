@@ -247,7 +247,7 @@ export const assemble = (c: Collections): Content => {
   fail(
     "talks",
     content.talks
-      .filter((k) => !ytThumb(`yt-${k.yt}`))
+      .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
   return content;

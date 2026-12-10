@@ -22,7 +22,9 @@ const link = p.links[0]?.url;
 
 <article class="card rc" id={withId ? p.id : undefined}>
   <p class="rc-top">
-    <span class={`badge badge--${slug(p.kind)}`}>{p.kind}</span>
+    <span class={`badge badge--${slug(p.kind)}`}>
+      {p.kind === "Report" ? t("research.report") : p.kind}
+    </span>
     <span class="rc-venue">
       <Held text={p.venue} />
     </span>

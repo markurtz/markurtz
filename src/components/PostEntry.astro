@@ -36,9 +36,13 @@ const source = p.source ?? "";
       {p.hosted && <span class="rc-cites">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
     </p>
     <h3 class="paper-title">
-      <a class="stretch" href={postUrl(ctx, p)} rel={p.hosted ? undefined : "noopener"}>
+      {p.archived ? (
         <Held text={p.title} />
-      </a>
+      ) : (
+        <a class="stretch" href={postUrl(ctx, p)} rel={p.hosted ? undefined : "noopener"}>
+          <Held text={p.title} />
+        </a>
+      )}
     </h3>
     {(p.excerpt || !p.hosted) && (
       <p class="bc-excerpt">
@@ -50,6 +54,8 @@ const source = p.source ?? "";
         <>
           {t("post.read")} <Icon name="arrow-right" />
         </>
+      ) : p.archived ? (
+        <span class="badge">{t("post.archived")}</span>
       ) : (
         <>
           <Held text={fill("post.readOn", { source })} /> <Icon name="arrow-up-right" />

@@ -1,0 +1,16 @@
+id: shops-by-aisle411
+owner: aisle411
+name: Shops by Aisle411
+desc: Find products in nearby stores, down to the aisle.
+kind: app
+role: Creator
+lang: Java
+year: 2015
+status: Retired
+tags:
+  - android
+org: aisle411
+size: s
+closed: true
+url: https://www.appbrain.com/app/shops-by-aisle411/com.aisle411.shops
+order: 10

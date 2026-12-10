@@ -1,0 +1,13 @@
+id: us-12645911
+kind: Patent
+title: System and method of executing neural networks using compression and tensor columns
+authors: "US 12,645,911 · Neural Magic"
+venue: Granted patent
+year: 2026
+links:
+  - label: USPTO
+    url: "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12645911"
+tags:
+  - sparsity
+org: neural-magic
+order: 3
