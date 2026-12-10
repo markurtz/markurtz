@@ -5,8 +5,9 @@
 // A Studio work: title on the photo, a mosaic for sets, and a film that plays on hover.
 import PhotoCard from "./PhotoCard.astro";
 import { useTranslations } from "../i18n/utils";
-import { fill, stLine } from "../lib/cards";
+import { stLine } from "../lib/cards";
 import type { Work } from "../lib/content";
+import { photoCount } from "../lib/studio";
 
 interface Props {
   work: Work;
@@ -28,7 +29,7 @@ const t = useTranslations();
   title={s.title}
   photos={s.photos}
   film={s.film ?? null}
-  count={s.yt ? t("studio.video") : fill("studio.photos", { n: s.photos.length })}
+  count={s.yt ? t("studio.video") : photoCount(s)}
   over
   priority={priority}
 />

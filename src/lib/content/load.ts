@@ -248,5 +248,26 @@ export const assemble = (c: Collections): Content => {
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
-  return content;
+  return { ...content, studio: content.studio.map((w) => withMedia(w, content.media)) };
+};
+
+/** The key of the one placeholder an album with no uploaded photos or film shows. */
+export const COMING_SOON = "coming-soon";
+
+/**
+ * An album as its pages show it: only uploaded photos and film. One with neither, and no video,
+ * shows a single coming-soon placeholder.
+ */
+const withMedia = (w: Work, media: Content["media"]): Work => {
+  const pending = new Set(
+    [...media.images, ...media.films].filter((m) => m.placeholder).map((m) => m.key),
+  );
+  const photos = w.photos.filter((k) => !pending.has(k));
+  const film = w.film && !pending.has(w.film.key) ? w.film : undefined;
+  const { film: _, ...rest } = w;
+  return {
+    ...rest,
+    ...(film ? { film } : {}),
+    photos: photos.length || film || w.yt ? photos : [COMING_SOON],
+  };
 };

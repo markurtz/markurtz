@@ -20,7 +20,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { parse, stringify } from "yaml";
 import { content } from "../../src/lib/content";
 import { readContent, readPages } from "../../src/lib/content/files";
-import { ContentError } from "../../src/lib/content/load";
+import { COMING_SOON, ContentError } from "../../src/lib/content/load";
 import { HOSTED_PAPER } from "../../src/lib/content/schema";
 
 const copies: string[] = [];
@@ -291,5 +291,21 @@ describe("images and public/ (N-097)", () => {
       .map((f) => relative("public", join(f.parentPath, f.name)));
     expect(files.length).toBeGreaterThan(0);
     expect(files.filter((f) => !FIXED.test(f))).toEqual([]);
+  });
+
+  test("an album with nothing uploaded shows one coming-soon placeholder and no film", () => {
+    const pending = new Set(
+      [...content.media.images, ...content.media.films]
+        .filter((m) => m.placeholder)
+        .map((m) => m.key),
+    );
+    expect(
+      content.studio.flatMap((s) => s.photos.filter((k) => k !== COMING_SOON && pending.has(k))),
+    ).toEqual([]);
+    expect(content.studio.filter((s) => s.film && pending.has(s.film.key))).toEqual([]);
+    expect(
+      content.studio.filter((s) => s.photos.includes(COMING_SOON) && s.photos.length !== 1),
+    ).toEqual([]);
+    expect(content.studio.find((s) => s.slug === "brazil-2025")?.photos).toEqual([COMING_SOON]);
   });
 });

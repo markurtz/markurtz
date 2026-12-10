@@ -19,8 +19,8 @@ const PAGES = [
   ["workshop/builds/", "Builds"],
   ["studio/", "Studio"],
   ["studio/antarctica/", "Silence at the Bottom of the World"],
-  ["studio/antarctica/film/", "Silence at the Bottom of the World"],
-  ["studio/hawaii-2022/2/", "The Road to Hana"],
+  ["studio/antarctica/1/", "Silence at the Bottom of the World"],
+  ["studio/hawaii-2022/1/", "The Road to Hana"],
   ["blog/", "Blog"],
   ["about/", "Hi, I'm Mark."],
   ["uses/", "My kit"],
@@ -78,8 +78,12 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
+/** No album has uploaded photos yet, so each shows one coming-soon placeholder and no viewer. */
+const NO_PHOTOS = "no album has uploaded photos yet; this runs once one does";
+
 test("the photo viewer opens on a photo and steps with the arrow keys", async ({ page }) => {
   await page.goto("./studio/hawaii-2022/");
+  test.skip((await page.locator("[data-lightbox]").count()) === 0, NO_PHOTOS);
   await page.locator("[data-lightbox]").first().click();
   const viewer = page.locator("dialog.pv");
   await expect(viewer).toBeVisible();
@@ -104,10 +108,14 @@ test("the theme button cycles System, Light and Dark and remembers it", async ({
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("pages read in full and photos link to their files", async ({ page }) => {
+  test("photos link to their files", async ({ page }) => {
     await page.goto("./studio/hawaii-2022/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("The Road to Hana");
+    test.skip((await page.locator("[data-lightbox]").count()) === 0, NO_PHOTOS);
     expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
+  });
+
+  test("lists read in full", async ({ page }) => {
     await page.goto("./professional/research/");
     await expect(page.locator("[data-item]:visible")).toHaveCount(
       await page.locator("[data-item]").count(),
@@ -127,7 +135,7 @@ test(
 );
 
 test("photo pages carry their own link-preview image", async ({ page, request, baseURL }) => {
-  await page.goto("./studio/hawaii-2022/2/");
+  await page.goto("./studio/hawaii-2022/1/");
   const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
   const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
   expect(key, og).toBeTruthy();

@@ -21,7 +21,15 @@ import Base from "../../../layouts/Base.astro";
 import { fill, stLine, stPlace } from "../../../lib/cards";
 import { content, type Work } from "../../../lib/content";
 import { dims, pageContext } from "../../../lib/html";
-import { itemLinks, photoAlt, storyDays, workKick, workMeta, workWhen } from "../../../lib/studio";
+import {
+  comingSoon,
+  itemLinks,
+  photoAlt,
+  storyDays,
+  workKick,
+  workMeta,
+  workWhen,
+} from "../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
@@ -124,7 +132,7 @@ const offset = s.film ? 0 : 1;
         <div class="detail-video">
           <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
         </div>
-      ) : (
+      ) : comingSoon(s) ? null : (
         <PhotoTimeline
           caption={s.title}
           moments={storyDays(s.photos.slice(offset), offset)}

@@ -11,7 +11,7 @@
 import { useTranslations } from "../i18n/utils";
 import { fill, stPlace } from "./cards";
 import { absolute } from "./config";
-import type { Work } from "./content";
+import { COMING_SOON, type Work } from "./content";
 import { plain, type PageContext } from "./html";
 import type { Moment } from "./gallery";
 
@@ -57,8 +57,18 @@ export const workMeta = (s: Work): string =>
       ? t("studio.metaFilm")
       : s.film
         ? fill("studio.metaFilmAnd", { n: s.photos.length })
-        : fill("studio.photos", { n: s.photos.length })
+        : photoCount(s)
   }`;
+
+/** Whether an album has nothing uploaded yet and shows only the coming-soon placeholder. */
+export const comingSoon = (s: Work): boolean =>
+  s.photos.length === 1 && s.photos[0] === COMING_SOON;
+
+/** An album's photos as a count: "1 photo", "6 photos", or "Photos coming soon". */
+export const photoCount = (s: Work): string =>
+  comingSoon(s)
+    ? t("studio.photosSoon")
+    : fill(s.photos.length === 1 ? "studio.photo" : "studio.photos", { n: s.photos.length });
 
 /** A place as it reads mid-sentence: "the Antarctic Peninsula", "south and west Iceland". */
 const midSentence = (place: string): string =>
@@ -84,6 +94,16 @@ export const photoAlt = (s: Work, n: number): string =>
  * @param offset The number of the first one, less one.
  */
 export const storyDays = (keys: readonly string[], offset: number): Moment[] => {
+  if (keys.length === 1 && keys[0] === COMING_SOON)
+    return [
+      {
+        id: "day-1",
+        label: t("studio.photosSoon"),
+        sub: "",
+        at: 0,
+        items: [{ key: COMING_SOON, n: offset }],
+      },
+    ];
   const days: { key: string; n: number }[][] = [];
   keys.forEach((key, i) => {
     const item = { key, n: i + offset };

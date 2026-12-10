@@ -8,7 +8,7 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
-import { THEME_SCRIPT, csp } from "../../src/lib/layout";
+import { THEME_SCRIPT, csp, ogImageKey } from "../../src/lib/layout";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -72,7 +72,7 @@ const ALL = PAGES.map((p) => p.name);
 
 describe("pages @smoke", () => {
   test("there is a page for every kind of route", () => {
-    expect(PAGES.length).toBeGreaterThan(100);
+    expect(PAGES.length).toBeGreaterThan(60);
   });
 
   test.each(SITE)("%s has one h1, a title and a description", (name) => {
@@ -130,10 +130,10 @@ describe("head @smoke", () => {
   test("a photo page previews its own photo, and a film page its poster", () => {
     const photo = parts("studio/[slug]/[which].astro antarctica/1").head;
     expect(photo).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+\.jpg"/);
-    const film = parts("studio/[slug]/[which].astro antarctica/film").head;
-    expect(film).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+-poster\.jpg"/);
-    // A placeholder film has no MP4 to point og:video at.
-    expect(film).not.toContain('og:video" content="');
+    // No film is uploaded yet, so no film page exists: its preview is its poster.
+    expect(ogImageKey({ film: { key: "antarctica-film" } })).toBe("antarctica-film-poster");
+    // A placeholder film has no film page, so nothing points og:video at a missing MP4.
+    expect(rendered.has("studio/[slug]/[which].astro antarctica/film")).toBe(false);
   });
 
   test("pages with art name its subjects for the art runtime, and load no art scripts themselves", () => {

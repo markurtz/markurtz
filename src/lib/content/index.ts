@@ -28,7 +28,7 @@ import type {
 
 export type * from "./schema";
 export type { Content, Site } from "./load";
-export { ContentError } from "./load";
+export { COMING_SOON, ContentError } from "./load";
 
 /** A record collection's entries. */
 const entries = async (name: RecordCollection) =>

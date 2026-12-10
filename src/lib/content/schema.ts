@@ -191,7 +191,8 @@ export const schemasFor = (labels: Labels) => {
     /** The trip in my words. */
     story: text,
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
-    photos: z.array(text).min(1),
+    /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
+    photos: z.array(text).default([]),
     film: z
       .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
       .optional(),
