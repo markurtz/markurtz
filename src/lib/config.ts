@@ -30,13 +30,11 @@ const folder = (value: string): string => (value.endsWith("/") ? value : `${valu
 export const SITE_URL: string = folder(env("SITE_URL") ?? siteConfig.url);
 
 /**
- * Where photos and films are served from (the Cloudflare R2 bucket's public address), used as is.
- * The deploy sets it from the MEDIA_BASE repository variable; unset, only photos kept in
- * src/assets/photos and placeholders show.
+ * Where photos and films are served from (the Cloudflare R2 bucket's public address). It is public,
+ * so every build, tests included, loads the real photos from `siteConfig.media`; the deploy can
+ * override it with the MEDIA_BASE repository variable, and PUBLIC_MEDIA_BASE does the same locally.
  */
-export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
-  ? folder(env("PUBLIC_MEDIA_BASE") as string)
-  : "";
+export const MEDIA_BASE: string = folder(env("PUBLIC_MEDIA_BASE") || siteConfig.media);
 
 /** A Cloudflare Web Analytics site token: 32 hex digits. It ships in the page, so it isn't a secret. */
 const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;

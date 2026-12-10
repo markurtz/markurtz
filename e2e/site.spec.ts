@@ -102,18 +102,30 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
-/** No album has uploaded photos yet, so each shows one coming-soon placeholder and no viewer. */
-const NO_PHOTOS = "no album has uploaded photos yet; this runs once one does";
+/** A page with an uploaded photo: Antarctica's first, live since 10 December 2026 (media plan N-030). */
+const PHOTO_PAGE = "./studio/antarctica/1/";
+/** If that photo were ever taken down, the page would show a placeholder with no viewer. */
+const NO_PHOTOS = "no uploaded photo on the page; this runs once there is one";
 
 test("the photo viewer opens on a photo and steps with the arrow keys", async ({ page }) => {
-  await page.goto("./studio/hawaii-2022/");
-  test.skip((await page.locator("[data-lightbox]").count()) === 0, NO_PHOTOS);
+  await page.goto(PHOTO_PAGE);
+  const photos = await page.locator("[data-lightbox]").count();
+  test.skip(photos === 0, NO_PHOTOS);
   await page.locator("[data-lightbox]").first().click();
   const viewer = page.locator("dialog.pv");
   await expect(viewer).toBeVisible();
-  await expect(viewer.locator("[data-pos]")).toHaveText(/^1 \/ \d+$/);
+  await expect(viewer.locator("[data-pos]")).toHaveText(`1 / ${photos}`);
+  // The photo itself loads from the media host.
+  await expect
+    .poll(() =>
+      viewer
+        .locator("img")
+        .first()
+        .evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.keyboard.press("ArrowRight");
-  await expect(viewer.locator("[data-pos]")).toHaveText(/^2 \/ \d+$/);
+  await expect(viewer.locator("[data-pos]")).toHaveText(`${photos > 1 ? 2 : 1} / ${photos}`);
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
 });
@@ -133,8 +145,8 @@ test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
   test("photos link to their files", async ({ page }) => {
-    await page.goto("./studio/hawaii-2022/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("The Road to Hana");
+    await page.goto(PHOTO_PAGE);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
     test.skip((await page.locator("[data-lightbox]").count()) === 0, NO_PHOTOS);
     expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
   });

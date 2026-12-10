@@ -79,7 +79,7 @@ mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --me
 | `SECURITY_OFFLINE` | 1 makes `scan` skip `mise audit` and osv-scanner and run zizmor offline. |
 | `GH_TOKEN` | Lets zizmor run its online audits (read-only is enough). |
 | `SITE_URL` | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap. |
-| `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash; unset, only photos kept in `src/assets/photos` and placeholders show. |
+| `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash. Unset, every build loads them from `https://media.markurtz.com/` (`siteConfig.media`), so local and test builds show the real photos. |
 | `PUBLIC_CF_ANALYTICS_TOKEN` | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview. |
 | `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. |
 | `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
@@ -145,7 +145,7 @@ Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/16
 
 The helper saves `media.yaml` and the album file after each photo. Review them with `git diff` and commit them.
 
-Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally.
+Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 
 The deploy build checks that every real file in `media.yaml` is on the media host and fails if one is missing. Pull request and local builds show the placeholder and warn instead.
 

@@ -45,6 +45,8 @@ export interface SiteConfig {
    * build.
    */
   readonly url: string;
+  /** Where photos and films are served from: the R2 bucket's public address (media plan N-020). */
+  readonly media: string;
   /** The header menu. */
   readonly menu: readonly MenuEntry[];
   /** The footer's other pages. */
@@ -62,6 +64,7 @@ export const siteConfig: SiteConfig = {
   name: "Mark Kurtz",
   // The canonical address (launch plan N-021): www and markurtz.github.io/markurtz/ redirect here.
   url: "https://markurtz.com/",
+  media: "https://media.markurtz.com/",
   logotype: ["mar", "k", "urtz"],
   job: { title: "Member of Technical Staff", org: "Red Hat" },
   menu: [

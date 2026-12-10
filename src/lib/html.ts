@@ -117,7 +117,7 @@ export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
   const local = localPhoto(key);
   if (local) return { src: local.src, srcset: undefined, width: local.width, height: local.height };
   const image = imageByKey(key);
-  const media = MEDIA_BASE || ctx.asset("media/");
+  const media = MEDIA_BASE;
   return {
     src: ctx.src(key),
     srcset:
@@ -141,7 +141,7 @@ const depthOf = (path: string): number =>
  */
 export const pageContext = (path: string): PageContext => {
   const root = "../".repeat(depthOf(path));
-  const media = MEDIA_BASE || `${root}media/`;
+  const media = MEDIA_BASE;
   const href = (to = ""): string => {
     if (/^[a-z]+:/i.test(to) || to.startsWith("#")) return to;
     const target = `${root}${to}`;

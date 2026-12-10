@@ -64,8 +64,7 @@ export const csp = (): string => {
 };
 
 /** The absolute address of a photo or film file, for link previews. */
-export const mediaUrl = (file: string): string =>
-  MEDIA_BASE ? `${MEDIA_BASE}${file}` : absolute(`media/${file}`);
+export const mediaUrl = (file: string): string => `${MEDIA_BASE}${file}`;
 
 /** The link-preview image for a page: its photo or film poster cropped to 1200×630, else the section banner. */
 export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>

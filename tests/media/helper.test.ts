@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { beforeAll, describe, expect, test } from "vitest";
-import { parse, parseDocument } from "yaml";
+import { parse, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import {
   DEFAULT_LICENCE,
   gaps,
@@ -355,7 +355,16 @@ const sandbox = (
   const studioDir = join(root, "studio");
   mkdirSync(studioDir);
   const media = join(root, "media.yaml");
-  copyFileSync("content/media.yaml", media);
+  // The album as it was before any upload: every one of its entries a placeholder.
+  const doc = parseDocument(readFileSync("content/media.yaml", "utf8"));
+  const images = doc.get("images") as YAMLSeq<YAMLMap>;
+  for (const it of images.items.filter((i) =>
+    String(i.get("key")).startsWith(`studio/${album}/`),
+  )) {
+    for (const k of ["version", "source", "alt", "credit", "licence", "tags"]) it.delete(k);
+    it.set("placeholder", true);
+  }
+  writeFileSync(media, doc.toString({ lineWidth: 0 }));
   const labelsYaml = join(root, "labels.yaml");
   writeFileSync(
     labelsYaml,
