@@ -4,9 +4,22 @@
 // The built site in a browser: every page answers with its heading, has no accessibility
 // violations, keeps working without JavaScript, and its machine files parse.
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** Records every Content Security Policy violation on the page, from before its first script. */
+const watchCsp = async (page: Page): Promise<() => Promise<string[]>> => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { cspViolations: string[] }).cspViolations = seen;
+    document.addEventListener("securitypolicyviolation", (e) =>
+      seen.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { cspViolations: string[] }).cspViolations);
+};
 
 /** One page of each kind, by path under the site's base, with its heading. */
 const PAGES = [
@@ -17,6 +30,8 @@ const PAGES = [
   ["professional/speaking/", "Speaking"],
   ["workshop/", "Workshop"],
   ["workshop/builds/", "Builds"],
+  ["workshop/designs/kitchen-table/", "Kitchen table"],
+  ["colophon/", "How this site is made"],
   ["studio/", "Studio"],
   ["studio/antarctica/", "Silence at the Bottom of the World"],
   ["studio/antarctica/1/", "Silence at the Bottom of the World"],
@@ -24,7 +39,6 @@ const PAGES = [
   ["blog/", "Blog"],
   ["about/", "Hi, I'm Mark."],
   ["uses/", "My kit"],
-  ["colophon/", "How this site is made"],
   ["privacy/", "Privacy"],
   ["accessibility/", "Accessibility"],
 ] as const;
@@ -34,6 +48,7 @@ for (const [path, heading] of PAGES) {
     `/${path} renders with no accessibility violations`,
     path === "" ? { tag: "@smoke" } : {},
     async ({ page }) => {
+      const violations = await watchCsp(page);
       const errors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") errors.push(m.text());
@@ -53,9 +68,18 @@ for (const [path, heading] of PAGES) {
         ),
       ).toEqual([]);
       expect(errors).toEqual([]);
+      expect(await violations()).toEqual([]);
     },
   );
 }
+
+test("a photo's embed page loads with no CSP violation", async ({ page }) => {
+  const violations = await watchCsp(page);
+  const response = await page.goto("./embed/studio/hawaii-2022/1/");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("a.cr")).toBeVisible();
+  expect(await violations()).toEqual([]);
+});
 
 test(
   "a missing path serves the 404 page, and its links work at any depth",

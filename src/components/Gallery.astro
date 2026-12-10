@@ -8,7 +8,7 @@
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
-import type { GalleryItem } from "../lib/gallery";
+import { ratioClass, type GalleryItem } from "../lib/gallery";
 import { dims, unmark } from "../lib/html";
 import type { ItemLink, Which } from "../lib/studio";
 
@@ -52,7 +52,7 @@ const filmAttrs =
     const [w, h] = dims(key);
     const link = links?.(n + 1);
     return (
-      <li style={`--r:${(w / h).toFixed(3)}`}>
+      <li class={ratioClass(w / h)}>
         <a href={ctx.src(key)} data-lightbox data-caption={unmark(caption)} data-link={link?.page}>
           <Img key={key} alt={alt(n)} sizes="(min-width: 1000px) 50vw, 100vw" />
         </a>

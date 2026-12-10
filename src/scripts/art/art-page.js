@@ -34,7 +34,7 @@ const CFG={
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */
-const M={};{const h=document.createElementNS(SVGNS,"svg");h.setAttribute("style","position:absolute;left:-9999px;top:0;width:10px;height:10px;visibility:hidden");document.body.appendChild(h);
+const M={};{const h=document.createElementNS(SVGNS,"svg");h.style.cssText=("position:absolute;left:-9999px;top:0;width:10px;height:10px;visibility:hidden");document.body.appendChild(h);
   for(const k in SUBJ){h.innerHTML=SUBJ[k];const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
     const dots=[...h.querySelectorAll("circle")].map(c=>[+c.getAttribute("cx"),+c.getAttribute("cy")]),line=[];
     {const seen=new Set();h.querySelectorAll("path").forEach(p=>{const d=p.getAttribute("d");if(seen.has(d))return;seen.add(d);const L=p.getTotalLength(),n=Math.max(8,Math.round(L/12));for(let i=0;i<=n;i++){const q=p.getPointAtLength(L*i/n);line.push([q.x,q.y]);}});}
@@ -51,7 +51,7 @@ function exitD(k,vb,J){const S=M[k],U=S.U,j=S.jout,h=30*U;J=J||j;
   const B=[j[0]+DX*135*U-UX*h,j[1]+DY*135*U-UY*h],L=Math.max(0,(vb[0]+vb[2]-B[0])/DX)+26*U,E=[B[0]+DX*L,B[1]+DY*L],c1=[J[0]+DX*60*U,J[1]+DY*60*U],c2=[B[0]-DX*70*U,B[1]-DY*70*U];
   return `M${f1(J[0])} ${f1(J[1])}C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(B[0])} ${f1(B[1])}L${f1(E[0])} ${f1(E[1])}`;}
 const copies=(k,d)=>M[k].T.map(t=>`<path d="${d}"${t?` transform="${t}"`:""}/>`).join("");
-function tile(k){const vb=frameVB(k,5/3,1.95);return `<svg viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]} card">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g style="stroke:var(--mk)"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
+function tile(k){const vb=frameVB(k,5/3,1.95);return `<svg viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]} card">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g class="pa-mk"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
 /* live pictures: one rig each, one clock. Replay only resets that picture's clock. */
 const stages=[],RM=matchMedia("(prefers-reduced-motion: reduce)");
 /* one clock for every picture: LOOP ms. The marker moves at SPEED (icon units per ms) on the line in, the icon and the line out.
@@ -190,7 +190,7 @@ addEventListener("pointerover",playHover,{passive:true});addEventListener("focus
 let lastY=scrollY;
 addEventListener("scroll",()=>{const dy=scrollY-lastY;lastY=scrollY;if(dy)for(const st of stages)if(st.mode==="scroll")st.ph2+=dy/1400;kick();},{passive:true});
 function init(root){(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
-function still(k,ar,ax){ar=ar||5/3;const vb=frameVB(k,ar,ar>=1.9?2.15:1.95);if(ax!=null){const S=M[k];vb[0]=(S.bb[0]+S.bb[2])/2-vb[2]*ax;}return `<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]}">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g style="stroke:var(--mk)"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
+function still(k,ar,ax){ar=ar||5/3;const vb=frameVB(k,ar,ar>=1.9?2.15:1.95);if(ax!=null){const S=M[k];vb[0]=(S.bb[0]+S.bb[2])/2-vb[2]*ax;}return `<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]}">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g class="pa-mk"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
 window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},still,MOTIF,GROUPS,LOOP,NAME,_test:t=>window.__pageArtTest(t)};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

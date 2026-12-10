@@ -541,6 +541,21 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
   border: 1px solid var(--color-line);
   margin-bottom: 6px;
 }
+.colo-chip--teal-500 {
+  background: var(--palette-teal-500);
+}
+.colo-chip--teal-600 {
+  background: var(--palette-teal-600);
+}
+.colo-chip--navy-900 {
+  background: var(--palette-navy-900);
+}
+.colo-chip--navy-950 {
+  background: var(--palette-navy-950);
+}
+.colo-chip--slate-50 {
+  background: var(--palette-slate-50);
+}
 .colo-swatches code {
   font: 500 0.8rem/1 var(--font-mono);
   color: var(--color-ink-muted);

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Colophon: type, color, build, and the licences for the code, writing and photos.
+import { readFileSync } from "node:fs";
 import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
 import Base from "../layouts/Base.astro";
@@ -14,6 +15,19 @@ const copy = pageCopy("colophon");
 const s = copy.strings ?? {};
 const rows = copy.rows ?? {};
 const REPO = "https://github.com/markurtz/markurtz";
+/** The palette token for each color, by hex, so a swatch is a class and not a style attribute. */
+const PALETTE = new Map(
+  [
+    ...readFileSync("src/styles/tokens.css", "utf8").matchAll(
+      /--palette-([\w-]+):\s*(#[0-9a-f]{6})/gi,
+    ),
+  ].map(([, name, hex]) => [(hex as string).toLowerCase(), name as string]),
+);
+const swatch = (hex: string): string => {
+  const name = PALETTE.get(hex.toLowerCase());
+  if (!name) throw new Error(`Colophon swatch ${hex} is not a palette color in tokens.css`);
+  return `colo-chip colo-chip--${name}`;
+};
 ---
 
 <Base>
@@ -41,7 +55,7 @@ const REPO = "https://github.com/markurtz/markurtz";
       <ul class="colo-swatches" role="list">
         {(rows["swatches"] ?? []).map(([name, hex]) => (
           <li class="card">
-            <span class="colo-chip" style={`background:${hex}`} />
+            <span class={swatch(hex ?? "")} />
             <b>{name}</b>
             <code>{hex}</code>
           </li>

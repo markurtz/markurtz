@@ -31,6 +31,9 @@ export const THEME_SCRIPT =
 export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
+/** The CSP source for one inline style element. */
+export const styleHash: (style: string) => string = scriptHash;
+
 /** The origin of an absolute address, or nothing for a relative one. */
 const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
 
@@ -46,8 +49,8 @@ export const csp = (): string => {
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
     ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
-    // Inline style attributes carry layout numbers such as a photo's aspect ratio.
-    ["style-src", ["'self'", "'unsafe-inline'"]],
+    // No inline styles: a photo's aspect ratio is a class (site-source N-020).
+    ["style-src", ["'self'"]],
     ["img-src", ["'self'", "data:", "https://i.ytimg.com", ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
