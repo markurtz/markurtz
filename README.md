@@ -10,7 +10,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 <!-- >>> site:intro -->
 I'm an AI researcher and engineer, and on the side a woodworker and travel photographer.
 
-**[markurtz.com](https://markurtz.com/)**
+**[markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/)**
 <!-- <<< site:intro -->
 
 ## What I work on
@@ -49,7 +49,7 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 ## Find me
 
 <!-- >>> site:profiles -->
-[markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
+[markurtz.github.io/markurtz](https://markurtz.github.io/markurtz/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
 <!-- <<< site:profiles -->
 
 ## About this repository

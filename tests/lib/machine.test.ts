@@ -4,7 +4,9 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 import { describe, expect, test } from "vitest";
 import { content } from "../../src/lib/content";
+import { SITE_URL } from "../../src/lib/config";
 import { atom, jsonFeed, llms, robots, rss, securityTxt, sitemap } from "../../src/lib/machine";
+import { siteConfig } from "../../src/site.config";
 
 const xml = (text: string): Document => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
@@ -13,6 +15,14 @@ const xml = (text: string): Document => {
 };
 
 describe("machine files", () => {
+  test("the site address comes from site.config.ts, and the sitemap and llms.txt use it", () => {
+    expect(SITE_URL).toBe(siteConfig.url);
+    const locs = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");
+    expect(locs.length).toBeGreaterThan(0);
+    expect(locs.filter((l) => !l.startsWith(siteConfig.url))).toEqual([]);
+    expect(llms()).toContain(siteConfig.url);
+  });
+
   test("the RSS feed parses and lists every post with an absolute link", () => {
     const items = [...xml(rss()).querySelectorAll("item")];
     expect(items).toHaveLength(content.posts.length);

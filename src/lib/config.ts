@@ -9,6 +9,8 @@
  * @module
  */
 
+import { siteConfig } from "../site.config";
+
 /** Reads one build-time variable; Vite and Astro put them on import.meta.env. */
 const env = (name: string): string | undefined => {
   const value =
@@ -20,15 +22,12 @@ const env = (name: string): string | undefined => {
 /** Adds a trailing slash, so relative URLs resolve inside the folder. */
 const folder = (value: string): string => (value.endsWith("/") ? value : `${value}/`);
 
-/** The GitHub Pages address, the public address until the domain is set (N-098). */
-export const PAGES_URL = "https://markurtz.github.io/markurtz/";
-
 /**
- * The site's public address, with its sub-path: the Pages address now, the domain later. Only
+ * The site's public address, with its sub-path: `siteConfig.url`, or SITE_URL for one build. Only
  * canonical, preview, feed and README addresses use it; links inside the site are relative, so a
  * local build works anywhere.
  */
-export const SITE_URL: string = folder(env("SITE_URL") ?? PAGES_URL);
+export const SITE_URL: string = folder(env("SITE_URL") ?? siteConfig.url);
 
 /**
  * Where photos and films are served from (the Cloudflare R2 bucket's public address), used as is.

@@ -3,16 +3,17 @@
 
 // A static site in out/, so a web app at the repo root never empties the root dist/ (packages and
 // release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages, N-137),
-// and SITE_URL the public address for canonicals and feeds. Pages build their own HTML from
+// and siteConfig.url (or SITE_URL for one build) the public address for canonicals and feeds. Pages build their own HTML from
 // src/lib (N-136); Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
 import { iconGallery } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
 import { satteri } from "@astrojs/markdown-satteri";
 import { MARKDOWN } from "./src/lib/markdown.ts";
+import { siteConfig } from "./src/site.config.ts";
 
 export default defineConfig({
-  site: process.env.SITE_URL || "https://markurtz.github.io/markurtz/",
+  site: process.env.SITE_URL || siteConfig.url,
   base: process.env.WEB_BASE_PATH || "/",
   output: "static",
   outDir: "out",

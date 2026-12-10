@@ -39,7 +39,11 @@ export interface Metrics {
 export interface SiteConfig {
   /** Mark's name, the site's name in every language. */
   readonly name: string;
-  /** The public address, as the profile README links it. The build's own address is SITE_URL. */
+  /**
+   * The site's public address, with its sub-path: the one place it is written (site-source N-023).
+   * Canonicals, previews, feeds, the sitemap and llms.txt all use it; SITE_URL overrides it for one
+   * build.
+   */
   readonly url: string;
   /** The header menu. */
   readonly menu: readonly MenuEntry[];
@@ -56,7 +60,8 @@ export interface SiteConfig {
 /** The site's identity. */
 export const siteConfig: SiteConfig = {
   name: "Mark Kurtz",
-  url: "https://markurtz.com/",
+  // The GitHub Pages address until the launch plan moves the domain; the move changes this line.
+  url: "https://markurtz.github.io/markurtz/",
   logotype: ["mar", "k", "urtz"],
   job: { title: "Member of Technical Staff", org: "Red Hat" },
   menu: [
