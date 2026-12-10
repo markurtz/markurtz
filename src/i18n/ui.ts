@@ -64,6 +64,7 @@ export const ui = {
     "post.read": "Read it",
     "post.readOn": "Read on {source}",
     "post.archived": "Archived",
+    "post.readArchived": "Read the archived copy",
     "research.report": "Graduate report",
     "strip.title": "Written between projects",
     "strip.more": "Read the blog",

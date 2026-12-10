@@ -189,6 +189,24 @@ describe("head @smoke", () => {
     expect(card).toContain(">Archived<");
   });
 
+  test("post cards name where the link goes, mark archived copies and date month-only posts", () => {
+    const { body } = parts("blog/index.astro");
+    const card = (title: string): string =>
+      new RegExp(
+        `<article class="card rc bc">(?:(?!</article>)[\\s\\S])*${title}[\\s\\S]*?</article>`,
+      ).exec(body)?.[0] ?? "";
+    const archived = card("Part 1: What is Pruning");
+    expect(archived).toContain(">Archived<");
+    expect(archived).toContain("Read the archived copy");
+    expect(archived).toContain(">Neural Magic<");
+    expect(card("Sparsifying for Better ResNet-50")).toContain("Read on Medium");
+    expect(card("Sparsifying for Better ResNet-50")).toContain(">Mar 2021<");
+    expect(card("Landlord wouldn&#39;t let me hang")).toContain("Read on Reddit");
+    expect(
+      body.match(/<section class="pin-band"[\s\S]*?<\/section>/)?.[0].match(/<article/g),
+    ).toHaveLength(3);
+  });
+
   test("a hosted paper links to its file on the site, relatively", () => {
     const { body } = parts("professional/research.astro");
     expect(body).toMatch(/<a href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/);

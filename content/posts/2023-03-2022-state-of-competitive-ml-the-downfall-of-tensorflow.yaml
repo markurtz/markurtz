@@ -1,7 +1,8 @@
-pin: true
 title: "2022 State of Competitive ML: The Downfall of TensorFlow"
 date: 2023-03-01
 section: professional
 sub: research
 source: Medium
 url: https://medium.com/@markurtz/2022-state-of-competitive-ml-the-downfall-of-tensorflow-e2577c499a4d
+monthOnly: true
+excerpt: "What a year of ML competitions shows about the shift from TensorFlow to PyTorch."

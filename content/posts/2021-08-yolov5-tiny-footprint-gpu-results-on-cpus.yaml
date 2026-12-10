@@ -1,6 +1,8 @@
 title: "YOLOv5: Tiny Footprint & GPU Results on CPUs"
 date: 2021-08-01
 section: professional
-sub: software
-source: CodeX on Medium
+sub: research
+source: CodeX
 url: "https://medium.com/codex/yolov5-tiny-footprint-gpu-results-on-cpus-neural-magic-18252946f85e"
+monthOnly: true
+excerpt: "YOLOv5 at GPU speed on CPUs."

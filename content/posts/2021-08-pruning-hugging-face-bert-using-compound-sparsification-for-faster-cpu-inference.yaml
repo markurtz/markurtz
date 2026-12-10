@@ -2,5 +2,7 @@ title: "Pruning Hugging Face BERT: Using Compound Sparsification for Faster CPU 
 date: 2021-08-01
 section: professional
 sub: research
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/pruning-hugging-face-bert-using-compound-sparsification-for-faster-cpu-inference-with-better-2c0933e32e3f"
+monthOnly: true
+excerpt: "Compound sparsification for faster BERT on CPUs."

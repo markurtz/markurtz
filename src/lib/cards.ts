@@ -108,6 +108,27 @@ export const postUrl = (ctx: PageContext, p: Post): string =>
 /** A post that links to another site: external and not archived. */
 export const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
 
+/** Where a post's link goes, by its host, for its link text: "Medium", or an archived copy. */
+const POST_HOSTS: Readonly<Record<string, string>> = {
+  "medium.com": "Medium",
+  "www.reddit.com": "Reddit",
+  "reddit.com": "Reddit",
+  "developers.redhat.com": "Red Hat Developer",
+};
+const ARCHIVE_HOST = "web.archive.org";
+
+/** Whether an external post's link is a copy on the Internet Archive. */
+export const postArchivedCopy = (p: Post): boolean =>
+  Boolean(p.url) && new URL(p.url as string).hostname === ARCHIVE_HOST;
+
+/** An external post's link text: "Read on Medium", or "Read the archived copy". */
+export const postLinkText = (p: Post): string =>
+  postArchivedCopy(p)
+    ? t("post.readArchived")
+    : fill("post.readOn", {
+        source: POST_HOSTS[p.url ? new URL(p.url).hostname : ""] ?? p.source ?? "",
+      });
+
 /** A post's key for lookups: its slug, or its title when it is external. */
 export const postKey = (p: Post): string => p.slug ?? p.title;
 

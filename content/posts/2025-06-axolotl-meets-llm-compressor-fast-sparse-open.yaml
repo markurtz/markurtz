@@ -4,3 +4,4 @@ section: professional
 sub: software
 source: Red Hat Developer
 url: https://developers.redhat.com/articles/2025/06/17/axolotl-meets-llm-compressor-fast-sparse-open
+excerpt: "Fine-tuning sparse models in Axolotl and compressing them with LLM Compressor."

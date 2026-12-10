@@ -2,5 +2,7 @@ title: "YOLOv3 on CPUs: Sparsifying to Achieve GPU-Level Performance"
 date: 2021-04-01
 section: professional
 sub: research
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/yolov3-on-cpus-sparsifying-to-achieve-gpu-level-performance-c2845283e1b0"
+monthOnly: true
+excerpt: "GPU-level YOLOv3 performance on CPUs."

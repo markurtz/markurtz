@@ -2,5 +2,7 @@ title: "Sparsify Hugging Face BERT for Better CPU Performance & Smaller File Siz
 date: 2021-10-01
 section: professional
 sub: software
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/sparsify-hugging-face-bert-for-better-cpu-performance-smaller-file-size-26444c1089bb"
+monthOnly: true
+excerpt: "Sparsify Hugging Face BERT, step by step."

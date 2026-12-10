@@ -2,5 +2,7 @@ title: Sparsifying for Better ResNet-50 Performance on CPUs
 date: 2021-03-01
 section: professional
 sub: research
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/sparsifying-for-better-resnet-50-performance-on-cpus-ee8c51597aae"
+monthOnly: true
+excerpt: "Faster ResNet-50 on CPUs through sparsity."

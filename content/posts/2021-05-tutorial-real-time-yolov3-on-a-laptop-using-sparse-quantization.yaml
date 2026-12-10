@@ -2,5 +2,7 @@ title: "Tutorial: Real-time YOLOv3 on a Laptop Using Sparse Quantization"
 date: 2021-05-01
 section: professional
 sub: software
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/tutorial-real-time-yolov3-on-a-laptop-using-sparse-quantization-fc575eb91e56"
+monthOnly: true
+excerpt: "Real-time YOLOv3 on a laptop CPU."

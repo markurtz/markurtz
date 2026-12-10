@@ -7,9 +7,9 @@ import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
 import { useTranslations } from "../i18n/utils";
-import { cap, fill, postUrl, sectionName } from "../lib/cards";
+import { cap, fill, postArchivedCopy, postLinkText, postUrl, sectionName } from "../lib/cards";
 import type { Post } from "../lib/content";
-import { longDate } from "../lib/html";
+import { longDate, month } from "../lib/html";
 
 interface Props {
   post: Post;
@@ -31,7 +31,7 @@ const source = p.source ?? "";
         {sectionName(p.section)} · {cap(p.sub)}
       </span>
       <time class="rc-cites" datetime={p.date}>
-        {longDate(p.date)}
+        {p.monthOnly ? month(p.date) : longDate(p.date)}
       </time>
       {p.hosted && <span class="rc-cites">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
     </p>
@@ -58,7 +58,8 @@ const source = p.source ?? "";
         <span class="badge">{t("post.archived")}</span>
       ) : (
         <>
-          <Held text={fill("post.readOn", { source })} /> <Icon name="arrow-up-right" />
+          {postArchivedCopy(p) && <span class="badge">{t("post.archived")}</span>}
+          <Held text={postLinkText(p)} /> <Icon name="arrow-up-right" />
         </>
       )}
     </p>

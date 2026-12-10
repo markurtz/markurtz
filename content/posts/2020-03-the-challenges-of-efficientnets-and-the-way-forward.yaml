@@ -2,5 +2,7 @@ title: The Challenges of EfficientNets And the Way Forward
 date: 2020-03-01
 section: professional
 sub: research
-source: Medium
+source: Neural Magic
 url: https://medium.com/neuralmagic/the-challenges-of-efficientnets-and-the-way-forward-76466ba8b91
+monthOnly: true
+excerpt: "The gap between EfficientNet's size and its real speed."

@@ -2,5 +2,7 @@ title: "Delivering GPU-Class Performance on CPUs: How Neural Magic's Deep Sparse
 date: 2021-03-01
 section: professional
 sub: research
-source: Neural Magic on Medium
+source: Neural Magic
 url: "https://medium.com/neuralmagic/delivering-gpu-class-performance-on-cpus-how-neural-magics-deep-sparse-technology-works-ac1139be1fa7"
+monthOnly: true
+excerpt: "How Neural Magic's sparse runtime works."

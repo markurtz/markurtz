@@ -2,5 +2,7 @@ title: "BERT-Large: Prune Once for DistilBERT Inference Performance"
 date: 2022-07-01
 section: professional
 sub: research
-source: "Neural Magic blog (archived), with Intel Labs"
+source: Neural Magic
 url: "https://web.archive.org/web/20220716122720/https://neuralmagic.com/blog/bert-large-prune-once-for-distilbert-inference-performance/"
+monthOnly: true
+excerpt: "DistilBERT speed from a pruned BERT-Large, with Intel Labs."

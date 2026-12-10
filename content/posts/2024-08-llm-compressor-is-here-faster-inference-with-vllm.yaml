@@ -1,7 +1,8 @@
-pin: true
 title: "LLM Compressor is here: Faster inference with vLLM"
 date: 2024-08-14
 section: professional
 sub: software
 source: Red Hat Developer
 url: https://developers.redhat.com/articles/2024/08/14/llm-compressor-here-faster-inference-vllm
+excerpt: "Quantize and sparsify models for vLLM with LLM Compressor."
+pin: true

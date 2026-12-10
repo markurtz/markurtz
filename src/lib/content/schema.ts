@@ -210,6 +210,8 @@ export const schemasFor = (labels: Labels) => {
       url: url.optional(),
       /** No copy is left online: the post is listed with no link and an Archived label. */
       archived: z.boolean().optional(),
+      /** Only the month is known: the date shows as "Mar 2021". */
+      monthOnly: z.boolean().optional(),
       pin: z.boolean().optional(),
       excerpt: text.optional(),
       img: text.optional(),

@@ -4,3 +4,4 @@ section: professional
 sub: research
 source: Red Hat Developer
 url: https://developers.redhat.com/articles/2024/02/03/how-well-do-quantized-models-handle-long-context-tasks
+excerpt: "Quantized models on long-context tasks, measured."
