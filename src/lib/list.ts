@@ -50,7 +50,7 @@ export type Filter = readonly [param: string, value: string, label: string, pare
 export type Group = readonly [
   label: string,
   test: (item: ListItem) => boolean,
-  view?: string,
+  view?: string | undefined,
   asRail?: boolean,
 ];
 

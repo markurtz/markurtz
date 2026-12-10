@@ -17,7 +17,7 @@ import { publicPaths, routes } from "./routes";
 
 /** A post's public address: its page here, or the original. */
 const link = (p: Post): string =>
-  p.hosted && p.slug ? absolute(`blog/${p.slug}/`) : (p.url ?? absolute("blog/"));
+  p.hosted ? absolute(`blog/${p.slug}/`) : (p.url ?? absolute("blog/"));
 
 /** Midnight UTC on a post's date. */
 const stamp = (date: string): Date => new Date(`${date}T00:00:00Z`);
@@ -111,11 +111,12 @@ Sitemap: ${absolute("sitemap.xml")}
 /** llms.txt (llmstxt.org): the site in a paragraph, then every page with its description. */
 export const llms = (): string => {
   const { name, description } = site();
+  // Every public path is a route's, so each has its row.
   const byPath = new Map(routes.map((r) => [r.path, r]));
   const line = (path: string): string => {
-    const page = byPath.get(path);
-    const title = page ? (page.home ? "Home" : unmark(plain(page.title))) : path;
-    return `- [${title}](${absolute(path)})${page?.description ? `: ${unmark(page.description)}` : ""}`;
+    const page = byPath.get(path) as (typeof routes)[number];
+    const title = page.home ? "Home" : unmark(plain(page.title));
+    return `- [${title}](${absolute(path)})${page.description ? `: ${unmark(page.description)}` : ""}`;
   };
   const top = publicPaths().filter((p) => p.split("/").filter(Boolean).length <= 2);
   return `# ${name}

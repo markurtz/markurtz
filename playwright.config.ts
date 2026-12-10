@@ -12,7 +12,7 @@ const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}
 );
 
 export default defineConfig({
-  testDir: "e2e",
+  testDir: "tests/e2e",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",

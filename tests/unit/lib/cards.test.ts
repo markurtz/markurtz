@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// What each card shows, for every kind of record, including the records the site has none of yet
+// (a talk with no recording, a hosted post): those are added to the real content for the test.
+import { describe, expect, test } from "vitest";
+import {
+  cap,
+  citation,
+  eventLabel,
+  fill,
+  researchLink,
+  repoUrl,
+  sectionName,
+  stLine,
+  stPlace,
+  subName,
+  talkWhen,
+  venueOf,
+  wsSmall,
+  firstLine,
+  postLinkText,
+  postUrl,
+  startYear,
+  talkKind,
+  wf,
+} from "../../../src/lib/cards";
+import type { Project } from "../../../src/lib/content";
+import { pageContext } from "../../../src/lib/html";
+import {
+  buildFilm,
+  buildPost,
+  buildTalk,
+  buildWork,
+  buildHostedEntry,
+  buildWorkshopRecord,
+} from "../../support/builders";
+import { withRecords } from "../../support/content";
+
+const ctx = pageContext("");
+
+describe("fill", { tags: ["sanity"] }, () => {
+  test("fills each {name}, and leaves one with no value as it is", () => {
+    expect(fill("studio.photoOf", { title: "Ice", n: 2 })).toBe("Ice, photo 2 of {total}");
+  });
+});
+
+describe("cap, talkKind and startYear", { tags: ["sanity"] }, () => {
+  test.each([
+    [["keynote"], "Keynote"],
+    [[], "Talk"],
+  ])("a talk tagged %j is a %s", (tags, kind) => {
+    expect(talkKind({ tags })).toBe(kind);
+  });
+
+  test("the first letter goes up, and a role with no year starts at 0", () => {
+    expect(cap("builds")).toBe("Builds");
+    expect([startYear({ when: "2019 to now" }), startYear({ when: "soon" })]).toEqual([2019, 0]);
+  });
+});
+
+describe("names and dates", { tags: ["sanity"] }, () => {
+  test("sections, Workshop sections and event links have their words", () => {
+    expect([sectionName("studio"), subName("builds")]).toEqual(["Studio", "Builds"]);
+    expect([eventLabel({}), eventLabel({ eventKind: "episode" })]).toEqual([
+      "Event page",
+      "Episode page",
+    ]);
+  });
+
+  test.each([
+    [{ year: 2025 }, "2025"],
+    [{ year: 2025, month: 10 }, "Oct 2025"],
+  ])("a talk dated %j is %s", (k, when) => {
+    expect(talkWhen(k)).toBe(when);
+  });
+});
+
+describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, () => {
+  test("a repo is on GitHub unless it has its own page", () => {
+    expect(repoUrl({ owner: "o", name: "n" })).toBe("https://github.com/o/n");
+    expect(repoUrl({ owner: "o", name: "n", url: "https://x.test/" })).toBe("https://x.test/");
+  });
+
+  test("a paper's first link: none, off-site, or hosted here", () => {
+    expect(researchLink(ctx, { links: [] })).toBeUndefined();
+    expect(researchLink(ctx, { links: [{ url: "https://arxiv.org/x" }] })).toEqual({
+      href: "https://arxiv.org/x",
+      external: true,
+    });
+    expect(researchLink(ctx, { links: [{ url: "papers/a.pdf" }] })).toEqual({
+      href: "papers/a.pdf",
+      external: false,
+    });
+  });
+
+  test("a granted patent shows no venue; other entries show theirs", () => {
+    expect(venueOf({ kind: "Patent", venue: "Granted patent" })).toBe("");
+    expect(venueOf({ kind: "Patent", venue: "Patent application" })).toBe("Patent application");
+    expect(venueOf({ kind: "Paper", venue: "ICML 2020" })).toBe("ICML 2020");
+  });
+
+  test("a citation is plain, with held facts left out", () => {
+    const held = ["[", "confirm the year]"].join("");
+    expect(
+      citation({
+        authors: "**M. Kurtz**, A. B",
+        title: `**Sparse** ${held}`,
+        venue: "ICML",
+        year: 2020,
+      } as Parameters<typeof citation>[0]),
+    ).toBe("M. Kurtz, A. B. Sparse. ICML, 2020.");
+  });
+});
+
+describe("Studio and Workshop lines", { tags: ["sanity"] }, () => {
+  test("a work's short place is its area, and its year is the shown one", () => {
+    const s = buildWork({ area: "Area", shown: "2024–25" });
+    expect([stPlace(s), stPlace(s, false), stLine(s), stLine(buildWork())]).toEqual([
+      "Area",
+      "A place",
+      "Area · 2024–25",
+      "A place · 2024",
+    ]);
+  });
+
+  test("a project's small card shows its badge, else its year", () => {
+    const w = { sub: "builds", slug: "x", title: "X", year: 2020 } as unknown as Project;
+    expect(wsSmall(ctx, w)).toEqual({
+      href: "workshop/builds/x/",
+      eye: "Builds · 2020",
+      title: "X",
+    });
+    expect(wsSmall(ctx, { ...w, badge: "Soon" }).eye).toBe("Builds · Soon");
+  });
+});
+
+describe("wf", { tags: ["sanity"] }, () => {
+  test("an empty or missing field reads as nothing", () => {
+    const w = { title: "A", year: 2020, desc: "" } as unknown as Project;
+    expect([wf(w, "title"), wf(w, "year"), wf(w, "desc"), wf(w, "files")]).toEqual([
+      "A",
+      "2020",
+      "",
+      "",
+    ]);
+  });
+});
+
+describe("firstLine", { tags: ["sanity"] }, () => {
+  test.each([
+    ["One. Two.", "One."],
+    ["Only one.", "Only one."],
+    ["No stop", "No stop."],
+  ])("%j → %j", (text, line) => {
+    expect(firstLine(text)).toBe(line);
+  });
+});
+
+describe("posts' links", { tags: ["sanity"] }, () => {
+  test.each([
+    [
+      "a hosted post is its page here",
+      buildPost({ hosted: true, slug: "a-post", url: undefined }),
+      "blog/a-post/",
+    ],
+    ["an external post is its original", buildPost(), "https://example.com/post"],
+    [
+      "an archived post with no copy is the blog",
+      buildPost({ url: undefined, archived: true }),
+      "blog/",
+    ],
+  ])("%s", (_name, post, href) => {
+    expect(postUrl(ctx, post)).toBe(href);
+  });
+
+  test.each([
+    ["a known host", buildPost({ url: "https://medium.com/x" }), "Read on Medium"],
+    [
+      "an unknown host names the source",
+      buildPost({ url: "https://x.test/", source: "X" }),
+      "Read on X",
+    ],
+    [
+      "an archived copy",
+      buildPost({ url: "https://web.archive.org/web/1/x" }),
+      "Read the archived copy",
+    ],
+    ["no link and no source", buildPost({ url: undefined, source: undefined }), "Read on "],
+  ])("%s", (_name, post, text) => {
+    expect(postLinkText(post).replace(/\s+$/, " ")).toBe(text);
+  });
+});
+
+describe("homeCard", { tags: ["sanity"] }, () => {
+  test("cards for records with no recording, no citations, no photo, a film, a photo and a hosted page", async () => {
+    const cards = await withRecords(
+      {
+        talks: [buildTalk({ id: "no-video", yt: undefined, order: 9001 })],
+        research: [
+          {
+            id: "no-cites",
+            kind: "Paper",
+            title: "**A** paper",
+            authors: "**M. Kurtz**",
+            venue: "",
+            year: 2020,
+            tags: [],
+            org: "red-hat",
+            order: 9001,
+          },
+        ],
+        workshop: [
+          buildWorkshopRecord({
+            slug: "no-photo",
+            title: "No photo",
+            build: { text: "Built.", status: "Soon" },
+            order: 9001,
+          }),
+        ],
+        media: { films: [buildFilm({ key: "studio/filmed/film" })] },
+        studio: [
+          buildWork({
+            slug: "filmed",
+            photos: [],
+            film: { key: "studio/filmed/film", dur: "1:00" },
+            order: 9001,
+          }),
+        ],
+        hosted: [
+          buildHostedEntry("2026-01-hosted", {
+            title: "Hosted",
+            date: "2026-01-02",
+            img: "site/avatar",
+          }),
+        ],
+      },
+      () => import("../../../src/lib/cards"),
+    );
+    const card = (kind: Parameters<typeof cards.homeCard>[1], key: string, i = 0) =>
+      cards.homeCard(ctx, kind, key, i);
+    expect(card("talk", "no-video", 4)).toMatchObject({
+      media: { cover: "speaking-2" },
+      play: false,
+    });
+    expect(card("paper", "no-cites")).toMatchObject({
+      eye: "",
+      title: "A paper",
+      tag: { text: "Paper" },
+    });
+    expect(card("project", "no-photo")).toMatchObject({
+      media: {},
+      tag: { text: "Soon" },
+      eye: "Builds · 2020",
+    });
+    expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
+    expect(card("post", "hosted")).toMatchObject({
+      href: "blog/hosted/",
+      external: false,
+      media: { img: "site/avatar" },
+      tag: undefined,
+    });
+  });
+
+  test("cards for the site's own records of every kind", async () => {
+    const cards = await import("../../../src/lib/cards");
+    const { content } = await import("../../../src/lib/content");
+    const repo = content.software[0];
+    const talk = content.talks.find((k) => k.yt);
+    const paper = content.research.find((p) => p.kind === "Paper" && p.cites);
+    const project = content.workshop.find((w) => w.img && !w.badge && w.sub === w.views[0]);
+    const work = content.studio.find((s) => !s.film);
+    const post = content.posts.find((p) => !p.hosted && !p.img && p.source);
+    const card = (kind: Parameters<typeof cards.homeCard>[1], key = "") =>
+      cards.homeCard(ctx, kind, key, 0);
+    expect(card("software", repo?.id).tag).toEqual({ text: repo?.lang });
+    expect(card("talk", talk?.id)).toMatchObject({ media: { img: `yt-${talk?.yt}` }, play: true });
+    expect(card("paper", paper?.id).eye).toMatch(/ · \d+ citations$/);
+    expect(card("project", project?.slug)).toMatchObject({
+      media: { img: project?.img },
+      tag: undefined,
+    });
+    expect(card("studio", work?.slug).tag).toBeUndefined();
+    expect(card("post", post?.title)).toMatchObject({
+      media: { cover: "blog-1" },
+      tag: { text: post?.source },
+    });
+    const built = cards.builtCards(ctx, [
+      { kind: "software", id: repo?.id ?? "" },
+      { kind: "talk", id: talk?.id ?? "" },
+    ]);
+    expect(built.map((c) => c.iconName)).toEqual(["code", "mic"]);
+  });
+});
+
+describe("stripPosts and builtCards", { tags: ["sanity"] }, () => {
+  test("a sub-section's posts come first, then the section's, then the newest elsewhere: four in all", async () => {
+    const cards = await import("../../../src/lib/cards");
+    const { content } = await import("../../../src/lib/content");
+    const builds = content.posts.find((p) => p.section === "workshop");
+    const keys = cards.stripPosts("workshop", "designs");
+    expect(keys).toHaveLength(4);
+    expect(keys[0]).toBe(builds && (builds.slug ?? builds.title));
+    expect(cards.stripPosts("workshop")).toEqual(keys);
+    expect(cards.stripPosts("professional", "research").length).toBe(4);
+  });
+
+  test("a role with no highlights has no cards, and a paper with no venue shows its kind", async () => {
+    const cards = await withRecords(
+      {
+        research: [
+          {
+            id: "no-venue",
+            kind: "Patent",
+            title: "A patent",
+            authors: "M. Kurtz",
+            venue: "",
+            year: 2020,
+            tags: [],
+            org: "red-hat",
+            order: 9002,
+          },
+        ],
+      },
+      () => import("../../../src/lib/cards"),
+    );
+    expect(cards.builtCards(ctx)).toEqual([]);
+    expect(cards.builtCards(ctx, [{ kind: "research", id: "no-venue" }])[0]?.eye).toBe("Patent");
+  });
+});

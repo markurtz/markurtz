@@ -9,12 +9,13 @@
  */
 
 import { $ } from "./dom";
+import { uiText } from "./strings";
 
 const ORDER = ["system", "light", "dark"] as const;
 type Mode = (typeof ORDER)[number];
 
-const label = (mode: Mode): string =>
-  `Theme: ${mode[0]?.toUpperCase()}${mode.slice(1)}. Switch theme`;
+/** The mode's name, as the button says it. */
+const named = (mode: Mode): string => uiText(`theme.mode.${mode}`);
 
 /** Wires the theme button. */
 export const initTheme = (): void => {
@@ -27,12 +28,12 @@ export const initTheme = (): void => {
       : "system";
   const sync = (): void => {
     button.dataset["mode"] = current;
-    button.setAttribute("aria-label", label(current));
-    button.title = label(current).split(".")[0] ?? "";
+    button.setAttribute("aria-label", uiText("theme.label", { mode: named(current) }));
+    button.title = uiText("theme.title", { mode: named(current) });
   };
   sync();
   button.addEventListener("click", () => {
-    current = ORDER[(ORDER.indexOf(current) + 1) % ORDER.length] ?? "system";
+    current = ORDER[(ORDER.indexOf(current) + 1) % ORDER.length] as Mode;
     if (current === "system") delete root.dataset["theme"];
     else root.dataset["theme"] = current;
     try {

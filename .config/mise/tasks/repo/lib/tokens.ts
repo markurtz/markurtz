@@ -12,25 +12,26 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The token file, relative to the repo. */
-const SOURCE = "design/tokens.json";
+export const SOURCE = "design/tokens.json";
 /** The generated CSS, relative to the repo. */
-const OUTPUT = "src/styles/tokens.css";
+export const OUTPUT = "src/styles/tokens.css";
 /** The generated TypeScript module, relative to the repo. */
-const OUTPUT_TS = "src/lib/tokens.ts";
+export const OUTPUT_TS = "src/lib/tokens.ts";
 /** The browser's root font size, for px to rem. */
-const ROOT_PX = 16;
+export const ROOT_PX = 16;
 
-type Hex = { colorSpace: string; hex: string };
-type Token = { $type?: string; $value: unknown; $description?: string };
-type Group = { [key: string]: Group | Token | unknown };
+export type Hex = { colorSpace: string; hex: string };
+export type Token = { $type?: string; $value: unknown; $description?: string };
+export type Group = { [key: string]: Group | Token | unknown };
 
 /** Rounds half to even, so ties match the original Python generator. */
-const fixed = (value: number, places = 3): string => {
+export const fixed = (value: number, places = 3): string => {
   const scale = 10 ** places;
   const scaled = value * scale;
   const floor = Math.floor(scaled);
@@ -42,7 +43,7 @@ const fixed = (value: number, places = 3): string => {
 };
 
 /** sRGB hex to OKLCH, for the palette comments. */
-const oklch = (hex: string): string => {
+export const oklch = (hex: string): string => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -60,20 +61,20 @@ const oklch = (hex: string): string => {
     : `oklch(${fixed(L * 100, 1)}% ${fixed(C, 3)} ${fixed(H, 1)})`;
 };
 
-const isToken = (value: unknown): value is Token =>
+export const isToken = (value: unknown): value is Token =>
   typeof value === "object" && value !== null && "$value" in value;
-const entries = (group: unknown): [string, Token][] =>
+export const entries = (group: unknown): [string, Token][] =>
   Object.entries(group as Group).filter(
     (e): e is [string, Token] => !e[0].startsWith("$") && isToken(e[1]),
   );
 
 /** A family name, quoted when it has a space. */
-const family = (name: string): string => (/\s/.test(name) ? `"${name}"` : name);
+export const family = (name: string): string => (/\s/.test(name) ? `"${name}"` : name);
 /** A dimension token's value. */
-const dim = (token: Token): { value: number; unit: string } =>
+export const dim = (token: Token): { value: number; unit: string } =>
   token.$value as { value: number; unit: string };
 /** An alias such as `{color.palette.teal-500}` as a custom property. */
-const alias = (value: unknown): string => {
+export const alias = (value: unknown): string => {
   const m = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value));
   if (!m) throw new Error(`Unsupported color alias: ${String(value)}`);
   return `var(--palette-${m[1]})`;
@@ -85,7 +86,7 @@ const alias = (value: unknown): string => {
  * @param tokens The parsed token file.
  * @returns The stylesheet.
  */
-const render = (tokens: Record<string, Group>): string => {
+export const render = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const font = tokens["font"] as Group;
   const lines: string[] = [];
@@ -178,7 +179,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
  * @param tokens The parsed token file.
  * @returns The module's source.
  */
-const renderTs = (tokens: Record<string, Group>): string => {
+export const renderTs = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const palette = Object.fromEntries(
     entries(color["palette"]).map(([name, token]) => [
@@ -186,7 +187,7 @@ const renderTs = (tokens: Record<string, Group>): string => {
       (token.$value as Hex).hex.toUpperCase(),
     ]),
   );
-  const resolve = (value: unknown): string => {
+  const toHex = (value: unknown): string => {
     const name = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value))?.[1];
     const hex = name === undefined ? undefined : palette[name];
     if (hex === undefined) throw new Error(`Unsupported color alias: ${String(value)}`);
@@ -194,9 +195,7 @@ const renderTs = (tokens: Record<string, Group>): string => {
   };
   const roles = (mode: string): string =>
     entries(color[mode])
-      .map(
-        ([name, token]) => `  ${JSON.stringify(name)}: ${JSON.stringify(resolve(token.$value))},`,
-      )
+      .map(([name, token]) => `  ${JSON.stringify(name)}: ${JSON.stringify(toHex(token.$value))},`)
       .join("\n");
   return `// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
@@ -225,7 +224,7 @@ ${roles("dark")}
  * Formats the CSS with the repo's formatter (oxfmt's npm build), so the file it writes is the one
  * `mise run format` keeps and the check compares like with like.
  */
-const formatted = (css: string, name = "tokens.css"): string => {
+export const formatted = (css: string, name = "tokens.css"): string => {
   const dir = mkdtempSync(join(tmpdir(), "tokens-"));
   try {
     const file = join(dir, name);
@@ -245,11 +244,11 @@ const formatted = (css: string, name = "tokens.css"): string => {
 };
 
 /** Writes or checks both generated files. Returns the exit code. */
-const main = (check: boolean): number => {
-  const tokens = JSON.parse(readFileSync(SOURCE, "utf8")) as Record<string, Group>;
+export const main = (check: boolean, root = "."): number => {
+  const tokens = JSON.parse(readFileSync(join(root, SOURCE), "utf8")) as Record<string, Group>;
   const outputs: [string, string][] = [
-    [OUTPUT, formatted(render(tokens))],
-    [OUTPUT_TS, formatted(renderTs(tokens), "tokens.ts")],
+    [join(root, OUTPUT), formatted(render(tokens))],
+    [join(root, OUTPUT_TS), formatted(renderTs(tokens), "tokens.ts")],
   ];
   let status = 0;
   for (const [file, text] of outputs) {
@@ -264,6 +263,7 @@ const main = (check: boolean): number => {
       console.error(`${file} is out of date with ${SOURCE}: run \`mise run format\`.`);
       status = 1;
     } else {
+      mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, text);
       console.log(`Wrote ${file}`);
     }
@@ -271,4 +271,6 @@ const main = (check: boolean): number => {
   return status;
 };
 
-process.exitCode = main(process.argv.includes("--check"));
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.includes("--check"));

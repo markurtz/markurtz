@@ -43,7 +43,7 @@ const { src } = artImage(kind, subject);
     class={`${cls ? `${cls} ` : ""}art page-art`}
     data-page-art={subject}
     data-page-art-mode="hover"
-    data-page-art-label={label}
+    data-page-art-label={label ?? t("art.drawing")}
     data-page-art-aspect="1.6667"
   >
     <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />

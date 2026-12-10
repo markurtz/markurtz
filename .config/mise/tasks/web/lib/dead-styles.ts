@@ -14,8 +14,8 @@
  * @module
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The stylesheets. */
@@ -38,7 +38,6 @@ const SOURCE_FILE = /\.(astro|[cm]?[jt]sx?|mdx?)$/;
 export const selectorClasses = (css: string): Map<string, number> => {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
   const found = new Map<string, number>();
-  let depth = 0;
   let start = 0;
   // A prelude is the text before a `{` that isn't inside a declaration block.
   const blocks: boolean[] = [];
@@ -50,21 +49,17 @@ export const selectorClasses = (css: string): Map<string, number> => {
       const insideDeclarations = blocks.length > 0 && blocks.at(-1) === true;
       if (isRule && !insideDeclarations) {
         for (const m of prelude.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
-          const line = text.slice(0, start + (m.index ?? 0)).split("\n").length;
+          const line = text.slice(0, start + m.index).split("\n").length;
           if (!found.has(m[1] as string)) found.set(m[1] as string, line);
         }
       }
       blocks.push(isRule);
-      depth++;
       start = i + 1;
     } else if (c === "}") {
       blocks.pop();
-      depth--;
-      start = i + 1;
-    } else if (c === ";" && (blocks.at(-1) ?? false) === false) {
-      // A statement at-rule such as @import ends a prelude.
       start = i + 1;
     } else if (c === ";") {
+      // A declaration, or a statement at-rule such as @import, ends a prelude.
       start = i + 1;
     }
   }
@@ -114,11 +109,11 @@ const inScripts = (scripts: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[-]/g, "\\-")}(?![\\w-])`).test(scripts);
 
 /** Runs the check. Returns the exit code. */
-const main = (out: string): number => {
-  const { classes, scripts } = shipped(out);
-  const src = source();
+export const main = (out: string, root = "."): number => {
+  const { classes, scripts } = shipped(join(root, out));
+  const src = source(SOURCE_DIRS.map((d) => join(root, d)).filter((d) => existsSync(d)));
   const dead: string[] = [];
-  for (const file of walk(STYLES).filter(
+  for (const file of walk(join(root, STYLES)).filter(
     (f) => f.endsWith(".css") && !SKIP.has(f.split("/").at(-1) ?? ""),
   )) {
     for (const [name, line] of selectorClasses(readFileSync(file, "utf8"))) {
@@ -130,7 +125,9 @@ const main = (out: string): number => {
         src.prefixes.some((p) => name.startsWith(p))
       )
         continue;
-      dead.push(`${file}:${line}: .${name} matches nothing the site or its source shows`);
+      dead.push(
+        `${relative(root, file)}:${line}: .${name} matches nothing the site or its source shows`,
+      );
     }
   }
   for (const d of dead) console.error(d);
@@ -141,6 +138,6 @@ const main = (out: string): number => {
   return dead.length > 0 ? 1 : 0;
 };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   process.exitCode = main(process.argv[2] ?? "out");
-}

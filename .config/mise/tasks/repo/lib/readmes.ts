@@ -21,12 +21,13 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const TODO = "TODO: describe it";
+export const TODO = "TODO: describe it";
 
 /** One managed table: where it lives, its header, and how to build each row. */
-interface Table {
+export interface Table {
   readme: string;
   name: string;
   header: string[];
@@ -38,14 +39,14 @@ interface Table {
   seed: (key: string) => string[];
 }
 
-const files = (): string[] =>
+export const files = (): string[] =>
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     encoding: "utf8",
   })
     .split("\n")
     .filter(Boolean);
 
-const read = (file: string): string => {
+export const read = (file: string): string => {
   try {
     return readFileSync(file, "utf8");
   } catch {
@@ -54,9 +55,11 @@ const read = (file: string): string => {
 };
 
 /** The first sentence of a file's header comment, after the SPDX lines. */
-const headerSentence = (file: string, comment: string): string => {
+export const headerSentence = (file: string, comment: string): string => {
   const lines: string[] = [];
   for (const line of read(file).split("\n").slice(2)) {
+    // A blank line or a `/**` before a block comment starts nothing yet.
+    if (lines.length === 0 && /^\s*(\/\*\*)?\s*$/.test(line)) continue;
     if (!line.startsWith(comment)) break;
     const text = line
       .slice(comment.length)
@@ -71,7 +74,7 @@ const headerSentence = (file: string, comment: string): string => {
 };
 
 /** The block task a task file or lib helper belongs to: `repo:lint`, or the tasks that run a helper. */
-const owners = (all: string[], file: string): string[] => {
+export const owners = (all: string[], file: string): string[] => {
   const task = /^\.config\/mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
   if (task) return [`${task[1]}:${task[2]}`];
   const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
@@ -85,7 +88,7 @@ const owners = (all: string[], file: string): string[] => {
  * The tasks (and the commit hook) whose files name `file`, or undefined when none does: a tool
  * that finds its own configuration then keeps the hand-written cell.
  */
-const readers = (all: string[], file: string): string | undefined => {
+export const readers = (all: string[], file: string): string | undefined => {
   const found = new Set<string>();
   for (const path of all.filter(
     (f) => f.startsWith(".config/mise/tasks/") || f === ".pre-commit-config.yaml",
@@ -98,7 +101,7 @@ const readers = (all: string[], file: string): string | undefined => {
 };
 
 /** A workflow's triggers, from its `on:` block. */
-const triggers = (file: string): string => {
+export const triggers = (file: string): string => {
   const text = read(file);
   const block = /^on:\s*\n((?: {2}.*\n|\s*\n)*)/m.exec(text)?.[1] ?? "";
   const events = [...block.matchAll(/^ {2}([a-z_]+):(.*)$/gm)].map((m) => m[1] ?? "");
@@ -175,17 +178,17 @@ const TABLES: Table[] = [
 ];
 
 /** Splits a table row into cells, keeping escaped pipes. */
-const cells = (row: string): string[] =>
+export const cells = (row: string): string[] =>
   row
     .trim()
     .replace(/^\||\|$/g, "")
     .split(/(?<!\\)\|/)
     .map((c) => c.trim());
 
-const strip = (cell: string): string => cell.replace(/`/g, "");
+export const strip = (cell: string): string => cell.replace(/`/g, "");
 
 /** The README text with every table of its rebuilt. */
-const render = (readme: string, text: string, all: string[]): string => {
+export const render = (readme: string, text: string, all: string[]): string => {
   for (const table of TABLES.filter((t) => t.readme === readme)) {
     const open = `<!-- table:${table.name} -->`;
     const start = text.indexOf(open);
@@ -219,7 +222,7 @@ const render = (readme: string, text: string, all: string[]): string => {
   return text;
 };
 
-const main = (mode: string): number => {
+export const main = (mode: string): number => {
   const all = files();
   let status = 0;
   for (const readme of new Set(TABLES.map((t) => t.readme))) {
@@ -245,4 +248,6 @@ const main = (mode: string): number => {
   return status;
 };
 
-process.exitCode = main(process.argv[2] ?? "");
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv[2] ?? "");

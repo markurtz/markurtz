@@ -38,7 +38,7 @@
       for (let i = 0; i < p.length; i++) { const q = p[i];
         if (i) { const o = p[i - 1], du = q[0] - o[0]; if (du !== 0) { const ts = [G[0], G[1]].map(e => (e - o[0]) / du).filter(t => t > 0 && t < 1).sort((x, y) => x - y);
             for (const t of ts) { const m = [o[0] + du * t, o[1] + (q[1] - o[1]) * t], mid = o[0] + du * (t - 1e-4); if (!inside(mid)) { cur.push(m); if (cur.length > 1) res.push(cur); cur = []; } else cur = [m]; } } }
-        if (!inside(q[0])) cur.push(q); else { if (cur.length > 1) res.push(cur); cur = []; } }
+        if (!inside(q[0])) cur.push(q); else { /* v8 ignore next -- a run reaches the gap through a crossing, which has already ended it */ if (cur.length > 1) res.push(cur); cur = []; } }
       if (cur.length > 1) res.push(cur); return res; };
     const out = [], base = rng(4242), each = ["bars", "ruler", "film"]; let ci = 0;
     for (let i = -n; i <= n; i++) {

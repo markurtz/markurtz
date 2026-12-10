@@ -144,7 +144,8 @@ export const postItems = (ctx: PageContext, list: readonly Post[] = content.post
       kind: "compact",
       card: {
         href: postUrl(ctx, p),
-        eye: `${month(p.date)} · ${p.hosted ? t("post.here") : (p.source ?? "")}`,
+        // An external post always names its source (the schema needs one).
+        eye: `${month(p.date)} · ${p.hosted ? t("post.here") : (p.source as string)}`,
         title: p.title,
         iconName: "pen",
         external: postExternal(p),

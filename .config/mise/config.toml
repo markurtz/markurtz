@@ -67,15 +67,15 @@ arg "[paths]..." help="Limit the per-file linters to these files or folders" var
 run = "bash .config/mise/tasks/lib/verb.sh lint"
 
 [tasks.test]
-description = "Tests by type (--unit, --int, --e2e; none: all three) and cumulative level (--smoke, sanity by default, --regression, --nightly, --weekly)"
+description = "Tests by type (--unit, --int, --e2e; none: all three) and level (--smoke, sanity by default, --regression, --nightly, --weekly); tests/README.md"
 usage = '''
-flag "--unit" help="Unit and component tests"
-flag "--int" help="Integration tests: the links in every Markdown file"
+flag "--unit" help="Unit, component and in-browser script tests"
+flag "--int" help="Integration tests: the built site, the helpers as commands, and the links in every Markdown file"
 flag "--e2e" help="Browser tests and Lighthouse on the built site"
-flag "--smoke" help="Only the tests tagged @smoke"
-flag "--sanity" help="Untagged and @smoke tests, in Chromium (the default)"
-flag "--regression" help="Sanity and @regression tests, in Chromium, Firefox and WebKit"
-flag "--nightly" help="Regression and @nightly tests"
+flag "--smoke" help="Only smoke tests"
+flag "--sanity" help="Smoke, sanity and on_pr tests, browser tests in Chromium (the default)"
+flag "--regression" help="All but on_nightly and on_weekly tests, browser tests in Chromium"
+flag "--nightly" help="All but on_weekly tests, browser tests in Chromium, Firefox and WebKit"
 flag "--weekly" help="Every test, external links included"
 flag "--changed" help="Only the tests related to files that differ from HEAD"
 flag "--cov" help="Unit coverage, failing below the thresholds"

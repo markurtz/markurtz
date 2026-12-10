@@ -18,11 +18,11 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The token file. */
-const SOURCE = "design/tokens.json";
+export const SOURCE = "design/tokens.json";
 /** Files the tokens are written to, which hold the literals by design. */
 const GENERATED = new Set([SOURCE, "src/styles/tokens.css", "src/lib/tokens.ts"]);
 /** Where the site's own colors live. */
@@ -100,7 +100,7 @@ const cssParts = (file: string, text: string): string => {
   if (!file.endsWith(".astro")) return "";
   let css = text.replace(/[^\n]/g, " ");
   for (const m of text.matchAll(/(<style[^>]*>)([\s\S]*?)<\/style>/g)) {
-    const start = (m.index ?? 0) + (m[1] as string).length;
+    const start = m.index + (m[1] as string).length;
     const body = m[2] as string;
     css = css.slice(0, start) + body + css.slice(start + body.length);
   }
@@ -136,63 +136,62 @@ export const checkFile = (file: string, text: string, tokens: Set<string>): Prob
   // CSS: no literals at all.
   for (const pattern of [HEX_ANY, FUNCTIONAL])
     for (const m of css.matchAll(pattern))
-      add(
-        m.index ?? 0,
-        m[0],
-        "a color literal in CSS: use var(--palette-…), or color-mix() of one",
-      );
+      add(m.index, m[0], "a color literal in CSS: use var(--palette-…), or color-mix() of one");
   for (const m of css.matchAll(COLOR_PROPERTY)) {
     const value = m[1] as string;
-    const offset = (m.index ?? 0) + (m[0] as string).length - value.length;
+    const offset = m.index + (m[0] as string).length - value.length;
     for (const w of value.matchAll(/(?<![\w-])[a-z]+(?![\w-(])/gi))
       if (NAMED.has((w[0] as string).toLowerCase()))
-        add(offset + (w.index ?? 0), w[0] as string, "a named color: use a token");
+        add(offset + w.index, w[0] as string, "a named color: use a token");
   }
 
   // Everywhere else: token values only.
   const hexes = /\.(svg|astro)$/.test(file) ? HEX_ANY : HEX_LONG;
   for (const m of rest.matchAll(hexes)) {
-    if (inCss(m.index ?? 0)) continue;
+    if (inCss(m.index)) continue;
     const { hex, alpha } = parseHex(m[0]);
     if (!tokens.has(hex))
-      add(m.index ?? 0, m[0], "not a token color: add it to design/tokens.json or use one");
+      add(m.index, m[0], "not a token color: add it to design/tokens.json or use one");
     else if (alpha < 1)
-      add(m.index ?? 0, m[0], "a token with transparency: mix it from the token instead");
+      add(m.index, m[0], "a token with transparency: mix it from the token instead");
   }
   for (const m of rest.matchAll(FUNCTIONAL)) {
-    if (inCss(m.index ?? 0)) continue;
+    if (inCss(m.index)) continue;
     const rgb = parseRgb(m[0]);
-    if (!rgb) add(m.index ?? 0, m[0], "a color literal: use a token");
+    if (!rgb) add(m.index, m[0], "a color literal: use a token");
     else if (!tokens.has(rgb.hex))
-      add(m.index ?? 0, m[0], "not a token color: add it to design/tokens.json or use one");
+      add(m.index, m[0], "not a token color: add it to design/tokens.json or use one");
     else if (rgb.alpha < 1)
-      add(m.index ?? 0, m[0], "a token with transparency: mix it from the token instead");
+      add(m.index, m[0], "a token with transparency: mix it from the token instead");
   }
   if (file.endsWith(".svg"))
     for (const m of rest.matchAll(COLOR_ATTRIBUTE)) {
       const value = (m[1] as string).trim();
-      if (NAMED.has(value.toLowerCase())) add(m.index ?? 0, value, "a named color: use a token");
+      if (NAMED.has(value.toLowerCase())) add(m.index, value, "a named color: use a token");
     }
   return problems.toSorted((a, b) => a.line - b.line);
 };
 
 /** The files the check covers: tracked and untracked-but-not-ignored ones in scope. */
-const files = (): string[] =>
+export const files = (root = "."): string[] =>
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
     encoding: "utf8",
   })
     .split("\n")
-    .filter((f) => SCOPE.test(f) && KINDS.test(f) && existsSync(f));
+    .filter((f) => SCOPE.test(f) && KINDS.test(f) && existsSync(join(root, f)));
 
 /** Runs the check over the repo. Returns the exit code. */
-const main = (): number => {
-  const tokens = tokenColors(readFileSync(SOURCE, "utf8"));
-  const problems = files().flatMap((f) => checkFile(f, readFileSync(f, "utf8"), tokens));
+export const main = (root = "."): number => {
+  const tokens = tokenColors(readFileSync(join(root, SOURCE), "utf8"));
+  const problems = files(root).flatMap((f) =>
+    checkFile(f, readFileSync(join(root, f), "utf8"), tokens),
+  );
   for (const p of problems) console.error(`${p.file}:${p.line}: ${p.value}: ${p.reason}`);
   if (problems.length > 0) console.error(`${problems.length} color(s) don't come from the tokens.`);
   return problems.length > 0 ? 1 : 0;
 };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   process.exitCode = main();
-}

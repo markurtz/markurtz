@@ -118,13 +118,16 @@ export const signS3 = (o: {
   accessKeyId: string;
   secretAccessKey: string;
   now: Date;
+  /** R2 signs for `auto`; the AWS test vectors use a real region. */
+  region?: string;
 }): Record<string, string> => {
+  const region = o.region ?? "auto";
   const amzDate = o.now
     .toISOString()
     .replace(/[-:]/g, "")
     .replace(/\.\d{3}/, "");
   const day = amzDate.slice(0, 8);
-  const scope = `${day}/auto/s3/aws4_request`;
+  const scope = `${day}/${region}/s3/aws4_request`;
   const payload = sha256(o.body);
   const headers: Record<string, string> = {
     ...o.headers,
@@ -153,7 +156,7 @@ export const signS3 = (o: {
     payload,
   ].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
-  const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), "auto"), "s3"), "aws4_request");
+  const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), region), "s3"), "aws4_request");
   const signature = createHmac("sha256", key).update(toSign).digest("hex");
   return {
     ...headers,

@@ -53,11 +53,14 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
 };
 
 /**
- * How a build treats a real file missing from the media host (media plan N-024): the deploy
- * build fails; every other build uses the placeholder and warns, so it stays fast and offline.
+ * How a build treats the media host (media plan N-024, test pass N-051). Only the deploy build
+ * reads real files from it to crop their previews, and it fails on any that's missing. Every other
+ * build (pull requests, /dev/, local and test builds) never calls the host: its previews of real
+ * photos show the placeholder, so it stays fast and offline. Pages point at the real photos either
+ * way.
  */
 export interface MissingRule {
-  /** Fail instead of falling back: true for the deploy build. */
+  /** The deploy build: read real files from the media host, and fail on any that's missing. */
   readonly strict: boolean;
   readonly fetcher?: typeof fetch;
   readonly warn?: (message: string) => void;
@@ -65,31 +68,37 @@ export interface MissingRule {
 
 const DEFAULT_RULE: MissingRule = { strict: DEPLOY_BUILD };
 
+/** Stops the deploy build on a missing file. */
+const deployFails = (message: string): never => {
+  throw new Error(`${message} (the deploy build needs every real file on the media host)`);
+};
+
 /** Fails or warns about one missing file, by the rule. */
 const missing = (rule: MissingRule, message: string): void => {
-  if (rule.strict)
-    throw new Error(`${message} (the deploy build needs every real file on the media host)`);
+  if (rule.strict) deployFails(message);
   (rule.warn ?? console.warn)(`${message}: showing the placeholder`);
 };
 
-/** The placeholder, for a missing file outside the deploy build. */
+/** The placeholder, for every build but the deploy build. */
 const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), PLACEHOLDER_FILE));
 
-/** Reads a preview's source (builds run at the repo root). */
+/**
+ * Reads a preview's source (builds run at the repo root). A file on the media host is read only by
+ * the deploy build; any other build uses the placeholder without asking the host.
+ */
 export const loadSource = async (
   source: ReturnType<typeof ogSource>,
   rule: MissingRule = DEFAULT_RULE,
 ): Promise<Buffer> => {
   if ("file" in source) return readFile(join(process.cwd(), source.file));
-  if (!/^https?:\/\//.test(source.url)) {
-    missing(rule, `${source.url} is on the media host, and PUBLIC_MEDIA_BASE is not set`);
-    return placeholder();
-  }
+  if (!rule.strict) return placeholder();
+  if (!/^https?:\/\//.test(source.url))
+    deployFails(`${source.url} is on the media host, and PUBLIC_MEDIA_BASE is not set`);
   const res = await (rule.fetcher ?? fetch)(source.url).catch(() => undefined);
-  if (!res?.ok) {
-    missing(rule, `${source.url} is missing from the media host (${res?.status ?? "no answer"})`);
-    return placeholder();
-  }
+  if (!res?.ok)
+    return deployFails(
+      `${source.url} is missing from the media host (${res?.status ?? "no answer"})`,
+    );
   return Buffer.from(await res.arrayBuffer());
 };
 

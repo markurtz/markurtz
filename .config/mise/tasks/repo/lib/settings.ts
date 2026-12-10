@@ -19,21 +19,23 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 
-const FILE = ".github/settings.toml";
-const API = "https://api.github.com";
+export const FILE = ".github/settings.toml";
+export const API = "https://api.github.com";
 /** GitHub's built-in admin role, as a ruleset bypass actor. */
-const ADMIN_ROLE = 5;
+export const ADMIN_ROLE = 5;
 /** The GitHub Actions app: required checks must come from it. */
-const ACTIONS_APP = 15368;
-const RENOVATE_HINT =
+export const ACTIONS_APP = 15368;
+export const RENOVATE_HINT =
   "Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type Table = Record<string, Json>;
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Table = Record<string, Json>;
 
-interface Ruleset {
+export interface Ruleset {
   target: "branch" | "tag";
   include: string[];
   exclude?: string[];
@@ -43,17 +45,17 @@ interface Ruleset {
   strict?: boolean;
   pull_request?: Table;
 }
-interface Environment {
+export interface Environment {
   branches?: string[];
   reviewers?: string[];
   prevent_self_review?: boolean;
 }
-interface Label {
+export interface Label {
   name: string;
   color: string;
   description: string;
 }
-interface Settings {
+export interface Settings {
   repo: string;
   repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
   security: Record<string, boolean>;
@@ -68,7 +70,7 @@ interface Settings {
 // ------------------------------------------------------------------ check
 
 /** Lists what is wrong with the file's shape: unknown sections, wrong types, bad values. */
-const check = (s: Settings): string[] => {
+export const check = (s: Settings): string[] => {
   const found: string[] = [];
   const want = (ok: boolean, message: string): void => {
     if (!ok) found.push(message);
@@ -141,7 +143,7 @@ const check = (s: Settings): string[] => {
 
 // ------------------------------------------------------------------ GitHub
 
-const token = (): string => {
+export const token = (): string => {
   const fromEnv = process.env["GH_TOKEN"] || process.env["GITHUB_TOKEN"];
   if (fromEnv) return fromEnv;
   try {
@@ -152,8 +154,8 @@ const token = (): string => {
 };
 
 /** One REST call. Returns undefined for 404, and throws Forbidden for 401/403. */
-class Forbidden extends Error {}
-const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
+export class Forbidden extends Error {}
+export const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
   const response = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -172,7 +174,7 @@ const api = async (method: string, path: string, body?: Json): Promise<Json | un
 };
 
 /** The REST body for one ruleset. */
-const rulesetBody = (name: string, r: Ruleset): Table => {
+export const rulesetBody = (name: string, r: Ruleset): Table => {
   const rules: Json[] = r.rules.map((type) => ({ type }));
   if (r.required_status_checks)
     rules.push({
@@ -211,7 +213,7 @@ const rulesetBody = (name: string, r: Ruleset): Table => {
 };
 
 /** Everything settings.toml manages, as GitHub reports it, for `drift` to compare. */
-interface Section {
+export interface Section {
   name: string;
   /** What the file wants, in the API's shape. */
   want: Json;
@@ -221,7 +223,7 @@ interface Section {
   write: () => Promise<unknown>;
 }
 
-const sections = async (s: Settings): Promise<Section[]> => {
+export const sections = async (s: Settings): Promise<Section[]> => {
   const r = `/repos/${s.repo}`;
   const { security_and_analysis: analysis = {}, topics, ...general } = s.repository;
   const list: Section[] = [
@@ -375,7 +377,7 @@ const sections = async (s: Settings): Promise<Section[]> => {
 };
 
 /** The places where `live` differs from `want`, comparing only what `want` sets. */
-const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
+export const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
   const changed = (): string[] => [
     `${at ? `${at}: ` : ""}${JSON.stringify(live)} → ${JSON.stringify(want)}`,
   ];
@@ -394,7 +396,7 @@ const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
 };
 
 /** Whether Renovate has opened its dashboard issue or onboarding PR. */
-const renovateActive = async (repo: string): Promise<boolean> => {
+export const renovateActive = async (repo: string): Promise<boolean> => {
   const open =
     ((await api("GET", `/repos/${repo}/issues?state=open&per_page=100`)) as Table[] | undefined) ??
     [];
@@ -405,10 +407,10 @@ const renovateActive = async (repo: string): Promise<boolean> => {
 
 // ------------------------------------------------------------------ main
 
-const main = async (mode: string): Promise<number> => {
-  const settings = parse(readFileSync(FILE, "utf8")) as unknown as Settings;
+export const main = async (mode: string, file: string = FILE): Promise<number> => {
+  const settings = parse(readFileSync(file, "utf8")) as unknown as Settings;
   const problems = check(settings);
-  for (const p of problems) console.error(`${FILE}: ${p}`);
+  for (const p of problems) console.error(`${file}: ${p}`);
   if (problems.length > 0 || mode === "check") return problems.length > 0 ? 1 : 0;
 
   let drift = 0;
@@ -423,8 +425,7 @@ const main = async (mode: string): Promise<number> => {
         continue;
       }
       const live = await section.read();
-      const found =
-        live === undefined ? [`${section.name} does not exist`] : differences(section.want, live);
+      const found = live === undefined ? ["missing on GitHub"] : differences(section.want, live);
       for (const d of found) console.error(`drift: ${section.name}: ${d}`);
       drift += found.length;
     } catch (error) {
@@ -439,19 +440,24 @@ const main = async (mode: string): Promise<number> => {
     console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);
     if (mode === "drift") drift += 1;
   }
-  if (mode === "drift") console.log(`${drift} difference(s) from ${FILE}`);
+  if (mode === "drift") console.log(`${drift} difference(s) from ${file}`);
   return drift > 0 ? 1 : 0;
 };
 
-const mode = process.argv[2] ?? "";
-if (["check", "drift", "apply"].includes(mode)) {
+/** The command line: `settings.ts check|drift|apply`. Returns the exit code. */
+export const cli = async (mode: string): Promise<number> => {
+  if (!["check", "drift", "apply"].includes(mode)) {
+    console.error("usage: node .config/mise/tasks/repo/lib/settings.ts check|drift|apply");
+    return 2;
+  }
   try {
-    process.exitCode = await main(mode);
+    return await main(mode);
   } catch (error) {
     console.error(`settings: ${error instanceof Error ? error.message : String(error)}`);
-    process.exitCode = 1;
+    return 1;
   }
-} else {
-  console.error("usage: node .config/mise/tasks/repo/lib/settings.ts check|drift|apply");
-  process.exitCode = 2;
-}
+};
+
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = await cli(process.argv[2] ?? "");

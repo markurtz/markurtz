@@ -8,6 +8,7 @@
  */
 
 import { $, closest, copyText } from "./dom";
+import { uiText } from "./strings";
 
 /** One menu entry. */
 const item = (act: string, label: string): string =>
@@ -42,9 +43,9 @@ export const initMore = (): void => {
     menuFor = more;
     more.setAttribute("aria-expanded", "true");
     const items = [
-      ...(typeof navigator.share === "function" ? [item("share", "Share…")] : []),
-      ...(more.dataset["local"] ? [item("open", "Open its page")] : []),
-      item("credit", "Copy credit line"),
+      ...(typeof navigator.share === "function" ? [item("share", uiText("more.share"))] : []),
+      ...(more.dataset["local"] ? [item("open", uiText("more.open"))] : []),
+      item("credit", uiText("more.credit")),
     ];
     menu.innerHTML = items.join("");
     const host = more.closest("dialog");
@@ -68,9 +69,10 @@ export const initMore = (): void => {
     if (!b || !m) return;
     const act = b.dataset["act"];
     closeMenu();
+    // LinkBtn writes data-page and data-credit on every More button.
     if (act === "share")
-      navigator.share({ url: m.dataset["page"] ?? location.href }).catch(() => undefined);
+      navigator.share({ url: m.dataset["page"] as string }).catch(() => undefined);
     if (act === "open" && m.dataset["local"]) location.href = m.dataset["local"];
-    if (act === "credit") void copyText(m, m.dataset["credit"] ?? "");
+    if (act === "credit") void copyText(m, m.dataset["credit"] as string);
   });
 };

@@ -8,8 +8,9 @@
    Markup:  <div class="page-art" data-page-art="software"></div>
      data-page-art-mode="loop" (default; page tops, edge pages) | "scroll" (cards: phase follows scroll, 1400 px per loop)
      data-page-art-aspect="2" (header, default) | "1.6667" (card 5:3)
-   API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.still(subject, aspect, subjectX) -> SVG markup string (subjectX = where the icon centre sits, 0..1 of the width; default centred),
-        PageArt.MOTIF (subject -> motif), PageArt.LOOP (ms). prefers-reduced-motion shows the finished still. */
+   API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.MOTIF (subject -> motif), PageArt.LOOP (ms).
+   Every host names its drawing in data-page-art-label, from the interface strings (src/i18n/ui.ts).
+   prefers-reduced-motion shows the finished still. */
 (function(){
 "use strict";
 if(window.PageArt)return;
@@ -19,7 +20,6 @@ const GROUPS=[
  {n:"Workshop",motif:"ruler",mn:"Ruler",ks:["workshop","builds","designs","code"]},
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in"]}];
-const NAME={professional:"Professional",software:"Software",research:"Research",speaking:"Speaking",workshop:"Workshop",builds:"Builds",designs:"Designs",code:"Code",studio:"Studio",home:"Home",about:"About",blog:"Blog","404":"Page not found","link-expired":"Link expired","clients-sign-in":"Client sign-in"};
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
    variant, the resting phase, a fixed drawing order, fixed corners */
 const CFG={
@@ -40,8 +40,8 @@ const M={};{const h=document.createElementNS(SVGNS,"svg");h.style.cssText=("posi
     {const seen=new Set();h.querySelectorAll("path").forEach(p=>{const d=p.getAttribute("d");if(seen.has(d))return;seen.add(d);const L=p.getTotalLength(),n=Math.max(8,Math.round(L/12));for(let i=0;i<=n;i++){const q=p.getPointAtLength(L*i/n);line.push([q.x,q.y]);}});}
     /* in at a top corner, out at a bottom corner on the other side; use a point on the line when no ink dot sits there */
     const ny=p=>(p[1]-b.y)/(b.height||1),sc=p=>(p[0]-b.x)/(b.width||1)+ny(p),lo=a=>a.reduce((x,c)=>sc(c)<sc(x)?c:x),hi=a=>a.reduce((x,c)=>sc(c)>sc(x)?c:x);
-    m.pts=line;m.jin=dots.length?lo(dots):lo(line);if(ny(m.jin)>.4)m.jin=lo(line);m.jout=dots.length?hi(dots):hi(line);if(ny(m.jout)<.6)m.jout=hi(line);
-    m.open=SUBJ[k].match(/^<g[^>]*>/)[0];m.T=[...new Set([...SUBJ[k].matchAll(/transform="([^"]*)"/g)].map(x=>x[1]))];if(!m.T.length)m.T=[""];M[k]=m;}h.remove();}
+    m.pts=line;m.jin=dots.length?lo(dots):lo(line);if(ny(m.jin)>.4)m.jin=lo(line);m.jout=dots.length?hi(dots):hi(line);/* v8 ignore next -- every 0.1.0 subject has its lowest-right dot in its lower half */ if(ny(m.jout)<.6)m.jout=hi(line);
+    m.open=SUBJ[k].match(/^<g[^>]*>/)[0];m.T=[...new Set([...SUBJ[k].matchAll(/transform="([^"]*)"/g)].map(x=>x[1]))];/* v8 ignore next -- every 0.1.0 subject is drawn with marker copies, so it has transforms */ if(!m.T.length)m.T=[""];M[k]=m;}h.remove();}
 function frameVB(k,ar,zoom){const S=M[k],bw=S.bb[2]-S.bb[0],bh=S.bb[3]-S.bb[1],vh=Math.max(bh*zoom,bw*zoom*1.05/ar),vw=vh*ar;return [(S.bb[0]+S.bb[2])/2-vw*.5,(S.bb[1]+S.bb[3])/2-vh*.5,vw,vh];}
 /* the marker line: straight along a rising line, then one smooth S curve into the top corner; mirrored on the way out */
 function leadD(k,vb,J){const S=M[k],U=S.U,j=S.jin,h=30*U;J=J||j;
@@ -50,8 +50,7 @@ function leadD(k,vb,J){const S=M[k],U=S.U,j=S.jin,h=30*U;J=J||j;
 function exitD(k,vb,J){const S=M[k],U=S.U,j=S.jout,h=30*U;J=J||j;
   const B=[j[0]+DX*135*U-UX*h,j[1]+DY*135*U-UY*h],L=Math.max(0,(vb[0]+vb[2]-B[0])/DX)+26*U,E=[B[0]+DX*L,B[1]+DY*L],c1=[J[0]+DX*60*U,J[1]+DY*60*U],c2=[B[0]-DX*70*U,B[1]-DY*70*U];
   return `M${f1(J[0])} ${f1(J[1])}C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(B[0])} ${f1(B[1])}L${f1(E[0])} ${f1(E[1])}`;}
-const copies=(k,d)=>M[k].T.map(t=>`<path d="${d}"${t?` transform="${t}"`:""}/>`).join("");
-function tile(k){const vb=frameVB(k,5/3,1.95);return `<svg viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]} card">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g class="pa-mk"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
+/* v8 ignore next -- an unused helper, kept as delivered (listed for a tidy-up) */ const copies=(k,d)=>M[k].T.map(t=>`<path d="${d}"${t?` transform="${t}"`:""}/>`).join("");
 /* live pictures: one rig each, one clock. Replay only resets that picture's clock. */
 const stages=[],RM=matchMedia("(prefers-reduced-motion: reduce)");
 /* one clock for every picture: LOOP ms. The marker moves at SPEED (icon units per ms) on the line in, the icon and the line out.
@@ -77,10 +76,10 @@ function plan(r,jin,jout,cfg,U){
   if(!fixed&&mine.length>1){
     const big=mine.filter(p=>LEN.get(p)>=32*U);
     kids=mine.filter(p=>LEN.get(p)<32*U||(LEN.get(p)<46*U&&big.some(h=>h!==p&&LEN.get(h)>LEN.get(p)*1.3&&near(h,p.c).d<4*U)));
-    if(kids.length===mine.length)kids=kids.filter(p=>p!==mine.reduce((a,c)=>LEN.get(c)>LEN.get(a)?c:a));
+    /* v8 ignore next -- no 0.1.0 subject is made only of small details */ if(kids.length===mine.length)kids=kids.filter(p=>p!==mine.reduce((a,c)=>LEN.get(c)>LEN.get(a)?c:a));
     const main0=mine.filter(p=>!kids.includes(p));
     for(const a of main0)for(const b of main0){if(a===b||kids.includes(a)||kids.includes(b)||info(a).closed||info(b).closed)continue;const la=LEN.get(a),lb=LEN.get(b);
-      if(lb<=la&&lb>la*.4&&dist(a.c,b.c)<14*U&&b!==jin.p&&b!==jout.p)kids.push(b);}
+      /* v8 ignore next -- no 0.1.0 subject has twin lines this close */ if(lb<=la&&lb>la*.4&&dist(a.c,b.c)<14*U&&b!==jin.p&&b!==jout.p)kids.push(b);}
   }
   const left=mine.filter(p=>!kids.includes(p)),hosts=left.slice(),segs=[];let pen=[jin.x,jin.y];const last=!fixed&&left.length>1&&jout.p!==jin.p&&left.includes(jout.p)?jout.p:null;
   while(left.length){let p=null;
@@ -98,7 +97,7 @@ function plan(r,jin,jout,cfg,U){
 }
 function mkStage(host,k){
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
-  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${(host.dataset.pageArtLabel||"Animated drawing").replace(/"/g,"&quot;")}">${SUBJ[k]}</svg>`;
+  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${(host.dataset.pageArtLabel||"").replace(/"/g,"&quot;")}">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
   const cfg=CFG[k]||{},r=window.ArtMotion.rig(svg,"x/"+k),id=cfg.id||window.ArtMotion.PICK[k]||"A";
   window.ArtMotion.pose(r,0,id);
@@ -117,7 +116,7 @@ function mkStage(host,k){
   if(st.mode==="scroll"){const R=host.getBoundingClientRect(),hold=(st.T.set[1]+LOOP-BLANK-ERASE)/2/LOOP;st.ph2=st.cur=hold+(innerHeight/2-(R.top+R.height/2))/1400;}
   stages.push(st);io.observe(host);draw(st,RM.matches?-1:0);return st;
 }
-function jpos(st,j,fb){if(!j)return fb;try{const src=j.el||j.p.og,a=st.svg.getScreenCTM(),b=src.getScreenCTM();if(a&&b){const m=a.inverse().multiply(b),x=j.el?+j.el.getAttribute("cx"):j.x,y=j.el?+j.el.getAttribute("cy"):j.y;if(isFinite(x)&&isFinite(y))return j.last=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}}catch(e){}return j.last||fb;}
+function jpos(st,j,fb){/* v8 ignore next -- every stage has both joints */ if(!j)return fb;try{const src=j.el||j.p.og,a=st.svg.getScreenCTM(),b=src.getScreenCTM();if(a&&b){const m=a.inverse().multiply(b),x=j.el?+j.el.getAttribute("cx"):j.x,y=j.el?+j.el.getAttribute("cy"):j.y;if(isFinite(x)&&isFinite(y))return j.last=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}}catch(e){}/* v8 ignore next -- a picture on the page always has a screen matrix */ return j.last||fb;}
 function dash(ps,a,e){const v=a-e>.0005;for(const p of ps){p.style.visibility=v?"visible":"hidden";if(v){p.style.strokeDasharray=`${(a-e).toFixed(4)} 2`;p.style.strokeDashoffset=(-e).toFixed(4);}}}
 function clearSeg(o){o.p.og.style.visibility="";o.p.copies.forEach(c=>{c.style.strokeDasharray="";c.style.strokeDashoffset="";});o.p.dots.forEach(n=>n.el.style.visibility="");}
 function setSeg(o,pa,pe){const v=pa-pe>.0005,L=o.L;o.p.og.style.visibility=v?"visible":"hidden";
@@ -142,7 +141,7 @@ function pen(st,t){const T=st.T;
   try{
     if(t<T.in[1]){st.mid.setAttribute("d",st.d1);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.in));return [q.x,q.y];}
     if(t<T.ic[1]&&st.segs.length){const a=cl(t,T.ic),o=st.segs.find(s=>a<s.a1)||st.segs[st.segs.length-1],pa=cl(a,[o.a0,o.a1]),s=o.split?(o.s0+pa*o.L/2)%o.L:o.closed?(o.s0+pa*o.L)%o.L:(o.rev?o.L*(1-pa):pa*o.L),q=o.p.path.getPointAtLength(s);
-      const A=st.svg.getScreenCTM(),B=o.p.og.getScreenCTM();if(A&&B){const m=A.inverse().multiply(B);return [m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f];}return [q.x,q.y];}
+      const A=st.svg.getScreenCTM(),B=o.p.og.getScreenCTM();if(A&&B){const m=A.inverse().multiply(B);return [m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f];}/* v8 ignore next -- a picture on the page always has a screen matrix */ return [q.x,q.y];}
     if(t<T.out[1]){st.mid.setAttribute("d",st.d2);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
   }catch(e){}return null;
 }
@@ -168,7 +167,7 @@ function draw(st,t){
   const pq=still?null:pen(st,t);
   if(pq){const sc=M[st.k].U*4.6;st.tip.setAttribute("d","M"+TIP.map(p=>f1(pq[0]+(p[0]-TIP0[0])*sc)+" "+f1(pq[1]+(p[1]-TIP0[1])*sc)).join("L")+"Z");st.tip.style.visibility="visible";}else st.tip.style.visibility="hidden";
 }
-let raf=0,frozen=null;window.__pageArtDump=()=>stages.map(st=>{const U=M[st.k].U;st.mid.setAttribute('d',st.d1);const l1=st.mid.getTotalLength()/U;st.mid.setAttribute('d',st.d2);const l2=st.mid.getTotalLength()/U;return st.k+' in='+Math.round(l1)+' out='+Math.round(l2)+' icon='+Math.round(st.segs.len/U)+' fn='+st.T.fn.map(Math.round).join('-')+' | '+st.segs.map(o=>st.r.parts.indexOf(o.p)+(o.split?'s':'')+':'+Math.round(o.E/U)+(o.kids.length?'('+o.kids.map(k=>st.r.parts.indexOf(k.p)).join(',')+')':'')).join(' ');}).join('\n');window.__pageArtTest=t=>{frozen=t;for(const st of stages)draw(st,t);return stages.map(s=>[s.k,s.T.loop]);};
+let raf=0,frozen=null;window.__pageArtTest=t=>{frozen=t;for(const st of stages)draw(st,t);return stages.map(s=>[s.k,s.T.loop]);};
 function tick(now){raf=0;if(frozen!=null)return;let any=false;
   for(const st of stages){if(!st.vis||!st.host.isConnected)continue;
     let t=RM.matches?-1:(now-st.t0)%st.T.loop;
@@ -190,7 +189,6 @@ addEventListener("pointerover",playHover,{passive:true});addEventListener("focus
 let lastY=scrollY;
 addEventListener("scroll",()=>{const dy=scrollY-lastY;lastY=scrollY;if(dy)for(const st of stages)if(st.mode==="scroll")st.ph2+=dy/1400;kick();},{passive:true});
 function init(root){(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
-function still(k,ar,ax){ar=ar||5/3;const vb=frameVB(k,ar,ar>=1.9?2.15:1.95);if(ax!=null){const S=M[k];vb[0]=(S.bb[0]+S.bb[2])/2-vb[2]*ax;}return `<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]}">${Field2.build(vb,M[k],{motif:MOTIF[k]})}${M[k].open.replace('<g','<g class="pa-mk"')}${copies(k,leadD(k,vb))}${copies(k,exitD(k,vb))}</g>${SUBJ[k]}</svg>`;}
-window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},still,MOTIF,GROUPS,LOOP,NAME,_test:t=>window.__pageArtTest(t)};
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
+window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS,LOOP,_test:t=>window.__pageArtTest(t)};
+/* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The scripts' small DOM helpers, and copying (client-scripts map row 16): the Clipboard API, a
+// failed copy said as such, and a button's label put back.
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { $, $$, closest, copyText, esc, reducedMotion } from "../../../src/scripts/dom";
+
+const clipboard = (writeText: (text: string) => Promise<void>): void => {
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("$, $$ and closest", { tags: ["sanity"] }, () => {
+  test("find in the page or under a root, and from an event's target", () => {
+    document.body.innerHTML = `<ul><li class="a"><b>x</b></li><li class="a"></li></ul>`;
+    const ul = $("ul") as HTMLElement;
+    expect($$(".a", ul)).toHaveLength(2);
+    expect($(".none")).toBeNull();
+    const b = $("b") as HTMLElement;
+    let found: Element | null = null;
+    b.addEventListener("click", (e) => (found = closest(e, "li")));
+    b.click();
+    expect(found).toBe($(".a"));
+    const e = new Event("x");
+    expect(closest(e, "li")).toBeNull();
+  });
+});
+
+describe("esc", { tags: ["sanity"] }, () => {
+  test("escapes the four markup characters", () => {
+    expect(esc(`<a href="x">&</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;");
+  });
+});
+
+describe("reducedMotion", { tags: ["sanity"] }, () => {
+  test.each([true, false])("reads the media query: %s", (matches) => {
+    vi.stubGlobal("matchMedia", () => ({ matches }));
+    expect(reducedMotion()).toBe(matches);
+  });
+});
+
+describe("copyText", { tags: ["sanity"] }, () => {
+  test("copies, says Copied in the button's label, then puts it back", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn<(text: string) => Promise<undefined>>(async () => undefined);
+    clipboard(writeText);
+    document.body.innerHTML = `<button><svg></svg><span data-say>Copy link</span></button>`;
+    const button = $("button") as HTMLElement;
+    expect(await copyText(button, "https://x.test/")).toBe(true);
+    expect(writeText).toHaveBeenCalledWith("https://x.test/");
+    expect($("[data-say]")?.textContent).toBe("Copied");
+    expect($("svg")).not.toBeNull();
+    expect(button.classList.contains("is-said")).toBe(true);
+    vi.advanceTimersByTime(1500);
+    expect($("[data-say]")?.textContent).toBe("Copy link");
+    expect(button.classList.contains("is-said")).toBe(false);
+  });
+
+  test("a failed copy says so, on a button with no label", async () => {
+    clipboard(async () => {
+      throw new Error("denied");
+    });
+    document.body.innerHTML = `<button>Copy</button>`;
+    expect(await copyText($("button"), "x")).toBe(false);
+    expect($("button")?.textContent).toBe("Copy failed");
+  });
+
+  test("with no button, only the result comes back", async () => {
+    clipboard(async () => undefined);
+    expect(await copyText(null, "x")).toBe(true);
+  });
+});

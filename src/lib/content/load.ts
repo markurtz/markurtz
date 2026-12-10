@@ -272,7 +272,10 @@ const projectViews = (r: ProjectRecord): Project[] => {
   const { build, design, code, ...shared } = r;
   const views = WORKSHOP_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
   return views.map((sub): Project => {
-    const block = { build, design, code }[VIEW_BLOCK[sub]] ?? {};
+    // A project has a view only for a block it has.
+    const block = { build, design, code }[VIEW_BLOCK[sub]] as NonNullable<
+      typeof build | typeof design | typeof code
+    >;
     const { link, status, ...rest } = block as typeof block & {
       link?: Project["ext"];
       status?: string;

@@ -55,10 +55,7 @@ const leanLine = (s: string): string =>
 const LEANED: Record<string, Leaned> = Object.fromEntries(
   Object.entries(SOURCES)
     .filter(([, g]) => !g.brand)
-    .map(([k, g]) => [
-      k,
-      { p: (g.p ?? []).map(leanLine), ...(g.d ? { d: leanLine(g.d) } : {}) },
-    ]),
+    .map(([k, g]) => [k, { p: (g.p ?? []).map(leanLine), ...(g.d ? { d: leanLine(g.d) } : {}) }]),
 );
 
 const pts = (s: string | undefined): Point[] =>

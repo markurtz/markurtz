@@ -44,20 +44,19 @@ export const initViewer = (): void => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
     frames.forEach((f, j) => f.classList.toggle("on", j === at));
     thumbs.forEach((f, j) => f.classList.toggle("on", j === at));
-    const frame = frames[at];
-    const img = frame ? $<HTMLImageElement>("img[data-src]", frame) : null;
+    // A viewer opens only from a photo shown, so it always has a frame at `at`.
+    const img = $<HTMLImageElement>("img[data-src]", frames[at] as HTMLElement);
     if (img?.dataset["src"]) {
       img.src = img.dataset["src"];
       img.removeAttribute("data-src");
     }
-    const pos = $("[data-pos]", dlg);
-    if (pos) pos.textContent = `${at + 1} / ${frames.length}`;
+    // The viewer's own markup (written by open below) has the position line and the buttons' box.
+    ($("[data-pos]", dlg) as HTMLElement).textContent = `${at + 1} / ${frames.length}`;
     // The same three buttons as the photo's own tile: Copy link, Embed and More.
-    const box = $("[data-pv-acts]", dlg);
-    if (!box) return;
+    const box = $("[data-pv-acts]", dlg) as HTMLElement;
     box.replaceChildren();
-    const it = items[at];
-    if (it?.acts) {
+    const it = items[at] as ViewItem;
+    if (it.acts) {
       const copy = it.acts.cloneNode(true) as Element;
       for (const b of $$(".tile-link", copy)) {
         b.classList.remove("is-said");
@@ -71,15 +70,16 @@ export const initViewer = (): void => {
 
   const open = (gallery: HTMLElement, start: number): void => {
     items = visible(gallery).map((a): ViewItem => {
-      const im = $<HTMLImageElement>("img", a);
+      // Every gallery link wraps its photo (Gallery and PhotoTimeline write both).
+      const im = $<HTMLImageElement>("img", a) as HTMLImageElement;
       return {
         kind: "photo",
         src: a.href,
-        thumb: im?.currentSrc || im?.src || "",
-        alt: im?.alt ?? "",
-        w: im?.getAttribute("width") ?? null,
-        h: im?.getAttribute("height") ?? null,
-        acts: a.parentElement?.querySelector(":scope > .tile-acts") ?? null,
+        thumb: im.currentSrc || im.src,
+        alt: im.alt,
+        w: im.getAttribute("width"),
+        h: im.getAttribute("height"),
+        acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
       };
     });
     const film = gallery.dataset["film"];
@@ -91,13 +91,19 @@ export const initViewer = (): void => {
             (t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link,
           ) ?? null)
         : null;
-      items.unshift({ kind: "film", src: film, thumb: gallery.dataset["filmPoster"] ?? "", acts });
+      // A gallery with a film always names its poster, and every gallery has its caption.
+      items.unshift({
+        kind: "film",
+        src: film,
+        thumb: gallery.dataset["filmPoster"] as string,
+        acts,
+      });
     }
-    const cap = esc(gallery.dataset["caption"] ?? "");
+    const cap = esc(gallery.dataset["caption"] as string);
     const frame = (it: ViewItem): string =>
       it.kind === "film"
         ? `<video controls playsinline preload="none" poster="${it.thumb}" src="${it.src}" aria-label="${cap} film"></video>`
-        : `<img data-src="${it.src}" alt="${esc(it.alt ?? "")}" width="${it.w ?? ""}" height="${it.h ?? ""}">`;
+        : `<img data-src="${it.src}" alt="${esc(it.alt as string)}" width="${it.w ?? ""}" height="${it.h ?? ""}">`;
     const thumb = (it: ViewItem, i: number): string =>
       `<li><button type="button" data-go="${i}" aria-label="${it.kind === "film" ? "Film" : `Photo ${i + 1 - offset}`}"><img src="${it.thumb}" alt="" width="60" height="40" loading="lazy">${
         it.kind === "film"
@@ -153,7 +159,7 @@ export const initViewer = (): void => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
   });
   let x0: number | null = null;
-  dlg.addEventListener("touchstart", (e) => (x0 = e.touches[0]?.clientX ?? null), {
+  dlg.addEventListener("touchstart", (e) => (x0 = (e.touches[0] as Touch).clientX), {
     passive: true,
   });
   dlg.addEventListener("touchend", (e) => {

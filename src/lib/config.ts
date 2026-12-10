@@ -14,7 +14,8 @@ import { siteConfig } from "../site.config";
 /** Reads one build-time variable; Vite and Astro put them on import.meta.env. */
 const env = (name: string): string | undefined => {
   const value =
-    (import.meta.env as Record<string, string | undefined> | undefined)?.[name] ??
+    (import.meta.env as Record<string, string | undefined>)[name] ??
+    /* v8 ignore next -- Vitest's import.meta.env is process.env; Astro's holds only PUBLIC_ names */
     process.env[name];
   return value && value.trim() ? value.trim() : undefined;
 };
@@ -49,12 +50,13 @@ export const PREVIEW_BUILD: boolean = (process.env["WEB_BASE_PATH"] || "/") !== 
 /** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
 const productionRoot = (): boolean =>
   (process.env["WEB_BASE_PATH"] || "/") === "/" &&
-  Boolean((import.meta.env as { PROD?: boolean } | undefined)?.PROD);
+  Boolean((import.meta.env as { PROD?: boolean }).PROD);
 
 /**
  * Whether this is the deploy build: production, at the site root, with FETCH_METRICS=1 as the
- * deploy sets it. Only this build fails when a real photo or film is missing from the media host
- * (media plan N-024); every other build shows the placeholder and warns.
+ * deploy sets it. Only this build reads the media host, to check every real photo and film is
+ * there and to crop their link previews, and it fails on any that's missing (media plan N-024,
+ * test pass N-051). Every other build stays offline and previews them with the placeholder.
  */
 export const DEPLOY_BUILD: boolean = productionRoot() && env("FETCH_METRICS") === "1";
 

@@ -15,9 +15,11 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** SPDX licence ids (lowercase) a runtime dependency may use. */
-const ALLOWED = new Set([
+export const ALLOWED = new Set([
   "apache-2.0",
   "apache-2.0 with llvm-exception",
   "blueoak-1.0.0",
@@ -37,7 +39,7 @@ const ALLOWED = new Set([
  * Packages allowed despite their licence, each with why. Matched by name prefix
  * and exact licence, so a new licence or another package still fails.
  */
-const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
+export const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
   {
     prefix: "@img/sharp-libvips-",
     license: "LGPL-3.0-or-later",
@@ -46,7 +48,7 @@ const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[]
 ];
 
 /** pnpm's JSON: packages grouped by licence expression. */
-type Report = Record<string, { name: string; versions?: string[] }[]>;
+export type Report = Record<string, { name: string; versions?: string[] }[]>;
 
 /**
  * Whether an SPDX expression holds when only the allowed ids are true.
@@ -54,7 +56,7 @@ type Report = Record<string, { name: string; versions?: string[] }[]>;
  * @param expression Such as `MIT OR (Apache-2.0 AND BSD-3-Clause)`.
  * @returns false for an expression it cannot parse.
  */
-const satisfies = (expression: string): boolean => {
+export const satisfies = (expression: string): boolean => {
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let at = 0;
   const peek = (): string | undefined => tokens[at]?.toUpperCase();
@@ -97,29 +99,49 @@ const satisfies = (expression: string): boolean => {
   }
 };
 
-const excepted = (name: string, license: string): boolean =>
+export const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
-if (process.env["usage_settings"] === "true") process.exit(0);
+/** The packages outside the allowlist in a pnpm licence report, one message each. */
+export const problems = (report: Report): { checked: number; messages: string[] } => {
+  let checked = 0;
+  const messages: string[] = [];
+  for (const [license, packages] of Object.entries(report))
+    for (const pkg of packages) {
+      checked += 1;
+      if (satisfies(license) || excepted(pkg.name, license)) continue;
+      messages.push(
+        `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`,
+      );
+    }
+  return { checked, messages };
+};
 
-const report = JSON.parse(
-  execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  }) || "{}",
-) as Report;
-
-let checked = 0;
-let failed = 0;
-for (const [license, packages] of Object.entries(report)) {
-  for (const pkg of packages) {
-    checked += 1;
-    if (satisfies(license) || excepted(pkg.name, license)) continue;
-    failed += 1;
-    const message = `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`;
+/**
+ * Checks the runtime dependencies' licences. Returns the exit code.
+ *
+ * @param list Runs `pnpm licenses list --prod --json`; tests pass their own.
+ */
+export const main = (
+  env: NodeJS.ProcessEnv = process.env,
+  list: () => string = () =>
+    execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+): number => {
+  if (env["usage_settings"] === "true") return 0;
+  const { checked, messages } = problems(JSON.parse(list() || "{}") as Report);
+  for (const message of messages) {
     console.error(`error: ${message}`);
-    if (process.env["CI"] === "true") console.log(`::error::${message}`);
+    if (env["CI"] === "true") console.log(`::error::${message}`);
   }
-}
-console.log(`-- node: checked ${checked} runtime packages (${failed} outside the allowlist)`);
-process.exitCode = failed > 0 ? 1 : 0;
+  console.log(
+    `-- node: checked ${checked} runtime packages (${messages.length} outside the allowlist)`,
+  );
+  return messages.length > 0 ? 1 : 0;
+};
+
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main();

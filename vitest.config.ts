@@ -2,39 +2,99 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Unit and component tests in jsdom; Astro components render through the container API, so the
-// config comes from Astro's (getViteConfig). MSW answers every request a test makes and
-// fails the test on any request without a handler, so no test reaches the network.
+// The site's Vitest setup (tests/README.md). Three projects, one per kind of run:
+//
+// - unit: tests/unit/ in jsdom. Astro components render through the container API, so the
+//   config comes from Astro's (getViteConfig).
+// - browser: tests/unit/**/*.browser.test.ts in Chromium, for the art scripts, which measure SVG
+//   geometry that jsdom lacks (test pass N-048).
+// - integration: tests/integration/ in node, against the built site and the mise helpers run as
+//   commands (N-021).
+//
+// MSW answers every request a unit or integration test makes and fails the test on any request
+// without a handler, so no test reaches the network. Each test carries one intent tag and at most
+// one cadence tag (N-038); `web:test` selects by them. Coverage thresholds come from the policy in
+// .config/coverage.toml (N-039).
 import { fileURLToPath } from "node:url";
+import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
+import { readPolicy } from "./.config/mise/tasks/lib/coverage.ts";
+
+const policy = readPolicy();
+
+/** Intent and cadence tags (hello-agentic's model; tests/README.md says when each runs). */
+const TAGS = [
+  { name: "smoke", description: "Critical paths: every run, the commit hook included" },
+  { name: "sanity", description: "Main paths and expected edge cases: every pull request" },
+  { name: "regression", description: "Deep cases and bug guards: main and later" },
+  { name: "on_pr", description: "Runs on every pull request, whatever its intent" },
+  { name: "on_main", description: "Waits for main" },
+  { name: "on_nightly", description: "Waits for the nightly run" },
+  { name: "on_weekly", description: "Runs only weekly" },
+];
+
+const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
 
 export default getViteConfig({
   resolve: {
     // The content collections, read straight from content/ (Astro is not running).
     alias: {
-      "astro:content": fileURLToPath(new URL("tests/shims/astro-content.ts", import.meta.url)),
+      "astro:content": fileURLToPath(new URL("tests/support/astro-content.ts", import.meta.url)),
     },
   },
   test: {
-    environment: "jsdom",
     globals: true,
-    // The site's tests and the libraries' in packages/.
-    include: ["tests/**/*.test.ts", "packages/*/tests/**/*.test.ts"],
-    setupFiles: ["./tests/setup.ts"],
+    tags: TAGS,
+    strictTags: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          environment: "./tests/support/jsdom-ssr.ts",
+          include: ["tests/unit/**/*.test.ts", "packages/*/tests/unit/**/*.test.ts"],
+          exclude: [BROWSER_TESTS],
+          setupFiles: ["./tests/support/setup.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "browser",
+          include: [BROWSER_TESTS],
+          setupFiles: ["./tests/support/browser-setup.ts"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+            screenshotFailures: false,
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          environment: "node",
+          include: ["tests/integration/**/*.test.ts"],
+          setupFiles: ["./tests/support/setup.ts"],
+          // Builds the launch and dev sites once per run (tests/support/site.ts reads them).
+          globalSetup: ["./tests/support/build-site.ts"],
+          testTimeout: 60_000,
+          hookTimeout: 600_000,
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
-      include: ["src/**/*.{ts,tsx}"],
+      // All running code (N-024): the site, the art scripts, the mise helper libraries and the
+      // packages. Astro components can't be measured; each has a render test instead (N-093).
+      include: ["src/**/*.{ts,js}", ".config/mise/tasks/**/*.ts", "packages/*/src/**/*.ts"],
+      exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage",
-      // The ratchet: a run that beats a threshold raises it (rounded down), so coverage
-      // never slips. `mise run test --cov` measures; run it with --regression for every test.
-      thresholds: {
-        autoUpdate: (value: number) => Math.floor(value),
-        lines: 71,
-        statements: 70,
-        functions: 80,
-        branches: 63,
-      },
+      thresholds: { ...policy.thresholds },
     },
   },
 });

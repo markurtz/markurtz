@@ -11,6 +11,7 @@ Each tool's configuration, read by the mise tasks in [mise/](mise/README.md). `m
 
 | File | Tool | Read by |
 | :--- | :--- | :--- |
+| `coverage.toml` | [Vitest](https://vitest.dev) coverage: the fixed bar, or a ratchet | `lib:coverage`, `web:test` |
 | `gitleaks.toml` | [gitleaks](https://github.com/gitleaks/gitleaks): secrets | `repo:scan`, the commit hook |
 | `jactionlint.yaml` | [jactionlint](https://github.com/jdx/jactionlint): workflows | `repo:lint` |
 | `lychee.toml` | [lychee](https://lychee.cli.rs): links | `repo:lint`, `repo:test` |

@@ -19,7 +19,7 @@ interface Context {
 const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 /** Escapes text for HTML. */
-const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ENTITIES[c] ?? c);
+const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ENTITIES[c] as string);
 
 // held-guard: ignore-file (the plugin shows the marks; release.mjs skips this file)
 

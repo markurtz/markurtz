@@ -56,7 +56,7 @@ const links = siteConfig.menu.map(({ label, path }) => ({
     >
       <Icon name="menu" />
     </button>
-    <div class="menu" id="menu" popover aria-label={t("menu.name")}>
+    <div class="menu" id="menu" popover role="dialog" aria-label={t("menu.name")}>
       <div class="menu-top">
         <Lockup />
         <button

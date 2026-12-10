@@ -83,14 +83,14 @@ export const routes: readonly PageMeta[] = [
       title: itemTitle(s, which),
       description: itemDescription(s, which),
       current: "studio/",
-      image: typeof which === "number" ? (s.photos[which - 1] ?? "") : "",
+      image: typeof which === "number" ? (s.photos[which - 1] as string) : "",
       imageAlt: itemAlt(s, which),
-      film: which === "film" ? (s.film ?? null) : null,
+      film: which === "film" ? s.film : null,
     })),
   ),
   fromCopy("blog/", pageCopy("blog")),
   ...content.posts
-    .filter((p) => p.hosted && p.slug)
+    .filter((p) => p.hosted)
     .map((p): PageMeta => ({
       path: `blog/${p.slug}/`,
       title: p.title,

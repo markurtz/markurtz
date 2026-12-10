@@ -50,6 +50,6 @@ for (const toolchain of toolchains.filter((t) => filters.has(t)))
     if (blocks.get(app).files.some((file) => readFileSync(file, "utf8").includes(`${toolchain}:`))) changed.add(app);
 
 for (const [job, verbs] of Object.entries(JOBS)) {
-  const list = [...changed].filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v))).sort();
+  const list = [...changed].filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v))).toSorted();
   console.log(`${job}=${JSON.stringify(list)}`);
 }

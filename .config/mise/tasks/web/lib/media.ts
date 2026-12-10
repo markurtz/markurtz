@@ -592,7 +592,20 @@ export interface Entry {
   readonly credit?: string | undefined;
   readonly licence?: string | undefined;
   readonly tags?: PhotoTags | undefined;
+  /** When it was taken, local time with its offset (test pass N-052). */
+  readonly taken?: string | undefined;
 }
+
+/**
+ * A photo's capture time as media.yaml stores it (test pass N-052): ISO 8601 local time with its
+ * offset, such as `2024-12-28T09:25:01-03:00`, or without the offset when it has none.
+ *
+ * @returns Nothing for a photo with no capture time.
+ */
+export const takenOf = (p: Pick<Photo, "time" | "offset"> | undefined): string | undefined => {
+  const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}:\d{2}:\d{2})/.exec(p?.time ?? "");
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}${p?.offset ?? ""}` : undefined;
+};
 
 /** An album's folder on the media host: `studio/<slug>/`. */
 export const albumPrefix = (album: string): string => `studio/${album}/`;
@@ -632,7 +645,7 @@ export const putEntry = (doc: Document, e: Entry): void => {
   delete merged["placeholder"];
   if (e.kind === "films") delete merged["widths"];
   // The order a reader expects: key and size, then the file, then the words.
-  const order = ["key", "width", "height", "widths", "version", "source"];
+  const order = ["key", "width", "height", "widths", "version", "source", "taken"];
   const node = doc.createNode(
     Object.fromEntries([
       ...order.filter((k) => merged[k] !== undefined).map((k) => [k, merged[k]]),
@@ -1036,6 +1049,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         const e = await entryFor(s.file, s.key, s.film);
         const named: Entry = {
           ...e,
+          taken: s.film ? undefined : takenOf(all.get(s.file)),
           tags: tagsOf.get(s.file),
           alt: await altFor(s.file),
           credit: o.credit ?? DEFAULT_CREDIT,
@@ -1054,6 +1068,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       } else if (s.do === "replace") {
         const e = {
           ...(await entryFor(s.file, s.entry.key, s.entry.kind === "films")),
+          taken: s.entry.kind === "films" ? undefined : takenOf(all.get(s.file)),
           tags: tagsOf.get(s.file),
         };
         await upload(s.file, e);
@@ -1096,6 +1111,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
 };
 
 /** Asks one question on the terminal. */
+/* v8 ignore next -- the real terminal; tests pass their own ask */
 const prompt = async (question: string): Promise<string> => {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
@@ -1148,9 +1164,17 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
   };
 };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  run(parseArgs(process.argv.slice(2))).catch((e: unknown) => {
+/** The command line: syncs, or prints the error. Returns the exit code. */
+export const cli = async (argv: readonly string[], sync: typeof run = run): Promise<number> => {
+  try {
+    await sync(parseArgs(argv));
+    return 0;
+  } catch (e: unknown) {
     console.error(e instanceof Error ? e.message : String(e));
-    process.exitCode = 1;
-  });
-}
+    return 1;
+  }
+};
+
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = await cli(process.argv.slice(2));

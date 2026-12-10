@@ -9,6 +9,7 @@
 // the head: previews and search results get the plain words.
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
+import { CLIENT_KEYS, CLIENT_STRINGS_ID } from "../i18n/ui";
 import { useTranslations } from "../i18n/utils";
 import { ANALYTICS_SCRIPT, ANALYTICS_TOKEN, PREVIEW_BUILD, absolute } from "../lib/config";
 import { plain, unmark } from "../lib/html";
@@ -135,6 +136,14 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
         data-cf-beacon={JSON.stringify({ token: ANALYTICS_TOKEN })}
       />
     )}
+    <script
+      type="application/json"
+      id={CLIENT_STRINGS_ID}
+      set:html={JSON.stringify(Object.fromEntries(CLIENT_KEYS.map((k) => [k, t(k)]))).replace(
+        /</g,
+        "\\u003c",
+      )}
+    />
     <script>
       import { initArt } from "../scripts/art";
       import { initSite } from "../scripts/site";

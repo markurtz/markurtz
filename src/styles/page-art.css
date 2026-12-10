@@ -30,9 +30,6 @@
 .page-art .fd {
   fill: var(--plate-line);
 }
-.pa-mk {
-  stroke: var(--mk);
-}
 .page-art .tip {
   fill: var(--mk);
   stroke: var(--mk);

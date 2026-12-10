@@ -143,7 +143,7 @@ const prepare = (version) => {
   let notes = body.trim();
   if (!notes) {
     const groups = {};
-    for (const c of commits(tag).filter((c) => c.type in SECTIONS || c.breaking))
+    for (const c of commits(tag).filter((x) => x.type in SECTIONS || x.breaking))
       (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(`- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`);
     notes = ["Added", "Changed", "Fixed"]
       .filter((h) => groups[h])

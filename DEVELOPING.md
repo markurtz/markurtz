@@ -54,7 +54,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | Block | Kind | What it holds | Tasks |
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
-| `web` | App | The Astro site: `src/`, `content/`, `e2e/`, `tests/` | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `web` | App | The Astro site: `src/`, `content/`, `tests/` | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
 | `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime licence allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
 Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
@@ -147,7 +147,7 @@ The helper saves `media.yaml` and the album file after each photo. Review them w
 
 Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 
-The deploy build checks that every real file in `media.yaml` is on the media host and fails if one is missing. Pull request and local builds show the placeholder and warn instead.
+The deploy build checks that every real file in `media.yaml` is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
 
 ### Tag photos in Lightroom
 
@@ -170,22 +170,9 @@ To change tags on photos already uploaded without exporting again, update the ke
 
 ## Testing
 
-`mise run test` takes types and a level. With no type it runs all three, and with no level `--sanity`.
+`mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Every browser run is offline. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
 
-| Flag | What it runs |
-| :--- | :----------- |
-| `--unit` | Vitest over `tests/`, in jsdom, with every network request mocked |
-| `--int` | lychee over every Markdown link: internal links offline, and external ones too at `--weekly` (needs the network) |
-| `--e2e` | Builds the site (CI tests the build stage's `out/`), serves it with `astro preview`, runs Playwright with axe over `e2e/`, then Lighthouse with `lighthouserc.json`'s budgets above smoke |
-| `--smoke` | Only tests tagged `@smoke`, in Chromium |
-| `--sanity` | The default: untagged and `@smoke` tests, in Chromium |
-| `--regression` | Sanity and `@regression` tests, in Chromium, Firefox and WebKit |
-| `--nightly` | Regression and `@nightly` tests |
-| `--weekly` | Every test, external links included |
-| `--changed` | Only the tests related to files that differ from `HEAD` |
-| `--cov` | V8 coverage; fails below the thresholds in `vitest.config.ts`, which rise when a run beats them |
-
-Levels add up, and most tests carry no tag: a tag in a test's title, such as `"routes @smoke"` or Playwright's `tag` option, only moves a test to a later level, or marks it as a smoke test. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly.
+`repo:test --int` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
 
 ## Git Hook
 

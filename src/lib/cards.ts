@@ -42,7 +42,6 @@ export const sectionName = (section: string): string => t(`nav.${section}` as Ui
 /** A Workshop section's name: Builds, Designs or Code. */
 export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
-/** The words for a talk's tier. */
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
 export const talkWhen = (k: {
   readonly year: number;
@@ -174,7 +173,7 @@ export const citation = (p: Paper): string =>
 
 /** The first sentence of a description. */
 export const firstLine = (text: string): string =>
-  `${(text.split(". ")[0] ?? text).replace(/\.$/, "")}.`;
+  `${(text.split(". ")[0] as string).replace(/\.$/, "")}.`;
 
 /** What a home card shows: 16:9 media with a type pill, a one-line eyebrow and a two-line title. */
 export interface HomeCard {
@@ -224,11 +223,12 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     }
     case "paper": {
       const p = paperById(key);
+      const cites = citesOf(p);
       return {
         href: ctx.href(`professional/research/#${p.id}`),
         media: cover("research"),
         tag: { text: p.kind },
-        eye: [venueOf(p), citesOf(p) ? fill("card.citations", { n: citesOf(p) ?? 0 }) : ""]
+        eye: [venueOf(p), cites ? fill("card.citations", { n: cites }) : ""]
           .filter(Boolean)
           .join(" · "),
         title: plain(p.title),
@@ -260,7 +260,8 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
         href: postUrl(ctx, p),
         external: postExternal(p),
         media: p.img ? { img: p.img } : cover("blog"),
-        tag: p.hosted ? undefined : { text: p.source ?? "", trail: "arrow-up-right" },
+        // An external post always names its source (the schema needs one).
+        tag: p.hosted ? undefined : { text: p.source as string, trail: "arrow-up-right" },
         eye: `${sectionName(p.section)} · ${month(p.date)}`,
         title: p.title,
       };

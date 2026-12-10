@@ -82,7 +82,8 @@ const yamlOf = (file: string): unknown => {
   try {
     return parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new ContentError(file, [error instanceof Error ? error.message : String(error)]);
+    // The YAML parser throws only Errors.
+    throw new ContentError(file, [(error as Error).message]);
   }
 };
 
@@ -146,7 +147,6 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
   };
 };
 
-/** Every collection read and put together, as the site sees it. */
 /** Where each language's page files live. */
 export const PAGES_DIR = "pages";
 
@@ -155,9 +155,11 @@ export const splitPage = (file: string, text: string): { data: unknown; body: st
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
   if (!m) throw new ContentError(file, ["the file: no front matter between --- lines"]);
   try {
-    return { data: parse(m[1] ?? ""), body: m[2] ?? "" };
+    // Both groups always match, if only the empty string.
+    return { data: parse(m[1] as string), body: m[2] as string };
   } catch (error) {
-    throw new ContentError(file, [error instanceof Error ? error.message : String(error)]);
+    // The YAML parser throws only Errors.
+    throw new ContentError(file, [(error as Error).message]);
   }
 };
 
@@ -177,4 +179,5 @@ export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; bod
       return { id: f.replace(/\.md$/, ""), data: check(file, data, pageSchema), body };
     });
 
+/** Every collection read and put together, as the site sees it. */
 export const readContent = (root = CONTENT_DIR): Content => assemble(readCollections(root));

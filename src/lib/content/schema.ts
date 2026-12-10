@@ -47,10 +47,14 @@ export type Labels = z.infer<typeof labelsSchema>;
 
 /** A label that must be one of a list from `labels.yaml`. */
 const oneOf = (list: readonly string[], what: string): z.ZodString =>
-  z.string().refine((v) => list.includes(v), {
-    error: (issue) =>
-      `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml`,
-  });
+  z
+    .string()
+    .refine((v) => list.includes(v), {
+      error: (issue) =>
+        `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml`,
+    })
+    // Names the list in content/README.md (test pass N-027).
+    .meta({ "x-labels": what });
 
 const text = z.string().min(1);
 const year = z.number().int().min(1990).max(2100);
@@ -81,7 +85,9 @@ export const schemasFor = (labels: Labels) => {
     org: text,
     when: text,
     titles: z.array(titleSchema).min(1),
+    /** What I did there, one line each, under the role on the timeline. */
     bullets: z.array(text).optional(),
+    /** Records made there, by kind and id, shown as cards under the role. */
     built: z
       .array(z.strictObject({ kind: z.enum(["software", "research", "talk"]), id: text }))
       .optional(),
@@ -97,16 +103,20 @@ export const schemasFor = (labels: Labels) => {
     .strictObject({
       order,
       id: text,
+      /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
       owner: text,
+      /** The repository's name on GitHub. */
       name: text,
       desc: text,
       kind: oneOf(labels.software.kind, "software kind"),
+      /** My part in it, such as Creator or Maintainer. */
       role: text,
       lang: oneOf(labels.software.lang, "language"),
       year,
       status: oneOf(labels.software.status, "software status"),
       tags: z.array(text),
       org,
+      /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
       size: z.enum(["f", "s"]),
       pin: z.boolean().optional(),
       /** Not open source: the card says "Not public" and links to `url` instead of GitHub. */
@@ -122,13 +132,17 @@ export const schemasFor = (labels: Labels) => {
     kind: oneOf(labels.research.kind, "research kind"),
     pin: z.boolean().optional(),
     title: text,
+    /** Its authors, as printed. */
     authors: text,
     venue: text,
     year,
+    /** Its citations when Google Scholar has no count for it. */
     cites: z.number().int().nonnegative().optional(),
+    /** Its paper, code and other links, each with a label. */
     links: z.array(z.strictObject({ label: text, url: z.union([url, hostedPaper]) })),
     tags: z.array(oneOf(labels.research.topic, "research topic")),
     org,
+    /** One line on what came of it. Kept for later; the site doesn't show it yet. */
     result: text.optional(),
   });
   /** A talk: its recording (`yt`), its event page (`event`), or both. */
@@ -137,6 +151,7 @@ export const schemasFor = (labels: Labels) => {
       order,
       id: text,
       featured: z.boolean().optional(),
+      /** How large its card is: 1 for the largest, 3 for the smallest. */
       tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
       title: text,
       venue: text,
@@ -144,6 +159,7 @@ export const schemasFor = (labels: Labels) => {
       /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
       month: z.number().int().min(1).max(12).optional(),
       yt: text.optional(),
+      /** Its event page. */
       event: url.optional(),
       /** What the event link is, for its label: an event page (the default), a session page, an
        * episode page or an event post. */
@@ -197,8 +213,11 @@ export const schemasFor = (labels: Labels) => {
       yt: text.optional(),
       tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
       pin: z.boolean().optional(),
+      /** How I built it: gives it a page under Builds. */
       build: buildView.optional(),
+      /** Its plans or models: gives it a page under Designs. */
       design: designView.optional(),
+      /** Its code: gives it a page under Code. */
       code: codeView.optional(),
     })
     .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
@@ -207,16 +226,21 @@ export const schemasFor = (labels: Labels) => {
   const work = z.strictObject({
     order,
     slug: text,
+    /** The part of the world, for the region filter. */
     region: oneOf(labels.studio.region, "studio region"),
     title: text,
+    /** Where it was, in full. */
     place: text,
+    /** A shorter place for cards, such as a country. */
     area: text.optional(),
     year,
     /** The card's year when the trip spans two, such as 2024–25. */
     shown: text.optional(),
     /** The trip's dates, such as "Aug 31–Sep 7, 2026". */
     dates: text,
+    /** The camera, shown in the trip's facts. */
     camera: text,
+    /** The lenses, shown in the trip's facts. */
     lenses: text.optional(),
     /** What the photos were edited in. */
     editor: text,
@@ -226,6 +250,7 @@ export const schemasFor = (labels: Labels) => {
     moment: text,
     /** The trip in my words. */
     story: text,
+    /** What kind of photos it holds. Kept for a filter; the site doesn't read it yet. */
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
     /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
     photos: z.array(text).default([]),
@@ -234,19 +259,21 @@ export const schemasFor = (labels: Labels) => {
      * N-062), so an address never comes back for a different photo.
      */
     retired: z.array(z.number().int().positive()).optional(),
+    /** Its film: the key in media.yaml and its length. */
     film: z
       .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
       .optional(),
     yt: text.optional(),
     pin: z.boolean().optional(),
   });
-  /** An external post's file (content/posts/<yyyy-mm>-<slug>.yaml): a link to the original. */
+  /** An external post's file (`content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
   const post = z
     .strictObject({
       title: text,
       date: isoDate,
       section: oneOf(labels.posts.section, "post section"),
       sub: oneOf(labels.posts.sub, "post sub-section"),
+      /** Where it was published, such as a company blog. */
       source: text,
       url: url.optional(),
       /** No copy is left online: the post is listed with no link and an Archived label. */
@@ -261,7 +288,7 @@ export const schemasFor = (labels: Labels) => {
     .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
       error: "an external post needs a url, or archived: true (and no url) when no copy is online",
     });
-  /** A hosted post's front matter (content/posts/<yyyy-mm>-<slug>/index.mdx). */
+  /** A hosted post's front matter (`content/posts/<yyyy-mm>-<slug>/index.mdx`). */
   const hosted = z.strictObject({
     title: text,
     date: isoDate,
@@ -289,11 +316,13 @@ export const schemasFor = (labels: Labels) => {
 /** `uses.yaml`: the kit page's groups. */
 export const usesSchema = z.strictObject({
   updated: text,
+  /** The kit, in groups, each with its own heading. */
   groups: z.array(
     z.strictObject({
       name: text,
       /** A line under the group's heading. */
       intro: text.optional(),
+      /** Each thing in the group: its icon, name, model and why I use it. */
       items: z
         .array(
           z.strictObject({
@@ -310,14 +339,24 @@ export const usesSchema = z.strictObject({
 
 /** `accessibility.yaml`: the accessibility statement's words. */
 export const accessibilitySchema = z.strictObject({
+  /** When the statement was last reviewed, shown in the page's header line. */
   reviewed: text,
+  /** The opening paragraph. */
   lede: text,
+  /** The standard the site aims for. */
   target: text,
+  /** How the site is tested, one line each. */
   testing: z.array(text).min(1),
+  /** What is known not to work yet, one line each. */
   limitations: z.array(text),
+  /** How to report a problem. */
   report: text,
+  /** The report button's words. */
   issue: text,
 });
+
+/** A capture time: ISO 8601 local time, with its offset when the photo records one. */
+export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
 
 /** A media key: its folder on the media host, under a section (media plan N-027). */
 const mediaKey = z
@@ -338,6 +377,15 @@ const mediaFacts = {
   version: z.string().regex(MEDIA_VERSION, "8 hex characters").optional(),
   /** What it was uploaded from. */
   source: mediaSource.optional(),
+  /**
+   * When it was taken: local time with its offset from the photo's EXIF, such as
+   * `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it (test
+   * pass N-052).
+   */
+  taken: z
+    .string()
+    .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
+    .optional(),
   /**
    * What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its
    * list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet.
@@ -385,6 +433,7 @@ const needsFacts = <
  * has no file yet and shows `src/assets/placeholder.svg` until its photo or film is uploaded.
  */
 export const mediaSchema = z.strictObject({
+  /** Every photo and picture. */
   images: z.array(
     z
       .strictObject({
@@ -397,6 +446,7 @@ export const mediaSchema = z.strictObject({
       })
       .superRefine(needsFacts),
   ),
+  /** Every film. */
   films: z.array(
     z
       .strictObject({
@@ -433,9 +483,13 @@ const sectionCopy = z.strictObject({
  */
 export const pageSchema = z.strictObject({
   title: text,
+  /** The page's description for search results and link previews. */
   description: text.optional(),
+  /** The small line above the title. */
   kicker: text.optional(),
+  /** The paragraph under the title. */
   lede: text.optional(),
+  /** The small line under the lede. */
   meta: text.optional(),
   /** The button under the header. */
   action: text.optional(),

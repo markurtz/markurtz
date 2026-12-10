@@ -9,10 +9,10 @@
 
 import { $$ } from "./dom";
 
-/** Fades the stops whose target is hidden. */
+/** Fades the stops whose target is hidden. Every stop has its data-jump (the selector needs it). */
 export const syncJumps = (): void => {
   for (const a of $$("[data-jump]")) {
-    const target = document.getElementById(a.dataset["jump"] ?? "");
+    const target = document.getElementById(a.dataset["jump"] as string);
     a.classList.toggle("is-off", !target || Boolean(target.closest("[hidden]")));
   }
 };
@@ -33,7 +33,7 @@ export const initJumps = (): void => {
       }
       for (const bar of bars) {
         const stops = $$("[data-jump]", bar);
-        const current = stops.find((a) => seen.has(a.dataset["jump"] ?? ""));
+        const current = stops.find((a) => seen.has(a.dataset["jump"] as string));
         for (const a of stops) {
           if (a === current) a.setAttribute("aria-current", "true");
           else a.removeAttribute("aria-current");
@@ -43,7 +43,7 @@ export const initJumps = (): void => {
     { rootMargin: "-90px 0px -55% 0px" },
   );
   for (const a of links) {
-    const target = document.getElementById(a.dataset["jump"] ?? "");
+    const target = document.getElementById(a.dataset["jump"] as string);
     if (target) observer.observe(target);
   }
   syncJumps();

@@ -9,6 +9,8 @@
  * @module
  */
 
+/* v8 ignore file -- Astro's loader wiring, run by every build; the parsers it uses are tested through files.ts */
+
 import { defineCollection } from "astro:content";
 import { file, glob } from "astro/loaders";
 

@@ -33,14 +33,15 @@ const HOSTS = "[data-page-art], [data-sc-hand]";
 export const artSubjects = (root: ParentNode): string[] => [
   ...new Set(
     [...root.querySelectorAll<HTMLElement>(HOSTS)]
-      .map((el) => el.dataset["pageArt"] ?? el.dataset["scHand"] ?? "")
+      // Each host has one of the two (the selector needs it).
+      .map((el) => (el.dataset["pageArt"] ?? el.dataset["scHand"]) as string)
       .filter((k) => subjectFile(k) in SUBJECTS),
   ),
 ];
 
 /** Loads one runtime script. */
 const load = async (file: string): Promise<void> => {
-  await RUNTIME[`./${file}`]?.();
+  await (RUNTIME[`./${file}`] as () => Promise<unknown>)();
 };
 
 /**
@@ -52,7 +53,10 @@ export const initArt = async (root: ParentNode = document): Promise<void> => {
   const subjects = artSubjects(root);
   if (subjects.length === 0) return;
   await load("art-field2.js");
-  await Promise.all(subjects.map(async (k) => SUBJECTS[subjectFile(k)]?.()));
+  // artSubjects keeps only subjects with a script.
+  await Promise.all(
+    subjects.map(async (k) => (SUBJECTS[subjectFile(k)] as () => Promise<unknown>)()),
+  );
   await load("art-motion.js");
   await load("art-page.js");
 };

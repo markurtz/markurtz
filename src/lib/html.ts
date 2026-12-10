@@ -30,7 +30,7 @@ const ENTITIES: Record<string, string> = {
 
 /** Escapes text for safe use in HTML content and double-quoted attributes. */
 export const esc = (value: unknown): string =>
-  String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
+  String(value ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c] as string);
 
 /** Content text as HTML: escaped, with its held marks shown (src/lib/held.ts). */
 export const heldText = (value: unknown): string => markHeld(esc(value));

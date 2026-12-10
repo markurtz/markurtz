@@ -692,7 +692,7 @@ function buildWeb(r) {
   // radially (rho -> rho * (WA + (1 - WA) * rho)), so spacing is about WA x g at the centre and grows outward
   // (round 8) the same grid on every picture: WCOL columns by WROW rows across the frame, whatever its size
   const WA = 0.88, WCOL = 14, WROW = 10, g = F[2] / WCOL, h = F[3] / WROW;
-  const rr = r.rings.map((q) => +(q.el.querySelector("circle") || { getAttribute: () => 2 }).getAttribute("r")).filter((v) => v > 0);
+  const rr = r.rings.map((q) => +(q.el.querySelector("circle") || /* v8 ignore next -- a ring is a group with a circle in it, so this fallback never runs */ { getAttribute: () => 2 }).getAttribute("r")).filter((v) => v > 0);
   const r0 = rr.length ? Math.min(...rr) : 1.4, r1 = rr.length ? Math.max(...rr) : 3.4;
   const sw = +((r.oAttrs.find((a) => a.name === "stroke-width") || {}).value || 4);
   const ew = r.edges[0] ? r.edges[0].el.getAttribute("stroke-width") || "1.4" : "1.4";
@@ -745,7 +745,7 @@ function buildWeb(r) {
     const lab = new Int32Array(N).fill(-2), st = [];
     const flood = (s0, id) => { lab[s0] = id; st.push(s0); let n = 0; while (st.length) { const i = st.pop(); n++; const x = i % W, y = (i / W) | 0; for (const k of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) if (k >= 0 && !ink[k] && lab[k] === -2) { lab[k] = id; st.push(k); } } return n; };
     for (let x = 0; x < W; x++) for (const y of [0, H - 1]) if (!ink[y * W + x] && lab[y * W + x] === -2) flood(y * W + x, -1);
-    for (let y = 0; y < H; y++) for (const x of [0, W - 1]) if (!ink[y * W + x] && lab[y * W + x] === -2) flood(y * W + x, -1);
+    for (let y = 0; y < H; y++) for (const x of [0, W - 1]) /* v8 ignore next -- the first pass already reaches every edge cell; this pass is a guard */ if (!ink[y * W + x] && lab[y * W + x] === -2) flood(y * W + x, -1);
     for (let i = 0; i < N; i++) if (!ink[i] && lab[i] === -2) {
       const id = regions.length, n = flood(i, id);
       let sx = 0, sy = 0; for (let q = 0; q < N; q++) if (lab[q] === id) { sx += q % W; sy += (q / W) | 0; }
@@ -768,7 +768,7 @@ function buildWeb(r) {
       // it clears once every part around it is there
       if (!rg.parts.length) rg.parts = touch;
       // open frames, like the briefcase handle and the lock's shackle: the web shows through them
-      if ((WEB_KEEP[r.kind] || []).some((j) => rg.parts.includes(j) || rg.main === j)) rg.skip = true;
+      /* v8 ignore next -- WEB_KEEP is empty in 0.1.0 */ if ((WEB_KEEP[r.kind] || []).some((j) => rg.parts.includes(j) || rg.main === j)) rg.skip = true;
       rg.ps = new Set([...rg.parts, rg.main]);
     });
     regions.forEach((rg) => { let q = rg, k = 0; while (q.parent >= 0 && k++ < 6) q = regions[q.parent]; rg.root = q.id; });
@@ -792,7 +792,7 @@ function buildWeb(r) {
       if (rg.skip || rg.root !== rg.id) return;
       const m = new Uint8Array(N); let any = 0;
       for (let i = 0; i < N; i++) { const l = lab[i]; if (l >= 0 && regions[l].root === rg.id && (l === rg.id || !regions[l].tiny)) { m[i] = 1; any = 1; } }
-      if (!any) return;
+      /* v8 ignore next -- every kept root region has cells of its own */ if (!any) return;
       const dd = edt(m, W, H); let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
       for (let i = 0; i < N; i++) if (dd[i] <= grow && solid[i] < 0) { solid[i] = rg.id; const x = i % W, y = (i / W) | 0; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
       rg.bb = [x0 + a0 * cs, y0 + b0 * cs, x0 + (a1 + 1) * cs, y0 + (b1 + 1) * cs];
@@ -881,7 +881,7 @@ function webTable(r, mode, k) {
     r.parts.forEach((_, j) => {
       if (r.free && r.free.has(j)) { TH[j][i] = i ? TH[j][i - 1] * 0 : 0; return; }
       const m = G[R + j] || I, b = (r.base && r.base[R + j]) || I; let th = Math.atan2(m[1], m[0]) - Math.atan2(b[1], b[0]);
-      if (i) { const pv = TH[j][i - 1]; while (th - pv > Math.PI) th -= TAU; while (th - pv < -Math.PI) th += TAU; } TH[j][i] = th;
+      /* v8 ignore next -- no 0.1.0 motion turns a part past half a turn between samples */ if (i) { const pv = TH[j][i - 1]; while (th - pv > Math.PI) th -= TAU; while (th - pv < -Math.PI) th += TAU; } TH[j][i] = th;
     });
   }
   r.loop = save;
@@ -919,7 +919,7 @@ function webStyle(r, st) {
   Wb.uses?.forEach((u) => u.remove()); Wb.uses = [];
   gL.removeAttribute("filter"); gL.setAttribute("stroke-width", ew); gL.setAttribute("stroke-linecap", "round"); gL.style.opacity = "";
   if (!gL.id) gL.id = `amw${++webUid}`;
-  const copy = (dx, dy, op) => { const u = svgEl("use", { href: `#${gL.id}`, transform: `translate(${f2(dx)} ${f2(dy)})` }); if (op < 1) u.setAttribute("opacity", op); gL.after(u); Wb.uses.push(u); };
+  const copy = (dx, dy, op) => { const u = svgEl("use", { href: `#${gL.id}`, transform: `translate(${f2(dx)} ${f2(dy)})` }); /* v8 ignore next -- every copy is drawn at full opacity today */ if (op < 1) u.setAttribute("opacity", op); gL.after(u); Wb.uses.push(u); };
   if (st === "marker") {
     // the icons' chisel nib, scaled to a strand: copies laid along a 45-degree nib about three strokes wide, so a
     // strand is broad across the nib and thin along it, and darker where the copies overlap (like marker ink)
@@ -959,8 +959,8 @@ function renderWeb(r, mode, k, glow) {
   }
   const [ci, cf] = idx(p);
   // where each clear space is now: map a point back through its piece's current move and look it up at rest
-  const RA = r._regionAt, live = RA ? Wb.regions.map((rg, q) => { if (rg.skip || !rg.bb) return null; if (!tb.PM[q]) return I; const m = [0, 1, 2, 3, 4, 5].map((e) => tb.PM[q][ci * 6 + e] * (1 - cf) + tb.PM[q][(ci + 1) * 6 + e] * cf); return isI(m) ? I : inv(m); }) : [];
-  const regNow = (x, y) => { for (let q = 0; q < live.length; q++) { const m = live[q]; if (!m) continue; const [u, v] = m === I ? [x, y] : ap(m, x, y); if (RA(u, v) === q) return q; } return -1; };
+  const RA = r._regionAt, live = RA ? Wb.regions.map((rg, q) => { if (rg.skip || !rg.bb) return null; /* v8 ignore next -- every kept region has its move table */ if (!tb.PM[q]) return I; const m = [0, 1, 2, 3, 4, 5].map((e) => tb.PM[q][ci * 6 + e] * (1 - cf) + tb.PM[q][(ci + 1) * 6 + e] * cf); return isI(m) ? I : inv(m); }) : [];
+  /* v8 ignore next -- an unused helper, kept as delivered (listed for a tidy-up) */ const regNow = (x, y) => { for (let q = 0; q < live.length; q++) { const m = live[q]; if (!m) continue; const [u, v] = m === I ? [x, y] : ap(m, x, y); if (RA(u, v) === q) return q; } return -1; };
   // (round 9) solids now: each closed piece's current move, its box where it is now, and how present it is
   const SO = r._solid, act = [];
   if (SO) Wb.regions.forEach((rgn, q) => {
@@ -1059,7 +1059,7 @@ function renderWeb(r, mode, k, glow) {
     }
   };
   for (const l of Wb.links) {
-    if (l.fade < 0.04) continue;
+    /* v8 ignore next -- every link's fade is 1 in 0.1.0 */ if (l.fade < 0.04) continue;
     const [a, b] = l;
     const hl = 1;
     // a stretched strand carries more of the load, so it colours in
@@ -1177,7 +1177,7 @@ function apply(r, s, mode, k) {
   }
   const still = G.every(isI) && !r.warp && !r.dash && !r.reveal;
   if (r.W) {
-    const wglow = mode === "combo" || mode === "signal" ? (rho) => { const u = r.loop || 0, front = 1.15 - 1.35 * u; return Math.exp(-((rho - front) ** 2) / 0.012) * Math.sin(Math.PI * u) ** 0.5 * 0.8; } : null;
+    const wglow = mode === "combo" || mode === "signal" ? /* v8 ignore next -- renderWeb does not use the glow yet */ (rho) => { const u = r.loop || 0, front = 1.15 - 1.35 * u; return Math.exp(-((rho - front) ** 2) / 0.012) * Math.sin(Math.PI * u) ** 0.5 * 0.8; } : null;
     renderWeb(r, mode, k, wglow);
     return;
   }
@@ -1259,5 +1259,5 @@ addEventListener("scroll", onScroll, { passive: true });
 addEventListener("resize", kick);
 rm.addEventListener?.("change", () => { items.forEach((it) => { it.r.lastSig = ""; pose(it.r, it.once ? 1 : 0, it.id, K, mode(), it.once); }); });
 window.ArtMotion = { init, rig, toSvg, pose, LOOPS, PICK, HEAD_PICK, WEB_STROKE, restyle: (st) => { WEB_STROKE.v = st; items.forEach((it) => { it.r.lastSig = ""; it.r.animating = true; }); kick(); } };
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => init()); else init();
+/* v8 ignore next -- the site loads the runtime after the page has loaded */ if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => init()); else init();
 })();

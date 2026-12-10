@@ -7,6 +7,8 @@
  * @module
  */
 
+import { uiText } from "./strings";
+
 /** The first element that matches, or null. */
 export const $ = <T extends Element = HTMLElement>(
   selector: string,
@@ -29,7 +31,7 @@ export const closest = <T extends Element = HTMLElement>(
 export const esc = (text: string): string =>
   text.replace(
     /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
   );
 
 /** True when the visitor asked for less motion. */
@@ -52,7 +54,7 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
     ok = false;
   }
   if (!target || !button) return ok;
-  target.textContent = ok ? "Copied" : "Copy failed";
+  target.textContent = uiText(ok ? "copy.done" : "copy.failed");
   button.classList.add("is-said");
   setTimeout(() => {
     target.innerHTML = before;

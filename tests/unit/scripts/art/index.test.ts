@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+import { describe, expect, test } from "vitest";
+import { artSubjects, initArt } from "../../../../src/scripts/art";
+
+const page = (html: string): HTMLElement => {
+  const root = document.createElement("div");
+  root.innerHTML = html;
+  return root;
+};
+
+describe("the art loader (N-073)", { tags: ["sanity"] }, () => {
+  test("finds each subject a page shows once, in page order", () => {
+    const root = page(
+      '<div data-page-art="blog"></div><div data-sc-hand="studio"></div><div data-page-art="blog"></div>',
+    );
+    expect(artSubjects(root)).toEqual(["blog", "studio"]);
+  });
+
+  test("skips a subject with no script", () => {
+    expect(artSubjects(page('<div data-page-art="nowhere"></div>'))).toEqual([]);
+  });
+
+  test("loads nothing on a page without art", async () => {
+    await initArt(page("<p>No art here.</p>"));
+    expect("PageArt" in window).toBe(false);
+  });
+});

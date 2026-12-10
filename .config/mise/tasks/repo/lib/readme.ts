@@ -12,20 +12,32 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { readContent } from "../../../../../src/lib/content/files.ts";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readContent, readLabels } from "../../../../../src/lib/content/files.ts";
 import type { Content } from "../../../../../src/lib/content/load.ts";
 import { unmark } from "../../../../../src/lib/held.ts";
+import { GUIDE, repoGuide } from "./content-guide.ts";
 
 /** The README, relative to the repo. */
-const README = "README.md";
+export const README = "README.md";
 /** How many posts the README lists. */
-const POSTS = 5;
+export const POSTS = 5;
+
+/** A file's text, or nothing when it doesn't exist yet. */
+export const readOr = (file: string): string => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
 
 /** Markdown with the held marks and bold markers removed, and pipes escaped. */
-const md = (text: string): string => unmark(text).replace(/\*\*/g, "").replace(/\|/g, "\\|");
+export const md = (text: string): string => unmark(text).replace(/\*\*/g, "").replace(/\|/g, "\\|");
 
 /** The body of each block, by name. */
-const blocks = (content: Content): Record<string, string> => {
+export const blocks = (content: Content): Record<string, string> => {
   const software = content.software.filter((r) => r.pin);
   const posts = [...content.posts].toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
   const talks = content.talks.filter((t) => t.featured || t.tier === 1).slice(0, 4);
@@ -50,7 +62,7 @@ const blocks = (content: Content): Record<string, string> => {
     talks: talks
       .map(
         (t) =>
-          `- [${md(t.title)}](https://www.youtube.com/watch?v=${t.yt}), ${md(t.venue)}, ${t.year}`,
+          `- [${md(t.title)}](${t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : t.event}), ${md(t.venue)}, ${t.year}`,
       )
       .join("\n"),
     profiles: [
@@ -65,25 +77,38 @@ const blocks = (content: Content): Record<string, string> => {
  *
  * @throws When a block's markers are missing.
  */
-const fill = (readme: string, bodies: Record<string, string>): string =>
+export const fill = (readme: string, bodies: Record<string, string>): string =>
   Object.entries(bodies).reduce((text, [name, body]) => {
     const re = new RegExp(`(<!-- >>> site:${name} -->\\n)[\\s\\S]*?(<!-- <<< site:${name} -->)`);
     if (!re.test(text)) throw new Error(`README.md has no site:${name} block`);
     return text.replace(re, (_m, open: string, close: string) => `${open}${body}\n${close}`);
   }, readme);
 
-/** Writes or checks the README. Returns the exit code. */
-const main = (check: boolean): number => {
-  const current = readFileSync(README, "utf8");
-  const next = fill(current, blocks(readContent()));
-  if (check) {
-    if (next === current) return 0;
-    console.error(`${README} is out of date with content/: run \`mise run format\`.`);
-    return 1;
+/**
+ * Writes or checks the README's blocks and the content guide (`content/README.md`, test pass
+ * N-027). Returns the exit code.
+ */
+export const main = (check: boolean, root = "."): number => {
+  const content = readContent(join(root, "content"));
+  const current = readFileSync(join(root, README), "utf8");
+  const outputs: [string, string, string][] = [
+    [README, current, fill(current, blocks(content))],
+    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readLabels(join(root, "content")), root)],
+  ];
+  let status = 0;
+  for (const [file, before, next] of outputs) {
+    if (check) {
+      if (next === before) continue;
+      console.error(`${file} is out of date with content/: run \`mise run format\`.`);
+      status = 1;
+    } else {
+      if (next !== before) writeFileSync(join(root, file), next);
+      console.log(next === before ? `${file} is current` : `Wrote ${file}`);
+    }
   }
-  if (next !== current) writeFileSync(README, next);
-  console.log(next === current ? `${README} is current` : `Wrote ${README}`);
-  return 0;
+  return status;
 };
 
-process.exitCode = main(process.argv.includes("--check"));
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.includes("--check"));

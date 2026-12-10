@@ -12,10 +12,11 @@ import { $, $$, closest, copyText, esc, reducedMotion } from "./dom";
 
 /** Swaps a video button for the YouTube player. */
 const playVideo = (button: HTMLElement): void => {
-  const id = button.dataset["yt"] ?? "";
+  // VideoButton writes both data-yt and data-title.
+  const id = button.dataset["yt"] as string;
   const box = document.createElement("div");
   box.className = "player";
-  box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1" title="${esc(button.dataset["title"] ?? "Video")}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1" title="${esc(button.dataset["title"] as string)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
   button.replaceWith(box);
 };
 
@@ -25,7 +26,7 @@ export const initMedia = (): void => {
     const video = closest(e, "[data-yt]");
     if (video) playVideo(video);
     const copy = closest(e, "[data-copy]");
-    if (copy) void copyText(copy, copy.dataset["copy"] ?? "");
+    if (copy) void copyText(copy, copy.dataset["copy"] as string);
   });
   $("[data-print]")?.addEventListener("click", () => print());
   // Film previews on cards load on first hover and play muted while the pointer is over.

@@ -30,7 +30,7 @@ const ENTITIES: Record<string, string> = { amp: "&", quot: '"', "#39": "'", lt: 
 const titleKey = (title: string): string =>
   title
     .replace(/\*\*/g, "")
-    .replace(/&(amp|quot|#39|lt|gt);/g, (_, e: string) => ENTITIES[e] ?? "")
+    .replace(/&(amp|quot|#39|lt|gt);/g, (_, e: string) => ENTITIES[e] as string)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();

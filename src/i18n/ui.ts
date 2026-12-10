@@ -48,6 +48,16 @@ export const ui = {
     "menu.open": "Open menu",
     "menu.close": "Close menu",
     "theme.system": "Theme: System",
+    "theme.title": "Theme: {mode}",
+    "theme.label": "Theme: {mode}. Switch theme",
+    "theme.mode.system": "System",
+    "theme.mode.light": "Light",
+    "theme.mode.dark": "Dark",
+    "copy.done": "Copied",
+    "copy.failed": "Copy failed",
+    "more.share": "Share…",
+    "more.open": "Open its page",
+    "more.credit": "Copy credit line",
     "footer.licenses": "Code Apache-2.0 · Photos CC BY-NC · Writing and brand © Mark Kurtz",
     "feed.rss": "Blog",
     "feed.atom": "Blog (Atom)",
@@ -73,6 +83,8 @@ export const ui = {
     "list.pinned": "Featured",
     "list.count": "{n} {noun}, newest first",
     "list.countPlain": "{n} {noun}",
+    "list.countFor": "{n} {noun} for {parts}",
+    "list.yearPart": "year {year}",
     "list.filter": "Filter {noun}",
     "list.all": "All",
     "list.search": "Search {noun}",
@@ -186,3 +198,31 @@ export const ui = {
 
 /** One interface string's key. */
 export type UiKey = keyof (typeof ui)[typeof defaultLang];
+
+/**
+ * The strings the browser scripts write (test pass N-053). Each page carries them in a JSON block
+ * (src/layouts/Base.astro), which `src/scripts/strings.ts` reads, so no script holds words of its
+ * own.
+ */
+export const CLIENT_KEYS = [
+  "theme.title",
+  "theme.label",
+  "theme.mode.system",
+  "theme.mode.light",
+  "theme.mode.dark",
+  "list.count",
+  "list.countPlain",
+  "list.countFor",
+  "list.yearPart",
+  "copy.done",
+  "copy.failed",
+  "more.share",
+  "more.open",
+  "more.credit",
+] as const satisfies readonly UiKey[];
+
+/** One of the strings the browser scripts write. */
+export type ClientKey = (typeof CLIENT_KEYS)[number];
+
+/** The id of the JSON block that carries them. */
+export const CLIENT_STRINGS_ID = "ui-strings";

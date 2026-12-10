@@ -1,5 +1,5 @@
 {
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest", "react", "jsx-a11y"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest", "jsx-a11y"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -16,8 +16,7 @@
       {
         "allow": ["**/*.css", "@testing-library/jest-dom/vitest"]
       }
-    ],
-    "react/react-in-jsx-scope": "off"
+    ]
   },
   "ignorePatterns": [
     "**/pkg/**",
@@ -26,5 +25,21 @@
     "**/.next/**",
     "**/.astro/**",
     "**/node_modules/**"
+  ],
+  "overrides": [
+    {
+      "files": ["**/src/scripts/art/**/*.js"],
+      "rules": {
+        "no-shadow": "off",
+        "no-underscore-dangle": "off",
+        "no-unused-vars": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "unicorn/no-array-sort": "off",
+        "unicorn/no-new-array": "off",
+        "unicorn/no-array-fill-with-reference-type": "off",
+        "unicorn/no-useless-spread": "off",
+        "oxc/erasing-op": "off"
+      }
+    }
   ]
 }

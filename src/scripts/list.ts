@@ -10,6 +10,7 @@
 
 import { $, $$, closest } from "./dom";
 import { syncJumps } from "./jumps";
+import { uiText } from "./strings";
 
 /** The words the count line uses for the current query. */
 export const describe = (params: URLSearchParams): string[] => {
@@ -18,7 +19,7 @@ export const describe = (params: URLSearchParams): string[] => {
   const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
   return [
     ...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`),
-    y && `year ${y}`,
+    y && uiText("list.yearPart", { year: y }),
     q && `“${q}”`,
   ].filter((p): p is string => Boolean(p));
 };
@@ -66,10 +67,12 @@ export const initList = (): void => {
       ul.hidden = !$$("[data-item]", ul).some((li) => !li.hidden);
     for (const g of $$("[data-group]", list))
       g.hidden = $$(":scope > ul", g).every((ul) => ul.hidden);
-    if (count)
+    if (count) {
+      const words = { n: shown, noun: shown === 1 ? one : noun };
       count.textContent = narrowed
-        ? `${shown} ${shown === 1 ? one : noun} for ${parts.join(", ")}`
-        : `${shown} ${shown === 1 ? one : noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
+        ? uiText("list.countFor", { ...words, parts: parts.join(", ") })
+        : uiText("countPlain" in list.dataset ? "list.countPlain" : "list.count", words);
+    }
     // Sub-labels show only under their chosen section.
     for (const a of $$(".seg a[data-parent]", list))
       a.hidden = params.get("section") !== a.dataset["parent"];
@@ -105,8 +108,10 @@ export const initList = (): void => {
       // A sub-label narrows within its section, which stays chosen.
       params.delete(param);
       params.set("section", pill.dataset["parent"]);
-    } else for (const a of $$(".seg a[data-param]", list)) params.delete(a.dataset["param"] ?? "");
-    if (!on) params.set(param, pill.dataset["value"] ?? "");
+    } else
+      for (const a of $$(".seg a[data-param]", list)) params.delete(a.dataset["param"] as string);
+    // Every filter pill has its value (ListTemplate writes both).
+    if (!on) params.set(param, pill.dataset["value"] as string);
     go(params);
   });
   $("[data-search]", list)?.addEventListener("submit", (e) => e.preventDefault());
