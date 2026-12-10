@@ -97,7 +97,7 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 2. **Connect the domain.** In the bucket's Settings, under Custom Domains, connect `media.markurtz.com`. This needs markurtz.com's DNS on Cloudflare. Wait until the domain shows Active.
 
-3. **Make a token for this bucket only.** In R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
+3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for 0.2's client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
 
 4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the helper refuses to upload when `CI` is set.
 
@@ -108,9 +108,10 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
    R2_ACCESS_KEY_ID=<access key id>
    R2_SECRET_ACCESS_KEY=<secret access key>
    PUBLIC_MEDIA_BASE=https://media.markurtz.com/
+   R2_CLIENT_BUCKET=markurtz-clients
    ```
 
-   `R2_CLIENT_BUCKET` (`markurtz-clients`, private) is for 0.2's client galleries; nothing reads it yet.
+   Nothing reads `R2_CLIENT_BUCKET` until 0.2.
 
 5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
 
