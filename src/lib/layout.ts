@@ -39,7 +39,7 @@ const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL
 
 /**
  * The Content Security Policy every page carries in a meta element (N-153). Pages on GitHub Pages
- * cannot send headers, so frame-ancestors and reporting wait for the domain (config/headers.ts).
+ * cannot send headers, so frame-ancestors and reporting wait for a host that can.
  */
 export const csp = (): string => {
   const media = originOf(MEDIA_BASE);

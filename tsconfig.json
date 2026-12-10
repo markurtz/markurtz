@@ -30,7 +30,6 @@
     "packages/*/scripts",
     "e2e",
     ".config/mise/tasks/**/*.ts",
-    "config",
     "*.ts",
     "*.mjs"
   ],

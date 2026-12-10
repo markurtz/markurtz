@@ -21,7 +21,6 @@ block:web:
           - "e2e/**"
           - "content/**"
           - "design/**"
-          - "config/**"
           - "astro.config.mjs"
           - "tsconfig.json"
           - "vitest.config.ts"
