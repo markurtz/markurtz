@@ -41,6 +41,18 @@ export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
 /** A Cloudflare Web Analytics site token: 32 hex digits. It ships in the page, so it isn't a secret. */
 const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 
+/** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
+const productionRoot = (): boolean =>
+  (process.env["WEB_BASE_PATH"] || "/") === "/" &&
+  Boolean((import.meta.env as { PROD?: boolean } | undefined)?.PROD);
+
+/**
+ * Whether this is the deploy build: production, at the site root, with FETCH_METRICS=1 as the
+ * deploy sets it. Only this build fails when a real photo or film is missing from the media host
+ * (media plan N-024); every other build shows the placeholder and warns.
+ */
+export const DEPLOY_BUILD: boolean = productionRoot() && env("FETCH_METRICS") === "1";
+
 /**
  * The Cloudflare Web Analytics token for page counts (N-026), or empty. The beacon loads only in
  * the production build: a token is set (the deploy passes the CF_ANALYTICS_TOKEN repository
@@ -49,13 +61,11 @@ const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
  */
 export const ANALYTICS_TOKEN: string = (() => {
   const token = env("PUBLIC_CF_ANALYTICS_TOKEN") ?? "";
-  const root = (process.env["WEB_BASE_PATH"] || "/") === "/";
-  const production = Boolean((import.meta.env as { PROD?: boolean } | undefined)?.PROD);
   if (token && !ANALYTICS_TOKEN_FORMAT.test(token))
     throw new Error(
       "PUBLIC_CF_ANALYTICS_TOKEN is not a Cloudflare Web Analytics token (32 hex digits)",
     );
-  return token && root && production ? token : "";
+  return token && productionRoot() ? token : "";
 })();
 
 /** Cloudflare's beacon script, and where it reports page views. */
