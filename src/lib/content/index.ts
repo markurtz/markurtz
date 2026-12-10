@@ -17,6 +17,7 @@ import type {
   DocumentCollection,
   Image,
   Paper,
+  ExternalPost,
   Post,
   Project,
   RecordCollection,
@@ -46,7 +47,7 @@ export const content = assemble({
   workshop: await entries("workshop"),
   studio: await entries("studio"),
   posts: mergePosts(
-    (await entries("posts")) as Entry<Post>[],
+    (await entries("posts")) as Entry<ExternalPost>[],
     (await getCollection("hosted")).map(({ id, data }) => ({ id, data })),
   ),
   labels: await document("labels"),

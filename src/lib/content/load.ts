@@ -18,6 +18,7 @@ import type {
   Labels,
   Media,
   Paper,
+  ExternalPost,
   HostedPost,
   Post,
   Project,
@@ -82,8 +83,9 @@ export interface Content {
 
 /** Where a collection's files are, for error messages. */
 export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
-  name === "posts" ||
-  !["roles", "education", "software", "research", "talks", "workshop", "studio"].includes(name)
+  !["posts", "roles", "education", "software", "research", "talks", "workshop", "studio"].includes(
+    name,
+  )
     ? `content/${name}.yaml`
     : `content/${name}/`;
 
@@ -109,31 +111,34 @@ const fail = (name: RecordCollection | DocumentCollection, issues: string[]): vo
 };
 
 /** A collection's records in their `order`; fails when a file's name and its record's id differ. */
-/** Where hosted posts live, one folder each; a folder starting with `_` is a template. */
+/**
+ * Where posts live: an external post is a file (`<yyyy-mm>-<slug>.yaml`), a hosted post a folder
+ * (`<yyyy-mm>-<slug>/index.mdx`); a folder starting with `_` is a template.
+ */
 export const POSTS_DIR = "posts";
 
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
 
 /**
- * The posts.yaml list and the hosted posts as one list, newest first (a stable sort, so posts.yaml
- * keeps its order within a date), each with its place as its order.
+ * The external and hosted posts as one list, newest first (by file name within a date), each with
+ * its place as its order.
  *
- * @param listed The posts.yaml entries.
+ * @param external The external posts' files, by file name.
  * @param hosted The hosted posts' front matter, by folder.
  */
 export const mergePosts = (
-  listed: readonly Entry<Post>[],
+  external: readonly Entry<ExternalPost>[],
   hosted: readonly Entry<HostedPost>[],
 ): Entry<Post>[] =>
   [
-    ...listed,
+    ...external.map(({ id, data }) => ({ id, data: { ...data, order: 0 } as Post })),
     ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
-      id: hostedSlug(id),
+      id,
       data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
     })),
   ]
-    .toSorted((a, b) => b.data.date.localeCompare(a.data.date))
+    .toSorted((a, b) => b.data.date.localeCompare(a.data.date) || b.id.localeCompare(a.id))
     .map((e, i) => ({ id: e.id, data: { ...e.data, order: i + 1 } }));
 
 const ordered = <T extends { readonly order: number }>(

@@ -94,14 +94,17 @@ describe("content @smoke", () => {
     expect(error.message).toMatch(/both have order 1/);
   });
 
-  test("a post without a url or slug fails", () => {
+  test("an external post without a url fails and names its file", () => {
     const error = errorOf(
-      readWith("posts.yaml", (d) => [
-        Object.assign({}, (d as unknown[])[0], { url: undefined }),
-        ...(d as unknown[]).slice(1),
-      ]),
+      readWith(
+        "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
+        changed({ url: undefined }),
+      ),
     );
-    expect(error.file).toMatch(/posts\.yaml/);
+    expect(error.message).toContain(
+      "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
+    );
+    expect(error.message).toMatch(/url/);
   });
 });
 
@@ -128,17 +131,22 @@ describe("adding content needs no code (N-095)", () => {
     expect(read.workshop.at(-1)?.slug).toBe("test-stool");
   });
 
-  test("a new post joins the list", () => {
+  test("a new post file joins the list by date", () => {
     const root = copyOf();
-    const posts = parse(readFileSync(join(root, "posts.yaml"), "utf8")) as Record<
-      string,
-      unknown
-    >[];
+    const post = parse(
+      readFileSync(
+        join(
+          root,
+          "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
+        ),
+        "utf8",
+      ),
+    ) as Record<string, unknown>;
     writeFileSync(
-      join(root, "posts.yaml"),
-      stringify([...posts, { ...posts[0], title: "A test post", date: "2026-12-01" }]),
+      join(root, "posts/2099-01-a-test-post.yaml"),
+      stringify({ ...post, title: "A test post", date: "2099-01-01" }),
     );
-    expect(readContent(root).posts.some((p) => p.title === "A test post")).toBe(true);
+    expect(readContent(root).posts[0]).toMatchObject({ title: "A test post", order: 1 });
   });
 });
 

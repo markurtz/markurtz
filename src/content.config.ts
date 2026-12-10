@@ -16,8 +16,6 @@ import {
   CONTENT_DIR,
   documentEntry,
   DOCUMENT_SCHEMAS,
-  LISTS,
-  listEntries,
   PAGES_DIR,
   POSTS_DIR,
   readLabels,
@@ -31,12 +29,10 @@ import {
 
 const schemas = schemasFor(readLabels());
 
-/** A collection of one YAML file per record, or of one list file. */
+/** A collection of one YAML file per record. */
 const records = (name: RecordCollection) =>
   defineCollection({
-    loader: LISTS.has(name)
-      ? file(`${CONTENT_DIR}/${name}.yaml`, { parser: listEntries })
-      : glob({ pattern: "*.yaml", base: `./${CONTENT_DIR}/${name}` }),
+    loader: glob({ pattern: "*.yaml", base: `./${CONTENT_DIR}/${name}` }),
     schema: schemas[name],
   });
 

@@ -42,7 +42,11 @@ const oneOf = (list: readonly string[], what: string): z.ZodString =>
 
 const text = z.string().min(1);
 const year = z.number().int().min(1990).max(2100);
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
+/** A date as YYYY-MM-DD. Astro reads YAML as 1.1, which turns a bare date into a Date: take it back. */
+const isoDate = z.preprocess(
+  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD"),
+);
 const url = z.url({ protocol: /^https?$/ });
 /** Where a record sits in its list: pages show records in this order, not in file order. */
 const order = z.number().int().positive();
@@ -154,30 +158,23 @@ export const schemasFor = (labels: Labels) => {
     yt: text.optional(),
     pin: z.boolean().optional(),
   });
-  const post = z
-    .strictObject({
-      title: text,
-      date: isoDate,
-      section: oneOf(labels.posts.section, "post section"),
-      sub: oneOf(labels.posts.sub, "post sub-section"),
-      source: text.optional(),
-      url: url.optional(),
-      pin: z.boolean().optional(),
-      hosted: z.boolean().optional(),
-      slug: text.optional(),
-      excerpt: text.optional(),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      order,
-    })
-    .refine((p) => (p.hosted ? Boolean(p.slug) : Boolean(p.url && p.source)), {
-      error: "a hosted post needs a slug; an external post needs a url and a source",
-    });
+  /** An external post's file (content/posts/<yyyy-mm>-<slug>.yaml): a link to the original. */
+  const post = z.strictObject({
+    title: text,
+    date: isoDate,
+    section: oneOf(labels.posts.section, "post section"),
+    sub: oneOf(labels.posts.sub, "post sub-section"),
+    source: text,
+    url,
+    pin: z.boolean().optional(),
+    excerpt: text.optional(),
+    img: text.optional(),
+    read: z.number().int().positive().optional(),
+  });
   /** A hosted post's front matter (content/posts/<yyyy-mm>-<slug>/index.mdx). */
   const hosted = z.strictObject({
     title: text,
-    // Astro reads front matter as YAML 1.1, which turns a bare date into a Date.
-    date: z.preprocess((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v), isoDate),
+    date: isoDate,
     lang: z.literal("en"),
     section: oneOf(labels.posts.section, "post section"),
     sub: oneOf(labels.posts.sub, "post sub-section"),
@@ -343,8 +340,20 @@ export type Talk = z.infer<Schemas["talks"]>;
 export type Project = z.infer<Schemas["workshop"]>;
 /** One Studio work. */
 export type Work = z.infer<Schemas["studio"]>;
-/** One post, hosted or external. */
-export type Post = z.infer<Schemas["posts"]>;
+/** An external post's file. */
+export type ExternalPost = z.infer<Schemas["posts"]>;
+
+/**
+ * One post, hosted or external, in the merged list: newest first, with its place as its order. A
+ * hosted post has its slug and no source or url.
+ */
+export type Post = Omit<ExternalPost, "source" | "url"> & {
+  readonly source?: string | undefined;
+  readonly url?: string | undefined;
+  readonly hosted?: boolean;
+  readonly slug?: string;
+  readonly order: number;
+};
 
 /** A hosted post's front matter. */
 export type HostedPost = z.infer<Schemas["hosted"]>;

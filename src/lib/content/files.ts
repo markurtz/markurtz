@@ -16,8 +16,8 @@ import type { z } from "zod";
 
 import {
   pageSchema,
+  type ExternalPost,
   type HostedPost,
-  type Post,
   type PageCopy,
   accessibilitySchema,
   DOCUMENTS,
@@ -42,26 +42,6 @@ import {
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "content";
-
-/** The record collections that keep one list in one file; the rest have a folder of files. */
-export const LISTS: ReadonlySet<RecordCollection> = new Set(["posts"]);
-
-/** A post's id: its slug, or its title made into one when it is external. */
-const postId = (p: Record<string, unknown>): string =>
-  String(p["slug"] ?? p["title"])
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
-/**
- * The parser for a list file, such as `posts.yaml`: each record by id, with its place in the list
- * as its `order`.
- */
-export const listEntries = (text: string): Record<string, Record<string, unknown>> =>
-  Object.fromEntries(
-    (parse(text) as Record<string, unknown>[]).map((p, i) => [postId(p), { ...p, order: i + 1 }]),
-  );
 
 /** The parser for a single-document file, such as `uses.yaml`: one entry, named after the file. */
 export const documentEntry =
@@ -141,13 +121,6 @@ export { POSTS_DIR };
 export const readCollections = (root = CONTENT_DIR): Collections => {
   const schemas = schemasFor(readLabels(root));
   const records = (name: RecordCollection): Entry<unknown>[] => {
-    if (LISTS.has(name)) {
-      const file = `${root}/${name}.yaml`;
-      return Object.entries(listEntries(readFileSync(file, "utf8"))).map(([id, data]) => ({
-        id,
-        data: check(`${file} (${id})`, data, schemas[name]),
-      }));
-    }
     return readdirSync(join(root, name))
       .filter((f) => f.endsWith(".yaml"))
       .toSorted()
@@ -164,7 +137,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
   );
   const collections = Object.fromEntries(RECORDS.map((name) => [name, records(name)]));
   collections["posts"] = mergePosts(
-    collections["posts"] as Entry<Post>[],
+    collections["posts"] as Entry<ExternalPost>[],
     readHosted(root, schemas.hosted),
   );
   return {
