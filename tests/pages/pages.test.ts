@@ -179,6 +179,11 @@ describe("head @smoke", () => {
     expect(card).toContain(">Archived<");
   });
 
+  test("a hosted paper links to its file on the site, relatively", () => {
+    const { body } = parts("professional/research.astro");
+    expect(body).toMatch(/<a href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/);
+  });
+
   test("every embed page links back to its item's page", () => {
     for (const p of PAGES.filter((q) => q.file.includes("/embed/"))) {
       const { body } = parts(p.name);

@@ -5,6 +5,7 @@
 // @vitest-environment node
 import {
   cpSync,
+  existsSync,
   type Dirent,
   mkdirSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import { parse, stringify } from "yaml";
 import { content } from "../../src/lib/content";
 import { readContent, readPages } from "../../src/lib/content/files";
 import { ContentError } from "../../src/lib/content/load";
+import { HOSTED_PAPER } from "../../src/lib/content/schema";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -268,9 +270,22 @@ describe("images and public/ (N-097)", () => {
       expect([m.key, Boolean(m.alt && m.licence)]).toEqual([m.key, true]);
   });
 
+  test("every paper the site hosts is in public/papers, and every file there is linked", () => {
+    const hosted = content.research
+      .flatMap((p) => p.links.map((l) => l.url))
+      .filter((u) => HOSTED_PAPER.test(u));
+    expect(hosted.length).toBeGreaterThan(0);
+    for (const u of hosted) expect(existsSync(join("public", u))).toBe(true);
+    expect(
+      readdirSync("public/papers")
+        .map((f) => `papers/${f}`)
+        .toSorted(),
+    ).toEqual(hosted.toSorted());
+  });
+
   test("public/ holds only files that need a fixed address", () => {
     const FIXED =
-      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png)$/;
+      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png|papers\/[\w-]+\.pdf)$/;
     const files = (readdirSync("public", { recursive: true, withFileTypes: true }) as Dirent[])
       .filter((f) => f.isFile())
       .map((f) => relative("public", join(f.parentPath, f.name)));

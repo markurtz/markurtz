@@ -1,0 +1,12 @@
+id: bluetooth-occupancy-2016
+kind: Report
+title: Bluetooth Sensor Node Occupancy Dynamics
+authors: "**M. Kurtz**, T. Mathew, E. Glassman"
+venue: Washington University in St. Louis, Wireless Sensor Networks
+year: 2016
+links:
+  - label: PDF
+    url: papers/bluetooth-occupancy-dynamics-2016.pdf
+tags: []
+org: personal
+order: 17

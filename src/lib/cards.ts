@@ -23,6 +23,7 @@ import {
   type Project,
   type Work,
 } from "./content";
+import { HOSTED_PAPER } from "./content/schema";
 import { month, plain, type PageContext } from "./html";
 
 const t = useTranslations();
@@ -49,6 +50,18 @@ export const repoUrl = (r: {
   readonly name: string;
   readonly url?: string | undefined;
 }): string => r.url ?? `https://github.com/${r.owner}/${r.name}`;
+
+/** Where a research entry's first link goes: off-site, or to a paper this site hosts. */
+export const researchLink = (
+  ctx: PageContext,
+  p: { readonly links: readonly { readonly url: string }[] },
+): { href: string; external: boolean } | undefined => {
+  const url = p.links[0]?.url;
+  if (url === undefined) return undefined;
+  return HOSTED_PAPER.test(url)
+    ? { href: ctx.href(url), external: false }
+    : { href: url, external: true };
+};
 
 /** A paper's or patent's venue line, as its record gives it ("Granted patent", "Patent application"). */
 export const venueOf = (p: { kind: string; venue: string }): string => p.venue;

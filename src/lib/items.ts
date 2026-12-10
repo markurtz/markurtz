@@ -9,7 +9,7 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import { postExternal, postUrl, repoUrl, stPlace, venueOf, wsSmall } from "./cards";
+import { postExternal, postUrl, repoUrl, researchLink, stPlace, venueOf, wsSmall } from "./cards";
 import { content, type Post, type Project } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
@@ -55,17 +55,17 @@ const rsKind = (p: { kind: string; venue: string }): string =>
         : "conference";
 
 /** Papers and patents as list items. */
-export const researchItems = (): ListItem[] =>
+export const researchItems = (ctx: PageContext): ListItem[] =>
   content.research.map((p) => ({
     card: { kind: "paper", paper: p },
     compact: {
       kind: "compact",
       card: {
-        href: p.links[0]?.url ?? `#${p.id}`,
+        href: researchLink(ctx, p)?.href ?? `#${p.id}`,
         eye: p.kind === "Patent" ? `${venueOf(p)} · ${p.year}` : p.venue,
         title: plain(p.title),
         iconName: "file",
-        external: Boolean(p.links[0]),
+        external: researchLink(ctx, p)?.external ?? false,
       },
     },
     year: p.year,

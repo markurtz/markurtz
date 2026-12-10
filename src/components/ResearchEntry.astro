@@ -6,7 +6,7 @@
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
-import { citation, fill } from "../lib/cards";
+import { citation, fill, researchLink } from "../lib/cards";
 import type { Paper } from "../lib/content";
 import { plain, slug, t as rich, unmark } from "../lib/html";
 
@@ -17,7 +17,7 @@ interface Props {
 
 const { paper: p, withId = true } = Astro.props;
 const t = useTranslations();
-const link = p.links[0]?.url;
+const link = researchLink(Astro.locals.ctx, p);
 ---
 
 <article class="card rc" id={withId ? p.id : undefined}>
@@ -43,7 +43,7 @@ const link = p.links[0]?.url;
   </p>
   <h3 class="paper-title">
     {link ? (
-      <a href={link} rel="noopener">
+      <a href={link.href} rel={link.external ? "noopener" : undefined}>
         <Held text={p.title} />
       </a>
     ) : (

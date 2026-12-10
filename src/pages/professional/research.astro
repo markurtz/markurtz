@@ -23,7 +23,7 @@ const copy = pageCopy("research");
       [t("nav.professional"), "professional/"],
       [copy.title, ""],
     ]}
-    items={researchItems()}
+    items={researchItems(Astro.locals.ctx)}
     view="rc"
   >
     <PostStrip section="professional" sub="research" />

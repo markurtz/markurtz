@@ -75,4 +75,11 @@ path = ["src/assets/placeholder.svg"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Papers and reports the site hosts, as their authors wrote them.
+path = ["public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2016 Mark Kurtz, Tushar Mathew and Ethan Glassman"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 # REUSE-IgnoreEnd

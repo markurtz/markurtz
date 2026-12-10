@@ -48,6 +48,11 @@ const isoDate = z.preprocess(
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD"),
 );
 const url = z.url({ protocol: /^https?$/ });
+/** A paper this site hosts, by its path under public/: papers/<name>.pdf. */
+export const HOSTED_PAPER = /^papers\/[\w-]+\.pdf$/;
+const hostedPaper = z
+  .string()
+  .regex(HOSTED_PAPER, "an https url, or papers/<name>.pdf for a file in public/papers");
 /** Where a record sits in its list: pages show records in this order, not in file order. */
 const order = z.number().int().positive();
 
@@ -108,7 +113,7 @@ export const schemasFor = (labels: Labels) => {
     venue: text,
     year,
     cites: z.number().int().nonnegative().optional(),
-    links: z.array(z.strictObject({ label: text, url })),
+    links: z.array(z.strictObject({ label: text, url: z.union([url, hostedPaper]) })),
     tags: z.array(oneOf(labels.research.topic, "research topic")),
     org,
     result: text.optional(),

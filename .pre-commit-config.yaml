@@ -15,6 +15,8 @@ repos:
     hooks:
       - id: check-added-large-files
         args: [--maxkb=1024]
+        # Papers the site hosts keep their figures readable, so they may run past 1 MB.
+        exclude: ^public/papers/
       - id: check-case-conflict
       - id: check-executables-have-shebangs
       - id: check-merge-conflict
