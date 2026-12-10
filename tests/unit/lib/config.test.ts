@@ -63,6 +63,18 @@ describe("the kind of build", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("DEV_SERVER", { tags: ["sanity"] }, () => {
+  test.each([
+    ["development", true],
+    ["production", false],
+    ["test", false],
+  ])("mode %s: %s", async (mode, want) => {
+    vi.stubEnv("MODE", mode);
+    expect((await configWith({})).DEV_SERVER).toBe(want);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("ANALYTICS_TOKEN (N-026)", { tags: ["sanity"] }, () => {
   test.each([
     ["no token", {}, ""],

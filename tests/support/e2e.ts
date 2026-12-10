@@ -18,6 +18,9 @@ import { tagProblem } from "./tags";
 export { expect };
 
 /** The themes every page is checked in. */
+/** The dev server's port (playwright.config.ts starts it; tests/e2e/dev-server.spec.ts opens it). */
+export const DEV_PORT = 4322;
+
 export const THEMES = ["light", "dark"] as const;
 
 /** axe's WCAG 2.2 AA rule tags (0.1.0 public-site N-066). */

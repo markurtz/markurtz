@@ -49,6 +49,12 @@ describe("csp", { tags: ["smoke"] }, () => {
 });
 
 describe("Base", { tags: ["smoke"] }, () => {
+  test("the dev server's pages carry no CSP, so Vite's inline styles apply", async () => {
+    const { head } = await base({}, "studio/", await baseWith({ DEV_SERVER: true }));
+    expect(head.querySelector('meta[http-equiv="Content-Security-Policy"]')).toBeNull();
+    expect(head.querySelector('link[rel="canonical"]')).not.toBeNull();
+  });
+
   test("a page from the route table gets the CSP, its canonical, its banner preview and the theme script", async () => {
     const { head, html } = await base();
     expect(

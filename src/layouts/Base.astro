@@ -11,7 +11,13 @@ import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { CLIENT_KEYS, CLIENT_STRINGS_ID } from "../i18n/ui";
 import { useTranslations } from "../i18n/utils";
-import { ANALYTICS_SCRIPT, ANALYTICS_TOKEN, PREVIEW_BUILD, absolute } from "../lib/config";
+import {
+  ANALYTICS_SCRIPT,
+  ANALYTICS_TOKEN,
+  DEV_SERVER,
+  PREVIEW_BUILD,
+  absolute,
+} from "../lib/config";
 import { plain, unmark } from "../lib/html";
 import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../lib/layout";
 import { filmFile, flatKey, versionOf } from "../lib/media-files";
@@ -54,7 +60,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content={csp()} />
+    {!DEV_SERVER && <meta http-equiv="Content-Security-Policy" content={csp()} />}
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     {p.base && <base href={p.base} />}
     <meta name="color-scheme" content="light dark" />

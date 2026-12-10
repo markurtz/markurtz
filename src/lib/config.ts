@@ -47,6 +47,13 @@ const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
  */
 export const PREVIEW_BUILD: boolean = (process.env["WEB_BASE_PATH"] || "/") !== "/";
 
+/**
+ * Whether this is Astro's dev server (`mise run serve`). Vite serves styles there as inline style
+ * elements, which the page's CSP blocks, so the dev server's pages carry no CSP. Builds, tests
+ * included, always do.
+ */
+export const DEV_SERVER: boolean = (import.meta.env as { MODE?: string }).MODE === "development";
+
 /** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
 const productionRoot = (): boolean =>
   (process.env["WEB_BASE_PATH"] || "/") === "/" &&
