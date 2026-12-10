@@ -331,3 +331,6 @@ patches/
 
 # Library builds (packages/*/dist) are never committed.
 packages/*/dist/
+
+# web:setup --media without MEDIA_DRIVER=r2 writes here, for trying it out locally.
+public/media/

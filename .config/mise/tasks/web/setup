@@ -5,9 +5,32 @@
 #USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
 #USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
+#USAGE flag "--media <folder>" help="Check, repair, size, upload and record a folder of photos and films (DEVELOPING.md)"
+#USAGE flag "--track <gpx>" help="With --media: geotag photos with no location from this GPS track"
+#USAGE flag "--shift <offset>" help="With --media: move every capture time by this offset, such as -05:00"
+#USAGE flag "--near-minutes <n>" help="With --media: how far apart in time two neighbors may be for a midpoint location (30)"
+#USAGE flag "--near-km <n>" help="With --media: how far apart two neighbors may be for a midpoint location (2)"
+#USAGE flag "--key <prefix>" help="With --media: the key prefix, <prefix>-<n> (default: the folder's name)"
+#USAGE flag "--start <n>" help="With --media: the first photo's number (1)"
+#USAGE flag "--alt-file <file>" help="With --media: a YAML map of file name to alt text, instead of asking"
+#USAGE flag "--allow-missing" help="With --media: upload photos that still have gaps in their metadata"
+#USAGE flag "--strip-gps" help="With --media: leave the location out of every size (a private photo)"
+#USAGE flag "--yes" help="With --media: upload without asking first"
 #
 # --hooks and --settings are repo's; the site has nothing to do for them.
 set -euo pipefail
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+if [ -n "${usage_media:-}" ]; then
+	args=("${usage_media}")
+	for flag in track shift near_minutes near_km key start alt_file; do
+		var="usage_${flag}"
+		if [ -n "${!var:-}" ]; then args+=("--${flag//_/-}" "${!var}"); fi
+	done
+	for flag in allow_missing strip_gps yes; do
+		var="usage_${flag}"
+		if [ "${!var:-false}" = "true" ]; then args+=("--${flag//_/-}"); fi
+	done
+	exec node .config/mise/tasks/web/lib/media.ts "${args[@]}"
+fi
 if [ "${usage_lock:-false}" = "true" ]; then exec mise run --quiet node:setup --lock; fi
 exec mise run --quiet node:setup
