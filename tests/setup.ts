@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Shared test setup: DOM matchers, cleanup after each test and the MSW server.
+// Shared test setup: DOM matchers, an empty page after each test and the MSW server.
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
@@ -12,7 +11,8 @@ export const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
-  cleanup();
+  // Some test files run in node, with no document.
+  globalThis.document?.body.replaceChildren();
   server.resetHandlers();
 });
 afterAll(() => server.close());
