@@ -218,6 +218,11 @@ export const schemasFor = (labels: Labels) => {
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
     /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
     photos: z.array(text).default([]),
+    /**
+     * Photo numbers --prune removed, which web:setup --media never gives out again (media plan
+     * N-062), so an address never comes back for a different photo.
+     */
+    retired: z.array(z.number().int().positive()).optional(),
     film: z
       .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
       .optional(),

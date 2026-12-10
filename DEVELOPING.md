@@ -131,7 +131,7 @@ Each entry in `content/media.yaml` records the file it came from (`source: { nam
 | Same name, same hash | Skipped. A size missing from the bucket is uploaded again, so a run that stopped halfway heals on the next one. |
 | Same name, new hash (re-edited or re-exported) | Replaced: a new version is uploaded, the entry is updated, and the old version's files are deleted once the new ones are in. Alt text and captions stay. |
 | New name | Added, into the album's first placeholder, else under the next number nobody has used, and appended to the album's `photos` list (reorder it by hand if you like). |
-| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry and its files. |
+| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry and its files, and adds its number to the album's `retired` list so no later photo gets it. |
 
 Before changing anything it prints that plan and asks (`--yes` skips the question). Then, for each photo it adds or replaces:
 

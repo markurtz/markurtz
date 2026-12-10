@@ -14,7 +14,8 @@
  * - New hash: replaced under a new version, then the old version's files are deleted.
  * - New name: added, into the album's first placeholder, else under the next number nobody has
  *   used, and appended to the album's `photos` list.
- * - Gone from the folder: listed and left alone; `--prune` removes its entry and files.
+ * - Gone from the folder: listed and left alone; `--prune` removes its entry and files and adds
+ *   its number to the album's `retired` list, so the number is never given out again.
  *
  * Each photo is a folder on the media host, `studio/<album>/<nn>/<width>-<version>.webp`, and a
  * film `studio/<album>/film/video-<version>.mp4` with `poster-<version>.jpg`; the version is the
@@ -595,7 +596,7 @@ export const folderFiles = (folder: string): { films: string[]; photos: string[]
  * Works out what to do (N-028): each file is matched to the album's entries by its name. The
  * same hash is skipped (or healed, when a size is missing from the bucket); a new hash is
  * replaced; a new name is added, into the album's first placeholder, else under the next number
- * nobody has used; an entry whose file is gone from the folder is listed.
+ * nobody has used, retired numbers included; an entry whose file is gone from the folder is listed.
  *
  * @param bucket Every file under the album's prefix on the media host.
  */
@@ -606,6 +607,7 @@ export const plan = (
   albumPhotos: readonly string[],
   bucket: ReadonlySet<string>,
   hashOf: (file: string) => string = sha256Of,
+  retired: readonly number[] = [],
 ): Step[] => {
   const prefix = albumPrefix(album);
   const entries = [...entriesIn(doc, "images", prefix), ...entriesIn(doc, "films", prefix)];
@@ -620,6 +622,8 @@ export const plan = (
       0,
       ...entries.filter((e) => e.kind === "images").map((e) => numberOf(e.key)),
       ...[...bucket].map((f) => numberOf(f.slice(0, f.lastIndexOf("/")))),
+      // A number --prune retired is never given out again (N-062).
+      ...retired,
     ) + 1;
   const filmKey = `${prefix}film`;
   for (const file of [...files.films, ...files.photos]) {
@@ -768,7 +772,11 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     : [];
   const storage = o.storage ?? storageFromEnv();
   const bucket = new Set(await storage.list(albumPrefix(album)));
-  const steps = plan(album, files, doc, albumPhotos, bucket);
+  const retiredNode = albumDoc.get("retired");
+  const retired = isSeq(retiredNode)
+    ? retiredNode.items.map((it) => Number(isScalar(it) ? it.value : it))
+    : [];
+  const steps = plan(album, files, doc, albumPhotos, bucket, sha256Of, retired);
 
   // Check and repair only what is added or replaced.
   const changing = steps.filter((s) => s.do === "add" || s.do === "replace");
@@ -893,6 +901,17 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       } else if (s.do === "gone") {
         for (const f of filesOf(s.entry)) await remove(f);
         dropEntry(doc, s.entry.kind, s.entry.key);
+        // Its number is retired, so no later photo takes its address (N-062).
+        if (s.entry.kind === "images") {
+          retired.push(numberOf(s.entry.key));
+          albumDoc.set(
+            "retired",
+            albumDoc.createNode(
+              [...new Set(retired)].toSorted((a, b) => a - b),
+              { flow: true },
+            ),
+          );
+        }
         if (isSeq(photosNode))
           photosNode.items = photosNode.items.filter(
             (it) => !(isScalar(it) && it.value === s.entry.key),

@@ -537,6 +537,26 @@ describe("with exiftool", () => {
       expect(pruned.deleted).toHaveLength(4);
       expect(entries(box.media).some((i) => i.key === gone?.key)).toBe(false);
       expect(readFileSync(box.albumFile, "utf8")).not.toContain(`- ${gone?.key}\n`);
+      // Its number is retired (N-062), so the next new photo skips it.
+      expect(parse(readFileSync(box.albumFile, "utf8")).retired).toEqual([
+        Number(gone?.key.slice(-2)),
+      ]);
+    });
+
+    test("a retired number is never given out again (N-062)", () => {
+      const doc = parseDocument(readFileSync(box.media, "utf8"));
+      const steps = plan(
+        "antarctica",
+        { films: [], photos: ["/f/NEW.jpg"] },
+        doc,
+        [],
+        new Set(),
+        () => sha("9"),
+        [99],
+      );
+      expect(steps.find((s) => s.do === "add")).toEqual(
+        expect.objectContaining({ key: "studio/antarctica/100" }),
+      );
     });
   });
 
