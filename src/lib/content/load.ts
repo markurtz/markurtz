@@ -22,6 +22,7 @@ import type {
   HostedPost,
   Post,
   Project,
+  ProjectRecord,
   RecordCollection,
   Repo,
   Role,
@@ -30,6 +31,7 @@ import type {
   Uses,
   Work,
 } from "./schema.ts";
+import { WORKSHOP_VIEWS } from "./schema.ts";
 import { ytThumb } from "../youtube.ts";
 
 /** One record and the id its file gives it. */
@@ -45,7 +47,7 @@ export interface Collections {
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
   readonly talks: readonly Entry<Talk>[];
-  readonly workshop: readonly Entry<Project>[];
+  readonly workshop: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<Work>[];
   readonly posts: readonly Entry<Post>[];
   readonly labels: Labels;
@@ -195,7 +197,7 @@ export const assemble = (c: Collections): Content => {
     software: ordered("software", c.software, (r) => r.id),
     research: ordered("research", c.research, (r) => r.id),
     talks: ordered("talks", c.talks, (r) => r.id),
-    workshop: ordered("workshop", c.workshop, (r) => r.slug),
+    workshop: ordered("workshop", c.workshop, (r) => r.slug).flatMap(projectViews),
     studio: ordered("studio", c.studio, (r) => r.slug),
     posts: ordered("posts", c.posts),
     uses: c.uses,
@@ -249,6 +251,23 @@ export const assemble = (c: Collections): Content => {
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
   return { ...content, studio: content.studio.map((w) => withMedia(w, content.media)) };
+};
+
+/** The block for each workshop section, by section. */
+const VIEW_BLOCK = { builds: "build", designs: "design", code: "code" } as const;
+
+/** A project's pages: one for each of its build, design and code, in that order. */
+const projectViews = (r: ProjectRecord): Project[] => {
+  const { build, design, code, ...shared } = r;
+  const views = WORKSHOP_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
+  return views.map((sub): Project => {
+    const block = { build, design, code }[VIEW_BLOCK[sub]] ?? {};
+    const { link, status, ...rest } = block as typeof block & {
+      link?: Project["ext"];
+      status?: string;
+    };
+    return Object.assign({}, shared, rest, { sub, views, badge: status, ext: link });
+  });
 };
 
 /** The key of the one placeholder an album with no uploaded photos or film shows. */

@@ -39,4 +39,4 @@ My writing, art and brand, including my name and logo, are all rights reserved (
 
 Video thumbnails load from YouTube and belong to each video's owner.
 
-To use something another way, [ask for permission](https://github.com/markurtz/markurtz/issues/new?template=permission_request.yml).
+To use something another way, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and choose "Request permission".

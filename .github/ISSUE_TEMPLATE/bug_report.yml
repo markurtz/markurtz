@@ -2,14 +2,13 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # The one public way to raise something about markurtz.com: a problem with a
 # page, a request, a question, or a request for permission to use something.
-name: Report a problem with the site
-description: Something on markurtz.com is broken, missing or hard to use, or you have a request, a question or a permission request
-labels: ["type:bug"]
+name: Report, request or ask about the site
+description: Something on markurtz.com is broken, missing or hard to use, or you have a request, a question or want permission to use something
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for letting me know. This form is public, so leave out anything personal.
+        Thanks for getting in touch. This one form covers problems, requests, questions and permission to use something from the site. It's public, so leave out anything personal.
         > [!IMPORTANT]
         > Found a security issue? Please [report it privately](https://github.com/markurtz/markurtz/security/advisories/new) instead (see the [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md)).
   - type: dropdown
@@ -35,7 +34,7 @@ body:
   - type: textarea
     id: happened
     attributes:
-      label: What happened
+      label: Details
       description: What you saw or did, or your request or question. To ask permission, say what you would like to use and how.
     validations:
       required: true

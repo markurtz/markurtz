@@ -1,13 +1,15 @@
 slug: kitchen-table
-sub: builds
 title: Kitchen table
 desc: "A Japandi kitchen table with angled legs, sized to fit our kitchen."
 year: 2024
 img: ps42
 tags:
   - furniture
-build: "I designed this one around our kitchen, with Japandi lines, angled legs and a dark stain. I glued the top up from refinished SPF lumber and built the base with my table saw and miter saw."
-plans: soon
-materials: "SPF lumber, refinished"
-tools: "Ryobi table saw, miter saw, drills and sanders"
+build:
+  text: "I designed this one around our kitchen, with Japandi lines, angled legs and a dark stain. I glued the top up from refinished SPF lumber and built the base with my table saw and miter saw."
+  materials: "SPF lumber, refinished"
+  tools: "Ryobi table saw, miter saw, drills and sanders"
+design:
+  status: Coming soon
+  plans: soon
 order: 4

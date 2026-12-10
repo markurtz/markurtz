@@ -1,10 +1,10 @@
 slug: coffee-table
-sub: builds
 title: Coffee table
 desc: A two-tone coffee table with offset tiers.
 year: 2019
 img: ps201
 tags:
   - furniture
-build: "I built it the same summer as the entertainment center, in the same weathered grey and dark ebony. A lighter top sits offset over a dark base."
+build:
+  text: "I built it the same summer as the entertainment center, in the same weathered grey and dark ebony. A lighter top sits offset over a dark base."
 order: 9

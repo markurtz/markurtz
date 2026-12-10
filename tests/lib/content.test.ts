@@ -308,4 +308,13 @@ describe("images and public/ (N-097)", () => {
     ).toEqual([]);
     expect(content.studio.find((s) => s.slug === "brazil-2025")?.photos).toEqual([COMING_SOON]);
   });
+
+  test("a workshop project needs a build, a design or code", () => {
+    expect(
+      readWith("workshop/pet-shelf.yaml", (r) => {
+        const { build: _, ...rest } = r as Record<string, unknown>;
+        return rest;
+      }),
+    ).toThrow(/needs a build, a design or code/);
+  });
 });

@@ -85,15 +85,12 @@ export const researchLink = (
 export const venueOf = (p: { kind: string; venue: string }): string =>
   p.kind === "Patent" && p.venue === "Granted patent" ? "" : p.venue;
 
-/** A workshop project's field, marked as a guess where `tbd` holds it for launch. */
+/** A workshop project's field as text. */
 export const wf = (
   w: Project,
   key: "title" | "year" | "desc" | "files",
   value: string | number | undefined = w[key],
-): string => {
-  if (value === undefined || value === "") return "";
-  return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value); // held-guard: ignore (the tbd list is reported)
-};
+): string => (value === undefined || value === "" ? "" : String(value));
 
 /** A Studio work's place: the short area where there is one. */
 export const stPlace = (s: Work, short = true): string => (short && s.area) || s.place;

@@ -230,6 +230,16 @@ describe("head @smoke", () => {
     expect(project).not.toContain(">Cost<");
   });
 
+  test("a project with a build and a design has a page in each, and they link to each other", () => {
+    const build = parts("workshop/[sub]/[slug].astro builds/kitchen-table").body;
+    const design = parts("workshop/[sub]/[slug].astro designs/kitchen-table").body;
+    expect(build).toContain('workshop/designs/kitchen-table/">See the design');
+    expect(build).toContain("How I built it");
+    expect(design).toContain('workshop/builds/kitchen-table/">See the build');
+    expect(design).toContain("Free download, coming soon");
+    expect(rendered.has("workshop/[sub]/[slug].astro designs/pet-shelf")).toBe(false);
+  });
+
   test("card counts follow their number, and the research count is computed", () => {
     const { body } = parts("professional/index.astro");
     expect(body).toMatch(/\d+ papers · \d+ patents/);
@@ -240,8 +250,8 @@ describe("head @smoke", () => {
     for (const name of SITE) expect(rendered.get(name)).not.toContain("cloudflareinsights");
   });
 
-  test("the Colophon asks for permission through its own issue form", () => {
-    expect(parts("colophon.astro").body).toContain("template=permission_request.yml");
+  test("the Colophon asks for permission through the one site report form", () => {
+    expect(parts("colophon.astro").body).toContain("template=bug_report.yml");
   });
 
   test("every embed page links back to its item's page", () => {

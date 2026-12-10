@@ -1,10 +1,10 @@
 slug: couches
-sub: builds
 title: Couches
 desc: IKEA couches rebuilt with wooden side frames and shelves.
 year: 2019
 img: ps534
 tags:
   - furniture
-build: I started from IKEA couches and built wooden sides around them in the same weathered grey and ebony as the rest of the apartment.
+build:
+  text: I started from IKEA couches and built wooden sides around them in the same weathered grey and ebony as the rest of the apartment.
 order: 7

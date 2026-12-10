@@ -95,9 +95,9 @@ export const repoById: (id: string) => Repo = index(content.software, (r) => r.i
 export const paperById: (id: string) => Paper = index(content.research, (r) => r.id, "paper");
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
-/** A workshop project by slug. */
+/** A workshop project by slug, as its first section shows it (Builds, then Designs, then Code). */
 export const projectBySlug: (slug: string) => Project = index(
-  content.workshop,
+  content.workshop.filter((w) => w.sub === w.views[0]),
   (r) => r.slug,
   "project",
 );

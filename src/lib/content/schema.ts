@@ -142,32 +142,56 @@ export const schemasFor = (labels: Labels) => {
     .refine((k) => Boolean(k.yt ?? k.event), {
       error: "a talk needs a video (yt) or an event page (event)",
     });
-  const project = z.strictObject({
-    order,
-    slug: text,
-    sub: oneOf(labels.workshop.sub, "workshop section"),
-    tbd: z.array(z.enum(["title", "year", "desc", "files"])).optional(), // held-guard: ignore
-    ask: text.optional(),
-    title: text,
-    desc: text,
-    year,
-    img: text.nullable(),
-    yt: text.optional(),
-    tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
-    pin: z.boolean().optional(),
-    badge: oneOf(labels.workshop.badge, "workshop badge").optional(),
-    ext: z.strictObject({ label: text, url }).optional(),
+  const status = oneOf(labels.workshop.badge, "workshop status").optional();
+  const link = z.strictObject({ label: text, url }).optional();
+  /** A project's build: how I made it and what came of it. Its page is under Builds. */
+  const buildView = z.strictObject({
     /** How I built it, in my words. */
-    build: text.optional(),
-    /** Plans to download: "soon" until the files are hosted. */
-    plans: z.literal("soon").optional(),
+    text: text.optional(),
+    status,
     materials: text.optional(),
     time: text.optional(),
     tools: text.optional(),
     dims: text.optional(),
     cost: text.optional(),
-    files: text.optional(),
+    /** A result elsewhere, such as a video or a report. */
+    link,
   });
+  /** A project's design: plans or models to make it. Its page is under Designs. */
+  const designView = z.strictObject({
+    /** What the design covers, in my words. */
+    text: text.optional(),
+    status,
+    /** The plans: "soon" until the files are hosted, then where they are. */
+    plans: z.union([z.literal("soon"), url]).optional(),
+    /** What the files are, such as "PDF · 14 pages". */
+    files: text.optional(),
+    link,
+  });
+  /** A project's code. Its page is under Code. */
+  const codeView = z.strictObject({ text: text.optional(), status, link });
+  /**
+   * One workshop project. Its build, design and code are views of it: each one present gives it a
+   * page in that section, and the pages link to each other.
+   */
+  const project = z
+    .strictObject({
+      order,
+      slug: text,
+      title: text,
+      desc: text,
+      year,
+      img: text.nullable(),
+      yt: text.optional(),
+      tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
+      pin: z.boolean().optional(),
+      build: buildView.optional(),
+      design: designView.optional(),
+      code: codeView.optional(),
+    })
+    .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
+      error: "a project needs a build, a design or code",
+    });
   const work = z.strictObject({
     order,
     slug: text,
@@ -397,7 +421,41 @@ export type Paper = z.infer<Schemas["research"]>;
 /** One recorded talk. */
 export type Talk = z.infer<Schemas["talks"]>;
 /** One workshop project. */
-export type Project = z.infer<Schemas["workshop"]>;
+export type ProjectRecord = z.infer<Schemas["workshop"]>;
+
+/** The workshop's sections, each a view of the projects that have one. */
+export const WORKSHOP_VIEWS = ["builds", "designs", "code"] as const;
+/** One workshop section. */
+export type WorkshopView = (typeof WORKSHOP_VIEWS)[number];
+
+/**
+ * One workshop project as one section shows it: the project's shared fields, then that view's own
+ * text, status and facts. `views` names every section the project appears in, for the links
+ * between them.
+ */
+export interface Project {
+  readonly order: number;
+  readonly slug: string;
+  readonly title: string;
+  readonly desc: string;
+  readonly year: number;
+  readonly img: string | null;
+  readonly yt?: string | undefined;
+  readonly tags: readonly string[];
+  readonly pin?: boolean | undefined;
+  readonly sub: WorkshopView;
+  readonly views: readonly WorkshopView[];
+  readonly text?: string | undefined;
+  readonly badge?: string | undefined;
+  readonly materials?: string | undefined;
+  readonly time?: string | undefined;
+  readonly tools?: string | undefined;
+  readonly dims?: string | undefined;
+  readonly cost?: string | undefined;
+  readonly ext?: { readonly label: string; readonly url: string } | undefined;
+  readonly plans?: string | undefined;
+  readonly files?: string | undefined;
+}
 /** One Studio work. */
 export type Work = z.infer<Schemas["studio"]>;
 /** An external post's file. */
