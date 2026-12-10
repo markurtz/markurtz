@@ -501,6 +501,96 @@ images:
     widths:
       - 800
     placeholder: true
+  - key: vegas-utah-2025-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: vegas-utah-2025-2
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: vegas-utah-2025-3
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: brazil-2025-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: brazil-2025-2
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: brazil-2025-3
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: argentina-2024-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: argentina-2024-2
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: argentina-2024-3
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: cancun-2018-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: cancun-2018-2
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: cancun-2018-3
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: roof-deck-sectional-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: fj-cruiser-bass-lights-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
+  - key: first-robotics-robot-1
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true
 films:
   - key: antarctica-film
     width: 960

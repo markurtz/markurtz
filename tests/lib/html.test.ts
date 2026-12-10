@@ -9,13 +9,8 @@ describe("pageContext @smoke", () => {
   test.each([
     ["", "", "./", "professional/"],
     ["professional/", "../", "../", "../professional/"],
-    ["studio/antarctica-2024/2/", "../../../", "../../../", "../../../professional/"],
-    [
-      "embed/studio/antarctica-2024/film/",
-      "../../../../",
-      "../../../../",
-      "../../../../professional/",
-    ],
+    ["studio/antarctica/2/", "../../../", "../../../", "../../../professional/"],
+    ["embed/studio/antarctica/film/", "../../../../", "../../../../", "../../../../professional/"],
   ])("links from %j are relative", (path, root, home, professional) => {
     const ctx = pageContext(path);
     expect(ctx.root).toBe(root);

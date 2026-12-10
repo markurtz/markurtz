@@ -81,7 +81,7 @@ describe("content @smoke", () => {
 
   test("a work that names a photo media.yaml does not list fails", () => {
     const error = errorOf(
-      readWith("studio/antarctica-2024.yaml", changed({ photos: ["missing-photo"] })),
+      readWith("studio/antarctica.yaml", changed({ photos: ["missing-photo"] })),
     );
     expect(error.message).toMatch(/missing-photo/);
   });

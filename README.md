@@ -8,7 +8,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 <!-- The blocks between site: markers come from content/ (.config/mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
 
 <!-- >>> site:intro -->
-Mark Kurtz makes large language models smaller, faster and cheaper to run. He builds furniture from raw lumber and photographs far-off places.
+I'm an AI researcher and engineer, and on the side a woodworker and travel photographer.
 
 **[markurtz.com](https://markurtz.com/)**
 <!-- <<< site:intro -->
@@ -22,9 +22,9 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 <!-- >>> site:software -->
 | Project | What it does | Role |
 | :-- | :-- | :-- |
-| [llm-compressor](https://github.com/vllm-project/llm-compressor) | Smaller models, same answers. | Creator |
-| [guidellm](https://github.com/vllm-project/guidellm) | Know your load before you buy the hardware. | Creator |
-| [speculators](https://github.com/vllm-project/speculators) | Faster generation, same outputs. | Creator |
+| [llm-compressor](https://github.com/vllm-project/llm-compressor) | Quantization and sparsity for LLMs, ready to serve in vLLM. | Creator |
+| [guidellm](https://github.com/vllm-project/guidellm) | Benchmark LLM deployments under real-world load. | Creator |
+| [speculators](https://github.com/vllm-project/speculators) | Speculative decoding for vLLM: faster generation, same outputs. | Creator |
 <!-- <<< site:software -->
 
 ## Latest writing

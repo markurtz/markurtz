@@ -20,11 +20,8 @@ const t = useTranslations();
 <nav class="pager frame" aria-label={t("pager.name")}>
   {prev ? (
     <a class="pager-link" href={ctx.href(prev[1])}>
-      <span class="pager-dir">
-        <Icon name="arrow-left" /> {t("pager.prev")}
-      </span>
       <span class="pager-title">
-        <Held text={prev[0]} />
+        <Icon name="arrow-left" /> <Held text={prev[0]} />
       </span>
     </a>
   ) : (
@@ -32,11 +29,8 @@ const t = useTranslations();
   )}
   {next ? (
     <a class="pager-link pager-link--next" href={ctx.href(next[1])}>
-      <span class="pager-dir">
-        {t("pager.next")} <Icon name="arrow-right" />
-      </span>
       <span class="pager-title">
-        <Held text={next[0]} />
+        <Held text={next[0]} /> <Icon name="arrow-right" />
       </span>
     </a>
   ) : (

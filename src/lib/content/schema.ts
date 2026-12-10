@@ -57,7 +57,8 @@ const hostedPaper = z
 const order = z.number().int().positive();
 
 /** One title held at a role or school. */
-const titleSchema = z.strictObject({ title: text, when: text });
+/** One title, with its own dates when the role had more than one. */
+const titleSchema = z.strictObject({ title: text, when: text.optional() });
 
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
@@ -156,6 +157,10 @@ export const schemasFor = (labels: Labels) => {
     pin: z.boolean().optional(),
     badge: oneOf(labels.workshop.badge, "workshop badge").optional(),
     ext: z.strictObject({ label: text, url }).optional(),
+    /** How I built it, in my words. */
+    build: text.optional(),
+    /** Plans to download: "soon" until the files are hosted. */
+    plans: z.literal("soon").optional(),
     materials: text.optional(),
     time: text.optional(),
     tools: text.optional(),
@@ -167,12 +172,24 @@ export const schemasFor = (labels: Labels) => {
     order,
     slug: text,
     region: oneOf(labels.studio.region, "studio region"),
-    guessed: z.boolean().optional(),
     title: text,
     place: text,
     area: text.optional(),
     year,
+    /** The card's year when the trip spans two, such as 2024–25. */
     shown: text.optional(),
+    /** The trip's dates, such as "Aug 31–Sep 7, 2026". */
+    dates: text,
+    camera: text,
+    lenses: text.optional(),
+    /** What the photos were edited in. */
+    editor: text,
+    /** An album of many trips: its description says "moments from {place}", not "my trip to". */
+    manyTrips: z.boolean().optional(),
+    /** One line on the trip, under the title. */
+    moment: text,
+    /** The trip in my words. */
+    story: text,
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
     photos: z.array(text).min(1),
     film: z
@@ -231,7 +248,18 @@ export const usesSchema = z.strictObject({
   groups: z.array(
     z.strictObject({
       name: text,
-      items: z.array(z.strictObject({ icon: text, name: text, model: text, why: text })).min(1),
+      /** A line under the group's heading. */
+      intro: text.optional(),
+      items: z
+        .array(
+          z.strictObject({
+            icon: text,
+            name: text,
+            model: text.optional(),
+            why: text.optional(),
+          }),
+        )
+        .min(1),
     }),
   ),
 });

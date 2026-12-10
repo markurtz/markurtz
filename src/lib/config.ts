@@ -31,12 +31,37 @@ export const PAGES_URL = "https://markurtz.github.io/markurtz/";
 export const SITE_URL: string = folder(env("SITE_URL") ?? PAGES_URL);
 
 /**
- * Where photos and films are served from (the R2 bucket), used as is. Empty until 0.2: photos
- * kept in src/assets/photos and placeholders still show.
+ * Where photos and films are served from (the Cloudflare R2 bucket's public address), used as is.
+ * The deploy sets it from the MEDIA_BASE repository variable; unset, only photos kept in
+ * src/assets/photos and placeholders show.
  */
 export const MEDIA_BASE: string = env("PUBLIC_MEDIA_BASE")
   ? folder(env("PUBLIC_MEDIA_BASE") as string)
   : "";
+
+/** A Cloudflare Web Analytics site token: 32 hex digits. It ships in the page, so it isn't a secret. */
+const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
+
+/**
+ * The Cloudflare Web Analytics token for page counts (N-026), or empty. The beacon loads only in
+ * the production build: a token is set (the deploy passes the CF_ANALYTICS_TOKEN repository
+ * variable), the build is for the site root rather than /dev/ or a pull request's folder, and it
+ * isn't the dev server.
+ */
+export const ANALYTICS_TOKEN: string = (() => {
+  const token = env("PUBLIC_CF_ANALYTICS_TOKEN") ?? "";
+  const root = (process.env["WEB_BASE_PATH"] || "/") === "/";
+  const production = Boolean((import.meta.env as { PROD?: boolean } | undefined)?.PROD);
+  if (token && !ANALYTICS_TOKEN_FORMAT.test(token))
+    throw new Error(
+      "PUBLIC_CF_ANALYTICS_TOKEN is not a Cloudflare Web Analytics token (32 hex digits)",
+    );
+  return token && root && production ? token : "";
+})();
+
+/** Cloudflare's beacon script, and where it reports page views. */
+export const ANALYTICS_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
+export const ANALYTICS_REPORT = "https://cloudflareinsights.com";
 
 /** An absolute address on the site, for canonicals, previews and feeds. */
 export const absolute = (path = ""): string => new URL(path.replace(/^\//, ""), SITE_URL).href;

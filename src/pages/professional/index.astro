@@ -25,7 +25,14 @@ const sections = copy.sections ?? {};
   </PageHeader>
   <SubnavCards
     cards={copy.cards ?? []}
-    counts={{ "professional/software/": content.software.length }}
+    counts={{
+      "professional/software/": content.software.length,
+      "professional/research/": {
+        papers: content.research.filter((p) => p.kind === "Paper").length,
+        patents: content.research.filter((p) => p.kind === "Patent").length,
+      },
+      "professional/speaking/": content.talks.length,
+    }}
   />
   <Section id="exp-h" title={sections["exp"]?.title ?? ""}>
     <RoleTimeline list={content.roles} label={sections["exp"]?.more ?? ""} />

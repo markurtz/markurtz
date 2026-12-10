@@ -6,7 +6,8 @@
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
-import { citation, fill, researchLink } from "../lib/cards";
+import { citation, fill, researchLink, venueOf } from "../lib/cards";
+import { citesOf } from "../lib/metrics";
 import type { Paper } from "../lib/content";
 import { plain, slug, t as rich, unmark } from "../lib/html";
 
@@ -18,6 +19,7 @@ interface Props {
 const { paper: p, withId = true } = Astro.props;
 const t = useTranslations();
 const link = researchLink(Astro.locals.ctx, p);
+const cites = citesOf(p);
 ---
 
 <article class="card rc" id={withId ? p.id : undefined}>
@@ -25,10 +27,12 @@ const link = researchLink(Astro.locals.ctx, p);
     <span class={`badge badge--${slug(p.kind)}`}>
       {p.kind === "Report" ? t("research.report") : p.kind}
     </span>
-    <span class="rc-venue">
-      <Held text={p.venue} />
-    </span>
-    {p.cites ? <span class="rc-cites">{fill("card.citations", { n: p.cites })}</span> : null}
+    {venueOf(p) && (
+      <span class="rc-venue">
+        <Held text={venueOf(p)} />
+      </span>
+    )}
+    {cites ? <span class="rc-cites">{fill("card.citations", { n: cites })}</span> : null}
     {p.kind === "Paper" && (
       <button
         class="chip rc-cite"

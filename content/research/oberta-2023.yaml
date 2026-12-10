@@ -4,6 +4,7 @@ title: "oBERTa: Improving Sparse Transfer Learning via improved initialization, 
 authors: D. Campos, A. Marques, **M. Kurtz**, C. Zhai
 venue: SustaiNLP 2023
 year: 2023
+cites: 7
 links:
   - label: arXiv
     url: https://arxiv.org/abs/2303.17612

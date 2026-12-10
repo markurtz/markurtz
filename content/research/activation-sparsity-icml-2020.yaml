@@ -4,7 +4,7 @@ title: Inducing and Exploiting Activation Sparsity for Fast Inference on Deep Ne
 authors: "**M. Kurtz**, J. Kopinsky, R. Gelashvili, A. Matveev, J. Carr, M. Goin, W. Leiserson, S. Moore, N. Shavit, D. Alistarh"
 venue: ICML 2020
 year: 2020
-cites: 277
+cites: 279
 links:
   - label: PMLR
     url: https://proceedings.mlr.press/v119/kurtz20a.html

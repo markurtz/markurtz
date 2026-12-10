@@ -12,6 +12,7 @@ import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
+import { filledHandle } from "../lib/metrics";
 import { siteConfig } from "../site.config";
 
 Astro.locals.ctx = pageContext("about/");
@@ -48,7 +49,7 @@ const s = copy.strings ?? {};
               {name}
             </a>
             <small>
-              <Held text={handle} />
+              <Held text={filledHandle(handle)} />
             </small>
           </span>
           <Icon name="arrow-up-right" />

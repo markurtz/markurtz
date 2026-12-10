@@ -1,14 +1,17 @@
 ---
 title: Software
+description: AI libraries, developer tools and apps I've created and maintain, from vLLM projects to my own tools. Open source where I can.
 kicker: Engineer · Builder · Maintainer
-lede: Built in the open where I can. Free to use.
+lede: Libraries, tools and apps I've built, open source where I can.
 strings:
-  noun: repositories
+  noun: projects
+  label: Projects
 rows:
   filters:
     - [status, Active, Active]
-    - [kind, library, Research libraries]
-    - [kind, tool, Developer tools]
+    - [kind, library, Libraries]
+    - [kind, tool, Tools]
+    - [kind, app, Apps]
     - [status, Archived, Archived]
     - [kind, not-public, Not public]
 ---

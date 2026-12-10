@@ -1,17 +1,17 @@
 id: neural-magic
 org: Neural Magic
-when: 2019 – 2025
+when: 2019–2025
 titles:
   - title: Chief Technology Officer
-    when: Mar 2024 – Jan 2025
+    when: 2024–2025
   - title: Director of Machine Learning
-    when: 2021 – 2024 [confirm dates]
+    when: 2021–2024
   - title: Engineering Manager, Machine Learning
-    when: 2019 – 2021 [confirm dates]
+    when: 2019–2021
 bullets:
-  - CTO through the acquisition by Red Hat.
-  - Grew ML to 20+ engineers and researchers. [confirm]
-  - Creator of SparseML, Sparsify, LLM Compressor and GuideLLM.
+  - "Led the company as CTO through the acquisition by Red Hat."
+  - "Grew the ML team to 20+ engineers and researchers."
+  - "Created SparseML, Sparsify, LLM Compressor and GuideLLM."
 built:
   - kind: software
     id: llm-compressor

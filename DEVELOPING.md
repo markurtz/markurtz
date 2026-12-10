@@ -80,6 +80,9 @@ mise loads a local `.env` (ignored by git) if you keep one, but no task reads an
 | `GH_TOKEN` | Lets zizmor run its online audits (read-only is enough). |
 | `SITE_URL` | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap. |
 | `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash; unset, only photos kept in `src/assets/photos` and placeholders show. |
+| `PUBLIC_CF_ANALYTICS_TOKEN` | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview. |
+| `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. |
+| `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 

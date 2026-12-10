@@ -1,9 +1,14 @@
 slug: italy-2023
 region: Europe
-guessed: true
-title: Italy
-place: The Dolomites and Florence
+title: A Wedding and the Whole Boot
+place: "Naples, Rome, Florence, Milan and Lake Como"
 year: 2023
+dates: "Aug 18–Sep 2, 2023"
+camera: Phone and Canon EOS R8
+lenses: RF24-240mm F4-6.3 IS USM
+editor: Adobe Lightroom
+moment: "A friend's wedding that became a trip up the length of Italy."
+story: "A friend's wedding took us to Italy, and we couldn't resist turning it into a trip up the length of the country. We started in Naples, worked our way through Rome, Florence and Milan and ended on the shores of Lake Como. Two weeks of history and a wedding with friends made it a trip to remember."
 kinds:
   - photo
   - travel
@@ -12,4 +17,4 @@ photos:
   - florence-2
   - dolomites-1
   - florence-1
-order: 11
+order: 15

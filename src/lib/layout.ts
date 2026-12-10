@@ -9,7 +9,13 @@
  */
 
 import { createHash } from "node:crypto";
-import { MEDIA_BASE, absolute } from "./config";
+import {
+  ANALYTICS_REPORT,
+  ANALYTICS_SCRIPT,
+  ANALYTICS_TOKEN,
+  MEDIA_BASE,
+  absolute,
+} from "./config";
 import type { PageMeta } from "./routes";
 import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
@@ -34,16 +40,19 @@ const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL
  */
 export const csp = (): string => {
   const media = originOf(MEDIA_BASE);
+  // Page counts (N-026): Cloudflare's beacon, in the production build only.
+  const beacon = ANALYTICS_TOKEN ? [new URL(ANALYTICS_SCRIPT).origin] : [];
+  const report = ANALYTICS_TOKEN ? [ANALYTICS_REPORT] : [];
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", scriptHash(THEME_SCRIPT)]],
+    ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
     // Inline style attributes carry layout numbers such as a photo's aspect ratio.
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "data:", "https://i.ytimg.com", ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
     ["frame-src", ["https://www.youtube-nocookie.com"]],
-    ["connect-src", ["'self'"]],
+    ["connect-src", ["'self'", ...report]],
     ["form-action", ["'self'"]],
     ["base-uri", ["'self'"]],
     ["object-src", ["'none'"]],

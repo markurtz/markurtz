@@ -1,7 +1,7 @@
 id: deepsparse
 owner: neuralmagic
 name: deepsparse
-desc: GPU speed on the CPU you have.
+desc: "An inference runtime for sparse models on CPUs."
 kind: library
 role: Co-creator
 lang: Python

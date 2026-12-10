@@ -1,7 +1,7 @@
 id: disdantic
 owner: markurtz
 name: disdantic
-desc: Pydantic models that know their subclasses.
+desc: "Polymorphic Pydantic models with automatic subclass lookup."
 kind: tool
 role: Author
 lang: Python

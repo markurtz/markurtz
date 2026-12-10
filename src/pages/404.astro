@@ -23,7 +23,7 @@ const s = copy.strings ?? {};
   <section class="center-page">
     <div class="frame stack-s">
       <ArtPic kind="edge" name="404" width={960} height={440} cls="edge-art" />
-      <KickLine text={copy.kicker ?? ""} />
+      {copy.kicker && <KickLine text={copy.kicker} />}
       <h1 class="h1">{s["heading"]}</h1>
       <p class="lede">{copy.lede}</p>
       <form class="search-box search-box--lg" role="search" action={ctx.href("blog/")} method="get">

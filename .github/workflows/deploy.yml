@@ -36,6 +36,14 @@ jobs:
       id-token: write
     env:
       SITE_URL: ${{ vars.SITE_URL }}
+      # Photos and films on Cloudflare R2, and page counts with Cloudflare Web Analytics (N-026);
+      # the beacon loads only in the root build, never in /dev/.
+      PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
+      PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
+      # GitHub stars and Scholar citations are fetched on every deploy, so the weekly deploy
+      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts.
+      FETCH_METRICS: "1"
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Require SITE_URL
         run: |

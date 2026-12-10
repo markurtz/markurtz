@@ -1,13 +1,12 @@
 id: red-hat
 org: Red Hat
-when: 2025 – now
+when: 2025–now
 titles:
   - title: Member of Technical Staff
-    when: Jan 2025 – now
 bullets:
-  - Efficient AI research and open source.
-  - Creator of Speculators.
-  - "LLM Compressor and GuideLLM, carried over from Neural Magic. [confirm: lead, maintain or contribute]"
+  - "Efficient AI research and open source."
+  - "Created Speculators, a library for speculative decoding in vLLM."
+  - "Maintained LLM Compressor and GuideLLM, carried over from Neural Magic."
 built:
   - kind: software
     id: speculators

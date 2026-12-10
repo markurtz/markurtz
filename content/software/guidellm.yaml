@@ -1,7 +1,7 @@
 id: guidellm
 owner: vllm-project
 name: guidellm
-desc: Know your load before you buy the hardware.
+desc: "Benchmark LLM deployments under real-world load."
 kind: library
 role: Creator
 lang: Python

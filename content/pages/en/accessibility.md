@@ -1,6 +1,6 @@
 ---
 title: Accessibility
-kicker: Engineer · Access · Care
+kicker: Engineer · Builder · Maintainer
 meta: Last reviewed {reviewed}
 sections:
   target:

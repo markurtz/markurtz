@@ -11,12 +11,13 @@ import Section from "../../components/Section.astro";
 import SmallCard from "../../components/SmallCard.astro";
 import SubnavCards from "../../components/SubnavCards.astro";
 import Base from "../../layouts/Base.astro";
-import { wsSmall } from "../../lib/cards";
+import { useTranslations } from "../../i18n/utils";
 import { content, labels, pageCopy, projectBySlug } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 
 const ctx = pageContext("workshop/");
 Astro.locals.ctx = ctx;
+const t = useTranslations();
 const copy = pageCopy("workshop");
 const sections = copy.sections ?? {};
 const counts = Object.fromEntries(
@@ -31,7 +32,7 @@ const counts = Object.fromEntries(
   <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
     <Btn
       slot="actions"
-      href={ctx.href("uses/#uses-woodshop")}
+      href={ctx.href("uses/#uses-woodshop-and-metal")}
       label={copy.action ?? ""}
       lead="hammer"
     />
@@ -48,9 +49,9 @@ const counts = Object.fromEntries(
   </Section>
   <Section id="wip-h" title={sections["wip"]?.title ?? ""}>
     <ul class="view sc-grid" role="list">
-      {(copy.picks?.["wip"] ?? []).map((slug) => (
+      {(copy.rows?.["soon"] ?? []).map(([title = ""]) => (
         <li>
-          <SmallCard card={wsSmall(ctx, projectBySlug(slug))} />
+          <SmallCard card={{ eye: t("workshop.soon"), title }} />
         </li>
       ))}
     </ul>

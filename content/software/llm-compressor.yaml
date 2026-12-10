@@ -1,7 +1,7 @@
 id: llm-compressor
 owner: vllm-project
 name: llm-compressor
-desc: Smaller models, same answers.
+desc: "Quantization and sparsity for LLMs, ready to serve in vLLM."
 kind: library
 role: Creator
 lang: Python

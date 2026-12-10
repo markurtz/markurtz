@@ -1,0 +1,27 @@
+slug: antarctica
+region: Polar
+title: Silence at the Bottom of the World
+place: The Antarctic Peninsula
+year: 2024
+shown: "2024–25"
+dates: "Dec 23, 2024–Jan 3, 2025"
+camera: Canon EOS R8
+lenses: RF24-240mm F4-6.3 IS USM
+editor: Adobe Lightroom
+moment: Kayaking with penguins as they built their rock nests.
+story: "Ending 2024 in Antarctica was one of the most humbling experiences of my life. We kayaked alongside Adélie and Gentoo penguins as they built their rock nests, heard the deep calls of elephant seals (turn the sound on for that video) and watched storm petrels dance across the water as they fed. Between citizen science experiments and talks with the expedition team, I also learned how much impact people have even somewhere this remote, which made me appreciate it all the more."
+kinds:
+  - photo
+  - travel
+photos:
+  - antarctica-4
+  - antarctica-1
+  - antarctica-2
+  - antarctica-3
+  - antarctica-5
+  - antarctica-6
+film:
+  key: antarctica-film
+  dur: 0:12
+pin: true
+order: 10

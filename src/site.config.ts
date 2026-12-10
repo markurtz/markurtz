@@ -27,10 +27,12 @@ export interface Profile {
   readonly icon: string;
 }
 
-/** A headline number and its label's key. */
-export interface Stat {
-  readonly value: string;
-  readonly label: UiKey;
+/** The last fetched numbers, used when a build doesn't fetch them (src/lib/metrics.ts). */
+export interface Metrics {
+  /** GitHub stars across my repositories. */
+  readonly stars: number;
+  /** Google Scholar citations. */
+  readonly citations: number;
 }
 
 /** The site's identity. */
@@ -44,7 +46,7 @@ export interface SiteConfig {
   /** The footer's other pages. */
   readonly more: readonly MenuEntry[];
   readonly profiles: readonly Profile[];
-  readonly stats: readonly Stat[];
+  readonly metrics: Metrics;
   /** The name as the lockup writes it: before, the teal letter, after. */
   readonly logotype: readonly [before: string, mark: string, after: string];
   /** Mark's job, for the Person data on Home. */
@@ -81,7 +83,7 @@ export const siteConfig: SiteConfig = {
     },
     {
       name: "Google Scholar",
-      handle: "⟦811 citations⟧",
+      handle: "{papers} papers · {citations} citations",
       url: "https://scholar.google.com/citations?user=IgQU48oAAAAJ",
       icon: "graduation",
     },
@@ -100,7 +102,7 @@ export const siteConfig: SiteConfig = {
     },
     {
       name: "Medium",
-      handle: "⟦@markurtz⟧",
+      handle: "@markurtz",
       url: "https://medium.com/@markurtz",
       icon: "book",
     },
@@ -111,10 +113,5 @@ export const siteConfig: SiteConfig = {
       icon: "file",
     },
   ],
-  stats: [
-    { value: "9.2k", label: "stats.stars" },
-    { value: "10", label: "stats.papers" },
-    { value: "6", label: "stats.patents" },
-    { value: "28", label: "stats.talks" },
-  ],
+  metrics: { stars: 12495, citations: 836 },
 };

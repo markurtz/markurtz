@@ -1,14 +1,16 @@
 ---
 title: Blog
-kicker: Creator · Writer · Storyteller
-lede: ⟦Compression⟧, sawdust and long trips. Everything I've written, in one timeline.
+description: Posts on AI and machine learning, the workshop and my travels, all in one place.
+kicker: Writer · Researcher · Creator
+lede: Machine learning, the workshop and the road. Everything I've written, newest first.
 action: Subscribe
 strings:
   noun: posts
-  pinned: "Pinned [confirm which posts]"
+  pinned: Featured
+  label: Posts
   subscribe: "Subscribe:"
-  empty: No posts match that.
-  emptyHint: "Try a different search, or {clear}."
+  empty: No matches.
+  emptyHint: "Try another search, or {clear}."
 rows:
   feeds:
     - [RSS, blog/feed.xml]

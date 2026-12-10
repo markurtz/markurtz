@@ -1,7 +1,7 @@
 slug: morphing-wing-glider
 sub: builds
 title: Morphing wing RC glider
-desc: "A WashU senior design project (MEMS 411) with Erika Miller and Francis Acquaye: a glider that steers with morphing wings instead of standard control surfaces."
+desc: An RC glider that steers by bending its wings instead of moving flaps.
 year: 2014
 img: yt-W6Tmg3MJHWk
 yt: W6Tmg3MJHWk
@@ -10,4 +10,5 @@ tags:
 ext:
   label: Read the project report
   url: https://repository.library.washu.edu/mems411/11/
-order: 15
+build: "This was my WashU senior design project with Erika Miller and Francis Acquaye: a remote-controlled glider that used morphing wings in place of traditional control surfaces."
+order: 12

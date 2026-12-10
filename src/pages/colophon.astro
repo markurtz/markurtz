@@ -17,7 +17,13 @@ const REPO = "https://github.com/markurtz/markurtz";
 ---
 
 <Base>
-  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede} art="home" />
+  <PageHeader
+    kicker={copy.kicker}
+    title={s["heading"] ?? copy.title}
+    name={copy.title}
+    lede={copy.lede}
+    art="home"
+  />
   <section class="section section--flush">
     <div class="frame">
       <h2 class="h3 colo-h">{copy.sections?.["type"]?.title}</h2>

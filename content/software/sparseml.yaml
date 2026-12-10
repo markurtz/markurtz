@@ -1,7 +1,7 @@
 id: sparseml
 owner: neuralmagic
 name: sparseml
-desc: Where LLM Compressor started.
+desc: "Sparsity and quantization recipes for PyTorch. Became LLM Compressor."
 kind: library
 role: Creator
 lang: Python

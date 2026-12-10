@@ -19,8 +19,8 @@ const copy = pageCopy("link-expired");
   <section class="center-page">
     <div class="frame stack-s">
       <ArtPic kind="edge" name="link-expired" width={960} height={440} cls="edge-art" />
-      <KickLine text={copy.kicker ?? ""} />
-      <h1 class="h1">{copy.title}</h1>
+      {copy.kicker && <KickLine text={copy.kicker} />}
+      <h1 class="h1">{copy.strings?.["heading"] ?? copy.title}</h1>
       <p class="lede">{copy.lede}</p>
       <div class="actions">
         <Btn href={ctx.href("studio/")} label={copy.action ?? ""} kind="primary" />

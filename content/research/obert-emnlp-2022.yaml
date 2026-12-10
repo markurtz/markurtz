@@ -4,7 +4,7 @@ title: "The Optimal BERT Surgeon: Scalable and Accurate Second-Order Pruning for
 authors: E. Kurtic, D. Campos, T. Nguyen, E. Frantar, **M. Kurtz**, B. Fineran, M. Goin, D. Alistarh
 venue: EMNLP 2022
 year: 2022
-cites: 228
+cites: 233
 links:
   - label: arXiv
     url: https://arxiv.org/abs/2203.07259

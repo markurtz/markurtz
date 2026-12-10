@@ -1,9 +1,11 @@
 ---
 title: Speaking
+description: My conference talks, lectures, webinars and podcast appearances on AI and machine learning.
 kicker: Researcher · Speaker · Teacher
-lede: "Shared on stage: keynotes, talks and webinars."
+lede: Conference talks, lectures, webinars and podcast appearances.
 strings:
-  noun: recordings
+  noun: talks
+  label: Talks
   pinned: Featured
 rows:
   filters:

@@ -1,6 +1,7 @@
 ---
-title: Gone, but not lost
-kicker: Engineer · Expired · Revoked
-lede: This link was turned off. Ask whoever sent it for a new one.
-action: See Studio
+title: Link expired
+lede: This link has been turned off. Ask whoever sent it to you for a new one.
+action: Go to Studio
+strings:
+  heading: Gone, but not lost
 ---

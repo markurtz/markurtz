@@ -18,8 +18,12 @@ const { href, eye, title } = Astro.props.card;
     <Held text={eye} />
   </p>
   <h3 class="sc-t">
-    <a class="stretch" href={href}>
+    {href ? (
+      <a class="stretch" href={href}>
+        <Held text={title} />
+      </a>
+    ) : (
       <Held text={title} />
-    </a>
+    )}
   </h3>
 </article>

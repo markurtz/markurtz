@@ -128,9 +128,9 @@ describe("head @smoke", () => {
   });
 
   test("a photo page previews its own photo, and a film page its poster", () => {
-    const photo = parts("studio/[slug]/[which].astro antarctica-2024/1").head;
+    const photo = parts("studio/[slug]/[which].astro antarctica/1").head;
     expect(photo).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+\.jpg"/);
-    const film = parts("studio/[slug]/[which].astro antarctica-2024/film").head;
+    const film = parts("studio/[slug]/[which].astro antarctica/film").head;
     expect(film).toMatch(/og:image" content="[^"]+\/media\/og\/[a-z0-9-]+-poster\.jpg"/);
     // A placeholder film has no MP4 to point og:video at.
     expect(film).not.toContain('og:video" content="');
@@ -192,6 +192,38 @@ describe("head @smoke", () => {
   test("a hosted paper links to its file on the site, relatively", () => {
     const { body } = parts("professional/research.astro");
     expect(body).toMatch(/<a href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/);
+  });
+
+  test("an album shows its moment, story, dates and gear, and its many-trips description", () => {
+    const album = parts("studio/[slug]/index.astro antarctica");
+    expect(album.body).toContain("Canon EOS R8");
+    expect(album.body).not.toContain("[confirm");
+    expect(album.head).toMatch(/content="[^"]*: moments from my trip to /);
+    const many = parts("studio/[slug]/index.astro jetblue-25-for-25").head;
+    expect(many).toContain("25 for 25: moments from North America, across four countries.");
+  });
+
+  test("a coming-soon placeholder has no link, and missing project facts are hidden", () => {
+    const { body } = parts("workshop/index.astro");
+    expect(body).toContain("MAV Grid");
+    expect(body).not.toMatch(/<a[^>]*>\s*MAV Grid/);
+    const project = parts("workshop/[sub]/[slug].astro builds/couches").body;
+    expect(project).not.toContain(">Materials<");
+    expect(project).not.toContain(">Cost<");
+  });
+
+  test("card counts follow their number, and the research count is computed", () => {
+    const { body } = parts("professional/index.astro");
+    expect(body).toMatch(/\d+ papers · \d+ patents/);
+    expect(body).not.toMatch(/\b1 projects\b|\b1 talks\b/);
+  });
+
+  test("the page counts beacon stays out of every non-production build", () => {
+    for (const name of SITE) expect(rendered.get(name)).not.toContain("cloudflareinsights");
+  });
+
+  test("the Colophon asks for permission through its own issue form", () => {
+    expect(parts("colophon.astro").body).toContain("template=permission_request.yml");
   });
 
   test("every embed page links back to its item's page", () => {

@@ -1,7 +1,7 @@
 id: sparsify
 owner: neuralmagic
 name: sparsify
-desc: Sparsity without the code.
+desc: "Sparsify models without writing code."
 kind: library
 role: Creator
 lang: Python

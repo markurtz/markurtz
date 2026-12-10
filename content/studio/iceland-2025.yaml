@@ -1,9 +1,14 @@
 slug: iceland-2025
 region: Europe
-guessed: true
-title: Iceland
-place: The south coast
+title: Chasing Solar Maximum
+place: South and west Iceland
 year: 2025
+dates: "Feb 15–23, 2025"
+camera: Canon EOS R8
+lenses: RF24-240mm F4-6.3 IS USM
+editor: Adobe Lightroom
+moment: "Northern Lights on our very first night, at solar maximum."
+story: "We flew to Iceland in February for one reason: the Northern Lights at solar maximum. After watching the sunrise from the Blue Lagoon straight off the plane, we got lucky with an incredible display on our very first night. The rest of the week felt like a bonus, from frozen waterfalls and black sand beaches to horseback riding and Kirkjufell, the Arrowhead Mountain from Game of Thrones."
 kinds:
   - photo
   - travel
@@ -14,4 +19,4 @@ photos:
 film:
   key: iceland-film
   dur: 0:09
-order: 6
+order: 8

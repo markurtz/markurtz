@@ -36,11 +36,13 @@ const empty: readonly [string, string] | undefined =
 </PageHeader>
 <section
   class="section section--list"
-  aria-label={unmark(fill("list.label", { title: copy.title }))}
+  aria-label={unmark(s["label"] ?? fill("list.label", { title: copy.title }))}
 >
   <div class="frame">
     <ListTemplate
       noun={s["noun"] ?? ""}
+      one={s["one"]}
+      filterLabel={s["filter"]}
       items={items}
       filters={filters}
       groups={groups}

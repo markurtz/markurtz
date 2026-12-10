@@ -4,6 +4,7 @@ title: "Sparse*BERT: Sparse Models Generalize To New Tasks and Domains"
 authors: D. Campos, A. Marques, T. Nguyen, **M. Kurtz**, C. Zhai
 venue: arXiv
 year: 2022
+cites: 4
 links:
   - label: arXiv
     url: https://arxiv.org/abs/2205.12452

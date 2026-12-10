@@ -11,10 +11,10 @@ import Img from "../components/Img.astro";
 import Section from "../components/Section.astro";
 import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
-import type { HomeKind } from "../lib/cards";
+import { fill, type HomeKind } from "../lib/cards";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
-import { siteConfig } from "../site.config";
+import { homeStats } from "../lib/metrics";
 
 const ctx = pageContext("");
 Astro.locals.ctx = ctx;
@@ -49,13 +49,13 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
     </div>
     <div class="frame">
       <ul class="stats" role="list">
-        {siteConfig.stats.map(({ value, label }) => (
+        {homeStats().map(({ value, label, n }) => (
           <li>
             <b>
               <Held text={value} />
             </b>
             <span>
-              <Held text={t(label)} />
+              {n === undefined ? t(label) : fill(label, { n: n.toLocaleString("en-US") })}
             </span>
           </li>
         ))}
@@ -76,7 +76,15 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
       <ul class="doors" role="list">
         {(copy.cards ?? []).map(({ name, path, art, desc, icon }) => (
           <li class="door door--art">
-            <ArtPic kind="heroes" name={art ?? ""} width={1920} height={660} cls="pos-right" lazy />
+            <ArtPic
+              kind="heroes"
+              name={art ?? ""}
+              width={1920}
+              height={660}
+              cls="pos-right"
+              lazy
+              label={fill("art.drawingFor", { page: name })}
+            />
             <div class="door-body">
               <span class="door-icon">
                 <Icon name={icon} />

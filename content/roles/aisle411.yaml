@@ -1,9 +1,8 @@
 id: aisle411
 org: Aisle411
-when: 2015 – 2016
+when: 2015–2016
 titles:
-  - title: Senior Software / ML Engineer [confirm title, dates]
-    when: 2015 – 2016
+  - title: Senior Software / ML Engineer
 bullets:
-  - "[confirm: Mark's line]"
+  - "Built the Shops by Aisle411 Android app, an enterprise SDK and AR apps on Google's Project Tango."
 order: 4

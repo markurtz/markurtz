@@ -29,6 +29,10 @@ import {
 interface Props {
   /** What the items are, in the plural: "repositories". */
   noun: string;
+  /** The noun for one item: "repository". */
+  one?: string | undefined;
+  /** The filter group's label, when "Filter {noun}" doesn't fit. */
+  filterLabel?: string | undefined;
   items: readonly ListItem[];
   filters?: readonly Filter[] | undefined;
   /** The groups; one per year by default. */
@@ -45,6 +49,8 @@ interface Props {
 const t = useTranslations();
 const {
   noun,
+  one = noun.replace(/s$/, ""),
+  filterLabel = fill("list.filter", { noun }),
   items,
   filters = [],
   groups,
@@ -61,10 +67,19 @@ const grouped = groups ?? yearGroups(items);
 const seg = filterCounts(items, filters);
 const marks = groupMarks(items, grouped);
 const [hintBefore, hintAfter = ""] = empty[1].split("{clear}");
-const count = fill(countPlain ? "list.countPlain" : "list.count", { n: items.length, noun });
+const count = fill(countPlain ? "list.countPlain" : "list.count", {
+  n: items.length,
+  noun: items.length === 1 ? one : noun,
+});
 ---
 
-<div class="list" data-list data-noun={noun} data-count-plain={countPlain ? "" : undefined}>
+<div
+  class="list"
+  data-list
+  data-noun={noun}
+  data-one={one}
+  data-count-plain={countPlain ? "" : undefined}
+>
   {pinned.length > 0 && (
     <section class="pin-band" data-pinned aria-label={unmark(pinLabel)}>
       <h2 class="pin-h">
@@ -80,7 +95,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", { n: items.len
   )}
   <div class="toolbar">
     {seg.length > 0 && (
-      <div class="seg" role="group" aria-label={fill("list.filter", { noun })}>
+      <div class="seg" role="group" aria-label={filterLabel}>
         <a href="?" aria-current="true">
           {t("list.all")}
           <i>{items.length}</i>

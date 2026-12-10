@@ -5,6 +5,7 @@
 // One piece of page art (a cover, a hero or an edge picture) as a host the art runtime fills; the
 // still inside shows until it draws. Edge pictures loop like page tops; every other picture is a
 // card's and follows the pointer.
+import { useTranslations } from "../i18n/utils";
 import { artImage, type ArtKind } from "../lib/assets";
 
 interface Props {
@@ -16,9 +17,12 @@ interface Props {
   height: number;
   cls?: string;
   lazy?: boolean;
+  /** The live drawing's label; an edge page's is "Animated drawing". */
+  label?: string | undefined;
 }
 
-const { kind, name, width, height, cls = "", lazy = false } = Astro.props;
+const t = useTranslations();
+const { kind, name, width, height, cls = "", lazy = false, label } = Astro.props;
 const subject = name.replace(/-\d$/, "");
 const edge = /\bedge-art\b/.test(cls);
 const { src } = artImage(kind, subject);
@@ -29,6 +33,7 @@ const { src } = artImage(kind, subject);
     class={`${cls ? `${cls} ` : ""}art page-art`}
     data-page-art={subject}
     data-page-art-aspect="2"
+    data-page-art-label={label ?? t("art.drawing")}
     data-page-art-once
   >
     <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />
@@ -38,6 +43,7 @@ const { src } = artImage(kind, subject);
     class={`${cls ? `${cls} ` : ""}art page-art`}
     data-page-art={subject}
     data-page-art-mode="hover"
+    data-page-art-label={label}
     data-page-art-aspect="1.6667"
   >
     <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />

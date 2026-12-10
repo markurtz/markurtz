@@ -1,7 +1,7 @@
 id: git-versioned
 owner: markurtz
 name: git-versioned
-desc: Let Git set your version.
+desc: "Package versions taken straight from Git tags."
 kind: tool
 role: Author
 lang: Python

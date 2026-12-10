@@ -10,7 +10,7 @@
  * @module
  */
 
-import { siteConfig, type Profile, type Stat } from "../../site.config.ts";
+import { siteConfig, type Profile } from "../../site.config.ts";
 import { useTranslations } from "../../i18n/utils.ts";
 import type {
   Accessibility,
@@ -62,7 +62,6 @@ export interface Site {
   readonly menu: readonly { readonly label: string; readonly path: string }[];
   readonly more: readonly { readonly label: string; readonly path: string }[];
   readonly profiles: readonly Profile[];
-  readonly stats: readonly { readonly value: string; readonly label: string }[];
 }
 
 /** Every collection, put together. */
@@ -178,7 +177,6 @@ const site = (): Site => {
     menu: siteConfig.menu.map(link),
     more: siteConfig.more.map(link),
     profiles: siteConfig.profiles,
-    stats: siteConfig.stats.map((s: Stat) => ({ value: s.value, label: t(s.label) })),
   };
 };
 

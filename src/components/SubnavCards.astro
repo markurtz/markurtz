@@ -16,15 +16,29 @@ interface Props {
     desc: string;
     count?: string | undefined;
   }[];
-  /** Each card's count, by its path, filled into `{n}` in its count line (`{s}` for a plural). */
-  counts?: Readonly<Record<string, number>>;
+  /**
+   * Each card's counts, by its path. A number fills `{n}` in its count line, with `{s}` for a plural;
+   * named counts fill `{name}`, with `{name:s}` for a plural.
+   */
+  counts?: Readonly<Record<string, number | Readonly<Record<string, number>>>>;
 }
 
 const { cards, counts = {} } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
-const countLine = (line: string, n: number | undefined): string =>
-  line.replace("{n}", String(n ?? "")).replace("{s}", n === 1 ? "" : "s");
+const countLine = (
+  line: string,
+  n: number | Readonly<Record<string, number>> | undefined,
+): string =>
+  n === 0
+    ? t("hub.soon")
+    : Object.entries(typeof n === "number" ? { n } : (n ?? {})).reduce(
+        (out, [k, v]) =>
+          out
+            .replaceAll(`{${k}}`, String(v))
+            .replaceAll(k === "n" ? "{s}" : `{${k}:s}`, v === 1 ? "" : "s"),
+        line,
+      );
 ---
 
 <section class="section section--flush" aria-label={t("hub.sections")}>

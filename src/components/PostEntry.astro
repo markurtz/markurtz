@@ -44,9 +44,9 @@ const source = p.source ?? "";
         </a>
       )}
     </h3>
-    {(p.excerpt || !p.hosted) && (
+    {p.excerpt && (
       <p class="bc-excerpt">
-        <Held text={p.excerpt ?? t("post.summary")} />
+        <Held text={p.excerpt} />
       </p>
     )}
     <p class="bc-go">

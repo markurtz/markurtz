@@ -41,6 +41,7 @@ export const initList = (): void => {
   if (!list) return;
   list.dataset["enhanced"] = "";
   const noun = list.dataset["noun"] ?? "items";
+  const one = list.dataset["one"] ?? noun;
   const items = $$("[data-item]", list);
   const input = $<HTMLInputElement>("#q", list);
   const year = $<HTMLSelectElement>("#year", list);
@@ -67,8 +68,8 @@ export const initList = (): void => {
       g.hidden = $$(":scope > ul", g).every((ul) => ul.hidden);
     if (count)
       count.textContent = narrowed
-        ? `${shown} ${noun} for ${parts.join(", ")}`
-        : `${shown} ${noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
+        ? `${shown} ${shown === 1 ? one : noun} for ${parts.join(", ")}`
+        : `${shown} ${shown === 1 ? one : noun}${"countPlain" in list.dataset ? "" : ", newest first"}`;
     // Sub-labels show only under their chosen section.
     for (const a of $$(".seg a[data-parent]", list))
       a.hidden = params.get("section") !== a.dataset["parent"];

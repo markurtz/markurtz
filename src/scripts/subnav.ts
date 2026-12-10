@@ -25,6 +25,7 @@ const swap = (key: string | undefined): void => {
   el.className = "ph-art page-art";
   el.dataset["pageArt"] = key;
   el.setAttribute("data-page-art-once", "");
+  if (old.dataset["pageArtLabel"]) el.dataset["pageArtLabel"] = old.dataset["pageArtLabel"];
   el.dataset["scHome"] = old.dataset["scHome"] ?? old.dataset["pageArt"] ?? "";
   old.replaceWith(el);
   if (el.parentElement) window.PageArt.init(el.parentElement);

@@ -1,11 +1,10 @@
 id: burst
 org: Burst, Inc.
-when: 2016 – 2019
+when: 2016–2019
 titles:
-  - title: Lead Software / ML Engineer [confirm title, dates]
-    when: 2016 – 2019
+  - title: Lead Software / ML Engineer
 bullets:
-  - "[confirm: Mark's line]"
+  - "Built ML deployment and serving for vision and language models, plus backend services handling 100,000+ requests an hour."
 built:
   - kind: research
     id: us-10743042

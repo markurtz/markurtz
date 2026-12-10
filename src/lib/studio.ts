@@ -47,8 +47,8 @@ export const itemLinks =
 export const workKick = (s: Work): string =>
   t(s.yt || s.film ? "studio.kickFilm" : "studio.kickPhoto");
 
-/** When a work was shot: its month (held for launch) and year. */
-export const workWhen = (s: Work): string => fill("studio.month", { year: s.shown ?? s.year });
+/** When a work was shot: its dates. */
+export const workWhen = (s: Work): string => s.dates;
 
 /** The header line on a work page: place · month year · what's inside. */
 export const workMeta = (s: Work): string =>
@@ -60,14 +60,16 @@ export const workMeta = (s: Work): string =>
         : fill("studio.photos", { n: s.photos.length })
   }`;
 
-/** A work page's description. */
-export const workDescription = (s: Work): string =>
-  fill(s.film || s.yt ? "studio.descFilm" : "studio.desc", { title: s.title, place: s.place });
+/** A place as it reads mid-sentence: "the Antarctic Peninsula", "south and west Iceland". */
+const midSentence = (place: string): string =>
+  place.replace(/^(The|South) /, (w) => w.toLowerCase());
 
-/** A work page's opening line: how many days, where. */
-export const workLede = (s: Work): string =>
-  fill(/Peninsula|coast/.test(s.place) ? "studio.ledeOn" : "studio.ledeIn", {
-    place: stPlace(s, false).replace(/^(⟦?)The /, "$1the "),
+/** A work page's description: "{title}: moments from my trip to {place}.", or for an album of many
+ * trips "{title}: moments from {place}." */
+export const workDescription = (s: Work): string =>
+  fill(s.manyTrips ? "studio.descMany" : "studio.desc", {
+    title: s.title,
+    place: midSentence(s.place),
   });
 
 /** A photo's alternative text: "Title, photo 3 of 12". */

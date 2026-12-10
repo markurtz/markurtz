@@ -1,7 +1,7 @@
 id: speculators
 owner: vllm-project
 name: speculators
-desc: Faster generation, same outputs.
+desc: "Speculative decoding for vLLM: faster generation, same outputs."
 kind: library
 role: Creator
 lang: Python

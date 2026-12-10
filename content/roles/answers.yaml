@@ -1,9 +1,8 @@
 id: answers
 org: Answers.com
-when: 2013 – 2015
+when: 2013–2015
 titles:
-  - title: Software Engineer [confirm title, dates]
-    when: 2013 – 2015
+  - title: Software Engineer
 bullets:
-  - "[confirm: Mark's line]"
+  - "Built full-stack web features for what was then a top-20 website, and later led project work."
 order: 5

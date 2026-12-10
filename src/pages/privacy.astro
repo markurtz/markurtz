@@ -32,11 +32,20 @@ const rows = copy.rows?.["collected"] ?? [];
           <tbody>
             {rows.map((row) => (
               <tr>
-                {row.map((cell) => (
-                  <td>
-                    <Held text={cell} />
-                  </td>
-                ))}
+                {row.map((cell) => {
+                  const link = /^\[(.+)\]\((https:\/\/[^)]+)\)$/.exec(cell);
+                  return (
+                    <td>
+                      {link ? (
+                        <a href={link[2]} rel="noopener">
+                          {link[1]}
+                        </a>
+                      ) : (
+                        <Held text={cell} />
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

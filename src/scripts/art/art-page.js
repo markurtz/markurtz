@@ -98,7 +98,7 @@ function plan(r,jin,jout,cfg,U){
 }
 function mkStage(host,k){
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
-  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${NAME[k]} picture, live">${SUBJ[k]}</svg>`;
+  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${(host.dataset.pageArtLabel||"Animated drawing").replace(/"/g,"&quot;")}">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
   const cfg=CFG[k]||{},r=window.ArtMotion.rig(svg,"x/"+k),id=cfg.id||window.ArtMotion.PICK[k]||"A";
   window.ArtMotion.pose(r,0,id);

@@ -8,6 +8,8 @@ import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import { useTranslations } from "../i18n/utils";
 import { heroArt } from "../lib/art";
+import { fill } from "../lib/cards";
+import { plain, unmark } from "../lib/html";
 
 interface Props {
   /** The way up: the last entry with a path becomes the link before the title. */
@@ -15,6 +17,8 @@ interface Props {
   /** The three-part line over the title. */
   kicker?: string | undefined;
   title: string;
+  /** The page's own name, for the art's label, when the heading says something else. */
+  name?: string | undefined;
   /** The muted line under the title; the `lede` slot takes markup instead. */
   lede?: string | undefined;
   /** A small meta line; the `meta` slot takes markup instead. */
@@ -24,7 +28,7 @@ interface Props {
   cls?: string;
 }
 
-const { trail, kicker, title, lede, meta, art, cls = "" } = Astro.props;
+const { trail, kicker, title, name = title, lede, meta, art, cls = "" } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const key = heroArt(ctx.path, art);
@@ -35,7 +39,12 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
 ---
 
 <header class={`ph ${cls}`}>
-  <div class="ph-art page-art" data-page-art={key} data-page-art-once>
+  <div
+    class="ph-art page-art"
+    data-page-art={key}
+    data-page-art-label={unmark(fill("art.drawingFor", { page: plain(name) }))}
+    data-page-art-once
+  >
     <ArtPic kind="heroes" name={key} width={1920} height={660} />
   </div>
   <div class="frame">

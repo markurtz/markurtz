@@ -1,13 +1,13 @@
 slug: entryway-bench
 sub: builds
-tbd:
-  - year
-  - desc
 title: Entryway bench
-desc: A slatted bench with shoe storage underneath.
-year: 2023
+desc: A Japandi bench with a storage rack below and hooks for hats.
+year: 2024
 img: ps553
 tags:
   - furniture
-pin: true
-order: 7
+build: "I modeled it in 3D first, then built it to match the kitchen table. It has a dark frame, a light-stained seat and handles that rise out of the top for contrast. There's a storage rack underneath, and hooks on the side hold hats."
+plans: soon
+materials: SPF lumber
+tools: "Ryobi table saw, miter saw, drills and sanders"
+order: 5

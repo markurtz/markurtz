@@ -71,7 +71,7 @@ export const researchItems = (ctx: PageContext): ListItem[] =>
       kind: "compact",
       card: {
         href: researchLink(ctx, p)?.href ?? `#${p.id}`,
-        eye: p.kind === "Patent" ? `${venueOf(p)} · ${p.year}` : p.venue,
+        eye: [venueOf(p), p.kind === "Patent" ? String(p.year) : ""].filter(Boolean).join(" · "),
         title: plain(p.title),
         iconName: "file",
         external: researchLink(ctx, p)?.external ?? false,

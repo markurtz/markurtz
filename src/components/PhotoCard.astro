@@ -84,7 +84,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
               <span class="vm-hover">
                 <span class="vh">{t("film.hover")}</span>
                 <Icon name="play" />
-                <Held text={`⟦${film.dur}⟧`} />
+                {f?.src && film.dur}
               </span>
             </span>
           ) : (

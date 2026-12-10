@@ -53,7 +53,7 @@ const marks = yearMarks([...seen.values()]);
             </h3>
             <span class="role-when">
               {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
-              <Held text={r.when.replace(" – ", "–")} />
+              <Held text={r.when} />
             </span>
           </header>
           <ul class="tl-titles" role="list">
@@ -62,9 +62,11 @@ const marks = yearMarks([...seen.values()]);
                 <b>
                   <Held text={title} />
                 </b>
-                <span>
-                  <Held text={when} />
-                </span>
+                {when && (
+                  <span>
+                    <Held text={when} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>

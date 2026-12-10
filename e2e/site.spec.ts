@@ -18,13 +18,13 @@ const PAGES = [
   ["workshop/", "Workshop"],
   ["workshop/builds/", "Builds"],
   ["studio/", "Studio"],
-  ["studio/antarctica-2024/", "Antarctica"],
-  ["studio/antarctica-2024/film/", "Antarctica"],
-  ["studio/hawaii-2022/2/", "Hawaii"],
+  ["studio/antarctica/", "Silence at the Bottom of the World"],
+  ["studio/antarctica/film/", "Silence at the Bottom of the World"],
+  ["studio/hawaii-2022/2/", "The Road to Hana"],
   ["blog/", "Blog"],
   ["about/", "Hi, I'm Mark."],
   ["uses/", "My kit"],
-  ["colophon/", "Colophon"],
+  ["colophon/", "How this site is made"],
   ["privacy/", "Privacy"],
   ["accessibility/", "Accessibility"],
 ] as const;
@@ -106,7 +106,7 @@ test.describe("without JavaScript", () => {
 
   test("pages read in full and photos link to their files", async ({ page }) => {
     await page.goto("./studio/hawaii-2022/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Hawaii");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("The Road to Hana");
     expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
     await page.goto("./professional/research/");
     await expect(page.locator("[data-item]:visible")).toHaveCount(

@@ -1,14 +1,11 @@
 slug: pyro-board
 sub: builds
-tbd:
-  - year
-  - desc
 title: Homemade pyro board
-desc: "A Rubens' tube in two dimensions: flames that dance to music."
+desc: "A two-dimensional Rubens' tube: flames that dance to music."
 year: 2017
 img: yt-6O9gJf8F2D8
 yt: 6O9gJf8F2D8
 tags:
   - rig
   - video
-order: 14
+order: 11

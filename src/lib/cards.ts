@@ -25,6 +25,7 @@ import {
 } from "./content";
 import { HOSTED_PAPER } from "./content/schema";
 import { month, plain, type PageContext } from "./html";
+import { citesOf } from "./metrics";
 
 const t = useTranslations();
 
@@ -80,7 +81,9 @@ export const researchLink = (
 };
 
 /** A paper's or patent's venue line, as its record gives it ("Granted patent", "Patent application"). */
-export const venueOf = (p: { kind: string; venue: string }): string => p.venue;
+/** Where a paper appeared; a granted patent's badge already says it, so it shows no venue. */
+export const venueOf = (p: { kind: string; venue: string }): string =>
+  p.kind === "Patent" && p.venue === "Granted patent" ? "" : p.venue;
 
 /** A workshop project's field, marked as a guess where `tbd` holds it for launch. */
 export const wf = (
@@ -92,14 +95,11 @@ export const wf = (
   return (w.tbd ?? []).includes(key) ? `⟦${value}⟧` : String(value); // held-guard: ignore (the tbd list is reported)
 };
 
-/** A Studio work's place: the short area where there is one, marked as a guess where it was guessed. */
-export const stPlace = (s: Work, short = true): string => {
-  const p = (short && s.area) || s.place;
-  return s.guessed ? `⟦${p}⟧` : p; // held-guard: ignore (the record's guessed flag is reported)
-};
+/** A Studio work's place: the short area where there is one. */
+export const stPlace = (s: Work, short = true): string => (short && s.area) || s.place;
 
-/** The line over a Studio title: place and month (months are held for launch). */
-export const stLine = (s: Work): string => `${stPlace(s)} · [confirm month] ${s.shown ?? s.year}`;
+/** The line over a Studio title: place and year. */
+export const stLine = (s: Work): string => `${stPlace(s)} · ${s.shown ?? s.year}`;
 
 /** Where a post lives: its page here, or the original elsewhere. */
 export const postUrl = (ctx: PageContext, p: Post): string =>
@@ -134,7 +134,8 @@ export interface CompactCard {
 
 /** What a small card shows: no image, a one-line eyebrow and a two-line title. */
 export interface SmallCard {
-  readonly href: string;
+  /** Where it links; a card with no link (a coming-soon placeholder) is text only. */
+  readonly href?: string;
   readonly eye: string;
   readonly title: string;
 }
@@ -209,7 +210,9 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
         href: ctx.href(`professional/research/#${p.id}`),
         media: cover("research"),
         tag: { text: p.kind },
-        eye: `${venueOf(p)}${p.cites ? ` · ${fill("card.citations", { n: p.cites })}` : ""}`,
+        eye: [venueOf(p), citesOf(p) ? fill("card.citations", { n: citesOf(p) ?? 0 }) : ""]
+          .filter(Boolean)
+          .join(" · "),
         title: plain(p.title),
       };
     }
@@ -281,7 +284,7 @@ export const builtCards = (
       const p = paperById(id);
       return {
         href: ctx.href(`professional/research/#${p.id}`),
-        eye: venueOf(p),
+        eye: venueOf(p) || p.kind,
         title: plain(p.title),
         iconName: "file",
       };

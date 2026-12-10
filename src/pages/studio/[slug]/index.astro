@@ -21,15 +21,7 @@ import Base from "../../../layouts/Base.astro";
 import { fill, stLine, stPlace } from "../../../lib/cards";
 import { content, type Work } from "../../../lib/content";
 import { dims, pageContext } from "../../../lib/html";
-import {
-  itemLinks,
-  photoAlt,
-  storyDays,
-  workKick,
-  workLede,
-  workMeta,
-  workWhen,
-} from "../../../lib/studio";
+import { itemLinks, photoAlt, storyDays, workKick, workMeta, workWhen } from "../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
@@ -44,7 +36,6 @@ const [w, h] = dims(first);
 const link1 = links(1);
 const film = s.film ? ctx.film(s.film.key) : null;
 const filmLink = links("film");
-const unknown = t("fact.unknown");
 const more3 = content.studio
   .filter((o) => o !== s)
   .toSorted((a, b) => b.year - a.year)
@@ -115,20 +106,16 @@ const offset = s.film ? 0 : 1;
     )}
     <div class="frame trip-intro">
       <div class="trip-text">
-        <p class="lede">
-          <Held text={workLede(s)} />
-        </p>
-        <p class="story">
-          <Held text={t("studio.story")} />
-        </p>
+        <p class="lede">{s.moment}</p>
+        <p class="story">{s.story}</p>
       </div>
       <Facts
         rows={[
           [t("fact.where"), stPlace(s, false)],
           [t("fact.when"), workWhen(s)],
-          [t("fact.camera"), unknown],
-          [t("fact.lenses"), unknown],
-          [t("fact.edited"), unknown],
+          [t("fact.camera"), s.camera],
+          ...(s.lenses ? ([[t("fact.lenses"), s.lenses]] as const) : []),
+          [t("fact.edited"), s.editor],
         ]}
       />
     </div>
@@ -147,7 +134,7 @@ const offset = s.film ? 0 : 1;
         />
       )}
     </div>
-    <p class="frame note-line">{t(s.film ? "studio.noteFilm" : "studio.note")}</p>
+    <p class="frame note-line">{t("studio.note")}</p>
   </article>
   <Section
     id="more-h"

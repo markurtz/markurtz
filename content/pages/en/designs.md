@@ -1,9 +1,10 @@
 ---
 title: Designs
 kicker: Creator · Designer · Modeler
-lede: Plans to make, change and make better.
+lede: Plans to build from, change and improve.
 strings:
-  noun: projects
+  noun: designs
+  itemKicker: Designer · Maker · Modeler
 rows:
   filters:
     - [tag, plans, Plans]

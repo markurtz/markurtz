@@ -30,7 +30,6 @@ const ctx = pageContext(`workshop/${w.sub}/${w.slug}/`);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const name = subName(w.sub);
-const unknown = t("fact.unknown");
 const related = [
   ...content.workshop.filter((o) => o.sub === w.sub && o !== w),
   ...content.workshop.filter((o) => o.sub !== w.sub),
@@ -44,7 +43,7 @@ const related = [
         [t("nav.workshop"), "workshop/"],
         [name, `workshop/${w.sub}/`],
       ]}
-      kicker={pageCopy(w.sub).kicker}
+      kicker={pageCopy(w.sub).strings?.["itemKicker"] ?? pageCopy(w.sub).kicker}
       title={wf(w, "title")}
       lede={wf(w, "desc")}
       art={w.sub}
@@ -72,7 +71,8 @@ const related = [
     </div>
     <div class="frame detail-grid">
       <div class="prose">
-        <h2>{t("workshop.build")}</h2>
+        {(w.build || w.ext) && <h2>{t("workshop.build")}</h2>}
+        {w.build && <p>{w.build}</p>}
         {w.ext && (
           <p>
             <a class="btn" href={w.ext.url} rel="noopener">
@@ -81,9 +81,6 @@ const related = [
             </a>
           </p>
         )}
-        <p>
-          <Held text={t("workshop.log")} />
-        </p>
       </div>
       <aside class="detail-side" aria-label={t("workshop.facts")}>
         <Facts
@@ -91,13 +88,17 @@ const related = [
             [t("fact.category"), name],
             [t("fact.year"), wf(w, "year")],
             [t("fact.status"), w.badge ?? t("workshop.finished")],
-            ...(w.sub === "designs" ? ([[t("fact.files"), wf(w, "files")]] as const) : []),
-            [t("fact.materials"), w.materials ?? unknown],
-            [t("fact.time"), w.time ?? unknown],
-            [t("fact.tools"), w.tools ?? unknown],
-            [t("fact.dimensions"), w.dims ?? unknown],
-            [t("fact.cost"), w.cost ?? unknown],
-            ...(w.ask ? ([[t("fact.ask"), w.ask]] as const) : []),
+            ...(w.files ? ([[t("fact.files"), wf(w, "files")]] as const) : []),
+            ...(w.plans ? ([[t("fact.plans"), t("workshop.plansSoon")]] as const) : []),
+            ...(
+              [
+                [t("fact.materials"), w.materials],
+                [t("fact.time"), w.time],
+                [t("fact.tools"), w.tools],
+                [t("fact.dimensions"), w.dims],
+                [t("fact.cost"), w.cost],
+              ] as const
+            ).filter((r): r is readonly [string, string] => Boolean(r[1])),
           ]}
         />
       </aside>

@@ -10,7 +10,7 @@
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { useTranslations } from "../i18n/utils";
-import { absolute } from "../lib/config";
+import { ANALYTICS_SCRIPT, ANALYTICS_TOKEN, absolute } from "../lib/config";
 import { plain, unmark } from "../lib/html";
 import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../lib/layout";
 import { routeMeta, type PageMeta } from "../lib/routes";
@@ -115,6 +115,14 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
       <slot />
     </main>
     <SiteFooter />
+    {ANALYTICS_TOKEN && (
+      <script
+        is:inline
+        defer
+        src={ANALYTICS_SCRIPT}
+        data-cf-beacon={JSON.stringify({ token: ANALYTICS_TOKEN })}
+      />
+    )}
     <script>
       import { initArt } from "../scripts/art";
       import { initSite } from "../scripts/site";
