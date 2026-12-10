@@ -60,8 +60,8 @@ export interface SiteConfig {
 /** The site's identity. */
 export const siteConfig: SiteConfig = {
   name: "Mark Kurtz",
-  // The GitHub Pages address until the launch plan moves the domain; the move changes this line.
-  url: "https://markurtz.github.io/markurtz/",
+  // The canonical address (launch plan N-021): www and markurtz.github.io/markurtz/ redirect here.
+  url: "https://markurtz.com/",
   logotype: ["mar", "k", "urtz"],
   job: { title: "Member of Technical Staff", org: "Red Hat" },
   menu: [
