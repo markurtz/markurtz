@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- pager ---------- */
 
+/* ---------- pager ---------- */
 .pager {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -30,17 +30,6 @@
 .pager-link--next {
   align-items: flex-end;
   text-align: right;
-}
-.pager-dir {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-ink-muted);
-  font-size: 0.85rem;
-}
-.pager-dir .icon {
-  width: 16px;
-  height: 16px;
 }
 .pager-title {
   font-weight: 600;

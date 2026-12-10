@@ -2,12 +2,11 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- base ---------- */
 
+/* ---------- base ---------- */
 :root {
   --r-lg: 12px;
 }
-
 *,
 *::before,
 *::after {
@@ -105,7 +104,6 @@ main {
 @view-transition {
   navigation: auto;
 }
-
 .frame {
   width: 100%;
   max-width: var(--frame);
@@ -139,6 +137,7 @@ main {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
+  overflow: visible;
 }
 .muted {
   color: var(--color-ink-muted);

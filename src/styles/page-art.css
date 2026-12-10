@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
 /* Ported from the mock's page-art.css: colours for the page-art runtime (N-142). */
+
 /* page-art.css: colours for page-art.js. Ink = currentColor of the host (icon when finished),
    --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). */
 .page-art {
   position: relative;
   overflow: hidden;
   color: var(--plate-ink);
-  --plate-ink: #edeef1;
-  --plate-line: #50afaa;
-  --mk: #7ccbc6;
+  --plate-ink: var(--palette-slate-100);
+  --plate-line: var(--palette-teal-400);
+  --mk: var(--palette-art-glow);
 }
 .page-art svg {
   display: block;
@@ -19,15 +21,13 @@
 .page-art .am-web {
   display: none;
 }
-.page-art .f,
-.pa-still .f {
+.page-art .f {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke: var(--plate-line);
 }
-.page-art .fd,
-.pa-still .fd {
+.page-art .fd {
   fill: var(--plate-line);
 }
 .pa-mk {
@@ -40,14 +40,39 @@
 }
 :root[data-theme="light"] .page-art,
 .light .page-art {
-  --plate-ink: #121b30;
-  --plate-line: #387a77;
-  --mk: #2f8c87;
+  --plate-ink: var(--palette-navy-900);
+  --plate-line: var(--palette-art-line-light);
+  --mk: var(--palette-art-mark-light);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .page-art {
-    --plate-ink: #121b30;
-    --plate-line: #387a77;
-    --mk: #2f8c87;
+    --plate-ink: var(--palette-navy-900);
+    --plate-line: var(--palette-art-line-light);
+    --mk: var(--palette-art-mark-light);
   }
+}
+
+/* page art hosts (build six): cards and edge pictures sit on navy in both themes, like the old covers */
+.art.page-art {
+  display: block;
+  aspect-ratio: 5 / 3;
+}
+.edge-art.page-art {
+  aspect-ratio: 960 / 440;
+}
+html:root .art.page-art {
+  background: var(--palette-navy-950);
+  color: var(--palette-slate-100);
+  --plate-ink: var(--palette-slate-100);
+  --plate-line: var(--palette-teal-400);
+  --mk: var(--palette-art-glow);
+}
+.page-art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-art.page-art {
+  overflow: hidden;
 }

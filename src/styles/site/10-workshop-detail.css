@@ -2,14 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- detail pages: workshop projects ---------- */
 
-.detail-head {
-  padding-block: clamp(32px, 5vw, 72px) clamp(28px, 3vw, 40px);
-}
-.detail-head .lede {
-  margin-top: 20px;
-}
+/* ---------- detail pages: workshop projects ---------- */
 .detail-media {
   overflow: hidden;
   border-radius: 12px;
@@ -39,12 +33,6 @@
     position: sticky;
     top: 92px;
   }
-}
-.detail-gallery {
-  padding-bottom: clamp(40px, 5vw, 64px);
-}
-.detail-gallery .h3 {
-  margin-bottom: 20px;
 }
 .facts {
   display: grid;

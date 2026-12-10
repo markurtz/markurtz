@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- about ---------- */
 
+/* ---------- about ---------- */
 .about-grid {
   display: grid;
   gap: 40px;
@@ -51,4 +51,111 @@
   height: 18px;
   margin-left: auto;
   color: var(--color-ink-muted);
+}
+
+/* Colophon: type samples and color swatches (About final picks) */
+.colo-h {
+  margin: 0 0 16px;
+}
+.colo-h:not(:first-child) {
+  margin-top: 40px;
+}
+.colo-type {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.colo-face {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+}
+.colo-sample {
+  margin: 0;
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--color-ink);
+}
+.colo-face b,
+.colo-swatches b {
+  display: block;
+  font-weight: 650;
+}
+.colo-face small {
+  color: var(--color-ink-muted);
+}
+.colo-swatches {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.colo-swatches li {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.colo-chip {
+  display: block;
+  height: 56px;
+  border-radius: calc(var(--radius-md) - 2px);
+  border: 1px solid var(--color-line);
+  margin-bottom: 6px;
+}
+.colo-chip--teal-500 {
+  background: var(--palette-teal-500);
+}
+.colo-chip--teal-600 {
+  background: var(--palette-teal-600);
+}
+.colo-chip--navy-900 {
+  background: var(--palette-navy-900);
+}
+.colo-chip--navy-950 {
+  background: var(--palette-navy-950);
+}
+.colo-chip--slate-50 {
+  background: var(--palette-slate-50);
+}
+.colo-swatches code {
+  font: 500 0.8rem/1 var(--font-mono);
+  color: var(--color-ink-muted);
+}
+.colo-build {
+  max-width: 560px;
+}
+.colo-build + .prose {
+  margin-top: 40px;
+}
+.privacy-table td:last-child {
+  white-space: normal;
+}
+.foot-base a {
+  color: inherit;
+}
+.uses-item b {
+  display: block;
+  font-weight: 650;
+}
+.uses-item small {
+  display: block;
+}
+.uses-item .uses-why {
+  margin-top: 2px;
+}
+
+/* Colophon type samples: classes in place of the mock's inline font styles, so the CSP needs no style hashes for them */
+.colo-sample--display {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.colo-sample--body {
+  font-family: var(--font-body);
+}
+.colo-sample--mono {
+  font-family: var(--font-mono);
 }

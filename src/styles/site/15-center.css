@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- center pages: 404, link expired, sign-in ---------- */
 
+/* ---------- center pages: 404, link expired, sign-in ---------- */
 .center-page {
   padding-block: clamp(64px, 12vw, 144px);
   text-align: center;
@@ -25,19 +25,6 @@
 .center-page .kicker::before {
   display: none;
 }
-.center-icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-mark) 14%, transparent);
-  color: var(--color-link);
-}
-.center-icon .icon {
-  width: 24px;
-  height: 24px;
-}
 .edge-art {
   display: block;
   width: min(100%, 560px);
@@ -45,14 +32,10 @@
   margin-inline: auto;
   border-radius: var(--radius-lg);
 }
-.edge-art--card {
-  width: 100%;
-  margin: 0 0 4px;
-  border-radius: var(--radius-md);
-}
 
 /* Page header, styled after the share banners: no box; trail, title and meta line up with the
    site header, and the art sits on the right, fading into the page background at its edges */
+
 /* Header box (Mark, 2026-11-24): the art stays inside the header's padding, the same box as the text,
    and the header ends one --ph-gap above the next section's content */
 .ph {
@@ -77,12 +60,36 @@
   width: min(44%, 900px);
   color: var(--color-ink);
   -webkit-mask-image:
-    linear-gradient(to right, transparent, #000 12%, #000 90%, transparent),
-    linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+    linear-gradient(
+      to right,
+      transparent,
+      var(--palette-black) 12%,
+      var(--palette-black) 90%,
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      var(--palette-black) 10%,
+      var(--palette-black) 90%,
+      transparent
+    );
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(to right, transparent, #000 12%, #000 90%, transparent),
-    linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+    linear-gradient(
+      to right,
+      transparent,
+      var(--palette-black) 12%,
+      var(--palette-black) 90%,
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      var(--palette-black) 10%,
+      var(--palette-black) 90%,
+      transparent
+    );
   mask-composite: intersect;
 }
 .ph-art svg {
@@ -96,6 +103,7 @@
   gap: 14px;
   max-width: min(54%, 660px);
 }
+
 /* art on the right, title and buttons on the left (Mark, 2026-11-24); stacked only on phones */
 @media (min-width: 720px) and (max-width: 1023px) {
   .ph-art {
@@ -159,10 +167,12 @@
 .ph + .section {
   padding-top: 0;
 }
+
 /* sub-page links right under the header: the section after them gets one normal gap, not two */
 .ph + .section--flush:has(> .frame > .subnav-cards):not(:has(+ .section--tint)) {
   padding-bottom: 0;
 }
+
 /* Sub-page cards (Mark, 2026-11-24): light text cards with a hairline; the page-top art shows the page you point at */
 .sp-grid3 {
   display: grid;
@@ -263,11 +273,35 @@
     aspect-ratio: 5 / 2;
     margin-bottom: 4px;
     -webkit-mask-image:
-      linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
-      linear-gradient(to bottom, transparent, #000 18%, #000 78%, transparent);
+      linear-gradient(
+        to right,
+        transparent,
+        var(--palette-black) 14%,
+        var(--palette-black) 86%,
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        transparent,
+        var(--palette-black) 18%,
+        var(--palette-black) 78%,
+        transparent
+      );
     mask-image:
-      linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
-      linear-gradient(to bottom, transparent, #000 18%, #000 78%, transparent);
+      linear-gradient(
+        to right,
+        transparent,
+        var(--palette-black) 14%,
+        var(--palette-black) 86%,
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        transparent,
+        var(--palette-black) 18%,
+        var(--palette-black) 78%,
+        transparent
+      );
   }
   .ph-art svg {
     position: absolute;
@@ -292,22 +326,6 @@
   .ph-text {
     max-width: none;
   }
-}
-
-.signin {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: min(100%, 440px);
-  padding: clamp(28px, 4vw, 40px);
-  text-align: left;
-}
-.signin:hover,
-.signin:focus-within {
-  border-color: var(--color-line);
-}
-.signin .form {
-  margin-top: 8px;
 }
 .sample {
   padding: 12px 14px;
@@ -348,48 +366,42 @@ th {
 tbody tr:last-child td {
   border-bottom: 0;
 }
-.table-wrap + .form-note {
-  margin-top: 12px;
-}
-.credits {
-  margin-top: 24px;
-}
-.credits td:first-child a {
-  color: var(--color-ink);
-}
-.set-list {
-  display: grid;
-  gap: 12px;
-  margin: 0;
+
+/* Clients: one "Your sets" list, each set with its photos, details and ways in */
+.ways {
+  margin: -8px 0 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--color-line);
 }
-.set-row {
-  display: flex;
-  flex-wrap: wrap;
+.way {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-areas: "ic main status" "ic val val" "ic act act";
+  gap: 6px 12px;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line);
 }
-.set-name {
-  font-weight: 600;
+.way:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
-.sheet {
-  width: calc(100% - 32px);
-  max-width: 460px;
-  padding: 28px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface);
+.way .status {
+  grid-area: status;
+}
+.btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-ink-muted);
+}
+.btn--quiet:hover {
   color: var(--color-ink);
-  box-shadow: var(--shadow-overlay);
+  border-color: var(--color-line);
 }
-.sheet::backdrop {
-  background: rgb(11 18 32 / 0.55);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-}
-.sheet .actions {
-  margin-top: 8px;
+@media (min-width: 760px) {
+  .way {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 220px) 96px auto;
+    grid-template-areas: "ic main val status act";
+  }
 }

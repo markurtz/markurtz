@@ -36,7 +36,7 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 | Group | Command | What it does |
 | :---- | :------ | :----------- |
 | Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock`, `actions.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub |
-| Workspace | `mise run format` | Rewrites files into their format, and writes `src/styles/tokens.css` and the README's site blocks. `--check` only reports |
+| Workspace | `mise run format` | Rewrites files into their format, and writes `src/styles/tokens.css`, `src/lib/tokens.ts` and the README's site blocks. `--check` only reports |
 | Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
 | Verify | `mise run lint` | Static checks, the site's type check included |
 | Verify | `mise run test` | Tests by type and level: every type at sanity by default (see [Testing](#testing)) |
@@ -63,7 +63,7 @@ Key locations:
 
 - `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
-- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on), and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css` and the README's site blocks for `repo:format`.
+- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on), and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css`, `src/lib/tokens.ts` and the README's site blocks for `repo:format`.
 - `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
@@ -165,7 +165,7 @@ To change tags on photos already uploaded without exporting again, update the ke
 ## Quality Checks
 
 - **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro.
-- **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, a CHANGELOG check, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`.
+- **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, a CHANGELOG check, [oxlint](https://oxc.rs/docs/guide/usage/linter), `astro check` and a color check: every color in the site comes from `design/tokens.json`, as a `var()` or `color-mix()` of one in CSS, or the same hex elsewhere (`src/lib/tokens.ts` has them for scripts). After the build, `web:build` fails on a class in `src/styles` that nothing renders.
 - **Scans:** [gitleaks](https://github.com/gitleaks/gitleaks), `mise audit`, [osv-scanner](https://google.github.io/osv-scanner/), [zizmor](https://docs.zizmor.sh/) and the runtime licence allowlist.
 
 ## Testing
@@ -207,5 +207,5 @@ Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) fo
 ## Troubleshooting
 
 - **A tool is missing or the wrong version:** run `mise run setup`, then `mise doctor`. Make sure mise is [activated](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell, so the pinned tools come first on your `PATH`.
-- **`format --check` says tokens.css or the README is out of date:** run `mise run format` and commit the result. Edit `design/tokens.json` or `content/`, never the generated files.
+- **`format --check` says tokens.css, tokens.ts or the README is out of date:** run `mise run format` and commit the result. Edit `design/tokens.json` or `content/`, never the generated files.
 - **Link check failures:** `mise run lint` and `mise run test --int` check local links; `mise run test --int --weekly` checks external ones too. For an external link that is down, wait before adding it to `.config/lychee.toml`.

@@ -25,7 +25,6 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
       body {
         font: 14px/1.4 system-ui, sans-serif;
         margin: 2rem;
-        color: #1b2333;
       }
       ul {
         display: grid;
@@ -35,7 +34,7 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
         list-style: none;
       }
       li {
-        border: 1px solid #d5dbe6;
+        border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
         border-radius: 0.5rem;
         padding: 0.75rem;
       }
@@ -52,7 +51,7 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
       }
       small {
         display: block;
-        color: #5b6477;
+        color: color-mix(in srgb, currentColor 65%, transparent);
       }
     </style>
   </head>

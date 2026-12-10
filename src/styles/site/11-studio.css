@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- studio work pages ---------- */
 
+/* ---------- studio work pages ---------- */
 .media-hero {
   position: relative;
   isolation: isolate;
@@ -12,7 +12,7 @@
   align-items: flex-end;
   min-height: min(78vh, 760px);
   background: var(--palette-navy-950);
-  color: #fff;
+  color: var(--palette-white);
 }
 .media-hero > img,
 .media-hero > .art.page-art {
@@ -30,27 +30,17 @@
   z-index: -1;
   background: linear-gradient(
     to top,
-    rgb(11 18 32 / 0.88) 0%,
-    rgb(11 18 32 / 0.25) 55%,
-    rgb(11 18 32 / 0.35) 100%
+    color-mix(in srgb, var(--palette-navy-950) 88%, transparent) 0%,
+    color-mix(in srgb, var(--palette-navy-950) 25%, transparent) 55%,
+    color-mix(in srgb, var(--palette-navy-950) 35%, transparent) 100%
   );
 }
 .media-hero-text {
   padding-block: clamp(32px, 5vw, 64px);
 }
 .media-hero .h1 {
-  color: #fff;
+  color: var(--palette-white);
   max-width: 18ch;
-}
-.media-hero .crumbs ol,
-.media-hero .crumbs a {
-  color: rgb(237 238 241 / 0.78);
-}
-.media-hero .crumbs [aria-current] {
-  color: #fff;
-}
-.media-hero .crumbs li + li::before {
-  color: rgb(237 238 241 / 0.5);
 }
 .media-hero-meta {
   display: flex;
@@ -58,7 +48,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 16px;
-  color: rgb(237 238 241 / 0.9);
+  color: color-mix(in srgb, var(--palette-slate-100) 90%, transparent);
   font-size: 1rem;
   font-weight: 500;
 }
@@ -110,6 +100,7 @@
   border-radius: 6px;
   background: var(--color-surface-sunken);
 }
+
 /* Each photo's aspect ratio, to the nearest 1/20, from ratioClass() in src/lib/gallery.ts */
 .gallery .r-6 {
   --r: 0.3;
@@ -308,10 +299,10 @@
   height: 44px;
   border: 0;
   border-radius: 50%;
-  background: rgb(11 18 32 / 0.5);
+  background: color-mix(in srgb, var(--palette-navy-950) 50%, transparent);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  color: #fff;
+  color: var(--palette-white);
   cursor: pointer;
 }
 .heart[aria-pressed="true"] {
@@ -333,7 +324,7 @@
   font-size: 0.9rem;
 }
 .pv::backdrop {
-  background: #000;
+  background: var(--palette-navy-950);
 }
 .pv[open] {
   display: block;
@@ -366,13 +357,13 @@
 }
 .pv-frame:has(video) {
   bottom: 96px;
-  background: #000;
+  background: var(--palette-navy-950);
 }
 .pv-frame video {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  background: var(--palette-navy-950);
 }
 .pv-ic {
   position: absolute;
@@ -384,11 +375,11 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgb(11 18 32 / 0.55);
+  background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
-  color: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-white) 16%, transparent);
+  color: var(--palette-white);
   cursor: pointer;
 }
 .pv-ic:hover {
@@ -418,7 +409,11 @@
   justify-content: space-between;
   gap: 10px 16px;
   padding: 48px 16px 14px;
-  background: linear-gradient(to top, rgb(11 18 32 / 0.85), rgb(11 18 32 / 0));
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--palette-navy-950) 85%, transparent),
+    color-mix(in srgb, var(--palette-navy-950) 0%, transparent)
+  );
   pointer-events: none;
 }
 .pv-foot > * {
@@ -432,7 +427,7 @@
   margin-left: 10px;
   font: 400 0.82rem/1 var(--font-mono);
   font-style: normal;
-  color: rgb(237 238 241 / 0.75);
+  color: color-mix(in srgb, var(--palette-slate-100) 75%, transparent);
 }
 .pv-strip {
   display: flex;
@@ -480,8 +475,8 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(11 18 32 / 0.35);
-  color: #fff;
+  background: color-mix(in srgb, var(--palette-navy-950) 35%, transparent);
+  color: var(--palette-white);
 }
 .pv-strip-play .icon {
   width: 14px;
@@ -496,7 +491,7 @@
 /* Cinema band: a work's film, large on navy, with its title under it */
 .cin {
   background: var(--palette-navy-950);
-  color: #fff;
+  color: var(--palette-white);
 }
 .cin-in {
   max-width: 1100px;
@@ -507,7 +502,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background: #000;
+  background: var(--palette-black);
 }
 @media (min-width: 700px) {
   .cin-in video {
@@ -522,19 +517,8 @@
   margin-inline: auto;
   padding: 20px clamp(16px, 3vw, 32px) 28px;
 }
-.cin .crumbs ol {
-  margin-bottom: 4px;
-}
-.cin .crumbs ol,
-.cin .crumbs a,
-.cin .crumbs [aria-current] {
-  color: rgb(237 238 241 / 0.78);
-}
-.cin .crumbs li + li::before {
-  color: rgb(237 238 241 / 0.5);
-}
 .wk-title {
-  color: #fff;
+  color: var(--palette-white);
   font-size: clamp(1.9rem, 1.5rem + 1.6vw, 2.8rem);
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -545,9 +529,359 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: rgb(237 238 241 / 0.78);
+  color: color-mix(in srgb, var(--palette-slate-100) 78%, transparent);
 }
 .wk-meta .icon {
   width: 16px;
   height: 16px;
+}
+
+/* Studio: each work a full row, so the photos lead */
+.view--feature {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.view--feature .gc-main {
+  aspect-ratio: 4 / 3;
+}
+@media (min-width: 700px) {
+  .view--feature .gc-main {
+    aspect-ratio: 2 / 1;
+  }
+}
+.view--feature .gc-title {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 2rem);
+}
+.view--feature .gc-eye {
+  font-size: 0.92rem;
+}
+.view--feature .gc--over .gc-over {
+  padding: 96px 28px 26px;
+}
+
+/* Studio work pages: plain-facts lede, then the story text (Studio final picks) */
+.trip-text .story {
+  margin-top: 16px;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--color-ink-muted);
+  max-width: 60ch;
+}
+.lede.story {
+  margin-block: 24px;
+  max-width: 60ch;
+}
+.gc-over .tbd--ask,
+.cin .tbd--ask,
+.media-hero .tbd--ask,
+.hm-tag .tbd {
+  color: var(--palette-amber-300);
+  background: color-mix(in srgb, var(--palette-black) 35%, transparent);
+}
+.gc-over .tbd,
+.media-hero .tbd {
+  background: color-mix(in srgb, var(--palette-black) 25%, transparent);
+}
+.seg a[hidden] {
+  display: none;
+}
+.seg .seg-sub {
+  font-size: 0.9em;
+}
+
+/* Client gallery: select, quick picks, share one photo, batches */
+.pick {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid var(--palette-white);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--palette-navy-950) 35%, transparent);
+  color: transparent;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.pick .icon {
+  width: 18px;
+  height: 18px;
+}
+.pick:hover {
+  color: color-mix(in srgb, var(--palette-white) 70%, transparent);
+}
+.pick[aria-pressed="true"] {
+  background: var(--color-mark);
+  border-color: var(--color-mark);
+  color: var(--palette-white);
+}
+
+/* The one copy-link button on every photo and film (Studio and Clients): round glass, opens to "Copy link" on hover, says "Copied". */
+.tile-acts {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+.tile-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-white) 16%, transparent);
+  color: var(--palette-white);
+  font: 600 0.8rem/1 var(--font-display);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.tile-link .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tile-link .tl-say {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 180ms,
+    opacity 150ms,
+    margin 180ms;
+}
+.tile-link:hover .tl-say,
+.tile-link:focus-visible .tl-say,
+.tile-link.is-said .tl-say {
+  max-width: 8em;
+  margin-left: 6px;
+  opacity: 1;
+}
+.tile-link:hover,
+.tile-link.is-said {
+  background: var(--palette-teal-600);
+}
+@media (hover: hover) {
+  .tile-acts .tile-link {
+    opacity: 0;
+    transition:
+      opacity 150ms,
+      background 150ms;
+  }
+  .gallery li:hover .tile-link,
+  .item-media:hover .tile-link,
+  .cin-box:hover .tile-link,
+  .media-hero:hover .tile-link,
+  .tile-acts:focus-within .tile-link,
+  .tile-link.is-said,
+  .tile-link[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
+.tile-acts--hero {
+  top: auto;
+  bottom: 16px;
+  right: 16px;
+}
+.tile-menu {
+  position: absolute;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-overlay);
+}
+.tile-menu[hidden] {
+  display: none;
+}
+.tile-menu button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 500 0.92rem/1.2 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.tile-menu button:hover,
+.tile-menu button:focus-visible {
+  background: var(--color-surface-sunken);
+  outline: none;
+}
+.cin-box {
+  position: relative;
+}
+.pv-acts {
+  top: 14px;
+  right: 68px;
+  z-index: 3;
+}
+.pv-acts[hidden] {
+  display: none;
+}
+.pv-acts .tile-link {
+  opacity: 1;
+  height: 44px;
+  min-width: 44px;
+  background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-white) 16%, transparent);
+  color: var(--palette-white);
+}
+.pv-acts .tile-link:hover {
+  background: var(--palette-teal-600);
+}
+.tile-menu.is-fixed {
+  position: fixed;
+}
+
+/* What a link allows, as check or cross chips. */
+.can {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
+  color: var(--color-ink);
+  font: 600 0.85rem/1.2 var(--font-display);
+}
+.can .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--color-link);
+}
+.check.is-off {
+  opacity: 0.5;
+}
+
+/* One Studio photo or film on its own page: what a copied link opens. */
+.item-head {
+  padding-block: clamp(20px, 4vw, 40px) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.item-title {
+  margin: 0;
+}
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.item-meta .icon {
+  width: 16px;
+  height: 16px;
+}
+.item-fig {
+  margin: 0 0 clamp(24px, 4vw, 48px);
+}
+.item-media {
+  position: relative;
+  display: block;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--palette-navy-950);
+}
+.item-media img,
+.item-media video,
+.item-media .art.page-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 82vh;
+  object-fit: contain;
+  margin-inline: auto;
+}
+.item-media--film video {
+  aspect-ratio: 16 / 9;
+}
+.item-cap {
+  margin-top: 10px;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 14%, var(--color-surface));
+  color: var(--color-link);
+}
+@media (max-width: 479px) {
+  [data-sel-group] {
+    display: none;
+  }
+}
+
+/* Photo timeline: rail of moments, unit scaled to the photos' span, strip on top */
+.ptl-m {
+  margin-top: 28px;
+  scroll-margin-top: 90px;
+}
+.ptl-y {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.6rem);
+}
+.ptl-y small {
+  display: block;
+  margin-top: 4px;
+  font: 500 0.82rem/1.35 var(--font-body);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+@media (min-width: 900px) {
+  .ptl-m.rail {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .ptl-y {
+    position: sticky;
+    top: 90px;
+    align-self: start;
+    padding-top: 0;
+  }
+}
+
+/* three-part line on the photo and film tops (Studio works) */
+.media-hero .ph-trail ol,
+.cin .ph-trail ol {
+  margin-bottom: 6px;
+}
+.media-hero .ph-trail li:last-child > *,
+.cin .ph-trail li:last-child > * {
+  color: var(--palette-art-glow);
+}
+
+/* path title on the Studio photo and film tops */
+.media-hero .ph-up,
+.cin .ph-up {
+  color: color-mix(in srgb, var(--palette-slate-100) 72%, transparent);
+}
+.media-hero .ph-up:hover,
+.cin .ph-up:hover {
+  color: var(--palette-white);
+}
+.media-hero .ph-sep,
+.cin .ph-sep {
+  color: color-mix(in srgb, var(--palette-slate-100) 45%, transparent);
 }

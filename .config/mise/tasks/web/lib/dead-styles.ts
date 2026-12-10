@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The dead-style check (style pass N-026, N-092): after the build, every class selector in
+ * `src/styles` must match something: a class in the built pages or scripts, or one the source can
+ * render (a component's markup shows a class even when no content uses it yet, such as the photo
+ * timeline before an album has two photos). `web:build` runs it:
+ * `node .config/mise/tasks/web/lib/dead-styles.ts [out]`.
+ *
+ * A class made from a template (`dot--${language}`, `r-${ratio}`) counts through its prefix. The
+ * few that nothing can show are in `ALLOWED`, each with its reason.
+ *
+ * @module
+ */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** The stylesheets. */
+const STYLES = "src/styles";
+/** The generated token file holds no selectors worth checking. */
+const SKIP = new Set(["tokens.css", "fonts.css"]);
+
+/**
+ * Classes nothing in the build can show, and why each is kept. Keep this list short: a class here
+ * is one the check can't vouch for.
+ */
+export const ALLOWED: Readonly<Record<string, string>> = {};
+
+/** Where the source that renders classes lives. */
+const SOURCE_DIRS = ["src", "packages"];
+/** Source files that can hold a class name (stylesheets don't count: they're what's checked). */
+const SOURCE_FILE = /\.(astro|[cm]?[jt]sx?|mdx?)$/;
+
+/** Every class in a stylesheet's selectors, with the line it's first on. */
+export const selectorClasses = (css: string): Map<string, number> => {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const found = new Map<string, number>();
+  let depth = 0;
+  let start = 0;
+  // A prelude is the text before a `{` that isn't inside a declaration block.
+  const blocks: boolean[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      const prelude = text.slice(start, i);
+      const isRule = !prelude.trim().startsWith("@");
+      const insideDeclarations = blocks.length > 0 && blocks.at(-1) === true;
+      if (isRule && !insideDeclarations) {
+        for (const m of prelude.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
+          const line = text.slice(0, start + (m.index ?? 0)).split("\n").length;
+          if (!found.has(m[1] as string)) found.set(m[1] as string, line);
+        }
+      }
+      blocks.push(isRule);
+      depth++;
+      start = i + 1;
+    } else if (c === "}") {
+      blocks.pop();
+      depth--;
+      start = i + 1;
+    } else if (c === ";" && (blocks.at(-1) ?? false) === false) {
+      // A statement at-rule such as @import ends a prelude.
+      start = i + 1;
+    } else if (c === ";") {
+      start = i + 1;
+    }
+  }
+  return found;
+};
+
+/** Every file under a folder. */
+const walk = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+  );
+
+/** What the build ships that can carry a class: the class attributes of its pages, and its scripts. */
+export const shipped = (out: string): { classes: Set<string>; scripts: string } => {
+  const classes = new Set<string>();
+  let scripts = "";
+  for (const file of walk(out)) {
+    if (file.endsWith(".html") || file.endsWith(".svg")) {
+      const html = readFileSync(file, "utf8");
+      for (const m of html.matchAll(/\bclass="([^"]*)"/g))
+        for (const name of (m[1] as string).split(/\s+/)) if (name) classes.add(name);
+    } else if (/\.m?js$/.test(file)) scripts += `${readFileSync(file, "utf8")}\n`;
+  }
+  return { classes, scripts };
+};
+
+/**
+ * What the source can render: every file's text, and the prefixes of classes built from a
+ * template, such as `dot--` from `dot--${lang}`.
+ */
+export const source = (
+  dirs: readonly string[] = SOURCE_DIRS,
+): { text: string; prefixes: string[] } => {
+  let text = "";
+  for (const dir of dirs)
+    for (const file of walk(dir))
+      if (SOURCE_FILE.test(file) && !file.includes("node_modules"))
+        text += `${readFileSync(file, "utf8")}\n`;
+  const prefixes = [
+    ...new Set([...text.matchAll(/([a-z][\w-]*-)\$\{/g)].map((m) => m[1] as string)),
+  ];
+  return { text, prefixes };
+};
+
+/** Whether a script mentions a class name as a whole word. */
+const inScripts = (scripts: string, name: string): boolean =>
+  new RegExp(`(?<![\\w-])${name.replace(/[-]/g, "\\-")}(?![\\w-])`).test(scripts);
+
+/** Runs the check. Returns the exit code. */
+const main = (out: string): number => {
+  const { classes, scripts } = shipped(out);
+  const src = source();
+  const dead: string[] = [];
+  for (const file of walk(STYLES).filter(
+    (f) => f.endsWith(".css") && !SKIP.has(f.split("/").at(-1) ?? ""),
+  )) {
+    for (const [name, line] of selectorClasses(readFileSync(file, "utf8"))) {
+      if (
+        classes.has(name) ||
+        name in ALLOWED ||
+        inScripts(scripts, name) ||
+        inScripts(src.text, name) ||
+        src.prefixes.some((p) => name.startsWith(p))
+      )
+        continue;
+      dead.push(`${file}:${line}: .${name} matches nothing the site or its source shows`);
+    }
+  }
+  for (const d of dead) console.error(d);
+  if (dead.length > 0)
+    console.error(
+      `${dead.length} class(es) are unused: remove their rules, or add them to ALLOWED in .config/mise/tasks/web/lib/dead-styles.ts with a reason.`,
+    );
+  return dead.length > 0 ? 1 : 0;
+};
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv[2] ?? "out");
+}

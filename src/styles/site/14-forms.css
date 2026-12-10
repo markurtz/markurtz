@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- forms ---------- */
 
+/* ---------- forms ---------- */
 .form {
   display: flex;
   flex-direction: column;
@@ -61,29 +61,6 @@
 }
 .field [aria-invalid="true"] {
   border-color: var(--color-danger);
-}
-.field-error {
-  margin-top: 6px;
-  color: var(--color-danger);
-  font-size: 0.875rem;
-}
-.form-note {
-  color: var(--color-ink-muted);
-  font-size: 0.875rem;
-}
-.trap {
-  position: absolute;
-  left: -9999px;
-}
-.choices {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.choices legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-weight: 600;
 }
 .check {
   display: flex;

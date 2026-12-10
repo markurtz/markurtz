@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- list template ---------- */
 
+/* ---------- list template ---------- */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -41,7 +41,7 @@
   background: var(--color-surface-raised);
   color: var(--color-ink);
   box-shadow:
-    0 1px 3px rgb(11 18 32 / 0.16),
+    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
     0 0 0 1px var(--color-line);
 }
 .seg i {
@@ -121,12 +121,6 @@
   background-position: right 14px center;
   background-size: 16px;
 }
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -176,6 +170,7 @@
   height: 16px;
   color: var(--color-mark);
 }
+
 /* Pinned work in a tinted band; then each year as a large numeral in a left rail */
 .pin-band {
   padding: clamp(16px, 2.4vw, 28px);
@@ -199,6 +194,7 @@
 .featured {
   margin-top: 4px;
 }
+
 /* Highlights: small cards in the pinned band */
 .view--compact {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
@@ -263,6 +259,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 /* Large grid: Studio, where the photos lead */
 .view--grid-lg {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
@@ -273,14 +270,6 @@
 }
 .view--grid-lg .gc--over .gc-over {
   padding: 72px 24px 22px;
-}
-.ft2-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .rail {
   display: grid;
@@ -300,13 +289,13 @@
   }
   .rail-y {
     padding-top: 14px;
+    position: sticky;
+    top: 90px;
+    align-self: start;
   }
   .rail:has(.view--rows) .rail-y {
     padding-top: 10px;
   }
-}
-.view--rows:not(.view--pinned) > li:first-child > .post-row {
-  padding-top: 4px;
 }
 .list.is-narrowed [data-pinned] {
   display: none;
@@ -324,4 +313,142 @@
   color: var(--color-ink);
   font-size: 1.1rem;
   font-weight: 650;
+}
+
+/* Pinned band first on list pages, 24px above the filters (Professional final picks) */
+.list > .pin-band {
+  margin-bottom: 24px;
+}
+.rc-cite {
+  margin-left: auto;
+}
+.repo--closed .repo-icon {
+  color: var(--color-ink-muted);
+}
+
+/* Client gallery filters */
+.facets {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.facet {
+  display: grid;
+  gap: 6px;
+}
+@media (min-width: 760px) {
+  .facet {
+    grid-template-columns: 130px minmax(0, 1fr);
+    align-items: center;
+  }
+}
+.btn--danger {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--palette-white);
+}
+.btn--danger:hover {
+  filter: brightness(1.08);
+}
+
+/* Jump bar: the same track above every timeline (list pages, Professional, photo pages) */
+.jump {
+  margin: 4px 0 28px;
+}
+[data-group][id],
+.rail[id],
+.ptl-m {
+  scroll-margin-top: 96px;
+}
+.roles + .jump,
+.section .jump:first-child {
+  margin-top: 0;
+}
+
+/* Client gallery toolbar: the list pages' toolbar, with filter menus in place of search */
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: var(--color-ink);
+}
+.seg button[aria-current] {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
+    0 0 0 1px var(--color-line);
+}
+
+/* Year timeline (Mark, 2026-11-24, A + B): year links beside the count; the year in the left column stays pinned */
+.tl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin: 0 0 28px;
+}
+.tl-row .count {
+  margin: 0;
+}
+.tl-row--solo {
+  justify-content: flex-start;
+}
+.tl-row .jump {
+  margin: 0;
+}
+.tl-row .count.vh + .jump {
+  margin-left: auto;
+}
+.tl-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font: 500 0.8rem/1.6 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.tl-links-l {
+  color: var(--color-ink-muted);
+  margin-right: 2px;
+}
+.tl-links a {
+  color: var(--color-ink-muted);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1.5px solid transparent;
+  transition:
+    color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+.tl-links a:hover {
+  color: var(--color-ink);
+}
+.tl-links a[aria-current] {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-mark);
+}
+.tl-links a.is-off {
+  opacity: 0.35;
+}
+.ptl > .tl-row {
+  margin-bottom: 8px;
 }

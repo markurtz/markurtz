@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- buttons, chips, badges ---------- */
 
+/* ---------- buttons, chips, badges ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -44,7 +44,7 @@
   border-color: transparent;
 }
 .btn--light {
-  background: #fff;
+  background: var(--palette-white);
   color: var(--palette-navy-900);
   border-color: transparent;
 }

@@ -2,40 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
+
 /* ---------- page heroes and sections ---------- */
-
-.page-hero {
-  padding-block: clamp(40px, 6vw, 88px) clamp(32px, 4vw, 56px);
-}
-.page-hero .lede {
-  margin-top: 20px;
-}
-.crumbs ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 20px;
-  padding: 0;
-  list-style: none;
-  font-size: 0.9rem;
-  color: var(--color-ink-muted);
-}
-.crumbs li + li::before {
-  content: "/";
-  margin-right: 6px;
-  color: var(--color-line-strong);
-}
-.crumbs a {
-  color: var(--color-ink-muted);
-  text-decoration: none;
-}
-.crumbs a:hover {
-  color: var(--color-link);
-}
-.crumbs [aria-current] {
-  color: var(--color-ink);
-}
-
 .section {
   padding-block: clamp(56px, 7vw, 104px);
 }
@@ -61,4 +29,20 @@
   margin-top: 10px;
   color: var(--color-ink-muted);
   font-size: 1.05rem;
+}
+
+/* Parent page link before the title (options under review, 2026-11-23) */
+.ph-up {
+  color: var(--color-ink-muted);
+  text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.12em;
+  font-weight: 700;
+}
+.ph-up:hover {
+  color: var(--color-link);
+}
+.ph-sep {
+  color: var(--color-line-strong);
+  font-weight: 400;
+  margin: 0 0.18em;
 }

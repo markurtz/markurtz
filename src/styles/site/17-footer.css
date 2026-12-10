@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- footer: side by side, on the page background ---------- */
 
+/* ---------- footer: side by side, on the page background ---------- */
 .site-foot {
   margin-top: auto;
   border-top: 1px solid var(--color-line);

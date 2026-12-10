@@ -18,6 +18,17 @@
  * data-art-motion-loop="A|B|C" picks a candidate for one picture; PICK sets the default per subject.
  * Only transforms and the link paths change per frame, and only for pictures on screen.
  */
+
+import { palette } from "../../lib/tokens";
+
+/** The art's colors, from the brand tokens (style pass N-024). */
+const ART = {
+  glow: palette["art-glow"],
+  glowSoft: palette["art-glow-soft"],
+  glowBright: palette["art-glow-bright"],
+  ink: palette["slate-100"],
+  page: palette["navy-950"],
+};
 (() => {
 "use strict";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -36,14 +47,14 @@ const f2 = (v) => Math.round(v * 100) / 100;
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const hex = (h) => { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(" ")})`;
-const GLOW = hex("#7CCBC6");
+const GLOW = hex(ART.glow);
 
 /* ---------------- loading and rigging ---------------- */
 
 function toSvg(text, view) {
   let t = text.replace(/<metadata>.*?<\/metadata>/s, "").replace(/ xmlns:c2pa="[^"]*"/, "");
   if (view === "page") {
-    t = t.replace(/<defs>.*?<\/defs>/s, "").replace(/<rect [^>]*\/>/g, "").replace(/(fill|stroke)="#EDEEF1"/g, '$1="currentColor"')
+    t = t.replace(/<defs>.*?<\/defs>/s, "").replace(/<rect [^>]*\/>/g, "").replace(new RegExp(`(fill|stroke)="${ART.ink}"`, "g"), '$1="currentColor"')
       .replace('preserveAspectRatio="xMidYMid slice"', 'preserveAspectRatio="xMaxYMid slice"');
   } else {
     t = t.replace(/<rect width="(\d+)" height="(\d+)" fill="url\(#scrim\)"\/>/, "").replace(/<defs>.*?<\/defs>/s, "");
@@ -472,18 +483,18 @@ const PARTS = {
     const sig = seg(p, 0.46, 0.72), sb = bump(sig);
     if (sig > 0 && sig < 1) {
       if (V === "A") {
-        const c = [P[4].c[0], P[4].bb[1]], rays = extra(r, "_rays", () => { const g = svgEl("g"); r.oAttrs.forEach((at) => g.setAttribute(at.name, at.value)); g.style.stroke = "#7CCBC6"; for (let i = 0; i < 7; i++) g.appendChild(svgEl("path")); return g; });
+        const c = [P[4].c[0], P[4].bb[1]], rays = extra(r, "_rays", () => { const g = svgEl("g"); r.oAttrs.forEach((at) => g.setAttribute(at.name, at.value)); g.style.stroke = ART.glow; for (let i = 0; i < 7; i++) g.appendChild(svgEl("path")); return g; });
         const e = ease(sig);
         [...rays.children].forEach((ln, i) => { const ang = (-160 + i * 23.3) * Math.PI / 180, r0 = S * (0.06 + 0.05 * e), r1 = r0 + S * 0.07 * (1 - e * 0.6); ln.setAttribute("d", `M${f2(c[0] + Math.cos(ang) * r0)} ${f2(c[1] + Math.sin(ang) * r0)}L${f2(c[0] + Math.cos(ang) * r1)} ${f2(c[1] + Math.sin(ang) * r1)}`); });
         rays.style.opacity = String(Math.min(1, (1 - e) * 2.2));
         for (let j = 0; j < P.length; j++) tint[j] = Math.max(tint[j] || 0, 0.55 * (1 - e) * Math.min(1, sig * 8));
       } else if (V === "B") {
         out[3] = mul(lens, Sc(1, 1 - 0.95 * sb, P[3].c));
-        const lr = (P[2].bb[2] - P[2].bb[0]) / 2, glowC = extra(r, "_lensFlash", () => svgEl("circle", { fill: "#7CCBC6" }));
+        const lr = (P[2].bb[2] - P[2].bb[0]) / 2, glowC = extra(r, "_lensFlash", () => svgEl("circle", { fill: ART.glow }));
         glowC.setAttribute("cx", f2(lc[0])); glowC.setAttribute("cy", f2(lc[1])); glowC.setAttribute("r", f2(lr * 0.9)); glowC.style.opacity = String(0.35 * sb);
         tint[2] = sb * 0.8;
       } else {
-        const ring = extra(r, "_ping", () => { const c = svgEl("circle", { fill: "none" }); c.style.stroke = "#7CCBC6"; c.style.strokeWidth = String(r.dotR * 1.6); return c; });
+        const ring = extra(r, "_ping", () => { const c = svgEl("circle", { fill: "none" }); c.style.stroke = ART.glow; c.style.strokeWidth = String(r.dotR * 1.6); return c; });
         const e = ease(sig), r0 = (P[1].bb[2] - P[1].bb[0]) / 2;
         ring.setAttribute("cx", f2(lc[0])); ring.setAttribute("cy", f2(lc[1])); ring.setAttribute("r", f2(r0 * (1 + 0.9 * e))); ring.style.opacity = String((1 - e) * Math.min(1, sig * 10));
         tint[1] = (1 - e) * Math.min(1, sig * 10) * 0.8;
@@ -556,7 +567,7 @@ function addTip(r) {
   const ar = (ex * dx + ey * dy) / d2, ai = (ey * dx - ex * dy) / d2; // complex scale a = (s1 - s0) / (m1 - m0)
   const map = ([x, y]) => { const u = x - m0[0], w = y - m0[1]; return [s0[0] + ar * u - ai * w, s0[1] + ai * u + ar * w]; };
   const pts = MARK_TIP.map(map), sc = Math.hypot(ar, ai);
-  const g = svgEl("g"), tip = svgEl("path", { d: "M" + pts.map((q) => `${f2(q[0])} ${f2(q[1])}`).join("L") + "Z", fill: "#5CBDB7", stroke: "#5CBDB7", "stroke-width": f2(0.4 * sc), "stroke-linejoin": "round" });
+  const g = svgEl("g"), tip = svgEl("path", { d: "M" + pts.map((q) => `${f2(q[0])} ${f2(q[1])}`).join("L") + "Z", fill: ART.glowSoft, stroke: ART.glowSoft, "stroke-width": f2(0.4 * sc), "stroke-linejoin": "round" });
   g.appendChild(tip); r.svg.appendChild(g); r.tipG = g; r.tipEnd = s1;
 }
 function moveTip(r, v) {
@@ -588,7 +599,7 @@ function typewriter(r, order) {
     const bbs = order.map((j) => P[j].bb), hgt = Math.max(...bbs.map((b) => b[3] - b[1])) * 0.92, cy = bbs.reduce((t, b) => t + (b[1] + b[3]) / 2, 0) / n, gap = S * 0.045;
     const wide = V === "B" ? (bbs[0][2] - bbs[0][0]) * 0.55 : Math.max(r.dotR * 1.8, S * 0.012);
     const x = k === 0 ? bbs[0][0] - gap - wide : bbs[k - 1][2] + gap;
-    const caret = extra(r, "_caret", () => svgEl("rect", { fill: "#7CCBC6" }));
+    const caret = extra(r, "_caret", () => svgEl("rect", { fill: ART.glow }));
     caret.setAttribute("x", f2(x)); caret.setAttribute("y", f2(cy - hgt / 2)); caret.setAttribute("width", f2(wide)); caret.setAttribute("height", f2(hgt)); caret.setAttribute("rx", f2(Math.min(wide / 2, r.dotR)));
     const typing = T_.add.some((t) => p >= t - 0.03 && p < t + 0.06) || T_.del.some((t) => p >= t - 0.03 && p < t + 0.04);
     const blink = typing ? 1 : Math.floor(p * 16) % 2 === 0 ? 1 : 0.12;
@@ -602,7 +613,7 @@ function overlayRect(r, [x0, y0, x1, y1]) {
   const g = document.createElementNS(SVGNS, "g"), o = document.createElementNS(SVGNS, "g"), d = document.createElementNS(SVGNS, "g"), path = document.createElementNS(SVGNS, "path");
   r.oAttrs.forEach((at) => o.setAttribute(at.name, at.value));
   const dd = `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
-  path.setAttribute("d", dd); path.style.fill = r.view === "page" ? "var(--bg)" : "#0B1220"; path.style.stroke = "none"; o.appendChild(path);
+  path.setAttribute("d", dd); path.style.fill = r.view === "page" ? "var(--bg)" : ART.page; path.style.stroke = "none"; o.appendChild(path);
   r.copyT.forEach((t) => { const c = document.createElementNS(SVGNS, "path"); c.setAttribute("d", dd); if (t) c.setAttribute("transform", t); o.appendChild(c); });
   d.setAttribute("fill", r.dFill);
   for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { const c = document.createElementNS(SVGNS, "circle"); c.setAttribute("cx", f2(x)); c.setAttribute("cy", f2(y)); c.setAttribute("r", r.dotR); d.appendChild(c); }
@@ -634,7 +645,7 @@ const WEB_KERNEL = (() => {
   for (let k = 1; k * D <= 0.22; k += 2) { const t = k * D; l.push([t, Math.exp(-z * om * t) * Math.sin(od * t)]); }
   const s = l.reduce((a, [, w]) => a + w, 0); return l.map(([g, w]) => [g, w / s]);
 })();
-const WEB_INK = [[0x47, 0x55, 0x69], [0x4f, 0xa0, 0x9f]], WEB_LINE = [[0x64, 0x74, 0x8b], [0x78, 0xbd, 0xbc]];
+const WEB_INK = [hex(palette["slate-600"]), hex(palette["art-ramp-5"])], WEB_LINE = [hex(palette["slate-500"]), hex(palette["art-ramp-edge-5"])];
 const mixc = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const rgb = (c) => `rgb(${c.join(" ")})`;
 
@@ -832,7 +843,7 @@ function buildWeb(r) {
   if (r.kind === "professional" && parts[3]) parts[3].samples.forEach(([x, y], k, A) => k % 3 === 0 && anchors.push({ j: 3, t: k / (A.length - 1), x, y, zone: 1 }));
   links.forEach((l) => (l.L0 = Math.hypot(l[1].x - l[0].x, l[1].y - l[0].y)));
   // colour by level: slate at rest on the edges, teal toward the centre, bright teal where the web is working
-  const lvCol = (t, A) => rgb(t < 0.62 ? mixc(A[0], A[1], t / 0.62) : mixc(A[1], [0x9c, 0xe9, 0xe1], (t - 0.62) / 0.38));
+  const lvCol = (t, A) => rgb(t < 0.62 ? mixc(A[0], A[1], t / 0.62) : mixc(A[1], hex(ART.glowBright), (t - 0.62) / 0.38));
   const ink = [...Array(BANDS).keys()].map((b) => lvCol(b / (BANDS - 1), WEB_INK)), line = [...Array(BANDS).keys()].map((b) => lvCol(b / (BANDS - 1), WEB_LINE));
   // a hand-drawn wobble for each strand, fixed per strand (used by the sketched stroke style)
   links.forEach((l, i) => (l.wob = ((((i * 2654435761) >>> 0) % 1000) / 1000 - 0.5) * 0.05));
@@ -1150,9 +1161,9 @@ function apply(r, s, mode, k) {
     const al = r.alpha && r.alpha[j];
     p.wrap.style.opacity = al != null && al < 0.999 ? String(Math.max(0, al)) : "";
     const ws = Math.max(glow ? glow(R) : 0, (r.ptint && r.ptint[j]) || 0);
-    p.og.style.stroke = ws > 0.02 ? `color-mix(in srgb, #7CCBC6 ${Math.round(ws * 85)}%, currentColor)` : "";
+    p.og.style.stroke = ws > 0.02 ? `color-mix(in srgb, ${ART.glow} ${Math.round(ws * 85)}%, currentColor)` : "";
     p.og.style.strokeOpacity = ""; // no opacity step when the pulse arrives (it flashed the subject)
-    p.dg.style.fill = ws > 0.02 ? `color-mix(in srgb, #7CCBC6 ${Math.round(ws * 85)}%, currentColor)` : "";
+    p.dg.style.fill = ws > 0.02 ? `color-mix(in srgb, ${ART.glow} ${Math.round(ws * 85)}%, currentColor)` : "";
   });
   // node positions
   for (const n of r.nodes) {
@@ -1162,7 +1173,7 @@ function apply(r, s, mode, k) {
     else if (n.warpedDot) { if (n.el) { n.el.setAttribute("cx", n.x); n.el.setAttribute("cy", n.y); } n.warpedDot = false; }
     n.px = q[0]; n.py = q[1];
     if (pj >= 0 && r.free && r.free.has(pj)) { const b = ap(r.base[n.g], n.x, n.y); n.fx = b[0]; n.fy = b[1]; n.isFree = true; } else n.isFree = false;
-    if (pj >= 0 && n.el) { const rv = r.reveal && r.reveal[pj]; const t = rv != null ? (n.t > rv + 0.004 ? -r.revealHide : rv < 1 ? Math.max(0, 1 - (rv - n.t) / 0.07) : 0) : r.tint ? r.tint(n) : 0; if (t > 0.01) { n.el.style.fill = `color-mix(in srgb, #5CBDB7 ${Math.round(t * 100)}%, currentColor)`; n.el.style.opacity = ""; n.tinted = true; } else if (t < -0.01) { n.el.style.fill = ""; n.el.style.opacity = String(Math.max(0, 1 + t * 0.85)); n.tinted = true; } else if (n.tinted) { n.el.style.fill = ""; n.el.style.opacity = ""; n.tinted = false; } }
+    if (pj >= 0 && n.el) { const rv = r.reveal && r.reveal[pj]; const t = rv != null ? (n.t > rv + 0.004 ? -r.revealHide : rv < 1 ? Math.max(0, 1 - (rv - n.t) / 0.07) : 0) : r.tint ? r.tint(n) : 0; if (t > 0.01) { n.el.style.fill = `color-mix(in srgb, ${ART.glowSoft} ${Math.round(t * 100)}%, currentColor)`; n.el.style.opacity = ""; n.tinted = true; } else if (t < -0.01) { n.el.style.fill = ""; n.el.style.opacity = String(Math.max(0, 1 + t * 0.85)); n.tinted = true; } else if (n.tinted) { n.el.style.fill = ""; n.el.style.opacity = ""; n.tinted = false; } }
   }
   const still = G.every(isI) && !r.warp && !r.dash && !r.reveal;
   if (r.W) {

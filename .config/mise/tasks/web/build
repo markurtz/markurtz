@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Build the site into out/ for its folder, then check its size budget"
+#MISE description="Build the site into out/ for its folder, then check its styles and size budget"
 #USAGE flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
 set -euo pipefail
 case "${usage_target:-}" in
@@ -16,4 +16,6 @@ esac
 export WEB_BASE_PATH="$base"
 echo "-- web: build for $base"
 pnpm exec astro build
+# Every class in the stylesheets is one the site or its source shows (style pass N-026).
+node .config/mise/tasks/web/lib/dead-styles.ts out
 pnpm exec size-limit

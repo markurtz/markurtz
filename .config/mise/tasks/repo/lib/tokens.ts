@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Writes `src/styles/tokens.css` from `design/tokens.json` (W3C Design Tokens), so the tokens have
- * one source (N-053, N-134). With `--check` it writes nothing and fails when the CSS is out of date.
+ * Writes `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json` (W3C Design
+ * Tokens), so the tokens have one source for CSS, scripts, the manifest and the page head (N-053,
+ * N-134; style pass N-024). With `--check` it writes nothing and fails when either is out of date.
  * `repo:format` runs it:
  * `node .config/mise/tasks/repo/lib/tokens.ts [--check]`.
  *
@@ -19,6 +20,8 @@ import { join } from "node:path";
 const SOURCE = "design/tokens.json";
 /** The generated CSS, relative to the repo. */
 const OUTPUT = "src/styles/tokens.css";
+/** The generated TypeScript module, relative to the repo. */
+const OUTPUT_TS = "src/lib/tokens.ts";
 /** The browser's root font size, for px to rem. */
 const ROOT_PX = 16;
 
@@ -140,13 +143,16 @@ const render = (tokens: Record<string, Group>): string => {
     lines.push(`  --ease-${name}: cubic-bezier(${curve});`);
   }
   const dark = theme("dark");
-  const darkExtra = ["--shadow-overlay: 0 12px 32px rgb(0 0 0 / .5);", "color-scheme: dark;"];
+  const darkExtra = [
+    "--shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-black) 50%, transparent);",
+    "color-scheme: dark;",
+  ];
   return `/* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 /* Mark Kurtz brand tokens. Generated from ${SOURCE} (W3C Design Tokens 2025.10) by .config/mise/tasks/repo/lib/tokens.ts. Edit the JSON, not this file. */
 :root {
 ${lines.join("\n")}
-  --shadow-overlay: 0 12px 32px rgb(11 18 32 / .18), 0 2px 6px rgb(11 18 32 / .08);
+  --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-navy-950) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--palette-navy-950) 8%, transparent);
   --focus-ring: 2px solid var(--color-mark);
   --focus-offset: 2px;
   color-scheme: light;
@@ -166,13 +172,63 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 };
 
 /**
+ * Renders the TypeScript module: the palette, and each theme's roles resolved to hex, for code that
+ * can't read CSS variables (the art scripts, the manifest, the page head, standalone pages).
+ *
+ * @param tokens The parsed token file.
+ * @returns The module's source.
+ */
+const renderTs = (tokens: Record<string, Group>): string => {
+  const color = tokens["color"] as Group;
+  const palette = Object.fromEntries(
+    entries(color["palette"]).map(([name, token]) => [
+      name,
+      (token.$value as Hex).hex.toUpperCase(),
+    ]),
+  );
+  const resolve = (value: unknown): string => {
+    const name = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value))?.[1];
+    const hex = name === undefined ? undefined : palette[name];
+    if (hex === undefined) throw new Error(`Unsupported color alias: ${String(value)}`);
+    return hex;
+  };
+  const roles = (mode: string): string =>
+    entries(color[mode])
+      .map(
+        ([name, token]) => `  ${JSON.stringify(name)}: ${JSON.stringify(resolve(token.$value))},`,
+      )
+      .join("\n");
+  return `// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// Mark Kurtz brand tokens. Generated from ${SOURCE} by .config/mise/tasks/repo/lib/tokens.ts. Edit the JSON, not this file.
+
+/** Every palette color, as uppercase hex. */
+export const palette = {
+${Object.entries(palette)
+  .map(([name, hex]) => `  ${JSON.stringify(name)}: ${JSON.stringify(hex)},`)
+  .join("\n")}
+} as const;
+
+/** The light theme's color roles, resolved to hex. */
+export const light = {
+${roles("light")}
+} as const;
+
+/** The dark theme's color roles, resolved to hex. */
+export const dark = {
+${roles("dark")}
+} as const;
+`;
+};
+
+/**
  * Formats the CSS with the repo's formatter (oxfmt's npm build), so the file it writes is the one
  * `mise run format` keeps and the check compares like with like.
  */
-const formatted = (css: string): string => {
+const formatted = (css: string, name = "tokens.css"): string => {
   const dir = mkdtempSync(join(tmpdir(), "tokens-"));
   try {
-    const file = join(dir, "tokens.css");
+    const file = join(dir, name);
     writeFileSync(file, css);
     const run = spawnSync(
       "pnpm",
@@ -188,23 +244,31 @@ const formatted = (css: string): string => {
   }
 };
 
-/** Writes or checks the CSS. Returns the exit code. */
+/** Writes or checks both generated files. Returns the exit code. */
 const main = (check: boolean): number => {
-  const css = formatted(render(JSON.parse(readFileSync(SOURCE, "utf8")) as Record<string, Group>));
-  if (check) {
-    let current = "";
-    try {
-      current = readFileSync(OUTPUT, "utf8");
-    } catch {
-      /* missing counts as out of date */
+  const tokens = JSON.parse(readFileSync(SOURCE, "utf8")) as Record<string, Group>;
+  const outputs: [string, string][] = [
+    [OUTPUT, formatted(render(tokens))],
+    [OUTPUT_TS, formatted(renderTs(tokens), "tokens.ts")],
+  ];
+  let status = 0;
+  for (const [file, text] of outputs) {
+    if (check) {
+      let current = "";
+      try {
+        current = readFileSync(file, "utf8");
+      } catch {
+        /* missing counts as out of date */
+      }
+      if (current === text) continue;
+      console.error(`${file} is out of date with ${SOURCE}: run \`mise run format\`.`);
+      status = 1;
+    } else {
+      writeFileSync(file, text);
+      console.log(`Wrote ${file}`);
     }
-    if (current === css) return 0;
-    console.error(`${OUTPUT} is out of date with ${SOURCE}: run \`mise run format\`.`);
-    return 1;
   }
-  writeFileSync(OUTPUT, css);
-  console.log(`Wrote ${OUTPUT}`);
-  return 0;
+  return status;
 };
 
 process.exitCode = main(process.argv.includes("--check"));

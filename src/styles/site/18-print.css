@@ -2,8 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Ported from the mock's site.css; sections keep its order (N-054). */
-/* ---------- print: Professional prints as a résumé ---------- */
 
+/* ---------- print: Professional prints as a résumé ---------- */
 @media print {
   .site-head,
   .site-foot,
@@ -16,17 +16,12 @@
     display: none !important;
   }
   body {
-    background: #fff;
-    color: #000;
+    background: var(--palette-white);
+    color: var(--palette-black);
     font-size: 10.5pt;
   }
-  .page-hero,
   .section {
     padding-block: 8pt;
-  }
-  .tl-item {
-    padding-block: 10pt;
-    break-inside: avoid;
   }
   a {
     color: inherit;

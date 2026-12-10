@@ -16,6 +16,7 @@ import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../li
 import { filmFile, flatKey, versionOf } from "../lib/media-files";
 import { content } from "../lib/content";
 import { routeMeta, type PageMeta } from "../lib/routes";
+import { dark, light } from "../lib/tokens";
 import { siteConfig } from "../site.config";
 import "../styles/index.css";
 
@@ -56,8 +57,8 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     {p.base && <base href={p.base} />}
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
     <meta name="description" content={description} />
     {p.noindex || PREVIEW_BUILD ? (
