@@ -42,7 +42,23 @@ export const sectionName = (section: string): string => t(`nav.${section}` as Ui
 export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
 /** The words for a talk's tier. */
-export const tierName = (tier: number): string => t(`tier.${tier}` as UiKey);
+/** A talk's date line: "Oct 2025" when its month is known, else its year. */
+export const talkWhen = (k: {
+  readonly year: number;
+  readonly month?: number | undefined;
+}): string =>
+  k.month === undefined
+    ? String(k.year)
+    : month(`${k.year}-${String(k.month).padStart(2, "0")}-01`);
+
+/** A talk's kind as its card names it: Talk, Lecture, Webinar or Podcast. */
+export const talkKind = (k: { readonly tags: readonly string[] }): string =>
+  cap(k.tags[0] ?? "talk");
+
+/** The label of a talk's event link: Event page, Session page, Episode page or Event post. */
+export const eventLabel = (k: {
+  readonly eventKind?: "event" | "session" | "episode" | "post" | undefined;
+}): string => t(`talk.${k.eventKind ?? "event"}` as UiKey);
 
 /** Where a software card links: its repository on GitHub, or its own page when it isn't open source. */
 export const repoUrl = (r: {
@@ -183,7 +199,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
         href: ctx.href(`professional/speaking/#${k.id}`),
         media: k.yt ? { img: `yt-${k.yt}` } : cover("speaking"),
         play: Boolean(k.yt),
-        eye: `${tierName(k.tier)} · ${k.year}`,
+        eye: `${talkKind(k)} · ${talkWhen(k)}`,
         title: k.title,
       };
     }

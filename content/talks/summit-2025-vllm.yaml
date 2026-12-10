@@ -1,9 +1,11 @@
 id: summit-2025-vllm
 tier: 2
 title: Real-world artificial intelligence deployments with vLLM
-venue: "Red Hat Summit 2025, Boston"
+venue: "Red Hat Summit 2025, Boston · Community Day breakout"
 year: 2025
+month: 5
 event: "https://events.experiences.redhat.com/widget/redhat/sum25/SessionCatalog2025/session/1744402216627001ABKC"
+eventKind: session
 tags:
   - talk
 org: red-hat

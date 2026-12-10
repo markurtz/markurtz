@@ -128,8 +128,13 @@ export const schemasFor = (labels: Labels) => {
       title: text,
       venue: text,
       year,
+      /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
+      month: z.number().int().min(1).max(12).optional(),
       yt: text.optional(),
       event: url.optional(),
+      /** What the event link is, for its label: an event page (the default), a session page, an
+       * episode page or an event post. */
+      eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
       tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
       org,
     })

@@ -3,8 +3,9 @@ tier: 3
 title: "Sparsifying YOLOv5 for 10x Better Performance, 12x Smaller File Size, and Cheaper Deployment"
 venue: Neural Magic demo
 year: 2021
+month: 9
 yt: RqoID642Djc
 tags:
-  - demo
+  - webinar
 org: neural-magic
-order: 29
+order: 27

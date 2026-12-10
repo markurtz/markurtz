@@ -146,6 +146,16 @@ describe("head @smoke", () => {
     expect(parts("404.astro").head).toMatch(/<base href="[^"]+">/);
   });
 
+  test("a talk card shows its kind and month, and names its link by what it is", () => {
+    const { body } = parts("professional/speaking.astro");
+    expect(body).toMatch(/Webinar · Aug 2026/);
+    expect(body).toMatch(/Talk · Mar 2024/);
+    expect(body).toMatch(/Webinar · 2023/);
+    expect(body).not.toMatch(/Keynote ·/);
+    expect(body).toMatch(/practicalai\/221" rel="noopener">Episode page/);
+    expect(body).toMatch(/1744402216627001ABKC" rel="noopener">Session page/);
+  });
+
   test("a talk with no recording links its event page; one with both links it under the venue", () => {
     const { body } = parts("professional/speaking.astro");
     expect(body).toMatch(

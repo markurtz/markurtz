@@ -1,10 +1,11 @@
 id: sparsification-recipes-pytorch
 tier: 3
 title: Using Sparsification Recipes with PyTorch
-venue: Neural Magic
+venue: Neural Magic tutorial
 year: 2021
+month: 5
 yt: axW5KxS3dEs
 tags:
   - webinar
 org: neural-magic
-order: 30
+order: 29

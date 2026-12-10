@@ -3,8 +3,9 @@ tier: 3
 title: "vLLM Office Hours #28: GuideLLM, evaluate your LLM deployments for real-world inference"
 venue: vLLM Office Hours
 year: 2025
+month: 6
 yt: crwoAti-mOI
 tags:
   - webinar
 org: red-hat
-order: 16
+order: 4

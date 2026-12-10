@@ -8,7 +8,7 @@ research:
   kind: [Paper, Patent, Report]
   topic: [quantization, speculative decoding, sparsity, pruning]
 talks:
-  kind: [talk, lecture, webinar, podcast, demo]
+  kind: [talk, lecture, webinar, podcast]
 workshop:
   sub: [builds, designs, code]
   tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]

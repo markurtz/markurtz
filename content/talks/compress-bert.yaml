@@ -1,10 +1,10 @@
 id: compress-bert
 tier: 3
 title: How to Compress Your BERT NLP Models For Very Efficient Inference
-venue: Webinar
+venue: Neural Magic webinar
 year: 2022
 yt: hk-6j6hgsVU
 tags:
   - webinar
 org: neural-magic
-order: 26
+order: 24

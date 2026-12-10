@@ -1,10 +1,11 @@
 id: acdc-sparse-training
 tier: 3
 title: Sparse Training of Neural Networks Using AC/DC
-venue: Neural Magic
+venue: Neural Magic research explainer
 year: 2023
+month: 2
 yt: npcT5VO6YOA
 tags:
   - webinar
 org: neural-magic
-order: 23
+order: 14

@@ -3,8 +3,9 @@ tier: 2
 title: Fastest YOLOv5 CPU Inference with Sparsity and DeepSparse
 venue: Ultralytics YOLO Vision
 year: 2022
+month: 10
 yt: 5HiYlF8Gxy8
 tags:
   - talk
 org: neural-magic
-order: 8
+order: 20

@@ -9,8 +9,7 @@ import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import VideoButton from "./VideoButton.astro";
-import { useTranslations } from "../i18n/utils";
-import { cap, fill, tierName } from "../lib/cards";
+import { eventLabel, fill, talkKind, talkWhen } from "../lib/cards";
 import type { Talk } from "../lib/content";
 import { unmark } from "../lib/html";
 
@@ -20,8 +19,7 @@ interface Props {
 }
 
 const { talk: k, withId = true } = Astro.props;
-const kind = k.tags[0] ?? "talk";
-const t = useTranslations();
+const label = eventLabel(k);
 const sizes = k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 1000px) 33vw, 100vw";
 ---
 
@@ -33,7 +31,7 @@ const sizes = k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 10
       class="video video--event"
       href={k.event}
       rel="noopener"
-      aria-label={unmark(fill("talk.openEvent", { title: k.title }))}
+      aria-label={unmark(fill("talk.openEvent", { label, title: k.title }))}
     >
       <ArtPic kind="covers" name="speaking" width={640} height={360} lazy />
       <span class="play">
@@ -43,7 +41,7 @@ const sizes = k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 10
   )}
   <div class="talk-body">
     <p class="eyebrow">
-      {kind === "talk" ? tierName(k.tier) : cap(kind)} · {k.year}
+      {talkKind(k)} · {talkWhen(k)}
     </p>
     <h3 class="talk-title">
       <Held text={k.title} />
@@ -51,10 +49,10 @@ const sizes = k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 10
     <p class="muted">
       <Held text={k.venue} />
     </p>
-    {k.yt && k.event && (
+    {k.event && (
       <p class="talk-event">
         <a href={k.event} rel="noopener">
-          {t("talk.event")}
+          {label}
           <Ext />
         </a>
       </p>

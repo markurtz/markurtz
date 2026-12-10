@@ -3,8 +3,9 @@ tier: 3
 title: Deploy LLMs More Efficiently with vLLM and Neural Magic
 venue: Neural Magic webinar
 year: 2024
+month: 7
 yt: yh1I1hCO5YU
 tags:
   - webinar
 org: neural-magic
-order: 18
+order: 10

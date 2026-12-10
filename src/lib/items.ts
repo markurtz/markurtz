@@ -9,7 +9,16 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import { postExternal, postUrl, repoUrl, researchLink, stPlace, venueOf, wsSmall } from "./cards";
+import {
+  postExternal,
+  postUrl,
+  repoUrl,
+  researchLink,
+  talkWhen,
+  stPlace,
+  venueOf,
+  wsSmall,
+} from "./cards";
 import { content, type Post, type Project } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
@@ -80,7 +89,12 @@ export const talkItems = (): ListItem[] =>
     card: { kind: "talk", talk: k },
     compact: {
       kind: "compact",
-      card: { href: `#${k.id}`, eye: `${k.venue} · ${k.year}`, title: k.title, iconName: "mic" },
+      card: {
+        href: `#${k.id}`,
+        eye: `${k.venue} · ${talkWhen(k)}`,
+        title: k.title,
+        iconName: "mic",
+      },
     },
     pinned: k.featured,
     year: k.year,

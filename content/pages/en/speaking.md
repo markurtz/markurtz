@@ -11,5 +11,4 @@ rows:
     - [kind, lecture, Lectures]
     - [kind, webinar, Webinars]
     - [kind, podcast, Podcasts]
-    - [kind, demo, Demos]
 ---
