@@ -23,7 +23,11 @@ export const SAMPLE = "sample";
 export const LIFETIME_S = 2 * 60 * 60;
 
 /** A view-only client link to a dev gallery that stops working after LIFETIME_S. */
-export const nightlyLink = async (secret: string, gallery = SAMPLE, now = Date.now()): Promise<string> => {
+export const nightlyLink = async (
+  secret: string,
+  gallery = SAMPLE,
+  now = Date.now(),
+): Promise<string> => {
   if (!GALLERY_ID.test(gallery)) throw new Error(`Not a gallery id: ${gallery}`);
   const token = await signToken(
     {
