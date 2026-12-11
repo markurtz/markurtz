@@ -30,7 +30,7 @@ ASTRO_TELEMETRY_DISABLED = "1"
 [tasks.setup]
 description = "Install the tools and the packages (--hooks also installs the commit hook). Never prompts"
 usage = '''
-flag "--lock" help="Only rewrite the lockfiles: mise.lock, actions.lock and pnpm-lock.yaml (needs the network)"
+flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
 flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
 flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
