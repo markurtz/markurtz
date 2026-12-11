@@ -13,7 +13,6 @@ import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
 import { initMore } from "./more";
-import { initSubnav } from "./subnav";
 import { initHeader, initTheme } from "./theme";
 import { initViewer } from "./viewer";
 
@@ -26,5 +25,4 @@ export const initSite = (): void => {
   initViewer();
   initMore();
   initJumps();
-  initSubnav();
 };

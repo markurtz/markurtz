@@ -14,7 +14,7 @@ const page = (html: string): HTMLElement => {
 describe("the art loader (N-073)", { tags: ["sanity"] }, () => {
   test("finds each subject a page shows once, in page order", () => {
     const root = page(
-      '<div data-page-art="blog"></div><div data-sc-hand="studio"></div><div data-page-art="blog"></div>',
+      '<div data-page-art="blog"></div><div data-page-art="studio"></div><div data-page-art="blog"></div>',
     );
     expect(artSubjects(root)).toEqual(["blog", "studio"]);
   });

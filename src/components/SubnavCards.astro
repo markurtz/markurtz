@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A hub page's sections as cards, each with its hand-drawn art, a line and a count.
+// A hub page's sections as cards, each with a line and a count. Pointing at or focusing a card
+// leaves the page-top art as it is: it keeps its own subject and plays once, on load (Mark,
+// 2026-12-10, replacing pick D's swap).
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
@@ -12,7 +14,6 @@ interface Props {
     name: string;
     path: string;
     icon: string;
-    art?: string | undefined;
     desc: string;
     count?: string | undefined;
   }[];
@@ -43,9 +44,9 @@ const countLine = (
 
 <section class="section section--flush" aria-label={t("hub.sections")}>
   <div class="frame">
-    <ul class="sp-grid3 sp-handlist subnav-cards" role="list">
-      {cards.map(({ name, path, icon, art, desc, count = "" }) => (
-        <li class="sp-card" data-sc-hand={art}>
+    <ul class="sp-grid3 subnav-cards" role="list">
+      {cards.map(({ name, path, icon, desc, count = "" }) => (
+        <li class="sp-card">
           <div class="sp-body">
             <h2 class="sp-t">
               <span class="sp-ic">

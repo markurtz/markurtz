@@ -28,7 +28,7 @@ describe("initArt", { tags: ["sanity"] }, () => {
     const names = Object.keys(import.meta.glob("../../../../src/scripts/art/subj/*.js")).map((f) =>
       (f.split("/art-").at(-1) as string).replace(/\.js$/, ""),
     );
-    document.body.innerHTML = names.map((k) => `<div data-sc-hand="${k}"></div>`).join("");
+    document.body.innerHTML = names.map((k) => `<div data-page-art="${k}"></div>`).join("");
     await initArt();
     const w = window as unknown as { SUBJ?: Record<string, unknown> };
     expect(Object.keys(w.SUBJ ?? {}).toSorted()).toEqual([...names].toSorted());

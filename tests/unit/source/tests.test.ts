@@ -127,7 +127,7 @@ describe("tagProblem (test-pass N-099)", { tags: ["sanity"] }, () => {
 });
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
-  test.each(["viewer", "more", "media", "subnav"])(
+  test.each(["viewer", "more", "media"])(
     "site-source N-093: src/scripts/%s.ts has a unit test file",
     (name) => {
       expect(existsSync(`tests/unit/scripts/${name}.test.ts`)).toBe(true);

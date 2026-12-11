@@ -22,7 +22,7 @@ const SUBJECTS = import.meta.glob("./subj/*.js");
 const subjectFile = (subject: string): string => `./subj/art-${subject}.js`;
 
 /** The elements that name an art subject. */
-const HOSTS = "[data-page-art], [data-sc-hand]";
+const HOSTS = "[data-page-art]";
 
 /**
  * The art subjects a page shows.
@@ -33,8 +33,8 @@ const HOSTS = "[data-page-art], [data-sc-hand]";
 export const artSubjects = (root: ParentNode): string[] => [
   ...new Set(
     [...root.querySelectorAll<HTMLElement>(HOSTS)]
-      // Each host has one of the two (the selector needs it).
-      .map((el) => (el.dataset["pageArt"] ?? el.dataset["scHand"]) as string)
+      // Every host names one (the selector needs it).
+      .map((el) => el.dataset["pageArt"] as string)
       .filter((k) => subjectFile(k) in SUBJECTS),
   ),
 ];

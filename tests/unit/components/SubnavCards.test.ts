@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A hub page's section cards (components map row 9): each with its art, its line and its count,
+// A hub page's section cards (components map row 9): each with its line and its count,
 // with plurals filled, and Coming soon for an empty section.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../support/components";
@@ -35,12 +35,12 @@ describe("SubnavCards", { tags: ["sanity"] }, () => {
     "workshop/code/": 0,
   };
 
-  test("each card links its section, with its art and its count", async () => {
+  test("each card links its section, with its count and no art of its own", async () => {
     const list = (await mountSample("SubnavCards.astro", { cards, counts })).querySelector(
       "ul",
     ) as HTMLElement;
     const items = [...list.querySelectorAll("li")] as HTMLElement[];
-    expect(items.map((li) => li.dataset["scHand"] ?? null)).toEqual(["builds", null, null]);
+    expect(list.querySelectorAll("[data-sc-hand], [data-page-art]")).toHaveLength(0);
     expect(items.map((li) => li.querySelector(".sp-c")?.textContent?.trim())).toEqual([
       "1 project",
       "2 plans, 1 file",
