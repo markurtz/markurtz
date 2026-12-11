@@ -6,7 +6,7 @@
 # `mise tasks ls`), so a new block needs no change here. The stages (quality,
 # functional, build, e2e) chain through `stage-*` gates, which pass when all
 # their jobs pass or skip and fail when anything before them failed.
-name: ci
+name: CI
 
 on:
   workflow_call:
@@ -36,7 +36,7 @@ env:
 
 jobs:
   changes:
-    name: changes
+    name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -75,7 +75,7 @@ jobs:
 
   # ---------------------------------------------------------------- quality
   quality:
-    name: quality (${{ matrix.block }})
+    name: Quality
     needs: [changes]
     if: needs.changes.outputs.quality != '[]'
     runs-on: ubuntu-latest
@@ -110,7 +110,7 @@ jobs:
           echo "quality ($BLOCK): format --check, lint: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
   security:
-    name: security (${{ matrix.block }})
+    name: Scan
     needs: [changes]
     if: needs.changes.outputs.security != '[]'
     runs-on: ubuntu-latest
@@ -146,7 +146,7 @@ jobs:
           category: scan-${{ matrix.block }}
 
   stage-quality:
-    name: stage | quality
+    name: Quality gate
     if: ${{ !cancelled() }}
     needs: [changes, quality, security]
     runs-on: ubuntu-slim
@@ -160,7 +160,7 @@ jobs:
 
   # ---------------------------------------------------------------- functional
   test:
-    name: test (${{ matrix.block }})
+    name: Test
     needs: [changes, stage-quality]
     if: ${{ !cancelled() && needs.stage-quality.result == 'success' && needs.changes.outputs.test != '[]' }}
     runs-on: ubuntu-latest
@@ -198,7 +198,7 @@ jobs:
           echo "test ($BLOCK): unit and integration at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
   stage-functional:
-    name: stage | functional
+    name: Functional gate
     if: ${{ !cancelled() }}
     needs: [stage-quality, test]
     runs-on: ubuntu-slim
@@ -212,7 +212,7 @@ jobs:
 
   # ---------------------------------------------------------------- build
   build:
-    name: build (${{ matrix.block }})
+    name: Build
     needs: [changes, stage-functional]
     if: ${{ !cancelled() && needs.stage-functional.result == 'success' && needs.changes.outputs.build != '[]' }}
     runs-on: ubuntu-latest
@@ -244,7 +244,7 @@ jobs:
           if-no-files-found: error
 
   stage-build:
-    name: stage | build
+    name: Build gate
     if: ${{ !cancelled() }}
     needs: [stage-functional, build]
     runs-on: ubuntu-slim
@@ -258,7 +258,7 @@ jobs:
 
   # ---------------------------------------------------------------- e2e
   e2e:
-    name: e2e (${{ matrix.block }})
+    name: E2E
     needs: [changes, stage-build]
     if: ${{ !cancelled() && needs.stage-build.result == 'success' && needs.changes.outputs.e2e != '[]' }}
     runs-on: ubuntu-latest
@@ -312,7 +312,7 @@ jobs:
           echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
 
   stage-e2e:
-    name: stage | e2e
+    name: E2E gate
     if: ${{ !cancelled() }}
     needs: [stage-build, e2e]
     runs-on: ubuntu-slim

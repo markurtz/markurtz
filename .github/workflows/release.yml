@@ -18,7 +18,7 @@
 # environment can require reviewers before publish, and a dispatch that cuts or
 # forces a version fails unless its starter owns CHANGELOG.md. Nothing triggers on
 # tags; a v* tag never moves or goes (.github/settings.toml).
-name: release
+name: Release
 
 on:
   push:
@@ -59,7 +59,7 @@ defaults:
 
 jobs:
   check:
-    name: release | check
+    name: Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -105,7 +105,7 @@ jobs:
           echo "- release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
 
   cut:
-    name: release | cut
+    name: Cut
     needs: [check]
     if: github.event_name == 'workflow_dispatch' && inputs.cut != ''
     runs-on: ubuntu-latest
@@ -137,7 +137,7 @@ jobs:
           echo "- created release/v$CUT at $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
   pr:
-    name: release | pr
+    name: Release PR
     needs: [check]
     if: needs.check.outputs.version == '' && (github.event_name == 'push' || inputs.cut == '')
     runs-on: ubuntu-latest
@@ -174,7 +174,7 @@ jobs:
         run: node .github/scripts/release.mjs publish "$VERSION" "$(git rev-parse HEAD)"
 
   publish:
-    name: release | publish
+    name: Publish
     needs: [check]
     if: needs.check.outputs.version != ''
     runs-on: ubuntu-latest
@@ -210,7 +210,7 @@ jobs:
         run: node .github/scripts/release.mjs sync-back "$VERSION" "$REF"
 
   deploy:
-    name: deploy
+    name: Deploy
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
     with:
@@ -221,7 +221,7 @@ jobs:
       id-token: write
 
   ci-failure:
-    name: ci-failure
+    name: CI failure
     if: ${{ always() && !inputs.dry_run }}
     needs: [check, cut, pr, publish, deploy]
     runs-on: ubuntu-latest

@@ -8,7 +8,7 @@
 # and release/* deploy. Needs the SITE_URL variable (.github/SECRETS.md).
 # With dry_run (pr.yml, on pull requests that change .github/), it builds the
 # pull request's own tree and uploads the Pages artifact, but doesn't deploy.
-name: deploy
+name: Deploy
 
 on:
   workflow_call:
@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build:
-    name: deploy | build
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -86,7 +86,7 @@ jobs:
           path: site/
 
   pages:
-    name: deploy | pages
+    name: Pages
     needs: [build]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest

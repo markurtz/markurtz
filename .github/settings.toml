@@ -92,7 +92,7 @@ prevent_self_review = false
 branches = ["main", "release/*"]
 
 # ------------------------------------------------------------------ rulesets
-# `ci-ok` (pr.yml) and `pr | hygiene` (pr-hygiene.yml) are the required checks,
+# `CI result` (pr.yml) and `Title and template` (pr-hygiene.yml) are the required checks,
 # pinned to the GitHub Actions app, so editing a PR title or body turns green
 # without rerunning CI. Admins bypass branch rules through a pull request only.
 # Loose mode: a PR need not be up to date with main, since main.yml reruns
@@ -104,7 +104,7 @@ target = "branch"
 include = ["~DEFAULT_BRANCH"]
 bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
-required_status_checks = ["ci-ok", "pr | hygiene"]
+required_status_checks = ["CI result", "Title and template"]
 strict = false
 pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
 
@@ -114,7 +114,7 @@ target = "branch"
 include = ["refs/heads/release/*"]
 bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
-required_status_checks = ["ci-ok", "pr | hygiene"]
+required_status_checks = ["CI result", "Title and template"]
 strict = false
 pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
 

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Pull requests: the stage pipeline in ci.yml at the sanity level, dependency
-# review, then `ci-ok`, which with `pr | hygiene` (pr-hygiene.yml) is a required
+# review, then `CI result`, which with `Title and template` (pr-hygiene.yml) is a required
 # check. Read-only token; fork PRs run the same jobs with no secrets. A PR
 # labeled ci:full runs every block at the weekly level: add the label and rerun
 # (the labels job reads labels live). release.yml dispatches this workflow on a
 # release PR's branch, since a PR opened with the built-in token starts no run.
 # The other workflows' dry runs run locally in act (tests/README.md), not here.
-name: pr
+name: PR
 
 on:
   pull_request:
@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   labels:
-    name: pr | labels
+    name: Labels
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -60,7 +60,7 @@ jobs:
             await readLabels({ github, context, core }, { event: context.eventName, number: Number(process.env.PR_NUMBER) });
 
   ci:
-    name: ci
+    name: CI
     needs: [labels]
     uses: ./.github/workflows/ci.yml
     permissions:
@@ -73,7 +73,7 @@ jobs:
       cache: read
 
   dependency-review:
-    name: pr | dependency review
+    name: Dependency review
     # Free on public repos; private repos need GHAS (vars.DEPENDENCY_REVIEW_ENABLED = 'true').
     if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
     runs-on: ubuntu-latest
@@ -131,11 +131,11 @@ jobs:
             pkg:npm/%40img/sharp-libvips-linuxmusl-arm64,
             pkg:npm/%40img/sharp-libvips-linuxmusl-x64
 
-  # Required check alongside `pr | hygiene`. alls-green fails on any failed or
+  # Required check alongside `Title and template`. alls-green fails on any failed or
   # cancelled job, and on a skip outside allowed-skips (dependency review skips
   # outside pull_request events, and on private repos without GHAS).
   ci-ok:
-    name: ci-ok
+    name: CI result
     if: always()
     needs: [labels, dependency-review, ci]
     runs-on: ubuntu-slim

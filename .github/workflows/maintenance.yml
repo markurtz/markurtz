@@ -3,7 +3,7 @@
 # Maintenance: evicts a closed PR's caches, and opens the yearly policy review
 # issue. Dependency updates come from Renovate (Mend's app, .github/renovate.json5).
 # Dispatch to open the policy review now.
-name: maintenance
+name: Maintenance
 
 on:
   schedule:
@@ -16,7 +16,7 @@ permissions: {}
 
 jobs:
   cleanup-pr:
-    name: cleanup | closed pr
+    name: Closed PR cleanup
     if: >-
       github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
@@ -50,7 +50,7 @@ jobs:
   # .github/SECURITY.md promises a yearly review (OpenSSF Baseline, ENISA): one issue a
   # year asks the maintainers to review the policies and bump the review year.
   policy-review:
-    name: policy | yearly review
+    name: Yearly policy review
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -73,7 +73,7 @@ jobs:
             await openPolicyReview({ github, context });
 
   ci-failure-yearly:
-    name: ci-failure | yearly
+    name: CI failure (yearly)
     if: always() && github.event_name != 'pull_request'
     needs: ["policy-review"]
     runs-on: ubuntu-latest

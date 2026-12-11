@@ -72,7 +72,7 @@ const fake = ({
 const ISSUE: Issue = {
   number: 3,
   title: "ci-failure: main",
-  body: "[main run 6](u) failed.\n\n- [ci / test (web)](u): failure",
+  body: "[main run 6](u) failed.\n\n- [CI / Test (web)](u): failure",
   html_url: "https://example.test/3",
 };
 
@@ -81,10 +81,10 @@ describe("reportedJobs and keepOpenReason", { tags: ["sanity"] }, () => {
     expect([
       ...reportedJobs([
         ISSUE.body,
-        "- [deploy / pages](u): cancelled\n- [x](u): success",
+        "- [Deploy / Pages](u): cancelled\n- [x](u): success",
         undefined,
       ]),
-    ]).toEqual(["ci / test (web)", "deploy / pages"]);
+    ]).toEqual(["CI / Test (web)", "Deploy / Pages"]);
   });
 
   test("keeps the issue open while a reported job didn't run and pass", () => {
@@ -114,8 +114,8 @@ describe("report", { tags: ["sanity"] }, () => {
 
   test("a failed run opens the issue with its failed jobs, then comments on it", async () => {
     const jobs = [
-      { name: "ci / test (web)", conclusion: "failure", html_url: "u1" },
-      { name: "ci / lint", conclusion: "success", html_url: "u2" },
+      { name: "CI / Test (web)", conclusion: "failure", html_url: "u1" },
+      { name: "CI / Quality (repo)", conclusion: "success", html_url: "u2" },
     ];
     const first = fake({ jobs });
     await report(first.api, { status: "failure", key: " nightly " });
@@ -123,7 +123,7 @@ describe("report", { tags: ["sanity"] }, () => {
       title: "ci-failure: main (nightly)",
       labels: ["ci-failure"],
     });
-    expect(first.writes[0]?.[1]["body"]).toContain("- [ci / test (web)](u1): failure");
+    expect(first.writes[0]?.[1]["body"]).toContain("- [CI / Test (web)](u1): failure");
     expect(first.summary()).toContain("Opened [#5](https://example.test/5)");
     const again = fake({ jobs: [], issues: [{ ...ISSUE, pull_request: {} }, ISSUE] });
     await report(again.api, { status: "failure" });
@@ -132,7 +132,7 @@ describe("report", { tags: ["sanity"] }, () => {
   });
 
   test("a passing run closes the issue when every reported job passed", async () => {
-    const f = fake({ issues: [ISSUE], jobs: [{ name: "ci / test (web)", conclusion: "success" }] });
+    const f = fake({ issues: [ISSUE], jobs: [{ name: "CI / Test (web)", conclusion: "success" }] });
     await report(f.api, { status: "success" });
     expect(f.writes.map(([kind]) => kind)).toEqual(["comment", "update"]);
     expect(f.summary()).toContain("Closed [#3]");
@@ -141,16 +141,16 @@ describe("report", { tags: ["sanity"] }, () => {
   test("a run that skipped a reported job keeps the issue open", async () => {
     const f = fake({
       issues: [ISSUE],
-      comments: [{ body: "- [deploy / pages](u): failure" }],
+      comments: [{ body: "- [Deploy / Pages](u): failure" }],
       jobs: [
-        { name: "ci / test (web)", conclusion: "success" },
-        { name: "deploy / pages", conclusion: "skipped" },
+        { name: "CI / Test (web)", conclusion: "success" },
+        { name: "Deploy / Pages", conclusion: "skipped" },
       ],
     });
     await report(f.api, { status: "success" });
     expect(f.writes).toEqual([]);
     expect(f.notices).toEqual([
-      "Kept #3 open: these jobs didn't run and pass in this run: deploy / pages.",
+      "Kept #3 open: these jobs didn't run and pass in this run: Deploy / Pages.",
     ]);
   });
 
@@ -160,14 +160,14 @@ describe("report", { tags: ["sanity"] }, () => {
     expect(off.notices[0]).toBe("Kept #3 open: one or more jobs in this run were skipped.");
     const behind = fake({
       issues: [ISSUE],
-      jobs: [{ name: "ci / test (web)", conclusion: "success" }],
+      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
       head: "b".repeat(40),
     });
     await report(behind.api, { status: "success" });
     expect(behind.notices[0]).toBe("Kept #3 open: aaaaaaa is behind main at bbbbbbb.");
     const schedule = fake({
       issues: [ISSUE],
-      jobs: [{ name: "ci / test (web)", conclusion: "success" }],
+      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
       event: "schedule",
       head: "b".repeat(40),
     });

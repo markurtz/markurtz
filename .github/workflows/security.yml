@@ -3,7 +3,7 @@
 # Security: CodeQL (pull requests, main and Mondays), and the daily full-history
 # scans (`mise run scan`: gitleaks, mise audit, osv-scanner, zizmor), which run
 # even when main has not changed, since new advisories arrive every day.
-name: security
+name: Security
 
 on:
   push:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   codeql:
-    name: security | codeql (${{ matrix.language }})
+    name: CodeQL
     if: github.event_name != 'schedule' || github.event.schedule == '31 5 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -62,7 +62,7 @@ jobs:
           upload: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
 
   scans:
-    name: security | scans (full history)
+    name: Scans (full history)
     if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -89,7 +89,7 @@ jobs:
           category: scans
 
   ci-failure-weekly:
-    name: ci-failure | weekly
+    name: CI failure (weekly)
     if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '31 5 * * 1')
     needs: ["codeql"]
     runs-on: ubuntu-latest
@@ -134,7 +134,7 @@ jobs:
           status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
 
   ci-failure-scans:
-    name: ci-failure | scans
+    name: CI failure (scans)
     if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
     needs: ["scans"]
     runs-on: ubuntu-latest

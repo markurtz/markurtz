@@ -87,7 +87,7 @@ describe("rulesetBody", { tags: ["sanity"] }, () => {
     expect(body["bypass_actors"]).toEqual([
       { actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
     ]);
-    expect(JSON.stringify(body["rules"])).toContain('"context":"ci-ok","integration_id":15368');
+    expect(JSON.stringify(body["rules"])).toContain('"context":"CI result","integration_id":15368');
     expect(JSON.stringify(body["rules"])).toContain('"require_code_owner_review":false');
   });
 

@@ -11,7 +11,7 @@ import { type Job, readWorkflow, type Workflow, workflows } from "../../helpers/
 
 const ALLS_GREEN = /^re-actors\/alls-green@/;
 const REPORTER = /^(\.|\$)\/\.github\/actions\/ci-failure$/;
-const GATE = /^stage \| /;
+const GATE = / gate$/;
 
 const isAllGreen = (j: Job): boolean => j.steps.some((s) => ALLS_GREEN.test(s.uses ?? ""));
 const isReporter = (j: Job): boolean => j.steps.some((s) => REPORTER.test(s.uses ?? ""));
@@ -91,7 +91,7 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
   });
 
   test("a stage gate must need the gate before it, and every job sits under one", () => {
-    const jobs = `  q: {}\n  g1:\n    name: stage | one\n    needs: [q]\n  t:\n    needs: [g1]\n  g2:\n    name: stage | two\n    needs: [t]\n`;
+    const jobs = `  q: {}\n  g1:\n    name: One gate\n    needs: [q]\n  t:\n    needs: [g1]\n  g2:\n    name: Two gate\n    needs: [t]\n`;
     expect(gateProblems(sample(jobs))).toEqual(["s.yml: g2 doesn't need the gate before it, g1"]);
     expect(gateProblems(sample(`${jobs}  loose: {}\n`))).toContain(
       "s.yml: no stage gate needs loose",

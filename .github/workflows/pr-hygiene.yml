@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # PR hygiene gate on every title or body edit, apart from pr.yml so metadata
-# edits never restart (or cancel) the stage pipeline. `pr | hygiene` is a required
-# check directly on the main and release-branches rulesets alongside `ci-ok`, so
+# edits never restart (or cancel) the stage pipeline. `Title and template` is a required
+# check directly on the main and release-branches rulesets alongside `CI result`, so
 # fixing a title or PR description turns green immediately with read-only
 # permissions (including on fork PRs). release.yml dispatches it with the number
 # of each PR it opens (the release PR, and the one carrying a release branch's
 # CHANGELOG back to main), since a PR opened with the built-in token starts no run.
-name: pr-hygiene
+name: PR Hygiene
 
 on:
   pull_request:
@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   pr-hygiene:
-    name: pr | hygiene
+    name: Title and template
     # Skipped (which counts as passing) in a merge queue: checked on the PR.
     if: github.event_name != 'merge_group'
     runs-on: ubuntu-slim

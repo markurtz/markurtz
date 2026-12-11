@@ -3,13 +3,13 @@
 # PR report: after each pr.yml run, labels the PR by path and upserts one report
 # comment. It has a write token, so it runs only the default branch's code: the
 # PR and its files come from the API.
-name: pr-report
+name: PR Report
 
 on:
   # workflow_run runs with a write token on the default branch's workflow file. Safe
   # here: no PR code is checked out or run, and PR artifacts are checked against the API.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [pr]
+    workflows: [PR]
     types: [completed]
 
 permissions: {}
@@ -18,7 +18,7 @@ cache-mode: none
 
 jobs:
   report:
-    name: pr | report
+    name: Report
     if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
     # One report at a time per PR branch; a newer run's report replaces an older one.
     concurrency:
