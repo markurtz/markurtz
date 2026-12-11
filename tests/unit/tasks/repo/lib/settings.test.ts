@@ -240,6 +240,21 @@ describe("main", { tags: ["regression"] }, () => {
     await expect(main("drift")).rejects.toThrow(/pages.*500 down/);
   });
 
+  test("a failure reading the Renovate issues, other than a refusal, stops the run", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub();
+    const { server } = await import("../../../../helpers/setup");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get(
+        "https://api.github.com/repos/markurtz/markurtz/issues",
+        () => new HttpResponse("down", { status: 500 }),
+      ),
+    );
+    await expect(main("drift")).rejects.toThrow(/issues.*500 down/);
+  });
+
   test("an environment's reviewers are looked up and compared by login", async () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });

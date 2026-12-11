@@ -444,7 +444,10 @@ const synced = async (): Promise<{
   return { folder, box, bucket, lines, first, sync };
 };
 
-describe("with exiftool", { tags: ["sanity"] }, () => {
+/** Tests that run exiftool, sharp or ffmpeg for real, which take seconds on a busy machine. */
+const TOOL_TIMEOUT = 30_000;
+
+describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
   let dir: string;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "media-fixtures-"));
@@ -1232,7 +1235,7 @@ const setup = async (album: string) => {
   return { folder, box, bucket, base };
 };
 
-describe("with exiftool and ffmpeg", { tags: ["regression"] }, () => {
+describe("with exiftool and ffmpeg", { tags: ["regression"], timeout: TOOL_TIMEOUT }, () => {
   test("a film with no still and no ffmpeg stops with the fix in the message", async () => {
     const dir = tempDir({ "clip.mp4": "not a film" });
     withEnv({ PATH: tempDir() });

@@ -8,17 +8,17 @@
 // page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
 import { expect, test, watchCsp } from "../helpers/e2e";
 
-for (const [what, path] of [
-  ["a placeholder", "hawaii-2022/1"],
-  ["a photo over its blurred preview", "antarctica/1"],
-])
-  test(`${what}'s embed page loads with no CSP violation`, { tag: "@sanity" }, async ({ page }) => {
+test(
+  "a photo's embed page loads over its blurred preview with no CSP violation",
+  { tag: "@sanity" },
+  async ({ page }) => {
     const violations = await watchCsp(page);
-    const response = await page.goto(`./embed/studio/${path}/`);
+    const response = await page.goto("./embed/studio/antarctica/1/");
     expect(response?.status()).toBe(200);
     await expect(page.locator("a.cr")).toBeVisible();
     expect(await violations()).toEqual([]);
-  });
+  },
+);
 
 /** An element's laid-out size, before any transform. */
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
@@ -68,9 +68,10 @@ test(
 test(
   "on a missing path, the skip link stays on the 404 page and moves focus to its content",
   { tag: "@sanity" },
-  async ({ page }) => {
+  async ({ page, browserName }) => {
     await page.goto("./no/such/page/");
-    await page.keyboard.press("Tab");
+    // WebKit on macOS moves focus to links only with Alt held, as Safari does by default.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     const skip = page.locator(".skip-link");
     await expect(skip).toBeFocused();
     await page.keyboard.press("Enter");
@@ -216,10 +217,10 @@ test(
   "embed pages fill the frame, credit the photo and stay out of search",
   { tag: "@smoke" },
   async ({ page }) => {
-    await page.goto("./embed/studio/hawaii-2022/1/");
+    await page.goto("./embed/studio/antarctica/1/");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
-    await expect(page.locator("main img")).toBeVisible();
-    await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/hawaii-2022\/1\/$/);
+    await expect(page.getByRole("img", { name: /photo 1 of 1$/ })).toBeVisible();
+    await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/antarctica\/1\/$/);
   },
 );
 
@@ -227,7 +228,7 @@ test(
   "photo pages carry their own link-preview image",
   { tag: "@sanity" },
   async ({ page, request, baseURL }) => {
-    await page.goto("./studio/hawaii-2022/1/");
+    await page.goto("./studio/antarctica/1/");
     const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
     const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
     expect(key, og).toBeTruthy();

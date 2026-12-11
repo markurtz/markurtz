@@ -158,7 +158,9 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
       import { initArt } from "../scripts/art";
       import { initSite } from "../scripts/site";
       initSite();
-      void initArt();
+      // The art is decoration: a load cut short, because the visitor moved on or the network
+      // dropped, leaves the still drawing in place rather than an error.
+      initArt().catch(() => undefined);
     </script>
   </body>
 </html>

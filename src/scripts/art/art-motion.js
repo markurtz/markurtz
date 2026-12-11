@@ -875,7 +875,8 @@ function webTable(r, mode, k) {
     Wb.regions.forEach((rg, q) => { RG[q][i] = rg.parts.length ? Math.min(...rg.parts.map((j) => pres(j, 1))) : 0; if (PM[q]) PM[q].set(r.zone && rg.cy < r.zone.band ? r.zone.m : r.free && r.free.has(rg.main) ? mul((r.base && r.base[R + rg.main]) || I, (r.freeX && r.freeX[rg.main]) || I) : G[R + rg.main] || I, i * 6); });
     r.parts.forEach((_, j) => {
       if (r.free && r.free.has(j)) { TH[j][i] = i ? TH[j][i - 1] * 0 : 0; return; }
-      const m = G[R + j] || I, b = (r.base && r.base[R + j]) || I; let th = Math.atan2(m[1], m[0]) - Math.atan2(b[1], b[0]);
+      // frame() gives every part a matrix and a base, so the identity fallbacks are guards
+      /* v8 ignore start */ const m = G[R + j] || I, b = (r.base && r.base[R + j]) || I; /* v8 ignore stop */ let th = Math.atan2(m[1], m[0]) - Math.atan2(b[1], b[0]);
       if (i) { const pv = TH[j][i - 1]; while (th - pv > Math.PI) th -= TAU; while (th - pv < -Math.PI) th += TAU; } TH[j][i] = th;
     });
   }
