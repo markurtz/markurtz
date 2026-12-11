@@ -56,6 +56,6 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `renovate.json5` | Dependency updates by Mend's hosted Renovate app |
 | `CODEOWNERS` | Owners, and the release manager for `CHANGELOG.md` and `package.json` |
 | `SECRETS.md` | The variables the workflows read |
-| `SECURITY.md`, `VULNERABILITY_REPORT.yml`, `security-insights.yml` | The security policy, the report form and its metadata |
+| `SECURITY.md`, `security-insights.yml` | The security policy (reports go through the Security tab's private reporting) and its metadata |
 | `ACCESSIBILITY.md` | The accessibility statement |
 | `PULL_REQUEST_TEMPLATE.md`, `ISSUE_TEMPLATE/` | The PR and issue forms |

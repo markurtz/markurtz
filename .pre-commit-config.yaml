@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Git hooks, run by prek (reads standard .pre-commit-config.yaml so Renovate tracks hook SHAs).
-# `mise run setup` installs the hook (setup --no-hooks removes it). A commit runs
+# `mise run setup --hooks` installs the hook (`prek uninstall` removes it). A commit runs
 # the file hygiene below, then `mise run check --changed`, then a staged secret scan.
 # It is a quick check; CI is the gate.
 default_install_hook_types: [pre-commit]
@@ -23,7 +23,7 @@ repos:
         args: [--assume-in-merge]
       - id: check-symlinks
       # The art runtime (src/scripts/art) and the brand files (src/assets, public/) stay byte for
-      # byte as delivered, like the licence texts and lockfiles.
+      # byte as delivered, like the license texts and lockfiles.
       - id: end-of-file-fixer
         exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
       - id: mixed-line-ending

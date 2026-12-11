@@ -3,23 +3,17 @@
 # jactionlint: GitHub Actions linter (mise run lint). Config: https://jactionlint.jdx.dev/config
 profile: default
 
-# Runner labels pinned for releases and builds.
-self-hosted-runner:
-  labels:
-    - ubuntu-26.04
-    - ubuntu-26.04-arm
-
 config-variables: null
 config-secrets: null
 
 ignores:
-  # setup/action.yml is called by release.yml (push: tags), but release jobs set
-  # `cache-mode: none` and `cache: none`, so caches are never restored or saved there.
+  # setup/action.yml is called by release.yml and deploy.yml, whose jobs set
+  # `cache-mode: none` or pass `cache: none`, so caches are never restored or saved there.
   - rule: cache-poisoning
     file: .github/actions/setup/action.yml
     reason: Callers on release/publish/privileged jobs pass cache=none and set job cache-mode=none.
-  # maintenance.yml separates unrelated cleanup-pr, cleanup-daily, stale, policy-review,
-  # and pages-reset jobs; cleanup-daily and pages-reset share job-level gh-pages concurrency.
+  # maintenance.yml's jobs (cleanup-pr, policy-review and its failure report) are unrelated,
+  # so they get no workflow-wide concurrency group; the failure report has its own.
   - rule: concurrency-limits
     file: .github/workflows/maintenance.yml
-    reason: Cleanup, stale, and yearly reset jobs must not share or cancel a single workflow-wide concurrency group.
+    reason: The cleanup and yearly policy review jobs must not share or cancel a single workflow-wide concurrency group.

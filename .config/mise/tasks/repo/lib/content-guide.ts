@@ -179,6 +179,54 @@ export const SHARED: Readonly<Record<string, string>> = {
   updated: "When it was last checked, as shown.",
 };
 
+/**
+ * What each record folder holds, where the schema has no comment above the record's variable.
+ * A comment in the schema wins, so the two can't disagree for long.
+ */
+export const FOLDERS: Readonly<Record<(typeof RECORDS)[number], string>> = {
+  roles: "A job: the organization, my titles there and what I did, on the Professional timeline.",
+  education: "A school: the degrees or programs, on the Professional page.",
+  software: "An open-source project I lead or work on, on the Software page.",
+  research: "A paper or patent, on the Research page.",
+  talks: "A talk, on the Speaking page.",
+  workshop: "One workshop project, under Builds, Designs or Code.",
+  studio: "A photo album: one trip or place, its story, its photos and its film.",
+  posts: "A post published elsewhere, listed on the Blog page with a link to the original.",
+};
+
+/** Step-by-step guides for the common changes, at the end of the guide. */
+export const WALKTHROUGHS: readonly string[] = [
+  "",
+  "## Walkthroughs",
+  "",
+  "Each change goes live with the next release: a merge to `main` shows it at `/dev/` first (DEVELOPING.md, How publishing works).",
+  "",
+  "### Write a hosted post",
+  "",
+  "1. Copy `content/posts/_example/` to `content/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.",
+  "2. Fill in the front matter: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.",
+  "3. Write the post below the front matter in MDX. The example shows the site's components, such as `<Video>`.",
+  "4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.",
+  "",
+  "A post published elsewhere is one file instead, `content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.",
+  "",
+  "### Add a Workshop build",
+  "",
+  "1. Add `content/workshop/<slug>.yaml` with the fields under workshop above. `tags` take labels from `labels.yaml`'s `workshop.tag` list.",
+  "2. Give it a `build:` block: how you built it (`text`), and as much of `materials`, `time`, `tools`, `dims` and `cost` as you like. Its `status` takes a `workshop.badge` label. A `design:` or `code:` block gives the project a page under Designs or Code too.",
+  "3. `img` is its picture's key in `media.yaml`. Until the photo is uploaded, add a placeholder entry for the key, or set `img: null`.",
+  "4. `order` places it in the list. Run `mise run serve`, check `/workshop/builds/<slug>/`, then run `mise run check` and commit.",
+  "",
+  "### Refresh the saved numbers",
+  "",
+  "The site shows my GitHub stars and Google Scholar citations. A deploy fetches them, and every other build, or a deploy whose fetch fails, uses the numbers saved in the repository. CI can't reach Google Scholar, so citations always come from the saved numbers. Refresh them now and then:",
+  "",
+  "1. In `src/site.config.ts`, set `metrics.citations` to the Cited by total on my Scholar profile, and `metrics.stars` to the stars across the public repositories listed under `content/software/`.",
+  "2. In each paper's file in `content/research/`, set `cites` to its count on the profile.",
+  "3. To see what a fetch would show, run `FETCH_METRICS=1 mise run serve` and read the numbers on Home. A fetch that fails prints `metrics: ... not fetched` and keeps the saved number.",
+  "4. Run `mise run check` and commit.",
+];
+
 /** A cell's text, with pipes escaped. */
 const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
@@ -199,6 +247,7 @@ export const kindOf = (node: Node): string => {
   if (node.type === "number") return "a number";
   if (node.type === "boolean") return "`true` or `false`";
   if (node.type === "string") return "text";
+  if (node.type === "null") return "nothing (`null`)";
   return "any value";
 };
 
@@ -248,7 +297,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "|---|---|",
     ...RECORDS.map(
       (name) =>
-        `| \`content/${name}/\` | One YAML file per record. ${cell(docs.variables.get(variables.get(name) ?? name) ?? "")} |`,
+        `| \`content/${name}/\` | One YAML file per record. ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
     ),
     "| `content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |",
     ...DOCUMENTS.map(
@@ -322,6 +371,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "## Media and tags",
     "",
     "`media.yaml` lists every photo and film by key, a folder on the media host such as `studio/antarctica/01`. A placeholder has no file yet and shows the placeholder image. The media helper (`mise run web:setup --media <folder>`) adds real photos: it sizes them, uploads them and writes their entries, with each photo's capture time and its tags from Lightroom keywords. Tags come from `labels.yaml`'s `media` lists. DEVELOPING.md has the steps.",
+    ...WALKTHROUGHS,
     "",
   );
   return out.join("\n");

@@ -1,13 +1,11 @@
 <!--
-The PR title becomes the squash commit: use a Conventional Commit (optional known scope), e.g. `feat(web): add the talks page`.
+Pull requests here come from Mark and from Renovate. Outside pull requests aren't accepted: open an issue instead.
+The PR title becomes the squash commit's subject: use a Conventional Commit (optional known scope), e.g. `feat(web): add the talks page`.
 -->
 
 ## Description
 
-<!--
-A clear summary of the changes and the motivation for them.
-If this PR introduces a new feature or changes existing behavior, describe the context and how it works.
--->
+<!-- What changed and why. For a visible change, the pages it touches. -->
 
 -
 
@@ -15,21 +13,16 @@ If this PR introduces a new feature or changes existing behavior, describe the c
 
 <!-- Check the box(es) that apply. -->
 
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] Deprecation (still works, but will be removed; use a `deprecate` title)
-- [ ] Documentation update (README, guides, docstrings, etc.)
-- [ ] Maintenance/Refactoring (non-breaking change that improves code structure or quality)
+- [ ] Fix (something on the site or in the tooling was wrong)
+- [ ] New page, section or feature
+- [ ] Content (words, records, photos or films in `content/`)
+- [ ] Documentation (README, guides, comments)
+- [ ] Maintenance or refactoring (no visible change)
 - [ ] CI, tooling or dependency update
-
-## Migration
-
-<!-- Breaking changes, removals and deprecations only: what users must change when they upgrade. The release's changelog copies it under Migrations. Delete this section otherwise. -->
 
 ## Test Plan
 
-<!-- The commands you ran and their results, or the steps to test this PR by hand. -->
+<!-- The commands you ran and their results, or the steps to check this by hand. -->
 
 - [ ] `mise run check`
 
@@ -37,9 +30,9 @@ If this PR introduces a new feature or changes existing behavior, describe the c
 
 <!-- Use `Fixes #123` or `Closes #123` to close the issue on merge. -->
 
-## Screenshots / Visuals (if applicable)
+## Screenshots
 
-<!-- Screenshots, terminal output or recordings for visible changes. -->
+<!-- For visible changes: the page in both themes, or a recording. Delete this section otherwise. -->
 
 ## Use of AI
 
@@ -59,15 +52,11 @@ Review notes for work an AI tool did. Delete this section if none was involved.
 - **Task:** <!-- link to the issue or agent task -->
 - **Commands run:** <!-- each command and its result -->
 - **Files touched:** <!-- paths -->
-- **Open questions:** <!-- anything the reviewer should decide -->
+- **Open questions:** <!-- anything to decide before merging -->
 
 ## Checklist
 
-> [!IMPORTANT]
-> Complete this checklist before merging.
-
-- [ ] My changes follow the style guidelines in [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
-- [ ] I have performed a self-review of my own changes.
-- [ ] I have made corresponding changes to the documentation.
-- [ ] I have added tests that prove my fix is effective or that my feature works.
+- [ ] The change follows [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
+- [ ] The docs and `content/README.md` match the change.
+- [ ] Tests cover the fix or the new behavior.
 - [ ] `mise run check` passes locally.

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Developing `markurtz`
 
-This guide is for working on the site itself: setting up a checkout, the commands you run every day, how the tasks are laid out, and how tests and releases work.
+This guide is for working on the site itself: setting up a checkout, the commands you run every day, how the tasks are laid out, and how tests, publishing and releases work. It is a personal site, so pull requests from outside aren't accepted; [issues](https://github.com/markurtz/markurtz/issues/new/choose) are welcome.
 
 ## Prerequisites
 
@@ -36,11 +36,11 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 | Group | Command | What it does |
 | :---- | :------ | :----------- |
 | Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock`, `actions.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub |
-| Workspace | `mise run format` | Rewrites files into their format, and writes `src/styles/tokens.css`, `src/lib/tokens.ts` and the README's site blocks. `--check` only reports |
+| Workspace | `mise run format` | Rewrites files into their format, and writes the generated files: `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json`, the README's site blocks and `content/README.md` from `content/`, the file tables in `.config/README.md` and `.github/README.md`, and the VS Code settings in `.devcontainer/devcontainer.json` from `.vscode/`. `--check` only reports |
 | Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
 | Verify | `mise run lint` | Static checks, the site's type check included |
 | Verify | `mise run test` | Tests by type and level: every type at sanity by default (see [Testing](#testing)) |
-| Verify | `mise run scan` | Secret, tool, dependency, workflow and licence scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed |
+| Verify | `mise run scan` | Secret, tool, dependency, workflow and license scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed |
 | Build | `mise run build` | Builds the site into `out/` for `/`; `--target dev` builds for `/dev/` and `--target pr-<n>` for `/pr-<n>/` |
 | Build | `mise run serve` | Runs the site's dev server with live reload |
 | Build | `mise run check` | The quick check: `format --check`, `lint` and `test --unit --smoke`. The commit hook runs `check --changed` |
@@ -54,8 +54,8 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | Block | Kind | What it holds | Tasks |
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
-| `web` | App | The Astro site: `src/`, `content/`, `tests/` | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
-| `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime licence allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
+| `web` | App | The Astro site: `src/`, `content/`, `tests/`, and the icon library in `packages/icons/` ([its README](packages/icons/README.md)) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
 Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
 
@@ -63,7 +63,7 @@ Key locations:
 
 - `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
-- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on), and `tasks/repo/lib/tokens.ts` and `readme.ts` write `tokens.css`, `src/lib/tokens.ts` and the README's site blocks for `repo:format`.
+- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on). For `repo:format`, `tasks/repo/lib/tokens.ts` writes `tokens.css` and `src/lib/tokens.ts`, `readme.ts` the README's site blocks and, through `content-guide.ts`, `content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
 - `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
@@ -139,7 +139,7 @@ Before changing anything it prints that plan and asks (`--yes` skips the questio
 2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date. A sidecar you write yourself counts too.
 3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
 4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
-5. For a new photo, asks for its alt text (or reads a YAML map of file name to alt text from `--alt-file`) and gives it the credit "Mark Kurtz" and the licence CC BY-NC 4.0.
+5. For a new photo, asks for its alt text (or reads a YAML map of file name to alt text from `--alt-file`) and gives it the credit "Mark Kurtz" and the license CC BY-NC 4.0.
 6. Makes its blurred preview: a 16-pixel-wide WebP of under 600 bytes, stored in its entry as `preview`. Pages show it behind the photo while the photo loads, and the photo fades in over it.
 
 Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
@@ -208,9 +208,15 @@ The deploy passes the token to the build, and only the build for the site root u
 
 ## Quality Checks
 
-- **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro.
-- **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, a CHANGELOG check, [oxlint](https://oxc.rs/docs/guide/usage/linter), `astro check` and a color check: every color in the site comes from `design/tokens.json`, as a `var()` or `color-mix()` of one in CSS, or the same hex elsewhere (`src/lib/tokens.ts` has them for scripts). After the build, `web:build` fails on a class in `src/styles` that nothing renders.
-- **Scans:** [gitleaks](https://github.com/gitleaks/gitleaks), `mise audit`, [osv-scanner](https://google.github.io/osv-scanner/), [zizmor](https://docs.zizmor.sh/) and the runtime licence allowlist.
+- **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro. `format --check` also fails when a generated file (see [Verbs](#verbs)) is out of date.
+- **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`. Besides the tools, `lint` checks:
+  - the lockfiles, once they are committed: every `uses:` has an entry in `.github/workflows/actions.lock`, and every tool and platform one in `.config/mise/mise.lock`;
+  - the shape of `.github/settings.toml` (`tasks/repo/lib/settings.ts`);
+  - the CHANGELOG: `## [Unreleased]` first, then each release newest first;
+  - the folder READMEs' file tables: no row may still say `TODO`;
+  - colors: every color in the site comes from `design/tokens.json`, as a `var()` or `color-mix()` of one in CSS, or the same hex elsewhere (`src/lib/tokens.ts` has them for scripts).
+- **After the build:** `web:build` fails on a class in `src/styles` that nothing renders.
+- **Scans:** [gitleaks](https://github.com/gitleaks/gitleaks), `mise audit`, [osv-scanner](https://google.github.io/osv-scanner/), [zizmor](https://docs.zizmor.sh/) and the runtime license allowlist. CI also runs [CodeQL](https://codeql.github.com/) and, on pull requests, GitHub's dependency review.
 
 ## Testing
 
@@ -226,7 +232,7 @@ The deploy passes the token to the build, and only the build for the site root u
 
 - **Updates:** Renovate opens grouped pull requests from `.github/renovate.json5`, including the mise pins in `.config/mise/conf.d/`. A release must be 7 days old first, so a bad release has time to be pulled; `pnpm-workspace.yaml` enforces the same age locally.
 - **pnpm's version** is the `packageManager` field in `package.json`; the mise pin is only the pnpm to start from.
-- **New dependencies** need a reason in the pull request, a licence on the allowlist in `node:scan`, and an active upstream.
+- **New dependencies** need a reason in the pull request, a license on the allowlist in `node:scan`, and an active upstream.
 - **Vulnerabilities** are found by `osv-scanner`; an ignore in `.config/osv-scanner.toml` needs a reason and an expiry date.
 
 ## Releasing
@@ -234,6 +240,40 @@ The deploy passes the token to the build, and only the build for the site root u
 `release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the site: the newest release at `/` and `main` at `/dev/`. Each pull request's build is a downloadable artifact on its run.
 
 Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
+
+## How publishing works
+
+A merge to `main` doesn't change the live site. It updates the preview at `/dev/`, and the live site changes only when a release is merged:
+
+1. A pull request runs CI. Its build is a downloadable artifact on the run.
+2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which rebuilds `/dev/` from `main`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
+3. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
+
+So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `/dev/` in between. Before the first release, the root holds `main`'s build. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
+
+## Rolling back a release
+
+A `v*` tag never moves or goes (`.github/settings.toml`), and the root always serves the newest version, so you can't point the site back at an older tag. To undo a bad release, ship a newer one without the change:
+
+1. **Revert on `main`.** `git revert <sha>` for the commit or commits that broke the site, in a pull request titled `revert: ...`. A revert is a patch, so after the merge the release pull request reads `release: vX.Y.(Z+1)`.
+2. **Merge the release pull request.** The tag and deploy follow. Check the home page and the page that broke.
+
+If `main` already holds other changes that aren't ready to go live, release from the bad tag instead: create `release/vX.Y` from it (`git push origin vX.Y.Z:refs/heads/release/vX.Y`, or use the existing `release/vX.Y`), revert the change there in a pull request, and merge that branch's release pull request. Its patch is now the newest version, so the root serves it, and the release opens a pull request that carries its CHANGELOG section back to `main`. Revert or fix the change on `main` too, or the next release brings it back.
+
+The previous site stays at its tag: to see what was live, check out the tag and run `mise run serve`.
+
+## Launch checklist
+
+Once, for the first release (0.1.0), in this order:
+
+- [ ] **GitHub:** `mise run setup --settings` applied and `mise run scan --settings` reports no drift; Renovate installed ([Setup](#setup)).
+- [ ] **Variables:** `SITE_URL`, `MEDIA_BASE` and `CF_ANALYTICS_TOKEN` set ([.github/SECRETS.md](.github/SECRETS.md)).
+- [ ] **Media:** the bucket set up and `https://media.markurtz.com/` answering ([Set up the bucket](#set-up-the-bucket-once)); every photo in `content/media.yaml` that isn't a placeholder uploaded.
+- [ ] **Checks:** `mise run check` passes, the lockfiles are committed, and `mise run test --e2e --nightly` passes on your machine (Firefox and WebKit as well as Chromium).
+- [ ] **Held facts:** `node .github/scripts/release.mjs held` prints nothing.
+- [ ] **Domain:** the four steps in [Moving the domain to the site](#moving-the-domain-to-the-site), Enforce HTTPS included.
+- [ ] **Release:** merge the `release: v0.1.0` pull request, and wait for the deploy.
+- [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `markurtz.github.io/markurtz/` redirect; the certificate is valid; a visit shows up in Web Analytics.
 
 ## Troubleshooting
 

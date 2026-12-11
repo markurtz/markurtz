@@ -23,8 +23,6 @@ exclude = [
   "^https://markurtz\\.github\\.io/markurtz([/#?]|$)",
   # Pages that need a login.
   "^https://github\\.com/[^/]+/[^/]+/(edit|new)/",
-  # Badges for services that know the repo only after it is published.
-  "^https://img\\.shields\\.io/github/",
 ]
 # Markdown runs pass explicit files.
-exclude_path = [".venv", "node_modules"]
+exclude_path = ["node_modules"]

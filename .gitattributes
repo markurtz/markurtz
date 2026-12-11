@@ -24,8 +24,6 @@
 *.gz binary
 
 # Language-aware diff hunk headers.
-*.py diff=python
-*.rs diff=rust
 *.md diff=markdown
 *.sh diff=bash
 
@@ -43,7 +41,6 @@ pnpm-lock.yaml linguist-generated=true
 /.devcontainer export-ignore
 /.vscode export-ignore
 /tests export-ignore
-/e2e export-ignore
 
 # The art runtime is the approved mock's, copied as delivered (N-141): formatters and
 # linters leave it as is, so it stays byte-for-byte the reviewed code.

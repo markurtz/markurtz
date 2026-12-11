@@ -26,7 +26,7 @@ The site is static and has no API. The API returns in 0.2, and joins the scope t
 
 ## Supported Versions
 
-Only the version deployed from the `main` branch is supported. There are no packages or releases to patch: fixes go to `main` and are deployed from there.
+Only the latest release is supported: it is the version served at [markurtz.com](https://markurtz.com). Fixes land on `main` and ship in the next release. The preview of `main` at `/dev/` is in scope too, and has each fix as soon as it merges. No packages are published.
 
 ## Reporting a Vulnerability
 
@@ -47,11 +47,11 @@ Please include:
 | :--- | :----- |
 | Acknowledge the report | within 7 days |
 | Confirm the issue and agree a plan with you | within 14 days |
-| Fix and deploy | as soon as practical, and within 90 days |
+| Fix and release | as soon as practical, and within 90 days |
 
-You will hear when the fix is deployed. If you would like credit, it goes in the advisory or the fix's commit message; say if you would rather stay anonymous.
+You will hear when the release with the fix is live. If you would like credit, it goes in the advisory or the fix's commit message; say if you would rather stay anonymous.
 
-## Safe Harbour
+## Safe Harbor
 
 Good-faith security research that follows this policy is welcome, and Mark will not pursue or support legal action against it. Good faith means you:
 
@@ -64,3 +64,7 @@ This covers only systems Mark controls. It cannot authorize testing of third-par
 ## No Bounty
 
 There is no bug bounty, and no payment is offered for reports.
+
+## Policy Review
+
+This policy is reviewed once a year. A scheduled workflow opens an issue each January to check the scope, the response times and the reporting link, and the review date in [security-insights.yml](security-insights.yml) is updated when it is done.

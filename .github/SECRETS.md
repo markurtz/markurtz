@@ -18,7 +18,6 @@ The workflows use the built-in token only, so no secrets are stored. Set the var
 
 Once, when the repository is set up, and again whenever a maintainer joins:
 
-- [ ] Every maintainer signs in to GitHub with a passkey or a hardware security key (.github/SECURITY.md).
 - [ ] `mise run setup --settings` applies .github/settings.toml (an admin `gh auth login` or `GH_TOKEN`).
 - [ ] Install Renovate from <https://github.com/apps/renovate> (choose All repositories); `mise run scan --settings` reports it until its dashboard issue or onboarding PR appears.
 - [ ] No secret is stored here: the workflows need none.

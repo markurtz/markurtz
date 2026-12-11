@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import {
   collectionVariables,
   contentGuide,
+  FOLDERS,
   fieldDocs,
   fieldRows,
   kindOf,
@@ -92,6 +93,8 @@ describe("kindOf", { tags: ["sanity"] }, () => {
     [{ type: "string", pattern: "^\\d+$" }, "text matching `^\\d+$`"],
     [{ type: "number" }, "a number"],
     [{ type: "boolean" }, "`true` or `false`"],
+    [{ type: "null" }, "nothing (`null`)"],
+    [{ anyOf: [{ type: "string" }, { type: "null" }] }, "text or nothing (`null`)"],
     [{}, "any value"],
   ])("%j is %j", (node, want) => {
     expect(kindOf(node)).toBe(want);
@@ -121,6 +124,10 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
     ]);
   });
 });
+
+/** The guide's rows for the record folders. */
+const folderRows = (text: string): string[] =>
+  text.split("\n").filter((line) => /^\| `content\/[a-z]+\/` \|/.test(line));
 
 describe("contentGuide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(readLabels());
@@ -152,5 +159,25 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
 
   test("works from any schema source, with no comments at all", () => {
     expect(contentGuide("", readLabels())).toContain("| `order` | yes | a whole number |");
+  });
+
+  test("describes every record folder, from the schema's comment or its own words", () => {
+    for (const text of [guide, contentGuide("", readLabels())]) {
+      expect(folderRows(text)).toHaveLength(RECORDS.length);
+      for (const row of folderRows(text)) expect(row).not.toMatch(/record\. +\|$/);
+    }
+    for (const name of RECORDS) expect(FOLDERS[name]).toBeTruthy();
+  });
+
+  test("walks through a hosted post, a Workshop build and refreshing the saved numbers", () => {
+    for (const heading of [
+      "## Walkthroughs",
+      "### Write a hosted post",
+      "### Add a Workshop build",
+      "### Refresh the saved numbers",
+    ])
+      expect(guide).toContain(`\n${heading}\n`);
+    expect(guide).toContain("content/posts/_example/");
+    expect(guide).toContain("src/site.config.ts");
   });
 });

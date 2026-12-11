@@ -4,10 +4,10 @@
 # Kept by hand: update last-updated and last-reviewed when it changes.
 header:
   schema-version: "2.2.0"
-  last-updated: "2026-12-09"
+  last-updated: "2026-12-11"
   last-reviewed: "2026-12-09"
   url: "https://raw.githubusercontent.com/markurtz/markurtz/main/.github/security-insights.yml"
-  comment: "Mark Kurtz's personal website: a static site on GitHub Pages, deployed from main, with no API. No packages or release artifacts are published."
+  comment: "Mark Kurtz's personal website: a static site on GitHub Pages, with no API. The newest release is served at the root and main at /dev/. Releases are tagged GitHub releases with notes only: no packages or release artifacts are published."
 project:
   name: "markurtz"
   homepage: "https://markurtz.com"
@@ -67,24 +67,6 @@ repository:
           ci: true
           release: false
         results: {}
-      - name: "trivy"
-        type: "other"
-        rulesets:
-          - "default"
-        integration:
-          adhoc: true
-          ci: true
-          release: false
-        results: {}
-      - name: "trivy-container"
-        type: "container"
-        rulesets:
-          - "default"
-        integration:
-          adhoc: true
-          ci: true
-          release: false
-        results: {}
       - name: "zizmor"
         type: "SAST"
         rulesets:
@@ -96,15 +78,6 @@ repository:
         results: {}
       - name: "CodeQL"
         type: "SAST"
-        rulesets:
-          - "default"
-        integration:
-          adhoc: true
-          ci: true
-          release: false
-        results: {}
-      - name: "OpenSSF Scorecard"
-        type: "other"
         rulesets:
           - "default"
         integration:

@@ -12,7 +12,7 @@ useDefault = true
 
 [[allowlists]]
 description = "Lockfiles"
-paths = ['''(^|/)uv\.lock$''', '''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
+paths = ['''(^|/)pnpm-lock\.yaml$''']
 
 [[allowlists]]
 # Photo and film keys in the media list (such as iceland-trip-1) look like keys
