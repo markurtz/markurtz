@@ -34,20 +34,23 @@ export default defineConfig({
       grep: /@smoke|@phone/,
     },
   ],
-  webServer: [
-    {
-      // --ignore-lock keeps it in the foreground, where Playwright can stop it: under an AI
-      // agent, astro preview otherwise starts in the background and returns at once.
-      command: `pnpm exec astro preview --ignore-lock --host 127.0.0.1 --port ${port}`,
-      url: `http://127.0.0.1:${port}${base}`,
-      reuseExistingServer: !process.env.CI,
-    },
-    {
-      // The dev server (mise run serve), for the one test that checks it styles its pages.
-      command: `pnpm exec astro dev --ignore-lock --host 127.0.0.1 --port ${DEV_PORT}`,
-      url: `http://127.0.0.1:${DEV_PORT}/`,
-      reuseExistingServer: !process.env.CI,
-      env: { WEB_BASE_PATH: "" },
-    },
-  ],
+  // A run against a deployed site (CLIENT_LINK, the nightly dev check) starts no local servers.
+  webServer: process.env["CLIENT_LINK"]
+    ? []
+    : [
+        {
+          // --ignore-lock keeps it in the foreground, where Playwright can stop it: under an AI
+          // agent, astro preview otherwise starts in the background and returns at once.
+          command: `pnpm exec astro preview --ignore-lock --host 127.0.0.1 --port ${port}`,
+          url: `http://127.0.0.1:${port}${base}`,
+          reuseExistingServer: !process.env.CI,
+        },
+        {
+          // The dev server (mise run serve), for the one test that checks it styles its pages.
+          command: `pnpm exec astro dev --ignore-lock --host 127.0.0.1 --port ${DEV_PORT}`,
+          url: `http://127.0.0.1:${DEV_PORT}/`,
+          reuseExistingServer: !process.env.CI,
+          env: { WEB_BASE_PATH: "" },
+        },
+      ],
 });
