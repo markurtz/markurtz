@@ -36,4 +36,17 @@ describe("the setup action's mise install", { tags: ["smoke"] }, () => {
     expect(retry?.with).toEqual(first?.with);
     expect(retry?.env).toEqual(first?.env);
   });
+
+  test("when the retry fails too, prints the firewall's log without command lines", () => {
+    const all = steps();
+    const show = all.find((step) => step.name === "Show what the firewall saw") as
+      | (RawStep & { run?: string })
+      | undefined;
+    const first = all.find((step) => step.uses?.startsWith(MISE));
+    expect(show?.if).toBe(`failure() && steps.${first?.id}.outcome == 'failure'`);
+    expect(show?.run).toContain("/var/log/gha-agent/connections.log");
+    expect(show?.run).not.toMatch(/commandLine|executablePath/);
+    const lastInstall = all.findLastIndex((step) => step.uses?.startsWith(MISE));
+    expect(all.indexOf(show as RawStep)).toBeGreaterThan(lastInstall);
+  });
 });

@@ -46,6 +46,8 @@ const OUTBOUND_SCRIPT = /\bgithub\.rest\.\w+\.(create|update|delete|add|remove|s
 
 const GUARD = /!\s*inputs\.dry_run\b/;
 const HANDED_ON = /\$\{\{\s*inputs\.dry_run\s*\}\}/;
+/** A call passes dry_run as a real boolean: a bare `${{ inputs.dry_run }}` is empty on push. */
+const PASSED_ON = /\$\{\{\s*inputs\.dry_run\s*==\s*true\s*\}\}/;
 
 /** Whether a step writes outside the run. */
 const isOutbound = (step: Step): boolean =>
@@ -69,9 +71,11 @@ const dryRunProblems = (w: Workflow, takesDryRun: (file: string) => boolean): st
   ...w.jobs
     .filter(
       (j) =>
-        j.uses && takesDryRun(j.uses.slice(2)) && !HANDED_ON.test(String(j.with["dry_run"] ?? "")),
+        j.uses && takesDryRun(j.uses.slice(2)) && !PASSED_ON.test(String(j.with["dry_run"] ?? "")),
     )
-    .map((j) => `${where(j)}: ${j.uses} takes dry_run; pass dry_run: \${{ inputs.dry_run }}`),
+    .map(
+      (j) => `${where(j)}: ${j.uses} takes dry_run; pass dry_run: \${{ inputs.dry_run == true }}`,
+    ),
 ];
 
 const declaresDryRun = (w: Workflow): boolean =>
@@ -130,7 +134,7 @@ describe("dryRunProblems", { tags: ["sanity"] }, () => {
       `  b:\n    uses: ./.github/workflows/deploy.yml\n`;
     expect(dryRunProblems(sample(jobs), (f) => f === ".github/workflows/deploy.yml")).toEqual([
       "s.yml:8: leaves the run without the dry_run guard",
-      "s.yml:12: ./.github/workflows/deploy.yml takes dry_run; pass dry_run: ${{ inputs.dry_run }}",
+      "s.yml:12: ./.github/workflows/deploy.yml takes dry_run; pass dry_run: ${{ inputs.dry_run == true }}",
     ]);
   });
 });

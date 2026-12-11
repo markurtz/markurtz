@@ -36,7 +36,7 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 | Group | Command | What it does |
 | :---- | :------ | :----------- |
 | Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub |
-| Workspace | `mise run format` | Rewrites files into their format, and writes the generated files: `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json`, the README's site blocks and `content/README.md` from `content/`, the file tables in `.config/README.md` and `.github/README.md`, and the VS Code settings in `.devcontainer/devcontainer.json` from `.vscode/`. `--check` only reports |
+| Workspace | `mise run format` | Rewrites files into their format, and writes the generated files: `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json`, the README's site blocks and `content/README.md` from `content/`, the file tables in `.config/README.md` and `.github/WORKFLOWS.md`, and the VS Code settings in `.devcontainer/devcontainer.json` from `.vscode/`. `--check` only reports |
 | Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
 | Verify | `mise run lint` | Static checks, the site's type check included |
 | Verify | `mise run test` | Tests by type and level: every type at sanity by default (see [Testing](#testing)) |
@@ -68,7 +68,7 @@ Key locations:
 - `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
 - `.config/`: each tool's configuration.
 
-Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/README.md) (the workflows, actions and settings) and [.devcontainer](.devcontainer/README.md).
+Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/WORKFLOWS.md) (the workflows, actions and settings; named WORKFLOWS.md, because GitHub would show a README there in place of the repository's own) and [.devcontainer](.devcontainer/README.md).
 
 ## Environment
 
@@ -224,7 +224,7 @@ The deploy passes the token to the build, and only the build for the site root u
 
 `mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Every browser run is offline. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
 
-The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/README.md#dry-runs).
+The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/WORKFLOWS.md#dry-runs).
 
 `repo:test --int` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
 

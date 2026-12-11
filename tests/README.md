@@ -16,7 +16,7 @@ Each tier has its own folder. The icons package (`packages/icons/tests/`) has th
 | **Unit**        | `tests/unit/`        | `test --unit` | One test file per source file (`src/lib/html.ts` → `tests/unit/lib/html.test.ts`; `.config/mise/tasks/web/lib/media.ts` → `tests/unit/tasks/web/lib/media.test.ts`). Runs in jsdom with Astro's server build, so components and pages render. `*.browser.test.ts` files run in Chromium instead (Vitest browser mode), for the art scripts, which measure SVG. `tests/unit/source/` holds the rules tests that read the whole source: every component, every page, every test file |
 | **Integration** | `tests/integration/` | `test --int`  | The built site read with no browser: valid HTML, links and anchors, the CSP, the sitemap, feeds, link previews, held marks and media addresses. The mise helpers run as real commands in a temp copy of the repo. The launch and `/dev/` builds are made once per run, with the media host on a closed port                                                                                                                                                                        |
 | **Browser**     | `tests/e2e/`         | `test --e2e`  | Playwright on `out/` served by `astro preview`: every sitemap page in light and dark with axe, and the site's behaviors. Then Lighthouse with `lighthouserc.json`'s budgets                                                                                                                                                                                                                                                                                                        |
-| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## Intent and cadence
 
@@ -52,16 +52,18 @@ INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integr
 
 The workflows in `.github/` are tested in four layers, all without pushing. `mise run repo:test` runs them; the commit hook runs the first.
 
-| Layer | Where | What it checks | When |
-| :---- | :---- | :------------- | :--- |
-| Contract rules | `tests/unit/github/*.test.ts` | Each file is one rule over every workflow and action: pins, permissions, inputs, secrets, the egress firewall, gates that see every job, dry-run guards, the act skip list, thin steps and more. Each says what it checks in its header | Every run, from smoke |
-| Scripts | `tests/unit/github/scripts/` | The logic in `.github/scripts/`, against a fake GitHub API (`tests/helpers/github-script.ts`) or fake commands, at 100% of lines | From sanity |
-| Recorded events | `tests/fixtures/events/` | One event per trigger a workflow runs on, as GitHub sends it, for act. A contract rule fails a trigger with no fixture, and a fixture no workflow runs on | Read by act |
-| act | `.config/mise/tasks/repo/lib/act.ts`, `.config/act/` | `repo:test --int` plans every workflow against every fixture, runs `ci.yml`'s `changes` job for real in Docker, and from `--regression` runs every stage. Never in CI, which runs the workflows themselves | `--int` |
+| Layer           | Where                                                | What it checks                                                                                                                                                                                                                          | When                  |
+| :-------------- | :--------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
+| Contract rules  | `tests/unit/github/*.test.ts`                        | Each file is one rule over every workflow and action: pins, permissions, inputs, secrets, the egress firewall, gates that see every job, dry-run guards, the act skip list, thin steps and more. Each says what it checks in its header | Every run, from smoke |
+| Scripts         | `tests/unit/github/scripts/`                         | The logic in `.github/scripts/`, against a fake GitHub API (`tests/helpers/github-script.ts`) or fake commands, at 100% of lines                                                                                                        | From sanity           |
+| Recorded events | `tests/fixtures/events/`                             | One event per trigger a workflow runs on, as GitHub sends it, for act. A contract rule fails a trigger with no fixture, and a fixture no workflow runs on                                                                               | Read by act           |
+| act             | `.config/mise/tasks/repo/lib/act.ts`, `.config/act/` | `repo:test --int` plans every workflow against every fixture, runs `ci.yml`'s `changes` job for real in Docker, and from `--regression` runs every stage. Never in CI, which runs the workflows themselves                              | `--int`               |
 
-A workflow step stays thin: at most ten lines of glue around one `mise run` task or one script in `.github/scripts/`, where its logic has tests. A step that only works on GitHub carries `if: ${{ !env.ACT }}`, and a step that pushes, publishes, comments or opens an issue is skipped in a dry run (see [.github/README.md](../.github/README.md#dry-runs)).
+A workflow step stays thin: at most ten lines of glue around one `mise run` task or one script in `.github/scripts/`, where its logic has tests. A step that only works on GitHub carries `if: ${{ !env.ACT }}`, and a step that pushes, publishes, comments or opens an issue is skipped in a dry run (see [.github/WORKFLOWS.md](../.github/WORKFLOWS.md#dry-runs)).
 
 act needs Docker. It runs on fake variables and secrets from `.config/act/`, never real ones, and keeps each run's output in `.cache/act/`.
+
+What act can't prove: it is looser than GitHub about a run's shape. It accepted an empty value for a called workflow's boolean input, which GitHub refuses before the job starts, and it answers the GitHub API with nothing real, so a repository setting that blocks a call goes unseen. Contract rules cover both of those, and the workflows that only run after a merge (`main.yml`, `release.yml`, `deploy.yml`, `periodic.yml`) rest on those rules and act alone.
 
 ## Coverage
 
@@ -81,7 +83,7 @@ act needs Docker. It runs on fake variables and secrets from `.config/act/`, nev
 | `fs.ts`, `photos.ts`                               | Temp folders, temp repos and a copy of this repo; fixture photos with camera tags                                                            |
 | `env.ts`, `console.ts`, `github.ts`, `observer.ts` | Environment variables, captured output, a fake GitHub API and fake observers, each undone when its test ends                                 |
 | `layout.ts`, `tags.ts`                             | The layout and tag rules, which the lint and every run check                                                                                 |
-| `markup.ts` | `withoutElements()`: markup with its scripts or styles taken out, read as text |
+| `markup.ts`                                        | `withoutElements()`: markup with its scripts or styles taken out, read as text                                                               |
 
 ## Adding Tests
 

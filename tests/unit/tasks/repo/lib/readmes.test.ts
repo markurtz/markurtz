@@ -119,7 +119,7 @@ describe("render", { tags: ["sanity"] }, () => {
     tempRepo(files);
     const text =
       "<!-- table:workflows -->\n<!-- /table -->\n<!-- table:actions -->\n<!-- /table -->\n";
-    const out = render(".github/README.md", text, Object.keys(files));
+    const out = render(".github/WORKFLOWS.md", text, Object.keys(files));
     expect(out).toContain("| `ci.yml` | Push to any branch | Runs the checks |");
     expect(out).toContain("| `actions/setup` | Sets up \\| tools |");
     expect(out).toContain(`| \`actions/bare\` | ${TODO} |`);
@@ -138,7 +138,7 @@ const repo = (config: string): void => {
     ".config/README.md": config,
     ".config/kept.toml": "",
     ".config/new.toml": "",
-    ".github/README.md":
+    ".github/WORKFLOWS.md":
       "<!-- table:workflows -->\n<!-- /table -->\n<!-- table:actions -->\n<!-- /table -->\n",
   });
 };

@@ -157,7 +157,7 @@ const TABLES: Table[] = [
     seed: () => [TODO, "TODO: no task names it; say which reads it"],
   },
   {
-    readme: ".github/README.md",
+    readme: ".github/WORKFLOWS.md",
     name: "workflows",
     header: ["Workflow", "Trigger", "What it runs"],
     keys: (all) =>
@@ -166,7 +166,7 @@ const TABLES: Table[] = [
     seed: (key) => [headerSentence(`.github/workflows/${key}`, "#")],
   },
   {
-    readme: ".github/README.md",
+    readme: ".github/WORKFLOWS.md",
     name: "actions",
     header: ["Path", "What it does"],
     keys: (all) => [
