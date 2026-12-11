@@ -12,6 +12,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
 The first release of [markurtz.com](https://markurtz.com/): my professional work, writing, workshop projects and photography in one place, with the same facts kept on my GitHub profile.
 
 ### site
@@ -69,4 +71,5 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/main...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0
