@@ -1,0 +1,96 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The three round glass buttons at the top right of every Studio photo and film: Copy link copies
+// its public page, Embed copies an iframe of its embed page, and More holds Share…, Open its page
+// and Copy credit line.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import { creditLine, embedFrame } from "../lib/gallery";
+import { unmark } from "../lib/html";
+
+interface Props {
+  /** The item's public page, absolute. */
+  copy: string;
+  /** The item's embed page, absolute. */
+  embed: string;
+  /** Words for screen readers, such as "photo 3". */
+  label: string;
+  /** Whether the item is a film, for the credit line. */
+  film?: boolean;
+  cls?: string;
+  /** Width over height, for the embed's frame. */
+  ratio?: number;
+  /** The item's title, for the embed and the credit line. */
+  title?: string;
+  /** The item's page as a link relative to this page, for "Open its page". */
+  local?: string;
+}
+
+const {
+  copy,
+  embed,
+  label,
+  film = false,
+  cls = "",
+  ratio = 16 / 9,
+  title = "",
+  local = "",
+} = Astro.props;
+const t = useTranslations();
+const name = unmark(label);
+---
+
+<span class={`tile-acts${cls ? ` ${cls}` : ""}`}>
+  <button
+    class="tile-link"
+    type="button"
+    data-copy={copy}
+    aria-label={fill("share.copyLabel", { label: name })}
+  >
+    <Icon name="link" />
+    <span class="tl-say" data-say>
+      {t("share.copy")}
+    </span>
+  </button>
+  <button
+    class="tile-link"
+    type="button"
+    data-copy={unmark(embedFrame(embed, title || label, ratio))}
+    aria-label={fill("share.embedLabel", { label: name })}
+  >
+    <Icon name="code" />
+    <span class="tl-say" data-say>
+      {t("share.embed")}
+    </span>
+  </button>
+  <button
+    class="tile-link"
+    type="button"
+    data-more
+    aria-haspopup="menu"
+    aria-expanded="false"
+    data-page={copy}
+    data-local={local || undefined}
+    data-credit={unmark(creditLine(title || label, film, copy))}
+    aria-label={fill("share.moreLabel", { label: name })}
+  >
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <circle cx="5" cy="12" r="1.9"></circle>
+      <circle cx="12" cy="12" r="1.9"></circle>
+      <circle cx="19" cy="12" r="1.9"></circle>
+    </svg>
+    <span class="tl-say" data-say>
+      {t("share.more")}
+    </span>
+  </button>
+</span>

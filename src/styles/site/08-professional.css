@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order. */
+
+/* ---------- professional ---------- */
+.subnav-cards {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 820px) {
+  .subnav-cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.profile-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-mark) 14%, transparent);
+  color: var(--color-link);
+}
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-titles {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-titles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 2px 0;
+}
+.tl-titles b {
+  font-weight: 600;
+}
+.tl-titles span {
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+.tl-bullets {
+  margin-top: 14px;
+  padding-left: 1.2em;
+  max-width: 68ch;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+.tl-bullets li + li {
+  margin-top: 6px;
+}
+.tl-bullets li::marker {
+  color: var(--color-mark);
+}
+@media (min-width: 820px) {
+}
+.built {
+  margin-top: 22px;
+}
+.built-h {
+  margin-bottom: 10px;
+  color: var(--color-ink-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Professional: roles as cards in the year rail */
+.roles > .rail:first-child {
+  margin-top: 0;
+}
+.role {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(20px, 2.4vw, 28px);
+}
+.role-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.role-org {
+  font-size: clamp(1.3rem, 1.15rem + 0.5vw, 1.55rem);
+  letter-spacing: -0.02em;
+}
+.role-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-ink-muted);
+  font: 500 0.88rem/1 var(--font-mono);
+}
+.role-when .status {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+}
+.role .tl-titles {
+  margin: 0;
+}
+.role .tl-bullets {
+  margin-top: 4px;
+}
+.role .built {
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+}
+.role .cp-title {
+  font-size: 0.92rem;
+}
+@media print {
+  .role {
+    break-inside: avoid;
+    border: 0;
+    padding: 0;
+  }
+  .rail-y {
+    display: none;
+  }
+}

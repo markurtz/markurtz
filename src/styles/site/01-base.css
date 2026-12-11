@@ -1,0 +1,185 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order. */
+
+/* ---------- base ---------- */
+:root {
+  --r-lg: 12px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 88px;
+  background: var(--color-bg);
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: 400 1rem/1.6 var(--font-display);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+ul,
+ol,
+dl,
+dd,
+blockquote {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: var(--leading-heading);
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+  color: var(--color-ink);
+}
+h1,
+h2 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+img:not(:where(.pic > img)),
+span:where(.pic),
+svg,
+video,
+.art.page-art {
+  display: block;
+  max-width: 100%;
+}
+img:not(:where(.pic > img)),
+span:where(.pic),
+.art.page-art {
+  height: auto;
+}
+
+/*
+ * A photo over its blurred preview: every photo rule styles the .pic wrapper in the
+ * photo's place, and the photo fills it, taking its fit and corners. The preview sits behind, and
+ * the photo fades in over it once loaded (src/scripts/pic.ts); --duration-base is 0 when motion is
+ * reduced.
+ */
+span:where(.pic) {
+  position: relative;
+  overflow: hidden;
+}
+.pic > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: inherit;
+  border-radius: inherit;
+  object-fit: inherit;
+  object-position: inherit;
+}
+.pic > img:not(.pic-blur) {
+  position: relative;
+  transition: opacity var(--duration-base);
+}
+.pic > .pic-blur {
+  position: absolute;
+  inset: 0;
+  filter: blur(12px);
+  transform: scale(1.1);
+}
+.pic > .pic-wait {
+  opacity: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: var(--color-link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+::selection {
+  background: color-mix(in srgb, var(--color-mark) 30%, transparent);
+}
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  border-radius: 4px;
+}
+main {
+  flex: 1;
+}
+/* Page transitions only for visitors who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+.frame {
+  width: 100%;
+  max-width: var(--frame);
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+}
+.vh {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  top: 12px;
+}
+.icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.muted {
+  color: var(--color-ink-muted);
+}
+.stack-s > * + * {
+  margin-top: 12px;
+}

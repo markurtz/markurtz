@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# zizmor: security audits for GitHub Actions workflows (mise run scan).
+# Disable a rule only with a comment saying why. Docs: https://docs.zizmor.sh/configuration/
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Every action is pinned to a full commit SHA, local actions excepted.
+        "*": hash-pin
+  self-repository:
+    # Local actions and workflows use `./` after a checkout. GitHub's `$/` form failed
+    # on pull requests: in ci.yml, called from pr.yml, it resolved to the PR's merge
+    # commit and found no action.yml there (run 48786143067).
+    disable: true

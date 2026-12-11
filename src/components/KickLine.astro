@@ -1,0 +1,21 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The three-part line on pages without a page header (404, link expired, Studio item tops). Plain
+// text, not a navigation landmark: nothing in it is a link.
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+<div class="ph-trail">
+  <ol role="list">
+    <li>
+      <span>{text}</span>
+    </li>
+  </ol>
+</div>

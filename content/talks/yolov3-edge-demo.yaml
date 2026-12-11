@@ -1,0 +1,11 @@
+id: yolov3-edge-demo
+tier: 3
+title: "YOLOv3 on the Edge: DeepSparse Engine vs. PyTorch"
+venue: Neural Magic demo
+year: 2021
+month: 5
+yt: o5qIYs47MPw
+tags:
+  - webinar
+org: neural-magic
+order: 28

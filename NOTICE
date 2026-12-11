@@ -1,11 +1,45 @@
-{{project_name}}
-Copyright {{year}} {{organization}}
+markurtz
+Copyright 2026 Mark Kurtz
 
-This product includes software developed by {{organization}} 
-(https://github.com/{{organization}}/{{project_name}}).
+This repository holds the source of markurtz.com, Mark Kurtz's personal
+website.
+
+The source code is licensed under the Apache License, Version 2.0 (see
+LICENSE). Mark Kurtz's public photographs and films on markurtz.com are
+licensed CC BY-NC 4.0. His writing, artwork and brand are not licensed for
+reuse: all rights reserved (see LICENSES/LicenseRef-AllRightsReserved.txt). The licence of every file is
+recorded in REUSE.toml or in the file's own SPDX header.
 
 =========================================================================
-Third-Party Attributions
+Third-Party Software and Fonts
 =========================================================================
 
-[ Add third-party attributions, licenses, and notices here ]
+The built site includes the following third-party works.
+
+Inter
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+  Licensed under the SIL Open Font License, Version 1.1.
+  Distributed through @fontsource-variable/inter.
+
+Source Serif 4
+  Copyright 2014-2023 Adobe (http://www.adobe.com/), with Reserved Font
+  Name 'Source'.
+  Licensed under the SIL Open Font License, Version 1.1.
+  Distributed through @fontsource-variable/source-serif-4.
+
+Geist Mono
+  Copyright 2024 The Geist Project Authors
+  (https://github.com/vercel/geist-font)
+  Licensed under the SIL Open Font License, Version 1.1.
+  Distributed through @fontsource-variable/geist-mono.
+
+React and React DOM
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  Licensed under the MIT License.
+
+The SIL Open Font License, Version 1.1 is at
+https://openfontlicense.org/open-font-license-official-text/, and the MIT
+License at https://opensource.org/license/mit.
+
+YouTube video thumbnails on markurtz.com load from YouTube, under YouTube's
+terms; they belong to each video's owner, and none is kept in this repository.

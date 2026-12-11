@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#
+# The coverage policy: one file for the repo, read by every
+# language's test config. Vitest reads it in vitest.config.ts.
+#
+# mode = "fixed": a run fails below these numbers, which change only by hand.
+# mode = "ratchet": a run fails below them, and `web:test --cov` raises each
+# one to the measured value (rounded down) after a passing run.
+mode = "fixed"
+
+[thresholds]
+lines = 100
+statements = 100
+functions = 100
+branches = 95

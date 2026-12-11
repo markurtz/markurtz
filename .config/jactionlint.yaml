@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# jactionlint: GitHub Actions linter (mise run lint). Config: https://jactionlint.jdx.dev/config
+profile: default
+
+config-variables: null
+config-secrets: null
+
+ignores:
+  # setup/action.yml is called by release.yml and deploy.yml, whose jobs set
+  # `cache-mode: none` or pass `cache: none`, so caches are never restored or saved there.
+  - rule: cache-poisoning
+    file: .github/actions/setup/action.yml
+    reason: Callers on release/publish/privileged jobs pass cache=none and set job cache-mode=none.
+  # maintenance.yml's jobs (cleanup-pr, policy-review and its failure report) are unrelated,
+  # so they get no workflow-wide concurrency group; the failure report has its own.
+  - rule: concurrency-limits
+    file: .github/workflows/maintenance.yml
+    reason: The cleanup and yearly policy review jobs must not share or cancel a single workflow-wide concurrency group.

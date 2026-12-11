@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Issue chooser: the site report form, plus a link for security reports.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/markurtz/markurtz/security/advisories/new
+    about: Please report vulnerabilities privately, never in a public issue. See .github/SECURITY.md.

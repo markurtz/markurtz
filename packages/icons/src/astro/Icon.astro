@@ -1,0 +1,17 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One drawn icon. With a label it is announced; without one it is hidden from screen readers.
+import { icon, type IconSize } from "../index.ts";
+
+interface Props {
+  name: string;
+  label?: string;
+  size?: IconSize;
+}
+
+const { name, label = "", size = "sm" } = Astro.props;
+---
+
+<Fragment set:html={icon(name, label, size)} />

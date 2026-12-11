@@ -1,0 +1,13 @@
+id: burst
+org: Burst, Inc.
+when: 2016–2019
+titles:
+  - title: Lead Software / ML Engineer
+bullets:
+  - "Built ML deployment and serving for vision and language models, plus backend services handling 100,000+ requests an hour."
+built:
+  - kind: research
+    id: us-10743042
+  - kind: research
+    id: us-10362340
+order: 3

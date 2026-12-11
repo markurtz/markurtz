@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# PR report: after each pr.yml run, labels the PR by path and upserts one report
+# comment. It has a write token, so it runs only the default branch's code: the
+# PR and its files come from the API.
+name: PR Report
+
+on:
+  # workflow_run runs with a write token on the default branch's workflow file. Safe
+  # here: no PR code is checked out or run, and PR artifacts are checked against the API.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [PR]
+    types: [completed]
+
+permissions: {}
+
+cache-mode: none
+
+jobs:
+  report:
+    name: Report
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    # One report at a time per PR branch; a newer run's report replaces an older one.
+    concurrency:
+      group: pr-report-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - id: meta
+        uses: ./.github/actions/pr-info
+        with:
+          token: ${{ github.token }}
+      - name: Label by path
+        if: ${{ !env.ACT && (steps.meta.outputs.number) }}
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          pr-number: ${{ steps.meta.outputs.number }}
+          sync-labels: true
+      - name: Upsert the report comment
+        if: ${{ !env.ACT && (steps.meta.outputs.number) }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ steps.meta.outputs.number }}
+          SAME_REPO: ${{ steps.meta.outputs.same-repo }}
+          AUTHOR_IS_BOT: ${{ steps.meta.outputs.author-is-bot }}
+          HAS_PREVIEW_LABEL: ${{ steps.meta.outputs.has-preview-label }}
+          HAS_SITE: ${{ steps.meta.outputs.has-site }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        with:
+          script: |-
+            const { upsertReport } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-report.mjs`);
+            await upsertReport({ github, context }, { number: Number(process.env.PR_NUMBER), conclusion: process.env.CONCLUSION, runUrl: process.env.RUN_URL });

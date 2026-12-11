@@ -1,0 +1,13 @@
+id: us-11797855
+kind: Patent
+title: System and method of accelerating execution of a neural network
+authors: US 11,797,855 · Neural Magic
+venue: Granted patent
+year: 2023
+links:
+  - label: Google Patents
+    url: https://patents.google.com/patent/US11797855B2/en
+tags:
+  - sparsity
+org: neural-magic
+order: 8

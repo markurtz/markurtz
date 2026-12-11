@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Studio's addresses and lines: every photo and film has its own page and embed page, and
+ * each work's pages share the lines worked out here.
+ *
+ * @module
+ */
+
+import { useTranslations } from "../i18n/utils";
+import { fill, stPlace } from "./cards";
+import { absolute } from "./config";
+import { COMING_SOON, content, type Work } from "./content";
+import type { Media, TagGroup } from "./content/schema";
+import { plain, type PageContext } from "./html";
+import type { Moment } from "./gallery";
+
+const t = useTranslations();
+
+/** A Studio item: a 1-based photo number, or the work's film. */
+export type Which = number | "film";
+
+/**
+ * The items a work's pages list, film first. Works shown as a YouTube video have none, and so does
+ * an album with nothing uploaded: a page for its placeholder would only be a thin page in search.
+ */
+export const studioItemsOf = (s: Work): Which[] =>
+  s.yt || comingSoon(s)
+    ? []
+    : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
+
+/** A Studio item's path inside the site. */
+export const itemPath = (s: Work, which: Which): string => `studio/${s.slug}/${which}/`;
+
+/** An item's public page, embed page and link from the current page. */
+export interface ItemLink {
+  readonly page: string;
+  readonly embed: string;
+  readonly local: string;
+}
+
+/** The public page, embed page and local link for each item of a work, from one page. */
+export const itemLinks =
+  (ctx: PageContext, s: Work) =>
+  (which: Which): ItemLink => ({
+    page: absolute(itemPath(s, which)),
+    embed: absolute(`embed/${itemPath(s, which)}`),
+    local: ctx.href(itemPath(s, which)),
+  });
+
+/** A Studio work's three-part line. */
+export const workKick = (s: Work): string =>
+  t(s.yt || s.film ? "studio.kickFilm" : "studio.kickPhoto");
+
+/** When a work was shot: its dates. */
+export const workWhen = (s: Work): string => s.dates;
+
+/** The header line on a work page: place · month year · what's inside. */
+export const workMeta = (s: Work): string =>
+  `${stPlace(s, false)} · ${workWhen(s)} · ${
+    s.yt
+      ? t("studio.metaFilm")
+      : s.film
+        ? fill("studio.metaFilmAnd", { n: s.photos.length })
+        : photoCount(s)
+  }`;
+
+/** Whether an album has nothing uploaded yet and shows only the coming-soon placeholder. */
+export const comingSoon = (s: Work): boolean =>
+  s.photos.length === 1 && s.photos[0] === COMING_SOON;
+
+/** Works with something to show first, then those still to come, each group in its own order. */
+export const photosFirst = <T>(list: readonly T[], work: (item: T) => Work): T[] =>
+  list.toSorted((a, b) => Number(comingSoon(work(a))) - Number(comingSoon(work(b))));
+
+/** An album's photos as a count: "1 photo", "6 photos", or "Photos coming soon". */
+export const photoCount = (s: Work): string =>
+  comingSoon(s)
+    ? t("studio.photosSoon")
+    : fill(s.photos.length === 1 ? "studio.photo" : "studio.photos", { n: s.photos.length });
+
+/** A place as it reads mid-sentence: "the Antarctic Peninsula", "south and west Iceland". */
+const midSentence = (place: string): string =>
+  place.replace(/^(The|South) /, (w) => w.toLowerCase());
+
+/** A work page's description: "{title}: moments from my trip to {place}.", or for an album of many
+ * trips "{title}: moments from {place}." */
+export const workDescription = (s: Work): string =>
+  fill(s.manyTrips ? "studio.descMany" : "studio.desc", {
+    title: s.title,
+    place: midSentence(s.place),
+  });
+
+/** A photo's alternative text: "Title, photo 3 of 12". */
+export const photoAlt = (s: Work, n: number): string =>
+  fill("studio.photoOf", { title: s.title, n, total: s.photos.length });
+
+/** The local calendar day a capture time falls on, by its own offset. */
+const dayOf = (taken: string): string => taken.slice(0, 10);
+
+/**
+ * A capture time as an instant, for ordering. A time with no offset is read as UTC, so the order
+ * never depends on the time zone of the machine running the build.
+ */
+const instant = (taken: string): number =>
+  Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`);
+
+/** Whole days from one `YYYY-MM-DD` to another. */
+const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * A trip's photos as days. A photo with a capture time in media.yaml goes under
+ * the calendar day it was taken where it was taken (its own offset), numbered from the trip's
+ * earliest such day ("Day 1", "Day 3" after a day with none), in time order within the day. A trip
+ * across time zones can take a later photo on an earlier local day, so days come from the dates and
+ * never from the order. Photos with no time yet (placeholders) follow as stand-in days of two.
+ *
+ * @param keys The photos to show.
+ * @param offset The number of the first one, less one.
+ * @param takenOf A photo's capture time, if it has one.
+ */
+export const storyDays = (
+  keys: readonly string[],
+  offset: number,
+  takenOf: (key: string) => string | undefined = (key) =>
+    content.media.images.find((i) => i.key === key)?.taken,
+): Moment[] => {
+  if (keys.length === 1 && keys[0] === COMING_SOON)
+    return [
+      {
+        id: "day-1",
+        label: t("studio.photosSoon"),
+        sub: "",
+        at: 0,
+        items: [{ key: COMING_SOON, n: offset }],
+      },
+    ];
+  const items = keys.map((key, i) => ({ key, n: i + offset, taken: takenOf(key) }));
+  const withTime = items.filter(
+    (it): it is typeof it & { taken: string } => it.taken !== undefined,
+  );
+  const first = withTime.map((it) => dayOf(it.taken)).toSorted()[0] ?? "";
+  const timed = withTime
+    .map(({ key, n, taken }) => ({ key, n, taken, day: daysBetween(first, dayOf(taken)) + 1 }))
+    .toSorted((a, b) => a.day - b.day || instant(a.taken) - instant(b.taken));
+  const days: { day: number; items: { key: string; n: number }[] }[] = [];
+  for (const { key, n, day } of timed) {
+    const last = days.at(-1);
+    if (last?.day === day) last.items.push({ key, n });
+    else days.push({ day, items: [{ key, n }] });
+  }
+  const untimed = items.filter((it) => it.taken === undefined).map(({ key, n }) => ({ key, n }));
+  for (let i = 0; i < untimed.length; i += 2)
+    days.push({ day: (days.at(-1)?.day ?? 0) + 1, items: untimed.slice(i, i + 2) });
+  return days.map((d, i) => ({
+    id: `day-${d.day}`,
+    label: fill("studio.day", { n: d.day }),
+    sub: fill(d.items.length === 1 ? "studio.dayPhoto" : "studio.dayPhotos", { n: d.items.length }),
+    at: days.length > 1 ? i / (days.length - 1) : 0,
+    items: d.items,
+  }));
+};
+
+/** An item's name on its page: "Film", or "Photo 3 of 12". */
+export const itemName = (s: Work, which: Which): string =>
+  which === "film" ? t("item.film") : fill("item.photo", { n: which, total: s.photos.length });
+
+/** An item page's title: "Title, film" or "Title, photo 3". */
+export const itemTitle = (s: Work, which: Which): string =>
+  which === "film"
+    ? fill("item.titleFilm", { title: s.title })
+    : fill("item.titlePhoto", { title: s.title, n: which });
+
+/** An item page's description. */
+export const itemDescription = (s: Work, which: Which): string =>
+  which === "film"
+    ? fill("item.descFilm", { title: plain(s.title), place: plain(s.place) })
+    : fill("item.descPhoto", {
+        n: which,
+        total: s.photos.length,
+        title: plain(s.title),
+        place: plain(s.place),
+      });
+
+/** An item's alternative text. */
+export const itemAlt = (s: Work, which: Which): string =>
+  which === "film" ? fill("studio.film", { title: s.title }) : photoAlt(s, which);
+
+/** An album's tags, by group: exactly the ones its photos and film carry. */
+export type AlbumTags = Readonly<Record<TagGroup, readonly string[]>>;
+
+/**
+ * Works out an album's tags from its photos and film, so nothing extra is kept. Nothing shows them
+ * in 0.1.0; 0.2's filter reads them.
+ *
+ * @param s The album.
+ * @param media The media list.
+ * @returns Each group's tags, sorted, with no repeats.
+ */
+export const albumTags = (s: Work, media: Media): AlbumTags => {
+  const keys = new Set([...s.photos, ...(s.film ? [s.film.key] : [])]);
+  const entries = [...media.images, ...media.films].filter((m) => keys.has(m.key));
+  const group = (g: TagGroup): string[] =>
+    [...new Set(entries.flatMap((m) => m.tags?.[g] ?? []))].toSorted((a, b) => a.localeCompare(b));
+  return { subject: group("subject"), people: group("people"), theme: group("theme") };
+};

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# gitleaks: secret scanner (mise run scan, and a prek hook on staged changes).
+# Extends the default rules. Add an allowlist entry only with a comment saying why.
+# Note: global [[allowlists]] paths skip whole files in `gitleaks dir` across all
+# rules; use `targetRules` or rule-level allowlists for targeted exceptions.
+# Docs: https://github.com/gitleaks/gitleaks#configuration
+title = "markurtz gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Lockfiles"
+paths = ['''(^|/)pnpm-lock\.yaml$''']
+
+[[allowlists]]
+# Photo and film keys in the media list (such as iceland-trip-1) look like keys
+# to generic-api-key; they are public file names.
+description = "Media keys"
+targetRules = ["generic-api-key"]
+condition = "AND"
+# (^|/), not ^: `scan` also checks uncommitted files from a copy in a temporary folder.
+paths = ['''(^|/)content/media\.yaml$''']
+regexTarget = "match"
+regexes = ['''^key: "?[A-Za-z0-9_-]+"?$''']
+
+[[allowlists]]
+# The two commits that held tests/scripts/media.test.ts, since deleted: its
+# media keys are public file names, and `scan` reads the full history.
+description = "Deleted media test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+commits = ["a99d6c20caac294b4626eaa063b27f100e482aaf", "e212d17a27afe9185e4b9527216383a2c77faad5"]
+paths = ['''(^|/)tests/scripts/media\.test\.ts$''']

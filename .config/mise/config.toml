@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Settings, env and the nine root verbs. Tool pins live in .config/mise/conf.d/
+# (repo.toml, node.toml), and every block task is a file in .config/mise/tasks/.
+#
+# Three tiers: a root verb runs the same-named task of repo and of each app (web),
+# and an app task calls the hidden toolchain tasks (node:*) its files need. A root
+# verb only forwards its flags and paths.
+min_version = "2026.11.0"
+
+# .config/mise/mise.lock pins every tool's exact version, URL and checksum for
+# these platforms: CI, the dev container on an ARM Mac, and the Mac itself.
+# `mise run setup --lock` writes it.
+[settings]
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
+[env]
+# Local settings, ignored by git: only web:setup --media reads its own (DEVELOPING.md).
+_.file = ".env"
+# Stops the Astro CLI sending its own usage data while it builds.
+ASTRO_TELEMETRY_DISABLED = "1"
+
+# ================================================================== root verbs
+# Each verb runs its block tasks through lib/verb.sh, which forwards the verb's
+# flags and paths to every block (or only the --block ones) and reports every
+# block's failures before failing. check is the one verb with its own steps.
+
+# ------------------------------------------------------------------ workspace
+
+[tasks.setup]
+description = "Install the tools and the packages (--hooks also installs the commit hook). Never prompts"
+usage = '''
+flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
+flag "--hooks" help="Also install the commit hook; run once after cloning"
+flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh setup"
+
+[tasks.format]
+description = "Rewrite files into their format (--check only reports)"
+usage = '''
+flag "--check" help="Only report files that would change"
+flag "--changed" help="Only files that differ from HEAD"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+arg "[paths]..." help="Limit to these files or folders" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh format"
+
+[tasks.clean]
+description = "Remove build output and tool caches (--all also removes node_modules). Never a tracked file or .env"
+usage = '''
+flag "--all" help="Also remove node_modules"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh clean"
+
+# ------------------------------------------------------------------ verify
+
+[tasks.lint]
+description = "Static checks, the site's type check and the settings file included"
+usage = '''
+flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh lint"
+
+[tasks.test]
+description = "Tests by type (--unit, --int, --e2e; none: all three) and level (--smoke, sanity by default, --regression, --nightly, --weekly); tests/README.md"
+usage = '''
+flag "--unit" help="Unit, component and in-browser script tests"
+flag "--int" help="Integration tests: the built site, the helpers as commands, and the links in every Markdown file"
+flag "--e2e" help="Browser tests and Lighthouse on the built site"
+flag "--smoke" help="Only smoke tests"
+flag "--sanity" help="Smoke, sanity and on_pr tests, browser tests in Chromium (the default)"
+flag "--regression" help="All but on_nightly and on_weekly tests, browser tests in Chromium"
+flag "--nightly" help="All but on_weekly tests, browser tests in Chromium, Firefox and WebKit"
+flag "--weekly" help="Every test, external links included"
+flag "--changed" help="Only the tests related to files that differ from HEAD"
+flag "--cov" help="Unit coverage, failing below the thresholds"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh test"
+
+[tasks.scan]
+description = "Secret, tool, dependency, workflow and license scans (--settings: GitHub settings drift)"
+usage = '''
+flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
+flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh scan"
+
+# ------------------------------------------------------------------ build
+
+[tasks.build]
+description = "Build the site into out/: for / by default, or --target dev or pr-<n>"
+usage = '''
+flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+'''
+run = "bash .config/mise/tasks/lib/verb.sh build"
+
+[tasks.serve]
+description = "Run the site's dev server with live reload"
+usage = 'flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true'
+run = "bash .config/mise/tasks/lib/verb.sh serve"
+
+[tasks.check]
+description = "The quick check: format --check, lint and unit smoke tests. The commit hook runs check --changed"
+usage = '''
+flag "--changed" help="Only files that differ from HEAD, and the tests related to them"
+flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+arg "[paths]..." help="Limit format and lint to these files or folders" var=#true
+'''
+run = """
+#!/usr/bin/env bash
+set -uo pipefail
+args=()
+if [ "${usage_changed:-false}" = "true" ]; then args+=(--changed); fi
+eval "blocks=(${usage_block:-})"
+for block in ${blocks[@]+"${blocks[@]}"}; do args+=(--block "$block"); done
+eval "paths=(${usage_paths:-})"
+status=0
+mise run --quiet format --check ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
+mise run --quiet lint ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || status=1
+mise run --quiet test --unit --smoke ${args[@]+"${args[@]}"} || status=1
+exit "$status"
+"""

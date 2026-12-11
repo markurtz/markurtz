@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format the repo's own files and write the brand tokens, README blocks and README tables (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
+#
+# First the generators write src/styles/tokens.css, the README's site blocks and
+# the folder READMEs' file tables,
+# then each formatter runs over its file type: rumdl (Markdown), yamlfmt (YAML),
+# tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
+# Last, the dev container's VS Code settings and extensions are copied from .vscode/.
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+check=${usage_check:-false}
+if [ "$check" = "true" ]; then
+	gen=(--check) rumdl=(--check) yamlfmt=(-lint) tombi=(--check) shfmt=(--diff) node=(--check)
+else
+	gen=() rumdl=() yamlfmt=() tombi=() shfmt=(--write) node=()
+fi
+
+step tokens node .config/mise/tasks/repo/lib/tokens.ts ${gen[@]+"${gen[@]}"}
+step "README blocks" node .config/mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"}
+step "README tables" node .config/mise/tasks/repo/lib/readmes.ts ${gen[@]+"${gen[@]}"}
+
+select_files '\.md$'
+if [ -n "${FILES[*]:-}" ]; then
+	step markdown rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml "${FILES[@]}"
+fi
+select_files '\.ya?ml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step yaml yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"} "${FILES[@]}"
+fi
+select_files '\.toml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step toml tombi format --offline -qq ${tombi[@]+"${tombi[@]}"} "${FILES[@]}"
+fi
+select_shell
+if [ -n "${FILES[*]:-}" ]; then
+	step shell shfmt "${shfmt[@]}" "${FILES[@]}"
+fi
+select_files '(\.json[c5]?|^\.config/mise/tasks/.*\.[cm]?[jt]s)$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
+fi
+# After the formatters, so it reads the formatted .vscode/ files.
+step "dev container" node .config/mise/tasks/repo/lib/devcontainer.ts ${gen[@]+"${gen[@]}"}
+exit "$STATUS"

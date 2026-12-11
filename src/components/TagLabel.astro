@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A label with an icon before or after its words.
+import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import type { Tag } from "../lib/cards";
+
+interface Props {
+  tag: Tag;
+}
+
+const { text, lead, trail } = Astro.props.tag;
+---
+
+{lead && (
+  <>
+    <Icon name={lead} />{" "}
+  </>
+)}
+<Held text={text} />
+{trail && (
+  <>
+    {" "}
+    <Icon name={trail} />
+  </>
+)}

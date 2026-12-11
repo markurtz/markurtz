@@ -1,179 +1,286 @@
-# Developing `{{project_name}}`
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+-->
 
-This guide provides instructions for setting up your development environment, navigating the project structure, and adhering to our coding standards.
+# Developing `markurtz`
+
+This guide is for working on the site itself: setting up a checkout, the commands you run every day, how the tasks are laid out, and how tests, publishing and releases work. It is a personal site, so pull requests from outside aren't accepted; [issues](https://github.com/markurtz/markurtz/issues/new/choose) are welcome.
 
 ## Prerequisites
 
-Ensure your system meets the following requirements before getting started:
+Every tool is pinned and installed by [mise](https://mise.jdx.dev), so a laptop, the dev container and CI run the same versions through the same commands. You install only [Git](https://git-scm.com/) and mise ([installation guide](https://mise.jdx.dev/getting-started.html), then [activate it in your shell](https://mise.jdx.dev/getting-started.html#activate-mise)). The tools are locked for Linux (x64 and arm64) and macOS on Apple silicon.
 
-- **[Docker](https://docs.docker.com/get-docker/)** (Recommended for isolated environments)
-- **[Git](https://git-scm.com/)** (Version control)
-- <!-- Add language-specific prerequisites, e.g., Python 3.10+, Node.js 18+ -->
-
-> [!NOTE]
-> We strongly recommend using our Docker setup to ensure your local environment exactly matches our CI/CD pipelines.
-
-## Quick Start (Docker)
-
-> [!IMPORTANT]
-> The `Dockerfile` and `docker-compose.yml` files included in this template are **placeholders** that must be filled in for your specific language stack before they are usable. The default `CMD` in both files will exit with an error if run without modification.
->
-> Once implemented, you can spin up the development environment with:
-> ```bash
-> git clone https://github.com/{{organization}}/{{project_name}}.git
-> cd {{project_name}}
->
-> # Build and start the development environment in the background
-> docker-compose up -d --build
-> ```
-
-To view the logs of your running containers:
-```bash
-docker-compose logs -f
-```
-
-## Local Setup
-
-If you prefer to develop directly on your host machine, follow the steps for your language stack.
-
-> [!NOTE]
-> **A note on shared tooling:** This project uses [MkDocs](https://www.mkdocs.org/) for documentation. MkDocs requires Python, regardless of your application's primary language. Install it once globally or in a dedicated virtual environment using `docs/requirements.txt`.
-
-### Python
+## Setup
 
 ```bash
-# 1. Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-
-# 2. Install the package and development dependencies
-pip install -e ".[dev]"
-
-
+git clone https://github.com/markurtz/markurtz.git
+cd markurtz
+mise trust              # allow this repository's .config/mise/config.toml
+mise run setup --hooks  # install the pinned tools, the packages and the commit hook; never prompts
+mise run check          # the quick check: it should pass on a fresh clone
+mise run serve          # the site at http://localhost:4321/ with live reload
 ```
 
-### Node.js / TypeScript
+Run `setup --hooks` once after cloning; afterwards plain `mise run setup` keeps the tools and packages current and leaves the hook alone. The dev container installs mise and runs `mise run setup` for you.
+
+A new repository on GitHub needs two more steps, once:
+
+1. `mise run setup --settings` applies `.github/settings.toml` (merge rules, rulesets, environments, Pages and labels). It needs an admin: `gh auth login`, or `GH_TOKEN`.
+2. Install [Renovate](https://github.com/apps/renovate) and choose **All repositories**. This is the one step no command can do; `setup --settings` and `scan --settings` say so until Renovate's dashboard issue or onboarding pull request appears.
+
+## Verbs
+
+Every command is a mise task. Nine verbs cover everything, in three groups:
+
+| Group | Command | What it does |
+| :---- | :------ | :----------- |
+| Workspace | `mise run setup` | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub |
+| Workspace | `mise run format` | Rewrites files into their format, and writes the generated files: `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json`, the README's site blocks and `content/README.md` from `content/`, the file tables in `.config/README.md` and `.github/README.md`, and the VS Code settings in `.devcontainer/devcontainer.json` from `.vscode/`. `--check` only reports |
+| Workspace | `mise run clean` | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env` |
+| Verify | `mise run lint` | Static checks, the site's type check included |
+| Verify | `mise run test` | Tests by type and level: every type at sanity by default (see [Testing](#testing)) |
+| Verify | `mise run scan` | Secret, tool, dependency, workflow and license scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed |
+| Build | `mise run build` | Builds the site into `out/` for `/`; `--target dev` builds for `/dev/` and `--target pr-<n>` for `/pr-<n>/` |
+| Build | `mise run serve` | Runs the site's dev server with live reload |
+| Build | `mise run check` | The quick check: `format --check`, `lint` and `test --unit --smoke`. The commit hook runs `check --changed` |
+
+File paths limit `format`, `lint` and `check`, such as `mise run format README.md`. `--changed` limits them to the tracked files that differ from `HEAD`, and `test` to the tests related to them. `--block <name>` (repeatable) runs one block's part of any verb, down its tiers, such as `mise run lint --block web`; CI runs each block this way. Every block task takes its verb's whole flag set and ignores the flags that mean nothing to it.
+
+## How the tasks are laid out
+
+The tasks run in three tiers. A root verb runs the same-named task of `repo` and of each app; an app task runs its own tools and calls the toolchain tasks its files need, passing its paths.
+
+| Block | Kind | What it holds | Tasks |
+| :---- | :--- | :------------ | :---- |
+| `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
+| `web` | App | The Astro site: `src/`, `content/`, `tests/`, and the icon library in `packages/icons/` ([its README](packages/icons/README.md)) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
+
+Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
+
+Key locations:
+
+- `.config/mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
+- `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
+- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on). For `repo:format`, `tasks/repo/lib/tokens.ts` writes `tokens.css` and `src/lib/tokens.ts`, `readme.ts` the README's site blocks and, through `content-guide.ts`, `content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
+- `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
+- `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
+- `.config/`: each tool's configuration.
+
+Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/README.md) (the workflows, actions and settings) and [.devcontainer](.devcontainer/README.md).
+
+## Environment
+
+mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --media` reads its own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+
+| Variable | What it does |
+| :------- | :----------- |
+| `SECURITY_OFFLINE` | 1 makes `scan` skip `mise audit` and osv-scanner and run zizmor offline. |
+| `GH_TOKEN` | Lets zizmor run its online audits (read-only is enough). |
+| `SITE_URL` | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap. |
+| `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash. Unset, every build loads them from `https://media.markurtz.com/` (`siteConfig.media`), so local and test builds show the real photos. |
+| `PUBLIC_CF_ANALYTICS_TOKEN` | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview. |
+| `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
+| `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
+| `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
+
+`ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
+
+## Photos and films
+
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. `mise run web:setup --media <folder>` checks each photo's metadata, sizes it, uploads it and writes its entry in `content/media.yaml`; you commit that file.
+
+### Set up the bucket (once)
+
+1. **Create the bucket.** In the Cloudflare dashboard, open R2 and create a bucket named `markurtz-media` (Standard storage, automatic location). Leave its `r2.dev` public address turned off.
+
+2. **Connect the domain.** In the bucket's Settings, under Custom Domains, connect `media.markurtz.com`. This needs markurtz.com's DNS on Cloudflare. Wait until the domain shows Active.
+
+3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for 0.2's client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
+
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the helper refuses to upload when `CI` is set.
+
+   ```bash
+   MEDIA_DRIVER=r2
+   R2_ACCOUNT_ID=<account id>
+   R2_BUCKET=markurtz-media
+   R2_ACCESS_KEY_ID=<access key id>
+   R2_SECRET_ACCESS_KEY=<secret access key>
+   PUBLIC_MEDIA_BASE=https://media.markurtz.com/
+   R2_CLIENT_BUCKET=markurtz-clients
+   ```
+
+   Nothing reads `R2_CLIENT_BUCKET` until 0.2.
+
+5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
+
+### Add or update an album
 
 ```bash
-# 1. Install all dependencies (uses lockfile for reproducibility)
-npm ci
-
-
+mise run web:setup --media ~/Pictures/antarctica
+mise run web:setup --media ~/Pictures/"Petermann Island" --album antarctica
 ```
 
-### Go
+Point the helper at a folder of photos (and at most one `.mp4` film) for one Studio album. The album is the folder's name when that is an album's slug (`content/studio/<slug>.yaml`); otherwise name it with `--album`. Run it again whenever the folder changes: it keeps the album in step with the folder and never repeats an upload.
 
-```bash
-# 1. Download module dependencies
-go mod download
+Each entry in `content/media.yaml` records the file it came from (`source: { name, sha256 }`), so the helper matches each file in the folder by name:
 
+| The file | What happens |
+|---|---|
+| Same name, same hash | Skipped. A size missing from the bucket is uploaded again, so a run that stopped halfway heals on the next one. |
+| Same name, new hash (re-edited or re-exported) | Replaced: a new version is uploaded and the entry is updated. Alt text and captions stay. The old version's files are retired, not deleted (see below). |
+| New name | Added, into the album's first placeholder, else under the next number nobody has used, and appended to the album's `photos` list (reorder it by hand if you like). |
+| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry, retires its files, and adds its number to the album's `retired` list so no later photo gets it. |
 
-```
+Before changing anything it prints that plan and asks (`--yes` skips the question). Then, for each photo it adds or replaces:
 
-### Rust
+1. Checks the camera, lens, capture time, time zone offset and location.
+2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date. A sidecar you write yourself counts too.
+3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
+4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
+5. For a new photo, gives it its alt text, asked for every new photo before the first upload (or read from a YAML map of file name to alt text with `--alt-file`), the credit "Mark Kurtz" and the license CC BY-NC 4.0.
+6. Makes its blurred preview: a 16-pixel-wide WebP of under 600 bytes, stored in its entry as `preview`. Pages show it behind the photo while the photo loads, and the photo fades in over it.
 
-```bash
-# 1. All dependencies are managed by Cargo automatically
-cargo build
+Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
 
+The helper saves `media.yaml`, the album file and `content/media-retired.yaml` together after each photo, so a run that stops halfway leaves them agreeing. Review them with `git diff` and commit them.
 
-```
+The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `content/media-retired.yaml` with the day they were retired. After 30 days, `mise run web:setup --clean-media` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
 
-## Running Tests
+Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run web:setup --previews`: it makes each missing one from the photo in `src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
 
-We maintain strict testing standards. Our tests are located in the `tests/` directory and are categorized by tier.
+Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 
-| Test Tier | Directory | Description |
-| :--- | :--- | :--- |
-| **Unit** | `tests/unit/` | Fast, isolated tests for individual functions and classes. |
-| **Integration** | `tests/integration/` | Slower tests that verify interactions between multiple components. |
-| **End-to-End** | `tests/e2e/` | Full-stack tests simulating real user workflows. |
+The deploy build checks that every real file in `media.yaml` is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
 
-Replace the commands below with those appropriate for your language stack:
+### Tag photos in Lightroom
 
-```bash
-# Python (pytest)
-pytest tests/unit/
-pytest tests/integration/
-pytest tests/         # full suite with coverage
-pytest tests/ --cov=src --cov-report=xml
+Tags say what a photo shows, who is in it and what it belongs to. In 0.1.0 they're stored in `media.yaml` and checked, and nothing on the site shows them yet.
 
-# Node.js (Jest)
-npx jest tests/unit/
-npx jest --ci --coverage
+1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
+2. Add each tag to its list under `media` in `content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`).
+3. Export as usual, with keywords included. The helper reads them from the export's `lr:hierarchicalSubject` and writes them to the photo's `tags`. Synonyms and keywords marked "don't export" are left out.
+4. A keyword with no group, under another parent, or missing from its list stops the run before anything is uploaded, and the helper names it. Add it to the list or fix it in Lightroom, then run again.
 
-# Go
-go test ./tests/unit/...
-go test ./...
+Names stay in the public files: anyone can read the keywords in a photo on the site. To keep someone private, leave them untagged.
 
-# Rust
-cargo test --lib           # unit tests
-cargo test --test '*'      # integration tests
-```
+To change tags on photos already uploaded without exporting again, update the keywords on the files in the folder and run the helper with `--tags-only`. It updates `tags` in `media.yaml` and uploads nothing.
 
-## Code Quality and Formatting
+## Domain and page counts
 
-We use opinionated formatters and linters to maintain consistency.
+GitHub Pages serves the site at `markurtz.com`. The domain is a full zone on Cloudflare, and `.github/settings.toml` sets it as the Pages custom domain (`[pages] cname`, applied with `mise run setup --settings`). Once it's set, GitHub redirects `www.markurtz.com` and `markurtz.github.io/markurtz/` to it. markkurtzjr.com and markjkurtz.com redirect to it through Cloudflare Redirect Rules.
 
-- **Formatters & Linters:** We enforce code quality through CI/CD pipelines. Please refer to your language-specific guidelines for setting up local linting.
+### DNS records
 
-> [!TIP]
-> **IDE Configuration:** We highly recommend configuring your editor (e.g., VSCode, IntelliJ) to format on save using the project's formatting tools. For VSCode, ensure you have the relevant extensions installed and check `.vscode/settings.json` if available.
+These are the records in the markurtz.com zone. The Pages records stay DNS only (grey cloud), so GitHub can issue and renew the HTTPS certificate:
 
-## Git Workflow & Branching
+| Name | Type | Value | Proxy |
+| :--- | :--- | :---- | :---- |
+| `markurtz.com` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` | DNS only |
+| `markurtz.com` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` | DNS only |
+| `www` | CNAME | `markurtz.github.io` | DNS only |
+| `media` | Added by R2 when the bucket's custom domain is connected | | Proxied |
+| `_github-pages-challenge-markurtz` | TXT | From GitHub's domain verification (Settings, Pages, in your account) | |
+| `uatwkpslavcr` | CNAME | Google's existing verification record; leave it as it is | DNS only |
 
-We follow a structured branching strategy to maintain a clean git history.
+The Pages addresses are GitHub's published ones ([GitHub's docs](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)). Don't add other A, AAAA or wildcard records on the apex, which can block the certificate.
 
-1. **Branch Naming:**
-   - Feature branches: `feature/short-description`
-   - Bug fixes: `bugfix/short-description`
-   - Documentation: `docs/short-description`
+### Moving the domain to the site
 
-2. **Commit Messages:**
-   We encourage following [Conventional Commits](https://www.conventionalcommits.org/).
-   - `feat: add new user endpoint`
-   - `fix: resolve crash on startup`
-   - `docs: update developing guide`
+The domain served a placeholder Worker until launch. The move goes in this order, and every step can be undone until the merge in step 4:
 
-3. **Pull Requests:**
-   - Push your branch to the remote repository.
-   - Open a Pull Request against the `main` branch.
-   - Ensure all CI checks (tests, linters) pass.
-   - Request a review from at least one core maintainer.
+1. Verify `markurtz.com` for Pages in your GitHub account settings (the TXT record above), and connect `media.markurtz.com` to the bucket ([Set up the bucket](#set-up-the-bucket-once)).
+2. In Cloudflare, remove the placeholder Worker's two custom domains (`markurtz.com` and `www`, under the Worker's Settings, Domains & Routes), then add the Pages records above. Keep the Worker, so it can go back quickly.
+3. Wait until Settings, Pages shows the DNS check passing and the certificate issued, then turn on Enforce HTTPS.
+4. Set the `SITE_URL` variable to `https://markurtz.com/` ([.github/SECRETS.md](.github/SECRETS.md)), then push and merge to `main` and cut the release. Check the home page, a photo, a feed and the sitemap on the new domain.
 
-## CI/CD Architecture
+To go back before step 4, remove the Pages records and add the Worker's custom domains again.
 
-This repository uses a modular, standardized GitHub Actions architecture. Workflows are divided into core lifecycle events and reusable helper templates.
+### Page counts
 
-### Lifecycle Workflows
+[Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) counts visits with no cookies, so there is no consent banner. To set it up:
 
-| Workflow | Trigger | Purpose |
-| :--- | :--- | :--- |
-| **Development** (`development.yml`) | Pull Request to `main` | Runs quality gates, security audits, unit/integration tests, and builds documentation previews. Blocks merges if checks fail. |
-| **Main** (`main.yml`) | Push to `main` | Post-merge validation. Runs unit/integration/e2e tests, quality/security checks, and updates the `latest` documentation. |
-| **Nightly** (`nightly.yml`) | Cron (Daily 00:00 UTC) | Runs extended regression tests, alpha builds, nightly documentation deployment, and deeper security analysis. |
-| **Release** (`release.yml`) | Push of `v*.*.*` tag | Performs full verification, builds immutable release packages, versioned documentation, and publishes artifacts. |
-| **Weekly** (`weekly.yml`) | Cron (Sun 00:00 UTC) | Conducts dependency hygiene and full test suite regression to catch configuration drift. |
+1. In Cloudflare, open Web Analytics, add a site, choose the option for sites not proxied through Cloudflare, and enter `markurtz.com`.
+2. Copy the token from the snippet it shows. Leave the snippet itself: the site writes its own beacon tag, which its CSP allows.
+3. Add a repository **variable** named `CF_ANALYTICS_TOKEN` with the token. It ships in every page, so it isn't a secret.
+4. Set data retention to the shortest it offers.
 
-### PR Feedback & Cleanup
+The deploy passes the token to the build, and only the build for the site root uses it, so `/dev/`, pull request builds and `serve` never count. Without the variable, no beacon loads.
 
-- **Safe PR Commenting:** The `pr_comment.yml` workflow uses `workflow_run` to securely post CI status comments on pull requests, circumventing write permission limits on forks.
-- **Environment Cleanup:** When a PR is closed or merged, `development_cleanup.yml` automatically removes ephemeral documentation environments and artifacts to maintain a clean workspace.
+## Quality Checks
 
-### Reusable Templates
+- **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro. `format --check` also fails when a generated file (see [Verbs](#verbs)) is out of date.
+- **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`. Besides the tools, `lint` checks:
+  - the tool lockfile: every tool and platform has an entry in `.config/mise/mise.lock`, and there is no `actions.lock` (the workflows pin actions by SHA);
+  - the shape of `.github/settings.toml` (`tasks/repo/lib/settings.ts`);
+  - the CHANGELOG: `## [Unreleased]` first, then each release newest first;
+  - the folder READMEs' file tables: no row may still say `TODO`;
+  - colors: every color in the site comes from `design/tokens.json`, as a `var()` or `color-mix()` of one in CSS, or the same hex elsewhere (`src/lib/tokens.ts` has them for scripts).
+- **After the build:** `web:build` fails on a class in `src/styles` that nothing renders.
+- **Scans:** [gitleaks](https://github.com/gitleaks/gitleaks), `mise audit`, [osv-scanner](https://google.github.io/osv-scanner/), [zizmor](https://docs.zizmor.sh/) and the runtime license allowlist. CI also runs [CodeQL](https://codeql.github.com/) and, on pull requests, GitHub's dependency review.
 
-Our pipelines rely on modular templates located in `.github/workflows/_*.yml` (e.g., `_tests.yml`, `_quality.yml`, `_docs.yml`, `_security.yml`, `_build_package.yml`). This ensures testing granularity and linting rules remain perfectly consistent across all stages of the software lifecycle.
+## Testing
 
-## Building Documentation
+`mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Every browser run is offline. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
 
-Our documentation is built using [MkDocs Material](https://squidfunk.github.io/mkdocs-material/). To preview documentation changes locally:
+The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/README.md#dry-runs).
 
-```bash
-# Install docs dependencies (if not already installed)
-pip install mkdocs-material
+`repo:test --int` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
 
-# Serve documentation on http://127.0.0.1:8000 with hot-reload
-mkdocs serve
-```
+## Git Hook
 
-For further assistance, please refer to our [SUPPORT.md](SUPPORT.md).
+`mise run setup --hooks` installs the pre-commit hook with [prek](https://prek.j178.dev); plain `setup` never installs or removes it, and `prek uninstall` removes it. On each commit it fixes file hygiene, runs `mise run check --changed` and scans the staged changes for secrets. It is a quick check; CI is the gate. If it fails, run the command it names, stage the fixes and commit again.
+
+## Dependency Policy
+
+- **Updates:** Renovate opens grouped pull requests from `.github/renovate.json5`, including the mise pins in `.config/mise/conf.d/`. A release must be 7 days old first, so a bad release has time to be pulled; `pnpm-workspace.yaml` enforces the same age locally.
+- **pnpm's version** is the `packageManager` field in `package.json`; the mise pin is only the pnpm to start from.
+- **New dependencies** need a reason in the pull request, a license on the allowlist in `node:scan`, and an active upstream.
+- **Vulnerabilities** are found by `osv-scanner`; an ignore in `.config/osv-scanner.toml` needs a reason and an expiry date.
+
+## Releasing
+
+`release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the site: the newest release at `/` and `main` at `/dev/`. Each pull request's build is a downloadable artifact on its run.
+
+Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
+
+## How publishing works
+
+A merge to `main` doesn't change the live site. It updates the preview at `/dev/`, and the live site changes only when a release is merged:
+
+1. A pull request runs CI. Its build is a downloadable artifact on the run.
+2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which rebuilds `/dev/` from `main`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
+3. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
+
+So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `/dev/` in between. Before the first release, the root holds `main`'s build. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
+
+## Rolling back a release
+
+A `v*` tag never moves or goes (`.github/settings.toml`), and the root always serves the newest version, so you can't point the site back at an older tag. To undo a bad release, ship a newer one without the change:
+
+1. **Revert on `main`.** `git revert <sha>` for the commit or commits that broke the site, in a pull request titled `revert: ...`. A revert is a patch, so after the merge the release pull request reads `release: vX.Y.(Z+1)`.
+2. **Merge the release pull request.** The tag and deploy follow. Check the home page and the page that broke.
+
+If `main` already holds other changes that aren't ready to go live, release from the bad tag instead: create `release/vX.Y` from it (`git push origin vX.Y.Z:refs/heads/release/vX.Y`, or use the existing `release/vX.Y`), revert the change there in a pull request, and merge that branch's release pull request. Its patch is now the newest version, so the root serves it, and the release opens a pull request that carries its CHANGELOG section back to `main`. Revert or fix the change on `main` too, or the next release brings it back.
+
+The previous site stays at its tag: to see what was live, check out the tag and run `mise run serve`.
+
+## Launch checklist
+
+Once, for the first release (0.1.0), in this order:
+
+- [ ] **GitHub:** `mise run setup --settings` applied and `mise run scan --settings` reports no drift; Renovate installed ([Setup](#setup)).
+- [ ] **Variables:** `SITE_URL`, `MEDIA_BASE` and `CF_ANALYTICS_TOKEN` set ([.github/SECRETS.md](.github/SECRETS.md)).
+- [ ] **Media:** the bucket set up and `https://media.markurtz.com/` answering ([Set up the bucket](#set-up-the-bucket-once)); every photo in `content/media.yaml` that isn't a placeholder uploaded.
+- [ ] **Checks:** `mise run check` passes, the lockfiles are committed, and `mise run test --e2e --nightly` passes on your machine (Firefox and WebKit as well as Chromium).
+- [ ] **Held facts:** `node .github/scripts/release.mjs held` prints nothing.
+- [ ] **Domain:** the four steps in [Moving the domain to the site](#moving-the-domain-to-the-site), Enforce HTTPS included.
+- [ ] **Release:** merge the `release: v0.1.0` pull request, and wait for the deploy.
+- [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `markurtz.github.io/markurtz/` redirect; the certificate is valid; a visit shows up in Web Analytics.
+
+## Troubleshooting
+
+- **A tool is missing or the wrong version:** run `mise run setup`, then `mise doctor`. Make sure mise is [activated](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell, so the pinned tools come first on your `PATH`.
+- **`format --check` says tokens.css, tokens.ts or the README is out of date:** run `mise run format` and commit the result. Edit `design/tokens.json` or `content/`, never the generated files.
+- **Link check failures:** `mise run lint` and `mise run test --int` check local links; `mise run test --int --weekly` checks external ones too. For an external link that is down, wait before adding it to `.config/lychee.toml`.

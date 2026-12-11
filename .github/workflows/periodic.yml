@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The scheduled runs: every block at the nightly level Monday to Saturday, and
+# at the weekly level on Sunday instead (external links, every test), in three
+# browsers. The nightly run skips when main has not changed since the last green
+# run; the weekly run never skips. Sunday also compares GitHub's settings with
+# .github/settings.toml and redeploys the site, so its GitHub numbers refresh.
+# Dispatch with a level to run one now. With dry_run (pr.yml, on pull requests
+# that change .github/), only the plan and, at weekly, the read-only settings
+# check run.
+name: Periodic
+
+on:
+  schedule:
+    - cron: "23 6 * * 1-6" # nightly
+    - cron: "23 6 * * 0" # weekly
+  workflow_call:
+    inputs:
+      level:
+        description: Test level, nightly or weekly
+        type: string
+        default: nightly
+      dry_run:
+        description: Check the workflow loads and plans, running nothing that writes or tests
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check the workflow loads and plans, running nothing that writes or tests
+        type: boolean
+        default: false
+      level:
+        description: Test level
+        type: choice
+        options: [nightly, weekly]
+        default: nightly
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  # A dry run never waits behind, or holds up, a real run.
+  group: periodic${{ inputs.dry_run && format('-dry-run-{0}', github.ref) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      level: ${{ steps.plan.outputs.level }}
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # The work is in .github/scripts/periodic.mjs, with its tests.
+      - name: Pick the level, and skip an unchanged nightly
+        if: ${{ !env.ACT }}
+        id: plan
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT: ${{ inputs.level }}
+        with:
+          script: |-
+            const { plan } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/periodic.mjs`);
+            await plan({ github, context, core }, { input: process.env.INPUT, schedule: process.env.SCHEDULE });
+
+  # A run that fails to start runs no job, so its own failure notice never fires: each Sunday,
+  # one issue lists the past week's runs that failed to start.
+  startup-failures:
+    name: Startup failures
+    needs: [plan]
+    if: ${{ needs.plan.outputs.level == 'weekly' && !inputs.dry_run }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # The work is in .github/scripts/periodic.mjs, with its tests.
+      - name: Open an issue for runs that failed to start
+        if: ${{ !env.ACT }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const { reportStartupFailures } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/periodic.mjs`);
+            await reportStartupFailures({ github, context });
+
+  ci:
+    name: CI
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run == 'true' && !inputs.dry_run }}
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    with:
+      full: true
+      level: ${{ needs.plan.outputs.level }}
+      cache: write
+
+  settings:
+    name: Settings
+    needs: [plan]
+    if: needs.plan.outputs.level == 'weekly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: read
+      # The built-in token reads most settings; those it may not are listed as skipped.
+      - run: mise run scan --settings --block repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    name: Deploy
+    needs: [plan, ci]
+    if: ${{ needs.plan.outputs.level == 'weekly' && needs.ci.result == 'success' && !inputs.dry_run }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      dry_run: ${{ inputs.dry_run }}
+
+  ci-failure:
+    name: CI failure
+    if: ${{ always() && !inputs.dry_run }}
+    needs: [plan, ci, settings, deploy, startup-failures]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          # A skipped nightly proves nothing, so it never closes the issue.
+          allow-close: ${{ needs.plan.outputs.run == 'true' }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

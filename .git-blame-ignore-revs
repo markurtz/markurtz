@@ -1,0 +1,3 @@
+# Formatting-only commits that `git blame` skips. GitHub's blame view reads this
+# file too, and `mise run setup` points `blame.ignoreRevsFile` at it.
+# Add one full commit hash per line, with a comment saying what it reformatted.

@@ -1,0 +1,14 @@
+id: disdantic
+owner: markurtz
+name: disdantic
+desc: "Polymorphic Pydantic models with automatic subclass lookup."
+kind: tool
+role: Author
+lang: Python
+year: 2026
+status: Active
+tags:
+  - pydantic
+org: personal
+size: s
+order: 5

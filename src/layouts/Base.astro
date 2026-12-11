@@ -1,0 +1,166 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The document every page shares: the head (title, canonical, link previews, icons, feeds, the
+// Content Security Policy and the theme script, from the route table) and the body's shell.
+// Astro adds the bundled stylesheet (fonts and all) and the site script, which loads the art
+// runtime when the page shows art. Held marks never show in
+// the head: previews and search results get the plain words.
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import { CLIENT_KEYS, CLIENT_STRINGS_ID } from "../i18n/ui";
+import { useTranslations } from "../i18n/utils";
+import {
+  ANALYTICS_SCRIPT,
+  ANALYTICS_TOKEN,
+  DEV_SERVER,
+  PREVIEW_BUILD,
+  absolute,
+} from "../lib/config";
+import { plain, unmark } from "../lib/html";
+import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../lib/layout";
+import { filmFile, flatKey, versionOf } from "../lib/media-files";
+import { content } from "../lib/content";
+import { routeMeta, type PageMeta } from "../lib/routes";
+import { dark, light } from "../lib/tokens";
+import { siteConfig } from "../site.config";
+import "../styles/index.css";
+
+type Props = Partial<PageMeta>;
+
+const { ctx } = Astro.locals;
+// A page's head comes from the route table unless it brings its own (the 404 page).
+const p: PageMeta =
+  Astro.props.title === undefined
+    ? routeMeta(ctx.path)
+    : { ...Astro.props, path: ctx.path, title: Astro.props.title };
+const t = useTranslations();
+const name = siteConfig.name;
+const description = unmark(p.description ?? t("site.description"));
+const title = unmark(p.home ? name : `${plain(p.title)} · ${name}`);
+const shortTitle = unmark(p.home ? name : plain(p.title));
+const url = absolute(ctx.path);
+const ogKey = ogImageKey({ image: p.image, film: p.film });
+const ogImg = ogKey
+  ? absolute(`media/og/${flatKey(ogKey)}.jpg`)
+  : absolute(`og/${banner(ctx.path)}.png`);
+const filmSrc = p.film ? ctx.film(p.film.key).src : null;
+const filmRecord = content.media.films.find((f) => f.key === p.film?.key);
+const filmUrl =
+  filmRecord && filmSrc ? mediaUrl(filmFile(filmRecord.key, versionOf(filmRecord))) : "";
+// A post hosted here is an article; every other page (hubs, lists, albums, About) is the website's.
+const ogType = /^blog\/[^/]+\/$/.test(ctx.path) ? "article" : "website";
+// A page with no photo of its own previews its section's banner, which says the page's name.
+const ogAlt = ogKey
+  ? unmark(p.imageAlt ?? plain(p.title))
+  : p.home
+    ? name
+    : t("og.bannerAlt").replace("{site}", name).replace("{page}", shortTitle);
+const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
+  unmark(`${name}: ${t(kind)}`);
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {!DEV_SERVER && <meta http-equiv="Content-Security-Policy" content={csp()} />}
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {p.noindex || PREVIEW_BUILD ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={url} />
+    )}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={shortTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:site_name" content={name} />
+    <meta property="og:image" content={ogImg} />
+    <meta property="og:image:type" content={ogKey ? "image/jpeg" : "image/png"} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogAlt} />
+    {p.film && filmSrc && (
+      <>
+        <meta property="og:video" content={filmUrl} />
+        <meta property="og:video:type" content="video/mp4" />
+        <meta property="og:video:width" content="960" />
+        <meta property="og:video:height" content="540" />
+      </>
+    )}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={shortTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImg} />
+    <link rel="icon" href={ctx.asset("favicon.ico")} sizes="16x16 32x32 48x48" />
+    <link rel="icon" href={ctx.asset("favicon.svg")} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={ctx.asset("apple-touch-icon.png")} />
+    <link rel="manifest" href={ctx.asset("site.webmanifest")} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={feed("feed.rss")}
+      href={ctx.href("blog/feed.xml")}
+    />
+    <link
+      rel="alternate"
+      type="application/atom+xml"
+      title={feed("feed.atom")}
+      href={ctx.href("blog/atom.xml")}
+    />
+    <link
+      rel="alternate"
+      type="application/feed+json"
+      title={feed("feed.json")}
+      href={ctx.href("blog/feed.json")}
+    />
+    <script is:inline set:html={THEME_SCRIPT} />
+    {p.home && (
+      <script
+        type="application/ld+json"
+        set:html={JSON.stringify(personLd()).replace(/</g, "\\u003c")}
+      />
+    )}
+  </head>
+  <body data-root={ctx.root}>
+    <a class="skip-link" href="#main">
+      {t("a11y.skip")}
+    </a>
+    <SiteHeader current={p.current ?? ""} />
+    <main id="main">
+      <slot />
+    </main>
+    <SiteFooter />
+    {ANALYTICS_TOKEN && (
+      <script
+        is:inline
+        defer
+        src={ANALYTICS_SCRIPT}
+        data-cf-beacon={JSON.stringify({ token: ANALYTICS_TOKEN })}
+      />
+    )}
+    <script
+      type="application/json"
+      id={CLIENT_STRINGS_ID}
+      set:html={JSON.stringify(Object.fromEntries(CLIENT_KEYS.map((k) => [k, t(k)]))).replace(
+        /</g,
+        "\\u003c",
+      )}
+    />
+    <script>
+      import { initArt } from "../scripts/art";
+      import { initSite } from "../scripts/site";
+      initSite();
+      // The art is decoration: a load cut short, because the visitor moved on or the network
+      // dropped, leaves the still drawing in place rather than an error.
+      initArt().catch(() => undefined);
+    </script>
+  </body>
+</html>

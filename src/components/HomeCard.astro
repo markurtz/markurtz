@@ -1,0 +1,46 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The home page's shared card: 16:9 media with a type pill, a one-line eyebrow and a two-line title.
+import ArtPic from "./ArtPic.astro";
+import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "./Img.astro";
+import TagLabel from "./TagLabel.astro";
+import type { HomeCard } from "../lib/cards";
+
+interface Props {
+  card: HomeCard;
+}
+
+const ROW = "(min-width: 960px) 25vw, (min-width: 640px) 50vw, 100vw";
+const { href, media, eye, title, tag, play = false, external = false } = Astro.props.card;
+---
+
+<article class="card hm-c">
+  <div class="hm-m">
+    {media.img && <Img key={media.img} sizes={ROW} />}
+    {media.cover && <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />}
+    {play && (
+      <span class="hm-play">
+        <Icon name="play" />
+      </span>
+    )}
+    {tag && (
+      <span class="hm-tag">
+        <TagLabel tag={tag} />
+      </span>
+    )}
+  </div>
+  <div class="hm-b">
+    <p class="eyebrow">
+      <Held text={eye} />
+    </p>
+    <h3 class="hm-t">
+      <a class="stretch" href={href} rel={external ? "noopener" : undefined}>
+        <Held text={title} />
+      </a>
+    </h3>
+  </div>
+</article>

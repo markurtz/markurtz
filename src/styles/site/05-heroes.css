@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order. */
+
+/* ---------- page heroes and sections ---------- */
+.section {
+  padding-block: clamp(56px, 7vw, 104px);
+}
+.section--flush {
+  padding-top: 0;
+}
+.section--list {
+  padding-top: 0;
+}
+.section--tint {
+  background: var(--color-surface-sunken);
+}
+.section-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: clamp(24px, 3vw, 40px);
+}
+.section-intro {
+  max-width: 60ch;
+  margin-top: 10px;
+  color: var(--color-ink-muted);
+  font-size: 1.05rem;
+}
+
+/* Parent page link before the title (options under review, 2026-11-23) */
+.ph-up {
+  color: var(--color-ink-muted);
+  text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.12em;
+  font-weight: 700;
+}
+.ph-up:hover {
+  color: var(--color-link);
+}
+.ph-sep {
+  color: var(--color-line-strong);
+  font-weight: 400;
+  margin: 0 0.18em;
+}

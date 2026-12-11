@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Remove node_modules, so the next setup reinstalls"
+#MISE hide=true
+#USAGE flag "--all" help="The same: node_modules is all it has"
+set -euo pipefail
+rm -rf node_modules

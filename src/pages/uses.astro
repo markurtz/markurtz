@@ -1,0 +1,59 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// My kit: what Mark reaches for, in groups of icon cards (content/uses.yaml).
+import Held from "../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Section from "../components/Section.astro";
+import Base from "../layouts/Base.astro";
+import { content, pageCopy } from "../lib/content";
+import { pageContext, slug } from "../lib/html";
+
+Astro.locals.ctx = pageContext("uses/");
+const copy = pageCopy("uses");
+---
+
+<Base>
+  <PageHeader
+    kicker={copy.kicker}
+    title={copy.title}
+    lede={copy.lede}
+    meta={copy.meta?.replace("{updated}", content.uses.updated)}
+    art="home"
+  />
+  {content.uses.groups.map(({ name, intro, items }, i) => (
+    <Section
+      id={`uses-${slug(name)}`}
+      title={name}
+      intro={intro}
+      cls={i % 2 ? "section--tint" : ""}
+    >
+      <ul class="profiles uses-grid" role="list">
+        {items.map((it) => (
+          <li class="card profile uses-item">
+            <span class="profile-icon">
+              <Icon name={it.icon} />
+            </span>
+            <span>
+              <b>
+                <Held text={it.name} />
+              </b>
+              {it.model && (
+                <small>
+                  <Held text={it.model} />
+                </small>
+              )}
+              {it.why && (
+                <small class="uses-why">
+                  <Held text={it.why} />
+                </small>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  ))}
+</Base>

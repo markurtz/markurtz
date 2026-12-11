@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// A fake GitHub REST API on MSW, for the settings script: no test calls GitHub.
+// It keeps what is written and answers reads the way GitHub does for the endpoints the script
+// uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules and
+// branch policies, and a new Pages site that ignores all but how it builds.
+import { http, HttpResponse, type JsonBodyType } from "msw";
+import { server } from "./setup";
+
+type Json = JsonBodyType;
+type Table = Record<string, unknown>;
+
+/** One request the fake answered. */
+export interface Call {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+}
+
+/** The fake's state, and every request it answered. */
+export interface FakeGitHub {
+  readonly store: Map<string, unknown>;
+  readonly calls: Call[];
+  /** Paths that answer 403, as for a token without the scope. */
+  readonly forbidden: Set<string>;
+  /** Open issue titles, for the Renovate check. */
+  issues: string[];
+}
+
+const USERS: Readonly<Record<string, number>> = { markurtz: 12499095 };
+
+const json = (value: unknown): Response => HttpResponse.json(value as Json);
+
+/** Starts a fake GitHub for the rest of the test. */
+export const fakeGitHub = (): FakeGitHub => {
+  const gh: FakeGitHub = { store: new Map(), calls: [], forbidden: new Set(), issues: [] };
+  let nextId = 1;
+  const rulesets = (repo: string): Table[] =>
+    [...gh.store].filter(([p]) => p.startsWith(`${repo}/rulesets/`)).map(([, v]) => v as Table);
+  server.use(
+    http.all("https://api.github.com/*", async ({ request }) => {
+      const url = new URL(request.url);
+      const path = decodeURIComponent(url.pathname);
+      const body =
+        request.method === "GET" || request.method === "DELETE"
+          ? undefined
+          : await request.json().catch(() => undefined);
+      gh.calls.push({ method: request.method, path, ...(body === undefined ? {} : { body }) });
+      if (gh.forbidden.has(path)) return new HttpResponse(null, { status: 403 });
+      const repo = /^\/repos\/[^/]+\/[^/]+/.exec(path)?.[0] ?? "";
+      if (request.method === "GET") {
+        if (path.startsWith("/users/")) {
+          const id = USERS[path.slice(7)];
+          return id ? json({ id }) : new HttpResponse(null, { status: 404 });
+        }
+        if (path === `${repo}/issues`) return json(gh.issues.map((title) => ({ title })));
+        if (path === `${repo}/rulesets`)
+          return json(rulesets(repo).map((r) => ({ id: r["id"], name: r["name"] })));
+        if (path.endsWith("/deployment-branch-policies"))
+          return json({ branch_policies: (gh.store.get(path) as Table[] | undefined) ?? [] });
+        const found = gh.store.get(path);
+        if (found === undefined) return new HttpResponse(null, { status: 404 });
+        return found === null ? new HttpResponse(null, { status: 204 }) : json(found);
+      }
+      if (request.method === "DELETE") {
+        const policy = /^(.*\/deployment-branch-policies)\/(\d+)$/.exec(path);
+        if (policy) {
+          const [, list = "", id] = policy;
+          gh.store.set(
+            list,
+            ((gh.store.get(list) as Table[] | undefined) ?? []).filter(
+              (p) => String(p["id"]) !== id,
+            ),
+          );
+          return new HttpResponse(null, { status: 204 });
+        }
+        gh.store.delete(path);
+        return new HttpResponse(null, { status: 204 });
+      }
+      const b = (body ?? {}) as Table;
+      if (request.method === "POST") {
+        if (path === `${repo}/rulesets`) {
+          const id = nextId++;
+          gh.store.set(`${repo}/rulesets/${id}`, { ...b, id });
+        } else if (path === `${repo}/labels`)
+          gh.store.set(`${repo}/labels/${String(b["name"])}`, b);
+        else if (path.endsWith("/deployment-branch-policies"))
+          gh.store.set(path, [
+            ...((gh.store.get(path) as Table[] | undefined) ?? []),
+            { id: nextId++, name: b["name"] },
+          ]);
+        // Like GitHub, creating a Pages site takes only how it builds.
+        else if (path === `${repo}/pages`) gh.store.set(path, { build_type: b["build_type"] });
+        else gh.store.set(path, b);
+        return json(b);
+      }
+      // PUT and PATCH.
+      if (path.endsWith("/topics")) gh.store.set(path, { names: b["names"] });
+      else if (
+        /\/(vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|immutable-releases)$/.test(
+          path,
+        )
+      )
+        gh.store.set(path, path.endsWith("vulnerability-alerts") ? null : { enabled: true });
+      else if (path.includes("/environments/")) {
+        const logins = Object.fromEntries(Object.entries(USERS).map(([k, v]) => [v, k]));
+        const reviewers = ((b["reviewers"] as Table[] | undefined) ?? []).map((r) => ({
+          reviewer: { login: logins[Number(r["id"])] },
+        }));
+        gh.store.set(path, { protection_rules: reviewers.length ? [{ reviewers }] : [] });
+      } else if (path.includes("/labels/"))
+        gh.store.set(path, {
+          name: b["new_name"],
+          color: b["color"],
+          description: b["description"],
+        });
+      else if (path.includes("/rulesets/"))
+        gh.store.set(path, { ...b, id: Number(path.split("/").at(-1)) });
+      else gh.store.set(path, { ...(gh.store.get(path) as Table | undefined), ...b });
+      return request.method === "PUT" && !path.includes("/rulesets/")
+        ? new HttpResponse(null, { status: 204 })
+        : json(gh.store.get(path));
+    }),
+  );
+  return gh;
+};

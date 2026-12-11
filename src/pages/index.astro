@@ -1,0 +1,120 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Home: who Mark is, the three doors, and a row of each kind of work.
+import ArtPic from "../components/ArtPic.astro";
+import Held from "../components/Held.astro";
+import HomeRow from "../components/HomeRow.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "../components/Img.astro";
+import Section from "../components/Section.astro";
+import { useTranslations } from "../i18n/utils";
+import Base from "../layouts/Base.astro";
+import { fill, type HomeKind } from "../lib/cards";
+import { pageCopy, workBySlug } from "../lib/content";
+import { pageContext } from "../lib/html";
+import { homeStats } from "../lib/metrics";
+import { photosFirst } from "../lib/studio";
+
+const ctx = pageContext("");
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const copy = pageCopy("home");
+const sections = copy.sections ?? {};
+const doors = sections["doors"];
+/** Each row: its section, the kind of card, where "see all" goes and whether it is tinted. */
+const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
+  ["built", "software", "professional/software/", true],
+  ["stage", "talk", "professional/speaking/", false],
+  ["pub", "paper", "professional/research/", true],
+  ["made", "project", "workshop/", false],
+  ["road", "studio", "studio/", true],
+  ["bench", "post", "blog/", false],
+];
+---
+
+<Base>
+  <section class="home-hero">
+    <div class="frame home-hero-in">
+      <div class="home-hero-text">
+        <p class="kicker kicker--wave">{copy.kicker}</p>
+        <h1 class="display">{copy.title}</h1>
+        <p class="lede">
+          <Held text={copy.lede} />
+        </p>
+      </div>
+      <figure class="portrait">
+        <Img key="site/avatar" priority sizes="320px" />
+      </figure>
+    </div>
+    <div class="frame">
+      <ul class="stats" role="list">
+        {homeStats().map(({ value, label, n }) => (
+          <li>
+            <b>
+              <Held text={value} />
+            </b>
+            <span>
+              {n === undefined ? t(label) : fill(label, { n: n.toLocaleString("en-US") })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="doors-h">
+    <div class="frame">
+      <div class="section-h">
+        <div>
+          <h2 class="h2" id="doors-h">
+            {doors?.title}
+          </h2>
+          <p class="section-intro">{doors?.intro}</p>
+        </div>
+      </div>
+      <ul class="doors" role="list">
+        {(copy.cards ?? []).map(({ name, path, art, desc, icon }) => (
+          <li class="door door--art">
+            <ArtPic kind="heroes" name={art ?? ""} width={1920} height={660} cls="pos-right" lazy />
+            <div class="door-body">
+              <span class="door-icon">
+                <Icon name={icon} />
+              </span>
+              <h3 class="door-title">
+                <a class="stretch" href={ctx.href(path)}>
+                  {name}
+                </a>
+              </h3>
+              <p>
+                <Held text={desc} />
+              </p>
+              <span class="door-go" aria-hidden="true">
+                {t("card.explore")} <Icon name="arrow-right" />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+  {ROWS.map(([key, kind, to, tint]) => (
+    <Section
+      id={`${key}-h`}
+      title={sections[key]?.title ?? ""}
+      intro={sections[key]?.intro}
+      cls={tint ? "section--tint" : ""}
+      more={[ctx.href(to), sections[key]?.more ?? ""]}
+    >
+      <HomeRow
+        kind={kind}
+        keys={
+          kind === "studio"
+            ? photosFirst(copy.picks?.[key] ?? [], workBySlug)
+            : (copy.picks?.[key] ?? [])
+        }
+      />
+    </Section>
+  ))}
+</Base>

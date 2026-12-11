@@ -1,0 +1,14 @@
+# The accessibility statement (/accessibility/): the target, how the site is tested, what falls
+# short, and how to report a barrier. Update `reviewed` whenever the statement is checked.
+reviewed: December 2026
+lede: Everyone should be able to read and use this site, whatever they browse with.
+target: I build and test this site to the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. That's my target, not a third-party certification.
+testing:
+  - Every page is checked with the axe accessibility engine in Chrome on each change, and in Chrome, Firefox and Safari every night.
+  - Menus, galleries and forms work with a keyboard alone, with a visible focus outline.
+  - Every page can be read with JavaScript turned off.
+  - Text is checked against the AA contrast ratios, and motion stops when your system asks for reduced motion.
+limitations:
+  - 'The animated drawing on each page has a short label, "Animated drawing for ‹page›", and nothing more.'
+report: If something on the site gets in your way, please tell me what you were trying to do, what stopped you, and the browser and any assistive technology you use. You don't need to share more than the problem, and I treat every report as a bug.
+issue: Open a public report on GitHub

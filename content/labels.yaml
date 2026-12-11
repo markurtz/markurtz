@@ -1,0 +1,28 @@
+# The labels filters narrow by. A record that uses a label not listed here fails the build.
+orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal]
+software:
+  kind: [library, tool, app]
+  status: [Active, In progress, Archived, Retired]
+  lang: [Python, Rust, Java]
+research:
+  kind: [Paper, Patent, Report]
+  topic: [quantization, speculative decoding, sparsity, pruning]
+talks:
+  kind: [talk, lecture, webinar, podcast]
+workshop:
+  sub: [builds, designs, code]
+  tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
+  badge: [In progress, Coming soon, Done (for now)]
+studio:
+  region: [Polar, Europe, Americas, Africa and Middle East]
+  kind: [photo, travel, video]
+posts:
+  section: [professional, workshop, studio]
+  sub: [software, research, builds, designs, code, travel]
+# Photo and film tags, one list per group. In Lightroom, file each keyword
+# under a top-level keyword named Subject, People or Theme; web:setup --media stops on any keyword
+# not listed here. Subjects and themes are lower case; people keep their names' capitals.
+media:
+  subject: []
+  people: []
+  theme: []

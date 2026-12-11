@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Pull requests: the stage pipeline in ci.yml at the sanity level, dependency
+# review, then `CI result`, which with `Title and template` (pr-hygiene.yml) is a required
+# check. Read-only token; fork PRs run the same jobs with no secrets. A PR
+# labeled ci:full runs every block at the weekly level: add the label and rerun
+# (the labels job reads labels live). release.yml dispatches this workflow on a
+# release PR's branch, since a PR opened with the built-in token starts no run.
+# The other workflows' dry runs run locally in act (tests/README.md), not here.
+name: PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+cache-mode: read
+
+# A re-run (run_attempt > 1) gets its own group, so it never cancels the
+# newest push's run, and a new push still cancels the first attempt.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    name: Labels
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      full: ${{ steps.labels.outputs.full }}
+      level: ${{ steps.labels.outputs.level }}
+    steps:
+      # ubuntu-slim gate job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # Live labels from the API: a re-run replays the original event, whose label
+      # list is frozen at the time of the push. The work is in .github/scripts/pr-labels.mjs.
+      - name: Read the PR's ci:full label
+        if: ${{ !env.ACT }}
+        id: labels
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        with:
+          script: |-
+            const { readLabels } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels.mjs`);
+            await readLabels({ github, context, core }, { event: context.eventName, number: Number(process.env.PR_NUMBER) });
+
+  ci:
+    name: CI
+    needs: [labels]
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    with:
+      full: ${{ needs.labels.outputs.full == 'true' }}
+      level: ${{ needs.labels.outputs.level }}
+      cache: read
+
+  dependency-review:
+    name: Dependency review
+    # Free on public repos; private repos need GHAS (vars.DEPENDENCY_REVIEW_ENABLED = 'true').
+    if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Fails on a new dependency with a known vulnerability or a license outside
+      # the allowlist (the same list as node:scan).
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: ${{ !env.ACT }}
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime
+          # Each one also has an ignore, with its reason and expiry, in
+          # .config/osv-scanner.toml. GHSA-c6wh-w8c3-cv3g: glob 7 reaches only
+          # @lhci/cli's rimraf 3 (dev only, though GitHub counts pnpm's packages as
+          # runtime); the fix is in glob 14, which rimraf 3 can't use.
+          allow-ghsas: GHSA-c6wh-w8c3-cv3g
+          # The same list as node:scan's ALLOWED (a test keeps them in step).
+          allow-licenses: 0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-3.0, CC-BY-4.0, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, PSF-2.0, Unicode-3.0, Unicode-DFS-2016, Zlib
+          # Packages allowed despite their license, none of which ships in the site:
+          # - reuse (GPL-3.0-or-later) and python-debian (GPL-2.0-or-later): the
+          #   licensing check's dev tool, from its mise lockfile.
+          # - yamllint (GPL-3.0): the YAML lint dev tool, from its mise lockfile.
+          # - sharp's image library (LGPL-3.0), used at build time only (node:scan's
+          #   exceptions): every libvips platform package the lockfile lists, and the
+          #   wasm32 and win32 builds.
+          # - vscode-css-languageservice and vscode-html-languageservice: MIT code with
+          #   CC-BY-SA-2.5 data, used by the Astro editor and type check tooling.
+          # - sentry 0.50.0 (FSL-1.1-Apache-2.0, not open source): reached through
+          #   Lighthouse, a dev-only audit tool.
+          allow-dependencies-licenses: >-
+            pkg:pypi/reuse,
+            pkg:pypi/python-debian,
+            pkg:pypi/yamllint,
+            pkg:npm/%40img/sharp-wasm32,
+            pkg:npm/%40img/sharp-win32-arm64,
+            pkg:npm/%40img/sharp-win32-ia32,
+            pkg:npm/%40img/sharp-win32-x64,
+            pkg:npm/vscode-css-languageservice,
+            pkg:npm/vscode-html-languageservice,
+            pkg:npm/sentry,
+            pkg:npm/%40img/sharp-libvips-darwin-arm64,
+            pkg:npm/%40img/sharp-libvips-darwin-x64,
+            pkg:npm/%40img/sharp-libvips-linux-arm,
+            pkg:npm/%40img/sharp-libvips-linux-arm64,
+            pkg:npm/%40img/sharp-libvips-linux-ppc64,
+            pkg:npm/%40img/sharp-libvips-linux-riscv64,
+            pkg:npm/%40img/sharp-libvips-linux-s390x,
+            pkg:npm/%40img/sharp-libvips-linux-x64,
+            pkg:npm/%40img/sharp-libvips-linuxmusl-arm64,
+            pkg:npm/%40img/sharp-libvips-linuxmusl-x64
+
+  # Required check alongside `Title and template`. alls-green fails on any failed or
+  # cancelled job, and on a skip outside allowed-skips (dependency review skips
+  # outside pull_request events, and on private repos without GHAS).
+  ci-ok:
+    name: CI result
+    if: always()
+    needs: [labels, dependency-review, ci]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'dependency-review' || '' }}

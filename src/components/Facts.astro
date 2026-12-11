@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The fact list on a detail page, such as year, materials and time. Rows with no value are left out.
+import Held from "./Held.astro";
+
+interface Props {
+  rows: readonly (readonly [string, string | number | undefined | false])[];
+  cls?: string;
+}
+
+const { rows, cls = "" } = Astro.props;
+---
+
+<dl class={`facts${cls ? ` ${cls}` : ""}`}>
+  {rows
+    .filter(([, v]) => v)
+    .map(([k, v]) => (
+      <div>
+        <dt>{k}</dt>
+        <dd>
+          <Held text={v} />
+        </dd>
+      </div>
+    ))}
+</dl>

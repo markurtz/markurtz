@@ -1,0 +1,14 @@
+id: spec-latency-2026
+kind: Paper
+title: An Interpretable Latency Model for Speculative Decoding in LLM Serving
+authors: "L. Kong, M. Flynn, M. Peng, N. Shavit, **M. Kurtz**, A. Marques"
+venue: arXiv
+year: 2026
+cites: 3
+links:
+  - label: arXiv
+    url: https://arxiv.org/abs/2605.15051
+tags:
+  - speculative decoding
+org: red-hat
+order: 2

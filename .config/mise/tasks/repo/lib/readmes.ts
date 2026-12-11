@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Keeps the folder READMEs' file tables in step with the files. Each table sits between
+ * `<!-- table:<name> -->` and `<!-- /table -->` and has one row per file, keyed by its first cell:
+ *
+ * - A new file gets a row, a removed file loses its row, and rows stay sorted.
+ * - Generated cells (which task reads a config file, what starts a workflow) are rewritten
+ *   every time, so they cannot go stale.
+ * - Hand-written cells are kept. A new row's is filled from the file's own header comment or
+ *   `description:` where it has one, and is `TODO` where it has none.
+ *
+ * `repo:format` runs it (`--check` writes nothing and fails on any difference), and
+ * `repo:lint` runs it with `--todo`, which fails while a table still holds a TODO.
+ *
+ * Usage: `node .config/mise/tasks/repo/lib/readmes.ts [--check | --todo]`
+ *
+ * @module
+ */
+
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const TODO = "TODO: describe it";
+
+/** One managed table: where it lives, its header, and how to build each row. */
+export interface Table {
+  readme: string;
+  name: string;
+  header: string[];
+  /** The files the table lists, as row keys. */
+  keys: (files: string[]) => string[];
+  /** The cells after the key; `undefined` keeps the hand-written cell at that place. */
+  generated: (key: string, all: string[]) => (string | undefined)[];
+  /** A new row's hand-written cells. */
+  seed: (key: string) => string[];
+}
+
+export const files = (): string[] =>
+  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(Boolean);
+
+export const read = (file: string): string => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
+
+/** The first sentence of a file's header comment, after the SPDX lines. */
+export const headerSentence = (file: string, comment: string): string => {
+  const lines: string[] = [];
+  for (const line of read(file).split("\n").slice(2)) {
+    // A blank line or a `/**` before a block comment starts nothing yet.
+    if (lines.length === 0 && /^\s*(\/\*\*)?\s*$/.test(line)) continue;
+    if (!line.startsWith(comment)) break;
+    const text = line
+      .slice(comment.length)
+      .replace(/^\*?\s?/, "")
+      .trim();
+    if (/^(Managed by|@module|SPDX)/.test(text) || (!text && lines.length === 0)) continue;
+    if (!text) break;
+    lines.push(text);
+  }
+  const sentence = /^(.*?[.:])(\s|$)/.exec(lines.join(" "))?.[1] ?? lines.join(" ");
+  return sentence.replace(/[.:]$/, "").replace(/\|/g, "\\|") || TODO;
+};
+
+/**
+ * The block task a task file or lib helper belongs to: `repo:lint`, or the tasks that run a helper.
+ * tasks/lib/ holds helpers shared by every block, never a task of its own.
+ */
+export const owners = (all: string[], file: string): string[] => {
+  const task = /^\.config\/mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
+  if (task && task[1] !== "lib") return [`${task[1]}:${task[2]}`];
+  const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
+  if (!helper) return [];
+  return all
+    .filter(
+      (f) =>
+        /^\.config\/mise\/tasks\/[^/]+\/[^/]+$/.test(f) &&
+        !f.startsWith(".config/mise/tasks/lib/") &&
+        read(f).includes(helper),
+    )
+    .flatMap((f) => owners(all, f));
+};
+
+/**
+ * The tasks (and the commit hook) whose files name `file`, or undefined when none does: a tool
+ * that finds its own configuration then keeps the hand-written cell.
+ */
+export const readers = (all: string[], file: string): string | undefined => {
+  const found = new Set<string>();
+  for (const path of all.filter(
+    (f) => f.startsWith(".config/mise/tasks/") || f === ".pre-commit-config.yaml",
+  )) {
+    if (!read(path).includes(file)) continue;
+    if (path === ".pre-commit-config.yaml") found.add("the commit hook");
+    for (const owner of owners(all, path)) found.add(`\`${owner}\``);
+  }
+  return found.size > 0 ? [...found].toSorted().join(", ") : undefined;
+};
+
+/** A workflow's triggers, from its `on:` block. */
+export const triggers = (file: string): string => {
+  const text = read(file);
+  const block = /^on:\s*\n((?: {2}.*\n|\s*\n)*)/m.exec(text)?.[1] ?? "";
+  const events = [...block.matchAll(/^ {2}([a-z_]+):(.*)$/gm)].map((m) => m[1] ?? "");
+  const list = (event: string, key: string): string[] => {
+    const at = block.indexOf(`  ${event}:`);
+    const body = block.slice(at).split(/\n {2}[a-z_]+:/)[0] ?? "";
+    return [...body.matchAll(new RegExp(`${key}:\\s*\\[([^\\]]*)\\]`, "g"))].flatMap((m) =>
+      (m[1] ?? "").split(",").map((s) => s.trim().replace(/^"|"$/g, "")),
+    );
+  };
+  const crons = [...block.matchAll(/cron:\s*"([^"]+)"/g)].map((m) => `\`${m[1]}\``);
+  const words: Record<string, () => string> = {
+    push: () =>
+      `push to ${
+        list("push", "branches")
+          .map((b) => `\`${b}\``)
+          .join(", ") || "any branch"
+      }`,
+    pull_request: () =>
+      list("pull_request", "types").includes("closed") ? "PR closed" : "pull request",
+    merge_group: () => "merge queue",
+    schedule: () => `schedule ${crons.join(", ")} (UTC)`,
+    workflow_call: () => "called by other workflows",
+    workflow_dispatch: () => "dispatch",
+    workflow_run: () =>
+      `after ${list("workflow_run", "workflows")
+        .map((w) => `\`${w}\``)
+        .join(", ")}`,
+  };
+  const text2 = events.map((e) => (words[e] ?? (() => e))()).join("; ");
+  return text2.charAt(0).toUpperCase() + text2.slice(1) || "TODO: no trigger found";
+};
+
+const TABLES: Table[] = [
+  {
+    readme: ".config/README.md",
+    name: "config",
+    header: ["File", "Tool", "Read by"],
+    // A tool that finds its own file (no task names it) keeps the hand-written "Read by".
+    keys: (all) =>
+      all
+        .filter((f) => /^\.config\/[^/]+$/.test(f) && !f.endsWith("README.md"))
+        .map((f) => basename(f)),
+    generated: (key, all) => [undefined, readers(all, key)],
+    seed: () => [TODO, "TODO: no task names it; say which reads it"],
+  },
+  {
+    readme: ".github/README.md",
+    name: "workflows",
+    header: ["Workflow", "Trigger", "What it runs"],
+    keys: (all) =>
+      all.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).map((f) => basename(f)),
+    generated: (key) => [triggers(`.github/workflows/${key}`), undefined],
+    seed: (key) => [headerSentence(`.github/workflows/${key}`, "#")],
+  },
+  {
+    readme: ".github/README.md",
+    name: "actions",
+    header: ["Path", "What it does"],
+    keys: (all) => [
+      ...new Set(
+        all
+          .filter((f) => /^\.github\/(actions\/[^/]+\/action\.ya?ml|scripts\/[^/]+)$/.test(f))
+          .map((f) => (f.includes("/actions/") ? dirname(f) : f).replace(/^\.github\//, "")),
+      ),
+    ],
+    generated: () => [undefined],
+    seed: (key) => {
+      if (key.startsWith("scripts/")) return [headerSentence(`.github/${key}`, " *")];
+      const action = read(`.github/${key}/action.yml`) || read(`.github/${key}/action.yaml`);
+      return [/^description:\s*(.+)$/m.exec(action)?.[1]?.trim().replace(/\|/g, "\\|") ?? TODO];
+    },
+  },
+];
+
+/** Splits a table row into cells, keeping escaped pipes. */
+export const cells = (row: string): string[] =>
+  row
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim());
+
+export const strip = (cell: string): string => cell.replace(/`/g, "");
+
+/** The README text with every table of its rebuilt. */
+export const render = (readme: string, text: string, all: string[]): string => {
+  for (const table of TABLES.filter((t) => t.readme === readme)) {
+    const open = `<!-- table:${table.name} -->`;
+    const start = text.indexOf(open);
+    const end = text.indexOf("<!-- /table -->", start);
+    if (start < 0 || end < 0) throw new Error(`${readme}: no ${open} ... <!-- /table --> markers`);
+    const old = new Map(
+      text
+        .slice(start + open.length, end)
+        .split("\n")
+        .filter((l) => l.startsWith("|"))
+        .slice(2)
+        .map((l) => cells(l))
+        .map((c) => [strip(c[0] ?? ""), c.slice(1)] as const),
+    );
+    const rows = table
+      .keys(all)
+      .toSorted()
+      .map((key) => {
+        // A kept row keeps its hand cells in place; a new row takes them from seed, in order.
+        const previous = old.get(key);
+        const seed = previous ? [] : table.seed(key);
+        let next = 0;
+        const rest = table
+          .generated(key, all)
+          .map((cell, i) => cell ?? (previous ? previous[i] : seed[next++]) ?? TODO);
+        return `| \`${key}\` | ${rest.join(" | ")} |`;
+      });
+    const header = `| ${table.header.join(" | ")} |\n|${" :--- |".repeat(table.header.length)}`;
+    text = `${text.slice(0, start)}${open}\n\n${header}\n${rows.join("\n")}\n\n${text.slice(end)}`;
+  }
+  return text;
+};
+
+export const main = (mode: string): number => {
+  const all = files();
+  let status = 0;
+  for (const readme of new Set(TABLES.map((t) => t.readme))) {
+    const text = read(readme);
+    const next = render(readme, text, all);
+    if (mode === "--todo") {
+      for (const line of next
+        .split("\n")
+        .filter((l) => l.startsWith("| `") && l.includes("TODO"))) {
+        console.error(`${readme}: fill in the TODO: ${line}`);
+        status = 1;
+      }
+    } else if (next !== text) {
+      if (mode === "--check") {
+        console.error(`${readme}: its file tables are out of date: run \`mise run format\`.`);
+        status = 1;
+      } else {
+        writeFileSync(readme, next);
+        console.log(`Wrote ${readme}`);
+      }
+    }
+  }
+  return status;
+};
+
+/* v8 ignore if -- runs only as a command; the integration tests run it that way */
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv[2] ?? "");

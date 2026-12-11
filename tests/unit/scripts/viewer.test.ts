@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The photo viewer: it opens on the photo pressed, steps with the buttons, the
+// strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { initViewer } from "../../../src/scripts/viewer";
+
+const photo = (n: number, hidden = false): string =>
+  `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
+
+let gallery: HTMLElement;
+let filmed: HTMLElement;
+let dlg: HTMLDialogElement;
+
+/** The viewer's position line, such as "2 / 3". */
+const pos = (): string => dlg.querySelector("[data-pos]")?.textContent ?? "";
+const press = (el: Element | null | undefined): void => {
+  el?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+};
+const key = (k: string): void => {
+  dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+};
+
+/** jsdom has no modal dialogs: opening and closing just set the open flag. */
+function showModal(this: HTMLDialogElement): void {
+  this.open = true;
+}
+function close(this: HTMLDialogElement): void {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = showModal;
+  HTMLDialogElement.prototype.close = close;
+  document.body.innerHTML = `<ul data-gallery data-caption="Hawaii">${photo(1)}${photo(2, true)}${photo(3)}${photo(4)}</ul>
+<ul data-gallery data-caption="Antarctica" data-film="/media/f.mp4" data-film-poster="/t/f.jpg">${photo(5)}${photo(6)}</ul>`;
+  [gallery, filmed] = [...document.querySelectorAll<HTMLElement>("[data-gallery]")] as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  initViewer();
+  dlg = document.querySelector("dialog.pv") as HTMLDialogElement;
+});
+
+beforeEach(() => {
+  dlg.close();
+  document.body.replaceChildren(gallery, filmed, dlg);
+});
+
+describe("the photo viewer", { tags: ["sanity"] }, () => {
+  test("opens on the photo pressed, counting only the photos shown", () => {
+    press(gallery.querySelectorAll("a")[2]);
+    expect(dlg.open).toBe(true);
+    expect(pos()).toBe("2 / 3");
+    const on = dlg.querySelector(".pv-frame.on img");
+    expect(on?.getAttribute("src")).toMatch(/\/media\/p3\.jpg$/);
+    expect(on?.hasAttribute("data-src")).toBe(false);
+    expect(dlg.querySelectorAll(".pv-strip li")).toHaveLength(3);
+  });
+
+  test("steps with the arrow keys and wraps at both ends", () => {
+    press(gallery.querySelector("a"));
+    key("ArrowRight");
+    expect(pos()).toBe("2 / 3");
+    key("ArrowRight");
+    key("ArrowRight");
+    expect(pos()).toBe("1 / 3");
+    key("ArrowLeft");
+    expect(pos()).toBe("3 / 3");
+  });
+
+  test("steps with its buttons and jumps from the strip", () => {
+    press(gallery.querySelector("a"));
+    press(dlg.querySelector('[data-step="1"]'));
+    expect(pos()).toBe("2 / 3");
+    press(dlg.querySelector('[data-step="-1"]'));
+    expect(pos()).toBe("1 / 3");
+    press(dlg.querySelector('[data-go="2"]'));
+    expect(pos()).toBe("3 / 3");
+  });
+
+  test("closes from its close button", () => {
+    press(gallery.querySelector("a"));
+    press(dlg.querySelector("[data-pv-close]"));
+    expect(dlg.open).toBe(false);
+  });
+
+  test("puts a work's film first, before its photos", () => {
+    press(filmed.querySelector("a"));
+    expect(pos()).toBe("2 / 3");
+    expect(dlg.querySelector(".pv-frame video")?.getAttribute("src")).toBe("/media/f.mp4");
+    expect(dlg.querySelector('[data-go="0"]')?.getAttribute("aria-label")).toBe("Film");
+    expect(dlg.querySelector('[data-go="1"]')?.getAttribute("aria-label")).toBe("Photo 1");
+  });
+
+  test("leaves the arrow keys to the film's own controls", () => {
+    press(filmed.querySelector("a"));
+    press(dlg.querySelector('[data-go="0"]'));
+    dlg
+      .querySelector("video")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(pos()).toBe("1 / 3");
+  });
+
+  test("Escape with the More menu open is kept for the menu; other keys do nothing", () => {
+    press(gallery.querySelector("a"));
+    dlg.insertAdjacentHTML("beforeend", '<div class="tile-menu"></div>');
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    dlg.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    key("Enter");
+    expect(pos()).toBe("1 / 3");
+  });
+
+  test("swipes step left and right; a short one or one on the film does not", () => {
+    const swipe = (from: number, to: number, on: Element = dlg): void => {
+      const start = new Event("touchstart", { bubbles: true });
+      Object.defineProperty(start, "touches", { value: [{ clientX: from, clientY: 0 }] });
+      on.dispatchEvent(start);
+      const end = new Event("touchend", { bubbles: true });
+      Object.defineProperty(end, "touches", { value: [] });
+      Object.defineProperty(end, "changedTouches", { value: [{ clientX: to, clientY: 0 }] });
+      on.dispatchEvent(end);
+    };
+    press(gallery.querySelector("a"));
+    swipe(200, 100);
+    expect(pos()).toBe("2 / 3");
+    swipe(100, 200);
+    expect(pos()).toBe("1 / 3");
+    swipe(100, 120);
+    expect(pos()).toBe("1 / 3");
+    const lonely = new Event("touchend", { bubbles: true });
+    Object.defineProperty(lonely, "touches", { value: [] });
+    Object.defineProperty(lonely, "changedTouches", { value: [] });
+    dlg.dispatchEvent(lonely);
+    expect(pos()).toBe("1 / 3");
+    press(filmed.querySelector("a"));
+    press(dlg.querySelector('[data-go="0"]'));
+    swipe(200, 100, dlg.querySelector("video") as Element);
+    expect(pos()).toBe("1 / 3");
+  });
+
+  test("closing pauses the film", () => {
+    press(filmed.querySelector("a"));
+    const video = dlg.querySelector("video") as HTMLVideoElement;
+    let paused = 0;
+    video.pause = () => {
+      paused++;
+    };
+    press(dlg.querySelector("[data-pv-close]"));
+    expect(paused).toBeGreaterThan(0);
+  });
+});
+
+/** A touch event on the viewer with these points (a touchend's are the fingers lifted). */
+const touch = (type: string, points: { clientX: number; clientY: number }[]): void => {
+  const e = new Event(type, { bubbles: true });
+  Object.defineProperty(e, type === "touchend" ? "changedTouches" : "touches", { value: points });
+  if (type === "touchend") Object.defineProperty(e, "touches", { value: [] });
+  dlg.dispatchEvent(e);
+};
+
+describe("the viewer and the browser's own ways to open a link", { tags: ["sanity"] }, () => {
+  test.each([
+    ["Cmd", { metaKey: true }],
+    ["Ctrl", { ctrlKey: true }],
+    ["Shift", { shiftKey: true }],
+    ["Alt", { altKey: true }],
+    ["the middle button", { button: 1 }],
+  ])("a click with %s is left to the browser, to open the photo's page in a new tab", (_, init) => {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+    gallery.querySelector("a")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(dlg.open).toBe(false);
+  });
+
+  test("a link that goes to the photo's page shows its full-size file in the viewer", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Paged"><li><a href="/studio/a/1/" data-full="/media/a1.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li></ul>`,
+    );
+    press(document.querySelector('[data-caption="Paged"] a'));
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a1.jpg");
+  });
+
+  test("a pinch or an up-and-down swipe leaves the photo where it is", () => {
+    press(gallery.querySelector("a"));
+    touch("touchstart", [
+      { clientX: 200, clientY: 100 },
+      { clientX: 300, clientY: 100 },
+    ]);
+    touch("touchend", [{ clientX: 100, clientY: 100 }]);
+    expect(pos()).toBe("1 / 3");
+    touch("touchstart", [{ clientX: 200, clientY: 100 }]);
+    touch("touchend", [{ clientX: 150, clientY: 400 }]);
+    expect(pos()).toBe("1 / 3");
+  });
+
+  test("its labels are the page's interface strings", () => {
+    press(filmed.querySelector("a"));
+    expect(dlg.getAttribute("aria-label")).toBe("Photo viewer");
+    expect(dlg.querySelector("[data-pv-close]")?.getAttribute("aria-label")).toBe("Close viewer");
+    expect(dlg.querySelector('[data-step="-1"]')?.getAttribute("aria-label")).toBe("Previous");
+    expect(dlg.querySelector('[data-step="1"]')?.getAttribute("aria-label")).toBe("Next");
+    expect(dlg.querySelector("video")?.getAttribute("aria-label")).toBe("Antarctica film");
+  });
+
+  test("addresses, sizes and words with quotes and angle brackets stay inside their attributes", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption='Odd "one" <b>' data-film='/media/f.mp4"><b>x</b>' data-film-poster='/t/"><em>'><li><a href='/media/a.jpg"><u>' data-lightbox><img src='/t/a.jpg"><s>' alt='A "b"' width='3"><q>' height="2"></a></li></ul>`,
+    );
+    press(document.querySelector("[data-caption^='Odd'] a"));
+    for (const tag of ["b", "em", "u", "s", "q"]) expect(dlg.querySelector(tag)).toBeNull();
+    expect(dlg.querySelector("video")?.getAttribute("src")).toBe('/media/f.mp4"><b>x</b>');
+    expect(dlg.querySelector("video")?.getAttribute("poster")).toBe('/t/"><em>');
+    expect(dlg.querySelector(".pv-strip img")?.getAttribute("src")).toBe('/t/"><em>');
+    press(dlg.querySelector('[data-go="1"]'));
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("width")).toBe('3"><q>');
+  });
+});
+
+const acts = (link: string): string =>
+  `<div class="tile-acts"><button class="tile-link is-said" aria-expanded="true" data-copy="${link}">Copy</button></div>`;
+
+describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
+  test("the photo's Copy link, Embed and More come along, reset; the film finds its own by its link", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="With buttons" data-film="/media/g.mp4" data-film-poster="/t/g.jpg" data-film-link="https://x.test/film/"><li><a href="/media/q1.jpg" data-lightbox><img src="/t/q1.jpg" alt="Q"></a>${acts("https://x.test/1/")}</li></ul>${acts("https://x.test/film/")}`,
+    );
+    press(document.querySelector('[data-caption="With buttons"] a'));
+    const box = dlg.querySelector("[data-pv-acts]") as HTMLElement;
+    expect(box.hidden).toBe(false);
+    expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe("https://x.test/1/");
+    expect(box.querySelector(".tile-link")?.classList.contains("is-said")).toBe(false);
+    expect(box.querySelector(".tile-link")?.hasAttribute("aria-expanded")).toBe(false);
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("width")).toBe("");
+    press(dlg.querySelector('[data-go="0"]'));
+    expect(box.querySelector("[data-copy]")?.getAttribute("data-copy")).toBe(
+      "https://x.test/film/",
+    );
+  });
+
+  test("stepping with a photo's button focused moves focus to the same button of the next photo, or to Close", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Two"><li><a href="/media/r1.jpg" data-lightbox><img src="/t/r1.jpg" alt="R1"></a>${acts("https://x.test/r1/")}</li><li><a href="/media/r2.jpg" data-lightbox><img src="/t/r2.jpg" alt="R2"></a>${acts("https://x.test/r2/")}</li><li><a href="/media/r3.jpg" data-lightbox><img src="/t/r3.jpg" alt="R3"></a></li></ul>`,
+    );
+    press(document.querySelector('[data-caption="Two"] a'));
+    const box = dlg.querySelector("[data-pv-acts]") as HTMLElement;
+    (box.querySelector(".tile-link") as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-copy")).toBe("https://x.test/r2/");
+    key("ArrowLeft");
+    expect(document.activeElement?.getAttribute("data-copy")).toBe("https://x.test/r1/");
+    (dlg.querySelector('[data-go="1"]') as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-go")).toBe("1");
+    (box.querySelector(".tile-link") as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
+  });
+
+  test("a film whose buttons can't be found, or with no link, has none", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Lost" data-film="/media/h.mp4" data-film-poster="/t/h.jpg" data-film-link="https://x.test/none/">${photo(7)}</ul>`,
+    );
+    press(document.querySelector('[data-caption="Lost"] a'));
+    press(dlg.querySelector('[data-go="0"]'));
+    expect((dlg.querySelector("[data-pv-acts]") as HTMLElement).hidden).toBe(true);
+    press(filmed.querySelector("a"));
+    press(dlg.querySelector('[data-go="0"]'));
+    expect((dlg.querySelector("[data-pv-acts]") as HTMLElement).hidden).toBe(true);
+  });
+
+  test("a photo link outside any gallery opens nothing, and a page with no gallery gets no viewer", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<a id="stray" href="/media/z.jpg" data-lightbox>Z</a>`,
+    );
+    press(document.getElementById("stray"));
+    expect(dlg.open).toBe(false);
+    const before = document.querySelectorAll("dialog.pv").length;
+    const saved = [...document.body.childNodes];
+    document.body.replaceChildren();
+    initViewer();
+    expect(document.querySelectorAll("dialog.pv")).toHaveLength(0);
+    document.body.replaceChildren(...saved);
+    expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
+  });
+});

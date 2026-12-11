@@ -1,0 +1,8 @@
+{
+  "schedule": "23 6 * * 0",
+  "repository": {
+    "full_name": "markurtz/markurtz",
+    "visibility": "public",
+    "default_branch": "main"
+  }
+}

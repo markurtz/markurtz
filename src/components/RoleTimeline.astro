@@ -1,0 +1,98 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Roles or schools as a timeline: a jump bar by start year, then each one as a card beside the
+// year it started in the rail.
+import CompactCard from "./CompactCard.astro";
+import Held from "./Held.astro";
+import JumpBar from "./JumpBar.astro";
+import { useTranslations } from "../i18n/utils";
+import { builtCards, startYear } from "../lib/cards";
+import type { Role, School } from "../lib/content";
+import { slug, t as rich, unmark } from "../lib/html";
+import { yearMarks } from "../lib/list";
+
+interface Props {
+  list: readonly (Role | School)[];
+  /** The jump bar's name. */
+  label: string;
+}
+
+const { list, label } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const anchor = (r: Role | School): string => r.id ?? slug(r.org);
+const seen = new Map<number, { id: string; year: number; n: number }>();
+for (const r of list) {
+  const y = startYear(r);
+  const found = seen.get(y);
+  if (found) found.n++;
+  else seen.set(y, { id: anchor(r), year: y, n: 1 });
+}
+const marks = yearMarks([...seen.values()]);
+---
+
+{marks.length >= 3 && (
+  <div class="tl-row tl-row--solo">
+    <JumpBar marks={marks} label={label} />
+  </div>
+)}
+<div class="roles">
+  {list.map((r) => {
+    const built = "built" in r ? builtCards(ctx, r.built) : [];
+    return (
+      <section class="rail" id={anchor(r)} aria-label={unmark(r.org)}>
+        <p class="rail-y" aria-hidden="true">
+          {startYear(r)}
+        </p>
+        <article class="card role">
+          <header class="role-head">
+            <h3 class="role-org">
+              <Held text={r.org} />
+            </h3>
+            <span class="role-when">
+              {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
+              <Held text={r.when} />
+            </span>
+          </header>
+          <ul class="tl-titles" role="list">
+            {r.titles.map(({ title, when }) => (
+              <li>
+                <b>
+                  <Held text={title} />
+                </b>
+                {when && (
+                  <span>
+                    <Held text={when} />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {"bullets" in r && r.bullets && (
+            <ul class="tl-bullets">
+              {r.bullets.map((b) => (
+                <li>
+                  <Held html={rich(b)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {built.length > 0 && (
+            <div class="built">
+              <h4 class="built-h">{t("role.built")}</h4>
+              <ul class="view view--compact" role="list">
+                {built.map((card) => (
+                  <li>
+                    <CompactCard card={card} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </article>
+      </section>
+    );
+  })}
+</div>

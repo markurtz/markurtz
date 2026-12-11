@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// An album's page: its moment, story, dates and gear, its description, and every
+// photo on its timeline, the cover photo included.
+import { describe, expect, test } from "vitest";
+import { render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";
+import type { Work } from "../../../../../src/lib/content";
+
+const FILE = "studio/[slug]/index.astro";
+
+/** The Antarctica route, with its album changed. */
+const antarctica = async (change: Partial<Work> = {}): Promise<Route> => {
+  const route = (await routesOf(FILE)).find((r) => r.params["slug"] === "antarctica") as Route;
+  const { s } = route.props as { s: Work };
+  return { ...route, props: { s: { ...s, ...change } } };
+};
+
+/** The photos a rendered album's timeline lists, by their links, and whether it has the film. */
+const timeline = async (route: Route): Promise<{ links: string[]; film: boolean }> => {
+  const ptl = (await render(route)).doc.querySelector(".ptl") as HTMLElement;
+  return {
+    links: [...ptl.querySelectorAll("img:not(.pic-blur)")].map((img) =>
+      (img.closest("a")?.getAttribute("data-link") ?? "").replace(/^.*\/antarctica\//, ""),
+    ),
+    film: ptl.hasAttribute("data-film"),
+  };
+};
+
+describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
+  test("an album shows its gear and its description", async () => {
+    const album = await renderRoute(FILE, { slug: "antarctica" });
+    expect(album.body).toContain("Canon EOS R8");
+    expect(album.body).not.toContain("[confirm");
+    expect(album.head).toMatch(/content="[^"]*: moments from my trip to /);
+  });
+
+  test("an album of many trips says so", async () => {
+    const { head } = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
+    expect(head).toContain("25 for 25: moments from North America, across four countries.");
+  });
+
+  test("an album with one uploaded photo and no film shows that photo on its timeline, as photo 1", async () => {
+    const route = await antarctica();
+    expect((route.props as { s: Work }).s.photos).toEqual(["studio/antarctica/01"]);
+    expect((route.props as { s: Work }).s.film).toBeUndefined();
+    expect(await timeline(route)).toEqual({ links: ["1/"], film: false });
+  });
+
+  test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
+    const photos = ["studio/antarctica/01", "site/avatar", "workshop/coffee-table/01"];
+    expect(await timeline(await antarctica({ photos }))).toEqual({
+      links: ["1/", "2/", "3/"],
+      film: false,
+    });
+    const filmed = await timeline(
+      await antarctica({ photos, film: { key: "studio/antarctica/film" } as Work["film"] }),
+    );
+    expect(filmed.links).toEqual(["1/", "2/", "3/"]);
+  });
+
+  test.each([
+    ["a film and no photos", { photos: [], film: { key: "studio/antarctica/film", dur: "1:00" } }],
+    ["a YouTube video and no photos", { photos: ["yt-aaaaaaaaaaa"], yt: "aaaaaaaaaaa" }],
+    ["nothing uploaded", { photos: ["site/coming-soon"] }],
+  ])("an album with %s renders, with a picture at its top", async (_shape, change) => {
+    const { doc } = await render(await antarctica(change as Partial<Work>));
+    expect(doc.querySelector(".cin img, .media-hero img")).not.toBeNull();
+  });
+
+  test("an album with nothing uploaded offers no link to a photo page", async () => {
+    const { doc } = await render(
+      await antarctica({ photos: ["site/coming-soon"], film: undefined }),
+    );
+    expect(doc.querySelector(".media-hero .tile-acts")).toBeNull();
+  });
+
+  test("held marks in an album's moment and story show as markers", async () => {
+    const { doc } = await render(await antarctica({ moment: "A ⟦guess⟧.", story: "Day ⟦two⟧." }));
+    expect(doc.querySelector(".lede .tbd")?.textContent).toBe("guess");
+    expect(doc.querySelector(".story .tbd")?.textContent).toBe("two");
+  });
+
+  test("every album renders", async () => {
+    expect((await routesOf(FILE)).length).toBeGreaterThan(10);
+  });
+});

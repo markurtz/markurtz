@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Where prepared photos and films are kept: one interface with a local
+ * driver, for the site's own `public/media/` folder, and an R2 driver for the public bucket. R2
+ * speaks the S3 API; the driver signs its requests (AWS Signature Version 4) with node:crypto, so it
+ * needs no SDK. `web:setup --media` (media.ts beside this file) uploads through it. Restored from
+ * the scripts/media tool that the mise rebuild removed.
+ *
+ * @module
+ */
+
+import { createHash, createHmac } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import { Readable } from "node:stream";
+
+/** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
+export type Body = Uint8Array | { readonly path: string };
+
+/** How many times a request to R2 is tried before the run stops. */
+export const ATTEMPTS = 3;
+/** How long one request may take, in ms: a film of a few hundred MB on a slow uplink fits. */
+export const TIMEOUT_MS = 10 * 60_000;
+/** The wait before the first retry, in ms; it doubles each time. */
+const RETRY_MS = 1000;
+/** S3's marker for a body that isn't hashed into the signature, so it can be streamed. */
+const UNSIGNED = "UNSIGNED-PAYLOAD";
+
+/** What every storage driver offers. */
+export interface Storage {
+  /** The driver's name, for messages. */
+  readonly name: string;
+  /** Writes one file, replacing any with the same key. */
+  put(key: string, body: Body, type: string): Promise<void>;
+  /** Whether a file exists. */
+  has(key: string): Promise<boolean>;
+  /** Every key that starts with a prefix, sorted. */
+  list(prefix?: string): Promise<string[]>;
+  /** Removes one file; a file that is already gone is not an error. */
+  delete(key: string): Promise<void>;
+  /** The public address of a key. */
+  url(key: string): string;
+}
+
+/** Rejects keys that could escape the folder or bucket. */
+export const checkKey = (key: string): string => {
+  if (!/^[a-z0-9][a-z0-9._/-]*$/i.test(key) || key.split("/").some((p) => p === ".." || p === ""))
+    throw new Error(`Bad media key: ${key}`);
+  return key;
+};
+
+/** The local driver: files in a folder, served by the site under `media/`. */
+export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
+  name: `local (${dir})`,
+  async put(key, body) {
+    const path = join(dir, checkKey(key));
+    await mkdir(dirname(path), { recursive: true });
+    if ("path" in body) await copyFile(body.path, path);
+    else await writeFile(path, body);
+  },
+  async has(key) {
+    try {
+      return (await stat(join(dir, checkKey(key)))).isFile();
+    } catch {
+      return false;
+    }
+  },
+  async list(prefix = "") {
+    const walk = async (d: string): Promise<string[]> => {
+      let entries;
+      try {
+        entries = await readdir(d, { withFileTypes: true });
+      } catch {
+        return [];
+      }
+      return (
+        await Promise.all(
+          entries.map((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)])),
+        )
+      ).flat();
+    };
+    return (await walk(dir))
+      .map((f) => relative(dir, f).split("\\").join("/"))
+      .filter((k) => k.startsWith(prefix))
+      .toSorted();
+  },
+  async delete(key) {
+    await rm(join(dir, checkKey(key)), { force: true });
+  },
+  url: (key) => `${publicBase}${checkKey(key)}`,
+});
+
+/** What the R2 driver needs; the keys come from the environment, never from content. */
+export interface R2Options {
+  readonly accountId: string;
+  readonly bucket: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+  /** The bucket's public address, such as `https://media.example.com/`. */
+  readonly publicUrl: string;
+  /** The S3 endpoint; defaults to the account's R2 endpoint. Tests point it at a fake. */
+  readonly endpoint?: string;
+  /** The fetch to use; tests pass a fake. */
+  readonly fetch?: typeof fetch;
+  /** The clock, for signing; tests pin it. */
+  readonly now?: () => Date;
+  /** The wait between attempts; tests skip it. */
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+/** XML's five escapes, as S3 writes them in a listing's keys and tokens. */
+const XML_ESCAPES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/** Undoes XML escaping. */
+export const unescapeXml = (text: string): string =>
+  text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ESCAPES[name] as string);
+
+const sha256 = (data: string | Uint8Array): string =>
+  createHash("sha256").update(data).digest("hex");
+const hmac = (key: string | Buffer, data: string): Buffer =>
+  createHmac("sha256", key).update(data).digest();
+/** RFC 3986 encoding, as Signature Version 4 wants it. */
+const enc = (s: string): string =>
+  encodeURIComponent(s).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
+/**
+ * Signs one S3 request with Signature Version 4 (region `auto`, as R2 uses).
+ *
+ * @returns The headers to send, Authorization included.
+ */
+export const signS3 = (o: {
+  method: string;
+  url: URL;
+  headers: Record<string, string>;
+  body: Uint8Array | string;
+  /** The payload's hash as sent; UNSIGNED-PAYLOAD for a streamed body. Default: the body's. */
+  payloadHash?: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  now: Date;
+  /** R2 signs for `auto`; the AWS test vectors use a real region. */
+  region?: string;
+}): Record<string, string> => {
+  const region = o.region ?? "auto";
+  const amzDate = o.now
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+  const day = amzDate.slice(0, 8);
+  const scope = `${day}/${region}/s3/aws4_request`;
+  const payload = o.payloadHash ?? sha256(o.body);
+  const headers: Record<string, string> = {
+    ...o.headers,
+    host: o.url.host,
+    "x-amz-content-sha256": payload,
+    "x-amz-date": amzDate,
+  };
+  const names = Object.keys(headers)
+    .map((k) => k.toLowerCase())
+    .toSorted();
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()]),
+  );
+  const query = [...o.url.searchParams]
+    .map(([k, v]) => [enc(k), enc(v)] as const)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const canonical = [
+    o.method,
+    o.url.pathname
+      .split("/")
+      .map((p) => enc(decodeURIComponent(p)))
+      .join("/"),
+    query.map(([k, v]) => `${k}=${v}`).join("&"),
+    names.map((n) => `${n}:${lower[n]}\n`).join(""),
+    names.join(";"),
+    payload,
+  ].join("\n");
+  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
+  const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), region), "s3"), "aws4_request");
+  const signature = createHmac("sha256", key).update(toSign).digest("hex");
+  return {
+    ...headers,
+    authorization: `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}`,
+  };
+};
+
+/** The R2 driver: the public bucket, through its S3 API. */
+export const r2Storage = (o: R2Options): Storage => {
+  const endpoint = (o.endpoint ?? `https://${o.accountId}.r2.cloudflarestorage.com`).replace(
+    /\/$/,
+    "",
+  );
+  const doFetch = o.fetch ?? fetch;
+  const now = o.now ?? (() => new Date());
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  /** One request, signed afresh, with a file body opened afresh, on each attempt. */
+  const once = async (
+    method: string,
+    url: URL,
+    body: Body | string,
+    headers: Record<string, string>,
+  ): Promise<Response> => {
+    const streamed = typeof body !== "string" && "path" in body;
+    const signed = signS3({
+      method,
+      url,
+      headers: streamed
+        ? { ...headers, "content-length": String((await stat(body.path)).size) }
+        : headers,
+      body: streamed ? "" : body,
+      ...(streamed ? { payloadHash: UNSIGNED } : {}),
+      accessKeyId: o.accessKeyId,
+      secretAccessKey: o.secretAccessKey,
+      now: now(),
+    });
+    const payload = streamed
+      ? { body: Readable.toWeb(createReadStream(body.path)) as ReadableStream, duplex: "half" }
+      : { body: typeof body === "string" ? body : new Uint8Array(body) };
+    return doFetch(url, {
+      method,
+      headers: signed,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      ...(method === "PUT" ? payload : {}),
+    } as RequestInit);
+  };
+  /** A request, tried again after a network failure, a timeout, a 429 or a 5xx. */
+  const call = async (
+    method: string,
+    path: string,
+    body: Body | string = "",
+    headers: Record<string, string> = {},
+    query = "",
+  ): Promise<Response> => {
+    const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
+        const res = await once(method, url, body, headers);
+        if ((res.status !== 429 && res.status < 500) || attempt === ATTEMPTS) return res;
+      } catch (error) {
+        if (attempt === ATTEMPTS) throw error;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- the backoff between attempts
+      await sleep(RETRY_MS * 2 ** (attempt - 1));
+    }
+  };
+  const publicUrl = o.publicUrl.endsWith("/") ? o.publicUrl : `${o.publicUrl}/`;
+  return {
+    name: `r2 (${o.bucket})`,
+    async put(key, body, type) {
+      const res = await call("PUT", `/${checkKey(key)}`, body, {
+        "content-type": type,
+        "cache-control": "public, max-age=31536000, immutable",
+      });
+      if (!res.ok) throw new Error(`R2 put ${key} failed: ${res.status} ${await res.text()}`);
+    },
+    async has(key) {
+      const res = await call("HEAD", `/${checkKey(key)}`);
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error(`R2 head ${key} failed: ${res.status}`);
+      return true;
+    },
+    async list(prefix = "") {
+      // One page after another: each page names the token for the next.
+      const page = async (token: string): Promise<string[]> => {
+        const q = new URLSearchParams({
+          "list-type": "2",
+          prefix,
+          ...(token ? { "continuation-token": token } : {}),
+        });
+        const res = await call("GET", "", "", {}, `?${q}`);
+        if (!res.ok) throw new Error(`R2 list failed: ${res.status}`);
+        const xml = await res.text();
+        const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => unescapeXml(m[1] ?? ""));
+        const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? unescapeXml(/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
+          : "";
+        return next ? [...keys, ...(await page(next))] : keys;
+      };
+      return (await page("")).toSorted();
+    },
+    async delete(key) {
+      // S3 answers 204 whether or not the file was there.
+      const res = await call("DELETE", `/${checkKey(key)}`);
+      if (!res.ok && res.status !== 404)
+        throw new Error(`R2 delete ${key} failed: ${res.status} ${await res.text()}`);
+    },
+    url: (key) => `${publicUrl}${checkKey(key)}`,
+  };
+};
+
+/** The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local. */
+export const storageFromEnv = (
+  env: NodeJS.ProcessEnv = process.env,
+  localDir = "public/media",
+): Storage => {
+  if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
+  // The token lives in Mark's own .env: uploads never run in CI.
+  if (env["CI"]) throw new Error("MEDIA_DRIVER=r2 uploads from your own machine, never from CI");
+  const need = (name: string): string => {
+    const value = env[name];
+    if (!value)
+      throw new Error(
+        `MEDIA_DRIVER=r2 needs ${name} in the environment; see "Photos and films" in DEVELOPING.md`,
+      );
+    return value;
+  };
+  return r2Storage({
+    accountId: need("R2_ACCOUNT_ID"),
+    bucket: need("R2_BUCKET"),
+    accessKeyId: need("R2_ACCESS_KEY_ID"),
+    secretAccessKey: need("R2_SECRET_ACCESS_KEY"),
+    publicUrl: need("PUBLIC_MEDIA_BASE"),
+  });
+};

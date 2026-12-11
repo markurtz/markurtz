@@ -1,0 +1,11 @@
+id: sparsify-bert
+tier: 3
+title: "How to Sparsify BERT for Better CPU Performance & Smaller File Size"
+venue: Neural Magic tutorial
+year: 2021
+month: 10
+yt: HodkEuQDBWA
+tags:
+  - webinar
+org: neural-magic
+order: 25

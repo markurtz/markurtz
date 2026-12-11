@@ -1,75 +1,62 @@
-name: 🐛 Bug Report
-description: Create a report to help us improve {{project_name}}
-labels: ["bug", "triage"]
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The one public way to raise something about markurtz.com: a problem with a
+# page, a request, a question, or a request for permission to use something.
+name: Report, request or ask about the site
+description: Something on markurtz.com is broken, missing or hard to use, or you have a request, a question or want permission to use something
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug to `{{project_name}}`! 
-        
+        Thanks for getting in touch. This one form covers problems, requests, questions and permission to use something from the site. It's public, so leave out anything personal.
         > [!IMPORTANT]
-        > If you have found a **security vulnerability**, please refer to our [Security Policy](../SECURITY.md) and do not open a public issue.
-        
-        For general help and Q&A, please use [GitHub Discussions](https://github.com/{{organization}}/{{project_name}}/discussions) instead.
-
-  - type: checkboxes
-    id: checks
+        > Found a security issue? Please [report it privately](https://github.com/markurtz/markurtz/security/advisories/new) instead (see the [Security Policy](https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md)).
+  - type: dropdown
+    id: kind
     attributes:
-      label: Search before asking
-      description: Please confirm that you have checked the following before submitting your bug report.
+      label: Type
+      description: What kind of report is this?
       options:
-        - label: I have searched the [existing issues](https://github.com/{{organization}}/{{project_name}}/issues) and could not find a similar bug.
-          required: true
-        - label: I have read the [Official Documentation](https://{{organization}}.github.io/{{project_name}}).
-          required: true
-
-  - type: textarea
-    id: description
-    attributes:
-      label: Bug Description
-      description: A clear and concise description of what the bug is.
-      placeholder: Tell us what happened...
+        - Problem with the site
+        - Request
+        - Question
+        - Request permission
     validations:
       required: true
-
-  - type: textarea
-    id: reproduction
+  - type: input
+    id: page
     attributes:
-      label: Steps to Reproduce
-      description: Provide a minimal, reproducible example or the exact steps to reproduce the behavior.
-      placeholder: |
-        1. Go to '...'
-        2. Click on '....'
-        3. Scroll down to '....'
-        4. See error
+      label: Page address
+      description: The address of the page, if it is about one page.
+      placeholder: https://markurtz.com/...
+    validations:
+      required: false
+  - type: textarea
+    id: happened
+    attributes:
+      label: Details
+      description: What you saw or did, or your request or question. To ask permission, say what you would like to use and how.
     validations:
       required: true
-
   - type: textarea
     id: expected
     attributes:
-      label: Expected Behavior
-      description: A clear and concise description of what you expected to happen instead.
+      label: What you expected
+      description: For a problem, what you expected to happen instead.
     validations:
-      required: true
-
-  - type: textarea
-    id: environment
+      required: false
+  - type: input
+    id: browser
     attributes:
-      label: Environment
-      description: Please provide details about your environment.
-      value: |
-        - OS (e.g., Linux, macOS, Windows):
-        - Language Version (e.g., Python 3.10):
-        - `{{project_name}}` Version:
-        - Other relevant dependency versions:
+      label: Browser and device
+      description: For a problem, the browser and device you used, and any assistive technology.
+      placeholder: Firefox on a Pixel 8, with TalkBack
     validations:
-      required: true
-
+      required: false
   - type: textarea
-    id: logs
+    id: screenshots
     attributes:
-      label: Relevant Logs or Screenshots
-      description: If applicable, add screenshots or paste command output/logs to help explain your problem. Please use code blocks (```) to format logs.
+      label: Screenshots
+      description: If it helps, drag and drop a screenshot.
     validations:
       required: false

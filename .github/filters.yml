@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The paths that mark each block changed, for ci.yml's changes job
+# (dorny/paths-filter). .github/scripts/blocks.mjs then adds every app block
+# that uses a changed toolchain (web uses node), and every block when `all`
+# matches. repo checks every file (Markdown, YAML, spelling, links...), so any
+# change runs it.
+all:
+  - ".config/mise/config.toml"
+  - ".config/mise/conf.d/**"
+  - ".config/mise/tasks/lib/**"
+  - ".github/workflows/**"
+  - ".github/actions/**"
+  - ".github/scripts/**"
+repo:
+  - "**"
+node:
+  - "package.json"
+  - "pnpm-lock.yaml"
+  - "pnpm-workspace.yaml"
+  - ".npmrc"
+  - ".config/oxfmtrc.json"
+  - ".config/oxlintrc.json"
+  - ".config/mise/tasks/node/**"
+web:
+  - "src/**"
+  - "packages/**"
+  - "public/**"
+  - "tests/**"
+  - "content/**"
+  - "design/**"
+  - "astro.config.mjs"
+  - "tsconfig.json"
+  - "vitest.config.ts"
+  - "playwright.config.ts"
+  - "lighthouserc.json"
+  - ".config/coverage.toml"
+  - ".config/mise/tasks/web/**"

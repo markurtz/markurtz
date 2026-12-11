@@ -1,0 +1,17 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Content text with its held marks shown: a guess underlined, a missing fact as an amber tag.
+// `text` is escaped; `html` already holds markup and is placed as is.
+import { heldHtml, heldText } from "../lib/html";
+
+interface Props {
+  text?: unknown;
+  html?: string;
+}
+
+const { text, html } = Astro.props;
+---
+
+<Fragment set:html={html === undefined ? heldText(text) : heldHtml(html)} />

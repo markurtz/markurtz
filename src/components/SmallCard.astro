@@ -1,0 +1,29 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The small card: no image, a one-line eyebrow and a two-line title (pinned bands, related strips).
+import Held from "./Held.astro";
+import type { SmallCard } from "../lib/cards";
+
+interface Props {
+  card: SmallCard;
+}
+
+const { href, eye, title } = Astro.props.card;
+---
+
+<article class="card sc">
+  <p class="eyebrow">
+    <Held text={eye} />
+  </p>
+  <h3 class="sc-t">
+    {href ? (
+      <a class="stretch" href={href}>
+        <Held text={title} />
+      </a>
+    ) : (
+      <Held text={title} />
+    )}
+  </h3>
+</article>

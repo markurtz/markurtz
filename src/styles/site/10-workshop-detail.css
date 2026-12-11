@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order. */
+
+/* ---------- detail pages: workshop projects ---------- */
+.detail-media {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--color-surface-sunken);
+}
+.detail-media img:not(:where(.pic > img)),
+.detail-media span:where(.pic),
+.detail-media .art.page-art {
+  width: 100%;
+  max-height: 76vh;
+  object-fit: cover;
+}
+.detail-video .video,
+.detail-video .player {
+  border-radius: 12px;
+}
+.detail-grid {
+  display: grid;
+  gap: 40px;
+  padding-block: clamp(40px, 5vw, 64px);
+}
+@media (min-width: 960px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 64px;
+  }
+  .detail-side .facts {
+    position: sticky;
+    top: 92px;
+  }
+}
+.facts {
+  display: grid;
+  margin: 0;
+  padding: 4px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.facts div:last-child {
+  border-bottom: 0;
+}
+.facts dt {
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+.facts dd {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: right;
+}

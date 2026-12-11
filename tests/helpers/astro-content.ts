@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// astro:content for the unit tests, which run outside Astro's content layer: the same collections,
+// read from content/ with the same parsers and schemas (src/lib/content/files.ts), and page prose
+// rendered with the same Markdown processor and plugins (src/lib/markdown.ts).
+import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
+import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";
+import { readCollections, readHosted, readPages } from "../../src/lib/content/files";
+import { MARKDOWN } from "../../src/lib/markdown";
+
+/**
+ * What every fresh import of this module shares: the repo's collections, read once, and the ones a
+ * test put in their place (tests/helpers/content.ts sets them). They live on globalThis because
+ * tests that re-import modules re-import this one too.
+ */
+const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {
+  collections: readCollections(),
+  pages: readPages(),
+  overrides: {},
+});
+interface Shared {
+  readonly collections: ReturnType<typeof readCollections>;
+  readonly pages: ReturnType<typeof readPages>;
+  readonly overrides: Record<string, unknown>;
+}
+const { collections, pages, overrides } = shared;
+
+type Name = keyof typeof collections | "pages" | "hosted";
+
+/** Collections a test put in place of the repo's own. */
+export { overrides };
+
+/** A collection's entries; a single document is one entry named after its collection. */
+export const getCollection = async (name: Name) => {
+  const value = name in overrides ? overrides[name] : undefined;
+  if (value !== undefined) return Array.isArray(value) ? value : [{ id: name, data: value }];
+  return realCollection(name);
+};
+
+const realCollection = (name: Name) => {
+  if (name === "pages") return pages;
+  if (name === "hosted") return readHosted();
+  const value = collections[name];
+  return Array.isArray(value) ? value : [{ id: name, data: value }];
+};
+
+/** One entry by id. */
+export const getEntry = async (name: Name, id: string) =>
+  (await getCollection(name)).find((e) => e.id === id);
+
+let markdown: Awaited<ReturnType<typeof createSatteriMarkdownProcessor>> | undefined;
+
+/** A page entry's prose as a component. */
+export const render = async (entry: { body?: string }) => {
+  // Made on first use, without code highlighting (page prose has no code, and Shiki's WebAssembly
+  // does not load under jsdom).
+  markdown ??= await createSatteriMarkdownProcessor({
+    ...MARKDOWN,
+    syntaxHighlight: false,
+    // The plugins type their own small slice of Sätteri's context.
+  } as unknown as Parameters<typeof createSatteriMarkdownProcessor>[0]);
+  const { code } = await markdown.render(entry.body ?? "");
+  return { Content: createComponent(() => html`${unescapeHTML(code)}`) };
+};

@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Ported from the mock's site.css; sections keep its order. */
+
+/* ---------- type ---------- */
+.display {
+  font-size: clamp(2.5rem, 1.55rem + 3.9vw, 4.6rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  max-width: 15ch;
+}
+.display em {
+  font-style: normal;
+  color: var(--color-link);
+}
+.h1 {
+  font-size: clamp(2.2rem, 1.6rem + 2.4vw, 3.5rem);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  max-width: 22ch;
+}
+.h2 {
+  font-size: clamp(1.6rem, 1.3rem + 1.1vw, 2.25rem);
+  letter-spacing: -0.025em;
+}
+.h3 {
+  font-size: clamp(1.25rem, 1.15rem + 0.5vw, 1.5rem);
+  line-height: 1.25;
+}
+.h4 {
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+.lede {
+  font-family: var(--font-body);
+  font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.35rem);
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--color-ink) 78%, var(--color-bg));
+  max-width: 60ch;
+}
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-link);
+}
+.kicker::before {
+  content: "";
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-mark);
+}
+.kicker--wave::before {
+  display: none;
+}
+.eyebrow {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+/* Placeholders held for launch: a stand-in (⟦…⟧) gets an amber dotted underline; an open fact ([confirm …]) is a small amber tag (held-guard: ignore) */
+.tbd {
+  color: color-mix(in srgb, currentColor 80%, var(--color-ink));
+  text-decoration: underline dotted color-mix(in srgb, var(--color-warning) 80%, transparent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--color-warning) 6%, transparent);
+  border-radius: 3px;
+}
+.tbd--ask {
+  display: inline-block;
+  text-decoration: none;
+  padding: 2px 6px;
+  font: 500 0.78em/1.2 var(--font-mono);
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 9%, transparent);
+  white-space: normal;
+  vertical-align: 0.06em;
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media print {
+  .tbd,
+  .tbd--ask {
+    background: none;
+  }
+}
+.rail-y .tbd--ask {
+  font-size: 0.8rem;
+  line-height: 1.3;
+}

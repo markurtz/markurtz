@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Previous and next links at the foot of a detail page.
+import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+
+interface Props {
+  prev: readonly [label: string, path: string] | null;
+  next: readonly [label: string, path: string] | null;
+}
+
+const { prev, next } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<nav class="pager frame" aria-label={t("pager.name")}>
+  {prev ? (
+    <a class="pager-link" href={ctx.href(prev[1])}>
+      <span class="pager-title">
+        <Icon name="arrow-left" /> <Held text={prev[0]} />
+      </span>
+    </a>
+  ) : (
+    <span />
+  )}
+  {next ? (
+    <a class="pager-link pager-link--next" href={ctx.href(next[1])}>
+      <span class="pager-title">
+        <Held text={next[0]} /> <Icon name="arrow-right" />
+      </span>
+    </a>
+  ) : (
+    <span />
+  )}
+</nav>

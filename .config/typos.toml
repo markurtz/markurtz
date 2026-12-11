@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# typos: spell checker for code and prose (mise run lint).
+# Add project words under [default.extend-words] as `word = "word"`.
+# Docs: https://github.com/crate-ci/typos/blob/master/docs/reference.md
+
+[files]
+# Hidden folders (.github/, .config/, .devcontainer/) hold workflows,
+# community docs, mise tasks and hooks; include them while skipping VCS/cache dirs.
+ignore-hidden = false
+extend-exclude = [
+  ".git/**",
+  ".cache/**",
+  ".rumdl_cache/**",
+  "LICENSE",
+  "LICENSES/**",
+  "*.lock",
+  ".config/mise/locks/**",
+  "pnpm-lock.yaml",
+  # NOTICE holds proper names and attributions.
+  "**/NOTICE",
+  ".lycheecache",
+  "site/**",
+]
+
+[default]
+# US spelling, as the site's own words use: "licence" or "colour" is a typo here.
+locale = "en-us"
+# Hex strings such as commit SHAs, checksums and GitHub advisories are not words, nor is the
+# g<sha> suffix of a `git describe` version (v1.2.3-4-gabc1234).
+extend-ignore-re = ["\\b[0-9a-f]{7,64}\\b", "-g[0-9a-f]{7,40}\\b", "GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "\\([b]a\\)\\?sh"]
+
+[default.extend-words]
+# re-actors/alls-green, the action behind the CI result check.
+alls = "alls"
+# Proper names in the site's content: Tre Cime di Lavaredo, Pont (a bridge), Goin (an author).
+Tre = "Tre"
+Pont = "Pont"
+Goin = "Goin"
+# axe-core, the accessibility checker the browser tests run.
+axe = "axe"
+# Renovate's own option name: minimumReleaseAgeBehaviour.
+Behaviour = "Behaviour"
+# The plan viewer's ".cite.nd" class.
+nd = "nd"

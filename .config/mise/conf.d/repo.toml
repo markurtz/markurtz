@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# repo block pins: the tools for the repo's own files. Renovate's mise manager
+# bumps them; `mise run setup --lock` locks them in .config/mise/mise.lock.
+[tools]
+# setup: the commit hook.
+prek = "0.5.11"
+# format.
+rumdl = "0.3.5"
+yamlfmt = "0.21.0"
+tombi = "1.11.3"
+# oxfmt (JSON) is the npm build in pnpm-workspace.yaml's catalog: node:format.
+shfmt = "3.14.1"
+# lint and test.
+"pypi:yamllint" = "1.38.0"
+shellcheck = "0.11.0"
+typos = "1.52.2"
+jactionlint = "2.6.0"
+# Writes and checks .github/workflows/actions.lock (setup --lock, lint).
+"github:github/gh-actions-lock" = { version = "0.5.1", rename_exe = "gh-actions-lock" }
+# charset-normalizer avoids requiring system libmagic on macOS.
+"pypi:reuse" = { version = "6.3.0", with = ["charset-normalizer"] }
+lychee = "0.24.2"
+# test --int: runs the workflows locally in Docker against recorded events. 0.2.91: 0.2.81
+# to 0.2.89 have CVE-2026-76847, and mise can't yet verify the attestations of 0.2.92 on.
+act = "0.2.91"
+# scan.
+gitleaks = "8.30.1"
+osv-scanner = "2.7.1"
+zizmor = "1.32.0"
+# Install yamllint and reuse.
+uv = "0.13.10"
+python = "3.13.18"

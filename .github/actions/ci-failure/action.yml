@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Failure notice: one open `ci-failure` issue per workflow. A failed run opens
+# it or adds a comment with the failed jobs; a later run closes it once every
+# job it reported has run again and passed.
+name: ci-failure
+description: Open, update or close the ci-failure issue for this workflow
+
+inputs:
+  token:
+    description: A token with issues write and actions read (the job's GITHUB_TOKEN)
+    required: true
+  status:
+    description: The run's outcome, failure, success or skipped (skipped changes nothing)
+    required: true
+  key:
+    description: Optional scope key so multi-schedule workflows track separate issues
+    required: false
+    default: ""
+  allow-close:
+    description: Whether a non-failure status may close an existing open issue ("false" keeps it open)
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Report the run on the ci-failure issue
+      if: ${{ !env.ACT }}
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        RUN_STATUS: ${{ inputs.status }}
+        ISSUE_KEY: ${{ inputs.key }}
+        ALLOW_CLOSE: ${{ inputs.allow-close }}
+      with:
+        github-token: ${{ inputs.token }}
+        # The work is in .github/scripts/ci-failure.mjs, with its tests; the caller checks out the repo.
+        script: |-
+          const { report } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-failure.mjs`);
+          await report(
+            { github, context, core },
+            {
+              status: process.env.RUN_STATUS,
+              key: process.env.ISSUE_KEY,
+              allowClose: process.env.ALLOW_CLOSE !== "false",
+            },
+          );

@@ -1,0 +1,17 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The parent link in Studio titles.
+import { useTranslations } from "../i18n/utils";
+
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<a class="ph-up" href={ctx.href("studio/")}>
+  {t("nav.studio")}
+</a>
+<span class="ph-sep" aria-hidden="true">
+  /
+</span>

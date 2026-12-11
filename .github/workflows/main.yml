@@ -1,60 +1,85 @@
-# =============================================================================
-# main.yml — Post-Merge CI
-#
-# Triggers:
-#   push → main
-#
-# Stage 1 — Quality Gate & Security Audit
-# Stage 2 — Tests (Unit, Integration, E2E)
-# Stage 3 — Documentation (dev)
-# =============================================================================
-name: "CI — Main"
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# After each merge to main: every block at the regression level, then the site
+# (deploy.yml). A failure opens or updates the ci-failure issue; the next green
+# run closes it. With dry_run (pr.yml, on pull requests that change .github/),
+# GitHub loads the workflow and the ones it calls, and nothing runs.
+name: Main
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_call:
+    inputs:
+      dry_run:
+        description: Check the workflow loads and plans, running nothing that writes or tests
+        type: boolean
+        default: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
-  group: "main-${{ github.ref_name }}"
-  cancel-in-progress: true
-
-permissions:
-  contents: write
-  security-events: write
-  actions: read
+  group: main-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-
-  # ── Stage 1: Quality Gate & Security ───────────────────────────────────────
-  quality:
-    name: "Quality Gate"
-    uses: ./.github/workflows/_quality.yml
-
-  security:
-    name: "Security Audit"
-    uses: ./.github/workflows/_security.yml
-
-  # ── Stage 2: Tests ─────────────────────────────────────────────────────────
-  tests:
-    name: "Run Tests"
-    uses: ./.github/workflows/_tests.yml
+  ci:
+    name: CI
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
     with:
-      test_matrix: >-
-        [
-          {"level": "unit", "types": "smoke, sanity"},
-          {"level": "integration", "types": "smoke, sanity"},
-          {"level": "e2e", "types": "smoke"}
-        ]
-      generate_coverage: true
-      publish_results: true
-      retention_days: 14
+      full: true
+      level: regression
+      cache: write
 
-  # ── Stage 3: Documentation ─────────────────────────────────────────────────
-  docs:
-    name: "Build & Deploy Docs"
-    needs: quality
-    uses: ./.github/workflows/_docs.yml
+  deploy:
+    name: Deploy
+    needs: [ci]
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     with:
-      build_type: "dev"
-      alias: "latest"
+      dry_run: ${{ inputs.dry_run }}
+
+  ci-failure:
+    name: CI failure
+    if: ${{ always() && !inputs.dry_run }}
+    needs: [ci, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

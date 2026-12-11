@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The route table: every public address and what its head says (title,
+ * description, preview image). Each page's head reads its row, and the sitemap, llms.txt and the
+ * preview images list from it, so they always agree.
+ *
+ * @module
+ */
+
+import { content, labels, pageCopy, type PageCopy } from "./content";
+import {
+  itemAlt,
+  itemDescription,
+  itemPath,
+  itemTitle,
+  studioItemsOf,
+  workDescription,
+} from "./studio";
+import { siteConfig } from "../site.config";
+
+/** What a page's head shows. */
+export interface PageMeta {
+  /** The page's path inside the site, such as `studio/` (empty for home). */
+  readonly path: string;
+  /** The page title; the home page uses the site name alone. */
+  readonly title: string;
+  /** The meta description; the site's when the page has none. */
+  readonly description?: string | undefined;
+  /** The menu entry to mark as current, such as `professional/`. */
+  readonly current?: string | undefined;
+  /** Keep the page out of search engines. */
+  readonly noindex?: boolean | undefined;
+  /** The home page: website type, site name title, Person data. */
+  readonly home?: boolean | undefined;
+  /** The photo the page is about, for its link preview. */
+  readonly image?: string | undefined;
+  /** The preview image's alternative text. */
+  readonly imageAlt?: string | undefined;
+  /** The film the page is about, for its link preview. */
+  readonly film?: { readonly key: string } | null | undefined;
+}
+
+/** The menu entry a path sits under, if any. */
+const currentOf = (path: string): string | undefined =>
+  siteConfig.menu.find((m) => m.path && path.startsWith(m.path))?.path;
+
+/** A page's row from its words in content/pages. */
+const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
+  path,
+  title: copy.title,
+  description: copy.description ?? copy.lede,
+  current: currentOf(path),
+  ...extra,
+});
+
+/** Every page built with the site's layout, in site-map order. */
+export const routes: readonly PageMeta[] = [
+  fromCopy("", pageCopy("home"), { home: true, description: undefined }),
+  fromCopy("professional/", pageCopy("professional")),
+  ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
+  fromCopy("workshop/", pageCopy("workshop")),
+  ...labels.workshop.sub.map((sub) => fromCopy(`workshop/${sub}/`, pageCopy(sub))),
+  ...content.workshop.map((w): PageMeta => ({
+    path: `workshop/${w.sub}/${w.slug}/`,
+    title: w.title,
+    description: w.desc,
+    current: "workshop/",
+    image: w.img ?? "",
+  })),
+  fromCopy("studio/", pageCopy("studio")),
+  ...content.studio.map((s): PageMeta => ({
+    path: `studio/${s.slug}/`,
+    title: s.title,
+    description: workDescription(s),
+    current: "studio/",
+    image: s.photos[0] ?? "",
+  })),
+  ...content.studio.flatMap((s) =>
+    studioItemsOf(s).map((which): PageMeta => ({
+      path: itemPath(s, which),
+      title: itemTitle(s, which),
+      description: itemDescription(s, which),
+      current: "studio/",
+      image: typeof which === "number" ? (s.photos[which - 1] as string) : "",
+      imageAlt: itemAlt(s, which),
+      film: which === "film" ? s.film : null,
+    })),
+  ),
+  fromCopy("blog/", pageCopy("blog")),
+  ...content.posts
+    .filter((p) => p.hosted)
+    .map((p): PageMeta => ({
+      path: `blog/${p.slug}/`,
+      title: p.title,
+      description: p.excerpt,
+      current: "blog/",
+      image: p.img ?? "",
+    })),
+  fromCopy("about/", pageCopy("about")),
+  fromCopy("uses/", pageCopy("uses")),
+  fromCopy("colophon/", pageCopy("colophon")),
+  fromCopy("privacy/", pageCopy("privacy")),
+  fromCopy("accessibility/", pageCopy("accessibility"), {
+    description: content.accessibility.lede,
+  }),
+  fromCopy("link-expired/", pageCopy("link-expired"), { noindex: true, description: undefined }),
+];
+
+/** The page for a missing address: never indexed, never in the site map. */
+export const notFoundMeta: PageMeta = {
+  path: "",
+  title: pageCopy("404").title,
+  noindex: true,
+};
+
+const BY_PATH = new Map(routes.map((r) => [r.path, r]));
+
+/**
+ * A page's row.
+ *
+ * @param path The page's path inside the site.
+ * @returns What its head shows.
+ */
+export const routeMeta = (path: string): PageMeta => {
+  const meta = BY_PATH.get(path);
+  if (!meta) throw new Error(`No route for "${path}": add it to src/lib/routes.ts`);
+  return meta;
+};
+
+/** Every embed page's path: framable anywhere and never indexed. */
+export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
+  studioItemsOf(s).map((which) => `embed/${itemPath(s, which)}`),
+);
+
+/** Paths that are not for search engines or the site map. */
+const PRIVATE = /^(embed\/|link-expired\/)/;
+
+/** The indexable paths, for the sitemap and llms.txt. */
+export const publicPaths = (): string[] =>
+  routes.map((r) => r.path).filter((p) => !PRIVATE.test(p));

@@ -1,0 +1,61 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A talk card: its recording's real thumbnail, or, for a talk with no recording, the Speaking cover
+// linking to the event page. A talk with both links its event page under the venue.
+import Icon from "@markurtz/icons/Icon.astro";
+import ArtPic from "./ArtPic.astro";
+import Ext from "./Ext.astro";
+import Held from "./Held.astro";
+import VideoButton from "./VideoButton.astro";
+import { eventLabel, fill, talkKind, talkWhen } from "../lib/cards";
+import type { Talk } from "../lib/content";
+import { unmark } from "../lib/html";
+
+interface Props {
+  talk: Talk;
+  withId?: boolean;
+}
+
+const { talk: k, withId = true } = Astro.props;
+const label = eventLabel(k);
+const sizes = k.tier === 1 ? "(min-width: 1000px) 50vw, 100vw" : "(min-width: 1000px) 33vw, 100vw";
+---
+
+<article class="talk" id={withId ? k.id : undefined}>
+  {k.yt ? (
+    <VideoButton id={k.yt} title={k.title} sizes={sizes} />
+  ) : (
+    <a
+      class="video video--event"
+      href={k.event}
+      rel="noopener"
+      aria-label={unmark(fill("talk.openEvent", { label, title: k.title }))}
+    >
+      <ArtPic kind="covers" name="speaking" width={640} height={360} lazy />
+      <span class="play">
+        <Icon name="arrow-up-right" />
+      </span>
+    </a>
+  )}
+  <div class="talk-body">
+    <p class="eyebrow">
+      {talkKind(k)} · {talkWhen(k)}
+    </p>
+    <h3 class="talk-title">
+      <Held text={k.title} />
+    </h3>
+    <p class="muted">
+      <Held text={k.venue} />
+    </p>
+    {k.event && (
+      <p class="talk-event">
+        <a href={k.event} rel="noopener">
+          {label}
+          <Ext />
+        </a>
+      </p>
+    )}
+  </div>
+</article>

@@ -1,0 +1,73 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// About: who Mark is, in his words, and where else to find him.
+import Ext from "../components/Ext.astro";
+import Held from "../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "../components/Img.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Prose from "../components/Prose.astro";
+import Section from "../components/Section.astro";
+import Base from "../layouts/Base.astro";
+import { useTranslations } from "../i18n/utils";
+import { profileOf } from "../lib/cards";
+import { pageCopy } from "../lib/content";
+import { pageContext } from "../lib/html";
+import { filledHandle } from "../lib/metrics";
+import { siteConfig } from "../site.config";
+
+Astro.locals.ctx = pageContext("about/");
+const copy = pageCopy("about");
+const s = copy.strings ?? {};
+const t = useTranslations();
+// The one way to get in touch: no email address on the site, so LinkedIn.
+const contact = profileOf("LinkedIn");
+---
+
+<Base>
+  <PageHeader
+    kicker={copy.kicker}
+    title={s["heading"] ?? copy.title}
+    lede={copy.lede}
+    art="about"
+  />
+  <section class="section section--flush" aria-label={s["bio"]}>
+    <div class="frame about-grid">
+      <figure class="about-portrait">
+        <Img key="site/avatar" sizes="(min-width: 900px) 360px, 100vw" />
+      </figure>
+      <div class="prose">
+        <Prose page="about" />
+        <p class="about-contact">
+          <a href={contact.url} rel="noopener">
+            {t("contact.linkedin")}
+            <Ext />
+          </a>
+        </p>
+      </div>
+    </div>
+  </section>
+  <Section id="find-h" title={copy.sections?.["find"]?.title ?? ""} cls="section--tint">
+    <ul class="profiles" role="list">
+      {siteConfig.profiles.map(({ name, handle, url, icon }) => (
+        <li class="card profile">
+          <span class="profile-icon">
+            <Icon name={icon} />
+          </span>
+          <span>
+            <a class="stretch" href={url} rel="me noopener">
+              {name}
+              <Ext quiet />
+            </a>
+            <small>
+              <Held text={filledHandle(handle)} />
+            </small>
+          </span>
+          <Icon name="arrow-up-right" />
+        </li>
+      ))}
+    </ul>
+  </Section>
+</Base>

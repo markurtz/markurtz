@@ -1,0 +1,80 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Photos in justified rows: each photo grows by its aspect ratio, so rows end flush. Each opens the
+// photo viewer, which shows the file in data-full; without JavaScript a photo links to its own page
+// (or to its file, where it has no page). A work's film joins the viewer's set first. `nested`
+// leaves the viewer set to the timeline around it.
+import Img from "./Img.astro";
+import LinkBtn from "./LinkBtn.astro";
+import { fill } from "../lib/cards";
+import { ratioClass, type GalleryItem } from "../lib/gallery";
+import { dims, unmark } from "../lib/html";
+import type { ItemLink, Which } from "../lib/studio";
+
+interface Props {
+  caption: string;
+  items: readonly GalleryItem[];
+  nested?: boolean;
+  alt?: (n: number) => string;
+  film?: { readonly key: string } | null;
+  links?: ((which: Which) => ItemLink) | undefined;
+}
+
+const {
+  caption,
+  items,
+  nested = false,
+  alt = (n: number) => fill("gallery.alt", { caption, n: n + 1 }),
+  film = null,
+  links,
+} = Astro.props;
+const { ctx } = Astro.locals;
+const f = film ? ctx.film(film.key) : null;
+const filmAttrs =
+  !nested && film && f?.src
+    ? {
+        "data-film": f.src,
+        "data-film-poster": f.poster,
+        ...(links ? { "data-film-link": links("film").page } : {}),
+      }
+    : {};
+---
+
+<ul
+  class="gallery"
+  role="list"
+  data-gallery={nested ? undefined : ""}
+  data-caption={nested ? undefined : unmark(caption)}
+  {...filmAttrs}
+>
+  {items.map(({ key, n }) => {
+    const [w, h] = dims(key);
+    const link = links?.(n + 1);
+    const full = ctx.src(key);
+    return (
+      <li class={ratioClass(w / h)}>
+        <a
+          href={link?.local ?? full}
+          data-full={full}
+          data-lightbox
+          data-caption={unmark(caption)}
+          data-link={link?.page}
+        >
+          <Img key={key} alt={alt(n)} sizes="(min-width: 1000px) 50vw, 100vw" />
+        </a>
+        {link && (
+          <LinkBtn
+            copy={link.page}
+            embed={link.embed}
+            local={link.local}
+            label={fill("studio.photoN", { n: n + 1 })}
+            ratio={w / h}
+            title={alt(n)}
+          />
+        )}
+      </li>
+    );
+  })}
+</ul>

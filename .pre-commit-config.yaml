@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Git hooks, run by prek (reads standard .pre-commit-config.yaml so Renovate tracks hook SHAs).
+# `mise run setup --hooks` installs the hook (`prek uninstall` removes it). A commit runs
+# the file hygiene below, then `mise run check --changed`, then a staged secret scan.
+# It is a quick check; CI is the gate.
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit]
+fail_fast: false
+
+repos:
+  # File hygiene. prek runs most of these natively via Rust fast path (clones once for fallback).
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+        # Papers the site hosts keep their figures readable, so they may run past 1 MB.
+        exclude: ^public/papers/
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-symlinks
+      # The art runtime (src/scripts/art) and the brand files (src/assets, public/) stay byte for
+      # byte as delivered, like the license texts and lockfiles.
+      - id: end-of-file-fixer
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+
+  - repo: local
+    hooks:
+      # Format check and lint over the changed files, the site's type check, and
+      # the unit smoke tests related to the changed files.
+      - id: check
+        name: mise run check --changed
+        entry: mise run --quiet check --changed
+        language: system
+        pass_filenames: false
+        require_serial: true
+      # Secrets in the staged changes. CI scans the full history nightly.
+      - id: gitleaks
+        name: gitleaks (staged)
+        entry: mise exec -- gitleaks git --pre-commit --staged --redact --no-banner --config .config/gitleaks.toml
+        language: system
+        pass_filenames: false

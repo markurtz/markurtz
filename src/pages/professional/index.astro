@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Professional: the three lists as cards, then experience and education as timelines.
+import Ext from "../../components/Ext.astro";
+import Held from "../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import PageHeader from "../../components/PageHeader.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import RoleTimeline from "../../components/RoleTimeline.astro";
+import Section from "../../components/Section.astro";
+import SubnavCards from "../../components/SubnavCards.astro";
+import Base from "../../layouts/Base.astro";
+import { content, pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { profileOf } from "../../lib/cards";
+
+Astro.locals.ctx = pageContext("professional/");
+const copy = pageCopy("professional");
+const sections = copy.sections ?? {};
+// The page's way to get in touch: its button opens the LinkedIn profile in a new tab.
+const profile = profileOf("LinkedIn");
+---
+
+<Base>
+  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
+    <a slot="actions" class="btn" href={profile.url} target="_blank" rel="noopener">
+      <Icon name={profile.icon} /> <Held text={copy.action} />
+      <Ext />
+    </a>
+  </PageHeader>
+  <SubnavCards
+    cards={copy.cards ?? []}
+    counts={{
+      "professional/software/": content.software.length,
+      "professional/research/": {
+        papers: content.research.filter((p) => p.kind === "Paper").length,
+        patents: content.research.filter((p) => p.kind === "Patent").length,
+      },
+      "professional/speaking/": content.talks.length,
+    }}
+  />
+  <Section id="exp-h" title={sections["exp"]?.title ?? ""}>
+    <RoleTimeline list={content.roles} label={sections["exp"]?.more ?? ""} />
+  </Section>
+  <Section id="edu-h" title={sections["edu"]?.title ?? ""}>
+    <RoleTimeline list={content.education} label={sections["edu"]?.more ?? ""} />
+  </Section>
+  <PostStrip section="professional" />
+</Base>

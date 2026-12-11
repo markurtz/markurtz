@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The workflow tests (--unit); the workflows in act and the links in every Markdown file (--int)"
+#USAGE flag "--unit" help="The workflow contract tests and the .github/scripts tests (Vitest)"
+#USAGE flag "--int" help="Run the workflows in act against the recorded events (not in CI), and check the links in every Markdown file"
+#USAGE flag "--e2e" help="Nothing for repo"
+#USAGE flag "--smoke" help="Only the smoke tests: the workflow contract rules"
+#USAGE flag "--sanity" help="Smoke, sanity and on_pr tests; act plans every workflow and runs the changes job; internal links (the default)"
+#USAGE flag "--regression" help="All but on_nightly and on_weekly tests; act runs every ci.yml stage and the deploy build too; internal links"
+#USAGE flag "--nightly" help="All but on_weekly tests; act as at --regression; internal links"
+#USAGE flag "--weekly" help="Every test; act as at --regression; external links too (needs the network)"
+#USAGE flag "--changed" help="Only when files under .github/, .config/act/ or the workflow tests differ from HEAD; only changed Markdown files"
+#USAGE flag "--cov" help="Coverage of .github/scripts/ over every workflow test, failing below .config/coverage.toml's thresholds"
+#
+# --unit runs the Vitest `github` project (tests/unit/github/): the contract rules
+# read every workflow and action as data, and the scripts' own tests run
+# .github/scripts/. They tag levels as web:test does. With --changed they run only
+# when a workflow, action, script or their tests changed. --int runs the
+# workflows in act, in Docker (lib/act.ts), except in CI, where they run for
+# real. It also checks internal links offline at every level, and external links
+# only at --weekly, so a page that moves elsewhere never fails a pull request.
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+is() { [ "${1:-false}" = "true" ]; }
+
+unit=${usage_unit:-false} int=${usage_int:-false}
+if ! is "$unit" && ! is "$int" && ! is "${usage_e2e:-false}"; then unit=true int=true; fi
+
+# Each level as a Vitest tag expression, as in web:test.
+later='on_main || on_nightly || on_weekly'
+if is "${usage_smoke:-false}"; then
+	tags="smoke && !($later)"
+elif is "${usage_weekly:-false}"; then
+	tags=''
+elif is "${usage_nightly:-false}"; then
+	tags='!on_weekly'
+elif is "${usage_regression:-false}"; then
+	tags='!(on_nightly || on_weekly)'
+else
+	tags="(smoke || sanity || on_pr) && !($later)"
+fi
+
+if is "$unit"; then
+	select_files '^(\.github/|tests/unit/github/|tests/helpers/workflows\.ts$|tests/fixtures/events/|\.config/mise/tasks/repo/lib/act\.ts$)'
+	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
+		cmd=(vitest run --project github --passWithNoTests)
+		# Coverage counts every test, whatever the level, as web:test's does.
+		if is "${usage_cov:-false}"; then
+			cmd+=(--coverage --coverage.include='.github/scripts/**' --coverage.reportsDirectory=coverage/github)
+		elif [ -n "$tags" ]; then
+			cmd+=(--tagsFilter "$tags")
+		fi
+		step "workflows" pnpm exec "${cmd[@]}"
+	fi
+fi
+
+if is "$int" && ! is "${usage_smoke:-false}" && [ "${CI:-}" != "true" ]; then
+	select_files '^(\.github/|\.config/act/|tests/fixtures/events/|\.config/mise/tasks/repo/lib/act\.ts$)'
+	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
+		act=()
+		if is "${usage_regression:-false}" || is "${usage_nightly:-false}" || is "${usage_weekly:-false}"; then act+=(--full); fi
+		step act node .config/mise/tasks/repo/lib/act.ts ${act[@]+"${act[@]}"}
+	fi
+fi
+
+if is "$int" && ! is "${usage_smoke:-false}"; then
+	lychee=(lychee --config .config/lychee.toml --no-progress)
+	if is "${usage_weekly:-false}"; then lychee+=(--cache); else lychee+=(--offline); fi
+	select_files '\.md$'
+	if [ -n "${FILES[*]:-}" ]; then step links "${lychee[@]}" "${FILES[@]}"; fi
+fi
+exit "$STATUS"

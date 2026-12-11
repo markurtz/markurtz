@@ -1,0 +1,139 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A photo card: framed (photo, then a panel with eyebrow, title and one line) or, with `over`, the
+// title on the photo. Three or more photos make a mosaic; a film leads it. With `gridArt`, a
+// pattern stands in for a photo.
+import GridArt from "./GridArt.astro";
+import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "./Img.astro";
+import { useTranslations } from "../i18n/utils";
+
+interface Props {
+  id?: string;
+  href: string;
+  eye: string;
+  title: string;
+  desc?: string;
+  photos?: readonly string[];
+  film?: { readonly key: string; readonly dur: string } | null | undefined;
+  count?: string;
+  badge?: string;
+  over?: boolean;
+  priority?: boolean;
+  hover?: boolean;
+  /** The words for the pattern that stands in when there is no photo yet. */
+  gridArt?: string | undefined;
+}
+
+const CARD_SIZES = "(min-width: 1000px) 33vw, (min-width: 640px) 50vw, 100vw";
+const SMALL = "(min-width: 1000px) 12vw, 25vw";
+const {
+  id = "",
+  href,
+  eye,
+  title,
+  desc = "",
+  photos = [],
+  film = null,
+  count = "",
+  badge = "",
+  over = false,
+  priority = false,
+  hover = true,
+  gridArt,
+} = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const f = film ? ctx.film(film.key) : null;
+const play = hover && f !== null && f.src !== null;
+const tiles = film ? photos.slice(0, 2) : photos.slice(0, 3);
+const shown = (film ? 1 : 0) + tiles.length;
+const rest = (film ? 1 : 0) + photos.length - shown;
+const art = Boolean(gridArt);
+const mosaic = !art && shown >= 3;
+const [a, b, d] = film ? [undefined, ...tiles] : tiles;
+---
+
+<article
+  class={`card gc${over ? " gc--over" : ""}${film ? " gc--video" : ""}`}
+  id={id || undefined}
+>
+  <div class="gc-media">
+    <div class={`gc-main${mosaic ? " gc-mos" : ""}`}>
+      {art ? (
+        <GridArt label={gridArt ?? ""} cells={12} />
+      ) : (
+        <>
+          {film && f ? (
+            <span class="vlead" data-hoverplay={play ? "" : undefined}>
+              <img src={f.poster} width="960" height="540" alt="" loading="lazy" decoding="async" />
+              {play && (
+                <video
+                  class="vm-clip"
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  data-src={f.src}
+                  aria-hidden="true"
+                />
+              )}
+              <span class="vm-hover">
+                <span class="vh">{t("film.hover")}</span>
+                <Icon name="play" />
+                {f?.src && film.dur}
+              </span>
+            </span>
+          ) : (
+            (mosaic ? a : photos[0]) && (
+              <Img
+                key={(mosaic ? a : photos[0]) as string}
+                sizes={CARD_SIZES}
+                priority={priority}
+              />
+            )
+          )}
+          {mosaic && b && <Img key={b} sizes={SMALL} priority={priority} />}
+          {mosaic && (
+            <span class="gc-last">
+              {d && <Img key={d} sizes={SMALL} priority={priority} />}
+              {rest > 0 && <b>+{rest}</b>}
+            </span>
+          )}
+        </>
+      )}
+      {over && (
+        <div class="gc-over">
+          <p class="gc-eye">
+            <Held text={eye} />
+          </p>
+          <h3 class="gc-title">
+            <a class="stretch" href={href}>
+              <Held text={title} />
+            </a>
+          </h3>
+        </div>
+      )}
+    </div>
+    {shown < 3 && count && <span class="shot-count">{count}</span>}
+    {badge && <span class="tile-badge">{badge}</span>}
+  </div>
+  <div class="gc-body" hidden={over}>
+    <p class="eyebrow">
+      <Held text={eye} />
+    </p>
+    <h3 class="tile-title">
+      <a class="stretch" href={href}>
+        <Held text={title} />
+      </a>
+    </h3>
+    {desc && (
+      <p class="tile-desc">
+        <Held text={desc} />
+      </p>
+    )}
+  </div>
+</article>

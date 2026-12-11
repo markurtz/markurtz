@@ -1,0 +1,167 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Studio work's page: its film or first photo large, the trip, every photo by day (the cover
+// photo first among them, as photo 1), and more work.
+import type { GetStaticPaths } from "astro";
+import Facts from "../../../components/Facts.astro";
+import FilmTag from "../../../components/FilmTag.astro";
+import Held from "../../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "../../../components/Img.astro";
+import KickLine from "../../../components/KickLine.astro";
+import LinkBtn from "../../../components/LinkBtn.astro";
+import PhotoTimeline from "../../../components/PhotoTimeline.astro";
+import Section from "../../../components/Section.astro";
+import SmallCard from "../../../components/SmallCard.astro";
+import StudioUp from "../../../components/StudioUp.astro";
+import VideoButton from "../../../components/VideoButton.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { coverKey, fill, stLine, stPlace } from "../../../lib/cards";
+import { content, type Work } from "../../../lib/content";
+import { dims, pageContext } from "../../../lib/html";
+import {
+  comingSoon,
+  itemLinks,
+  photoAlt,
+  storyDays,
+  workKick,
+  workMeta,
+  workWhen,
+} from "../../../lib/studio";
+
+export const getStaticPaths = (() =>
+  content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
+
+const { s } = Astro.props as { s: Work };
+const ctx = pageContext(`studio/${s.slug}/`);
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const links = itemLinks(ctx, s);
+// A film-only album leads with its film, so its cover is the film's poster and is not shown here.
+const first = coverKey(s);
+const [w, h] = dims(first);
+const link1 = links(1);
+const film = s.film ? ctx.film(s.film.key) : null;
+const filmLink = links("film");
+const more3 = content.studio
+  .filter((o) => o !== s)
+  .toSorted((a, b) => b.year - a.year)
+  .slice(0, 3);
+---
+
+<Base>
+  <article class="trip">
+    {film ? (
+      <header class="cin">
+        <div class="cin-in">
+          <div class="cin-box">
+            <FilmTag film={film} label={fill("studio.film", { title: s.title })} />
+            <LinkBtn
+              copy={filmLink.page}
+              embed={filmLink.embed}
+              local={filmLink.local}
+              label={fill("studio.filmLabel", { title: s.title })}
+              title={fill("studio.film", { title: s.title })}
+              film
+            />
+          </div>
+        </div>
+        <div class="cin-text">
+          <KickLine text={workKick(s)} />
+          <h1 class="wk-title">
+            <StudioUp />
+            <span class="ph-here">
+              <Held text={s.title} />
+            </span>
+          </h1>
+          <p class="wk-meta">
+            <Icon name="pin" />
+            <Held text={workMeta(s)} />
+          </p>
+        </div>
+      </header>
+    ) : (
+      <header class="media-hero">
+        <Img key={first} sizes="100vw" priority />
+        {!s.yt && !comingSoon(s) && (
+          <LinkBtn
+            copy={link1.page}
+            embed={link1.embed}
+            local={link1.local}
+            label={fill("studio.heroLabel", { title: s.title })}
+            cls="tile-acts--hero"
+            ratio={w / h}
+            title={fill("studio.photoTitle", { title: s.title, n: 1 })}
+          />
+        )}
+        <div class="media-hero-text frame">
+          <KickLine text={workKick(s)} />
+          <h1 class="h1">
+            <StudioUp />
+            <span class="ph-here">
+              <Held text={s.title} />
+            </span>
+          </h1>
+          <p class="media-hero-meta">
+            <Icon name="pin" />
+            <Held text={workMeta(s)} />
+          </p>
+        </div>
+      </header>
+    )}
+    <div class="frame trip-intro">
+      <div class="trip-text">
+        <p class="lede">
+          <Held text={s.moment} />
+        </p>
+        <p class="story">
+          <Held text={s.story} />
+        </p>
+      </div>
+      <Facts
+        rows={[
+          [t("fact.where"), stPlace(s, false)],
+          [t("fact.when"), workWhen(s)],
+          [t("fact.camera"), s.camera],
+          ...(s.lenses ? ([[t("fact.lenses"), s.lenses]] as const) : []),
+          [t("fact.edited"), s.editor],
+        ]}
+      />
+    </div>
+    <div class="frame">
+      {s.yt ? (
+        <div class="detail-video">
+          <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
+        </div>
+      ) : comingSoon(s) ? null : (
+        <PhotoTimeline
+          caption={s.title}
+          moments={storyDays(s.photos, 0)}
+          film={s.film ?? null}
+          alt={(n) => photoAlt(s, n + 1)}
+          links={links}
+        />
+      )}
+    </div>
+    <p class="frame note-line">{t("studio.note")}</p>
+  </article>
+  <Section
+    id="more-h"
+    title={t("studio.relatedTitle")}
+    cls="section--tint"
+    more={[ctx.href("studio/"), t("studio.seeAll")]}
+  >
+    <ul class="view sc-grid" role="list">
+      {more3.map((o) => (
+        <li>
+          <SmallCard
+            card={{ href: ctx.href(`studio/${o.slug}/`), eye: stLine(o), title: o.title }}
+          />
+        </li>
+      ))}
+    </ul>
+  </Section>
+</Base>

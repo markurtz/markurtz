@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Every glyph, by name: one file each in this folder. tests/icons.test.ts checks that this list
+// and the folder agree.
+export { default as "arrow-left" } from "./arrow-left.ts";
+export { default as "arrow-right" } from "./arrow-right.ts";
+export { default as "arrow-up-right" } from "./arrow-up-right.ts";
+export { default as at } from "./at.ts";
+export { default as bench } from "./bench.ts";
+export { default as book } from "./book.ts";
+export { default as box } from "./box.ts";
+export { default as briefcase } from "./briefcase.ts";
+export { default as calendar } from "./calendar.ts";
+export { default as camera } from "./camera.ts";
+export { default as check } from "./check.ts";
+export { default as "chevron-down" } from "./chevron-down.ts";
+export { default as "chevron-right" } from "./chevron-right.ts";
+export { default as clock } from "./clock.ts";
+export { default as code } from "./code.ts";
+export { default as copy } from "./copy.ts";
+export { default as download } from "./download.ts";
+export { default as file } from "./file.ts";
+export { default as film } from "./film.ts";
+export { default as filter } from "./filter.ts";
+export { default as github } from "./github.ts";
+export { default as graduation } from "./graduation.ts";
+export { default as grid } from "./grid.ts";
+export { default as hammer } from "./hammer.ts";
+export { default as heart } from "./heart.ts";
+export { default as image } from "./image.ts";
+export { default as layers } from "./layers.ts";
+export { default as link } from "./link.ts";
+export { default as linkedin } from "./linkedin.ts";
+export { default as lock } from "./lock.ts";
+export { default as mail } from "./mail.ts";
+export { default as menu } from "./menu.ts";
+export { default as message } from "./message.ts";
+export { default as mic } from "./mic.ts";
+export { default as monitor } from "./monitor.ts";
+export { default as moon } from "./moon.ts";
+export { default as nozzle } from "./nozzle.ts";
+export { default as pen } from "./pen.ts";
+export { default as pin } from "./pin.ts";
+export { default as play } from "./play.ts";
+export { default as plus } from "./plus.ts";
+export { default as printer } from "./printer.ts";
+export { default as quote } from "./quote.ts";
+export { default as rss } from "./rss.ts";
+export { default as search } from "./search.ts";
+export { default as star } from "./star.ts";
+export { default as sun } from "./sun.ts";
+export { default as terminal } from "./terminal.ts";
+export { default as "try-square" } from "./try-square.ts";
+export { default as user } from "./user.ts";
+export { default as x } from "./x.ts";

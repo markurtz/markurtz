@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Labels pr-report.yml puts on a PR by the paths it changes (actions/labeler).
+# Keep the globs in step with .github/filters.yml.
+block:node:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "package.json"
+          - "pnpm-lock.yaml"
+          - "pnpm-workspace.yaml"
+          - ".npmrc"
+          - ".config/oxfmtrc.json"
+          - ".config/oxlintrc.json"
+          - ".config/mise/tasks/node/**"
+block:web:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/**"
+          - "packages/**"
+          - "public/**"
+          - "tests/**"
+          - "content/**"
+          - "design/**"
+          - "astro.config.mjs"
+          - "tsconfig.json"
+          - "vitest.config.ts"
+          - "playwright.config.ts"
+          - "lighthouserc.json"
+          - ".config/coverage.toml"
+          - ".config/mise/tasks/web/**"

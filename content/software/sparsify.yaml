@@ -1,0 +1,14 @@
+id: sparsify
+owner: neuralmagic
+name: sparsify
+desc: "Sparsify models without writing code."
+kind: library
+role: Creator
+lang: Python
+year: 2021
+status: Archived
+tags:
+  - sparsity
+org: neural-magic
+size: s
+order: 8

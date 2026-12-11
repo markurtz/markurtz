@@ -1,0 +1,76 @@
+{
+  "name": "markurtz",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The source of markurtz.com, Mark Kurtz's personal website, and the root of its pnpm workspace",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/source-serif-4": "catalog:",
+    "@markurtz/icons": "workspace:*",
+    "astro": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "@astrojs/compiler-rs": "catalog:",
+    "@astrojs/markdown-satteri": "catalog:",
+    "@axe-core/playwright": "catalog:",
+    "@lhci/cli": "catalog:",
+    "@playwright/test": "catalog:",
+    "@size-limit/file": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "fast-check": "catalog:",
+    "html-validate": "catalog:",
+    "jsdom": "catalog:",
+    "msw": "catalog:",
+    "oxfmt": "catalog:",
+    "sharp": "catalog:",
+    "size-limit": "catalog:",
+    "smol-toml": "catalog:",
+    "spdx-exceptions": "catalog:",
+    "spdx-license-ids": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "size-limit": [
+    {
+      "name": "JavaScript",
+      "path": [
+        "out/_astro/*.js",
+        "!out/_astro/client.*.js",
+        "!out/_astro/art-*.js"
+      ],
+      "limit": "25 kB"
+    },
+    {
+      "name": "Art runtime",
+      "path": "out/_astro/art-*.js",
+      "limit": "60 kB"
+    },
+    {
+      "name": "CSS",
+      "path": "out/**/*.css",
+      "limit": "50 kB"
+    }
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

@@ -1,0 +1,19 @@
+id: red-hat
+org: Red Hat
+when: 2025–now
+titles:
+  - title: Member of Technical Staff
+bullets:
+  - "Efficient AI research and open source."
+  - "Created Speculators, a library for speculative decoding in vLLM."
+  - "Maintained LLM Compressor and GuideLLM, carried over from Neural Magic."
+built:
+  - kind: software
+    id: speculators
+  - kind: research
+    id: fp4-iclr-2026
+  - kind: research
+    id: spec-latency-2026
+  - kind: talk
+    id: genai-at-scale
+order: 1

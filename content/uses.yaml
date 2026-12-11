@@ -1,0 +1,54 @@
+# My kit (/uses/): the tools, cameras, computers and software I use, in five groups of icon cards.
+# The Cameras and editing group must agree with the Studio kit line and each album's camera facts.
+updated: December 2026
+groups:
+  - name: "Woodshop and metal"
+    items:
+      - {icon: bench, name: "DeWalt power tools", why: "Drills, saws, routers, sanders, joiners, planers, nail and screw guns, all on 20V and FLEXVOLT batteries."}
+      - {icon: bench, name: "DeWalt DWE7491X table saw", why: "10-inch, 32½-inch rip capacity, on a scissor stand."}
+      - {icon: bench, name: "DeWalt DWS780 miter saw", why: "12-inch double-bevel sliding compound saw with the XPS shadow line."}
+      - {icon: bench, name: "DeWalt DW735X thickness planer", why: "13-inch, two-speed."}
+      - {icon: bench, name: "WEN 10-inch spiral benchtop jointer", why: "Extendable cast-iron table."}
+      - {icon: bench, name: "Festool sanders"}
+      - {icon: hammer, name: "DeWalt hand tools and sockets"}
+      - {icon: try-square, name: "REEKON tape measures and miter saw measuring tool"}
+      - {icon: hammer, name: "Spider Tool Holster", why: "Quick-connect tool holsters, so drills and drivers clip on and off my belt."}
+      - {icon: bench, name: "DeWalt DXV06G wall-mounted shop vacs", why: "6-gallon wet/dry, paired with cyclone separators for dust collection."}
+      - {icon: bench, name: "Air filtration I built myself", why: "Custom filter housing and fan."}
+      - {icon: hammer, name: "YESWELDER MIG-205DS PRO", why: "205A multiprocess welder (gas MIG, flux core, spool gun, lift TIG, stick)."}
+      - {icon: hammer, name: "YESWELDER CUT-60DS PRO", why: "60A plasma cutter."}
+  - name: "3D printing"
+    items:
+      - {icon: nozzle, name: "Snapmaker U1", why: "Four-toolhead toolchanger for multi-color, multi-material prints."}
+      - {icon: nozzle, name: "Bambu Lab P1S"}
+      - {icon: nozzle, name: "Bambu Lab A1 mini"}
+  - name: "Cameras and editing"
+    intro: "Always Canon."
+    items:
+      - {icon: camera, name: "Bodies", why: "EOS R5 Mark II, EOS R8 Mark II and EOS R50 V. Earlier: EOS R8 and EOS 5D Mark II."}
+      - {icon: camera, name: "Wide", why: "RF16-28mm F2.8 IS STM"}
+      - {icon: camera, name: "Standard", why: "RF24-50mm F4.5-6.3 IS STM, RF24-105mm F2.8 L IS USM Z, RF24-105mm F4-7.1 IS STM, RF24-240mm F4-6.3 IS USM, RF28-70mm F2.8 IS STM, RF50mm F1.8 STM, RF70-200mm F2.8 L IS USM"}
+      - {icon: camera, name: "Telephoto", why: "RF100-400mm F5.6-8 IS USM, RF100-500mm F4.5-7.1 L IS USM, RF200-800mm F6.3-9 IS USM"}
+      - {icon: camera, name: "APS-C", why: "RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM"}
+      - {icon: camera, name: "Action and 360", why: "Insta360 X4, X5 and X6, GO 3S, GO Ultra and Luna Ultra. Earlier: GoPro."}
+      - {icon: box, name: "Memory", why: "SanDisk SD and microSD, Lexar CFexpress where the camera takes it."}
+      - {icon: camera, name: "Spider Holster", why: "Camera clip and hand strap for quick attach, detach and carrying."}
+      - {icon: printer, name: "Prints", why: "Epson EcoTank Photo ET-8550, wide-format photo printer and scanner."}
+      - {icon: image, name: "Editing", why: "Adobe Lightroom, Photoshop and Premiere Pro, plus Insta360 Studio to edit and export 360 footage for Adobe."}
+  - name: "Computers and devices"
+    items:
+      - {icon: monitor, name: "MacBook Pro 14-inch", why: "M4 Max, 128 GB unified memory."}
+      - {icon: monitor, name: "iPad Pro 13-inch", why: "M4, 1 TB."}
+      - {icon: monitor, name: "iPad mini", why: "A20 Pro, 512 GB."}
+      - {icon: monitor, name: "Apple Vision Pro", why: "M5."}
+      - {icon: terminal, name: "GIGABYTE AI TOP ATOM", why: "NVIDIA Blackwell (DGX OS), 128 GB, 4 TB. My desk AI supercomputer."}
+      - {icon: terminal, name: "GMKtec EVO-X2", why: "Ryzen AI Max+ 395, 128 GB, 2 TB."}
+      - {icon: terminal, name: "ZimaCube NAS server", why: "Six drive bays plus four NVMe slots, Intel i5-1235U, 64 GB DDR5, RTX PRO 2000 GPU, 10GbE and Thunderbolt 4, running Docker."}
+      - {icon: monitor, name: "Google Pixel 11 Pro XL, Pixel Watch 5 and WHOOP"}
+  - name: "Software"
+    items:
+      - {icon: terminal, name: "Systems", why: "macOS, Ubuntu, Android, iOS"}
+      - {icon: code, name: "Code", why: "Visual Studio Code, Google Antigravity, iTerm2"}
+      - {icon: message, name: "AI", why: "Claude and Claude Code, Gemini"}
+      - {icon: image, name: "Creative", why: "Adobe Creative Cloud (Lightroom, Photoshop, Premiere Pro), Insta360 Studio"}
+      - {icon: link, name: "Browser", why: "Chrome"}

@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Every stylesheet, in the mock's order: tokens, page art, then the site styles section by section. */
+@import "./tokens.css";
+@import "./fonts.css";
+@import "./page-art.css";
+@import "./site/01-base.css";
+@import "./site/02-type.css";
+@import "./site/03-buttons.css";
+@import "./site/04-header.css";
+@import "./site/05-heroes.css";
+@import "./site/06-home.css";
+@import "./site/07-cards.css";
+@import "./site/08-professional.css";
+@import "./site/09-list.css";
+@import "./site/10-workshop-detail.css";
+@import "./site/11-studio.css";
+@import "./site/12-articles.css";
+@import "./site/13-about.css";
+@import "./site/14-forms.css";
+@import "./site/15-center.css";
+@import "./site/16-pager.css";
+@import "./site/17-footer.css";
+@import "./site/18-print.css";

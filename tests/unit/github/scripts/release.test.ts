@@ -1,0 +1,657 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The release script's steps, each run in a temp git repo: the next version from the commits,
+// the CHANGELOG section a release writes, its notes, a backport from a release branch, the held
+// guard, the pull request, publish and CHANGELOG steps against a local origin and a fake gh,
+// and the command line that release.yml calls.
+import { execFileSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
+import {
+  backport,
+  commits,
+  forcedVersion,
+  held,
+  heldFacts,
+  lastTag,
+  main,
+  mayRelease,
+  next,
+  notes,
+  openRelease,
+  prepare,
+  publish,
+  section,
+  splitChangelog,
+  syncBack,
+} from "../../../../.github/scripts/release.mjs";
+import { captureConsole } from "../../../helpers/console";
+import { withEnv } from "../../../helpers/env";
+import { readIn, tempDir, tempRepo, writeIn } from "../../../helpers/fs";
+
+/** A CHANGELOG with an [Unreleased] section and its link. */
+const CHANGELOG = (unreleased = "", released = "", links = ""): string =>
+  `# Changelog\n\nIntro.\n\n## [Unreleased]\n${unreleased}\n${released}[Unreleased]: https://github.com/o/r/compare/v0.1.0...HEAD\n${links}`;
+
+const PACKAGE = `${JSON.stringify({ name: "x", version: "0.0.0" }, null, 2)}\n`;
+
+/** Runs git in the current folder, as a test author. */
+const git = (...args: string[]): string =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.test",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { encoding: "utf8" },
+  ).trim();
+
+/** Commits whatever is there, with a message. */
+const commit = (message: string): void => {
+  git("add", "-A");
+  git("commit", "-q", "--allow-empty", "-m", message);
+};
+
+/** A temp repo with a CHANGELOG and package.json, committed once. */
+const repo = (files: Record<string, string> = {}): string => {
+  const dir = tempRepo({ "CHANGELOG.md": CHANGELOG(), "package.json": PACKAGE, ...files });
+  commit("chore: start");
+  return dir;
+};
+
+describe("lastTag and commits", { tags: ["sanity"] }, () => {
+  test("no tag before the first release, then the newest v* tag", () => {
+    repo();
+    expect(lastTag()).toBe("");
+    git("tag", "v0.1.0");
+    git("tag", "other");
+    expect(lastTag()).toBe("v0.1.0");
+  });
+
+  test("reads each Conventional Commit's type, breaking flag and subject, and skips releases", () => {
+    repo();
+    git("tag", "v0.1.0");
+    commit("feat(web): a list");
+    commit("fix!: a crash");
+    commit("chore: tidy\n\nBREAKING CHANGE: drops x");
+    commit("release: v0.2.0");
+    commit("not conventional");
+    expect(commits("v0.1.0")).toEqual([
+      { type: "", breaking: false, subject: "not conventional" },
+      { type: "chore", breaking: true, subject: "tidy" },
+      { type: "fix", breaking: true, subject: "a crash" },
+      { type: "feat", breaking: false, subject: "a list" },
+    ]);
+    expect(commits("").map((c) => c.subject)).toContain("start");
+  });
+});
+
+describe("next", { tags: ["sanity"] }, () => {
+  test("a forced version wins, and must be a version", () => {
+    repo();
+    expect(next(["--version", "1.0.0-rc.1"])).toBe("1.0.0-rc.1");
+    expect(() => next(["--version", "one"])).toThrow("--version one is not X.Y.Z or X.Y.Z-pre");
+  });
+
+  test.each([
+    [["fix: a"], [], "0.1.1"],
+    [["feat: a"], [], "0.2.0"],
+    [["feat!: a"], [], "0.2.0"],
+    [["feat!: a"], ["--patch-only"], "0.1.1"],
+    [["perf: a"], [], "0.1.1"],
+    [["docs: a", "chore: b"], [], ""],
+  ])("after v0.1.0, %j with %j gives %j", (messages, args, version) => {
+    repo();
+    git("tag", "v0.1.0");
+    for (const m of messages) commit(m);
+    expect(next(args)).toBe(version);
+  });
+
+  test("a breaking change from 1.0 bumps major; the first release counts from 0.0.0", () => {
+    repo();
+    expect(next([])).toBe("");
+    commit("feat: first");
+    expect(next([])).toBe("0.1.0");
+    git("tag", "v1.2.3");
+    commit("fix!: break");
+    expect(next([])).toBe("2.0.0");
+  });
+
+  test("--version with nothing after it is ignored", () => {
+    repo();
+    git("tag", "v0.1.0");
+    commit("fix: a");
+    expect(next(["--version"])).toBe("0.1.1");
+  });
+});
+
+describe("splitChangelog and section", { tags: ["sanity"] }, () => {
+  test("split around [Unreleased], with or without released sections and links", () => {
+    expect(splitChangelog("# C\n## [Unreleased]\n- a\n## [0.1.0] - d\n- b\n")).toEqual({
+      head: "# C\n",
+      body: "- a\n",
+      tail: "## [0.1.0] - d\n- b\n",
+    });
+    expect(splitChangelog("## [Unreleased]\n- a\n")).toEqual({ head: "", body: "- a\n", tail: "" });
+    expect(() => splitChangelog("# C\n")).toThrow("CHANGELOG.md has no ## [Unreleased] section");
+  });
+
+  test("a version's section ends at the next section or the links", () => {
+    const text =
+      "## [Unreleased]\n\n## [0.2.0] - d\n\n- two\n\n## [0.1.0] - d\n\n- one\n\n[0.1.0]: u\n";
+    expect(section(text, "0.2.0")).toEqual({ header: "## [0.2.0] - d", body: "- two" });
+    expect(section(text, "0.1.0").body).toBe("- one");
+    expect(section("## [0.3.0] - d\n- three", "0.3.0").body).toBe("- three");
+    expect(() => section(text, "9.9.9")).toThrow("CHANGELOG.md has no ## [9.9.9] section");
+  });
+});
+
+describe("held facts", { tags: ["sanity"] }, () => {
+  test("finds guesses, missing facts and held flags under content/ and src/, with lines", () => {
+    repo({
+      "content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
+      "src/b.ts": 'const s = "[confirm: when]";\n',
+      "docs/c.md": "⟦not scanned⟧\n",
+    });
+    expect(heldFacts()).toEqual([
+      "content/a.yaml:2: ⟦2019⟧",
+      "content/a.yaml:3: tbd:",
+      "content/a.yaml:5: guessed: true",
+      "src/b.ts:1: [confirm: when]",
+    ]);
+    expect(() => held()).toThrow("4 held facts remain; fill or remove each before a release:\n");
+  });
+
+  test("skips templates, READMEs, ignored lines and files, binary files and files gone from disk", () => {
+    repo({
+      "content/_example/a.mdx": "⟦a⟧\n",
+      "content/README.md": "| `⟦text⟧` | a guess |\n",
+      "src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
+      "src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
+      "src/bin.dat": "⟦x⟧\0",
+      "src/gone.ts": "⟦x⟧\n",
+    });
+    execFileSync("rm", ["src/gone.ts"]);
+    expect(heldFacts()).toEqual([]);
+    expect(() => held()).not.toThrow();
+  });
+
+  test("passes on this repo's own tree, so the release job can open its pull request", () => {
+    expect(heldFacts()).toEqual([]);
+  });
+});
+
+describe("prepare", { tags: ["sanity"] }, () => {
+  test("moves [Unreleased] under the version, links it to the last tag, and sets package.json", () => {
+    const dir = repo({ "CHANGELOG.md": CHANGELOG("\n### Added\n\n- a list\n") });
+    git("tag", "v0.1.0");
+    withEnv({ GITHUB_REPOSITORY: "o/r" });
+    prepare("0.2.0");
+    const text = readIn(dir, "CHANGELOG.md");
+    expect(text).toMatch(
+      /## \[Unreleased\]\n\n## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}\n\n### Added\n\n- a list\n\n/,
+    );
+    expect(text).toContain(
+      "[Unreleased]: https://github.com/o/r/compare/v0.2.0...HEAD\n[0.2.0]: https://github.com/o/r/compare/v0.1.0...v0.2.0\n",
+    );
+    expect(JSON.parse(readIn(dir, "package.json"))).toEqual({ name: "x", version: "0.2.0" });
+  });
+
+  test("an empty [Unreleased] is written from the commits, breaking changes marked", () => {
+    const dir = repo();
+    withEnv({ GITHUB_REPOSITORY: undefined });
+    commit("feat: a list");
+    commit("fix!: a crash");
+    commit("refactor: tidy");
+    commit("docs: words");
+    prepare("0.1.0");
+    const text = readIn(dir, "CHANGELOG.md");
+    expect(text).toContain(
+      "### Added\n\n- a list\n\n### Changed\n\n- tidy\n\n### Fixed\n\n- **Breaking:** a crash\n\n",
+    );
+    expect(text).toContain("[0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0");
+  });
+
+  test("a breaking commit of another type is listed under Changed", () => {
+    const dir = repo();
+    commit("chore!: drop x");
+    prepare("1.0.0");
+    expect(readIn(dir, "CHANGELOG.md")).toContain("### Changed\n\n- **Breaking:** drop x\n");
+  });
+
+  test("needs a version, and stops while a held fact remains", () => {
+    repo({ "content/a.yaml": "year: ⟦2019⟧\n" });
+    expect(() => prepare(undefined)).toThrow("prepare needs a version, such as 1.2.3");
+    expect(() => prepare("1.0.0")).toThrow("content/a.yaml:1: ⟦2019⟧");
+  });
+});
+
+describe("notes and backport", { tags: ["sanity"] }, () => {
+  test("notes prints a version's section", () => {
+    repo({ "CHANGELOG.md": CHANGELOG("", "## [0.1.0] - 2026-01-01\n\n- one\n\n") });
+    expect(notes("0.1.0")).toBe("- one");
+  });
+
+  test("backport copies a version's section and its link from another branch", () => {
+    const dir = repo();
+    git("checkout", "-qb", "release/v0.1");
+    writeIn(
+      dir,
+      "CHANGELOG.md",
+      CHANGELOG(
+        "",
+        "## [0.1.1] - 2026-01-02\n\n- Fixed a thing.\n\n",
+        "[0x1x1]: https://example.test/decoy\n[0.1.1]: https://github.com/o/r/compare/v0.1.0...v0.1.1\n",
+      ),
+    );
+    commit("release: v0.1.1");
+    git("checkout", "-q", "-");
+    backport("0.1.1", "release/v0.1");
+    const text = readIn(dir, "CHANGELOG.md");
+    expect(text).toContain("## [Unreleased]\n\n## [0.1.1] - 2026-01-02\n\n- Fixed a thing.\n\n");
+    expect(text).toContain(
+      "[Unreleased]: https://github.com/o/r/compare/v0.1.0...HEAD\n[0.1.1]: https://github.com/o/r/compare/v0.1.0...v0.1.1\n",
+    );
+    expect(text).not.toContain("decoy");
+  });
+
+  test("backport without a link line copies just the section", () => {
+    const dir = repo();
+    git("checkout", "-qb", "release/v0.1");
+    writeIn(dir, "CHANGELOG.md", CHANGELOG("", "## [0.1.1] - 2026-01-02\n\n- Fixed.\n\n"));
+    commit("release: v0.1.1");
+    git("checkout", "-q", "-");
+    backport("0.1.1", "release/v0.1");
+    expect(readIn(dir, "CHANGELOG.md")).not.toContain("[0.1.1]:");
+  });
+});
+
+describe("the command line", { tags: ["sanity"] }, () => {
+  test("next, notes and held print their answers", () => {
+    repo({ "CHANGELOG.md": CHANGELOG("", "## [0.1.0] - 2026-01-01\n\n- one\n\n") });
+    commit("feat: a");
+    const printed = captureConsole();
+    main(["next"]);
+    main(["notes", "0.1.0"]);
+    main(["held"]);
+    expect(printed.log).toEqual(["0.1.0", "- one", "No held facts remain."]);
+  });
+
+  test("prepare and backport write the CHANGELOG", () => {
+    const dir = repo();
+    commit("feat: a");
+    main(["prepare", "0.1.0"]);
+    expect(readIn(dir, "package.json")).toContain('"version": "0.1.0"');
+    git("checkout", "-qb", "release/v0.1");
+    writeIn(dir, "CHANGELOG.md", CHANGELOG("", "## [0.1.1] - d\n\n- b\n\n"));
+    commit("release: v0.1.1");
+    git("checkout", "-q", "-");
+    main(["backport", "0.1.1", "release/v0.1"]);
+    expect(readIn(dir, "CHANGELOG.md")).toContain("## [0.1.1] - d");
+  });
+
+  test("held fails with the list, and an unknown command shows the usage", () => {
+    repo({ "src/a.ts": "⟦x⟧\n" });
+    const printed = captureConsole();
+    const before = process.exitCode;
+    main(["held"]);
+    expect(process.exitCode).toBe(1);
+    main(["unknown"]);
+    expect(process.exitCode).toBe(2);
+    process.exitCode = before;
+    expect(printed.error[0]).toContain("src/a.ts:1: ⟦x⟧");
+    expect(printed.error[1]).toMatch(/^usage: node \.github\/scripts\/release\.mjs next/);
+  });
+  test("runs its command line when node runs it as a script", async () => {
+    const before = process.argv;
+    process.argv = [
+      process.execPath,
+      resolve(".github/scripts/release.mjs"),
+      "next",
+      "--version",
+      "9.9.9",
+    ];
+    onTestFinished(() => {
+      process.argv = before;
+    });
+    const printed = captureConsole();
+    vi.resetModules();
+    await import("../../../../.github/scripts/release.mjs");
+    expect(printed.log).toEqual(["9.9.9"]);
+  });
+});
+
+/** The calls a fake `gh` saw, one argument list each. */
+const ghCalls = (dir: string): string[][] =>
+  readIn(dir, "gh.log")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as string[]);
+
+/**
+ * A repo with an origin (a bare repo beside it, holding main) and a fake `gh` on the PATH that
+ * logs its arguments and answers from `replies`: the first key that starts the joined arguments
+ * wins; a reply of null exits 1.
+ */
+const releaseRepo = (
+  replies: Record<string, string | null> = {},
+  files: Record<string, string> = {},
+): string => {
+  const dir = repo(files);
+  const bare = tempDir();
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  git("branch", "-M", "main");
+  git("remote", "add", "origin", bare);
+  git("push", "-q", "origin", "main");
+  git("fetch", "-q", "origin");
+  writeIn(
+    dir,
+    "bin/gh",
+    [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      "const args = process.argv.slice(2);",
+      `fs.appendFileSync(${JSON.stringify(join(dir, "gh.log"))}, JSON.stringify(args) + "\\n");`,
+      `const replies = ${JSON.stringify(replies)};`,
+      'const key = Object.keys(replies).find((k) => args.join(" ").startsWith(k));',
+      "if (key !== undefined && replies[key] === null) process.exit(1);",
+      'process.stdout.write(key === undefined ? "" : replies[key]);',
+    ].join("\n"),
+  );
+  chmodSync(join(dir, "bin/gh"), 0o755);
+  writeIn(dir, "gh.log", "");
+  writeIn(dir, ".git/info/exclude", "bin/\ngh.log\nsummary.md\noutput.txt\n");
+  withEnv({
+    PATH: `${join(dir, "bin")}${delimiter}${process.env["PATH"] ?? ""}`,
+    GH_TOKEN: "token-value",
+    DRY_RUN: undefined,
+    GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
+    GITHUB_OUTPUT: undefined,
+    RUNNER_TEMP: dir,
+    GIT_CONFIG_GLOBAL: join(dir, "bin/gh.log.none"),
+  });
+  return dir;
+};
+
+/** A branch's tip on origin, or "" when it has none. */
+const remoteRef = (ref: string): string => git("ls-remote", "origin", ref).split(/\s/)[0] ?? "";
+
+describe("mayRelease and forcedVersion", { tags: ["sanity"] }, () => {
+  test("only an exact owner of CHANGELOG.md may release, by its last CODEOWNERS line", () => {
+    const owners = "* @all\n/CHANGELOG.md @old\n/CHANGELOG.md @alice @Bob # owners\n";
+    expect(mayRelease("alice", owners)).toBe(true);
+    expect(mayRelease("bob", owners)).toBe(true);
+    expect(mayRelease("alice-ops", owners)).toBe(false);
+    expect(mayRelease("ali", owners)).toBe(false);
+    expect(mayRelease("old", owners)).toBe(false);
+    expect(mayRelease("", owners)).toBe(false);
+    expect(mayRelease("all", "* @all\n")).toBe(false);
+  });
+
+  test("reads the forced version from a body with either line ending", () => {
+    expect(forcedVersion("Notes\n\n<!-- release-version: 1.0.0-rc.1 -->\n")).toBe("1.0.0-rc.1");
+    expect(forcedVersion("Notes\r\n\r\n<!-- release-version: 1.0.0 -->\r\n")).toBe("1.0.0");
+    expect(forcedVersion("Notes")).toBe("");
+    expect(forcedVersion(undefined)).toBe("");
+  });
+});
+
+describe("next after a pre-release", { tags: ["sanity"] }, () => {
+  test("releases the version the pre-release previewed", () => {
+    repo();
+    git("tag", "v0.3.0-rc.1");
+    commit("fix: a");
+    expect(next([])).toBe("0.3.0");
+    commit("feat: b");
+    expect(next([])).toBe("0.3.0");
+  });
+});
+
+describe("openRelease", { tags: ["sanity"] }, () => {
+  test("pushes the release branch, opens the PR and starts both required checks", () => {
+    const dir = releaseRepo({ "pr view": "7" });
+    withEnv({ GITHUB_OUTPUT: join(dir, "output.txt") });
+    commit("feat: a list");
+    expect(openRelease("main")).toBe("0.1.0");
+    expect(remoteRef("refs/heads/release-pr/main")).toBe(git("rev-parse", "HEAD"));
+    expect(git("log", "-1", "--format=%s%n%an")).toBe("release: v0.1.0\ngithub-actions[bot]");
+    // Every ref the script moved carries the bot's identity, so git never guessed one from the
+    // host name (a lookup that stalls behind the runner's firewall).
+    const moved = git("reflog", "--format=%gs %ge", "-n", "3").split("\n");
+    expect(moved).toEqual([
+      "commit: release: v0.1.0 41898282+github-actions[bot]@users.noreply.github.com",
+      expect.stringMatching(
+        /^checkout: moving from main to release-pr\/main 41898282\+github-actions/,
+      ),
+      expect.stringMatching(/ test@/i),
+    ]);
+    const calls = ghCalls(dir);
+    expect(calls[1]?.slice(0, 7)).toEqual([
+      "pr",
+      "create",
+      "--head",
+      "release-pr/main",
+      "--base",
+      "main",
+      "--title",
+    ]);
+    expect(calls[1]?.[9]).toContain("### Added\n\n- a list");
+    expect(calls.slice(3)).toEqual([
+      ["workflow", "run", "pr.yml", "--ref", "release-pr/main"],
+      ["workflow", "run", "pr-hygiene.yml", "--ref", "release-pr/main", "-f", "pr=7"],
+    ]);
+    expect(readIn(dir, "summary.md")).toBe("- release PR #7: v0.1.0\n");
+    expect(readIn(dir, "output.txt")).toBe("version=0.1.0\n");
+  });
+
+  test("edits the open PR, keeps its forced version from a CRLF body", () => {
+    const dir = releaseRepo({
+      "pr list": JSON.stringify({ number: 4, body: "x\r\n<!-- release-version: 2.0.0 -->\r\n" }),
+    });
+    commit("feat: a");
+    expect(openRelease("main")).toBe("2.0.0");
+    expect(ghCalls(dir)[1]?.slice(0, 5)).toEqual(["pr", "edit", "4", "--title", "release: v2.0.0"]);
+    expect(ghCalls(dir)[1]?.[6]).toContain("<!-- release-version: 2.0.0 -->");
+  });
+
+  test("a release branch only takes patches", () => {
+    releaseRepo();
+    git("tag", "v2.0.0");
+    commit("feat: c");
+    expect(openRelease("release/v2.0")).toBe("2.0.1");
+  });
+
+  test("closes the open PR when there is nothing to release", () => {
+    const dir = releaseRepo({ "pr list": JSON.stringify({ number: 4, body: "" }) });
+    git("tag", "v0.1.0");
+    commit("docs: words");
+    const printed = captureConsole();
+    expect(openRelease("main")).toBe("");
+    expect(printed.log).toEqual(["Nothing to release since the last tag."]);
+    expect(ghCalls(dir)[1]).toEqual([
+      "pr",
+      "close",
+      "4",
+      "--delete-branch",
+      "--comment",
+      "Nothing to release.",
+    ]);
+    expect(openRelease("main", "")).toBe("");
+  });
+
+  test("a dry run prints the PR and every write, and changes nothing outside", () => {
+    const dir = releaseRepo();
+    withEnv({ DRY_RUN: "true" });
+    commit("fix: a crash");
+    const printed = captureConsole();
+    expect(openRelease("main")).toBe("0.0.1");
+    expect(remoteRef("refs/heads/release-pr/main")).toBe("");
+    expect(ghCalls(dir)).toEqual([
+      [
+        "pr",
+        "list",
+        "--head",
+        "release-pr/main",
+        "--base",
+        "main",
+        "--state",
+        "open",
+        "--json",
+        "number,body",
+        "--jq",
+        "first // {}",
+      ],
+    ]);
+    expect(printed.log[0]).toBe(
+      "dry run, would run: git push --force origin HEAD:refs/heads/release-pr/main",
+    );
+    expect(printed.log[1]).toMatch(
+      /^dry run, the release PR:\nrelease: v0\.0\.1\n\nMerging this releases v0\.0\.1/,
+    );
+    expect(printed.log.slice(2).map((l) => l.split(" ").slice(0, 7).join(" "))).toEqual([
+      "dry run, would run: gh pr create",
+      "dry run, would run: gh workflow run",
+      "dry run, would run: gh workflow run",
+    ]);
+    expect(printed.log.at(-1)).toContain("-f pr=new");
+  });
+});
+
+describe("publish", { tags: ["sanity"] }, () => {
+  test("tags the commit and creates the release, a pre-release marked", () => {
+    const dir = releaseRepo(
+      { "release view": null },
+      { "CHANGELOG.md": CHANGELOG("", "## [1.0.0-rc.1] - d\n\n- one\n\n") },
+    );
+    const sha = git("rev-parse", "HEAD");
+    publish("1.0.0-rc.1", sha);
+    expect(remoteRef("refs/tags/v1.0.0-rc.1")).toBe(sha);
+    expect(ghCalls(dir)[1]).toEqual([
+      "release",
+      "create",
+      "v1.0.0-rc.1",
+      "--verify-tag",
+      "--title",
+      "v1.0.0-rc.1",
+      "--notes-file",
+      join(dir, "notes-v1.0.0-rc.1.md"),
+      "--prerelease",
+    ]);
+    expect(readIn(dir, "notes-v1.0.0-rc.1.md")).toBe("- one\n");
+    expect(readIn(dir, "summary.md")).toBe("- released v1.0.0-rc.1\n");
+  });
+
+  test("a rerun keeps the tag and the release; a tag on another commit fails", () => {
+    const dir = releaseRepo({}, { "CHANGELOG.md": CHANGELOG("", "## [1.0.0] - d\n\n- one\n\n") });
+    const sha = git("rev-parse", "HEAD");
+    git("push", "-q", "origin", `${sha}:refs/tags/v1.0.0`);
+    const printed = captureConsole();
+    publish("1.0.0", sha);
+    expect(printed.log).toEqual([
+      `v1.0.0 already tags ${sha}.`,
+      "The v1.0.0 release already exists.",
+    ]);
+    expect(ghCalls(dir)).toEqual([["release", "view", "v1.0.0", "--json", "tagName"]]);
+    commit("fix: later");
+    expect(() => publish("1.0.0", git("rev-parse", "HEAD"))).toThrow(
+      `v1.0.0 already tags ${sha}, not`,
+    );
+    expect(() => publish("one", sha)).toThrow("publish needs a version and a commit");
+    expect(() => publish("1.0.0", "")).toThrow("publish needs a version and a commit");
+  });
+
+  test("a dry run prints the tag and notes, and pushes nothing", () => {
+    releaseRepo(
+      { "release view": null },
+      { "CHANGELOG.md": CHANGELOG("", "## [1.0.0] - d\n\n- one\n\n") },
+    );
+    withEnv({ DRY_RUN: "true", RUNNER_TEMP: undefined });
+    const sha = git("rev-parse", "HEAD");
+    const printed = captureConsole();
+    publish("1.0.0", sha);
+    expect(remoteRef("refs/tags/v1.0.0")).toBe("");
+    expect(printed.log[0]).toBe(`dry run, would run: git push origin ${sha}:refs/tags/v1.0.0`);
+    expect(printed.log[1]).toBe(`dry run, the release v1.0.0 at ${sha}:\n\n- one`);
+    expect(printed.log[2]).toMatch(/^dry run, would run: gh release create v1\.0\.0 --verify-tag/);
+  });
+});
+
+/** A repo whose origin has a release branch that shipped 0.1.1. */
+const shipped = (replies: Record<string, string | null>): string => {
+  const dir = releaseRepo(replies);
+  git("checkout", "-qb", "release/v0.1");
+  writeIn(dir, "CHANGELOG.md", CHANGELOG("", "## [0.1.1] - 2026-01-02\n\n- Fixed.\n\n"));
+  commit("release: v0.1.1");
+  git("push", "-q", "origin", "release/v0.1");
+  git("fetch", "-q", "origin");
+  return dir;
+};
+
+describe("syncBack", { tags: ["sanity"] }, () => {
+  test("opens the PR to main with a title the hygiene check accepts, and starts both checks", () => {
+    const dir = shipped({ "pr view": "9" });
+    syncBack("0.1.1", "release/v0.1");
+    expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe(git("rev-parse", "HEAD"));
+    expect(readIn(dir, "CHANGELOG.md")).toContain(
+      "## [Unreleased]\n\n## [0.1.1] - 2026-01-02\n\n- Fixed.\n",
+    );
+    const calls = ghCalls(dir);
+    expect(calls[1]?.slice(0, 8)).toEqual([
+      "pr",
+      "create",
+      "--head",
+      "release-sync/v0.1.1",
+      "--base",
+      "main",
+      "--title",
+      "docs(release): add v0.1.1 to the CHANGELOG",
+    ]);
+    expect(calls.slice(3)).toEqual([
+      ["workflow", "run", "pr.yml", "--ref", "release-sync/v0.1.1"],
+      ["workflow", "run", "pr-hygiene.yml", "--ref", "release-sync/v0.1.1", "-f", "pr=9"],
+    ]);
+  });
+
+  test("a rerun edits the open PR instead of failing", () => {
+    const dir = shipped({ "pr list": JSON.stringify({ number: 3 }) });
+    syncBack("0.1.1", "release/v0.1");
+    expect(ghCalls(dir)[1]?.slice(0, 3)).toEqual(["pr", "edit", "3"]);
+  });
+});
+
+describe("the release commands on the command line", { tags: ["sanity"] }, () => {
+  test("open-release, publish, sync-back and may-release run their steps", () => {
+    const dir = releaseRepo({ "pr view": "2", "release view": null });
+    commit("feat: a");
+    main(["open-release", "main"]);
+    main(["publish", "0.1.0", git("rev-parse", "HEAD")]);
+    expect(remoteRef("refs/tags/v0.1.0")).not.toBe("");
+    git("checkout", "-q", "main");
+    git("checkout", "-qb", "release/v0.1");
+    writeIn(dir, "CHANGELOG.md", CHANGELOG("", "## [0.1.1] - d\n\n- b\n\n"));
+    commit("release: v0.1.1");
+    git("push", "-q", "origin", "release/v0.1");
+    git("fetch", "-q", "origin");
+    main(["sync-back", "0.1.1", "release/v0.1"]);
+    expect(remoteRef("refs/heads/release-sync/v0.1.1")).not.toBe("");
+    writeIn(dir, ".github/CODEOWNERS", "/CHANGELOG.md @alice\n");
+    const printed = captureConsole();
+    const before = process.exitCode;
+    main(["may-release", "alice"]);
+    expect(process.exitCode).toBe(before);
+    main(["may-release", "alice-ops"]);
+    expect(process.exitCode).toBe(1);
+    process.exitCode = before;
+    expect(printed.error).toEqual([
+      "alice-ops does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release",
+    ]);
+  });
+});

@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Maintenance: evicts a closed PR's caches, and opens the yearly policy review
+# issue. Dependency updates come from Renovate (Mend's app, .github/renovate.json5).
+# Dispatch to open the policy review now.
+name: Maintenance
+
+on:
+  schedule:
+    - cron: "19 9 2 1 *" # yearly: policy review
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cleanup-pr:
+    name: Closed PR cleanup
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    cache-mode: none
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # ubuntu-slim API-only job holds no secrets or checkouts; omits egress firewall for speed.
+      - name: Evict the PR's caches
+        if: ${{ !env.ACT }}
+        id: caches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          deleted=0
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+            deleted=$((deleted + 1))
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/pull/$PR_NUMBER/merge" --paginate --jq '.actions_caches[].id')
+          {
+            echo "## Closed PR Cleanup (#$PR_NUMBER)"
+            echo "- Evicted PR caches attempted: $deleted"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # .github/SECURITY.md promises a yearly review (OpenSSF Baseline, ENISA): one issue a
+  # year asks the maintainers to review the policies and bump the review year.
+  policy-review:
+    name: Yearly policy review
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      issues: write
+    steps:
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # The work is in .github/scripts/maintenance.mjs, with its tests.
+      - name: Open the review issue
+        if: ${{ !env.ACT }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const { openPolicyReview } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/maintenance.mjs`);
+            await openPolicyReview({ github, context });
+
+  ci-failure-yearly:
+    name: CI failure (yearly)
+    if: always() && github.event_name != 'pull_request'
+    needs: ["policy-review"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One notice at a time per workflow, so two failed runs never open two issues.
+    concurrency:
+      group: ci-failure-${{ github.workflow }}-yearly
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-failure
+        with:
+          token: ${{ github.token }}
+          key: yearly
+          allow-close: ${{ !contains(needs.*.result, 'skipped') }}
+          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

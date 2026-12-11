@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// @vitest-environment node
+// The dev container's VS Code setup is a copy of .vscode/.
+import { describe, expect, test } from "vitest";
+import {
+  EXTENSIONS,
+  formatted,
+  main,
+  OUTPUT,
+  render,
+  SETTINGS,
+} from "../../../../../.config/mise/tasks/repo/lib/devcontainer";
+import { captureConsole } from "../../../../helpers/console";
+import { readIn, tempDir } from "../../../../helpers/fs";
+
+/** A repo with a container file and the two VS Code files. */
+const repo = (container: object, extensions: object = { recommendations: ["a.b"] }): string =>
+  tempDir({
+    [OUTPUT]: JSON.stringify(container),
+    [SETTINGS]: JSON.stringify({ "editor.tabSize": 2 }),
+    [EXTENSIONS]: JSON.stringify(extensions),
+  });
+
+describe("render", { tags: ["sanity"] }, () => {
+  test("copies the settings and extensions and keeps the container's other keys", () => {
+    const dir = repo({ name: "x", customizations: { vscode: { old: 1 }, other: true } });
+    expect(JSON.parse(render(dir))).toEqual({
+      name: "x",
+      customizations: {
+        other: true,
+        vscode: { old: 1, extensions: ["a.b"], settings: { "editor.tabSize": 2 } },
+      },
+    });
+  });
+
+  test("adds the customizations a container lacks, and no extensions when none are listed", () => {
+    expect(JSON.parse(render(repo({ name: "x" }, {})))).toEqual({
+      name: "x",
+      customizations: { vscode: { extensions: [], settings: { "editor.tabSize": 2 } } },
+    });
+  });
+});
+
+describe("formatted", { tags: ["sanity"] }, () => {
+  test("JSON oxfmt can't parse stops with its error", () => {
+    expect(() => formatted("{")).toThrow(/oxfmt failed/);
+  });
+});
+
+describe("main", { tags: ["regression"] }, () => {
+  test("the checked-in container matches .vscode/", () => {
+    captureConsole();
+    expect(main(true)).toBe(0);
+  });
+
+  test("--check fails on a stale container; a write fixes it", () => {
+    const printed = captureConsole();
+    const dir = repo({ name: "x" });
+    expect(main(true, dir)).toBe(1);
+    expect(printed.error[0]).toContain(`${OUTPUT} differs from ${SETTINGS} or ${EXTENSIONS}`);
+    expect(main(false, dir)).toBe(0);
+    expect(printed.log).toEqual([`Wrote ${OUTPUT}`]);
+    expect(JSON.parse(readIn(dir, OUTPUT)).customizations.vscode.extensions).toEqual(["a.b"]);
+    expect(main(true, dir)).toBe(0);
+  });
+});

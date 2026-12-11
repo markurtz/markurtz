@@ -1,0 +1,34 @@
+{
+  "action": "closed",
+  "number": 1,
+  "pull_request": {
+    "number": 1,
+    "title": "release: v0.1.0",
+    "body": "",
+    "user": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "head": {
+      "ref": "release-pr/main",
+      "sha": "@HEAD@",
+      "repo": {
+        "full_name": "markurtz/markurtz"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "@BASE@",
+      "repo": {
+        "full_name": "markurtz/markurtz"
+      }
+    },
+    "labels": [],
+    "merged": true
+  },
+  "repository": {
+    "full_name": "markurtz/markurtz",
+    "visibility": "public",
+    "default_branch": "main"
+  }
+}

@@ -1,159 +1,61 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/branding/logo-light.svg">
-    <img alt="{{project_name}} Logo" src="docs/assets/branding/logo-light.svg" width="400">
-  </picture>
-</p>
+<!--
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+-->
 
-<p align="center">
-  <em>An opinionated, production-ready Apache 2.0 template repository for bootstrapping modern software projects.</em>
-</p>
+# Hi, I'm Mark Kurtz
 
-<p align="center">
-  <!-- Package & Release Status -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/releases">
-    <img src="https://img.shields.io/github/v/release/{{organization}}/{{project_name}}?label=Release" alt="GitHub Release">
-  </a>
-  <a href="https://pypi.org/project/{{project_name}}/">
-    <img src="https://img.shields.io/pypi/v/{{project_name}}?label=PyPI" alt="PyPI Release">
-  </a>
-  <a href="https://pypi.org/project/{{project_name}}/">
-    <img src="https://img.shields.io/pypi/pyversions/{{project_name}}?label=Python" alt="Supported Python Versions">
-  </a>
-  <br/>
-  <!-- CI/CD & Build Status -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/actions/workflows/main.yml">
-    <img src="https://github.com/{{organization}}/{{project_name}}/actions/workflows/main.yml/badge.svg" alt="CI Status">
-  </a>
-  <!-- Uncomment to display code coverage:
-  <a href="https://codecov.io/gh/{{organization}}/{{project_name}}">
-    <img src="https://codecov.io/gh/{{organization}}/{{project_name}}/branch/main/graph/badge.svg" alt="Coverage">
-  </a>
-  -->
-  <br/>
-  <!-- Issues & Support -->
-  <a href="https://github.com/{{organization}}/{{project_name}}/issues?q=is%3Aissue+is%3Aclosed">
-    <img src="https://img.shields.io/github/issues-closed/{{organization}}/{{project_name}}?label=Issues%20Closed" alt="Closed Issues">
-  </a>
-  <!-- Uncomment to display open issues:
-  <a href="https://github.com/{{organization}}/{{project_name}}/issues?q=is%3Aissue+is%3Aopen">
-    <img src="https://img.shields.io/github/issues/{{organization}}/{{project_name}}?label=Issues%20Open" alt="Open Issues">
-  </a>
-  -->
-  <a href="https://opensource.org/licenses/Apache-2.0">
-    <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License">
-  </a>
-</p>
+<!-- The blocks between site: markers come from content/ (.config/mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
 
-<p align="center">
-  <a href="https://{{organization}}.github.io/{{project_name}}">Documentation</a> |
-  <a href="https://blog.{{organization}}.org">Blog</a> |
-  <a href="https://github.com/{{organization}}/{{project_name}}/milestones">Roadmap</a> |
-  <a href="https://slack.{{organization}}.org">Slack</a> |
-  <a href="https://calendar.{{organization}}.org">Weekly Syncs</a>
-</p>
+<!-- >>> site:intro -->
+I'm an AI researcher and engineer, and on the side a woodworker and travel photographer.
 
----
+**[markurtz.com](https://markurtz.com/)**
+<!-- <<< site:intro -->
 
-## Overview
+## What I work on
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/user-flow-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/branding/user-flow-light.svg">
-    <img alt="User Flow Diagram" src="docs/assets/branding/user-flow-light.svg" width="800">
-  </picture>
-</p>
+I lead open-source work on efficient AI: compressing models, benchmarking deployments and speeding up generation, from research through to tools people run in production. The rest lives on [markurtz.com](https://markurtz.com/): my work, research, talks, writing, furniture builds and photos.
 
-Welcome to the {{project_name}} template repository! This template provides a robust foundation for building high-quality, scalable software projects. It includes standard directories, issue templates, CI/CD workflows, and comprehensive placeholder documentation.
+## Open source I lead
 
-To use this template, simply find and replace all instances of `{{project_name}}` and `{{organization}}` with your actual project details, update the placeholder SVG images in `docs/assets/branding/`, and you are ready to start coding.
+<!-- >>> site:software -->
+| Project | What it does | Role |
+| :-- | :-- | :-- |
+| [llm-compressor](https://github.com/vllm-project/llm-compressor) | Quantization and sparsity for LLMs, ready to serve in vLLM. | Creator |
+| [guidellm](https://github.com/vllm-project/guidellm) | Benchmark LLM deployments under real-world load. | Creator |
+| [speculators](https://github.com/vllm-project/speculators) | Speculative decoding for vLLM: faster generation, same outputs. | Creator |
+<!-- <<< site:software -->
 
-### Why Use {{project_name}}?
+## Latest writing
 
-- **Consistency:** Enforces a standardized layout and structure across your organization's repositories.
-- **Speed:** Bootstraps your project with pre-configured Actions, badges, and templates so you don't start from scratch.
-- **Best Practices:** Baked-in guides for contributing, security, and developer setup.
+<!-- >>> site:posts -->
+- 2025-11-19: [Speculators: Standardized, production-ready speculative decoding](https://developers.redhat.com/articles/2025/11/19/speculators-standardized-production-ready-speculative-decoding) (Red Hat Developer)
+- 2025-07-01: [Fly Eagle(3) fly: Faster inference with vLLM & speculative decoding](https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding) (Red Hat Developer)
+- 2025-06-24: [The hidden cost of large language models](https://developers.redhat.com/articles/2025/06/24/hidden-cost-large-language-models) (Red Hat Developer)
+- 2025-06-20: [GuideLLM: Evaluate LLM deployments for real-world inference](https://developers.redhat.com/articles/2025/06/20/guidellm-evaluate-llm-deployments-real-world-inference) (Red Hat Developer)
+- 2025-06-17: [Axolotl meets LLM Compressor: Fast, sparse, open](https://developers.redhat.com/articles/2025/06/17/axolotl-meets-llm-compressor-fast-sparse-open) (Red Hat Developer)
+<!-- <<< site:posts -->
 
-### Comparisons
+## Talks
 
-When evaluating {{project_name}} against other templates, consider the following differences:
+<!-- >>> site:talks -->
+- [Lossless LLM inference acceleration with Speculators](https://www.youtube.com/watch?v=4TzPQj7sTN8), Red Hat AI Day of Learning · with Megan Flynn, 2025
+- [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
+- [State of LLM Compression from Research to Production](https://www.youtube.com/watch?v=T8XDkZuv7O4), Random Samples AI, 2025
+- [Neural Magic keynote at Cerebras AI Day](https://www.youtube.com/watch?v=lpAQRSVkGfY), Cerebras AI Day, 2024
+<!-- <<< site:talks -->
 
-| Feature | {{project_name}} Template | Standard GitHub Init | Cookiecutter / Copier |
-| :--- | :--- | :--- | :--- |
-| **Setup Speed** | Very Fast | Fast | Slower (requires CLI tool) |
-| **Visual Assets** | Pre-configured Light/Dark assets | None | Varies |
-| **CI/CD Built-in** | Yes (GitHub Actions) | No | Optional |
-| **Complexity** | Low (Find and Replace) | None | Medium (Jinja templates) |
+## Find me
 
+<!-- >>> site:profiles -->
+[markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
+<!-- <<< site:profiles -->
 
-## What's New
+## About this repository
 
-**Welcome to the {{project_name}} Launch!**
+This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/) and deployed to GitHub Pages. [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
 
-This project has just been instantiated from the template repository. Keep an eye on this section for future release highlights, new features, and community announcements!
+The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)); my name and logo are not licensed. The site's [colophon](https://markurtz.com/colophon/#licenses) says the same.
 
-<!-- Once your project is active, replace the launch message above with links to your latest release notes or top 3 new features here. -->
-
-## Quick Start
-
-```bash
-<!-- INSERT INSTALLATION COMMAND HERE -->
-# e.g., npm install {{project_name}} OR pip install {{project_name}} OR cargo add {{project_name}}
-```
-
-For full installation options (from source, Docker, platform-specific notes) and step-by-step onboarding, see the **[Getting Started guide](https://{{organization}}.github.io/{{project_name}}/getting-started/)**.
-
-## Core Concepts
-
-<!-- Explain the foundational concepts or primitives that your project relies on. -->
-
-### Component Architecture
-
-The template is organized into several key areas:
-- `docs/`: Stores your documentation and branding assets.
-- `src/` (or your primary package directory): The core application logic.
-- `tests/`: Automated tests to ensure code quality.
-
-## Advanced Usage
-
-<!-- Provide examples of more complex workflows, custom configurations, or integrations. -->
-
-## General
-
-### Contributing
-
-We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for more details. For development setup, check out [DEVELOPING.md](DEVELOPING.md). 
-Please ensure you follow our [Code of Conduct](CODE_OF_CONDUCT.md) in all interactions.
-
-### Support and Security
-
-- For help and general questions, see [SUPPORT.md](SUPPORT.md).
-- To report a security vulnerability, please refer to our [Security Policy](SECURITY.md).
-
-### AI & LLM Tooling
-
-This repository includes first-class support for agentic and LLM-assisted development workflows:
-
-- **[AGENTS.md](AGENTS.md):** Repository-specific instructions for AI coding agents (Codex, Copilot Workspace, Gemini, Claude, Cursor, and similar tools). Contains the authoritative guide for project structure, executable commands, code style, and critical constraints.
-- **[llms.txt](llms.txt):** A machine-readable index of the project's documentation, following the [llms.txt specification](https://llmstxt.org/). Served at `/llms.txt` on the documentation site to help LLMs quickly locate and consume relevant content.
-
-### License
-
-This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
-
-### Citations
-
-If you use this template or the resulting software in your research, please cite it using the following BibTeX entry:
-
-```bibtex
-@software{{{project_name}},
-  author = {{{organization}}},
-  title = {{{project_name}}},
-  version = {{{version}}},
-  month = {{{month}}},
-  year = {2026},
-  url = {https://github.com/{{organization}}/{{project_name}}}
-}
-```
+Found a problem with the site, or have a question or request? [Open an issue](https://github.com/markurtz/markurtz/issues/new/choose): issues are welcome. This is a personal site, so pull requests from outside aren't accepted. Security issues go through the [security policy](.github/SECURITY.md).

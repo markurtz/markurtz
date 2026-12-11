@@ -1,0 +1,32 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Blog: every post, here and elsewhere, in one timeline, with the feeds to subscribe to.
+import Btn from "../../components/Btn.astro";
+import ListPage from "../../components/ListPage.astro";
+import Base from "../../layouts/Base.astro";
+import { pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { postItems } from "../../lib/items";
+
+const ctx = pageContext("blog/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("blog");
+const feeds = copy.rows?.["feeds"] ?? [];
+---
+
+<Base>
+  <ListPage copy={copy} items={postItems(ctx)} view="rc" countPlain>
+    <Fragment slot="meta">
+      {copy.strings?.["subscribe"]}
+      {feeds.map(([label, path], i) => (
+        <>
+          {i > 0 ? " · " : " "}
+          <a href={ctx.href(path ?? "")}>{label}</a>
+        </>
+      ))}
+    </Fragment>
+    <Btn slot="actions" href={ctx.href("blog/feed.xml")} label={copy.action ?? ""} lead="rss" />
+  </ListPage>
+</Base>

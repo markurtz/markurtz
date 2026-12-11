@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Lint the site's scripts, type-check it (astro check) and check every color comes from the tokens"
+#USAGE flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
+#USAGE arg "[paths]..." help="Limit the linter to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+select_files '^((src|packages|tests)/.*|[^/]+)\.([cm]?[jt]sx?|astro)$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
+fi
+step types pnpm exec astro check --minimumSeverity warning
+# Every color from the brand tokens.
+step colors node .config/mise/tasks/web/lib/colors.ts
+exit "$STATUS"

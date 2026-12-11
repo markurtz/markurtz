@@ -1,0 +1,54 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The page for any missing address: Astro writes it as 404.html, which GitHub Pages serves at
+// whatever depth was asked for. Its links start at the site's root (its base path), so they work at
+// any depth. A base element would too, but it would also send the skip link to the home page.
+import ArtPic from "../components/ArtPic.astro";
+import Btn from "../components/Btn.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import KickLine from "../components/KickLine.astro";
+import Base from "../layouts/Base.astro";
+import { pageCopy } from "../lib/content";
+import { pageContext, type PageContext } from "../lib/html";
+import { notFoundMeta } from "../lib/routes";
+
+/** The site's root, such as `/` or `/dev/`. */
+const root = import.meta.env.BASE_URL;
+const here = pageContext("");
+const fromRoot = (to: string): string =>
+  /^[a-z]+:/i.test(to) || to.startsWith("#") ? to : `${root}${to}`;
+const ctx: PageContext = {
+  ...here,
+  root,
+  href: (to = "") => fromRoot(to),
+  asset: (path) => fromRoot(path),
+};
+Astro.locals.ctx = ctx;
+const copy = pageCopy("404");
+const s = copy.strings ?? {};
+---
+
+<Base {...notFoundMeta}>
+  <section class="center-page">
+    <div class="frame stack-s">
+      <ArtPic kind="edge" name="404" width={960} height={440} cls="edge-art" />
+      {copy.kicker && <KickLine text={copy.kicker} />}
+      <h1 class="h1">{s["heading"]}</h1>
+      <p class="lede">{copy.lede}</p>
+      <form class="search-box search-box--lg" role="search" action={ctx.href("blog/")} method="get">
+        <label class="vh" for="q404">
+          {s["search"]}
+        </label>
+        <Icon name="search" />
+        <input id="q404" name="q" type="search" placeholder={s["search"]} />
+      </form>
+      <div class="actions">
+        {(copy.rows?.["links"] ?? []).map(([label, path], i) => (
+          <Btn href={ctx.href(path ?? "")} label={label ?? ""} kind={i === 0 ? "primary" : ""} />
+        ))}
+      </div>
+    </div>
+  </section>
+</Base>

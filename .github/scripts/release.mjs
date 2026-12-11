@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The release steps release.yml runs, with no dependencies beyond Node.
+ *
+ * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins;
+ *   otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
+ *   major (minor before 1.0), feat bumps minor, anything else patch. `--patch-only` (release/*
+ *   branches) never goes past a patch. Prints nothing when there is nothing to release.
+ * - `prepare <version>`: moves CHANGELOG.md's [Unreleased] section to `## [<version>] - <date>`
+ *   (written from the commits when [Unreleased] is empty) and sets package.json's version.
+ * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
+ * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
+ *   release/* branch) into this one, below [Unreleased], with its link.
+ * - `open-release <base> [version]`: keeps one `release: vX.Y.Z` pull request current from
+ *   release-pr/<base> and starts its required checks, or closes it when there is nothing to release.
+ * - `publish <version> <sha>`: tags the merged release and creates its GitHub release; a rerun
+ *   keeps what the last run made.
+ * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
+ *   branch's CHANGELOG section back to main, and starts its required checks.
+ * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
+ * - `held`: lists every held fact still in content/ and src/, each with its file and
+ *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
+ *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
+ *
+ * With DRY_RUN=true, every step that would push, tag, release, open or edit a pull request or
+ * start a workflow prints what it would do instead, along with the notes and tag.
+ *
+ * Usage: node .github/scripts/release.mjs <command> ...
+ *
+ * @module
+ */
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const CHANGELOG = "CHANGELOG.md";
+const PACKAGE = "package.json";
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
+/** Commit types that make a release on their own, and the CHANGELOG heading for each. */
+const SECTIONS = { feat: "Added", fix: "Fixed", perf: "Changed", refactor: "Changed", revert: "Changed" };
+
+/** Where held facts can be: the words and the code that writes words. */
+const HELD_ROOTS = ["content", "src"];
+/** A guess, a missing fact, and the data flags that render as held (a `tbd:` list, `guessed: true`). */
+const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/g;
+/**
+ * Code that shows or implements the marks rather than holding a fact says so: on a line, or once
+ * anywhere in a file with `held-guard: ignore-file`.
+ */
+const HELD_IGNORE = "held-guard: ignore";
+
+/** The bot's name and address, which the built-in token's commits carry. */
+const BOT_NAME = "github-actions[bot]";
+const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
+/**
+ * Git's identity for every command, not just commits: with none set, git guesses one from the
+ * host name for each ref it moves, and that lookup stalls behind the runner's firewall.
+ */
+const IDENT = { GIT_AUTHOR_NAME: BOT_NAME, GIT_AUTHOR_EMAIL: BOT_EMAIL, GIT_COMMITTER_NAME: BOT_NAME, GIT_COMMITTER_EMAIL: BOT_EMAIL };
+
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
+const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
+
+/** The newest v* tag reachable from HEAD, or "" before the first release. */
+export const lastTag = () => {
+  try {
+    return execFileSync("git", ["describe", "--tags", "--abbrev=0", "--match", "v*"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+};
+
+/** The Conventional Commits since `tag`: { type, breaking, subject }. */
+export const commits = (tag) =>
+  git("log", "--format=%s%x1f%b%x1e", tag ? `${tag}..HEAD` : "HEAD")
+    .split("\x1e")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const [subject, body = ""] = entry.split("\x1f");
+      const match = /^(\w+)(?:\([^)]*\))?(!)?: (.+)$/.exec(subject);
+      return {
+        type: match?.[1] ?? "",
+        breaking: Boolean(match?.[2]) || /^BREAKING[ -]CHANGE:/m.test(body),
+        subject: match?.[3] ?? subject,
+      };
+    })
+    .filter((c) => c.type !== "release");
+
+export const next = (args) => {
+  const forced = args[args.indexOf("--version") + 1];
+  if (args.includes("--version") && forced) {
+    if (!SEMVER.test(forced)) throw new Error(`--version ${forced} is not X.Y.Z or X.Y.Z-pre`);
+    return forced;
+  }
+  const tag = lastTag();
+  const found = commits(tag);
+  const [major, minor, patch] = (tag ? tag.slice(1) : "0.0.0").split(/[.-]/).map(Number);
+  let bump = "";
+  if (found.some((c) => c.breaking)) bump = major === 0 ? "minor" : "major";
+  else if (found.some((c) => c.type === "feat")) bump = "minor";
+  else if (found.some((c) => c.type in SECTIONS)) bump = "patch";
+  if (bump && args.includes("--patch-only")) bump = "patch";
+  if (!bump) return "";
+  // After a pre-release, the next release is the version it previewed.
+  if (tag.includes("-")) return `${major}.${minor}.${patch}`;
+  if (bump === "major") return `${major + 1}.0.0`;
+  if (bump === "minor") return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+};
+
+/** CHANGELOG.md split around its [Unreleased] section. */
+export const splitChangelog = (text) => {
+  const start = text.indexOf("## [Unreleased]");
+  if (start < 0) throw new Error(`${CHANGELOG} has no ## [Unreleased] section`);
+  const bodyStart = text.indexOf("\n", start) + 1;
+  const rest = text.slice(bodyStart);
+  const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
+  return { head: text.slice(0, start), body: rest.slice(0, end < 0 ? rest.length : end), tail: end < 0 ? "" : rest.slice(end) };
+};
+
+/**
+ * Every held fact in the tracked files under content/ and src/, skipping templates (a path part
+ * starting with `_`), the READMEs that explain the marks, and code marked `held-guard: ignore`.
+ */
+export const heldFacts = () =>
+  git("ls-files", "-z", "--", ...HELD_ROOTS)
+    .split("\0")
+    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
+    .flatMap((file) => {
+      let text;
+      try {
+        text = readFileSync(file, "utf8");
+      } catch {
+        return [];
+      }
+      if (text.includes("\0") || text.includes(`${HELD_IGNORE}-file`)) return [];
+      return text.split("\n").flatMap((line, i) =>
+        line.includes(HELD_IGNORE)
+          ? []
+          : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
+      );
+    });
+
+/** Fails with every held fact's file and line while any remains. */
+export const held = () => {
+  const found = heldFacts();
+  if (found.length === 0) return;
+  throw new Error(
+    `${found.length} held facts remain; fill or remove each before a release:\n${found.join("\n")}`,
+  );
+};
+
+export const prepare = (version) => {
+  if (!SEMVER.test(version ?? "")) throw new Error("prepare needs a version, such as 1.2.3");
+  held();
+  const tag = lastTag();
+  const { head, body, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
+  let notes = body.trim();
+  if (!notes) {
+    const groups = {};
+    for (const c of commits(tag).filter((x) => x.type in SECTIONS || x.breaking))
+      (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(`- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`);
+    notes = ["Added", "Changed", "Fixed"]
+      .filter((h) => groups[h])
+      .map((h) => `### ${h}\n\n${groups[h].join("\n")}`)
+      .join("\n\n");
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  const links = tail
+    .replace(/^\[Unreleased\]: .*$/m, `[Unreleased]: ${repoUrl()}/compare/v${version}...HEAD`)
+    .replace(
+      /^(\[Unreleased\]: .*)$/m,
+      `$1\n[${version}]: ${tag ? `${repoUrl()}/compare/${tag}...v${version}` : `${repoUrl()}/releases/tag/v${version}`}`,
+    );
+  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`);
+  const pkg = JSON.parse(readFileSync(PACKAGE, "utf8"));
+  pkg.version = version;
+  writeFileSync(PACKAGE, `${JSON.stringify(pkg, null, 2)}\n`);
+};
+
+export const section = (text, version) => {
+  const start = text.indexOf(`## [${version}]`);
+  if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
+  const rest = text.slice(text.indexOf("\n", start) + 1);
+  const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
+  return { header: text.slice(start, text.indexOf("\n", start)), body: rest.slice(0, end < 0 ? rest.length : end).trim() };
+};
+
+export const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
+
+export const backport = (version, ref) => {
+  const theirs = git("show", `${ref}:${CHANGELOG}`);
+  const { header, body } = section(theirs, version);
+  // A plain prefix match, not a pattern built from the command line (CodeQL js/regex-injection).
+  const link = theirs.split("\n").find((line) => line.startsWith(`[${version}]: `));
+  const { head, body: unreleased, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
+  const links = link ? tail.replace(/^(\[Unreleased\]: .*)$/m, `$1\n${link}`) : tail;
+  // One blank line around [Unreleased]'s own entries, or just one below it when it has none.
+  const kept = unreleased.trim() ? `\n${unreleased.trim()}\n` : "";
+  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${kept}\n${header}\n\n${body}\n\n${links}`);
+};
+
+/** Where a release PR's body keeps a forced version until it ships; an edited body may use CRLF. */
+const FORCED_MARK = /^<!-- release-version: (\S+) -->\r?$/m;
+/** The checks a pull request needs before it can merge; a PR the built-in token opens starts none. */
+export const REQUIRED = ["pr.yml", "pr-hygiene.yml"];
+
+/** Whether this run only shows what it would do (DRY_RUN=true). */
+const dryRun = () => process.env.DRY_RUN === "true";
+
+/**
+ * Runs a command and returns what it printed. A command that writes outside the run (`writes`)
+ * is printed instead in a dry run, and returns "".
+ *
+ * @param {string} command The program.
+ * @param {string[]} args Its arguments.
+ * @param {{ writes?: boolean, env?: Record<string, string> }} [options] Whether it writes, and
+ *   extra environment.
+ * @returns {string} What it printed, trimmed.
+ */
+export const shell = (command, args, { writes = false, env = {} } = {}) => {
+  if (writes && dryRun()) {
+    console.log(`dry run, would run: ${[command, ...args].join(" ")}`);
+    return "";
+  }
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    env: { ...process.env, ...(command === "git" ? IDENT : {}), ...env },
+    stdio: ["ignore", "pipe", "inherit"],
+  }).trim();
+};
+
+/**
+ * The token as an HTTP header for git, set through the environment so it is in neither the
+ * command line nor the remote's address.
+ */
+const auth = () => ({
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+  GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${process.env.GH_TOKEN ?? ""}`).toString("base64")}`,
+});
+
+/** Force-pushes HEAD to a branch on origin. */
+const pushBranch = (branch) =>
+  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], { writes: true, env: auth() });
+
+/** Adds a line to the job's summary, when there is one. */
+const summary = (line) => {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+};
+
+/** The open pull request from `head` into `base`: { number, body }, or {} when there is none. */
+const openPull = (head, base) =>
+  JSON.parse(
+    shell("gh", ["pr", "list", "--head", head, "--base", base, "--state", "open", "--json", "number,body", "--jq", "first // {}"]) ||
+      "{}",
+  );
+
+/**
+ * Edits the open pull request, or opens one, and returns its number ("new" for one a dry run
+ * would open).
+ */
+const upsertPull = ({ number, head, base, title, body }) => {
+  if (number) {
+    shell("gh", ["pr", "edit", String(number), "--title", title, "--body", body], { writes: true });
+    return String(number);
+  }
+  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], { writes: true });
+  return dryRun() ? "new" : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
+};
+
+/** Starts every required check on a branch, for the pull request given. */
+const startChecks = (branch, number) => {
+  for (const workflow of REQUIRED)
+    shell("gh", ["workflow", "run", workflow, "--ref", branch, ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : [])], {
+      writes: true,
+    });
+};
+
+/**
+ * Whether `actor` is one of CHANGELOG.md's owners in CODEOWNERS (the last line for it wins),
+ * matched exactly, since GitHub logins may contain hyphens.
+ */
+export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS", "utf8")) => {
+  const owners =
+    codeowners
+      .split("\n")
+      .map((line) => line.replace(/#.*/, "").trim().split(/\s+/))
+      .findLast(([path]) => path === "/CHANGELOG.md" || path === "CHANGELOG.md")
+      ?.slice(1) ?? [];
+  return Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase());
+};
+
+/** The forced version kept in a release PR's body, or "". */
+export const forcedVersion = (body) => FORCED_MARK.exec(body ?? "")?.[1] ?? "";
+
+/**
+ * Keeps one `release: vX.Y.Z` pull request current from release-pr/<base>: works out the next
+ * version, writes the CHANGELOG, pushes, opens or edits the PR and starts its checks. Closes the
+ * PR when there is nothing to release.
+ *
+ * @returns {string} The version, or "" when there is nothing to release.
+ */
+export const openRelease = (base, forced = "") => {
+  const head = `release-pr/${base}`;
+  const open = openPull(head, base);
+  const keep = forced || forcedVersion(open.body);
+  const version = next([...(keep ? ["--version", keep] : []), ...(base.startsWith("release/") ? ["--patch-only"] : [])]);
+  if (!version) {
+    console.log("Nothing to release since the last tag.");
+    if (open.number) shell("gh", ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."], { writes: true });
+    return "";
+  }
+  git("switch", "-qC", head);
+  prepare(version);
+  git("commit", "-qam", `release: v${version}`);
+  pushBranch(head);
+  const title = `release: v${version}`;
+  const body = [
+    `Merging this releases v${version}: release.yml tags the merge, creates the GitHub release and deploys the site.`,
+    notes(version),
+    ...(keep ? [`<!-- release-version: ${keep} -->`] : []),
+  ].join("\n\n");
+  if (dryRun()) console.log(`dry run, the release PR:\n${title}\n\n${body}`);
+  const number = upsertPull({ number: open.number, head, base, title, body: `${body}\n` });
+  startChecks(head, number);
+  summary(`- release PR #${number}: v${version}`);
+  // The dry run's next step shows the tag and release this version would get.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+  return version;
+};
+
+/**
+ * Tags a merged release and creates its GitHub release. Safe to run again: a tag already on the
+ * same commit and a release that already exists are kept, and a tag on another commit fails.
+ */
+export const publish = (version, sha) => {
+  if (!SEMVER.test(version ?? "") || !sha) throw new Error("publish needs a version and a commit");
+  const tag = `v${version}`;
+  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(/\s/)[0];
+  if (at && at !== sha) throw new Error(`${tag} already tags ${at}, not ${sha}`);
+  if (at) console.log(`${tag} already tags ${sha}.`);
+  else shell("git", ["push", "origin", `${sha}:refs/tags/${tag}`], { writes: true, env: auth() });
+  const text = notes(version);
+  if (dryRun()) console.log(`dry run, the release ${tag} at ${sha}:\n\n${text}`);
+  let released = false;
+  try {
+    shell("gh", ["release", "view", tag, "--json", "tagName"]);
+    released = true;
+  } catch {
+    // No release for the tag yet.
+  }
+  if (released) console.log(`The ${tag} release already exists.`);
+  else {
+    const file = join(process.env.RUNNER_TEMP || tmpdir(), `notes-${tag}.md`);
+    writeFileSync(file, `${text}\n`);
+    shell("gh", ["release", "create", tag, "--verify-tag", "--title", tag, "--notes-file", file, ...(version.includes("-") ? ["--prerelease"] : [])], {
+      writes: true,
+    });
+  }
+  summary(`- released ${tag}`);
+};
+
+/**
+ * Carries a release branch's CHANGELOG section back to main in its own pull request, reusing an
+ * open one, and starts its required checks.
+ */
+export const syncBack = (version, ref) => {
+  const branch = `release-sync/v${version}`;
+  const title = `docs(release): add v${version} to the CHANGELOG`;
+  git("switch", "-qC", branch, "origin/main");
+  backport(version, `origin/${ref}`);
+  git("commit", "-qam", title);
+  pushBranch(branch);
+  const number = upsertPull({
+    number: openPull(branch, "main").number,
+    head: branch,
+    base: "main",
+    title,
+    body: `v${version} shipped from ${ref}; this carries its CHANGELOG section to main.\n`,
+  });
+  startChecks(branch, number);
+  summary(`- CHANGELOG PR #${number} to main`);
+};
+
+/**
+ * Runs one command from the command line.
+ *
+ * @param {string[]} argv The arguments after the script's path.
+ */
+export const main = ([command, ...args]) => {
+  if (command === "next") console.log(next(args));
+  else if (command === "prepare") prepare(args[0]);
+  else if (command === "notes") console.log(notes(args[0]));
+  else if (command === "backport") backport(args[0], args[1]);
+  else if (command === "open-release") openRelease(args[0], args[1]);
+  else if (command === "publish") publish(args[0], args[1]);
+  else if (command === "sync-back") syncBack(args[0], args[1]);
+  else if (command === "may-release") {
+    if (!mayRelease(args[0])) {
+      console.error(`${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`);
+      process.exitCode = 1;
+    }
+  }
+  else if (command === "held") {
+    try {
+      held();
+      console.log("No held facts remain.");
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  } else {
+    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>");
+    process.exitCode = 2;
+  }
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2));

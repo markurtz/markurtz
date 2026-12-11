@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# yamllint: YAML linter (mise run lint). Formatting is yamlfmt's job, so the
+# layout rules here agree with .config/yamlfmt.yaml. Rules: https://yamllint.readthedocs.io/
+extends: default
+
+ignore: |
+  .venv/
+  node_modules/
+  site/
+  pnpm-lock.yaml
+  .github/workflows/*.lock.yml
+
+rules:
+  # yamlfmt owns line breaks; long run steps and URLs are fine.
+  line-length: disable
+  # GitHub Actions uses `on:`, which yamllint reads as a boolean key.
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+  # yamlfmt puts one space before inline comments (pad_line_comments: 1); allow it.
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  # Files may start without `---`.
+  document-start: disable
+  indentation:
+    spaces: 2
+    indent-sequences: consistent
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true

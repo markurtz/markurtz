@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The photo viewer: always dark, a filmstrip, arrow keys and swipe; a work's film is in the set.
+ * Without JavaScript each photo links to its own page; the viewer shows the full-size file its link
+ * names in `data-full`. A click the browser handles itself (a new tab) is left alone.
+ *
+ * @module
+ */
+
+import { $, $$, closest, esc, ownClick } from "./dom";
+import { uiText } from "./strings";
+
+interface ViewItem {
+  readonly kind: "photo" | "film";
+  readonly src: string;
+  readonly thumb: string;
+  readonly alt?: string;
+  readonly w?: string | null;
+  readonly h?: string | null;
+  readonly acts: Element | null;
+}
+
+const svg = (d: string, size = 20, fill = "none"): string =>
+  `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+/** How far a finger moves sideways, in px, before a swipe steps the photos. */
+const SWIPE_PX = 40;
+
+/** The photos a gallery shows right now (filters can hide some). */
+const visible = (gallery: HTMLElement): HTMLAnchorElement[] =>
+  $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
+
+/** Wires the viewer on pages with galleries. */
+export const initViewer = (): void => {
+  if (!$("[data-gallery]")) return;
+  const dlg = document.createElement("dialog");
+  dlg.className = "pv";
+  document.body.append(dlg);
+  let frames: HTMLElement[] = [];
+  let thumbs: HTMLElement[] = [];
+  let items: ViewItem[] = [];
+  let at = 0;
+
+  const show = (i: number): void => {
+    at = (i + frames.length) % frames.length;
+    for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+    frames.forEach((f, j) => f.classList.toggle("on", j === at));
+    thumbs.forEach((f, j) => f.classList.toggle("on", j === at));
+    // A viewer opens only from a photo shown, so it always has a frame at `at`.
+    const img = $<HTMLImageElement>("img[data-src]", frames[at] as HTMLElement);
+    if (img?.dataset["src"]) {
+      img.src = img.dataset["src"];
+      img.removeAttribute("data-src");
+    }
+    // The viewer's own markup (written by open below) has the position line and the buttons' box.
+    ($("[data-pos]", dlg) as HTMLElement).textContent = `${at + 1} / ${frames.length}`;
+    // The same three buttons as the photo's own tile: Copy link, Embed and More.
+    const box = $("[data-pv-acts]", dlg) as HTMLElement;
+    // The button the visitor is on goes with its photo, so the keyboard stays in the viewer.
+    const was = $$(".tile-link", box).indexOf(document.activeElement as HTMLElement);
+    box.replaceChildren();
+    const it = items[at] as ViewItem;
+    if (it.acts) {
+      const copy = it.acts.cloneNode(true) as Element;
+      for (const b of $$(".tile-link", copy)) {
+        b.classList.remove("is-said");
+        b.removeAttribute("aria-expanded");
+      }
+      box.append(...copy.childNodes);
+      box.dataset["src"] = it.src;
+    }
+    box.hidden = !box.children.length;
+    if (was >= 0)
+      ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
+  };
+
+  const open = (gallery: HTMLElement, start: number): void => {
+    items = visible(gallery).map((a): ViewItem => {
+      // Every gallery link wraps its photo (Gallery and PhotoTimeline write both).
+      const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
+      return {
+        kind: "photo",
+        src: a.dataset["full"] ?? a.href,
+        thumb: im.currentSrc || im.src,
+        alt: im.alt,
+        w: im.getAttribute("width"),
+        h: im.getAttribute("height"),
+        acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
+      };
+    });
+    const film = gallery.dataset["film"];
+    const offset = film ? 1 : 0;
+    if (film) {
+      const link = gallery.dataset["filmLink"];
+      const acts = link
+        ? ($$(".tile-acts").find(
+            (t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link,
+          ) ?? null)
+        : null;
+      // A gallery with a film always names its poster, and every gallery has its caption.
+      items.unshift({
+        kind: "film",
+        src: film,
+        thumb: gallery.dataset["filmPoster"] as string,
+        acts,
+      });
+    }
+    const caption = gallery.dataset["caption"] as string;
+    const cap = esc(caption);
+    const frame = (it: ViewItem): string =>
+      it.kind === "film"
+        ? `<video controls playsinline preload="none" poster="${esc(it.thumb)}" src="${esc(it.src)}" aria-label="${esc(uiText("viewer.filmOf", { caption }))}"></video>`
+        : `<img data-src="${esc(it.src)}" alt="${esc(it.alt as string)}" width="${esc(it.w ?? "")}" height="${esc(it.h ?? "")}">`;
+    const name = (it: ViewItem, i: number): string =>
+      it.kind === "film" ? uiText("viewer.film") : uiText("viewer.photo", { n: i + 1 - offset });
+    const thumb = (it: ViewItem, i: number): string =>
+      `<li><button type="button" data-go="${i}" aria-label="${esc(name(it, i))}"><img src="${esc(it.thumb)}" alt="" width="60" height="40" loading="lazy">${
+        it.kind === "film"
+          ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>`
+          : ""
+      }</button></li>`;
+    dlg.setAttribute("aria-label", uiText("viewer.label"));
+    dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
+<div class="tile-acts pv-acts" data-pv-acts></div>
+<button class="pv-ic pv-x" type="button" data-pv-close aria-label="${esc(uiText("viewer.close"))}">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
+<button class="pv-ic pv-l" type="button" data-step="-1" aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
+<button class="pv-ic pv-r" type="button" data-step="1" aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
+<div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list">${items.map(thumb).join("")}</ul></div>`;
+    frames = $$(".pv-frame", dlg);
+    thumbs = $$(".pv-strip li", dlg);
+    show(start + offset);
+    dlg.showModal();
+  };
+
+  document.addEventListener("click", (e) => {
+    const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
+    const gallery = a?.closest<HTMLElement>("[data-gallery]");
+    if (!a || !gallery || ownClick(e)) return;
+    e.preventDefault();
+    open(gallery, visible(gallery).indexOf(a));
+  });
+  dlg.addEventListener("click", (e) => {
+    if (closest(e, "[data-pv-close]")) dlg.close();
+    const step = closest(e, "[data-step]");
+    const go = closest(e, "[data-go]");
+    if (step) show(at + Number(step.dataset["step"]));
+    if (go) show(Number(go.dataset["go"]));
+  });
+  // Escape with the More menu open closes just the menu.
+  dlg.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && $(".tile-menu:not([hidden])", dlg)) e.preventDefault();
+    },
+    true,
+  );
+  dlg.addEventListener("keydown", (e) => {
+    if (closest(e, "video")) return; // the film's own controls use the arrow keys
+    if (e.key === "ArrowRight") {
+      show(at + 1);
+      e.preventDefault();
+    }
+    if (e.key === "ArrowLeft") {
+      show(at - 1);
+      e.preventDefault();
+    }
+  });
+  dlg.addEventListener("close", () => {
+    for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+  });
+  // One finger moving mostly sideways steps; a pinch (two fingers) or a scroll up or down does not.
+  let start: { x: number; y: number } | null = null;
+  dlg.addEventListener(
+    "touchstart",
+    (e) => {
+      const t = e.touches.length === 1 ? e.touches[0] : undefined;
+      start = t ? { x: t.clientX, y: t.clientY } : null;
+    },
+    { passive: true },
+  );
+  dlg.addEventListener("touchend", (e) => {
+    const end = e.changedTouches[0];
+    const from = start;
+    start = null;
+    if (!from || !end || e.touches.length > 0) return;
+    const dx = end.clientX - from.x;
+    const dy = end.clientY - from.y;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) && !closest(e, "video"))
+      show(at + (dx < 0 ? 1 : -1));
+  });
+};

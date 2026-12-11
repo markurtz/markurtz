@@ -1,0 +1,48 @@
+Copyright (c) 2026 Mark Kurtz. All rights reserved.
+
+1. Covered material. This notice applies to the files in this repository and
+   on markurtz.com that are marked with the identifier
+   LicenseRef-AllRightsReserved, including Mark Kurtz's written content,
+   illustrations and other artwork, and the Mark Kurtz name, logo, marks and
+   other brand elements (together, the "Covered Material"). Photographs and
+   films that markurtz.com publishes publicly under the Creative Commons
+   Attribution-NonCommercial 4.0 licence (CC BY-NC 4.0) are licensed under
+   those terms instead, as the site states for each one. Code snippets in
+   Mark Kurtz's posts are licensed under the Apache License, Version 2.0.
+
+2. No licence granted. Publication of the Covered Material, on markurtz.com,
+   in this repository or elsewhere, does not grant any licence or other right
+   in it. No right to copy, reproduce, modify, adapt, translate, distribute,
+   publicly display, publicly perform, sublicense, sell or otherwise exploit
+   the Covered Material, in whole or in part, is granted, whether by
+   implication, estoppel or otherwise, except as stated in section 3.
+
+3. Uses permitted by law. Nothing in this notice limits any use that
+   applicable law permits without the copyright holder's permission, such as
+   fair use, fair dealing, or quotation for criticism, review or reporting,
+   with sufficient acknowledgement of the source.
+
+4. Text and data mining. The copyright holder expressly reserves all rights
+   in the Covered Material for text and data mining, including the
+   reproduction, extraction or use of the Covered Material to train, fine-tune,
+   evaluate or otherwise develop machine learning or artificial intelligence
+   models or systems. This reservation is made under Article 4(3) of Directive
+   (EU) 2019/790 and any similar law.
+
+5. Third-party material. This notice does not apply to material owned by
+   others, including YouTube video thumbnails, which load from YouTube and
+   belong to each video's owner, fonts and software. Such material is
+   licensed under its own terms, as recorded in REUSE.toml, the NOTICE file
+   and the site's colophon.
+
+6. Trademarks. Nothing in this notice or in the Apache License, Version 2.0
+   that covers this repository's source code grants permission to use the
+   Mark Kurtz name, logo or marks, except as required for reasonable and
+   customary use in describing the origin of the material.
+
+7. No warranty. The Covered Material is provided "as is", without warranty
+   of any kind.
+
+8. Permissions. Requests for permission to use the Covered Material can be
+   made through the site report form, choosing "Request permission":
+   https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml

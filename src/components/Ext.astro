@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The external link marker: an arrow, and words for screen readers. Every link to another site
+// carries it. `quiet` keeps only the words, for a card that already shows its own arrow.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+
+interface Props {
+  quiet?: boolean;
+}
+
+const { quiet = false } = Astro.props;
+const t = useTranslations();
+---
+
+{!quiet && (
+  <span class="ext" aria-hidden="true">
+    <Icon name="arrow-up-right" />
+  </span>
+)}
+<span class="vh">{t("a11y.external")}</span>

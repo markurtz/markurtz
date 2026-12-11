@@ -1,0 +1,329 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The stage pipeline that pr, main, periodic and release call, so every event
+# runs the same jobs. One job per stage verb fans out over the changed blocks
+# that have that verb (.github/scripts/blocks.mjs reads .github/filters.yml and
+# `mise tasks ls`), so a new block needs no change here. The stages (quality,
+# functional, build, e2e) chain through `stage-*` gates, which pass when all
+# their jobs pass or skip and fail when anything before them failed. Tests run
+# alongside the quality jobs, and the functional gate waits for both.
+name: CI
+
+on:
+  workflow_call:
+    inputs:
+      full:
+        description: Run every block, whatever changed
+        type: boolean
+        default: false
+      level:
+        description: "Test level: sanity, regression, nightly or weekly"
+        type: string
+        default: sanity
+      cache:
+        description: "Cache trust level for the setup action: none, read or write (empty: write on main, read elsewhere)"
+        type: string
+        default: ""
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Weekly checks external links, which may be anywhere, so its firewall only logs.
+  EGRESS: ${{ inputs.level == 'weekly' && 'audit' || 'block' }}
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      quality: ${{ steps.blocks.outputs.quality }}
+      security: ${{ steps.blocks.outputs.security }}
+      test: ${{ steps.blocks.outputs.test }}
+      build: ${{ steps.blocks.outputs.build }}
+      e2e: ${{ steps.blocks.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+      - name: Detect changed paths
+        id: filter
+        if: ${{ !inputs.full }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: .github/filters.yml
+      - name: List each stage's blocks
+        id: blocks
+        env:
+          FULL: ${{ inputs.full }}
+          CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
+        run: |
+          args=("$CHANGED")
+          if [ "$FULL" = "true" ]; then args+=(--all); fi
+          node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
+          cat "$RUNNER_TEMP/blocks" >> "$GITHUB_OUTPUT"
+          { echo "### Blocks by stage"; sed 's/^/- /' "$RUNNER_TEMP/blocks"; } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------- quality
+  quality:
+    name: Quality
+    needs: [changes]
+    if: needs.changes.outputs.quality != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.quality || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+          egress: ${{ env.EGRESS }}
+      - run: mise run format --check --block "$BLOCK"
+        env:
+          BLOCK: ${{ matrix.block }}
+      - run: mise run lint --block "$BLOCK"
+        if: ${{ !cancelled() }}
+        env:
+          BLOCK: ${{ matrix.block }}
+      - name: Summarize
+        if: always()
+        env:
+          BLOCK: ${{ matrix.block }}
+          STATUS: ${{ job.status }}
+        run: |
+          echo "quality ($BLOCK): format --check, lint: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  security:
+    name: Scan
+    needs: [changes]
+    if: needs.changes.outputs.security != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.security || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # gitleaks scans the history.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+          egress: ${{ env.EGRESS }}
+      - run: mise run scan --block "$BLOCK" --sarif-dir sarif
+        env:
+          BLOCK: ${{ matrix.block }}
+          # zizmor's online audits use the read-only token.
+          GH_TOKEN: ${{ github.token }}
+      # Fork pull requests get a read-only token, so they skip the upload.
+      - name: Upload the SARIF reports to code scanning
+        if: ${{ !env.ACT && (!cancelled() && hashFiles('sarif/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) }}
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: sarif
+          category: scan-${{ matrix.block }}
+
+  stage-quality:
+    name: Quality gate
+    if: ${{ !cancelled() }}
+    needs: [changes, quality, security]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - name: Fail if any quality job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  # ---------------------------------------------------------------- functional
+  # Tests start with the quality jobs rather than after them, to save a stage's
+  # wait; the functional gate still needs both, so nothing past it runs on a
+  # quality failure.
+  test:
+    name: Test
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.test != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.test || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+          egress: ${{ env.EGRESS }}
+      # Unit and integration tests at the caller's level; coverage on pull
+      # requests and main (sanity and regression).
+      - run: |
+          args=(--unit --int --block "$BLOCK" "--$LEVEL")
+          if [ "$LEVEL" = sanity ] || [ "$LEVEL" = regression ]; then args+=(--cov); fi
+          mise run test "${args[@]}"
+        env:
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+      - name: Summarize
+        if: always()
+        env:
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+          STATUS: ${{ job.status }}
+        run: |
+          echo "test ($BLOCK): unit and integration at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  stage-functional:
+    name: Functional gate
+    if: ${{ !cancelled() }}
+    needs: [stage-quality, test]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - name: Fail if any test job or an earlier stage failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  # ---------------------------------------------------------------- build
+  build:
+    name: Build
+    needs: [changes, stage-functional]
+    if: ${{ !cancelled() && needs.stage-functional.result == 'success' && needs.changes.outputs.build != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.build || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+          egress: ${{ env.EGRESS }}
+      - run: mise run build --block "$BLOCK"
+        env:
+          BLOCK: ${{ matrix.block }}
+      # The build, downloadable from the run's page, and e2e's input.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !env.ACT }}
+        with:
+          name: ${{ matrix.block }}-out
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  stage-build:
+    name: Build gate
+    if: ${{ !cancelled() }}
+    needs: [stage-functional, build]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - name: Fail if any build job or an earlier stage failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  # ---------------------------------------------------------------- e2e
+  e2e:
+    name: E2E
+    needs: [changes, stage-build]
+    if: ${{ !cancelled() && needs.stage-build.result == 'success' && needs.changes.outputs.e2e != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.changes.outputs.e2e || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+          egress: ${{ env.EGRESS }}
+          # From nightly on, the browser tests load the real photos (Lighthouse stays offline).
+          site: ${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}
+      # The site the build stage made, tested as is: no rebuild.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !env.ACT }}
+        with:
+          name: ${{ matrix.block }}-out
+          path: out/
+      # act can't pass the build between jobs, so there e2e builds the site itself.
+      - name: Build the site in act
+        if: ${{ env.ACT }}
+        run: mise run build --block "$BLOCK"
+        env:
+          BLOCK: ${{ matrix.block }}
+      - run: mise run test --e2e --block "$BLOCK" "--$LEVEL"
+        env:
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !env.ACT && failure() }}
+        with:
+          name: ${{ matrix.block }}-playwright-report
+          path: playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Summarize
+        if: always()
+        env:
+          BLOCK: ${{ matrix.block }}
+          LEVEL: ${{ inputs.level }}
+          STATUS: ${{ job.status }}
+        run: |
+          echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  stage-e2e:
+    name: E2E gate
+    if: ${{ !cancelled() }}
+    needs: [stage-build, e2e]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      - name: Fail if any e2e job or an earlier stage failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

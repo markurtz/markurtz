@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Trusted facts about the PR behind a finished pr.yml run, for workflow_run jobs
+# (pr-report.yml). Everything comes from the GitHub API, never from
+# the PR run's artifacts, which the PR's own copy of pr.yml could have written.
+name: pr-info
+description: Find the open PR for a workflow_run and its site artifact
+
+inputs:
+  token:
+    description: A token that can read pull requests and the run's artifacts
+    required: true
+
+outputs:
+  number:
+    description: The PR number, empty when no open PR has this run's head commit
+    value: ${{ steps.info.outputs.number }}
+  same-repo:
+    description: true when the PR comes from a branch of this repository
+    value: ${{ steps.info.outputs.same-repo }}
+  has-site:
+    description: true when the run uploaded a `site` artifact
+    value: ${{ steps.info.outputs.has-site }}
+  author-is-bot:
+    description: true when the PR was opened by a bot account (the run's actor is whoever ran it last)
+    value: ${{ steps.info.outputs.author-is-bot }}
+  has-preview-label:
+    description: true when the PR carries the preview label (opts same-repo bot PRs into docs previews)
+    value: ${{ steps.info.outputs.has-preview-label }}
+
+runs:
+  using: composite
+  steps:
+    # The work is in .github/scripts/pr-info.mjs, with its tests; the caller has checked out the
+    # default branch, so the script is the trusted copy.
+    - name: Look up the PR and its artifacts
+      id: info
+      if: ${{ !env.ACT }}
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |-
+          const { lookUp } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-info.mjs`);
+          await lookUp({ github, context, core }, { runId: Number(process.env.RUN_ID), headSha: process.env.HEAD_SHA, headRepo: process.env.HEAD_REPO });

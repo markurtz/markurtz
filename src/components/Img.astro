@@ -1,0 +1,97 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A photo by key from content/media.yaml, with its space reserved: lazy unless it is the page's
+// main image. Its alt text is the page's, or else its media.yaml entry's. A photo kept in src/assets/photos goes through astro:assets, which makes its sizes
+// and formats; a placeholder shows its drawing from src/assets/placeholders; a `yt-` key shows YouTube's
+// thumbnail; a film's poster key (`<film>-poster`) shows its poster; any other photo loads from the
+// media host. A photo with a blurred preview in
+// media.yaml sits in a `.pic` wrapper over that preview, which shows while it loads;
+// the wrapper takes the photo's place in every layout, and the photo fills it.
+import { Image } from "astro:assets";
+import { imageByKey } from "../lib/content";
+import { imgAttrs, posterFilm, repoPhoto, unmark } from "../lib/html";
+import { ytThumb } from "../lib/youtube";
+
+interface Props {
+  key: string;
+  alt?: string | undefined;
+  sizes?: string;
+  priority?: boolean;
+  cls?: string;
+}
+
+const { key, sizes = "100vw", priority = false, cls } = Astro.props;
+// A YouTube thumbnail or a film's poster has no media.yaml entry of its own.
+const record = ytThumb(key) || posterFilm(key) ? undefined : imageByKey(key);
+const alt = Astro.props.alt ?? record?.alt ?? "";
+const local = repoPhoto(key);
+const a = local ? undefined : imgAttrs(Astro.locals.ctx, key);
+const preview = record?.preview;
+const size = local ?? a;
+---
+
+{preview && size ? (
+  <span class={`pic${cls ? ` ${cls}` : ""}`}>
+    <img
+      class="pic-blur"
+      src={preview}
+      width={size.width}
+      height={size.height}
+      alt=""
+      aria-hidden="true"
+    />
+    {local ? (
+      <Image
+        src={local}
+        widths={[Math.round(local.width / 2), local.width]}
+        sizes={sizes}
+        alt={unmark(alt)}
+        decoding="async"
+        fetchpriority={priority ? "high" : undefined}
+        loading={priority ? "eager" : "lazy"}
+      />
+    ) : (
+      a && (
+        <img
+          src={a.src}
+          srcset={a.srcset}
+          sizes={a.srcset ? sizes : undefined}
+          width={a.width}
+          height={a.height}
+          alt={unmark(alt)}
+          decoding="async"
+          fetchpriority={priority ? "high" : undefined}
+          loading={priority ? undefined : "lazy"}
+        />
+      )
+    )}
+  </span>
+) : local ? (
+  <Image
+    src={local}
+    class={cls || undefined}
+    widths={[Math.round(local.width / 2), local.width]}
+    sizes={sizes}
+    alt={unmark(alt)}
+    decoding="async"
+    fetchpriority={priority ? "high" : undefined}
+    loading={priority ? "eager" : "lazy"}
+  />
+) : (
+  a && (
+    <img
+      class={cls || undefined}
+      src={a.src}
+      srcset={a.srcset}
+      sizes={a.srcset ? sizes : undefined}
+      width={a.width}
+      height={a.height}
+      alt={unmark(alt)}
+      decoding="async"
+      fetchpriority={priority ? "high" : undefined}
+      loading={priority ? undefined : "lazy"}
+    />
+  )
+)}

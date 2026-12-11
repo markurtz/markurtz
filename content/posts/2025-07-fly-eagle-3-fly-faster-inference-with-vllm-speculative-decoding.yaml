@@ -1,0 +1,7 @@
+title: "Fly Eagle(3) fly: Faster inference with vLLM & speculative decoding"
+date: 2025-07-01
+section: professional
+sub: research
+source: Red Hat Developer
+url: https://developers.redhat.com/articles/2025/07/01/fly-eagle3-fly-faster-inference-vllm-speculative-decoding
+excerpt: "How EAGLE-3 speculative decoding speeds up generation in vLLM without changing the outputs."

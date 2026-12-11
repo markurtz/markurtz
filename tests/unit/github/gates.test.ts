@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The jobs that sum up a run see every job they cover. An all-green job (the
+// required check) and the ci-failure reporters need every other job of their workflow; each stage
+// gate needs the gate before it, and every job sits under some gate. A job left out of `needs`
+// can fail without failing the check.
+import { describe, expect, test } from "vitest";
+import { type Job, readWorkflow, type Workflow, workflows } from "../../helpers/workflows";
+
+const ALLS_GREEN = /^re-actors\/alls-green@/;
+const REPORTER = /^(\.|\$)\/\.github\/actions\/ci-failure$/;
+const GATE = / gate$/;
+
+const isAllGreen = (j: Job): boolean => j.steps.some((s) => ALLS_GREEN.test(s.uses ?? ""));
+const isReporter = (j: Job): boolean => j.steps.some((s) => REPORTER.test(s.uses ?? ""));
+const isGate = (j: Job): boolean => GATE.test(j.name ?? "");
+
+/** The events a job's `if:` limits it to, or none when it names just one with `==`. */
+const onlyEvent = (j: Job): string | undefined =>
+  /github\.event_name\s*==\s*'([\w-]+)'/.exec(j.if ?? "")?.[1];
+
+/** The events a job's `if:` rules out with `!=`. */
+const skipsEvents = (j: Job): string[] =>
+  [...(j.if ?? "").matchAll(/github\.event_name\s*!=\s*'([\w-]+)'/g)].map((m) => m[1] ?? "");
+
+/** What a workflow's summing-up jobs miss. */
+const gateProblems = (w: Workflow): string[] => {
+  const problems: string[] = [];
+  const others = (self: Job): Job[] =>
+    w.jobs.filter((j) => j.id !== self.id && !isReporter(j) && !isAllGreen(j));
+  for (const j of w.jobs.filter(isAllGreen)) {
+    const missing = others(j).filter((o) => !j.needs.includes(o.id));
+    if (missing.length > 0)
+      problems.push(`${w.file}: ${j.id} misses ${missing.map((o) => o.id).join(", ")}`);
+  }
+  const reporters = w.jobs.filter(isReporter);
+  if (reporters.length > 0) {
+    const covered = new Set(reporters.flatMap((r) => r.needs));
+    // A job that only runs on an event every reporter skips can't be reported, so it's left out.
+    const skipped = new Set(
+      skipsEvents(reporters[0] as Job).filter((e) =>
+        reporters.every((r) => skipsEvents(r).includes(e)),
+      ),
+    );
+    const missing = others(reporters[0] as Job).filter(
+      (o) => !covered.has(o.id) && !skipped.has(onlyEvent(o) ?? ""),
+    );
+    if (missing.length > 0)
+      problems.push(`${w.file}: no ci-failure job needs ${missing.map((o) => o.id).join(", ")}`);
+  }
+  const gates = w.jobs.filter(isGate);
+  if (gates.length > 0) {
+    for (const [i, g] of gates.entries()) {
+      const before = gates[i - 1];
+      if (before && !g.needs.includes(before.id))
+        problems.push(`${w.file}: ${g.id} doesn't need the gate before it, ${before.id}`);
+    }
+    const underGate = new Set(gates.flatMap((g) => g.needs));
+    const loose = w.jobs.filter((j) => !isGate(j) && !underGate.has(j.id));
+    if (loose.length > 0)
+      problems.push(`${w.file}: no stage gate needs ${loose.map((j) => j.id).join(", ")}`);
+  }
+  return problems;
+};
+
+describe("gates and reporters cover their jobs", { tags: ["smoke"] }, () => {
+  test.each(workflows().map((w) => [w.file, w] as const))("%s", (_, w) => {
+    expect(gateProblems(w)).toEqual([]);
+  });
+});
+
+/** A sample workflow with these jobs. */
+const sample = (jobs: string): Workflow => readWorkflow("s.yml", `on: push\njobs:\n${jobs}`);
+
+/** A ci-failure job that needs these jobs. */
+const report = (needs: string): string =>
+  `    needs: [${needs}]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+
+describe("gateProblems", { tags: ["sanity"] }, () => {
+  const green = `    steps:\n      - uses: re-actors/alls-green@x\n`;
+
+  test("an all-green job that needs every job passes; one that misses a job fails", () => {
+    expect(gateProblems(sample(`  a: {}\n  b: {}\n  ok:\n    needs: [a, b]\n${green}`))).toEqual(
+      [],
+    );
+    expect(gateProblems(sample(`  a: {}\n  b: {}\n  ok:\n    needs: [a]\n${green}`))).toEqual([
+      "s.yml: ok misses b",
+    ]);
+  });
+
+  test("a stage gate must need the gate before it, and every job sits under one", () => {
+    const jobs = `  q: {}\n  g1:\n    name: One gate\n    needs: [q]\n  t:\n    needs: [g1]\n  g2:\n    name: Two gate\n    needs: [t]\n`;
+    expect(gateProblems(sample(jobs))).toEqual(["s.yml: g2 doesn't need the gate before it, g1"]);
+    expect(gateProblems(sample(`${jobs}  loose: {}\n`))).toContain(
+      "s.yml: no stage gate needs loose",
+    );
+  });
+
+  test("the ci-failure jobs together need every other job", () => {
+    expect(
+      gateProblems(sample(`  a: {}\n  b: {}\n  r1:\n${report("a")}  r2:\n${report("b")}`)),
+    ).toEqual([]);
+    expect(gateProblems(sample(`  a: {}\n  b: {}\n  r1:\n${report("a")}`))).toEqual([
+      "s.yml: no ci-failure job needs b",
+    ]);
+  });
+
+  test("a job that only runs on an event the reporters skip needn't be reported", () => {
+    const jobs =
+      `  a: {}\n  pr:\n    if: github.event_name == 'pull_request'\n` +
+      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+    expect(gateProblems(sample(jobs))).toEqual([]);
+  });
+});
+
+describe("ci.yml's test stage", { tags: ["smoke"] }, () => {
+  test("starts with the quality jobs, and the functional gate waits for both", () => {
+    const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
+    const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
+    expect(job("test")?.needs).toEqual(["changes"]);
+    expect(job("test")?.if).not.toContain("stage-quality");
+    expect(job("stage-functional")?.needs).toEqual(["stage-quality", "test"]);
+    expect(job("build")?.needs).toContain("stage-functional");
+  });
+});

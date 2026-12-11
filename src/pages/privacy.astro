@@ -1,0 +1,62 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Privacy: what the site collects, why, and for how long, and who else sees a visit.
+import Ext from "../components/Ext.astro";
+import Held from "../components/Held.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Prose from "../components/Prose.astro";
+import Base from "../layouts/Base.astro";
+import { pageCopy } from "../lib/content";
+import { pageContext } from "../lib/html";
+
+Astro.locals.ctx = pageContext("privacy/");
+const copy = pageCopy("privacy");
+const head = copy.rows?.["head"]?.[0] ?? [];
+const rows = copy.rows?.["collected"] ?? [];
+---
+
+<Base>
+  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede} art="home" />
+  <section class="section section--flush">
+    <div class="frame">
+      <div class="table-wrap card privacy-table">
+        <table>
+          <thead>
+            <tr>
+              {head.map((h) => (
+                <th scope="col">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr>
+                {row.map((cell) => {
+                  const link = /^\[(.+)\]\((https:\/\/[^)]+)\)$/.exec(cell);
+                  return (
+                    <td>
+                      {link ? (
+                        <a href={link[2]} rel="noopener">
+                          {link[1]}
+                          <Ext />
+                        </a>
+                      ) : (
+                        <Held text={cell} />
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="prose">
+        <Prose page="privacy" />
+      </div>
+      <p class="note-line">{copy.strings?.["fonts"]}</p>
+    </div>
+  </section>
+</Base>

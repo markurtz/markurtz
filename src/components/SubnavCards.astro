@@ -1,0 +1,73 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A hub page's sections as cards, each with a line and a count. Pointing at or focusing a card
+// leaves the page-top art as it is: it keeps its own subject and plays once, on load (Mark,
+// 2026-12-10, replacing pick D's swap).
+import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+
+interface Props {
+  cards: readonly {
+    name: string;
+    path: string;
+    icon: string;
+    desc: string;
+    count?: string | undefined;
+  }[];
+  /**
+   * Each card's counts, by its path. A number fills `{n}` in its count line, with `{s}` for a plural;
+   * named counts fill `{name}`, with `{name:s}` for a plural.
+   */
+  counts?: Readonly<Record<string, number | Readonly<Record<string, number>>>>;
+}
+
+const { cards, counts = {} } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const countLine = (
+  line: string,
+  n: number | Readonly<Record<string, number>> | undefined,
+): string =>
+  n === 0
+    ? t("hub.soon")
+    : Object.entries(typeof n === "number" ? { n } : (n ?? {})).reduce(
+        (out, [k, v]) =>
+          out
+            .replaceAll(`{${k}}`, String(v))
+            .replaceAll(k === "n" ? "{s}" : `{${k}:s}`, v === 1 ? "" : "s"),
+        line,
+      );
+---
+
+<section class="section section--flush" aria-label={t("hub.sections")}>
+  <div class="frame">
+    <ul class="sp-grid3 subnav-cards" role="list">
+      {cards.map(({ name, path, icon, desc, count = "" }) => (
+        <li class="sp-card">
+          <div class="sp-body">
+            <h2 class="sp-t">
+              <span class="sp-ic">
+                <Icon name={icon} />
+              </span>
+              <a class="stretch" href={ctx.href(path)}>
+                {name}
+              </a>
+              <span class="sp-go">
+                <Icon name="arrow-right" />
+              </span>
+            </h2>
+            <p class="sp-d">
+              <Held text={desc} />
+            </p>
+            <p class="sp-c">
+              <Held text={countLine(count, counts[path])} />
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

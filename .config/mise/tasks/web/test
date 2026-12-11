@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The site's tests (tests/README.md): Vitest for --unit and --int; Playwright with axe, then Lighthouse, on the built site for --e2e"
+#USAGE flag "--unit" help="Unit, component and in-browser script tests (Vitest)"
+#USAGE flag "--int" help="Integration tests: the built site read with no browser, and the helpers run as commands"
+#USAGE flag "--e2e" help="Browser tests (Playwright with axe), then Lighthouse"
+#USAGE flag "--smoke" help="Only smoke tests"
+#USAGE flag "--sanity" help="Smoke, sanity and on_pr tests, in Chromium (the default; pull requests)"
+#USAGE flag "--regression" help="Every intent but on_nightly and on_weekly, in Chromium (main)"
+#USAGE flag "--nightly" help="All but on_weekly, in Chromium, Firefox and WebKit"
+#USAGE flag "--weekly" help="Every test, in all three browsers"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
+#USAGE flag "--cov" help="Unit coverage over every unit test, whatever the level, failing below .config/coverage.toml's thresholds"
+#
+# With no type flag it runs every type. Each test has one intent tag (smoke,
+# sanity, regression) and at most one cadence tag (on_pr, on_main,
+# on_nightly, on_weekly) that moves it to another run. A
+# level runs the intents up to its own, plus on_pr, less any test whose
+# cadence is later. Browser tests run in Chromium up to regression and in all
+# three browsers from nightly, then Lighthouse at every level but smoke. In
+# CI an existing out/ is tested as is. Every browser run is offline: the
+# media host is answered from local images (tests/helpers/e2e.ts).
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+is() { [ "${1:-false}" = "true" ]; }
+
+unit=${usage_unit:-false} int=${usage_int:-false} e2e=${usage_e2e:-false}
+if ! is "$unit" && ! is "$int" && ! is "$e2e"; then unit=true int=true e2e=true; fi
+
+# Each level as a Vitest tag expression and Playwright tag regexes.
+later='on_main || on_nightly || on_weekly'
+if is "${usage_smoke:-false}"; then
+	level=smoke
+	tags="smoke && !($later)" grep='@smoke' invert='@on_(main|nightly|weekly)'
+elif is "${usage_weekly:-false}"; then
+	level=weekly tags='' grep='' invert=''
+elif is "${usage_nightly:-false}"; then
+	level=nightly tags='!on_weekly' grep='' invert='@on_weekly'
+elif is "${usage_regression:-false}"; then
+	level=regression tags='!(on_nightly || on_weekly)' grep='' invert='@on_(nightly|weekly)'
+else
+	level=sanity
+	tags="(smoke || sanity || on_pr) && !($later)" grep='@(smoke|sanity|on_pr)' invert='@on_(main|nightly|weekly)'
+fi
+case "$level" in
+	nightly | weekly) browsers=(chromium firefox webkit) ;;
+	*) browsers=(chromium) ;;
+esac
+
+install() {
+	local cmd=(playwright install)
+	if [ "${CI:-}" = "true" ]; then cmd+=(--with-deps); fi
+	pnpm exec "${cmd[@]}" "$@"
+}
+
+# Sets cmd to a Vitest run of these projects at the level.
+vitest_for() {
+	cmd=(vitest run --passWithNoTests)
+	for project in "$@"; do cmd+=(--project "$project"); done
+	if [ -n "$tags" ]; then cmd+=(--tagsFilter "$tags"); fi
+	if is "${usage_changed:-false}"; then cmd+=(--changed); fi
+}
+
+if is "$unit"; then
+	# The art scripts' tests run in Chromium (Vitest browser mode).
+	install chromium
+	# Coverage counts every unit test, whatever the level: a sanity run skips the
+	# regression tests that cover the deep cases, so it would always come up short.
+	if is "${usage_cov:-false}"; then
+		level_tags=$tags tags=''
+		vitest_for unit browser
+		cmd+=(--coverage)
+		tags=$level_tags
+	else
+		vitest_for unit browser
+	fi
+	step "unit ($level)" pnpm exec "${cmd[@]}"
+fi
+
+if is "$int"; then
+	# Builds the launch and dev sites once (tests/helpers/build-site.ts), then reads them.
+	vitest_for integration
+	step "integration ($level)" pnpm exec "${cmd[@]}"
+fi
+
+if is "$e2e"; then
+	if [ "${CI:-}" != "true" ] || [ ! -f out/index.html ]; then mise run --quiet web:build; fi
+	install "${browsers[@]}"
+	playwright=(playwright test --pass-with-no-tests)
+	if [ -n "$grep" ]; then playwright+=(--grep "$grep"); fi
+	if [ -n "$invert" ]; then playwright+=(--grep-invert "$invert"); fi
+	for browser in "${browsers[@]}"; do playwright+=("--project=$browser"); done
+	# The phone-size project is Chromium too, so it runs at every level (playwright.config.ts).
+	playwright+=("--project=chromium-phone")
+	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
+	step "e2e ($level: ${browsers[*]})" pnpm exec "${playwright[@]}"
+	if [ "$level" != "smoke" ]; then
+		# Lighthouse runs in Playwright's Chromium, so it needs no browser of its own.
+		CHROME_PATH=$(node --input-type=module -e \
+			'console.log((await import("@playwright/test")).chromium.executablePath())')
+		export CHROME_PATH
+		rc=lighthouserc.json
+		# Chrome's sandbox needs user namespaces, which neither act's root container nor GitHub's
+		# Ubuntu runner (AppArmor) allows; Playwright already launches it without one there. A
+		# developer's machine keeps the sandbox. A chromeFlags option on the command line would
+		# replace the file's flags rather than add to them, so CI gets a copy of the file with
+		# --no-sandbox added. lhci takes the flags as one string, which Lighthouse splits like a
+		# command line (hence the quotes in the file).
+		if [ -n "${ACT:-}" ] || [ "${CI:-}" = "true" ]; then
+			rc="$(mktemp -d)/lighthouserc.json"
+			node -e '
+				const [from, to] = process.argv.slice(1);
+				const fs = require("node:fs");
+				const rc = JSON.parse(fs.readFileSync(from, "utf8"));
+				rc.ci.collect.settings.chromeFlags += " --no-sandbox";
+				fs.writeFileSync(to, JSON.stringify(rc));
+			' lighthouserc.json "$rc"
+		fi
+		lhci=(lhci autorun "--config=$rc")
+		step lighthouse pnpm exec "${lhci[@]}"
+	fi
+fi
+exit "$STATUS"

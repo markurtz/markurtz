@@ -1,0 +1,14 @@
+{
+  "action": "checks_requested",
+  "merge_group": {
+    "head_sha": "@HEAD@",
+    "head_ref": "refs/heads/gh-readonly-queue/main/pr-1-@BASE@",
+    "base_sha": "@BASE@",
+    "base_ref": "refs/heads/main"
+  },
+  "repository": {
+    "full_name": "markurtz/markurtz",
+    "visibility": "public",
+    "default_branch": "main"
+  }
+}

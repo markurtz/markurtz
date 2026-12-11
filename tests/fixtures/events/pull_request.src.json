@@ -1,0 +1,29 @@
+{
+  "act": {
+    "touch": ["src/pages/index.astro"],
+    "blocks": {
+      "quality": ["repo", "web"],
+      "security": ["repo", "web"],
+      "test": ["repo", "web"],
+      "build": ["web"],
+      "e2e": ["web"]
+    }
+  },
+  "action": "synchronize",
+  "number": 1,
+  "pull_request": {
+    "number": 1,
+    "title": "fix: a page",
+    "body": "",
+    "user": { "login": "contributor", "type": "User" },
+    "head": { "ref": "fix/page", "sha": "@HEAD@", "repo": { "full_name": "markurtz/markurtz" } },
+    "base": { "ref": "main", "sha": "@BASE@", "repo": { "full_name": "markurtz/markurtz" } },
+    "labels": [],
+    "merged": false
+  },
+  "repository": {
+    "full_name": "markurtz/markurtz",
+    "visibility": "public",
+    "default_branch": "main"
+  }
+}

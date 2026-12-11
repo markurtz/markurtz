@@ -1,0 +1,57 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A list page: the page header, then the shared list template (pinned band first), then the foot
+// slot. The header's `meta` and `actions` slots pass through.
+import ListTemplate from "./ListTemplate.astro";
+import PageHeader from "./PageHeader.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import type { PageCopy } from "../lib/content";
+import { unmark } from "../lib/html";
+import type { Filter, Group, ListItem } from "../lib/list";
+
+interface Props {
+  copy: PageCopy;
+  trail?: readonly (readonly [string, string])[] | undefined;
+  items: readonly ListItem[];
+  groups?: readonly Group[];
+  view?: string;
+  noCount?: boolean;
+  countPlain?: boolean;
+}
+
+const { copy, trail, items, groups, view, noCount = false, countPlain = false } = Astro.props;
+const t = useTranslations();
+const s = copy.strings ?? {};
+const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
+const empty: readonly [string, string] | undefined =
+  s["empty"] && s["emptyHint"] ? [s["empty"], s["emptyHint"]] : undefined;
+---
+
+<PageHeader trail={trail} kicker={copy.kicker} title={copy.title} lede={copy.lede}>
+  {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
+  {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
+</PageHeader>
+<section
+  class="section section--list"
+  aria-label={unmark(s["label"] ?? fill("list.label", { title: copy.title }))}
+>
+  <div class="frame">
+    <ListTemplate
+      noun={s["noun"] ?? ""}
+      one={s["one"]}
+      filterLabel={s["filter"]}
+      items={items}
+      filters={filters}
+      groups={groups}
+      view={view}
+      pinLabel={s["pinned"] ?? t("list.pinned")}
+      noCount={noCount}
+      countPlain={countPlain}
+      empty={empty}
+    />
+  </div>
+</section>
+<slot />

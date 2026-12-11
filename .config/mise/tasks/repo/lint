@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Lint the repo's own files: Markdown, YAML, TOML, shell, spelling, workflows, locks, licensing, local links and the CHANGELOG"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
+#
+# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links
+# only; `test --int` checks external ones) and node:lint over the JavaScript and
+# TypeScript helpers. Whole repo: typos, jactionlint, mise.lock, reuse, .github/settings.toml's shape and the CHANGELOG's section
+# order.
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+select_files '\.md$'
+markdown=(${FILES[@]+"${FILES[@]}"})
+if [ -n "${markdown[*]:-}" ]; then
+	step markdown rumdl check --config .config/rumdl.toml "${markdown[@]}"
+fi
+select_files '\.ya?ml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step yaml yamllint --strict --config-file .config/yamllint.yaml "${FILES[@]}"
+fi
+select_files '\.toml$'
+if [ -n "${FILES[*]:-}" ]; then
+	step toml tombi lint --offline -qq "${FILES[@]}"
+fi
+select_shell
+if [ -n "${FILES[*]:-}" ]; then
+	step shell shellcheck --external-sources "${FILES[@]}"
+fi
+step spelling typos --config .config/typos.toml
+step workflows jactionlint --config-file .config/jactionlint.yaml
+# Offline: every tool and platform has a locked entry, so mise.lock must exist. The workflows
+# pin actions by SHA (uses.test.ts), and there is no actions.lock: its tool rewrites pins to tags.
+step "mise lockfile" mise lock --check
+if [ -e .github/workflows/actions.lock ]; then
+	step "no actions.lock" false
+	echo "  .github/workflows/actions.lock: remove it; the workflows pin actions by SHA" >&2
+fi
+# --lines prints one line per problem, and nothing when the repo is compliant.
+step licensing reuse lint --lines
+step settings node .config/mise/tasks/repo/lib/settings.ts check
+step changelog node .config/mise/tasks/repo/lib/changelog.ts
+step "README tables" node .config/mise/tasks/repo/lib/readmes.ts --todo
+if [ -n "${markdown[*]:-}" ]; then
+	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"
+fi
+select_files '^\.config/mise/tasks/.*\.[cm]?[jt]s$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
+fi
+exit "$STATUS"

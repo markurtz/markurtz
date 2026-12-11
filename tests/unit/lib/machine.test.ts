@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+import { describe, expect, test } from "vitest";
+import { content } from "../../../src/lib/content";
+import { SITE_URL } from "../../../src/lib/config";
+import { atom, jsonFeed, llms, robots, rss, securityTxt, sitemap } from "../../../src/lib/machine";
+import { siteConfig } from "../../../src/site.config";
+import { withCollections, withRecords } from "../../helpers/content";
+import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
+
+const xml = (text: string): Document => {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  expect(doc.querySelector("parsererror")).toBeNull();
+  return doc;
+};
+
+describe("machine files", { tags: ["sanity"] }, () => {
+  test("a preview build (/dev/ or a pull request) lists no pages in its sitemap", () => {
+    expect(xml(sitemap(true)).querySelectorAll("url")).toHaveLength(0);
+    expect(xml(sitemap(false)).querySelectorAll("url").length).toBeGreaterThan(0);
+  });
+
+  test("the site address comes from site.config.ts, and the sitemap and llms.txt use it", () => {
+    expect(SITE_URL).toBe(siteConfig.url);
+    const locs = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");
+    expect(locs.length).toBeGreaterThan(0);
+    expect(locs.filter((l) => !l.startsWith(siteConfig.url))).toEqual([]);
+    expect(llms()).toContain(siteConfig.url);
+  });
+
+  test("the RSS feed parses and lists every post with an absolute link", () => {
+    const items = [...xml(rss()).querySelectorAll("item")];
+    expect(items).toHaveLength(content.posts.length);
+    for (const item of items)
+      expect(item.querySelector("link")?.textContent).toMatch(/^https:\/\//);
+  });
+
+  test("the Atom feed parses", () => {
+    expect(xml(atom()).querySelectorAll("entry")).toHaveLength(content.posts.length);
+  });
+
+  test("the JSON feed is JSON Feed 1.1", () => {
+    const feed = JSON.parse(jsonFeed()) as { version: string; items: { id: string }[] };
+    expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
+    expect(feed.items).toHaveLength(content.posts.length);
+  });
+
+  test("the sitemap lists absolute addresses and no embeds", () => {
+    const locs = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");
+    expect(locs.length).toBeGreaterThan(20);
+    for (const loc of locs) expect(loc).toMatch(/^https?:\/\/[^ ]+\/$/);
+    expect(locs.some((l) => l.includes("/embed/"))).toBe(false);
+  });
+
+  test("robots.txt names the sitemap and lets crawlers reach the embeds, which say noindex", () => {
+    expect(robots(false)).toMatch(/^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
+    expect(robots(false)).not.toMatch(/^Disallow:/m);
+    expect(robots(true)).toMatch(/^Disallow: \/$/m);
+  });
+
+  test("llms.txt lists every feed and each Workshop project, and no Studio photo page", () => {
+    const text = llms();
+    for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
+      expect(text).toContain(`(${SITE_URL}${feed})`);
+    for (const w of content.workshop)
+      expect(text).toContain(`(${SITE_URL}workshop/${w.sub}/${w.slug}/)`);
+    expect(text).not.toMatch(/studio\/[^/]+\/\d+\/\)/);
+  });
+
+  test("llms.txt and the feeds show no held marks", () => {
+    for (const text of [llms(), rss(), atom(), jsonFeed()]) expect(text).not.toMatch(/⟦|\[confirm/);
+  });
+
+  test("security.txt expires a year after the build", () => {
+    const text = securityTxt(new Date("2026-12-07T12:00:00Z"));
+    expect(text).toMatch(/^Contact: https:\/\//m);
+    expect(text).toContain("Expires: 2027-12-07T00:00:00.000Z");
+  });
+});
+
+/** An archived post: listed with no link, since no copy is online. */
+const archived = (id: string, title: string) =>
+  buildPostEntry(id, { title, source: "Old blog", archived: true, date: "2020-01-01" });
+
+describe("feeds with other posts", { tags: ["sanity"] }, () => {
+  test("a hosted post links to its page here and names no source; an archived one links to the blog", async () => {
+    const machine = await withRecords(
+      {
+        hosted: [buildHostedEntry("2026-02-hosted-one", { title: "Hosted one" })],
+        posts: [
+          buildPostEntry("2026-01-gone", {
+            title: "Gone",
+            source: "Old blog",
+            archived: true,
+          }),
+        ],
+      },
+      () => import("../../../src/lib/machine"),
+    );
+    const items = [...xml(machine.rss()).querySelectorAll("item")];
+    const hosted = items.find((i) => i.querySelector("title")?.textContent === "Hosted one");
+    expect(hosted?.querySelector("link")?.textContent).toBe(`${SITE_URL}blog/hosted-one/`);
+    expect(hosted?.querySelector("source")).toBeNull();
+    const gone = items.find((i) => i.querySelector("title")?.textContent === "Gone");
+    expect(gone?.querySelector("link")?.textContent).toBe(`${SITE_URL}blog/`);
+    expect(gone?.querySelector("source")).toBeNull();
+  });
+
+  test("two archived posts get two ids, neither claimed as a permanent link", async () => {
+    const machine = await withRecords(
+      { posts: [archived("2020-01-first", "First"), archived("2020-01-second", "Second")] },
+      () => import("../../../src/lib/machine"),
+    );
+    const guids = [...xml(machine.rss()).querySelectorAll("item")]
+      .filter((i) => ["First", "Second"].includes(i.querySelector("title")?.textContent ?? ""))
+      .map((i) => i.querySelector("guid"));
+    expect(guids.map((g) => g?.getAttribute("isPermaLink"))).toEqual(["false", "false"]);
+    expect(new Set(guids.map((g) => g?.textContent)).size).toBe(2);
+    const ids = [...xml(machine.atom()).querySelectorAll("entry > id")].map((e) => e.textContent);
+    expect(new Set(ids).size).toBe(ids.length);
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { id: string }[] };
+    expect(new Set(feed.items.map((i) => i.id)).size).toBe(feed.items.length);
+  });
+
+  test("each feed carries a post's excerpt, and escapes its category and words", async () => {
+    const machine = await withCollections(
+      {
+        hosted: [],
+        posts: [
+          buildPostEntry("2026-01-odd", {
+            title: "Odd",
+            url: "https://example.com/a?b=1&c=2",
+            sub: "a&b" as never,
+            excerpt: "Fish & <chips>.",
+          }),
+        ],
+      },
+      () => import("../../../src/lib/machine"),
+    );
+    const item = xml(machine.rss()).querySelector("item");
+    expect(item?.querySelector("category")?.textContent).toBe("professional/a&b");
+    expect(item?.querySelector("description")?.textContent).toBe("Fish & <chips>.");
+    expect(item?.querySelector("link")?.textContent).toBe("https://example.com/a?b=1&c=2");
+    const entry = xml(machine.atom()).querySelector("entry");
+    expect(entry?.querySelector("summary")?.textContent).toBe("Fish & <chips>.");
+    expect(entry?.querySelector("category")?.getAttribute("term")).toBe("professional/a&b");
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { summary: string }[] };
+    expect(feed.items[0]?.summary).toBe("Fish & <chips>.");
+  });
+
+  test("a post with no excerpt has no summary in any feed", async () => {
+    const machine = await withCollections(
+      { hosted: [], posts: [buildPostEntry("2026-01-bare", { url: "https://example.com/" })] },
+      () => import("../../../src/lib/machine"),
+    );
+    expect(xml(machine.rss()).querySelector("item > description")).toBeNull();
+    expect(xml(machine.atom()).querySelector("entry > summary")).toBeNull();
+    expect(JSON.parse(machine.jsonFeed()).items[0]).not.toHaveProperty("summary");
+  });
+
+  test("with no posts, the Atom feed's update time is the epoch", async () => {
+    const machine = await withCollections(
+      { posts: [], hosted: [] },
+      () => import("../../../src/lib/machine"),
+    );
+    expect(xml(machine.atom()).querySelector("feed > updated")?.textContent).toBe(
+      new Date(0).toISOString(),
+    );
+  });
+});

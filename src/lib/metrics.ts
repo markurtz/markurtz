@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The numbers the site counts or fetches: GitHub stars across my repositories and Google Scholar
+ * citations, fetched once per build when FETCH_METRICS is 1 (the deploy sets it, so the weekly
+ * deploy refreshes them). Any other build, and any build whose fetch fails, uses the last numbers
+ * stored in `siteConfig.metrics`. Counts of papers, patents and talks come from the stored items.
+ * CI's egress firewall leaves Google Scholar out on purpose, so a deploy keeps the stored citation
+ * counts; update `citations` in src/site.config.ts by hand when they change.
+ *
+ * @module
+ */
+
+import { content, type Paper } from "./content";
+import { siteConfig } from "../site.config";
+
+/** How long one fetch may take before the stored numbers are used instead. */
+const TIMEOUT_MS = 15_000;
+/** Scholar lists at most this many papers on one profile page. */
+const SCHOLAR_PAGE = 100;
+/** A Scholar profile row's title link, then its "cited by" link, read within one table row. */
+const SCHOLAR_ROW =
+  /class="gsc_a_at"[^>]*>([^<]*)<\/a>[\s\S]*?class="gsc_a_ac[^"]*"[^>]*>(\d*)<\/a>/;
+/** The profile's total citations: the first number in its "Cited by" table. */
+const SCHOLAR_TOTAL = /class="gsc_rsb_std">(\d+)</;
+
+const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
+
+/** A title as Scholar and the site can both match it: lower case, letters and digits only. */
+const ENTITIES: Record<string, string> = { amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" };
+const titleKey = (title: string): string =>
+  title
+    .replace(/\*\*/g, "")
+    .replace(/&(amp|quot|#39|lt|gt);/g, (_, e: string) => ENTITIES[e] as string)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * A paper's count on Scholar: its exact title, or one title starting with the other. A title with
+ * no letters or digits matches nothing, since every title starts with the empty one.
+ */
+const scholarCites = (byTitle: ReadonlyMap<string, number>, title: string): number | undefined => {
+  const k = titleKey(title);
+  if (!k) return undefined;
+  const exact = byTitle.get(k);
+  if (exact !== undefined) return exact;
+  for (const [s, n] of byTitle) if (s.startsWith(k) || k.startsWith(s)) return n;
+  return undefined;
+};
+
+const get = async (url: string, headers: Record<string, string> = {}): Promise<Response> => {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res;
+};
+
+/**
+ * The stars on every public repository listed under Software, added up. A repository that fails is
+ * named in a warning and the others still count; since the stored number is a total, a partial sum
+ * never goes below it. Only when every repository fails does the stored number stand alone.
+ */
+const fetchStars = async (): Promise<number> => {
+  const token = env("GITHUB_TOKEN");
+  const headers: Record<string, string> = {
+    accept: "application/vnd.github+json",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+  const repos = content.software.filter((r) => !r.closed && !r.url);
+  const results = await Promise.allSettled(
+    repos.map(async (r) => {
+      const data = (await (
+        await get(`https://api.github.com/repos/${r.owner}/${r.name}`, headers)
+      ).json()) as {
+        stargazers_count?: number;
+      };
+      return data.stargazers_count ?? 0;
+    }),
+  );
+  const failed = results.flatMap((r, i) =>
+    r.status === "rejected" ? [{ repo: repos[i] as (typeof repos)[number], why: r.reason }] : [],
+  );
+  if (failed.length && failed.length === results.length) throw failed[0]?.why;
+  for (const { repo, why } of failed)
+    console.warn(`metrics: stars of ${repo.owner}/${repo.name} not fetched (${String(why)})`);
+  const sum = results.reduce((a, r) => a + (r.status === "fulfilled" ? r.value : 0), 0);
+  return failed.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
+};
+
+/** Total citations and each paper's, by title, from the Scholar profile. */
+const fetchScholar = async (): Promise<{ total: number; byTitle: Map<string, number> }> => {
+  const profile = siteConfig.profiles.find((p) => p.name === "Google Scholar");
+  if (!profile) throw new Error("no Google Scholar profile in site.config.ts");
+  const url = new URL(profile.url);
+  url.searchParams.set("hl", "en");
+  url.searchParams.set("pagesize", String(SCHOLAR_PAGE));
+  const html = await (await get(url.href, { "accept-language": "en" })).text();
+  const total = SCHOLAR_TOTAL.exec(html)?.[1];
+  if (!total) throw new Error("Scholar answered without a citation count (likely a robot check)");
+  const byTitle = new Map<string, number>();
+  for (const row of html.split(/<tr\b/)) {
+    const [, title = "", n] = SCHOLAR_ROW.exec(row) ?? [];
+    if (titleKey(title)) byTitle.set(titleKey(title), Number(n || 0));
+  }
+  return { total: Number(total), byTitle };
+};
+
+/** Runs one fetch, or says why it fell back to the stored number. */
+const attempt = async <T>(what: string, run: () => Promise<T>): Promise<T | undefined> => {
+  try {
+    return await run();
+  } catch (error) {
+    console.warn(`metrics: ${what} not fetched, using the stored number (${String(error)})`);
+    return undefined;
+  }
+};
+
+const fetching = env("FETCH_METRICS") === "1";
+const [stars, scholar] = fetching
+  ? await Promise.all([
+      attempt("GitHub stars", fetchStars),
+      attempt("Scholar citations", fetchScholar),
+    ])
+  : [undefined, undefined];
+
+/** GitHub stars across my repositories. */
+export const STARS: number = stars ?? siteConfig.metrics.stars;
+
+/** My citations on Google Scholar. */
+export const CITATIONS: number = scholar?.total ?? siteConfig.metrics.citations;
+
+/** A paper's citations: Scholar's count when it was fetched, else the stored one. */
+export const citesOf = (p: Paper): number | undefined =>
+  p.kind === "Paper" ? ((scholar && scholarCites(scholar.byTitle, p.title)) ?? p.cites) : undefined;
+
+/** A count as the stats row writes it: 9,200 as "9.2k". */
+export const compact = (n: number): string =>
+  n >= 1000 ? `${(Math.round(n / 100) / 10).toString()}k` : String(n);
+
+/** How many papers and patents are stored. */
+export const PAPERS: number = content.research.filter((p) => p.kind === "Paper").length;
+export const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
+
+/** A profile's handle with `{papers}` and `{citations}` filled in. */
+export const filledHandle = (handle: string): string =>
+  handle
+    .replace("{papers}", PAPERS.toLocaleString("en-US"))
+    .replace("{citations}", CITATIONS.toLocaleString("en-US"));
+
+/** The stats row on Home: each number and its label's key. */
+export const homeStats = (): readonly {
+  value: string;
+  label: "stats.stars" | "stats.papers" | "stats.patents" | "stats.talks";
+  n?: number;
+}[] => [
+  { value: compact(STARS), label: "stats.stars" },
+  { value: String(PAPERS), label: "stats.papers", n: CITATIONS },
+  { value: String(PATENTS), label: "stats.patents" },
+  { value: String(content.talks.length), label: "stats.talks" },
+];

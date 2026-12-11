@@ -1,0 +1,16 @@
+id: llm-compressor
+owner: vllm-project
+name: llm-compressor
+desc: "Quantization and sparsity for LLMs, ready to serve in vLLM."
+kind: library
+role: Creator
+lang: Python
+year: 2024
+status: Active
+tags:
+  - quantization
+  - sparsity
+org: neural-magic
+size: f
+pin: true
+order: 1

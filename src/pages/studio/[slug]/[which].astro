@@ -1,0 +1,122 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One photo's or film's own page: what a copied link opens, with its own preview.
+import type { GetStaticPaths } from "astro";
+import FilmTag from "../../../components/FilmTag.astro";
+import Held from "../../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "../../../components/Img.astro";
+import KickLine from "../../../components/KickLine.astro";
+import LinkBtn from "../../../components/LinkBtn.astro";
+import Pager from "../../../components/Pager.astro";
+import StudioUp from "../../../components/StudioUp.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { fill, stPlace } from "../../../lib/cards";
+import { content, type Work } from "../../../lib/content";
+import { dims, pageContext, unmark } from "../../../lib/html";
+import {
+  itemAlt,
+  itemLinks,
+  itemName,
+  itemPath,
+  studioItemsOf,
+  workKick,
+  workWhen,
+  type Which,
+} from "../../../lib/studio";
+
+export const getStaticPaths = (() =>
+  content.studio.flatMap((s) =>
+    studioItemsOf(s).map((which) => ({
+      params: { slug: s.slug, which: String(which) },
+      props: { s, which },
+    })),
+  )) satisfies GetStaticPaths;
+
+const { s, which } = Astro.props as { s: Work; which: Which };
+const ctx = pageContext(itemPath(s, which));
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const list = studioItemsOf(s);
+const at = list.indexOf(which);
+const film = which === "film" ? s.film : undefined;
+const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
+const name = itemName(s, which);
+const alt = itemAlt(s, which);
+const link = itemLinks(ctx, s)(which);
+const near = (d: number): [string, string] | null => {
+  const other = list[at + d];
+  return other === undefined
+    ? null
+    : [
+        other === "film" ? t("item.film") : fill("item.pagerPhoto", { n: other }),
+        itemPath(s, other),
+      ];
+};
+const [w, h] = key ? dims(key) : [16, 9];
+const workHref = ctx.href(`studio/${s.slug}/`);
+---
+
+<Base>
+  <article class="item-page">
+    <div class="frame item-head">
+      <KickLine text={workKick(s)} />
+      <h1 class="h2 item-title">
+        <StudioUp />
+        <a class="ph-up" href={workHref}>
+          <Held text={s.title} />
+        </a>
+        <span class="ph-sep" aria-hidden="true">
+          /
+        </span>
+        <span class="ph-here">{name}</span>
+      </h1>
+      <p class="muted item-meta">
+        <Icon name="pin" />
+        <Held text={`${stPlace(s, false)} · ${workWhen(s)}`} />
+      </p>
+    </div>
+    <div class="frame">
+      <figure class="item-fig">
+        {film ? (
+          <div class="item-media item-media--film">
+            <FilmTag film={ctx.film(film.key)} label={alt} />
+            <LinkBtn
+              copy={link.page}
+              embed={link.embed}
+              label={t("item.thisFilm")}
+              title={fill("studio.film", { title: s.title })}
+              film
+            />
+          </div>
+        ) : (
+          key && (
+            <div class="item-media" data-gallery data-caption={unmark(s.title)}>
+              <a href={ctx.src(key)} data-full={ctx.src(key)} data-lightbox data-link={link.page}>
+                <Img key={key} alt={alt} sizes="(min-width: 1100px) 1100px, 100vw" priority />
+              </a>
+              <LinkBtn
+                copy={link.page}
+                embed={link.embed}
+                label={t("item.thisPhoto")}
+                ratio={w / h}
+                title={alt}
+              />
+            </div>
+          )
+        )}
+        <figcaption class="item-cap">
+          {name} ·{" "}
+          <a href={workHref}>
+            <Held text={fill("item.seeAll", { title: s.title })} />
+          </a>{" "}
+          · {t("item.license")}
+        </figcaption>
+      </figure>
+    </div>
+  </article>
+  <Pager prev={near(-1)} next={near(1)} />
+</Base>

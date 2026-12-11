@@ -1,0 +1,16 @@
+id: activation-sparsity-icml-2020
+kind: Paper
+title: Inducing and Exploiting Activation Sparsity for Fast Inference on Deep Neural Networks
+authors: "**M. Kurtz**, J. Kopinsky, R. Gelashvili, A. Matveev, J. Carr, M. Goin, W. Leiserson, S. Moore, N. Shavit, D. Alistarh"
+venue: ICML 2020
+year: 2020
+cites: 279
+links:
+  - label: PMLR
+    url: https://proceedings.mlr.press/v119/kurtz20a.html
+tags:
+  - sparsity
+org: neural-magic
+pin: true
+result: Inducing sparse activations and skipping the zeros speeds up CPU inference by up to 1.75× with no loss in accuracy.
+order: 14

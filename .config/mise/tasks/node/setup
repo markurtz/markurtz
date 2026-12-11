@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Install the npm packages from pnpm-lock.yaml (--lock: rewrite the lockfile only)"
+#MISE hide=true
+#USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
+#USAGE flag "--hooks" help="Also install the commit hook"
+#USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
+set -euo pipefail
+if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+if [ "${usage_lock:-false}" = "true" ]; then exec pnpm install --lockfile-only --silent; fi
+exec pnpm install --frozen-lockfile --silent

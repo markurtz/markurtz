@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# ==============================================================================
+# REUSE: licensing for files that cannot carry an SPDX comment header
+# ==============================================================================
+# Spec: https://reuse.software/spec-3.3/. Checked by `mise run lint` (reuse lint).
+# Every other file carries its own two-line SPDX header.
+# REUSE-IgnoreStart
+
+version = 1
+SPDX-PackageName = "markurtz"
+SPDX-PackageSupplier = "Mark Kurtz"
+SPDX-PackageDownloadLocation = "https://github.com/markurtz/markurtz"
+
+[[annotations]]
+# Lockfiles, generated files, marker files.
+path = [
+  "**/NOTICE",
+  "**/*.lock",
+  # mise lock's per-tool dependency locks for the PyPI and npm tools.
+  ".config/mise/locks/**",
+  ".git-blame-ignore-revs",
+  "**/*.json",
+  "**/*.jsonc",
+  "pnpm-lock.yaml",
+  # GitHub copies the PR template verbatim into new PR bodies and squash commits.
+  ".github/PULL_REQUEST_TEMPLATE.md",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Tool caches and generated output (type-check caches and Astro's generated
+# types). All are gitignored, but on a fresh checkout the type checks write them
+# while `mise run check` runs reuse in parallel, after reuse has read the ignore list.
+path = ["**/*.tsbuildinfo", ".astro/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
+# the notice and the colophon say.
+path = ["content/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright Mark Kurtz"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# The brand: page art, the mark, icons, favicons, link-preview banners and the portrait,
+# all rights reserved. The code that renders them, including the art runtime in
+# src/scripts/art, is Apache-2.0.
+path = [
+  "src/assets/art/**",
+  "src/assets/mark/**",
+  "src/assets/photos/**",
+  "public/favicon.ico",
+  "public/favicon.svg",
+  "public/apple-touch-icon.png",
+  "public/icons/**",
+  "public/og/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright Mark Kurtz"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# Papers and reports the site hosts, as their authors wrote them.
+path = ["public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2016 Mark Kurtz, Tushar Mathew and Ethan Glassman"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+# REUSE-IgnoreEnd

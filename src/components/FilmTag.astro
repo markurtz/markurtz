@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A film player, or the placeholder image while the film has no file.
+import { fill } from "../lib/cards";
+import type { FilmSource } from "../lib/html";
+import { unmark } from "../lib/html";
+
+interface Props {
+  film: FilmSource;
+  /** The player's accessible name. */
+  label: string;
+  /** Whether to reserve the film's 960×540 box. */
+  sized?: boolean;
+}
+
+const { film, label, sized = true } = Astro.props;
+const size = sized ? { width: "960", height: "540" } : {};
+const name = unmark(label);
+---
+
+{film.src ? (
+  <video
+    controls
+    playsinline
+    preload="none"
+    poster={film.poster}
+    src={film.src}
+    {...size}
+    aria-label={name}
+  />
+) : (
+  <img src={film.poster} {...size} alt={fill("studio.soon", { label: name })} decoding="async" />
+)}

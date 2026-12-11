@@ -1,0 +1,52 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One hosted post (content/posts/<yyyy-mm>-<slug>/index.mdx): its header, its words, and more posts.
+// Posts can use the site's components by name, such as <Video>.
+import type { GetStaticPaths } from "astro";
+import { getCollection, render } from "astro:content";
+import PageHeader from "../../components/PageHeader.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import VideoButton from "../../components/VideoButton.astro";
+import { useTranslations } from "../../i18n/utils";
+import Base from "../../layouts/Base.astro";
+import { cap, fill, sectionName } from "../../lib/cards";
+import { hostedSlug } from "../../lib/content/load";
+import { longDate, pageContext } from "../../lib/html";
+
+export const getStaticPaths = (async () =>
+  (await getCollection("hosted")).map((entry) => ({
+    params: { slug: hostedSlug(entry.id) },
+    props: { entry },
+  }))) satisfies GetStaticPaths;
+
+const { entry } = Astro.props;
+const post = entry.data;
+Astro.locals.ctx = pageContext(`blog/${hostedSlug(entry.id)}/`);
+const t = useTranslations();
+const { Content } = await render(entry);
+---
+
+<Base>
+  <article class="detail">
+    <PageHeader
+      trail={[
+        [t("nav.blog"), "blog/"],
+        [post.title, ""],
+      ]}
+      kicker={`${sectionName(post.section)} · ${cap(post.sub)}`}
+      title={post.title}
+      lede={post.excerpt}
+      meta={`${longDate(post.date)} · ${fill("post.readTime", { n: post.read ?? 4 })}`}
+      art="blog"
+      cls="ph--detail"
+    />
+    <section class="section section--flush">
+      <div class="frame prose">
+        <Content components={{ Video: VideoButton }} />
+      </div>
+    </section>
+  </article>
+  <PostStrip section={post.section} sub={post.sub} />
+</Base>

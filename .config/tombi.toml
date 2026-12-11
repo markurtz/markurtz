@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Tombi: TOML formatter and schema linter (mise run format / lint).
+# Auto-discovered from .config/tombi.toml. Options: https://tombi-toml.github.io/tombi/docs/configuration/
+toml-version = "v1.0.0"
+
+[files]
+include = ["**/*.toml"]
+exclude = [
+  "node_modules/**",
+  "site/**",
+  ".config/mise/locks/**",
+  "**/*.lock",
+]
+
+[format.rules]
+indent-width = 2
+group-blank-lines-limit = 2
+trailing-comment-space-width = 1
+
+# Keep the hand-written order of keys and array values, such as the tool pins in
+# .config/mise/conf.d/ and the sections of .github/settings.toml.
+[schema.format.rules.array-values-order]
+enabled = false
+
+[schema.format.rules.table-keys-order]
+enabled = false

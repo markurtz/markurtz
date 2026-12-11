@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// Read by Mend's hosted Renovate app (github.com/apps/renovate). It cannot run
+// commands after an upgrade, so it updates pnpm-lock.yaml and mise.lock itself; if a
+// PR then fails `format --check`, run `mise run format` on its branch.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  enabledManagers: ["mise", "github-actions", "npm", "pre-commit"],
+  timezone: "UTC",
+  schedule: ["before 6am on monday"],
+  labels: ["deps"],
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deps",
+  dependencyDashboard: true,
+  minimumReleaseAge: "7 days",
+  minimumReleaseAgeBehaviour: "timestamp-optional",
+  minimumReleaseAgePackageManagerSync: true,
+  internalChecksFilter: "strict",
+  platformAutomerge: true,
+  automergeType: "pr",
+  rangeStrategy: "auto",
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: {
+    enabled: true,
+    labels: ["deps", "type:security"],
+    minimumReleaseAge: null,
+    schedule: ["at any time"],
+  },
+  packageRules: [
+    {
+      description: "Major releases wait 14 days (7 days for minors and patches).",
+      matchUpdateTypes: ["major"],
+      minimumReleaseAge: "14 days",
+    },
+    {
+      description: "Digest pinning adds immutability without moving the version; do not block on release age.",
+      matchUpdateTypes: ["pinDigest"],
+      minimumReleaseAge: null,
+    },
+    {
+      matchManagers: ["npm"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "npm dependencies",
+    },
+    {
+      matchManagers: ["github-actions", "mise", "pre-commit"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "toolchain",
+    },
+    {
+      description: "Actions change protected .github/ files: a person merges.",
+      matchManagers: ["github-actions"],
+      automerge: false,
+    },
+    {
+      description: "mise lockfile sidecars belong only to the mise manager.",
+      matchFileNames: ["**/.config/mise/locks/**", "**/.mise/locks/**"],
+      matchManagers: ["!mise"],
+      enabled: false,
+    },
+  ],
+  "pre-commit": {
+    enabled: true,
+  },
+}

@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# OpenSSF Security Insights (schema 2.2.0) for markurtz.com and its source.
+# Kept by hand: update last-updated and last-reviewed when it changes.
+header:
+  schema-version: "2.2.0"
+  last-updated: "2026-12-11"
+  last-reviewed: "2026-12-09"
+  url: "https://raw.githubusercontent.com/markurtz/markurtz/main/.github/security-insights.yml"
+  comment: "Mark Kurtz's personal website: a static site on GitHub Pages, with no API. The newest release is served at the root and main at /dev/. Releases are tagged GitHub releases with notes only: no packages or release artifacts are published."
+project:
+  name: "markurtz"
+  homepage: "https://markurtz.com"
+  administrators:
+    - name: "Mark Kurtz"
+      primary: true
+      social: "https://github.com/markurtz"
+  repositories:
+    - name: "markurtz"
+      url: "https://github.com/markurtz/markurtz"
+      comment: "The source of markurtz.com, a static site on GitHub Pages. There is no API."
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    policy: "https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md"
+repository:
+  url: "https://github.com/markurtz/markurtz"
+  status: "active"
+  accepts-change-request: false
+  accepts-automated-change-request: true
+  core-team:
+    - name: "Mark Kurtz"
+      primary: true
+      social: "https://github.com/markurtz"
+  license:
+    url: "https://github.com/markurtz/markurtz/blob/main/LICENSE"
+    expression: "Apache-2.0"
+  security:
+    assessments:
+      self:
+        comment: "No formal self-assessment; the policy and scope are in .github/SECURITY.md."
+    tools:
+      - name: "gitleaks"
+        type: "secret"
+        rulesets:
+          - "default"
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: "mise audit"
+        type: "other"
+        rulesets:
+          - "default"
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: "osv-scanner"
+        type: "SCA"
+        rulesets:
+          - "default"
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: "zizmor"
+        type: "SAST"
+        rulesets:
+          - "default"
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: "CodeQL"
+        type: "SAST"
+        rulesets:
+          - "default"
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+  documentation:
+    dependency-management-policy: "https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md#dependency-policy"
+    security-policy: "https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md"

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What the head of every page needs beyond its route's row: the theme script and its hash, the
+ * Content Security Policy, preview images and the Person data on Home. `Base.astro` writes the head.
+ *
+ * @module
+ */
+
+import { createHash } from "node:crypto";
+import {
+  ANALYTICS_REPORT,
+  ANALYTICS_SCRIPT,
+  ANALYTICS_TOKEN,
+  MEDIA_BASE,
+  absolute,
+} from "./config";
+import type { PageMeta } from "./routes";
+import { ytThumb } from "./youtube";
+import { siteConfig } from "../site.config";
+
+/**
+ * Applies the saved theme before first paint, so a dark-theme visitor never sees a light flash.
+ * "system" (the default) sets nothing and lets prefers-color-scheme decide.
+ */
+export const THEME_SCRIPT =
+  '(()=>{try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}})();';
+
+/** The CSP source for one inline script. */
+export const scriptHash = (script: string): string =>
+  `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
+
+/** The CSP source for one inline style element. */
+export const styleHash: (style: string) => string = scriptHash;
+
+/** The origin of an absolute address, or nothing for a relative one. */
+export const originOf = (url: string): string[] =>
+  /^https?:\/\//.test(url) ? [new URL(url).origin] : [];
+
+/** Where YouTube's thumbnails come from (src/lib/youtube.ts), for the image sources of a CSP. */
+export const YT_THUMBS = "https://i.ytimg.com";
+
+/**
+ * The Content Security Policy every page carries in a meta element. Pages on GitHub Pages
+ * cannot send headers, so frame-ancestors and reporting wait for a host that can.
+ */
+export const csp = (): string => {
+  const media = originOf(MEDIA_BASE);
+  // Page counts: Cloudflare's beacon, in the production build only.
+  const beacon = ANALYTICS_TOKEN ? [new URL(ANALYTICS_SCRIPT).origin] : [];
+  const report = ANALYTICS_TOKEN ? [ANALYTICS_REPORT] : [];
+  const policy: [string, string[]][] = [
+    ["default-src", ["'self'"]],
+    ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
+    // No inline styles: a photo's aspect ratio is a class.
+    ["style-src", ["'self'"]],
+    ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],
+    ["media-src", ["'self'", ...media]],
+    ["font-src", ["'self'"]],
+    ["frame-src", ["https://www.youtube-nocookie.com"]],
+    ["connect-src", ["'self'", ...report]],
+    ["form-action", ["'self'"]],
+    ["base-uri", ["'self'"]],
+    ["object-src", ["'none'"]],
+  ];
+  return policy.map(([k, v]) => `${k} ${v.join(" ")}`).join("; ");
+};
+
+/** The absolute address of a photo or film file, for link previews. */
+export const mediaUrl = (file: string): string => `${MEDIA_BASE}${file}`;
+
+/** The link-preview image for a page: its photo or film poster cropped to 1200×630, else the section banner. */
+export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>
+  // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.
+  page.film ? `${page.film.key}-poster` : page.image && !ytThumb(page.image) ? page.image : "";
+
+/** The schema.org Person on the home page. */
+export const personLd = (): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: siteConfig.name,
+  url: absolute(),
+  jobTitle: siteConfig.job.title,
+  worksFor: { "@type": "Organization", name: siteConfig.job.org },
+  sameAs: siteConfig.profiles.map((p) => p.url),
+});
+
+/** The share banner for a page: PNG, because link previews don't read SVG. */
+export const banner = (path: string): string =>
+  ["professional", "workshop", "studio", "blog"].find((s) => path.startsWith(`${s}/`)) ?? "default";

@@ -1,0 +1,61 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Photos as a timeline of moments, like the list pages' year rail. A line on top jumps to each
+// moment. The whole timeline is one viewer set (film first, if any).
+import Gallery from "./Gallery.astro";
+import Held from "./Held.astro";
+import JumpBar from "./JumpBar.astro";
+import { fill } from "../lib/cards";
+import type { Moment } from "../lib/gallery";
+import { unmark } from "../lib/html";
+import { MIN_JUMPS } from "../lib/list";
+import type { ItemLink, Which } from "../lib/studio";
+
+interface Props {
+  caption: string;
+  moments: readonly Moment[];
+  film?: { readonly key: string } | null;
+  links?: ((which: Which) => ItemLink) | undefined;
+  story?: readonly string[];
+  alt: (n: number) => string;
+}
+
+const { caption, moments, film = null, links, story = [], alt } = Astro.props;
+const { ctx } = Astro.locals;
+const f = film ? ctx.film(film.key) : null;
+const marks = moments.map((m) => ({ id: m.id, label: m.label, at: m.at, n: m.items.length }));
+const filmAttrs =
+  film && f?.src
+    ? {
+        "data-film": f.src,
+        "data-film-poster": f.poster,
+        ...(links ? { "data-film-link": links("film").page } : {}),
+      }
+    : {};
+---
+
+<div class="ptl" data-gallery data-timeline data-caption={unmark(caption)} {...filmAttrs}>
+  {marks.length >= MIN_JUMPS && (
+    <div class="tl-row tl-row--solo">
+      <JumpBar marks={marks} label={fill("gallery.jump", { caption })} />
+    </div>
+  )}
+  {moments.map((m, i) => (
+    <section class="rail ptl-m" id={m.id} data-moment aria-label={unmark(m.label)}>
+      <h2 class="rail-y ptl-y">
+        <Held text={m.label} />
+        {m.sub && <small>{m.sub}</small>}
+      </h2>
+      <div>
+        <Gallery caption={caption} items={m.items} nested links={links} alt={alt} />
+        {story[i] && (
+          <p class="lede story">
+            <Held text={story[i]} />
+          </p>
+        )}
+      </div>
+    </section>
+  ))}
+</div>

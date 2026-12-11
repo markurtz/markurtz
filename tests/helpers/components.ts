@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// One working set of props for every component, from the real content (3
+// and 13): each component's own test starts from its sample, and the table tests render them all.
+import { readdirSync } from "node:fs";
+import { content, pageCopy, type Work } from "../../src/lib/content";
+import { homeCard, wsSmall } from "../../src/lib/cards";
+import { pageContext } from "../../src/lib/html";
+import { buildWork } from "./builders";
+import { mount, renderComponent } from "./render";
+import { postItems, softwareItems } from "../../src/lib/items";
+import { itemLinks, photoAlt, storyDays } from "../../src/lib/studio";
+
+/** A component's file name, such as `Btn.astro`. */
+export type ComponentName = string;
+
+/** What a sample renders: props, slots, and the page it sits on. */
+export interface Sample {
+  readonly props: Record<string, unknown>;
+  readonly slots?: Record<string, string>;
+  readonly path?: string;
+}
+
+const ctx = pageContext("");
+const first = <T>(list: readonly T[], test: (x: T) => boolean = () => true, what = "record"): T => {
+  const found = list.find(test);
+  if (!found) throw new Error(`The real content has no ${what} for this sample.`);
+  return found;
+};
+
+/**
+ * Two albums: one with a film and several photos, one with photos only. The real albums show only
+ * uploaded media, and most of it is still to come, so these use the real Antarctica keys (one
+ * uploaded photo, the rest placeholders) on a built record.
+ */
+export const PHOTO = "studio/antarctica/01";
+export const filmed: Work = buildWork({
+  slug: "antarctica",
+  title: "Antarctica",
+  photos: [PHOTO, "workshop/coffee-table/01", "workshop/pet-shelf/01"],
+  film: { key: "studio/antarctica/film", dur: "1:00" },
+});
+export const photos: Work = buildWork({ photos: [PHOTO, "workshop/coffee-table/01"] });
+
+/** A real YouTube id. */
+export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt as string;
+
+const links = itemLinks(pageContext(`studio/${filmed.slug}/`), filmed);
+const items = softwareItems();
+const cards = pageCopy("workshop").cards ?? [];
+
+/** Every component in src/components, by file name. */
+export const COMPONENTS: readonly ComponentName[] = readdirSync("src/components")
+  .filter((f) => f.endsWith(".astro"))
+  .toSorted();
+
+/** Each component's sample props. */
+export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
+  "ArtPic.astro": {
+    props: { kind: "covers", name: "speaking", width: 640, height: 360, lazy: true },
+  },
+  "Btn.astro": {
+    props: { href: "about/", label: "About", kind: "primary", lead: "camera", icon: "arrow-right" },
+  },
+  "CompactCard.astro": {
+    props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
+  },
+  "Ext.astro": { props: {} },
+  "Facts.astro": {
+    props: {
+      rows: [
+        ["Where", "Hawaii"],
+        ["When", 2024],
+        ["Gone", undefined],
+      ],
+    },
+  },
+  "FeaturedCard.astro": { props: { project: first(content.workshop), withId: true } },
+  "FilmTag.astro": { props: { film: ctx.film("studio/antarctica/film"), label: "Film" } },
+  "Gallery.astro": {
+    props: {
+      caption: filmed.title,
+      items: filmed.photos.slice(0, 3).map((key, i) => ({ key, n: i + 1 })),
+      film: filmed.film,
+      alt: (n: number) => photoAlt(filmed, n),
+      links,
+    },
+    path: `studio/${filmed.slug}/`,
+  },
+  "GridArt.astro": { props: { label: "Diagram", cells: 12 } },
+  "Held.astro": { props: { text: "Plain ⟦held⟧" } },
+  "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
+  "HomeRow.astro": {
+    props: { kind: "software", keys: content.software.slice(0, 3).map((r) => r.id) },
+  },
+  "Img.astro": { props: { key: PHOTO, alt: "A photo" } },
+  "ItemCard.astro": { props: { card: (items[0] as (typeof items)[number]).card, withId: true } },
+  "JumpBar.astro": {
+    props: {
+      label: "Jump to",
+      marks: [
+        { id: "y2024", label: "2024", at: 0 },
+        { id: "y2023", label: "2023", at: 0.5, n: 3 },
+        { id: "y2022", label: "2022", at: 1 },
+      ],
+    },
+  },
+  "KickLine.astro": { props: { text: "Studio · 2024" } },
+  "LinkBtn.astro": {
+    props: {
+      copy: "https://markurtz.com/x/",
+      embed: "https://markurtz.com/embed/x/",
+      label: "Photo 1",
+      local: "x/",
+    },
+  },
+  "ListPage.astro": {
+    props: { copy: pageCopy("software"), items },
+    slots: { default: "<p>Body</p>" },
+    path: "professional/software/",
+  },
+  "ListTemplate.astro": {
+    props: { noun: "post", items: postItems(ctx).slice(0, 4) },
+    path: "blog/",
+  },
+  "Lockup.astro": { props: {} },
+  "More.astro": { props: { href: "blog/", label: "All posts" } },
+  "PageHeader.astro": {
+    props: {
+      trail: [["Professional", "professional/"]],
+      kicker: "Kick",
+      title: "Software",
+      lede: "Lede",
+    },
+    path: "professional/software/",
+  },
+  "Pager.astro": { props: { prev: ["Photo 1", "1/"], next: ["Photo 3", "3/"] } },
+  "PhotoCard.astro": {
+    props: {
+      href: "x/",
+      eye: "Studio",
+      title: "Album",
+      desc: "Desc",
+      photos: [PHOTO],
+      count: "3 photos",
+    },
+  },
+  "PhotoTimeline.astro": {
+    props: {
+      caption: filmed.title,
+      moments: storyDays(filmed.photos, 0),
+      film: filmed.film,
+      alt: (n: number) => photoAlt(filmed, n + 1),
+      links,
+    },
+    path: `studio/${filmed.slug}/`,
+  },
+  "PostEntry.astro": { props: { post: first(content.posts) } },
+  "PostStrip.astro": { props: { section: "workshop" } },
+  "ProjectCard.astro": { props: { project: first(content.workshop), withId: true } },
+  "Prose.astro": { props: { page: "about" } },
+  "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
+  "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
+  "RoleTimeline.astro": { props: { list: content.roles, label: "All roles" } },
+  "Section.astro": {
+    props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },
+    slots: { default: "<p>Body</p>" },
+  },
+  "SiteFooter.astro": { props: {} },
+  "SiteHeader.astro": { props: { current: "professional/" } },
+  "SmallCard.astro": { props: { card: wsSmall(ctx, first(content.workshop)) } },
+  "StudioCard.astro": { props: { work: photos, withId: true } },
+  "StudioUp.astro": { props: {} },
+  "SubnavCards.astro": { props: { cards, counts: {} }, path: "workshop/" },
+  "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
+  "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
+  "VideoButton.astro": { props: { id: YT, title: "A talk" } },
+};
+
+type Component = Parameters<typeof renderComponent>[0];
+
+/** Imports a component by file name. */
+export const componentOf = async (name: ComponentName): Promise<Component> =>
+  ((await import(`../../src/components/${name}`)) as { default: Component }).default;
+
+/**
+ * Renders a component's sample into the test's document, with some props changed.
+ *
+ * @returns The document's body.
+ */
+export const mountSample = async (
+  name: ComponentName,
+  props: Record<string, unknown> = {},
+  path?: string,
+  slots?: Record<string, string>,
+): Promise<HTMLElement> => {
+  const s = SAMPLES[name] as Sample;
+  return mount(await componentOf(name), { ...s.props, ...props }, path ?? s.path, slots ?? s.slots);
+};

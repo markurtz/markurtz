@@ -1,0 +1,145 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Workshop project's page: its photo or video, the build, its facts and more projects.
+import type { GetStaticPaths } from "astro";
+import Ext from "../../../components/Ext.astro";
+import Facts from "../../../components/Facts.astro";
+import GridArt from "../../../components/GridArt.astro";
+import Held from "../../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "../../../components/Img.astro";
+import PageHeader from "../../../components/PageHeader.astro";
+import Section from "../../../components/Section.astro";
+import SmallCard from "../../../components/SmallCard.astro";
+import VideoButton from "../../../components/VideoButton.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { fill, subName, wf, wsSmall } from "../../../lib/cards";
+import { content, pageCopy, type Project } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+
+export const getStaticPaths = (() =>
+  content.workshop.map((w) => ({
+    params: { sub: w.sub, slug: w.slug },
+    props: { w },
+  }))) satisfies GetStaticPaths;
+
+const { w } = Astro.props as { w: Project };
+const ctx = pageContext(`workshop/${w.sub}/${w.slug}/`);
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const name = subName(w.sub);
+/** The project's other sections, linked from this page. */
+const others = w.views.filter((v) => v !== w.sub);
+const related = [
+  ...content.workshop.filter((o) => o.sub === w.sub && o.slug !== w.slug),
+  ...content.workshop.filter((o) => o.sub !== w.sub && o.slug !== w.slug && o.sub === o.views[0]),
+].slice(0, 3);
+---
+
+<Base>
+  <article class="detail">
+    <PageHeader
+      trail={[
+        [t("nav.workshop"), "workshop/"],
+        [name, `workshop/${w.sub}/`],
+      ]}
+      kicker={pageCopy(w.sub).strings?.["itemKicker"] ?? pageCopy(w.sub).kicker}
+      title={wf(w, "title")}
+      lede={wf(w, "desc")}
+      art={w.sub}
+      cls="ph--detail"
+    />
+    <div class="frame">
+      {w.yt ? (
+        <div class="detail-video">
+          <VideoButton
+            id={w.yt}
+            title={w.title}
+            sizes="(min-width: 1000px) 1100px, 100vw"
+            priority
+          />
+        </div>
+      ) : w.img ? (
+        <figure class="detail-media">
+          <Img key={w.img} alt={w.title} sizes="(min-width: 1200px) 1150px, 100vw" priority />
+        </figure>
+      ) : (
+        <figure class="detail-media detail-media--art">
+          <GridArt label={t("workshop.diagram")} cells={20} large />
+        </figure>
+      )}
+    </div>
+    <div class="frame detail-grid">
+      <div class="prose">
+        {(w.text || w.ext) && <h2>{t(`workshop.about.${w.sub}`)}</h2>}
+        {w.text && (
+          <p>
+            <Held text={w.text} />
+          </p>
+        )}
+        {w.ext && (
+          <p>
+            <a class="btn" href={w.ext.url} rel="noopener">
+              <Held text={w.ext.label} />
+              <Ext />
+            </a>
+          </p>
+        )}
+        {w.plans && w.plans !== "soon" && (
+          <p>
+            <a class="btn" href={w.plans} rel="noopener">
+              {t("workshop.getPlans")}
+              <Ext />
+            </a>
+          </p>
+        )}
+        {others.length > 0 && (
+          <p class="actions">
+            {others.map((v) => (
+              <a class="btn" href={ctx.href(`workshop/${v}/${w.slug}/`)}>
+                {t(`workshop.to.${v}`)} <Icon name="arrow-right" />
+              </a>
+            ))}
+          </p>
+        )}
+      </div>
+      <aside class="detail-side" aria-label={t("workshop.facts")}>
+        <Facts
+          rows={[
+            [t("fact.category"), name],
+            [t("fact.year"), wf(w, "year")],
+            [t("fact.status"), w.badge ?? t("workshop.finished")],
+            ...(w.files ? ([[t("fact.files"), wf(w, "files")]] as const) : []),
+            ...(w.plans === "soon" ? ([[t("fact.plans"), t("workshop.plansSoon")]] as const) : []),
+            ...(
+              [
+                [t("fact.materials"), w.materials],
+                [t("fact.time"), w.time],
+                [t("fact.tools"), w.tools],
+                [t("fact.dimensions"), w.dims],
+                [t("fact.cost"), w.cost],
+              ] as const
+            ).filter((r): r is readonly [string, string] => Boolean(r[1])),
+          ]}
+        />
+      </aside>
+    </div>
+  </article>
+  <Section
+    id="more-h"
+    title={t("workshop.relatedTitle")}
+    cls="section--tint"
+    more={[ctx.href(`workshop/${w.sub}/`), fill("workshop.seeAll", { sub: name.toLowerCase() })]}
+  >
+    <ul class="view sc-grid" role="list">
+      {related.map((o) => (
+        <li>
+          <SmallCard card={wsSmall(ctx, o)} />
+        </li>
+      ))}
+    </ul>
+  </Section>
+</Base>

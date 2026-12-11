@@ -1,0 +1,41 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Research list, with the Professional blog strip at its foot.
+import Ext from "../../components/Ext.astro";
+import Held from "../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import ListPage from "../../components/ListPage.astro";
+import PostStrip from "../../components/PostStrip.astro";
+import { useTranslations } from "../../i18n/utils";
+import Base from "../../layouts/Base.astro";
+import { pageCopy } from "../../lib/content";
+import { profileOf } from "../../lib/cards";
+import { pageContext } from "../../lib/html";
+import { researchItems } from "../../lib/items";
+
+Astro.locals.ctx = pageContext("professional/research/");
+const t = useTranslations();
+const copy = pageCopy("research");
+// The header's button opens the Google Scholar profile in a new tab.
+const profile = profileOf("Google Scholar");
+---
+
+<Base>
+  <ListPage
+    copy={copy}
+    trail={[
+      [t("nav.professional"), "professional/"],
+      [copy.title, ""],
+    ]}
+    items={researchItems(Astro.locals.ctx)}
+    view="rc"
+  >
+    <a slot="actions" class="btn" href={profile.url} target="_blank" rel="noopener">
+      <Icon name={profile.icon} /> <Held text={copy.action} />
+      <Ext />
+    </a>
+    <PostStrip section="professional" sub="research" />
+  </ListPage>
+</Base>
