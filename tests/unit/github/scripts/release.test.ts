@@ -423,6 +423,16 @@ describe("openRelease", { tags: ["sanity"] }, () => {
     expect(openRelease("main")).toBe("0.1.0");
     expect(remoteRef("refs/heads/release-pr/main")).toBe(git("rev-parse", "HEAD"));
     expect(git("log", "-1", "--format=%s%n%an")).toBe("release: v0.1.0\ngithub-actions[bot]");
+    // Every ref the script moved carries the bot's identity, so git never guessed one from the
+    // host name (a lookup that stalls behind the runner's firewall).
+    const moved = git("reflog", "--format=%gs %ge", "-n", "3").split("\n");
+    expect(moved).toEqual([
+      "commit: release: v0.1.0 41898282+github-actions[bot]@users.noreply.github.com",
+      expect.stringMatching(
+        /^checkout: moving from main to release-pr\/main 41898282\+github-actions/,
+      ),
+      expect.stringMatching(/ test@/i),
+    ]);
     const calls = ghCalls(dir);
     expect(calls[1]?.slice(0, 7)).toEqual([
       "pr",

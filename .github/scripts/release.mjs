@@ -54,7 +54,16 @@ const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b
  */
 const HELD_IGNORE = "held-guard: ignore";
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+/** The bot's name and address, which the built-in token's commits carry. */
+const BOT_NAME = "github-actions[bot]";
+const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
+/**
+ * Git's identity for every command, not just commits: with none set, git guesses one from the
+ * host name for each ref it moves, and that lookup stalls behind the runner's firewall.
+ */
+const IDENT = { GIT_AUTHOR_NAME: BOT_NAME, GIT_AUTHOR_EMAIL: BOT_EMAIL, GIT_COMMITTER_NAME: BOT_NAME, GIT_COMMITTER_EMAIL: BOT_EMAIL };
+
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
 /** The newest v* tag reachable from HEAD, or "" before the first release. */
@@ -202,8 +211,6 @@ export const backport = (version, ref) => {
 
 /** Where a release PR's body keeps a forced version until it ships; an edited body may use CRLF. */
 const FORCED_MARK = /^<!-- release-version: (\S+) -->\r?$/m;
-/** The name and address the built-in token's commits carry. */
-const BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
 /** The checks a pull request needs before it can merge; a PR the built-in token opens starts none. */
 export const REQUIRED = ["pr.yml", "pr-hygiene.yml"];
 
@@ -227,7 +234,7 @@ export const shell = (command, args, { writes = false, env = {} } = {}) => {
   }
   return execFileSync(command, args, {
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...(command === "git" ? IDENT : {}), ...env },
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 };
@@ -315,7 +322,7 @@ export const openRelease = (base, forced = "") => {
   }
   git("switch", "-qC", head);
   prepare(version);
-  git(...BOT, "commit", "-qam", `release: v${version}`);
+  git("commit", "-qam", `release: v${version}`);
   pushBranch(head);
   const title = `release: v${version}`;
   const body = [
@@ -372,7 +379,7 @@ export const syncBack = (version, ref) => {
   const title = `docs(release): add v${version} to the CHANGELOG`;
   git("switch", "-qC", branch, "origin/main");
   backport(version, `origin/${ref}`);
-  git(...BOT, "commit", "-qam", title);
+  git("commit", "-qam", title);
   pushBranch(branch);
   const number = upsertPull({
     number: openPull(branch, "main").number,
