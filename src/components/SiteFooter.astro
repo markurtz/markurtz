@@ -4,12 +4,16 @@
 
 // The footer: the pages not in the header, every profile and the feed, and the licence line.
 import Icon from "@markurtz/icons/Icon.astro";
+import Ext from "./Ext.astro";
 import Lockup from "./Lockup.astro";
 import { useTranslations } from "../i18n/utils";
+import { profileOf } from "../lib/cards";
 import { siteConfig } from "../site.config";
 
 const { ctx } = Astro.locals;
 const t = useTranslations();
+// The site's contact line: no email address on the site, so LinkedIn.
+const contact = profileOf("LinkedIn");
 const links = siteConfig.more.filter(({ label }) => label !== "nav.rss");
 const socials = [
   ...siteConfig.profiles.map(({ name, url, icon }) => ({ name, url, icon, rel: "me noopener" })),
@@ -41,6 +45,12 @@ const socials = [
     </div>
     <div class="foot-base">
       <Lockup />
+      <p class="foot-contact">
+        <a href={contact.url} rel="noopener">
+          {t("contact.linkedin")}
+          <Ext />
+        </a>
+      </p>
       <p>
         <a href={ctx.href("colophon/#licenses")}>{t("footer.licenses")}</a>
       </p>

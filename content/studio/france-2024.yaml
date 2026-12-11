@@ -12,9 +12,4 @@ story: "We spent ten days in Paris at the end of the summer, while the city was 
 kinds:
   - photo
   - travel
-photos:
-  - studio/france-2024/01
-  - studio/france-2024/02
-  - studio/france-2024/03
-  - studio/france-2024/04
 order: 12

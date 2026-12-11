@@ -12,9 +12,10 @@ import Section from "../components/Section.astro";
 import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
 import { fill, type HomeKind } from "../lib/cards";
-import { pageCopy } from "../lib/content";
+import { pageCopy, workBySlug } from "../lib/content";
 import { pageContext } from "../lib/html";
 import { homeStats } from "../lib/metrics";
+import { photosFirst } from "../lib/studio";
 
 const ctx = pageContext("");
 Astro.locals.ctx = ctx;
@@ -106,7 +107,14 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
       cls={tint ? "section--tint" : ""}
       more={[ctx.href(to), sections[key]?.more ?? ""]}
     >
-      <HomeRow kind={kind} keys={copy.picks?.[key] ?? []} />
+      <HomeRow
+        kind={kind}
+        keys={
+          kind === "studio"
+            ? photosFirst(copy.picks?.[key] ?? [], workBySlug)
+            : (copy.picks?.[key] ?? [])
+        }
+      />
     </Section>
   ))}
 </Base>

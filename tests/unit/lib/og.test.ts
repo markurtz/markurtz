@@ -8,7 +8,8 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { DEPLOY_BUILD } from "../../../src/lib/config";
 import sharp from "sharp";
-import { PLACEHOLDER_FILE, localPhotoFile } from "../../../src/lib/assets";
+import { localPhotoFile } from "../../../src/lib/assets";
+import { placeholderFile } from "../../../src/lib/placeholders";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import { content } from "../../../src/lib/content";
 import {
@@ -111,8 +112,12 @@ describe("preview sources", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    ["a placeholder photo", placeholderPhoto, { file: PLACEHOLDER_FILE }],
-    ["a placeholder film's poster", "studio/antarctica/film-poster", { file: PLACEHOLDER_FILE }],
+    ["a placeholder photo", placeholderPhoto, { file: placeholderFile(placeholderPhoto) }],
+    [
+      "a placeholder film's poster",
+      "studio/antarctica/film-poster",
+      { file: "src/assets/placeholders/film.svg" },
+    ],
     ["a photo kept in the repo", "site/avatar", { file: localPhotoFile("site/avatar") }],
   ])("%s comes from a file", (_name, key, want) => {
     expect(ogSource(key)).toEqual(want);
@@ -143,8 +148,8 @@ describe("preview sources", { tags: ["sanity"] }, () => {
           images: [buildImage({ key: "studio/a-b/01" }), buildImage({ key: "studio/a/b-01" })],
         },
         studio: [
-          buildWork({ slug: "clash-one", photos: ["studio/a-b/01"], order: 9001 }),
-          buildWork({ slug: "clash-two", photos: ["studio/a/b-01"], order: 9002 }),
+          buildWork({ slug: "a-b", photos: ["studio/a-b/01"], order: 9001 }),
+          buildWork({ slug: "a", photos: ["studio/a/b-01"], order: 9002 }),
         ],
       },
       () => import("../../../src/lib/og"),
@@ -154,12 +159,13 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("every preview made from the placeholder is encoded once and shared", async () => {
+  test("every preview made from one drawing is encoded once and shared", async () => {
     const og = await withRecords({}, () => import("../../../src/lib/og"));
-    const [a, b] = [placeholderPhoto, "studio/antarctica/film-poster"];
-    const first = await og.ogImage(a, { strict: false });
-    expect(await og.ogImage(b, { strict: false })).toBe(first);
-    expect(await og.ogImage(real?.key ?? "", { strict: false })).toBe(first);
+    const album = await og.ogImage("site/coming-soon", { strict: false });
+    expect(await og.ogImage(real?.key ?? "", { strict: false })).toBe(album);
+    const film = await og.ogImage("studio/antarctica/film-poster", { strict: false });
+    expect(film).not.toBe(album);
+    expect(await og.ogImage("studio/antarctica/film-poster", { strict: false })).toBe(film);
   });
 
   test("a real film's preview is its poster on the media host", () => {

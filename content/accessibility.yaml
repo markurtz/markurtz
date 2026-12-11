@@ -4,7 +4,7 @@ reviewed: December 2026
 lede: Everyone should be able to read and use this site, whatever they browse with.
 target: I build and test this site to the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. That's my target, not a third-party certification.
 testing:
-  - Every page is checked with the axe accessibility engine in Chrome, Firefox and Safari on each change.
+  - Every page is checked with the axe accessibility engine in Chrome on each change, and in Chrome, Firefox and Safari every night.
   - Menus, galleries and forms work with a keyboard alone, with a visible focus outline.
   - Every page can be read with JavaScript turned off.
   - Text is checked against the AA contrast ratios, and motion stops when your system asks for reduced motion.

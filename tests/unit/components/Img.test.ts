@@ -35,7 +35,7 @@ describe("Img", { tags: ["sanity"] }, () => {
 
   test("a placeholder has no srcset, and its alt is the page's", async () => {
     const img = (
-      await mountSample("Img.astro", { key: "studio/antarctica/02", alt: "Soon" })
+      await mountSample("Img.astro", { key: "site/coming-soon", alt: "Soon" })
     ).querySelector("img") as HTMLElement;
     expect(img.hasAttribute("srcset")).toBe(false);
     expect(img.hasAttribute("sizes")).toBe(false);

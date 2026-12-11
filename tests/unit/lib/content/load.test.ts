@@ -157,6 +157,28 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       /^w: no film "no\/film" in media\.yaml$/,
     ],
     [
+      "an album that lists another album's photo",
+      {
+        studio: [
+          ...REAL.studio,
+          entry(buildWork({ slug: "w", photos: ["studio/antarctica/01"], order: 9001 })),
+        ],
+      },
+      "content/studio/",
+      /^w: "studio\/antarctica\/01" belongs to another album$/,
+    ],
+    [
+      "an album that lists a photo with no uploaded file",
+      {
+        studio: [
+          ...REAL.studio,
+          entry(buildWork({ slug: "w", photos: ["site/coming-soon"], order: 9001 })),
+        ],
+      },
+      "content/studio/",
+      /^w: "site\/coming-soon" has no uploaded file yet; leave it out until it does$/,
+    ],
+    [
       "a talk whose video id is not YouTube's",
       {
         talks: REAL.talks.map((k, i) => (i === 0 ? { ...k, data: { ...k.data, yt: "short" } } : k)),
@@ -256,11 +278,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
 describe("albums with nothing uploaded", { tags: ["sanity"] }, () => {
   const media = {
     ...REAL.media,
-    images: [
-      ...REAL.media.images,
-      buildImage({ key: "p/1", placeholder: true }),
-      buildImage({ key: "r/1" }),
-    ],
+    images: [...REAL.media.images, buildImage({ key: "r/1" })],
     films: [
       ...REAL.media.films,
       buildFilm({ key: "p/film", placeholder: true }),
@@ -279,14 +297,14 @@ describe("albums with nothing uploaded", { tags: ["sanity"] }, () => {
 
   test.each([
     [
-      "only placeholders shows one coming-soon photo and no film",
-      { photos: ["p/1"], film: { key: "p/film", dur: "1:00" } },
+      "no photo and a planned film shows one coming-soon photo and no film",
+      { photos: [], film: { key: "p/film", dur: "1:00" } },
       [COMING_SOON],
       undefined,
     ],
     [
-      "a real film keeps no placeholder photos",
-      { photos: ["p/1"], film: { key: "r/film", dur: "1:00" } },
+      "a real film and no photo needs no coming-soon photo",
+      { photos: [], film: { key: "r/film", dur: "1:00" } },
       [],
       { key: "r/film", dur: "1:00" },
     ],
@@ -296,11 +314,19 @@ describe("albums with nothing uploaded", { tags: ["sanity"] }, () => {
       ["yt-aaaaaaaaaaa"],
       undefined,
     ],
-    ["real photos stay", { photos: ["p/1", "r/1"] }, ["r/1"], undefined],
+    ["real photos stay", { photos: ["r/1"] }, ["r/1"], undefined],
   ])("%s", (_name, more, photos, film) => {
     const w = work("w", more as Parameters<typeof buildWork>[0]);
     expect(w?.photos).toEqual(photos);
     expect(w?.film).toEqual(film);
+  });
+});
+
+describe("the repo's albums", { tags: ["regression"] }, () => {
+  test("list only uploaded photos, so media.yaml keeps no planned album photo", () => {
+    const pending = new Set(REAL.media.images.filter((m) => m.placeholder).map((m) => m.key));
+    expect([...pending].filter((k) => k.startsWith("studio/"))).toEqual([]);
+    expect(REAL.studio.flatMap((s) => s.data.photos.filter((k) => pending.has(k)))).toEqual([]);
   });
 });
 

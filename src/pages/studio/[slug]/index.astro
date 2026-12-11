@@ -86,7 +86,7 @@ const more3 = content.studio
     ) : (
       <header class="media-hero">
         <Img key={first} sizes="100vw" priority />
-        {!s.yt && (
+        {!s.yt && !comingSoon(s) && (
           <LinkBtn
             copy={link1.page}
             embed={link1.embed}

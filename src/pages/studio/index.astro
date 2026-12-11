@@ -8,9 +8,10 @@ import Held from "../../components/Held.astro";
 import ListPage from "../../components/ListPage.astro";
 import Section from "../../components/Section.astro";
 import Base from "../../layouts/Base.astro";
-import { pageCopy } from "../../lib/content";
+import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { studioItems } from "../../lib/items";
+import { photosFirst } from "../../lib/studio";
 
 const ctx = pageContext("studio/");
 Astro.locals.ctx = ctx;
@@ -19,7 +20,15 @@ const kit = copy.sections?.["kit"];
 ---
 
 <Base>
-  <ListPage copy={copy} items={studioItems(ctx)} view="feature" noCount>
+  <ListPage
+    copy={copy}
+    items={studioItems(
+      ctx,
+      photosFirst(content.studio, (s) => s),
+    )}
+    view="feature"
+    noCount
+  >
     <Btn
       slot="actions"
       href={ctx.href("uses/#uses-cameras-and-editing")}

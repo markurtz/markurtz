@@ -12,11 +12,4 @@ story: "We flew to Iceland in February for one reason: the Northern Lights at so
 kinds:
   - photo
   - travel
-photos:
-  - studio/iceland-2025/01
-  - studio/iceland-2025/02
-  - studio/iceland-2025/03
-film:
-  key: studio/iceland-2025/film
-  dur: 0:09
 order: 8

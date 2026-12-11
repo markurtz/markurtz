@@ -459,7 +459,7 @@ const needsFacts = <
 
 /**
  * `media.yaml`: every image and film, with its size, alt text, credit and licence. A placeholder
- * has no file yet and shows `src/assets/placeholder.svg` until its photo or film is uploaded.
+ * has no file yet and shows its drawing from `src/assets/placeholders/` until its photo or film is uploaded.
  */
 export const mediaSchema = z.strictObject({
   /** Every photo and picture. */

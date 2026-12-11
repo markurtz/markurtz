@@ -10,6 +10,7 @@ import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
 import { buildPost } from "../../helpers/builders";
+import { fill } from "../../../src/lib/cards";
 import type { Filter, Group, ListItem } from "../../../src/lib/list";
 
 const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
@@ -151,5 +152,11 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
       })
     ).querySelector("[data-empty] p:last-child");
     expect(plain?.textContent?.replace(/\s+/g, " ").trim()).toBe(`No hint.${t("list.clear")}`);
+  });
+
+  test("a list with no items says they are coming, with no toolbar, count or filters", async () => {
+    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: [] });
+    expect(body.querySelector(".empty-h")?.textContent).toBe(fill("list.soon", { noun: "posts" }));
+    expect(body.querySelector(".toolbar, [data-count], [data-empty], .seg")).toBeNull();
   });
 });

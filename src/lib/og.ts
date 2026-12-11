@@ -11,11 +11,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { localPhotoFile, PLACEHOLDER_FILE } from "./assets";
+import { localPhotoFile } from "./assets";
 import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
+import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
 import { filmFile, flatKey, imageFile, posterFile, versionOf } from "./media-files";
 import { routes } from "./routes";
 
@@ -67,7 +68,7 @@ const previewWidth = (widths: readonly number[]): number =>
  * repo), or a file on the media host.
  */
 export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
-  if (isPlaceholder(key)) return { file: PLACEHOLDER_FILE };
+  if (isPlaceholder(key)) return { file: placeholderFile(key) };
   const local = key.endsWith("-poster") ? undefined : localPhotoFile(key);
   if (local) return { file: local };
   const name = key.endsWith("-poster")
@@ -106,7 +107,7 @@ const missing = (rule: MissingRule, message: string): void => {
 };
 
 /** The placeholder, for every build but the deploy build. */
-const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), PLACEHOLDER_FILE));
+const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), ALBUM_PLACEHOLDER_FILE));
 
 /**
  * Reads a preview's source (builds run at the repo root). A file on the media host is read only by
@@ -199,7 +200,7 @@ const fromFile = new Map<string, Promise<Buffer>>();
  */
 export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Promise<Buffer> => {
   const source = ogSource(key);
-  const file = "file" in source ? source.file : rule.strict ? undefined : PLACEHOLDER_FILE;
+  const file = "file" in source ? source.file : rule.strict ? undefined : placeholderFile(key);
   if (file === undefined) return encode(await loadSource(source, rule));
   const made = fromFile.get(file) ?? loadSource({ file }, rule).then(encode);
   fromFile.set(file, made);

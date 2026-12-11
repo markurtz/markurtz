@@ -35,7 +35,7 @@ const RELATIVE = ROUTES.filter((r) => r.file !== "404.astro").map((r) => r.name)
 
 describe("every page file", { tags: ["smoke"] }, () => {
   test("there is a route for every kind of page", () => {
-    expect(ROUTES.length).toBeGreaterThan(60);
+    expect(ROUTES.length).toBeGreaterThan(50);
   });
 
   test.each(PAGE_FILES)("%s has its own test file", (file) => {

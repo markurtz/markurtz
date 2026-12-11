@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Build photos coming soon">
+  <style>
+    .bg { fill: #EDEEF1; }
+    .dot { fill: #94A3B8; opacity: 0.45; }
+    .ln { fill: none; stroke: #387A77; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+    .ln2 { fill: none; stroke: #94A3B8; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+    .fd { fill: #387A77; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #121B30; }
+      .dot { fill: #475569; }
+      .ln { stroke: #50AFAA; }
+      .ln2 { stroke: #64748B; }
+      .fd { fill: #50AFAA; }
+    }
+  </style>
+  <rect class="bg" width="800" height="450"/>
+  <g><circle class="dot" cx="40" cy="45" r="3"/><circle class="dot" cx="100" cy="45" r="3"/><circle class="dot" cx="160" cy="45" r="3"/><circle class="dot" cx="220" cy="45" r="3"/><circle class="dot" cx="280" cy="45" r="3"/><circle class="dot" cx="340" cy="45" r="3"/><circle class="dot" cx="400" cy="45" r="3"/><circle class="dot" cx="460" cy="45" r="3"/><circle class="dot" cx="520" cy="45" r="3"/><circle class="dot" cx="580" cy="45" r="3"/><circle class="dot" cx="640" cy="45" r="3"/><circle class="dot" cx="700" cy="45" r="3"/><circle class="dot" cx="760" cy="45" r="3"/><circle class="dot" cx="40" cy="105" r="3"/><circle class="dot" cx="100" cy="105" r="3"/><circle class="dot" cx="160" cy="105" r="3"/><circle class="dot" cx="220" cy="105" r="3"/><circle class="dot" cx="280" cy="105" r="3"/><circle class="dot" cx="340" cy="105" r="3"/><circle class="dot" cx="400" cy="105" r="3"/><circle class="dot" cx="460" cy="105" r="3"/><circle class="dot" cx="520" cy="105" r="3"/><circle class="dot" cx="580" cy="105" r="3"/><circle class="dot" cx="640" cy="105" r="3"/><circle class="dot" cx="700" cy="105" r="3"/><circle class="dot" cx="760" cy="105" r="3"/><circle class="dot" cx="40" cy="165" r="3"/><circle class="dot" cx="100" cy="165" r="3"/><circle class="dot" cx="160" cy="165" r="3"/><circle class="dot" cx="220" cy="165" r="3"/><circle class="dot" cx="280" cy="165" r="3"/><circle class="dot" cx="340" cy="165" r="3"/><circle class="dot" cx="400" cy="165" r="3"/><circle class="dot" cx="460" cy="165" r="3"/><circle class="dot" cx="520" cy="165" r="3"/><circle class="dot" cx="580" cy="165" r="3"/><circle class="dot" cx="640" cy="165" r="3"/><circle class="dot" cx="700" cy="165" r="3"/><circle class="dot" cx="760" cy="165" r="3"/><circle class="dot" cx="40" cy="225" r="3"/><circle class="dot" cx="100" cy="225" r="3"/><circle class="dot" cx="160" cy="225" r="3"/><circle class="dot" cx="220" cy="225" r="3"/><circle class="dot" cx="280" cy="225" r="3"/><circle class="dot" cx="340" cy="225" r="3"/><circle class="dot" cx="400" cy="225" r="3"/><circle class="dot" cx="460" cy="225" r="3"/><circle class="dot" cx="520" cy="225" r="3"/><circle class="dot" cx="580" cy="225" r="3"/><circle class="dot" cx="640" cy="225" r="3"/><circle class="dot" cx="700" cy="225" r="3"/><circle class="dot" cx="760" cy="225" r="3"/><circle class="dot" cx="40" cy="285" r="3"/><circle class="dot" cx="100" cy="285" r="3"/><circle class="dot" cx="160" cy="285" r="3"/><circle class="dot" cx="220" cy="285" r="3"/><circle class="dot" cx="280" cy="285" r="3"/><circle class="dot" cx="340" cy="285" r="3"/><circle class="dot" cx="400" cy="285" r="3"/><circle class="dot" cx="460" cy="285" r="3"/><circle class="dot" cx="520" cy="285" r="3"/><circle class="dot" cx="580" cy="285" r="3"/><circle class="dot" cx="640" cy="285" r="3"/><circle class="dot" cx="700" cy="285" r="3"/><circle class="dot" cx="760" cy="285" r="3"/><circle class="dot" cx="40" cy="345" r="3"/><circle class="dot" cx="100" cy="345" r="3"/><circle class="dot" cx="160" cy="345" r="3"/><circle class="dot" cx="220" cy="345" r="3"/><circle class="dot" cx="280" cy="345" r="3"/><circle class="dot" cx="340" cy="345" r="3"/><circle class="dot" cx="400" cy="345" r="3"/><circle class="dot" cx="460" cy="345" r="3"/><circle class="dot" cx="520" cy="345" r="3"/><circle class="dot" cx="580" cy="345" r="3"/><circle class="dot" cx="640" cy="345" r="3"/><circle class="dot" cx="700" cy="345" r="3"/><circle class="dot" cx="760" cy="345" r="3"/><circle class="dot" cx="40" cy="405" r="3"/><circle class="dot" cx="100" cy="405" r="3"/><circle class="dot" cx="160" cy="405" r="3"/><circle class="dot" cx="220" cy="405" r="3"/><circle class="dot" cx="280" cy="405" r="3"/><circle class="dot" cx="340" cy="405" r="3"/><circle class="dot" cx="400" cy="405" r="3"/><circle class="dot" cx="460" cy="405" r="3"/><circle class="dot" cx="520" cy="405" r="3"/><circle class="dot" cx="580" cy="405" r="3"/><circle class="dot" cx="640" cy="405" r="3"/><circle class="dot" cx="700" cy="405" r="3"/><circle class="dot" cx="760" cy="405" r="3"/></g>
+  <path class="ln" d="M250 214h300"/>
+  <path class="ln" d="M270 214v110M530 214v110M290 268h220"/>
+  <path class="ln2" d="M330 184h140"/>
+  <path class="ln2" d="M340 184v-34M370 184v-24M400 184v-34M430 184v-24M460 184v-34"/>
+  <circle class="fd" cx="270" cy="214" r="7"/>
+  <circle class="fd" cx="530" cy="214" r="7"/>
+</svg>

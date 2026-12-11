@@ -19,7 +19,7 @@ import {
   venueOf,
   wsSmall,
 } from "./cards";
-import { content, type Post, type Project } from "./content";
+import { content, type Post, type Project, type Work } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
 
@@ -118,8 +118,8 @@ export const workshopItems = (
   }));
 
 /** Studio works as list items. */
-export const studioItems = (ctx: PageContext): ListItem[] =>
-  content.studio.map((s) => ({
+export const studioItems = (ctx: PageContext, list: readonly Work[] = content.studio): ListItem[] =>
+  list.map((s) => ({
     card: { kind: "studio", work: s },
     compact: {
       kind: "compact",

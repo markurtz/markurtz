@@ -8,7 +8,8 @@ rows:
     - [What, Why, How long]
   collected:
     - ["Server logs, kept by GitHub", Keep the site secure and running, "[Set by GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)"]
-    - [Page counts, See what people read, "Kept by Cloudflare, with no cookies"]
+    - [Page counts, See what people read, "Kept by Cloudflare, with no cookies, for six months"]
+    - ["Your light or dark theme choice, in your browser's storage", Show the theme you picked on your next visit, Until you clear your browser's data. It never leaves your browser]
 strings:
   fonts: The fonts are served from this site, not from a font service.
 ---

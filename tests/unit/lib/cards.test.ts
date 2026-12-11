@@ -26,6 +26,7 @@ import {
   startYear,
   talkKind,
   wf,
+  profileOf,
 } from "../../../src/lib/cards";
 import type { Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
@@ -38,6 +39,7 @@ import {
   buildWorkshopRecord,
 } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
+import { siteConfig } from "../../../src/site.config";
 
 const ctx = pageContext("");
 
@@ -348,5 +350,12 @@ describe("stripPosts and builtCards", { tags: ["sanity"] }, () => {
     );
     expect(cards.builtCards(ctx)).toEqual([]);
     expect(cards.builtCards(ctx, [{ kind: "research", id: "no-venue" }])[0]?.eye).toBe("Patent");
+  });
+});
+
+describe("profileOf", { tags: ["sanity"] }, () => {
+  test("finds a profile by its service's name, and stops the build for one not listed", () => {
+    expect(profileOf("GitHub").url).toBe(siteConfig.profiles.find((p) => p.name === "GitHub")?.url);
+    expect(() => profileOf("Nowhere")).toThrow("No Nowhere profile in src/site.config.ts");
   });
 });

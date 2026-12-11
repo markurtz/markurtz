@@ -6,6 +6,7 @@
 // public, and shows no GitHub mark.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
+import { siteConfig } from "../../../../src/site.config";
 
 const FILE = "professional/software.astro";
 
@@ -21,5 +22,16 @@ describe("professional/software.astro", { tags: ["sanity"] }, () => {
     );
     expect(card).toContain("Not public");
     expect(card).not.toContain("repo-gh");
+  });
+
+  test("its header button opens the GitHub profile in a new tab, marked as going elsewhere", async () => {
+    const { doc } = await renderRoute(FILE);
+    const a = doc.querySelector("header.ph a.btn") as HTMLAnchorElement;
+    expect(a.textContent).toContain("Code on GitHub");
+    expect(a.getAttribute("href")).toBe(siteConfig.profiles.find((p) => p.name === "GitHub")?.url);
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener");
+    expect(a.querySelector(".ext")).not.toBeNull();
+    expect(doc.querySelector("[data-print]")).toBeNull();
   });
 });

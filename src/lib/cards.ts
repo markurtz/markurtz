@@ -9,6 +9,7 @@
  */
 
 import { useTranslations } from "../i18n/utils";
+import type { Profile } from "../site.config";
 import type { UiKey } from "../i18n/ui";
 import {
   COMING_SOON,
@@ -33,6 +34,17 @@ const t = useTranslations();
 /** An interface string with `{name}` slots filled in. */
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
   t(key).replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
+
+/**
+ * A profile elsewhere, by its service's name in src/site.config.ts.
+ *
+ * @throws When the site config lists no such profile, so a renamed one fails the build.
+ */
+export const profileOf = (name: string): Profile => {
+  const found = content.site.profiles.find((p) => p.name === name);
+  if (!found) throw new Error(`No ${name} profile in src/site.config.ts`);
+  return found;
+};
 
 /** Capitalizes the first letter. */
 export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;

@@ -10,7 +10,8 @@
  */
 
 import type { ImageMetadata } from "astro";
-import { localPhoto, PLACEHOLDER_IMAGE } from "./assets";
+import { localPhoto } from "./assets";
+import { placeholderImage } from "./placeholders";
 import { MEDIA_BASE } from "./config";
 import { filmFile, imageFile, posterFile, versionOf } from "./media-files";
 import { content, imageByKey } from "./content";
@@ -169,14 +170,13 @@ export const pageContext = (path: string): PageContext => {
     const target = `${root}${to}`;
     return target === "" ? "./" : target.startsWith("?") ? `./${target}` : target;
   };
-  const placeholder = PLACEHOLDER_IMAGE.src;
   const src = (key: string): string => {
     const thumb = ytThumb(key);
     if (thumb) return thumb;
     const poster = posterFilm(key);
     if (poster) return film(poster.key).poster;
     const image = imageByKey(key);
-    if (image.placeholder) return placeholder;
+    if (image.placeholder) return placeholderImage(key).src;
     const local = repoPhoto(key);
     if (local) return local.src;
     return `${media}${imageFile(key, versionOf(image), Math.max(...image.widths))}`;
@@ -184,7 +184,7 @@ export const pageContext = (path: string): PageContext => {
   const film = (key: string): FilmSource => {
     const record = content.media.films.find((f) => f.key === key);
     if (!record) throw new Error(`No film "${key}" in content/media.yaml`);
-    if (record.placeholder) return { src: null, poster: placeholder };
+    if (record.placeholder) return { src: null, poster: placeholderImage(key).src };
     const v = versionOf(record);
     return { src: `${media}${filmFile(key, v)}`, poster: `${media}${posterFile(key, v)}` };
   };

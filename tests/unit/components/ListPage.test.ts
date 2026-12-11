@@ -11,6 +11,7 @@ import { useTranslations } from "../../../src/i18n/utils";
 const t = useTranslations();
 import { pageCopy } from "../../../src/lib/content";
 import { fill } from "../../../src/lib/cards";
+import { buildPost } from "../../helpers/builders";
 
 describe("ListPage", { tags: ["sanity"] }, () => {
   test("renders the header, the list and the foot", async () => {
@@ -34,7 +35,7 @@ describe("ListPage", { tags: ["sanity"] }, () => {
   test("a page with no list words falls back to the shared ones", async () => {
     const body = await mountSample("ListPage.astro", {
       copy: { title: "Things" },
-      items: [],
+      items: [{ card: { kind: "post", post: buildPost() }, year: 2024, text: "a", facets: {} }],
       noCount: true,
       countPlain: true,
     });

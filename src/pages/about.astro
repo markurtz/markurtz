@@ -11,6 +11,8 @@ import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
 import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
+import { useTranslations } from "../i18n/utils";
+import { profileOf } from "../lib/cards";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
 import { filledHandle } from "../lib/metrics";
@@ -19,6 +21,9 @@ import { siteConfig } from "../site.config";
 Astro.locals.ctx = pageContext("about/");
 const copy = pageCopy("about");
 const s = copy.strings ?? {};
+const t = useTranslations();
+// The one way to get in touch: no email address on the site, so LinkedIn.
+const contact = profileOf("LinkedIn");
 ---
 
 <Base>
@@ -35,6 +40,12 @@ const s = copy.strings ?? {};
       </figure>
       <div class="prose">
         <Prose page="about" />
+        <p class="about-contact">
+          <a href={contact.url} rel="noopener">
+            {t("contact.linkedin")}
+            <Ext />
+          </a>
+        </p>
       </div>
     </div>
   </section>

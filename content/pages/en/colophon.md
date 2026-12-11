@@ -10,7 +10,7 @@ sections:
     title: Build
 rows:
   faces:
-    - [display, Inter Display, Headings]
+    - [display, Inter Variable, Headings]
     - [body, Source Serif 4, Reading]
     - [mono, Geist Mono, Dates and code]
   swatches:

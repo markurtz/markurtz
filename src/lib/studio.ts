@@ -21,9 +21,14 @@ const t = useTranslations();
 /** A Studio item: a 1-based photo number, or the work's film. */
 export type Which = number | "film";
 
-/** The items a work's pages list, film first. Works shown as a YouTube video have none. */
+/**
+ * The items a work's pages list, film first. Works shown as a YouTube video have none, and so does
+ * an album with nothing uploaded: a page for its placeholder would only be a thin page in search.
+ */
 export const studioItemsOf = (s: Work): Which[] =>
-  s.yt ? [] : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
+  s.yt || comingSoon(s)
+    ? []
+    : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
 
 /** A Studio item's path inside the site. */
 export const itemPath = (s: Work, which: Which): string => `studio/${s.slug}/${which}/`;
@@ -64,6 +69,10 @@ export const workMeta = (s: Work): string =>
 /** Whether an album has nothing uploaded yet and shows only the coming-soon placeholder. */
 export const comingSoon = (s: Work): boolean =>
   s.photos.length === 1 && s.photos[0] === COMING_SOON;
+
+/** Works with something to show first, then those still to come, each group in its own order. */
+export const photosFirst = <T>(list: readonly T[], work: (item: T) => Work): T[] =>
+  list.toSorted((a, b) => Number(comingSoon(work(a))) - Number(comingSoon(work(b))));
 
 /** An album's photos as a count: "1 photo", "6 photos", or "Photos coming soon". */
 export const photoCount = (s: Work): string =>

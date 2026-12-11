@@ -49,7 +49,7 @@ describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
   });
 
   test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
-    const photos = ["studio/antarctica/01", "studio/antarctica/02", "studio/antarctica/03"];
+    const photos = ["studio/antarctica/01", "site/avatar", "workshop/coffee-table/01"];
     expect(await timeline(await antarctica({ photos }))).toEqual({
       links: ["1/", "2/", "3/"],
       film: false,
@@ -67,6 +67,13 @@ describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
   ])("an album with %s renders, with a picture at its top", async (_shape, change) => {
     const { doc } = await render(await antarctica(change as Partial<Work>));
     expect(doc.querySelector(".cin img, .media-hero img")).not.toBeNull();
+  });
+
+  test("an album with nothing uploaded offers no link to a photo page", async () => {
+    const { doc } = await render(
+      await antarctica({ photos: ["site/coming-soon"], film: undefined }),
+    );
+    expect(doc.querySelector(".media-hero .tile-acts")).toBeNull();
   });
 
   test("held marks in an album's moment and story show as markers", async () => {

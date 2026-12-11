@@ -3,7 +3,7 @@ title: Workshop
 description: "Things I've built by hand: furniture, prints and circuits, plus the plans and code behind them."
 kicker: Creator · Woodworker · Maker
 lede: Furniture, printed parts and the code behind them.
-action: See my kit
+action: See my toolkit
 cards:
   - name: Builds
     path: workshop/builds/

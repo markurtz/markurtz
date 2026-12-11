@@ -21,6 +21,7 @@ import {
   photoAlt,
   photoCount,
   storyDays,
+  photosFirst,
   studioItemsOf,
   workDescription,
   workKick,
@@ -71,6 +72,21 @@ describe("album tags (photo-tags N-093)", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("photosFirst", { tags: ["sanity"] }, () => {
+  test("puts albums with something to show first, keeping each group's order", () => {
+    const soon1 = buildWork({ slug: "s1", photos: [COMING_SOON] });
+    const real1 = buildWork({ slug: "r1", photos: ["a"] });
+    const soon2 = buildWork({ slug: "s2", photos: [COMING_SOON] });
+    const real2 = buildWork({ slug: "r2", photos: [], yt: "abc" });
+    expect(photosFirst([soon1, real1, soon2, real2], (w) => w).map((w) => w.slug)).toEqual([
+      "r1",
+      "r2",
+      "s1",
+      "s2",
+    ]);
+  });
+});
+
 describe("a work's items and addresses", { tags: ["sanity"] }, () => {
   const three = buildWork({ photos: ["a", "b", "c"] });
   const film = buildWork({ photos: ["a"], film: { key: "studio/an-album/film", dur: "1:00" } });
@@ -79,6 +95,7 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
     ["photos only", three, [1, 2, 3]],
     ["a film comes first", film, ["film", 1]],
     ["a YouTube work has no items", buildWork({ yt: "abc", photos: ["a"] }), []],
+    ["an album with nothing uploaded has no items", buildWork({ photos: [COMING_SOON] }), []],
   ])("%s", (_name, work, items) => {
     expect(studioItemsOf(work)).toEqual(items);
   });

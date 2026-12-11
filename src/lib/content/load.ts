@@ -251,8 +251,20 @@ export const assemble = (c: Collections): Content => {
     ),
   ]);
   fail("posts", postIssues(c.posts, images));
+  const pending = new Set(content.media.images.filter((m) => m.placeholder).map((m) => m.key));
   fail("studio", [
     ...content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
+    // An album lists only its own photos, and only once they are uploaded: a planned photo stays
+    // out of the album file, so the album shows the coming-soon picture until it has a real one.
+    ...content.studio.flatMap((w) =>
+      w.photos.flatMap((k) =>
+        pending.has(k)
+          ? [`${w.slug}: "${k}" has no uploaded file yet; leave it out until it does`]
+          : k.startsWith("studio/") && !k.startsWith(`studio/${w.slug}/`)
+            ? [`${w.slug}: "${k}" belongs to another album`]
+            : [],
+      ),
+    ),
     ...content.studio.flatMap((w) =>
       w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`),
     ),
@@ -333,16 +345,15 @@ const projectViews = (r: ProjectRecord): Project[] => {
 export const COMING_SOON = "site/coming-soon";
 
 /**
- * An album as its pages show it: only uploaded photos and film. One shown as a YouTube video with
- * no photo of its own shows the video's thumbnail; one with nothing shows a single coming-soon
- * placeholder. Only an album with a film can have no photos: its pages lead with the film.
+ * An album as its pages show it: its photos, which the checks hold to uploaded ones, and its film
+ * once that is uploaded. One shown as a YouTube video with no photo of its own shows the video's
+ * thumbnail; one with nothing shows a single coming-soon placeholder. Only an album with a film can
+ * have no photos: its pages lead with the film.
  */
 const withMedia = (w: Work, media: Content["media"]): Work => {
-  const pending = new Set(
-    [...media.images, ...media.films].filter((m) => m.placeholder).map((m) => m.key),
-  );
-  const photos = w.photos.filter((k) => !pending.has(k));
-  const film = w.film && !pending.has(w.film.key) ? w.film : undefined;
+  const planned = media.films.find((m) => m.key === w.film?.key)?.placeholder === true;
+  const film = planned ? undefined : w.film;
+  const { photos } = w;
   const { film: _, ...rest } = w;
   return {
     ...rest,

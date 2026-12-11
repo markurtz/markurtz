@@ -12,14 +12,5 @@ story: "My first Burn was a week of jaw-dropping artistic engineering, from the 
 kinds:
   - photo
   - travel
-photos:
-  - studio/burning-man-2026/01
-  - studio/burning-man-2026/02
-  - studio/burning-man-2026/03
-  - studio/burning-man-2026/04
-  - studio/burning-man-2026/05
-film:
-  key: studio/burning-man-2026/film
-  dur: 0:09
 pin: true
 order: 1

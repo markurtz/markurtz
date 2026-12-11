@@ -22,6 +22,20 @@ describe("SiteFooter", { tags: ["sanity"] }, () => {
     expect(soc[0]?.getAttribute("rel")).toBe("me noopener");
     expect(soc.at(-1)?.getAttribute("href")).toBe("../blog/feed.xml");
     expect(soc.at(-1)?.hasAttribute("rel")).toBe(false);
-    expect(f.querySelector(".foot-base p a")?.getAttribute("href")).toBe("../colophon/#licenses");
+    expect(f.querySelector(".foot-base p:last-child a")?.getAttribute("href")).toBe(
+      "../colophon/#licenses",
+    );
+  });
+
+  test("has a contact line pointing to LinkedIn, marked as going to another site", async () => {
+    const f = (await mountSample("SiteFooter.astro", {}, "blog/")).querySelector(
+      "footer",
+    ) as HTMLElement;
+    const a = f.querySelector(".foot-contact a") as HTMLElement;
+    expect(a.getAttribute("href")).toBe(
+      siteConfig.profiles.find((p) => p.name === "LinkedIn")?.url,
+    );
+    expect(a.textContent).toContain(t("contact.linkedin"));
+    expect(a.querySelector(".ext")).not.toBeNull();
   });
 });

@@ -164,9 +164,10 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     }
   });
 
-  test("a placeholder photo shows the placeholder, and a local photo its imported file", () => {
+  test("a placeholder photo shows its drawing, and a local photo its imported file", () => {
     const ctx = pageContext("studio/");
-    expect(ctx.src("studio/mediterranean-2025/01")).toMatch(/placeholder(\.[\w-]+)?\.svg/);
+    expect(ctx.src("site/coming-soon")).toMatch(/album(\.[\w-]+)?\.svg/);
+    expect(ctx.src("workshop/coffee-table/01")).toMatch(/build(\.[\w-]+)?\.svg/);
     expect(ctx.src("site/avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
   });
 
@@ -192,7 +193,7 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     });
     expect(ctx.film("studio/y/film")).toEqual({
       src: null,
-      poster: ctx.src("studio/mediterranean-2025/02"),
+      poster: expect.stringMatching(/film(\.[\w-]+)?\.svg/),
     });
   });
 
