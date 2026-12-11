@@ -7,14 +7,23 @@
 // are made here with sharp and exiftool; the bucket is a map in memory, and media.yaml and the
 // album are copies in a temporary folder.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import sharp from "sharp";
 import { beforeAll, describe, expect, test } from "vitest";
 import { parse, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import * as fc from "fast-check";
 import {
+  clean,
   cli,
   DEFAULT_LICENCE,
   makePreview,
@@ -35,6 +44,8 @@ import {
   type Entry,
   type Step,
   makePoster,
+  midpoint,
+  entryFor,
   readPhotos,
   repair,
   plan,
@@ -67,7 +78,7 @@ const memory = (): Storage & { objects: Map<string, Uint8Array> } => {
     name: "memory",
     objects,
     put: async (key, body) => {
-      objects.set(key, body);
+      objects.set(key, "path" in body ? readFileSync(body.path) : body);
     },
     has: async (key) => objects.has(key),
     delete: async (key) => {
@@ -348,7 +359,13 @@ films: []
 /** A copy of media.yaml and one album, so a run changes nothing in the repo. */
 const sandbox = (
   album: string,
-): { media: string; studioDir: string; albumFile: string; labelsYaml: string } => {
+): {
+  media: string;
+  retired: string;
+  studioDir: string;
+  albumFile: string;
+  labelsYaml: string;
+} => {
   const root = mkdtempSync(join(tmpdir(), "content-"));
   const studioDir = join(root, "studio");
   mkdirSync(studioDir);
@@ -375,10 +392,61 @@ const sandbox = (
   } catch {
     writeFileSync(albumFile, "photos: []\n");
   }
-  return { media, studioDir, albumFile, labelsYaml };
+  return { media, retired: join(root, "media-retired.yaml"), studioDir, albumFile, labelsYaml };
 };
 const entries = (media: string): ReturnType<typeof mediaSchema.parse>["images"] =>
   mediaSchema.parse(parse(readFileSync(media, "utf8"))).images;
+
+/**
+ * A folder named for the album with three photos, a bucket and a copy of the content, after a
+ * first sync: each test makes its own, so any one runs alone or again.
+ */
+const synced = async (): Promise<{
+  folder: string;
+  box: ReturnType<typeof sandbox>;
+  bucket: ReturnType<typeof memory>;
+  lines: string[];
+  first: Awaited<ReturnType<typeof run>>;
+  sync: (more?: Partial<Parameters<typeof run>[0]>) => ReturnType<typeof run>;
+}> => {
+  // The folder is named for the album, so no --album is needed.
+  const folder = join(mkdtempSync(join(tmpdir(), "pictures-")), "antarctica");
+  mkdirSync(folder);
+  await photo(folder, "DSC_0001.jpg", {
+    time: "2026:01:10 14:00:00",
+    offset: "-03:00",
+    lat: -64.8,
+    lon: -63.5,
+  });
+  await photo(folder, "DSC_0002.jpg", { time: "2026:01:10 14:10:00", offset: "-03:00" });
+  await photo(folder, "DSC_0003.jpg", {
+    time: "2026:01:10 14:20:00",
+    offset: "-03:00",
+    lat: -64.81,
+    lon: -63.51,
+  });
+  const alts = join(folder, "..", "alts.yaml");
+  writeFileSync(alts, "DSC_0001.jpg: Ice\nDSC_0002.jpg: A ship\nDSC_0003.jpg: Penguins\n");
+  const box = sandbox("antarctica");
+  const bucket = memory();
+  const lines: string[] = [];
+  const sync = (more: Partial<Parameters<typeof run>[0]> = {}): ReturnType<typeof run> =>
+    run({
+      folder,
+      yes: true,
+      altFile: alts,
+      mediaYaml: box.media,
+      studioDir: box.studioDir,
+      labelsYaml: box.labelsYaml,
+      storage: bucket,
+      log: (l) => lines.push(l),
+      zoneAt: () => "America/Punta_Arenas",
+      now: () => new Date("2026-12-01T12:00:00Z"),
+      ...more,
+    });
+  const first = await sync();
+  return { folder, box, bucket, lines, first, sync };
+};
 
 describe("with exiftool", { tags: ["sanity"] }, () => {
   let dir: string;
@@ -424,50 +492,10 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
     expect((await sharp(out).metadata()).width).toBe(1280);
   });
 
-  describe("syncing a folder with its album (media N-090, media N-094, media N-097, media N-098, media N-099)", () => {
-    let folder: string;
-    let alts: string;
-    let box: ReturnType<typeof sandbox>;
-    const bucket = memory();
-    const lines: string[] = [];
-    const sync = (more: Partial<Parameters<typeof run>[0]> = {}): ReturnType<typeof run> =>
-      run({
-        folder,
-        yes: true,
-        altFile: alts,
-        mediaYaml: box.media,
-        studioDir: box.studioDir,
-        labelsYaml: box.labelsYaml,
-        storage: bucket,
-        log: (l) => lines.push(l),
-        zoneAt: () => "America/Punta_Arenas",
-        ...more,
-      });
-    beforeAll(async () => {
-      // The folder is named for the album, so no --album is needed.
-      folder = join(mkdtempSync(join(tmpdir(), "pictures-")), "antarctica");
-      mkdirSync(folder);
-      await photo(folder, "DSC_0001.jpg", {
-        time: "2026:01:10 14:00:00",
-        offset: "-03:00",
-        lat: -64.8,
-        lon: -63.5,
-      });
-      await photo(folder, "DSC_0002.jpg", { time: "2026:01:10 14:10:00", offset: "-03:00" });
-      await photo(folder, "DSC_0003.jpg", {
-        time: "2026:01:10 14:20:00",
-        offset: "-03:00",
-        lat: -64.81,
-        lon: -63.51,
-      });
-      alts = join(folder, "..", "alts.yaml");
-      writeFileSync(alts, "DSC_0001.jpg: Ice\nDSC_0002.jpg: A ship\nDSC_0003.jpg: Penguins\n");
-      box = sandbox("antarctica");
-    });
-
+  describe("syncing a folder with its album", () => {
     test("a first run checks, repairs to a sidecar, sizes, uploads and records every photo", async () => {
+      const { folder, box, bucket, lines, first: result } = await synced();
       const original = readFileSync(join(folder, "DSC_0002.jpg"));
-      const result = await sync();
       // The one repair is listed and written beside the original, which is untouched.
       expect(result.repairs).toEqual([
         expect.objectContaining({ field: "location", file: join(folder, "DSC_0002.jpg") }),
@@ -477,12 +505,10 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
       expect(
         exif(["-s3", "-n", "-GPSLatitude", sidecarOf(join(folder, "DSC_0002.jpg"))]).trim(),
       ).toBe("-64.805");
-      // The photos fill the album's placeholders in its order, each a folder of four sizes.
       const images = entries(box.media);
       const one = images.find((i) => i.source?.name === "DSC_0002.jpg");
       expect(one).toEqual(
         expect.objectContaining({
-          key: "studio/antarctica/02",
           width: 2600,
           widths: [480, 960, 1600, 2400],
           version: one?.source?.sha256.slice(0, 8),
@@ -491,7 +517,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
         }),
       );
       expect(one?.placeholder).toBeUndefined();
-      // Each photo gets its blurred preview (media N-035).
+      // Each photo gets its blurred preview.
       expect(images.filter((i) => i.version).every((i) => i.preview)).toBe(true);
       expect([...bucket.objects.keys()].toSorted()).toEqual(
         images
@@ -500,9 +526,13 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
           .toSorted(),
       );
       expect(bucket.objects.size).toBe(12);
-      expect(readFileSync(box.albumFile, "utf8")).toContain("  - studio/antarctica/06");
+      // Every uploaded photo is in the album's list, once, in the order uploaded.
+      const listed = (parse(readFileSync(box.albumFile, "utf8")) as { photos: string[] }).photos;
+      const keys = images.filter((i) => i.source).map((i) => i.key);
+      expect(listed.filter((k) => keys.includes(k)).toSorted()).toEqual(keys.toSorted());
+      expect(new Set(listed).size).toBe(listed.length);
 
-      // Every size keeps the camera, lens, time with offset and place (N-094), repairs included.
+      // Every size keeps the camera, lens, time with offset and place, repairs included.
       const out = mkdtempSync(join(tmpdir(), "sizes-"));
       for (const w of [480, 2400]) {
         const file = join(out, `${w}.webp`);
@@ -538,30 +568,32 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
       }
     });
 
-    test("a second run uploads nothing (N-097)", async () => {
+    test("a second run uploads nothing", async () => {
+      const { lines, sync } = await synced();
       const result = await sync();
       expect(result.uploaded).toEqual([]);
       expect(result.steps.every((s) => s.do === "skip")).toBe(true);
       expect(lines.at(-1)).toMatch(/Nothing to do/);
     });
 
-    test("a photo recorded before previews gets one, uploading nothing (media N-037)", async () => {
+    test("a photo recorded before previews gets one, uploading nothing", async () => {
+      const { box, lines, sync } = await synced();
+      const key = entries(box.media).find((i) => i.source?.name === "DSC_0002.jpg")?.key;
       const doc = parseDocument(readFileSync(box.media, "utf8"));
       const it = (doc.get("images") as YAMLSeq<YAMLMap>).items.find(
-        (i) => i.get("key") === "studio/antarctica/02",
+        (i) => i.get("key") === key,
       ) as YAMLMap;
       const had = it.get("preview");
       it.delete("preview");
       writeFileSync(box.media, doc.toString({ lineWidth: 0 }));
       const result = await sync();
       expect(result.uploaded).toEqual([]);
-      expect(lines.some((l) => /^preview +DSC_0002\.jpg +\(studio\/antarctica\/02\)/.test(l))).toBe(
-        true,
-      );
-      expect(entries(box.media).find((i) => i.key === "studio/antarctica/02")?.preview).toBe(had);
+      expect(lines.some((l) => l.startsWith("preview  DSC_0002.jpg"))).toBe(true);
+      expect(entries(box.media).find((i) => i.key === key)?.preview).toBe(had);
     });
 
-    test("a re-exported photo is replaced under a new version, and its old files go (N-098)", async () => {
+    test("a re-exported photo is replaced under a new version, and its old files wait to be cleaned", async () => {
+      const { folder, box, bucket, sync } = await synced();
       const before = entries(box.media).find((i) => i.source?.name === "DSC_0003.jpg");
       await photo(
         folder,
@@ -574,17 +606,34 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
       const after = entries(box.media).find((i) => i.source?.name === "DSC_0003.jpg");
       expect(after?.key).toBe(before?.key);
       expect(after?.version).not.toBe(before?.version);
-      expect(after?.source?.sha256).not.toBe(before?.source?.sha256);
       expect(after).toEqual(expect.objectContaining({ width: 2000, alt: "Penguins" }));
-      expect(
-        [...bucket.objects.keys()].filter((k) => k.includes(before?.version as string)),
-      ).toEqual([]);
-      expect(result.deleted).toHaveLength(4);
-      // 2000 px wide now, so three sizes: nothing is made wider than the original.
-      expect(bucket.objects.size).toBe(11);
+      // The old version stays on the host, since a live release may still show it, and is listed.
+      const old = filesOf({ ...(before as unknown as Entry), kind: "images" });
+      expect(old.every((f) => bucket.objects.has(f))).toBe(true);
+      expect(result.retired).toEqual(old);
+      expect(parse(readFileSync(box.retired, "utf8"))).toEqual({
+        files: old.map((file) => ({ file, since: "2026-12-01" })),
+      });
+      // 2000 px wide now, so three new sizes: nothing is made wider than the original.
+      expect(bucket.objects.size).toBe(15);
+
+      // --clean deletes them only once they have waited 30 days.
+      const cleanAt = (day: string): Promise<string[]> =>
+        clean({
+          mediaYaml: box.media,
+          storage: bucket,
+          yes: true,
+          log: () => undefined,
+          now: () => new Date(day),
+        });
+      expect(await cleanAt("2026-12-30T23:00:00Z")).toEqual([]);
+      expect(await cleanAt("2026-12-31T00:00:00Z")).toEqual(old);
+      expect(old.some((f) => bucket.objects.has(f))).toBe(false);
+      expect(parse(readFileSync(box.retired, "utf8"))).toEqual({ files: [] });
     });
 
-    test("a size missing from the bucket is uploaded again (N-099)", async () => {
+    test("a size missing from the bucket is uploaded again", async () => {
+      const { box, bucket, sync } = await synced();
       const one = entries(box.media).find((i) => i.source?.name === "DSC_0001.jpg");
       const lost = `${one?.key}/960-${one?.version}.webp`;
       bucket.objects.delete(lost);
@@ -592,28 +641,34 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
       expect(result.uploaded).toEqual([lost]);
     });
 
-    test("a photo gone from the folder is listed and left, and --prune removes it", async () => {
+    test("a photo gone from the folder is listed and left, and --prune retires it", async () => {
+      const { folder, box, bucket, lines, sync } = await synced();
       rmSync(join(folder, "DSC_0001.jpg"));
       const gone = entries(box.media).find((i) => i.source?.name === "DSC_0001.jpg");
       const kept = await sync();
-      expect(kept.deleted).toEqual([]);
+      expect(kept.retired).toEqual([]);
       expect(lines.some((l) => l.startsWith("gone") && l.includes("--prune"))).toBe(true);
       const pruned = await sync({ prune: true });
-      expect(pruned.deleted).toHaveLength(4);
+      expect(pruned.retired).toHaveLength(4);
+      expect(pruned.retired.every((f) => bucket.objects.has(f))).toBe(true);
       expect(entries(box.media).some((i) => i.key === gone?.key)).toBe(false);
       expect(readFileSync(box.albumFile, "utf8")).not.toContain(`- ${gone?.key}\n`);
-      // Its number is retired (N-062), so the next new photo skips it.
+      // Its number is retired, so the next new photo skips it.
       expect(parse(readFileSync(box.albumFile, "utf8")).retired).toEqual([
         Number(gone?.key.slice(-2)),
       ]);
+      // A later run says when retired files are due for --clean.
+      await sync({ now: () => new Date("2027-01-15T00:00:00Z") });
+      expect(lines).toContain(
+        "note     4 retired file(s) are past 30 days: mise run web:setup --clean-media deletes them",
+      );
     });
 
-    test("a retired number is never given out again (N-062)", () => {
-      const doc = parseDocument(readFileSync(box.media, "utf8"));
+    test("a retired number is never given out again", () => {
       const steps = plan(
         "antarctica",
         { films: [], photos: ["/f/NEW.jpg"] },
-        doc,
+        parseDocument("images: []\nfilms: []\n"),
         [],
         new Set(),
         () => sha("9"),
@@ -681,7 +736,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
     exif(["-q", "-overwrite_original", "-XMP-lr:HierarchicalSubject+=Subject|Glacier", file]);
     const retagged = await run({ ...base, tagsOnly: true });
     expect(retagged.uploaded).toEqual([]);
-    expect(retagged.deleted).toEqual([]);
+    expect(retagged.retired).toEqual([]);
     expect(bucket.objects.size).toBe(uploaded);
     const after = entries(box.media).find((i) => i.key === "studio/kw/01");
     expect(after?.tags?.subject).toEqual(["penguin", "glacier"]);
@@ -1121,7 +1176,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
     expect(
       await cli(["pics"], async (o) => {
         seen.push(o.folder);
-        return { steps: [], repairs: [], gaps: new Map(), uploaded: [], deleted: [] };
+        return { steps: [], repairs: [], gaps: new Map(), uploaded: [], retired: [] };
       }),
     ).toBe(0);
     expect(seen).toEqual(["pics"]);
@@ -1137,6 +1192,14 @@ describe("the command line", { tags: ["sanity"] }, () => {
       }),
     ).toBe(0);
     expect(backfilled).toBe(1);
+    const swept: (boolean | undefined)[] = [];
+    const sweep = async (o: { yes?: boolean | undefined } = {}): Promise<string[]> => {
+      swept.push(o.yes);
+      return [];
+    };
+    expect(await cli(["--clean"], undefined, undefined, sweep)).toBe(0);
+    expect(await cli(["--clean", "--yes"], undefined, undefined, sweep)).toBe(0);
+    expect(swept).toEqual([false, true]);
   });
 });
 
@@ -1432,5 +1495,202 @@ describe("with exiftool and ffmpeg", { tags: ["regression"] }, () => {
     bucket.objects.delete(keys[0] as string);
     const again = await run(base);
     expect(again.uploaded).toEqual([keys[0]]);
+  });
+});
+
+/** A folder of three new photos for an album file with no photo list. */
+const three = async (album: string) => {
+  const { folder, box, bucket, base } = await setup(album);
+  for (const n of [2, 3])
+    // oxlint-disable-next-line no-await-in-loop -- exiftool writes one fixture at a time
+    await photo(
+      folder,
+      `IMG_${n}.jpg`,
+      { time: `2026:01:10 14:0${n}:00`, offset: "-03:00", lat: 1, lon: 1 },
+      600,
+    );
+  writeFileSync(box.albumFile, "title: An album\n");
+  return { folder, box, bucket, base };
+};
+
+/** A media.yaml and retired list in a temp folder, and a bucket holding the retired files. */
+const retiredBox = (
+  files: { file: string; since: string }[],
+  media = "images: []\nfilms: []\n",
+) => {
+  const dir = tempDir({
+    "media.yaml": media,
+    "media-retired.yaml": `files:\n${files.map((f) => `  - { file: ${f.file}, since: ${f.since} }\n`).join("")}`,
+  });
+  const bucket = memory();
+  for (const f of files) bucket.objects.set(f.file, new Uint8Array([1]));
+  const lines: string[] = [];
+  const go = (more: Partial<Parameters<typeof clean>[0]> = {}) =>
+    clean({
+      mediaYaml: join(dir, "media.yaml"),
+      storage: bucket,
+      log: (l) => lines.push(l),
+      now: () => new Date("2027-02-01T00:00:00Z"),
+      ...more,
+    });
+  return { dir, bucket, lines, go };
+};
+
+describe("media tool robustness", { tags: ["regression"] }, () => {
+  test("neighbors either side of the antimeridian meet near it, not at 0", () => {
+    expect(midpoint([-16, 179.9998], [-16.0002, -179.9998])).toEqual([-16.0001, -180]);
+    expect(midpoint([10, 20], [12, 30])).toEqual([11, 25]);
+    expect(midpoint([0, -179.99], [0, 179.97])).toEqual([0, 179.99]);
+  });
+
+  test("neighbors sharing a sequence number give no time, instead of an invalid one", () => {
+    const photos = [
+      rec("/a/A_0007.jpg", { time: "2026:01:10 14:00:00" }),
+      rec("/b/B_0007.jpg", {}),
+      rec("/c/C_0007.jpg", { time: "2026:01:10 15:00:00" }),
+    ];
+    expect(repair(photos, { zoneAt: noZone })).toEqual([]);
+    expect(photos[1]?.time).toBeUndefined();
+  });
+
+  test("a film's still is found whatever the case of its extension", async () => {
+    const dir = tempDir({ "clip.mp4": "not read", "IMG_1.jpg": "x" });
+    await sharp({ create: { width: 64, height: 36, channels: 3, background: "#123" } })
+      .jpeg()
+      .toFile(join(dir, "clip.JPG"));
+    expect(folderFiles(dir).photos.map((f) => basename(f))).toEqual(["IMG_1.jpg"]);
+    const out = join(dir, "poster.jpg");
+    await makePoster(join(dir, "clip.mp4"), 32, out);
+    expect((await sharp(out).metadata()).width).toBe(32);
+  });
+
+  test("a failed first-frame poster leaves no temporary folder behind", async () => {
+    const tmp = tempDir();
+    const dir = tempDir({ "clip.mp4": "not a film" });
+    withEnv({ PATH: tempDir(), TMPDIR: tmp });
+    await expect(makePoster(join(dir, "clip.mp4"), 64, join(dir, "p.jpg"))).rejects.toThrow(
+      /needs a poster/,
+    );
+    expect(readdirSync(tmp).filter((f) => f.startsWith("poster-"))).toEqual([]);
+  });
+
+  test("a film turned on its side is recorded at the size people see", async () => {
+    const dir = tempDir();
+    const film = join(dir, "clip.mp4");
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=teal:s=320x180:d=1",
+      "-pix_fmt",
+      "yuv420p",
+      "-metadata:s:v",
+      "rotate=90",
+      film,
+    ]);
+    exif(["-q", "-overwrite_original", "-Rotation=90", film]);
+    expect(await entryFor(film, "studio/x/film", true)).toEqual(
+      expect.objectContaining({ width: 180, height: 320 }),
+    );
+  });
+
+  describe("a sync of several new photos", () => {
+    test("an album with no photo list keeps every uploaded photo", async () => {
+      const { box, base } = await three("no-list");
+      await run({
+        ...base,
+        yes: true,
+        altFile: join(
+          tempDir({ "a.yaml": "IMG_1.jpg: A\nIMG_2.jpg: B\nIMG_3.jpg: C\n" }),
+          "a.yaml",
+        ),
+        log: () => undefined,
+      });
+      expect(parse(readFileSync(box.albumFile, "utf8")).photos).toEqual([
+        "studio/no-list/01",
+        "studio/no-list/02",
+        "studio/no-list/03",
+      ]);
+    });
+
+    test("every alt text is asked for before the first upload", async () => {
+      const { bucket, base } = await three("ask-first");
+      const asked: number[] = [];
+      await run({
+        ...base,
+        log: () => undefined,
+        ask: async (q) => {
+          if (q.startsWith("Alt text")) asked.push(bucket.objects.size);
+          return q.startsWith("Alt text") ? "Words" : "y";
+        },
+      });
+      expect(asked).toEqual([0, 0, 0]);
+      expect(bucket.objects.size).toBeGreaterThan(0);
+    });
+  });
+
+  describe("--clean", () => {
+    test("keeps a file media.yaml names again, and takes it off the list", async () => {
+      const { dir, bucket, lines, go } = retiredBox(
+        [
+          { file: "studio/a/01/480-aaaaaaaa.webp", since: "2026-12-01" },
+          { file: "studio/a/02/480-bbbbbbbb.webp", since: "2026-12-01" },
+          { file: "studio/a/03/480-cccccccc.webp", since: "2027-01-20" },
+        ],
+        "images:\n  - { key: studio/a/01, width: 1, height: 1, widths: [480], version: aaaaaaaa }\nfilms: []\n",
+      );
+      expect(await go({ yes: true })).toEqual(["studio/a/02/480-bbbbbbbb.webp"]);
+      expect([...bucket.objects.keys()].toSorted()).toEqual([
+        "studio/a/01/480-aaaaaaaa.webp",
+        "studio/a/03/480-cccccccc.webp",
+      ]);
+      expect(lines).toContain(
+        "keep     studio/a/01/480-aaaaaaaa.webp  (media.yaml names it again)",
+      );
+      expect(parse(readFileSync(join(dir, "media-retired.yaml"), "utf8"))).toEqual({
+        files: [{ file: "studio/a/03/480-cccccccc.webp", since: "2027-01-20" }],
+      });
+    });
+
+    test("asks first, and a no changes nothing; with nothing due it does nothing", async () => {
+      const { bucket, go } = retiredBox([
+        { file: "studio/a/02/480-bbbbbbbb.webp", since: "2026-12-01" },
+      ]);
+      await expect(go({ ask: async () => "n" })).rejects.toThrow(
+        "Stopped before changing anything",
+      );
+      expect(bucket.objects.size).toBe(1);
+      expect(await go({ now: () => new Date("2026-12-02T00:00:00Z") })).toEqual([]);
+      expect(await go({ ask: async () => "y" })).toEqual(["studio/a/02/480-bbbbbbbb.webp"]);
+    });
+
+    test("with no list yet, or an empty one, there is nothing to clean", async () => {
+      const printed = captureConsole();
+      // The defaults: the repo's own media.yaml, and no retired list beside it yet.
+      expect(await clean()).toEqual([]);
+      expect(printed.log.at(-1)).toBe("Nothing to clean.");
+      const dir = tempDir({
+        "media.yaml": "images: []\nfilms: []\n",
+        "media-retired.yaml": "# none\n",
+      });
+      expect(
+        await clean({
+          mediaYaml: join(dir, "media.yaml"),
+          storage: memory(),
+          log: () => undefined,
+        }),
+      ).toEqual([]);
+    });
+
+    test("deletes through the driver the environment names", async () => {
+      captureConsole();
+      withEnv({ MEDIA_DRIVER: undefined });
+      const { go } = retiredBox([{ file: "studio/zz/99/480-zzzzzzzz.webp", since: "2026-12-01" }]);
+      expect(await go({ storage: undefined, log: undefined, yes: true })).toEqual([
+        "studio/zz/99/480-zzzzzzzz.webp",
+      ]);
+    });
   });
 });

@@ -11,11 +11,18 @@
  *
  * - Same hash: skipped. A size missing from the bucket is uploaded again, so a run that stopped
  *   halfway heals on the next one.
- * - New hash: replaced under a new version, then the old version's files are deleted.
+ * - New hash: replaced under a new version. The old version's files stay on the media host, listed
+ *   in content/media-retired.yaml, since the live site may be built from a release that still
+ *   names them.
  * - New name: added, into the album's first placeholder, else under the next number nobody has
  *   used, and appended to the album's `photos` list.
- * - Gone from the folder: listed and left alone; `--prune` removes its entry and files and adds
- *   its number to the album's `retired` list, so the number is never given out again.
+ * - Gone from the folder: listed and left alone; `--prune` removes its entry, lists its files in
+ *   content/media-retired.yaml, and adds its number to the album's `retired` list, so the number is
+ *   never given out again.
+ *
+ * `--clean` deletes the files listed in content/media-retired.yaml at least 30 days ago, which no
+ * entry names any more. A waiting period is the only way: an R2 lifecycle rule counts days from a
+ * file's upload, not from when it was replaced.
  *
  * Each photo is a folder on the media host, `studio/<album>/<nn>/<width>-<version>.webp`, and a
  * film `studio/<album>/film/video-<version>.mp4` with `poster-<version>.jpg`; the version is the
@@ -53,13 +60,29 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import sharp from "sharp";
-import { isMap, isScalar, isSeq, parseDocument, type Document, type YAMLMap } from "yaml";
+import {
+  isMap,
+  isScalar,
+  isSeq,
+  parseDocument,
+  type Document,
+  type YAMLMap,
+  type YAMLSeq,
+} from "yaml";
 import {
   PREVIEW_MAX_BYTES,
   filmFile,
@@ -81,6 +104,10 @@ export const NEAR = { minutes: 30, km: 2 } as const;
 export const MEDIA_YAML = "content/media.yaml";
 /** The Studio albums, relative to the repo. */
 export const STUDIO_DIR = "content/studio";
+/** Files a replace or prune took out of media.yaml, with the day each was taken out. */
+export const RETIRED_YAML = "content/media-retired.yaml";
+/** How long a retired file stays on the media host: longer than a release stays live unreplaced. */
+export const RETIRE_DAYS = 30;
 /** How many hex characters of the source's sha256 make its version (N-029). */
 const VERSION_LENGTH = 8;
 /** WebP quality for every size. */
@@ -92,6 +119,9 @@ const FILM_EXT = new Set([".mp4"]);
 const STILL_EXT = [".jpg", ".jpeg", ".png", ".webp"];
 const EARTH_KM = 6371;
 const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = 86_400_000;
+/** A film's rotation, in degrees, that turns it on its side. */
+const SIDEWAYS = new Set([90, 270]);
 
 /** The five things every photo needs (N-025). */
 export const FIELDS = ["camera", "lens", "time", "offset", "location"] as const;
@@ -210,6 +240,16 @@ export const distanceKm = (a: [number, number], b: [number, number]): number => 
 
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 
+/**
+ * The point halfway between two close places. The longitude goes the short way round, so two
+ * places either side of the antimeridian meet near it, not at 0.
+ */
+export const midpoint = (a: [number, number], b: [number, number]): [number, number] => {
+  const d = ((b[1] - a[1] + 540) % 360) - 180;
+  const lon = ((a[1] + d / 2 + 540) % 360) - 180;
+  return [round6((a[0] + b[0]) / 2), round6(lon)];
+};
+
 /** The number in a file's name, for sequence order: DSC04217.jpg → 4217. */
 export const sequenceOf = (file: string): number | undefined => {
   const m = /(\d+)(?!.*\d)/.exec(basename(file, extname(file)));
@@ -272,7 +312,7 @@ export const repair = (photos: Photo[], opts: RepairOptions): Repair[] => {
     const a: [number, number] = [before.lat as number, before.lon as number];
     const b: [number, number] = [after.lat as number, after.lon as number];
     if (span > minutes || distanceKm(a, b) > km) continue;
-    [p.lat, p.lon] = [round6((a[0] + b[0]) / 2), round6((a[1] + b[1]) / 2)];
+    [p.lat, p.lon] = midpoint(a, b);
     note(
       p,
       "location",
@@ -289,7 +329,8 @@ export const repair = (photos: Photo[], opts: RepairOptions): Repair[] => {
     if (p.time) continue;
     const before = numbered.slice(0, i).findLast((q) => q.time);
     const after = numbered.slice(i + 1).find((q) => q.time);
-    if (!before || !after) continue;
+    // Two cameras can number files alike: neighbors with the same number say nothing of the time.
+    if (!before || !after || before.seq === after.seq) continue;
     const t0 = wallMs(before.time as string);
     const t1 = wallMs(after.time as string);
     const share =
@@ -329,6 +370,7 @@ const READ = [
   "-GPSLongitude",
   "-ImageWidth",
   "-ImageHeight",
+  "-Rotation",
 ];
 
 /** Reads a set of files' tags as numbers where they are numbers. */
@@ -509,25 +551,39 @@ export const makeSize = async (
   if (args.length) exiftool(["-q", "-m", "-overwrite_original", ...args, out]);
 };
 
-/** A film's poster: the still beside it, or its first frame through ffmpeg. */
+/** Whether a file is a film's still: the film's name with a still's extension, in any case. */
+const isStillOf = (film: string, file: string): boolean => {
+  const stem = basename(film, extname(film));
+  return STILL_EXT.some((e) => basename(file).toLowerCase() === `${stem}${e}`.toLowerCase());
+};
+
+/** A film's poster: the still beside it (`.jpg` or `.JPG` alike), or its first frame through ffmpeg. */
 export const makePoster = async (film: string, width: number, out: string): Promise<void> => {
-  const stem = film.slice(0, -extname(film).length);
-  const still = STILL_EXT.map((e) => stem + e).find((f) => existsSync(f));
-  let source = still;
-  if (!source) {
-    const frame = join(mkdtempSync(join(tmpdir(), "poster-")), "frame.png");
-    const r = spawnSync("ffmpeg", ["-v", "error", "-i", film, "-frames:v", "1", frame]);
-    if (r.status !== 0 || !existsSync(frame))
-      throw new Error(
-        `${basename(film)} needs a poster: put a still named ${basename(stem)}.jpg beside it, or install ffmpeg`,
-      );
-    source = frame;
+  const stem = basename(film, extname(film));
+  const still = readdirSync(dirname(film))
+    .toSorted()
+    .map((f) => join(dirname(film), f))
+    .find((f) => isStillOf(film, f));
+  const tmp = still ? undefined : mkdtempSync(join(tmpdir(), "poster-"));
+  try {
+    let source = still;
+    if (tmp) {
+      const frame = join(tmp, "frame.png");
+      const r = spawnSync("ffmpeg", ["-v", "error", "-i", film, "-frames:v", "1", frame]);
+      if (r.status !== 0 || !existsSync(frame))
+        throw new Error(
+          `${basename(film)} needs a poster: put a still named ${stem}.jpg beside it, or install ffmpeg`,
+        );
+      source = frame;
+    }
+    await sharp(source)
+      .rotate()
+      .resize({ width })
+      .jpeg({ quality: POSTER_QUALITY, mozjpeg: true })
+      .toFile(out);
+  } finally {
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
-  await sharp(source)
-    .rotate()
-    .resize({ width })
-    .jpeg({ quality: POSTER_QUALITY, mozjpeg: true })
-    .toFile(out);
 };
 
 // --- tags ------------------------------------------------------------------------------------
@@ -728,10 +784,9 @@ export const folderFiles = (folder: string): { films: string[]; photos: string[]
     .map((f) => join(folder, f))
     .toSorted((a, b) => (sequenceOf(a) ?? 0) - (sequenceOf(b) ?? 0) || a.localeCompare(b));
   const films = files.filter((f) => FILM_EXT.has(extname(f).toLowerCase()));
-  const stills = new Set(
-    films.flatMap((f) => STILL_EXT.map((e) => f.slice(0, -extname(f).length) + e)),
+  const photos = files.filter(
+    (f) => PHOTO_EXT.has(extname(f).toLowerCase()) && !films.some((film) => isStillOf(film, f)),
   );
-  const photos = files.filter((f) => PHOTO_EXT.has(extname(f).toLowerCase()) && !stills.has(f));
   return { films, photos };
 };
 
@@ -847,6 +902,10 @@ export interface RunOptions {
   /** A YAML or JSON map of file name to alt text, instead of asking. */
   readonly altFile?: string | undefined;
   readonly mediaYaml?: string | undefined;
+  /** The list of retired files (default media-retired.yaml beside media.yaml). */
+  readonly retiredYaml?: string | undefined;
+  /** Today, for the day a file is retired (tests pass their own). */
+  readonly now?: (() => Date) | undefined;
   /** Where the Studio albums are (default content/studio). */
   readonly studioDir?: string | undefined;
   /** Where files go (default: the driver MEDIA_DRIVER names, R2 or public/media/). */
@@ -863,8 +922,56 @@ export interface RunResult {
   readonly repairs: readonly Repair[];
   readonly gaps: ReadonlyMap<string, readonly Field[]>;
   readonly uploaded: readonly string[];
-  readonly deleted: readonly string[];
+  /** Files taken out of media.yaml and listed for --clean; none is deleted by a sync. */
+  readonly retired: readonly string[];
 }
+
+// --- retired files ----------------------------------------------------------------------------
+
+const RETIRED_HEADER = `# Files on the media host that media.yaml no longer names: a replaced photo's old version, or a
+# pruned photo. A release built before the change may still show them, so they stay ${RETIRE_DAYS} days;
+# then \`mise run web:setup --clean-media\` deletes them. web:setup --media writes this file.
+`;
+
+/** One retired file, and the day (YYYY-MM-DD) it was taken out of media.yaml. */
+export interface RetiredFile {
+  readonly file: string;
+  readonly since: string;
+}
+
+/** Reads the retired list, or starts an empty one. */
+const readRetired = (file: string): Document => {
+  const doc = parseDocument(
+    existsSync(file) ? readFileSync(file, "utf8") : `${RETIRED_HEADER}files: []\n`,
+  );
+  if (!isSeq(doc.get("files"))) doc.set("files", doc.createNode([]));
+  return doc;
+};
+
+/** The retired list's entries, as nodes and as data. */
+const retiredIn = (doc: Document): { node: YAMLMap; value: RetiredFile }[] => {
+  // readRetired always leaves a list here.
+  return (doc.get("files") as YAMLSeq).items.filter(isMap).map((node) => ({
+    node,
+    value: node.toJSON() as RetiredFile,
+  }));
+};
+
+/** A day as the retired list writes it. */
+const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
+
+/** Whether a file retired on a day has waited long enough to delete. */
+const due = (since: string, now: Date): boolean =>
+  now.getTime() - Date.parse(`${since}T00:00:00Z`) >= RETIRE_DAYS * MS_PER_DAY;
+
+/**
+ * Writes files as one step: each goes to a temporary file beside it first, and only once every
+ * one is written are they renamed into place, so a failed write leaves them all as they were.
+ */
+const writeTogether = (files: readonly (readonly [string, Document])[]): void => {
+  for (const [path, doc] of files) writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0 }));
+  for (const [path] of files) renameSync(`${path}.tmp`, path);
+};
 
 /** The entry a file makes: its size, version and source. */
 export const entryFor = async (file: string, key: string, film: boolean): Promise<Entry> => {
@@ -876,11 +983,14 @@ export const entryFor = async (file: string, key: string, film: boolean): Promis
   };
   if (film) {
     const [t] = readTags([file]);
+    // A phone films sideways and records the turn: the size people see is the turned one.
+    const turned = SIDEWAYS.has(Number(t?.["Rotation"]));
+    const [width, height] = [Number(t?.["ImageWidth"]), Number(t?.["ImageHeight"])];
     return {
       kind: "films",
       ...common,
-      width: Number(t?.["ImageWidth"]),
-      height: Number(t?.["ImageHeight"]),
+      width: turned ? height : width,
+      height: turned ? width : height,
     };
   }
   const meta = await sharp(file).rotate().metadata();
@@ -919,7 +1029,7 @@ const retag = async (
     if (s.do === "add")
       r.log(`not yet  ${basename(s.file)}  (not uploaded: run without --tags-only)`);
   for (const c of changes) r.log(`retag    ${c.entry.key}  ${JSON.stringify(c.tags ?? {})}`);
-  const result = { steps: r.steps, repairs: [], gaps: new Map(), uploaded: [], deleted: [] };
+  const result = { steps: r.steps, repairs: [], gaps: new Map(), uploaded: [], retired: [] };
   if (!changes.length) {
     r.log("Nothing to do: every uploaded photo's tags match its keywords.");
     return result;
@@ -956,6 +1066,9 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   const media = o.mediaYaml ?? MEDIA_YAML;
   const doc = parseDocument(readFileSync(media, "utf8"));
   const albumDoc = parseDocument(readFileSync(albumFile, "utf8"));
+  const retiredFile = o.retiredYaml ?? join(dirname(media), basename(RETIRED_YAML));
+  const retiredDoc = readRetired(retiredFile);
+  const now = (o.now ?? (() => new Date()))();
   const photosNode = albumDoc.get("photos");
   const albumPhotos = isSeq(photosNode)
     ? photosNode.items.map((it) => String(isScalar(it) ? it.value : it))
@@ -1017,6 +1130,11 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   for (const r of repairs)
     log(`repair   ${basename(r.file)}  ${r.field} = ${r.value}  (${r.rule})`);
   for (const [f, g] of missing) log(`gap      ${basename(f)}  ${g.join(", ")}`);
+  const waiting = retiredIn(retiredDoc).filter((r) => due(r.value.since, now)).length;
+  if (waiting)
+    log(
+      `note     ${waiting} retired file(s) are past ${RETIRE_DAYS} days: mise run web:setup --clean-media deletes them`,
+    );
   if (missing.size && !o.allowMissing)
     throw new Error(`${missing.size} photo(s) still have gaps: fix them, or pass --allow-missing`);
   const work = steps.filter((s) => s.do !== "skip" && (s.do !== "gone" || o.prune));
@@ -1028,7 +1146,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   for (const s of unpreviewed) log(`preview  ${basename(s.file)}  (${s.entry.key})`);
   if (!work.length && !unpreviewed.length) {
     log("Nothing to do: the album matches the folder.");
-    return { steps, repairs, gaps: missing, uploaded: [], deleted: [] };
+    return { steps, repairs, gaps: missing, uploaded: [], retired: [] };
   }
   const count = work.length + unpreviewed.length;
   if (!o.yes && (await ask(`Go ahead with ${count} change(s)? [y/N] `)).toLowerCase() !== "y")
@@ -1051,18 +1169,29 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     return a;
   };
 
+  // Every alt text before the first upload, so the run doesn't stop halfway to ask.
+  const altOf = new Map<string, string>();
+  /* oxlint-disable no-await-in-loop -- one question at a time */
+  for (const s of work) if (s.do === "add") altOf.set(s.file, await altFor(s.file));
+  /* oxlint-enable no-await-in-loop */
+
   const tmp = mkdtempSync(join(tmpdir(), "media-"));
   const uploaded: string[] = [];
-  const deleted: string[] = [];
+  const retiredFiles: string[] = [];
   const put = async (key: string, file: string, type: string): Promise<void> => {
-    await storage.put(key, readFileSync(file), type);
+    await storage.put(key, { path: file }, type);
     uploaded.push(key);
     log(`upload   ${key}`);
   };
-  const remove = async (key: string): Promise<void> => {
-    await storage.delete(key);
-    deleted.push(key);
-    log(`delete   ${key}`);
+  /** Lists an old entry's files for --clean: the live site may still name them. */
+  const retire = (e: Entry): void => {
+    const list = retiredDoc.get("files") as YAMLSeq;
+    list.flow = false;
+    for (const file of filesOf(e)) {
+      list.add(retiredDoc.createNode({ file, since: dayOf(now) }, { flow: true }));
+      retiredFiles.push(file);
+      log(`retire   ${file}`);
+    }
   };
   /** Makes and uploads an entry's files, only those in `only` when given. */
   /* oxlint-disable no-await-in-loop -- one size at a time keeps memory and the log in order */
@@ -1099,7 +1228,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
           taken: s.film ? undefined : takenOf(all.get(s.file)),
           preview: s.film ? undefined : await makePreview(s.file),
           tags: tagsOf.get(s.file),
-          alt: await altFor(s.file),
+          alt: altOf.get(s.file),
           credit: o.credit ?? DEFAULT_CREDIT,
           licence: o.licence ?? DEFAULT_LICENCE,
         };
@@ -1109,8 +1238,10 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
           const filmNode = albumDoc.get("film");
           if (!isMap(filmNode)) log(`note     add a film: block to ${albumFile} for ${s.key}`);
         } else if (!albumPhotos.includes(s.key)) {
-          if (isSeq(photosNode)) photosNode.add(albumDoc.createNode(s.key));
-          else albumDoc.set("photos", [s.key]);
+          // Read the list each time: an album with none gets one from its first photo.
+          const list = albumDoc.get("photos");
+          if (isSeq(list)) list.add(albumDoc.createNode(s.key));
+          else albumDoc.set("photos", albumDoc.createNode([s.key]));
           albumPhotos.push(s.key);
         }
       } else if (s.do === "replace") {
@@ -1122,12 +1253,11 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         };
         await upload(s.file, e);
         putEntry(doc, e);
-        // The old files go only after the new ones are in.
-        for (const f of filesOf(s.entry)) await remove(f);
+        retire(s.entry);
       } else if (s.do === "missing") {
         await upload(s.file, s.entry, new Set(s.absent));
       } else if (s.do === "gone") {
-        for (const f of filesOf(s.entry)) await remove(f);
+        retire(s.entry);
         dropEntry(doc, s.entry.kind, s.entry.key);
         // Its number is retired, so no later photo takes its address (N-062).
         if (s.entry.kind === "images") {
@@ -1140,25 +1270,88 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
             ),
           );
         }
-        if (isSeq(photosNode))
-          photosNode.items = photosNode.items.filter(
-            (it) => !(isScalar(it) && it.value === s.entry.key),
-          );
+        const list = albumDoc.get("photos");
+        if (isSeq(list))
+          list.items = list.items.filter((it) => !(isScalar(it) && it.value === s.entry.key));
       }
-      // Record as we go, so a run that stops halfway leaves an index that matches the bucket.
-      writeFileSync(media, doc.toString({ lineWidth: 0 }));
-      writeFileSync(albumFile, albumDoc.toString({ lineWidth: 0 }));
+      // Record each step as it ends, the three files together, so a run that stops halfway leaves
+      // them agreeing with each other and with the bucket.
+      writeTogether([
+        [media, doc],
+        [albumFile, albumDoc],
+        ...(retiredFiles.length ? [[retiredFile, retiredDoc] as const] : []),
+      ]);
     }
     for (const s of unpreviewed) putEntry(doc, { ...s.entry, preview: await makePreview(s.file) });
-    if (unpreviewed.length) writeFileSync(media, doc.toString({ lineWidth: 0 }));
+    if (unpreviewed.length) writeTogether([[media, doc]]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
   /* oxlint-enable no-await-in-loop */
   log(
-    `done     ${uploaded.length} uploaded, ${deleted.length} deleted; review and commit ${media} and ${albumFile}`,
+    `done     ${uploaded.length} uploaded, ${retiredFiles.length} retired; review and commit ${[media, albumFile, ...(retiredFiles.length ? [retiredFile] : [])].join(", ")}`,
   );
-  return { steps, repairs, gaps: missing, uploaded, deleted };
+  return { steps, repairs, gaps: missing, uploaded, retired: retiredFiles };
+};
+
+/** Options for `--clean`. */
+export interface CleanOptions {
+  readonly mediaYaml?: string | undefined;
+  readonly retiredYaml?: string | undefined;
+  readonly storage?: Storage | undefined;
+  readonly now?: (() => Date) | undefined;
+  readonly yes?: boolean | undefined;
+  readonly log?: ((line: string) => void) | undefined;
+  readonly ask?: (question: string) => Promise<string>;
+}
+
+/**
+ * `--clean`: deletes each retired file listed at least 30 days ago from the media host, and takes
+ * it off the list. A file media.yaml names again (the same photo uploaded back) is taken off the
+ * list and kept.
+ *
+ * @returns The files deleted.
+ */
+export const clean = async (o: CleanOptions = {}): Promise<string[]> => {
+  const log = o.log ?? ((line: string) => console.log(line));
+  const ask = o.ask ?? prompt;
+  const mediaYaml = o.mediaYaml ?? MEDIA_YAML;
+  const file = o.retiredYaml ?? join(dirname(mediaYaml), basename(RETIRED_YAML));
+  const doc = readRetired(file);
+  const media = parseDocument(readFileSync(mediaYaml, "utf8"));
+  const named = new Set(
+    [...entriesIn(media, "images", ""), ...entriesIn(media, "films", "")].flatMap(filesOf),
+  );
+  const now = (o.now ?? (() => new Date()))();
+  const all = retiredIn(doc);
+  const expired = all.filter((r) => due(r.value.since, now));
+  const doomed = expired.map((r) => r.value.file).filter((f) => !named.has(f));
+  for (const r of expired)
+    log(
+      named.has(r.value.file)
+        ? `keep     ${r.value.file}  (media.yaml names it again)`
+        : `delete   ${r.value.file}  (retired ${r.value.since})`,
+    );
+  log(`${all.length - expired.length} retired file(s) are under ${RETIRE_DAYS} days old`);
+  if (!expired.length) {
+    log("Nothing to clean.");
+    return [];
+  }
+  if (
+    !o.yes &&
+    (await ask(`Delete ${doomed.length} file(s) from the media host? [y/N] `)).toLowerCase() !== "y"
+  )
+    throw new Error("Stopped before changing anything");
+  const storage = o.storage ?? storageFromEnv();
+  // Delete first, then take them off the list: a run that stops halfway is simply run again.
+  /* oxlint-disable no-await-in-loop -- one file at a time, so a failure stops where it is */
+  for (const f of doomed) await storage.delete(f);
+  /* oxlint-enable no-await-in-loop */
+  const list = doc.get("files") as YAMLSeq;
+  list.items = all.filter((r) => !expired.includes(r)).map((r) => r.node);
+  writeTogether([[file, doc]]);
+  log(`done     ${doomed.length} deleted; review and commit ${file}`);
+  return doomed;
 };
 
 /** Options for `--previews`. */
@@ -1243,7 +1436,9 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
       continue;
     }
     const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
-    const boolean = ["allow-missing", "strip-gps", "prune", "tags-only", "yes"].includes(name);
+    const boolean = ["allow-missing", "strip-gps", "prune", "tags-only", "yes", "clean"].includes(
+      name,
+    );
     flags.set(name, inline ?? (boolean ? true : (argv[++i] ?? "")));
   }
   const text = (k: string): string | undefined => {
@@ -1255,7 +1450,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
   const folder = rest[0] ?? text("media");
   if (!folder)
     throw new Error(
-      "usage: web:setup --media <folder> [--album slug] [--track file.gpx] [--shift ±HH:MM] [--allow-missing] [--strip-gps] [--prune] [--yes]",
+      "usage: web:setup --media <folder> [--album slug] [--track file.gpx] [--shift ±HH:MM] [--allow-missing] [--strip-gps] [--prune] [--yes], or web:setup --clean-media",
     );
   return {
     folder,
@@ -1280,9 +1475,11 @@ export const cli = async (
   argv: readonly string[],
   sync: typeof run = run,
   backfill: typeof previews = previews,
+  sweep: typeof clean = clean,
 ): Promise<number> => {
   try {
     if (argv.includes("--previews")) await backfill();
+    else if (argv.includes("--clean")) await sweep({ yes: argv.includes("--yes") });
     else await sync(parseArgs(argv));
     return 0;
   } catch (e: unknown) {

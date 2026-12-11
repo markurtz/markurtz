@@ -12,18 +12,24 @@
 #USAGE flag "--near-km <n>" help="With --media: how far apart two neighbors may be for a midpoint location (2)"
 #USAGE flag "--album <slug>" help="With --media: the Studio album, when the folder's name is not its slug"
 #USAGE flag "--tags-only" help="With --media: only update the tags in media.yaml from Lightroom keywords; upload nothing"
-#USAGE flag "--prune" help="With --media: remove the entries and files of photos gone from the folder"
+#USAGE flag "--prune" help="With --media: remove the entries of photos gone from the folder, and retire their files"
 #USAGE flag "--alt-file <file>" help="With --media: a YAML map of file name to alt text, instead of asking"
 #USAGE flag "--allow-missing" help="With --media: upload photos that still have gaps in their metadata"
 #USAGE flag "--strip-gps" help="With --media: leave the location out of every size (a private photo)"
-#USAGE flag "--yes" help="With --media: upload without asking first"
+#USAGE flag "--yes" help="With --media or --clean-media: go ahead without asking first"
 #USAGE flag "--previews" help="Give every photo in media.yaml with no blurred preview one, uploading nothing"
+#USAGE flag "--clean-media" help="Delete the replaced and pruned files retired 30 or more days ago (--yes: without asking)"
 #
 # --hooks and --settings are repo's; the site has nothing to do for them.
 set -euo pipefail
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
 if [ "${usage_previews:-false}" = "true" ]; then
 	exec node .config/mise/tasks/web/lib/media.ts --previews
+fi
+if [ "${usage_clean_media:-false}" = "true" ]; then
+	clean=(--clean)
+	if [ "${usage_yes:-false}" = "true" ]; then clean+=(--yes); fi
+	exec node .config/mise/tasks/web/lib/media.ts "${clean[@]}"
 fi
 if [ -n "${usage_media:-}" ]; then
 	args=("${usage_media}")

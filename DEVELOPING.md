@@ -129,9 +129,9 @@ Each entry in `content/media.yaml` records the file it came from (`source: { nam
 | The file | What happens |
 |---|---|
 | Same name, same hash | Skipped. A size missing from the bucket is uploaded again, so a run that stopped halfway heals on the next one. |
-| Same name, new hash (re-edited or re-exported) | Replaced: a new version is uploaded, the entry is updated, and the old version's files are deleted once the new ones are in. Alt text and captions stay. |
+| Same name, new hash (re-edited or re-exported) | Replaced: a new version is uploaded and the entry is updated. Alt text and captions stay. The old version's files are retired, not deleted (see below). |
 | New name | Added, into the album's first placeholder, else under the next number nobody has used, and appended to the album's `photos` list (reorder it by hand if you like). |
-| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry and its files, and adds its number to the album's `retired` list so no later photo gets it. |
+| In `media.yaml` but gone from the folder | Listed and left alone. `--prune` removes its entry, retires its files, and adds its number to the album's `retired` list so no later photo gets it. |
 
 Before changing anything it prints that plan and asks (`--yes` skips the question). Then, for each photo it adds or replaces:
 
@@ -139,12 +139,14 @@ Before changing anything it prints that plan and asks (`--yes` skips the questio
 2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date. A sidecar you write yourself counts too.
 3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
 4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
-5. For a new photo, asks for its alt text (or reads a YAML map of file name to alt text from `--alt-file`) and gives it the credit "Mark Kurtz" and the license CC BY-NC 4.0.
+5. For a new photo, gives it its alt text, asked for every new photo before the first upload (or read from a YAML map of file name to alt text with `--alt-file`), the credit "Mark Kurtz" and the license CC BY-NC 4.0.
 6. Makes its blurred preview: a 16-pixel-wide WebP of under 600 bytes, stored in its entry as `preview`. Pages show it behind the photo while the photo loads, and the photo fades in over it.
 
 Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
 
-The helper saves `media.yaml` and the album file after each photo. Review them with `git diff` and commit them.
+The helper saves `media.yaml`, the album file and `content/media-retired.yaml` together after each photo, so a run that stops halfway leaves them agreeing. Review them with `git diff` and commit them.
+
+The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `content/media-retired.yaml` with the day they were retired. After 30 days, `mise run web:setup --clean-media` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
 
 Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run web:setup --previews`: it makes each missing one from the photo in `src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
 

@@ -12,15 +12,29 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { Readable } from "node:stream";
+
+/** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
+export type Body = Uint8Array | { readonly path: string };
+
+/** How many times a request to R2 is tried before the run stops. */
+export const ATTEMPTS = 3;
+/** How long one request may take, in ms: a film of a few hundred MB on a slow uplink fits. */
+export const TIMEOUT_MS = 10 * 60_000;
+/** The wait before the first retry, in ms; it doubles each time. */
+const RETRY_MS = 1000;
+/** S3's marker for a body that isn't hashed into the signature, so it can be streamed. */
+const UNSIGNED = "UNSIGNED-PAYLOAD";
 
 /** What every storage driver offers. */
 export interface Storage {
   /** The driver's name, for messages. */
   readonly name: string;
   /** Writes one file, replacing any with the same key. */
-  put(key: string, body: Uint8Array, type: string): Promise<void>;
+  put(key: string, body: Body, type: string): Promise<void>;
   /** Whether a file exists. */
   has(key: string): Promise<boolean>;
   /** Every key that starts with a prefix, sorted. */
@@ -44,7 +58,8 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
   async put(key, body) {
     const path = join(dir, checkKey(key));
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, body);
+    if ("path" in body) await copyFile(body.path, path);
+    else await writeFile(path, body);
   },
   async has(key) {
     try {
@@ -92,7 +107,22 @@ export interface R2Options {
   readonly fetch?: typeof fetch;
   /** The clock, for signing; tests pin it. */
   readonly now?: () => Date;
+  /** The wait between attempts; tests skip it. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** XML's five escapes, as S3 writes them in a listing's keys and tokens. */
+const XML_ESCAPES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/** Undoes XML escaping. */
+export const unescapeXml = (text: string): string =>
+  text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ESCAPES[name] as string);
 
 const sha256 = (data: string | Uint8Array): string =>
   createHash("sha256").update(data).digest("hex");
@@ -115,6 +145,8 @@ export const signS3 = (o: {
   url: URL;
   headers: Record<string, string>;
   body: Uint8Array | string;
+  /** The payload's hash as sent; UNSIGNED-PAYLOAD for a streamed body. Default: the body's. */
+  payloadHash?: string;
   accessKeyId: string;
   secretAccessKey: string;
   now: Date;
@@ -128,7 +160,7 @@ export const signS3 = (o: {
     .replace(/\.\d{3}/, "");
   const day = amzDate.slice(0, 8);
   const scope = `${day}/${region}/s3/aws4_request`;
-  const payload = sha256(o.body);
+  const payload = o.payloadHash ?? sha256(o.body);
   const headers: Record<string, string> = {
     ...o.headers,
     host: o.url.host,
@@ -172,28 +204,57 @@ export const r2Storage = (o: R2Options): Storage => {
   );
   const doFetch = o.fetch ?? fetch;
   const now = o.now ?? (() => new Date());
-  const call = async (
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  /** One request, signed afresh, with a file body opened afresh, on each attempt. */
+  const once = async (
     method: string,
-    path: string,
-    body: Uint8Array | string = "",
-    headers: Record<string, string> = {},
-    query = "",
+    url: URL,
+    body: Body | string,
+    headers: Record<string, string>,
   ): Promise<Response> => {
-    const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
+    const streamed = typeof body !== "string" && "path" in body;
     const signed = signS3({
       method,
       url,
-      headers,
-      body,
+      headers: streamed
+        ? { ...headers, "content-length": String((await stat(body.path)).size) }
+        : headers,
+      body: streamed ? "" : body,
+      ...(streamed ? { payloadHash: UNSIGNED } : {}),
       accessKeyId: o.accessKeyId,
       secretAccessKey: o.secretAccessKey,
       now: now(),
     });
+    const payload = streamed
+      ? { body: Readable.toWeb(createReadStream(body.path)) as ReadableStream, duplex: "half" }
+      : { body: typeof body === "string" ? body : new Uint8Array(body) };
     return doFetch(url, {
       method,
       headers: signed,
-      ...(method === "PUT" ? { body: typeof body === "string" ? body : new Uint8Array(body) } : {}),
-    });
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      ...(method === "PUT" ? payload : {}),
+    } as RequestInit);
+  };
+  /** A request, tried again after a network failure, a timeout, a 429 or a 5xx. */
+  const call = async (
+    method: string,
+    path: string,
+    body: Body | string = "",
+    headers: Record<string, string> = {},
+    query = "",
+  ): Promise<Response> => {
+    const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
+        const res = await once(method, url, body, headers);
+        if ((res.status !== 429 && res.status < 500) || attempt === ATTEMPTS) return res;
+      } catch (error) {
+        if (attempt === ATTEMPTS) throw error;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- the backoff between attempts
+      await sleep(RETRY_MS * 2 ** (attempt - 1));
+    }
   };
   const publicUrl = o.publicUrl.endsWith("/") ? o.publicUrl : `${o.publicUrl}/`;
   return {
@@ -222,11 +283,9 @@ export const r2Storage = (o: R2Options): Storage => {
         const res = await call("GET", "", "", {}, `?${q}`);
         if (!res.ok) throw new Error(`R2 list failed: ${res.status}`);
         const xml = await res.text();
-        const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) =>
-          (m[1] ?? "").replace(/&amp;/g, "&"),
-        );
+        const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => unescapeXml(m[1] ?? ""));
         const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
-          ? (/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
+          ? unescapeXml(/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
           : "";
         return next ? [...keys, ...(await page(next))] : keys;
       };

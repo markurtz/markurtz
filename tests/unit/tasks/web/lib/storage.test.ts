@@ -5,12 +5,15 @@
 // The storage drivers web:setup --media uploads through (media plan N-032), restored with their
 // tests from the scripts/media tool.
 // @vitest-environment node
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  ATTEMPTS,
   localStorage,
+  TIMEOUT_MS,
+  unescapeXml,
   r2Storage,
   signS3,
   storageFromEnv,
@@ -34,7 +37,7 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
     const key = decodeURIComponent(url.pathname.replace(/^\/bucket\/?/, ""));
     const method = init?.method ?? "GET";
     if (method === "PUT") {
-      objects.set(key, new Uint8Array(init?.body as ArrayBuffer));
+      objects.set(key, new Uint8Array(await new Response(init?.body).arrayBuffer()));
       return new Response(null, { status: 200 });
     }
     if (method === "DELETE") {
@@ -121,6 +124,7 @@ const answering = (status: number, body = "nope") =>
     fetch: async () =>
       new Response(status === 204 || (status === 404 && body === "") ? null : body, { status }),
     now: () => new Date("2026-12-07T00:00:00Z"),
+    sleep: async () => undefined,
   });
 
 describe("the R2 driver", { tags: ["sanity"] }, () => {
@@ -205,7 +209,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
 
   test("a listing follows each continuation token and unescapes keys", async () => {
     const pages = [
-      "<ListBucketResult><Contents><Key>b/2 &amp; 3.webp</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t1</NextContinuationToken></ListBucketResult>",
+      "<ListBucketResult><Contents><Key>b/2 &amp; 3.webp</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t1&amp;x=&lt;2&gt;</NextContinuationToken></ListBucketResult>",
       "<ListBucketResult><Contents><Key>b/1.webp</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>",
     ];
     const urls: string[] = [];
@@ -224,7 +228,8 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     expect(urls[0]).toMatch(
       /^https:\/\/acct\.r2\.cloudflarestorage\.com\/b\?list-type=2&prefix=b%2F$/,
     );
-    expect(urls[1]).toContain("continuation-token=t1");
+    // The token goes back as S3 wrote it, unescaped from the XML.
+    expect(new URL(urls[1] ?? "").searchParams.get("continuation-token")).toBe("t1&x=<2>");
   });
 
   test("the environment picks the driver, and R2 needs its keys", () => {
@@ -261,5 +266,96 @@ describe("uploads stay off CI", { tags: ["sanity"] }, () => {
 describe("the local driver", { tags: ["sanity"] }, () => {
   test("a folder that doesn't exist yet lists nothing", async () => {
     expect(await localStorage(join(tmpdir(), "no-such-media-folder")).list()).toEqual([]);
+  });
+});
+
+/** An R2 driver whose fetch gives each answer in turn, recording each request. */
+const flaky = (answers: (number | Error)[]) => {
+  const seen: RequestInit[] = [];
+  const waits: number[] = [];
+  const s = r2Storage({
+    accountId: "acct",
+    bucket: "b",
+    accessKeyId: "k",
+    secretAccessKey: "s",
+    publicUrl: "https://m.test",
+    fetch: async (_url, init) => {
+      seen.push(init ?? {});
+      if (init?.body instanceof ReadableStream) await new Response(init.body).arrayBuffer();
+      const next = answers.shift() ?? 200;
+      if (next instanceof Error) throw next;
+      return new Response(next === 200 ? null : "busy", { status: next });
+    },
+    sleep: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  return { s, seen, waits };
+};
+
+describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
+  test("a dropped connection, a 429 or a 5xx is tried again with a growing wait", async () => {
+    const { s, seen, waits } = flaky([new TypeError("fetch failed"), 503]);
+    await s.put("a.webp", new Uint8Array([1]), "image/webp");
+    expect(seen).toHaveLength(3);
+    expect(waits).toEqual([1000, 2000]);
+    expect(seen.every((i) => i.signal instanceof AbortSignal)).toBe(true);
+    expect(TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+  });
+
+  test("after the last attempt the failure stops the run; a 4xx is never retried", async () => {
+    const down = flaky(Array.from({ length: ATTEMPTS }, () => 500));
+    await expect(down.s.put("a.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow(
+      "R2 put a.webp failed: 500 busy",
+    );
+    expect(down.seen).toHaveLength(ATTEMPTS);
+    const gone = flaky(Array.from({ length: ATTEMPTS }, () => new TypeError("fetch failed")));
+    await expect(gone.s.has("a.webp")).rejects.toThrow("fetch failed");
+    const denied = flaky([403]);
+    await expect(denied.s.put("a.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow(/403/);
+    expect(denied.seen).toHaveLength(1);
+  });
+
+  test("a file is streamed from disk with its length, unsigned, and reopened for a retry", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "film-"));
+    const film = join(dir, "clip.mp4");
+    writeFileSync(film, "0123456789");
+    const { s, seen } = flaky([502]);
+    await s.put("studio/a/film/video-aaaaaaaa.mp4", { path: film }, "video/mp4");
+    expect(seen).toHaveLength(2);
+    for (const init of seen) {
+      const headers = new Headers(init.headers);
+      expect(init.body).toBeInstanceOf(ReadableStream);
+      expect(headers.get("content-length")).toBe("10");
+      expect(headers.get("x-amz-content-sha256")).toBe("UNSIGNED-PAYLOAD");
+    }
+  });
+
+  test("the local driver copies a file from disk", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "media-"));
+    const film = join(dir, "clip.mp4");
+    writeFileSync(film, "film");
+    const local = localStorage(join(dir, "out"));
+    await local.put("f/video.mp4", { path: film }, "video/mp4");
+    expect(await local.has("f/video.mp4")).toBe(true);
+  });
+
+  test("with no wait given, a retry waits a second", async () => {
+    let calls = 0;
+    const s = r2Storage({
+      accountId: "acct",
+      bucket: "b",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      publicUrl: "https://m.test",
+      fetch: async () => new Response(null, { status: calls++ ? 200 : 503 }),
+    });
+    const start = Date.now();
+    await s.put("a.webp", new Uint8Array([1]), "image/webp");
+    expect(Date.now() - start).toBeGreaterThanOrEqual(900);
+  });
+
+  test("XML's five escapes are undone", () => {
+    expect(unescapeXml("a&amp;b&lt;c&gt;d&quot;e&apos;f&amp;lt;")).toBe(`a&b<c>d"e'f&lt;`);
   });
 });
