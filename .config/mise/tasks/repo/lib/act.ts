@@ -63,8 +63,11 @@ const UNKNOWN_KEYS = /^[ \t]*cache-mode:.*\n/gm;
 const BLANKS = /\n{3,}/g;
 /** The tag on the copy's base commit. */
 const BASE_TAG = "act-base";
-/** Git settings for the copy's own commits. */
-const GIT = ["-c", "user.name=act", "-c", "user.email=act@localhost", "-c", "commit.gpgsign=false"];
+/**
+ * The copy's own git settings. Its identity covers every command that writes a reflog entry
+ * (commit, tag, reset), not only the commits: with none, git guesses one from the hostname.
+ */
+const GIT_CONFIG = { "user.name": "act", "user.email": "act@localhost", "commit.gpgsign": "false" };
 /** A stage list as the changes job prints it. */
 const OUTPUT = /::set-output:: (\w+)=(\[.*\])\s*$/gm;
 /** What `docker info` needs, said once when it fails. */
@@ -218,12 +221,14 @@ export const stage = (root: string, dir: string, run: Run): void => {
     );
   }
   run("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  for (const [key, value] of Object.entries(GIT_CONFIG))
+    run("git", ["config", key, value], { cwd: dir });
   // act names the repository after origin; without one it guesses.
   const origin = run("git", ["remote", "get-url", "origin"], { cwd: root });
   if (origin.status === 0)
     run("git", ["remote", "add", "origin", origin.stdout.trim()], { cwd: dir });
   run("git", ["add", "-A"], { cwd: dir });
-  run("git", [...GIT, "commit", "-q", "--no-verify", "-m", "base"], { cwd: dir });
+  run("git", ["commit", "-q", "--no-verify", "-m", "base"], { cwd: dir });
   run("git", ["tag", BASE_TAG], { cwd: dir });
 };
 
@@ -232,7 +237,7 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   run("git", ["reset", "-q", "--hard", BASE_TAG], { cwd: dir });
   for (const file of fixture.touch) appendFileSync(join(dir, file), "\n");
   if (fixture.touch.length > 0) {
-    run("git", [...GIT, "commit", "-q", "--no-verify", "-am", `touch ${fixture.name}`], {
+    run("git", ["commit", "-q", "--no-verify", "-am", `touch ${fixture.name}`], {
       cwd: dir,
     });
   }

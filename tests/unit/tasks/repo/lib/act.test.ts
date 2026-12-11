@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   ACTRC,
   blockProblems,
@@ -184,6 +184,27 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
 
     prepare(dir, readFixture("push.json", event()), shell);
     expect(git("rev-parse", "HEAD")).toBe(git("rev-parse", "act-base"));
+  });
+
+  test("the copy has its own git identity for every command that writes a reflog", () => {
+    // As on the CI runner: no identity in the environment or any config, so git would guess one
+    // from the hostname, a lookup that stalls behind the egress firewall.
+    for (const name of [
+      "GIT_AUTHOR_NAME",
+      "GIT_AUTHOR_EMAIL",
+      "GIT_COMMITTER_NAME",
+      "GIT_COMMITTER_EMAIL",
+    ])
+      vi.stubEnv(name, undefined);
+    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    const dir = join(tempDir(), "repo");
+    stage(repo(), dir, shell);
+    prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/a.ts"] })), shell);
+    prepare(dir, readFixture("push.json", event()), shell);
+    const emails = execFileSync("git", ["reflog", "--format=%ge"], { cwd: dir, encoding: "utf8" });
+    expect(new Set(emails.trim().split("\n"))).toEqual(new Set(["act@localhost"]));
+    vi.unstubAllEnvs();
   });
 
   test("a tree with no workflows still stages, and keeps the work tree's origin", () => {
