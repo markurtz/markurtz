@@ -100,6 +100,11 @@ jobs:
         with:
           fail-on-severity: low
           fail-on-scopes: runtime
+          # Each one also has an ignore, with its reason and expiry, in
+          # .config/osv-scanner.toml. GHSA-c6wh-w8c3-cv3g: glob 7 reaches only
+          # @lhci/cli's rimraf 3 (dev only, though GitHub counts pnpm's packages as
+          # runtime); the fix is in glob 14, which rimraf 3 can't use.
+          allow-ghsas: GHSA-c6wh-w8c3-cv3g
           allow-licenses: Apache-2.0, Apache-2.0 WITH LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, Unicode-3.0, Unicode-DFS-2016, Zlib
           # sharp's image library (LGPL-3.0), used at build time only (node:scan's exception).
           # Every platform's package the lockfile lists.
