@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * In-memory stand-ins for the Worker's bindings, holding only what the Worker calls: an R2 bucket
+ * that reads, and a KV namespace that reads, writes, deletes and lists with metadata. A sample
+ * gallery of six photos in two parts and two deliveries, and helpers to mint links and call the app.
+ */
+
+import { app, type Env } from "../src/index.ts";
+import { keys, type Gallery } from "../src/gallery.ts";
+import { importSecret, newLinkId, signToken, type Claims } from "../src/token.ts";
+
+export const SECRET = "test-secret-test-secret-test-secret-0123";
+
+export const fakeBucket = (files: Record<string, string>): R2Bucket =>
+  ({
+    async get(key: string) {
+      const text = files[key];
+      if (text === undefined) return null;
+      return {
+        body: new Response(text).body,
+        httpEtag: `"${key.length}"`,
+        httpMetadata: {},
+        json: async () => JSON.parse(text),
+        text: async () => text,
+      };
+    },
+  }) as unknown as R2Bucket;
+
+export const fakeKv = (): KVNamespace & {
+  data: Map<string, { value: string; metadata?: unknown }>;
+} => {
+  const data = new Map<string, { value: string; metadata?: unknown }>();
+  return {
+    data,
+    async get(key: string, options?: { type?: string }) {
+      const hit = data.get(key);
+      if (!hit) return null;
+      return options?.type === "json" ? JSON.parse(hit.value) : hit.value;
+    },
+    async put(key: string, value: string, options?: { metadata?: unknown }) {
+      data.set(key, { value, metadata: options?.metadata });
+    },
+    async delete(key: string) {
+      data.delete(key);
+    },
+    async list({ prefix = "" }: { prefix?: string } = {}) {
+      const names = [...data.keys()].filter((k) => k.startsWith(prefix)).toSorted();
+      return {
+        keys: names.map((name) => ({ name, metadata: data.get(name)?.metadata })),
+        list_complete: true,
+        cacheStatus: null,
+      };
+    },
+  } as unknown as KVNamespace & { data: Map<string, { value: string; metadata?: unknown }> };
+};
+
+export const GALLERY: Gallery = {
+  id: "sample",
+  title: "Alex and Sam",
+  place: "Lakeside",
+  date: "2026-06-14",
+  cover: "p1",
+  parts: [
+    { id: "ceremony", title: "Ceremony" },
+    { id: "reception", title: "Reception" },
+  ],
+  deliveries: [
+    { id: "1", date: "2026-06-20" },
+    { id: "2", date: "2026-06-28" },
+  ],
+  photos: [
+    {
+      id: "p1",
+      taken: "2026-06-14T15:00:00",
+      w: 6000,
+      h: 4000,
+      part: "ceremony",
+      delivery: "1",
+      file: "DSC_0001.jpg",
+      who: ["Family"],
+      where: "Garden",
+    },
+    {
+      id: "p2",
+      taken: "2026-06-14T15:05:00",
+      w: 6000,
+      h: 4000,
+      part: "ceremony",
+      delivery: "1",
+      file: "DSC_0002.jpg",
+    },
+    {
+      id: "p3",
+      taken: "2026-06-14T15:10:00",
+      w: 4000,
+      h: 6000,
+      part: "ceremony",
+      delivery: "2",
+      file: "DSC_0003.jpg",
+    },
+    {
+      id: "p4",
+      taken: "2026-06-14T19:00:00",
+      w: 6000,
+      h: 4000,
+      part: "reception",
+      delivery: "1",
+      file: "DSC_0004.jpg",
+    },
+    {
+      id: "p5",
+      taken: "2026-06-14T19:30:00",
+      w: 6000,
+      h: 4000,
+      part: "reception",
+      delivery: "2",
+      file: "DSC_0005.jpg",
+    },
+    {
+      id: "p6",
+      taken: "2026-06-14T20:00:00",
+      w: 6000,
+      h: 4000,
+      part: "reception",
+      delivery: "2",
+      file: "DSC_0006.jpg",
+    },
+  ],
+};
+
+export const sampleFiles = (): Record<string, string> => {
+  const files: Record<string, string> = {
+    [keys.gallery("sample")]: JSON.stringify(GALLERY),
+    [keys.zip("sample")]: "zip",
+  };
+  for (const p of GALLERY.photos) {
+    files[keys.size("sample", "thumb", p.id)] = `thumb ${p.id}`;
+    files[keys.size("sample", "web", p.id)] = `web ${p.id}`;
+    files[keys.size("sample", "crop", p.id)] = `crop ${p.id}`;
+    files[keys.original("sample", p.id)] = `original ${p.id}`;
+  }
+  return files;
+};
+
+export const makeEnv = (): Env & { LINKS: ReturnType<typeof fakeKv> } => ({
+  PHOTOS: fakeBucket(sampleFiles()),
+  LINKS: fakeKv(),
+  SIGNING_SECRET: SECRET,
+});
+
+/** A client link to the sample gallery, as the gallery task mints it. */
+export const clientLink = async (
+  download: boolean,
+  extra: Partial<Claims> = {},
+): Promise<{ id: string; token: string }> => {
+  const id = newLinkId();
+  const token = await signToken(
+    { id, gallery: "sample", kind: "client", download, ...extra },
+    await importSecret(SECRET),
+  );
+  return { id, token };
+};
+
+export const ORIGIN = "https://markurtz.com";
+
+/** Calls the app the way the browser would. */
+export const call = (
+  env: Env,
+  path: string,
+  init: RequestInit & { token?: string } = {},
+): Promise<Response> => {
+  const headers = new Headers(init.headers);
+  if (init.token) headers.set("authorization", `Bearer ${init.token}`);
+  return Promise.resolve(app.request(`${ORIGIN}${path}`, { ...init, headers }, env));
+};
+
+/** Makes a share from a client link; gives its token. */
+export const makeShare = async (
+  env: Env,
+  client: { id: string; token: string },
+  body: { photos?: string[] | null; download?: boolean },
+): Promise<{ id: string; token: string; download: boolean }> => {
+  const res = await call(env, `/clients/api/t/${client.id}/shares`, {
+    method: "POST",
+    token: client.token,
+    body: JSON.stringify(body),
+  });
+  if (res.status !== 201) throw new Error(`share: ${res.status}`);
+  const made = (await res.json()) as { id: string; url: string; download: boolean };
+  return { id: made.id, token: made.url.slice("/s/".length), download: made.download };
+};

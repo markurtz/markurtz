@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Lint and type-check the client Worker, and check wrangler can bundle it for both environments"
+#USAGE flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole Worker)"
+#USAGE arg "[paths]..." help="Limit the linter to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+select_files '^api/.*\.[cm]?[jt]s$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
+fi
+step types pnpm --dir api exec tsc -p tsconfig.json
+exit "$STATUS"

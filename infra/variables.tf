@@ -10,3 +10,14 @@ variable "account_id" {
     error_message = "account_id must be the 32-character hex id from the Cloudflare dashboard."
   }
 }
+
+variable "enable_client_routes" {
+  description = "The environments whose client Worker is deployed and should get its routes: dev, production."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for env in var.enable_client_routes : contains(["dev", "production"], env)])
+    error_message = "enable_client_routes may hold only dev and production."
+  }
+}

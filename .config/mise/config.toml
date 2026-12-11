@@ -19,6 +19,8 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 _.file = ".env"
 # Stops the Astro CLI sending its own usage data while it builds.
 ASTRO_TELEMETRY_DISABLED = "1"
+# Stops wrangler sending its own usage data (api tasks and deploys).
+WRANGLER_SEND_METRICS = "false"
 
 # ================================================================== root verbs
 # Each verb runs its block tasks through lib/verb.sh, which forwards the verb's

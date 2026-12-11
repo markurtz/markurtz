@@ -12,4 +12,6 @@ The Cloudflare account as [OpenTofu](https://opentofu.org/) files. How the state
 | `versions.tf` | The OpenTofu and provider versions, and the state backend |
 | `providers.tf` | The Cloudflare provider |
 | `variables.tf` | The account id |
-| `storage.tf` | R2 buckets |
+| `storage.tf` | The state bucket |
+| `zones.tf` | The markurtz.com zone |
+| `clients.tf` | The client Worker's buckets, KV namespaces and routes, for production and dev |
