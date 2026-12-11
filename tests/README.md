@@ -59,7 +59,7 @@ The workflows in `.github/` are tested in four layers, all without pushing. `mis
 | Recorded events | `tests/fixtures/events/`                             | One event per trigger a workflow runs on, as GitHub sends it, for act. A contract rule fails a trigger with no fixture, and a fixture no workflow runs on                                                                               | Read by act           |
 | act             | `.config/mise/tasks/repo/lib/act.ts`, `.config/act/` | `repo:test --int` plans every workflow against every fixture, runs `ci.yml`'s `changes` job for real in Docker, and from `--regression` runs every stage. Never in CI, which runs the workflows themselves                              | `--int`               |
 
-A workflow step stays thin: at most ten lines of glue around one `mise run` task or one script in `.github/scripts/`, where its logic has tests. A step that only works on GitHub carries `if: ${{ !env.ACT }}`, and a step that pushes, publishes, comments or opens an issue is skipped in a dry run (see [.github/README.md](../.github/README.md#dry-runs)).
+A workflow step stays thin: at most ten lines of glue around one `mise run` task or one script in `.github/scripts/`, where its logic has tests. A step that only works on GitHub carries `if: ${{ !env.ACT }}`, and a step that pushes, publishes, comments or opens an issue is skipped in a dry run (see [.github/WORKFLOWS.md](../.github/WORKFLOWS.md#dry-runs)).
 
 act needs Docker. It runs on fake variables and secrets from `.config/act/`, never real ones, and keeps each run's output in `.cache/act/`.
 

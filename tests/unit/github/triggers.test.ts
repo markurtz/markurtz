@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Every workflow, with every trigger it has, is in .github/README.md's
+// Every workflow, with every trigger it has, is in .github/WORKFLOWS.md's
 // workflows table. `mise run format` writes that column (repo/lib/readmes.ts); this checks the
 // table and the files agree, so a new trigger can't go unlisted.
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { describe, expect, test } from "vitest";
 import { cells, triggers } from "../../../.config/mise/tasks/repo/lib/readmes";
 import { workflows } from "../../helpers/workflows";
 
-const README = ".github/README.md";
+const README = ".github/WORKFLOWS.md";
 
 /** The workflows table's Trigger column, by file name. */
 const listed = (text: string): Map<string, string> => {

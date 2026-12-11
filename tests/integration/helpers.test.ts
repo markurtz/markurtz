@@ -92,7 +92,7 @@ describe("the generators", { tags: ["sanity"] }, () => {
     ["repo/lib/tokens.ts", "src/styles/tokens.css", addLine],
     ["repo/lib/readme.ts", "README.md", inBlock],
     ["repo/lib/readme.ts", "content/README.md", addLine],
-    ["repo/lib/readmes.ts", ".github/README.md", dropRow],
+    ["repo/lib/readmes.ts", ".github/WORKFLOWS.md", dropRow],
   ] as const;
 
   test.each(GENERATORS)(
