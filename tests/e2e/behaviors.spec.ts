@@ -4,8 +4,8 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The site's behaviors in a browser (browser map rows 5 to 10): search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
-// fading in over their blurred previews. Every
-// run is offline (tests/helpers/e2e.ts answers the media host).
+// fading in over their blurred previews; and the shared fixture that fails a test on an uncaught
+// page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
 import { expect, test, watchCsp } from "../helpers/e2e";
 
 for (const [what, path] of [
@@ -102,19 +102,45 @@ for (const list of ["blog", "studio", "workshop/builds"])
     },
   );
 
+test("an uncaught error in the page fails the test", { tag: "@sanity" }, async ({ page }) => {
+  test.fail();
+  await page.goto("./");
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("an error no handler catches");
+    });
+  });
+  await page.waitForTimeout(100);
+});
+
 /** A page with an uploaded photo: Antarctica's first, live since 10 December 2026 (media plan N-030). */
 const PHOTO_PAGE = "./studio/antarctica/1/";
-/** If that photo were ever taken down, the page would show a placeholder with no viewer. */
-const NO_PHOTOS = "no uploaded photo on the page; this runs once there is one";
+/** An album with an uploaded photo, which the stepping test grows to three. */
+const ALBUM = "./studio/antarctica/";
+/** The photos in the stepping test's album. */
+const ALBUM_SIZE = 3;
 
 test(
   "media N-092: the photo viewer opens on a photo and steps with the arrow keys",
   { tag: "@sanity" },
   async ({ page }) => {
-    await page.goto(PHOTO_PAGE);
-    const photos = await page.locator("[data-lightbox]").count();
-    test.skip(photos === 0, NO_PHOTOS);
-    await page.locator("[data-lightbox]").first().click();
+    await page.goto(ALBUM);
+    const tiles = page.locator("[data-gallery] [data-lightbox]");
+    await expect(tiles.first()).toBeAttached();
+    // A fixture album: the album's photo and two copies of it, each with its own address, so the
+    // arrow key has a next photo to move to.
+    await tiles.first().evaluate((a, total) => {
+      const tile = a.parentElement as HTMLElement;
+      for (let n = 2; n <= total; n++) {
+        const copy = tile.cloneNode(true) as HTMLElement;
+        const link = copy.querySelector("[data-lightbox]") as HTMLAnchorElement;
+        link.dataset["full"] = `${link.dataset["full"]}?photo=${n}`;
+        tile.parentElement?.append(copy);
+      }
+    }, ALBUM_SIZE);
+    const photos = await tiles.count();
+    expect(photos).toBe(ALBUM_SIZE);
+    await tiles.first().click();
     const viewer = page.locator("dialog.pv");
     await expect(viewer).toBeVisible();
     await expect(viewer.locator("[data-pos]")).toHaveText(`1 / ${photos}`);
@@ -128,7 +154,10 @@ test(
       )
       .toBeGreaterThan(0);
     await page.keyboard.press("ArrowRight");
-    await expect(viewer.locator("[data-pos]")).toHaveText(`${photos > 1 ? 2 : 1} / ${photos}`);
+    await expect(viewer.locator("[data-pos]")).toHaveText(`2 / ${photos}`);
+    await expect(viewer.locator(".pv-frame.on img")).toHaveAttribute("src", /\?photo=2$/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(viewer.locator("[data-pos]")).toHaveText(`1 / ${photos}`);
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
   },
@@ -155,11 +184,18 @@ test.describe(
   () => {
     test.use({ javaScriptEnabled: false });
 
-    test("photos link to their files", async ({ page }) => {
+    test("an album's photo links to its own page, and that page's photo to its file", async ({
+      page,
+    }) => {
+      await page.goto(ALBUM);
+      const tile = page.locator("[data-gallery] [data-lightbox]").first();
+      await expect(tile).toHaveAttribute("href", /studio\/antarctica\/1\/$/);
       await page.goto(PHOTO_PAGE);
       await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
-      test.skip((await page.locator("[data-lightbox]").count()) === 0, NO_PHOTOS);
-      expect(await page.locator("[data-lightbox]").first().getAttribute("href")).toBeTruthy();
+      await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
+        "href",
+        /^https:\/\/.+\.(webp|jpe?g)$/,
+      );
     });
 
     for (const path of [

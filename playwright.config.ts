@@ -8,6 +8,8 @@ import { defineConfig, devices } from "@playwright/test";
 import { DEV_PORT } from "./tests/helpers/e2e";
 
 const port = 4173;
+/** The tests written for a phone-size window, which only the phone project runs. */
+const PHONE_ONLY = /phone\.spec\.ts$/;
 const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}/`.replace(
   /^\/\/$/,
   "/",
@@ -20,9 +22,17 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://127.0.0.1:${port}${base}`, trace: "retain-on-failure" },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: PHONE_ONLY },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: PHONE_ONLY },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: PHONE_ONLY },
+    // Chromium at phone size: the page smoke tests and the phone's own tests (menu, sideways
+    // scroll, skip link, keyboard). web:test runs it wherever it runs Chromium.
+    {
+      name: "chromium-phone",
+      use: { ...devices["Pixel 7"] },
+      testMatch: /(pages|phone)\.spec\.ts$/,
+      grep: /@smoke|@phone/,
+    },
   ],
   webServer: [
     {

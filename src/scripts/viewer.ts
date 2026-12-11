@@ -58,6 +58,8 @@ export const initViewer = (): void => {
     ($("[data-pos]", dlg) as HTMLElement).textContent = `${at + 1} / ${frames.length}`;
     // The same three buttons as the photo's own tile: Copy link, Embed and More.
     const box = $("[data-pv-acts]", dlg) as HTMLElement;
+    // The button the visitor is on goes with its photo, so the keyboard stays in the viewer.
+    const was = $$(".tile-link", box).indexOf(document.activeElement as HTMLElement);
     box.replaceChildren();
     const it = items[at] as ViewItem;
     if (it.acts) {
@@ -70,6 +72,8 @@ export const initViewer = (): void => {
       box.dataset["src"] = it.src;
     }
     box.hidden = !box.children.length;
+    if (was >= 0)
+      ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
   };
 
   const open = (gallery: HTMLElement, start: number): void => {

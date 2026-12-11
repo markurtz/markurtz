@@ -93,6 +93,8 @@ if is "$e2e"; then
 	if [ -n "$grep" ]; then playwright+=(--grep "$grep"); fi
 	if [ -n "$invert" ]; then playwright+=(--grep-invert "$invert"); fi
 	for browser in "${browsers[@]}"; do playwright+=("--project=$browser"); done
+	# The phone-size project is Chromium too, so it runs at every level (playwright.config.ts).
+	playwright+=("--project=chromium-phone")
 	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
 	step "e2e ($level: ${browsers[*]})" pnpm exec "${playwright[@]}"
 	if [ "$level" != "smoke" ]; then

@@ -5,9 +5,11 @@
 // Shared setup for the browser tests (browser map, test pass N-035):
 // - `test` checks each test's intent and cadence tags (N-038, N-099) and answers the media host
 //   and YouTube's thumbnails from local images, so every run is offline (N-028). A request to any
-//   other outside host fails the test. A test tagged @live loads the real media host instead.
+//   other outside host fails the test, and so does an uncaught error in the page. A test tagged
+//   @live loads the real media host instead.
 // - `pageTable()` is every page in the built sitemap, in both themes (N-022, N-092).
-// - `watchCsp()` and `axeViolations()` are the per-page checks.
+// - `watchCsp()` and `axeViolations()` are the per-page checks; the accessibility check waits for
+//   the art near the screen to be drawn first (`artSettled()`), so it reads the finished page.
 import { readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
@@ -84,11 +86,34 @@ export const watchCsp = async (page: Page): Promise<() => Promise<string[]>> => 
     page.evaluate(() => (window as unknown as { cspViolations: string[] }).cspViolations);
 };
 
-/** The page's axe violations at WCAG 2.2 AA, one line each. */
-export const axeViolations = async (page: Page): Promise<string[]> =>
-  (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations.map(
+/** How far past the window the art runtime sets up a picture (its lazy observer's margin). */
+const ART_MARGIN = 300;
+
+/**
+ * Waits until every art host on or near the screen has its drawing, as the art runtime sets them
+ * up after the page loads. With reduced motion no art script loads, so there is nothing to wait for.
+ */
+export const artSettled = async (page: Page): Promise<void> => {
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction((margin) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+    const near = (el: Element): boolean => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.bottom > -margin && r.top < innerHeight + margin;
+    };
+    return [...document.querySelectorAll("[data-page-art]")]
+      .filter(near)
+      .every((host) => host.querySelector(":scope > svg"));
+  }, ART_MARGIN);
+};
+
+/** The page's axe violations at WCAG 2.2 AA, one line each, once its art is drawn. */
+export const axeViolations = async (page: Page): Promise<string[]> => {
+  await artSettled(page);
+  return (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations.map(
     (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
   );
+};
 
 /** Every page the built sitemap lists, by path under the base (`""` is home). */
 export const sitemapPages = (dir = "out"): string[] =>
@@ -102,8 +127,20 @@ export const pageTable = (dir = "out"): [string, (typeof THEMES)[number]][] =>
     THEMES.map((theme) => [path, theme] as [string, (typeof THEMES)[number]]),
   );
 
-/** The browser tests' `test`: tags checked, media answered offline, outside requests caught. */
-export const test = base.extend<{ outside: string[] }>({
+/**
+ * The one uncaught error Chromium raises by itself, with no page script involved: when it cancels a
+ * cross-document view transition (at times when leaving the 404 page, whose response is a 404), it
+ * reports the transition's rejected promise on the new page. The page still loads and works; only
+ * the fade is skipped.
+ */
+const BROWSER_OWN =
+  /^Transition was aborted because of invalid state\. ViewTransition opt-in disabled$/;
+
+/**
+ * The browser tests' `test`: tags checked, media answered offline, outside requests caught, and
+ * any uncaught error in the page fails the test.
+ */
+export const test = base.extend<{ outside: string[]; pageErrors: string[] }>({
   outside: [
     async ({ page }, use, info) => {
       const tags = info.tags.map((t) => t.replace(/^@/, ""));
@@ -112,6 +149,17 @@ export const test = base.extend<{ outside: string[] }>({
       const outside = await offlineMedia(page, tags.includes("live"));
       await use(outside);
       expect(outside, "requests to outside hosts").toEqual([]);
+    },
+    { auto: true },
+  ],
+  pageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on("pageerror", (e) => {
+        if (!BROWSER_OWN.test(e.message)) errors.push(e.message);
+      });
+      await use(errors);
+      expect(errors, "uncaught errors in the page").toEqual([]);
     },
     { auto: true },
   ],

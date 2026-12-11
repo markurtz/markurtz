@@ -876,7 +876,7 @@ function webTable(r, mode, k) {
     r.parts.forEach((_, j) => {
       if (r.free && r.free.has(j)) { TH[j][i] = i ? TH[j][i - 1] * 0 : 0; return; }
       const m = G[R + j] || I, b = (r.base && r.base[R + j]) || I; let th = Math.atan2(m[1], m[0]) - Math.atan2(b[1], b[0]);
-      /* v8 ignore next -- no 0.1.0 motion turns a part past half a turn between samples */ if (i) { const pv = TH[j][i - 1]; while (th - pv > Math.PI) th -= TAU; while (th - pv < -Math.PI) th += TAU; } TH[j][i] = th;
+      if (i) { const pv = TH[j][i - 1]; while (th - pv > Math.PI) th -= TAU; while (th - pv < -Math.PI) th += TAU; } TH[j][i] = th;
     });
   }
   r.loop = save;
@@ -955,7 +955,6 @@ function renderWeb(r, mode, k, glow) {
   const [ci, cf] = idx(p);
   // where each clear space is now: map a point back through its piece's current move and look it up at rest
   const RA = r._regionAt, live = RA ? Wb.regions.map((rg, q) => { if (rg.skip || !rg.bb) return null; /* v8 ignore next -- every kept region has its move table */ if (!tb.PM[q]) return I; const m = [0, 1, 2, 3, 4, 5].map((e) => tb.PM[q][ci * 6 + e] * (1 - cf) + tb.PM[q][(ci + 1) * 6 + e] * cf); return isI(m) ? I : inv(m); }) : [];
-  /* v8 ignore next -- an unused helper, kept as delivered (listed for a tidy-up) */ const regNow = (x, y) => { for (let q = 0; q < live.length; q++) { const m = live[q]; if (!m) continue; const [u, v] = m === I ? [x, y] : ap(m, x, y); if (RA(u, v) === q) return q; } return -1; };
   // (round 9) solids now: each closed piece's current move, its box where it is now, and how present it is
   const SO = r._solid, act = [];
   if (SO) Wb.regions.forEach((rgn, q) => {

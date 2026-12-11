@@ -34,6 +34,8 @@ export interface ArtWindow {
 export interface Rig {
   readonly parts: { wrap: SVGGElement }[];
   readonly kind: string;
+  /** The loop it last posed, after any fallback to the subject's first. */
+  readonly var: string;
   lastSig: string;
 }
 

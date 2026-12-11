@@ -8,7 +8,7 @@
 // the finished still and loads no art script. Each host is set up once, with no CSP violation, and
 // the drawings are hidden from screen readers.
 import type { Locator, Page } from "@playwright/test";
-import { expect, sitemapPages, test, watchCsp } from "../helpers/e2e";
+import { expect, test, watchCsp } from "../helpers/e2e";
 
 /** The art runtime's test hook, which lists the pictures it has set up. */
 const HOOK = "__pageArtTest";
@@ -21,9 +21,7 @@ const stages = (page: Page): Promise<string[]> =>
   }, HOOK);
 
 /** One page with each kind of art: page tops, cards and doors. */
-const ART_PAGES = ["", "professional/", "workshop/", "studio/", "blog/", "about/"].filter((p) =>
-  sitemapPages().includes(p),
-);
+const ART_PAGES = ["", "professional/", "workshop/", "studio/", "blog/", "about/"];
 
 /** Waits until a drawing stops changing, and returns its finished markup. */
 const finished = async (svg: Locator): Promise<string> => {
@@ -51,12 +49,12 @@ test.describe("the art", { tag: "@sanity" }, () => {
       });
       await page.goto(`./${path}`);
       const hosts = page.locator("[data-page-art]");
-      test.skip((await hosts.count()) === 0, "no art on this page");
+      expect(await hosts.count(), "art on this page").toBeGreaterThan(0);
       await expect(hosts.first().locator("svg")).toBeVisible();
       expect(errors).toEqual([]);
     });
 
-  for (const path of ["workshop/", "professional/"].filter((p) => sitemapPages().includes(p)))
+  for (const path of ["workshop/", "professional/"])
     test(`/${path} keeps its page-top art while a sub-page card is pointed at or focused`, async ({
       page,
     }) => {
@@ -90,7 +88,6 @@ test.describe("the art", { tag: "@sanity" }, () => {
   test("hovering a talk card plays that card's own art and leaves the page-top art finished", async ({
     page,
   }) => {
-    test.skip(!sitemapPages().includes("professional/speaking/"), "no speaking page");
     await page.goto("./professional/speaking/");
     const top = page.locator(".ph .ph-art svg");
     const topDone = await finished(top);

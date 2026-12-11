@@ -245,6 +245,26 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("stepping with a photo's button focused moves focus to the same button of the next photo, or to Close", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Two"><li><a href="/media/r1.jpg" data-lightbox><img src="/t/r1.jpg" alt="R1"></a>${acts("https://x.test/r1/")}</li><li><a href="/media/r2.jpg" data-lightbox><img src="/t/r2.jpg" alt="R2"></a>${acts("https://x.test/r2/")}</li><li><a href="/media/r3.jpg" data-lightbox><img src="/t/r3.jpg" alt="R3"></a></li></ul>`,
+    );
+    press(document.querySelector('[data-caption="Two"] a'));
+    const box = dlg.querySelector("[data-pv-acts]") as HTMLElement;
+    (box.querySelector(".tile-link") as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-copy")).toBe("https://x.test/r2/");
+    key("ArrowLeft");
+    expect(document.activeElement?.getAttribute("data-copy")).toBe("https://x.test/r1/");
+    (dlg.querySelector('[data-go="1"]') as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-go")).toBe("1");
+    (box.querySelector(".tile-link") as HTMLElement).focus();
+    key("ArrowRight");
+    expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
+  });
+
   test("a film whose buttons can't be found, or with no link, has none", () => {
     document.body.insertAdjacentHTML(
       "beforeend",

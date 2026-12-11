@@ -134,12 +134,17 @@ describe("rig and pose", { tags: ["regression"] }, () => {
   test("an unknown loop falls back to the subject's first; posing the same frame twice is skipped", () => {
     const { svg, r } = rigged("studio");
     art().ArtMotion.pose(r, 0.4, "Z");
-    const once = shape(svg);
+    expect(r.var).toBe(art().ArtMotion.LOOPS["studio"]?.[0]?.id);
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => changes.push(...records));
+    watch.observe(svg, { subtree: true, attributes: true, childList: true });
     art().ArtMotion.pose(r, 0.4, "Z");
-    expect(shape(svg)).toBe(once);
+    changes.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(changes).toEqual([]);
   });
 
-  test("restyling the web redraws the pictures that have one", () => {
+  test("restyling the web clears each picture's last drawing, so its next pose redraws it", () => {
     const { r } = rigged("home");
     const before = art().ArtMotion.WEB_STROKE.v;
     art().ArtMotion.restyle(before);
@@ -180,11 +185,13 @@ describe("odd pictures", { tags: ["regression"] }, () => {
     expect(svg.querySelector("g")?.getAttribute("fill")).toBe("#5b6b8c");
   });
 
-  test("links end on joints, on the outline, or where they are; a monogram gets an empty dot group", () => {
+  test("a picture with joints, links, an outline and a plain shape rigs to one part and poses through its loop", () => {
     const svg = made(RINGS + LINKS + OUTLINE + '<rect width="400" height="300"/>');
     const r = art().ArtMotion.rig(svg, "x/software");
     expect(r.parts).toHaveLength(1);
-    for (const p of STEPS) art().ArtMotion.pose(r, p, "A");
+    expect(() => {
+      for (const p of STEPS) art().ArtMotion.pose(r, p, "A");
+    }).not.toThrow();
   });
 
   test.each(

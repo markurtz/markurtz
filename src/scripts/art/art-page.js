@@ -51,7 +51,6 @@ function leadD(k,vb,J){const S=M[k],U=S.U,j=S.jin,h=30*U;J=J||j;
 function exitD(k,vb,J){const S=M[k],U=S.U,j=S.jout,h=30*U;J=J||j;
   const B=[j[0]+DX*135*U-UX*h,j[1]+DY*135*U-UY*h],L=Math.max(0,(vb[0]+vb[2]-B[0])/DX)+26*U,E=[B[0]+DX*L,B[1]+DY*L],c1=[J[0]+DX*60*U,J[1]+DY*60*U],c2=[B[0]-DX*70*U,B[1]-DY*70*U];
   return `M${f1(J[0])} ${f1(J[1])}C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(B[0])} ${f1(B[1])}L${f1(E[0])} ${f1(E[1])}`;}
-/* v8 ignore next -- an unused helper, kept as delivered (listed for a tidy-up) */ const copies=(k,d)=>M[k].T.map(t=>`<path d="${d}"${t?` transform="${t}"`:""}/>`).join("");
 /* live pictures: one rig each, one clock. Replay only resets that picture's clock. */
 const stages=[],RM=matchMedia("(prefers-reduced-motion: reduce)");
 /* one clock for every picture: LOOP ms. The marker moves at SPEED (icon units per ms) on the line in, the icon and the line out.

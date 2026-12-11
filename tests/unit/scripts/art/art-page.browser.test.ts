@@ -93,6 +93,8 @@ describe("init", { tags: ["sanity"] }, () => {
     pageArt().init();
     pageArt().init(document.body);
     await vi.waitFor(() => expect(near.querySelector("svg")).not.toBeNull());
+    await wait(100);
+    expect(near.querySelectorAll("svg")).toHaveLength(1);
     expect(near.dataset["pageArtReady"]).toBe("1");
     expect(odd.querySelector("svg")).toBeNull();
     expect(errors).toHaveBeenCalledWith("[page-art]", "unknown subject nowhere");
@@ -173,8 +175,11 @@ describe("the clock", { tags: ["regression"] }, () => {
     const a = host.querySelector("svg")?.innerHTML;
     await wait(400);
     expect(host.querySelector("svg")?.innerHTML).not.toBe(a);
-    host.style.cssText = "position:absolute;top:9000px;width:960px;height:480px";
+    Object.assign(host.style, { position: "absolute", top: "9000px" });
     await wait(200);
+    const away = host.querySelector("svg")?.innerHTML;
+    await wait(400);
+    expect(host.querySelector("svg")?.innerHTML).toBe(away);
     host.remove();
     await frame();
   });
@@ -203,9 +208,12 @@ describe("the clock", { tags: ["regression"] }, () => {
     host.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     await wait(300);
     expect(host.querySelector("svg")?.innerHTML).not.toBe(rest);
-    host.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: card }));
-    document.body.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     await wait(((st.T["set"] as number[])[1] as number) + 200);
+    const done = host.querySelector("svg")?.innerHTML;
+    host.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: card }));
+    await wait(300);
+    expect(host.querySelector("svg")?.innerHTML).toBe(done);
+    document.body.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     card.remove();
   }, 15_000);
 
@@ -243,21 +251,26 @@ describe("the clock", { tags: ["regression"] }, () => {
     const broken = mount("speaking", attrs);
     const fine = mount("about");
     await wait(100);
-    const st = broken.st as unknown as { cfg: unknown };
+    const st = broken.st as unknown as { cfg: unknown; vis: boolean };
     const cfg = st.cfg;
     st.cfg = null;
-    window.dispatchEvent(new Event("scroll"));
+    if ("data-page-art-mode" in attrs)
+      broken.host.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     await wait(300);
     st.cfg = cfg;
     expect(errors).toHaveBeenCalledWith("[page-art]", expect.any(Error));
-    expect(fine.host.querySelector("svg")).not.toBeNull();
+    expect(st.vis).toBe(false);
+    const stopped = broken.host.querySelector("svg")?.innerHTML;
+    const drawing = fine.host.querySelector("svg")?.innerHTML;
+    await wait(300);
+    expect(broken.host.querySelector("svg")?.innerHTML).toBe(stopped);
+    expect(fine.host.querySelector("svg")?.innerHTML).not.toBe(drawing);
   });
 
   test("while a test holds the clock, the page's own clock leaves the pictures alone", async () => {
     const { host } = mount("code");
     pageArt()["_test"](500);
     const held = host.querySelector("svg")?.innerHTML;
-    window.dispatchEvent(new Event("scroll"));
     await wait(200);
     expect(host.querySelector("svg")?.innerHTML).toBe(held);
     pageArt()["_test"](null);
@@ -268,9 +281,13 @@ describe("the loop, frame by frame", { tags: ["regression"] }, () => {
   test("a hidden picture, which has no place on screen, still steps through its loop", () => {
     const { host } = mount("studio");
     host.style.display = "none";
-    for (let t = 0; t <= pageArt().LOOP; t += 200) pageArt()["_test"](t);
+    const frames = new Set<string>();
+    for (let t = 0; t <= pageArt().LOOP; t += 200) {
+      pageArt()["_test"](t);
+      frames.add(host.querySelector("svg")?.innerHTML ?? "");
+    }
     pageArt()["_test"](null);
-    expect(host.querySelector("path.tip")).not.toBeNull();
+    expect(frames.size).toBeGreaterThan(5);
   });
 
   test.each(SUBJECTS)("%s draws, works, sets, holds, erases and blanks over one loop", (k) => {
