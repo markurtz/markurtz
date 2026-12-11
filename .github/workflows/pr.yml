@@ -6,10 +6,7 @@
 # labeled ci:full runs every block at the weekly level: add the label and rerun
 # (the labels job reads labels live). release.yml dispatches this workflow on a
 # release PR's branch, since a PR opened with the built-in token starts no run.
-# A PR that changes .github/ also dry-runs main, release, deploy and periodic:
-# GitHub loads each with the PR's own files, and each runs what it can without
-# writing outside the run (release prints its next version, notes and tag;
-# deploy builds and uploads the Pages artifact).
+# The other workflows' dry runs run locally in act (tests/README.md), not here.
 name: pr
 
 on:
@@ -43,7 +40,6 @@ jobs:
     outputs:
       full: ${{ steps.labels.outputs.full }}
       level: ${{ steps.labels.outputs.level }}
-      github: ${{ steps.labels.outputs.github }}
     steps:
       # ubuntu-slim gate job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +48,7 @@ jobs:
           sparse-checkout: .github/scripts
       # Live labels from the API: a re-run replays the original event, whose label
       # list is frozen at the time of the push. The work is in .github/scripts/pr-labels.mjs.
-      - name: Read the PR's ci:full label, and whether it changes .github/
+      - name: Read the PR's ci:full label
         if: ${{ !env.ACT }}
         id: labels
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -115,79 +111,13 @@ jobs:
             pkg:npm/%40img/sharp-libvips-linuxmusl-arm64,
             pkg:npm/%40img/sharp-libvips-linuxmusl-x64
 
-  # The dry runs. A called workflow's jobs get no more than the calling job
-  # grants, and GitHub refuses to start a run where one asks for more, so each
-  # grants everything its workflow's jobs ask for, even the ones a dry run skips.
-  # Its steps that write are skipped or only print in a dry run (the contract
-  # tests check every one), and a fork's token is read-only whatever is granted.
-  dry-run-main:
-    name: dry run | main
-    needs: [labels]
-    if: needs.labels.outputs.github == 'true'
-    uses: ./.github/workflows/main.yml
-    permissions:
-      contents: read
-      pull-requests: read
-      security-events: write
-      pages: write
-      id-token: write
-      actions: read
-      issues: write
-    with:
-      dry_run: true
-
-  dry-run-release:
-    name: dry run | release
-    needs: [labels]
-    if: needs.labels.outputs.github == 'true'
-    uses: ./.github/workflows/release.yml
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: write
-      pages: write
-      id-token: write
-      issues: write
-    with:
-      dry_run: true
-
-  dry-run-deploy:
-    name: dry run | deploy
-    needs: [labels]
-    if: needs.labels.outputs.github == 'true'
-    uses: ./.github/workflows/deploy.yml
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    with:
-      dry_run: true
-
-  dry-run-periodic:
-    name: dry run | periodic
-    needs: [labels]
-    if: needs.labels.outputs.github == 'true'
-    uses: ./.github/workflows/periodic.yml
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-      security-events: write
-      issues: write
-      pages: write
-      id-token: write
-    with:
-      level: weekly
-      dry_run: true
-
   # Required check alongside `pr | hygiene`. alls-green fails on any failed or
   # cancelled job, and on a skip outside allowed-skips (dependency review skips
-  # outside pull_request events, and on private repos without GHAS; the dry runs
-  # skip unless the PR changes .github/).
+  # outside pull_request events, and on private repos without GHAS).
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [labels, dependency-review, ci, dry-run-main, dry-run-release, dry-run-deploy, dry-run-periodic]
+    needs: [labels, dependency-review, ci]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
@@ -196,4 +126,4 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'dependency-review, ' || '' }}dry-run-main, dry-run-release, dry-run-deploy, dry-run-periodic
+          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'dependency-review' || '' }}

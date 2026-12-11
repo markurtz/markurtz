@@ -22,7 +22,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
 | `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `pr \| hygiene` |
 | `pr-report.yml` | After `pr` | Labels the PR by path and keeps one report comment current |
-| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, dry runs of `main`, `release`, `deploy` and `periodic` when the PR changes `.github/`, then the required `ci-ok` |
+| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `ci-ok` |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
 
@@ -46,7 +46,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `scripts/periodic.mjs` | periodic.yml's level and nightly skip, and the Sunday issue for runs that failed to start |
 | `scripts/pr-hygiene.mjs` | The pull request body check pr-hygiene.yml runs through actions/github-script |
 | `scripts/pr-info.mjs` | The pr-info action's trusted facts about the PR behind a pr.yml run |
-| `scripts/pr-labels.mjs` | pr.yml's gate: the `ci:full` label, and whether the PR changes `.github/` |
+| `scripts/pr-labels.mjs` | pr.yml's gate: the `ci:full` label |
 | `scripts/pr-report.mjs` | The one report comment pr-report.yml keeps on each PR |
 | `scripts/release.mjs` | Works out the next version and writes the CHANGELOG section and `package.json` version |
 | `scripts/summary.mjs` | The job summary lines the other scripts write |
@@ -57,7 +57,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 
 `main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
 
-`pr.yml` dry-runs all four whenever a pull request changes `.github/`, so a broken workflow fails its pull request instead of `main`. To run one by hand, dispatch it with `dry_run` set. `tests/unit/github/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
+Dry runs happen locally, in act: `mise run test` runs the release dry run from the quick tier, and the full set at the regression level ([tests/README.md](../tests/README.md#testing-workflows)). Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `tests/unit/github/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
 
 ## Settings and policy files
 

@@ -3,7 +3,7 @@
 
 /**
  * What pr.yml's gate reads from a PR, through actions/github-script: whether it carries the
- * ci:full label, and whether it changes .github/. The labels come live from the API, since a
+ * ci:full label. The labels come live from the API, since a
  * re-run replays the original event, whose label list is frozen at the time of the push.
  *
  * @module
@@ -17,21 +17,16 @@ export const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
 /**
  * The gate's outputs, each a string.
  *
- * @param {{ event: string, labels?: string[], files?: string[] }} pr The event, and for a PR its
- *   label names and changed paths.
+ * @param {{ event: string, labels?: string[] }} pr The event, and for a PR its label names.
  */
-export const decide = ({ event, labels = [], files = [] }) => {
-  if (FULL_EVENTS.has(event)) return { full: "true", level: "sanity", github: "false" };
+export const decide = ({ event, labels = [] }) => {
+  if (FULL_EVENTS.has(event)) return { full: "true", level: "sanity" };
   const full = labels.includes(FULL_LABEL);
-  return {
-    full: String(full),
-    level: full ? "weekly" : "sanity",
-    github: String(files.some((path) => path.startsWith(".github/"))),
-  };
+  return { full: String(full), level: full ? "weekly" : "sanity" };
 };
 
 /**
- * Reads the PR's labels and files, and sets the gate's outputs.
+ * Reads the PR's labels, and sets the gate's outputs.
  *
  * @param {{ github: any, context: any, core: any }} api What actions/github-script passes in.
  * @param {{ event: string, number: number }} pr The event name and the PR number.
@@ -43,8 +38,7 @@ export const readLabels = async ({ github, context, core }, { event, number }) =
     const { owner, repo } = context.repo;
     const at = { owner, repo, per_page: 100 };
     const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...at, issue_number: number });
-    const files = await github.paginate(github.rest.pulls.listFiles, { ...at, pull_number: number });
-    outputs = decide({ event, labels: labels.map((l) => l.name), files: files.map((f) => f.filename) });
+    outputs = decide({ event, labels: labels.map((l) => l.name) });
   }
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
