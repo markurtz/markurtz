@@ -11,6 +11,7 @@
 import { useTranslations } from "../i18n/utils";
 import type { UiKey } from "../i18n/ui";
 import {
+  COMING_SOON,
   content,
   paperById,
   postByKey,
@@ -24,7 +25,7 @@ import {
   type Work,
 } from "./content";
 import { HOSTED_PAPER } from "./content/schema";
-import { month, plain, type PageContext } from "./html";
+import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 
 const t = useTranslations();
@@ -97,6 +98,14 @@ export const stPlace = (s: Work, short = true): string => (short && s.area) || s
 /** The line over a Studio title: place and year. */
 export const stLine = (s: Work): string => `${stPlace(s)} · ${s.shown ?? s.year}`;
 
+/**
+ * The one picture that stands for a work: its first photo, else its film's poster. The content
+ * loader gives every work without a film at least one photo (a video's thumbnail, or the
+ * coming-soon placeholder), so a film-only work is the only one that needs the poster.
+ */
+export const coverKey = (s: Work): string =>
+  s.photos[0] ?? (s.film ? posterKey(s.film.key) : COMING_SOON);
+
 /** Where a post lives: its page here, or the original elsewhere. */
 export const postUrl = (ctx: PageContext, p: Post): string =>
   p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? ctx.href("blog/"));
@@ -164,16 +173,15 @@ export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
   title: wf(w, "title"),
 });
 
-/** A paper's citation, for the Cite button: held facts left out. */
+/** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>
-  `${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`.replace(
-    /\s?\[confirm[^\]]*\]/g, // held-guard: ignore
-    "",
-  );
+  unmark(`${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`);
 
-/** The first sentence of a description. */
-export const firstLine = (text: string): string =>
-  `${(text.split(". ")[0] as string).replace(/\.$/, "")}.`;
+/** The first sentence of a description, ending in its own punctuation, or a full stop if none. */
+export const firstLine = (text: string): string => {
+  const first = (/^.*?[.!?…](?=\s|$)/s.exec(text.trim())?.[0] ?? text.trim()).trim();
+  return !first || /[.!?…]$/.test(first) ? first : `${first}.`;
+};
 
 /** What a home card shows: 16:9 media with a type pill, a one-line eyebrow and a two-line title. */
 export interface HomeCard {
@@ -248,7 +256,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const s = workBySlug(key);
       return {
         href: ctx.href(`studio/${s.slug}/`),
-        media: { img: s.photos[0] as string },
+        media: { img: coverKey(s) },
         tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
         eye: stLine(s),
         title: s.title,

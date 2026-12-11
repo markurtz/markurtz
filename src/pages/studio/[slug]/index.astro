@@ -19,7 +19,7 @@ import StudioUp from "../../../components/StudioUp.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { fill, stLine, stPlace } from "../../../lib/cards";
+import { coverKey, fill, stLine, stPlace } from "../../../lib/cards";
 import { content, type Work } from "../../../lib/content";
 import { dims, pageContext } from "../../../lib/html";
 import {
@@ -40,7 +40,8 @@ const ctx = pageContext(`studio/${s.slug}/`);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const links = itemLinks(ctx, s);
-const first = s.photos[0] as string;
+// A film-only album leads with its film, so its cover is the film's poster and is not shown here.
+const first = coverKey(s);
 const [w, h] = dims(first);
 const link1 = links(1);
 const film = s.film ? ctx.film(s.film.key) : null;
@@ -113,8 +114,12 @@ const more3 = content.studio
     )}
     <div class="frame trip-intro">
       <div class="trip-text">
-        <p class="lede">{s.moment}</p>
-        <p class="story">{s.story}</p>
+        <p class="lede">
+          <Held text={s.moment} />
+        </p>
+        <p class="story">
+          <Held text={s.story} />
+        </p>
       </div>
       <Facts
         rows={[

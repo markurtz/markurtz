@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import {
   cap,
   citation,
+  coverKey,
   eventLabel,
   fill,
   researchLink,
@@ -106,11 +107,11 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
     expect(
       citation({
         authors: "**M. Kurtz**, A. B",
-        title: `**Sparse** ${held}`,
-        venue: "ICML",
+        title: `**Sparse** ${held} ⟦nets⟧`,
+        venue: "⟦ICML⟧",
         year: 2020,
       } as Parameters<typeof citation>[0]),
-    ).toBe("M. Kurtz, A. B. Sparse. ICML, 2020.");
+    ).toBe("M. Kurtz, A. B. Sparse nets. ICML, 2020.");
   });
 });
 
@@ -153,6 +154,12 @@ describe("firstLine", { tags: ["sanity"] }, () => {
     ["One. Two.", "One."],
     ["Only one.", "Only one."],
     ["No stop", "No stop."],
+    ["Hello! More.", "Hello!"],
+    ["Why? Because.", "Why?"],
+    ["Wait…", "Wait…"],
+    ["v1.2 shipped. Then more.", "v1.2 shipped."],
+    ["", ""],
+    ["  ", ""],
   ])("%j → %j", (text, line) => {
     expect(firstLine(text)).toBe(line);
   });
@@ -193,6 +200,15 @@ describe("posts' links", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("coverKey", { tags: ["sanity"] }, () => {
+  test("a work's cover is its first photo, else its film's poster, else coming soon", () => {
+    const film = { key: "studio/w/film", dur: "1:00" };
+    expect(coverKey(buildWork({ photos: ["a", "b"], film }))).toBe("a");
+    expect(coverKey(buildWork({ photos: [], film }))).toBe("studio/w/film-poster");
+    expect(coverKey(buildWork({ photos: [] }))).toBe("site/coming-soon");
+  });
+});
+
 describe("homeCard", { tags: ["sanity"] }, () => {
   test("cards for records with no recording, no citations, no photo, a film, a photo and a hosted page", async () => {
     const cards = await withRecords(
@@ -227,6 +243,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             film: { key: "studio/filmed/film", dur: "1:00" },
             order: 9001,
           }),
+          buildWork({ slug: "on-youtube", photos: [], yt: "aaaaaaaaaaa", order: 9002 }),
+          buildWork({ slug: "empty", photos: [], order: 9003 }),
         ],
         hosted: [
           buildHostedEntry("2026-01-hosted", {
@@ -255,6 +273,9 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       eye: "Builds · 2020",
     });
     expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
+    expect(card("studio", "filmed").media).toEqual({ img: "studio/filmed/film-poster" });
+    expect(card("studio", "on-youtube").media).toEqual({ img: "yt-aaaaaaaaaaa" });
+    expect(card("studio", "empty").media).toEqual({ img: "site/coming-soon" });
     expect(card("post", "hosted")).toMatchObject({
       href: "blog/hosted/",
       external: false,

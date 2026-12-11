@@ -5,7 +5,8 @@
 // A Workshop project's pages (pages map row 6): a build and a design link to each other, and
 // missing facts are hidden.
 import { describe, expect, test } from "vitest";
-import { hasRoute, renderRoute } from "../../../../helpers/pages";
+import { hasRoute, render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";
+import type { Project } from "../../../../../src/lib/content";
 
 const FILE = "workshop/[sub]/[slug].astro";
 
@@ -24,5 +25,14 @@ describe("workshop/[sub]/[slug].astro", { tags: ["sanity"] }, () => {
     const { body } = await renderRoute(FILE, { sub: "builds", slug: "couches" });
     expect(body).not.toContain(">Materials<");
     expect(body).not.toContain(">Cost<");
+  });
+
+  test("held marks in a project's text show as markers", async () => {
+    const route = (await routesOf(FILE)).find(
+      (r) => r.params["sub"] === "builds" && r.params["slug"] === "couches",
+    ) as Route;
+    const { w } = route.props as { w: Project };
+    const { doc } = await render({ ...route, props: { w: { ...w, text: "Made of ⟦oak⟧." } } });
+    expect(doc.querySelector(".prose .tbd")?.textContent).toBe("oak");
   });
 });

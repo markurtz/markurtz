@@ -9,15 +9,31 @@
  * @module
  */
 
-import { PREVIEW_BUILD, absolute } from "./config";
+import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { esc, plain } from "./html";
+import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
-/** A post's public address: its page here, or the original. */
-const link = (p: Post): string =>
-  p.hosted ? absolute(`blog/${p.slug}/`) : (p.url ?? absolute("blog/"));
+/** A post's own address: its page here, or the original. An archived post has none. */
+const permalink = (p: Post): string | undefined => (p.hosted ? absolute(`blog/${p.slug}/`) : p.url);
+
+/** Where a post's entry links: its own address, or the blog for an archived post. */
+const link = (p: Post): string => permalink(p) ?? absolute("blog/");
+
+/**
+ * A post's id in the feeds: its own address, or for an archived post a tag URI (RFC 4151) made from
+ * its date and title, so two archived posts never share the blog's address as their id.
+ */
+const idOf = (p: Post): string =>
+  permalink(p) ?? `tag:${new URL(SITE_URL).hostname},${p.date}:${slug(p.title)}`;
+
+/** A post's excerpt as plain text, if it has one. */
+const summary = (p: Post): string | undefined =>
+  p.excerpt === undefined ? undefined : unmark(plain(p.excerpt));
+
+/** A post's section and sub-section, as the feeds' category. */
+const category = (p: Post): string => `${p.section}/${p.sub}`;
 
 /** Midnight UTC on a post's date. */
 const stamp = (date: string): Date => new Date(`${date}T00:00:00Z`);
@@ -32,15 +48,15 @@ const site = (): { name: string; description: string } => ({
 export const rss = (): string => {
   const { name } = site();
   const items = postsByDate
-    .map(
-      (p) =>
-        `<item><title>${esc(unmark(plain(p.title)))}</title><link>${esc(link(p))}</link><guid isPermaLink="true">${esc(link(p))}</guid><pubDate>${stamp(p.date).toUTCString()}</pubDate><category>${p.section}/${p.sub}</category>${
-          p.source ? `<source url="${esc(link(p))}">${esc(p.source)}</source>` : ""
-        }</item>`,
-    )
+    .map((p) => {
+      const text = summary(p);
+      return `<item><title>${esc(unmark(plain(p.title)))}</title><link>${esc(link(p))}</link><guid isPermaLink="${permalink(p) ? "true" : "false"}">${esc(idOf(p))}</guid><pubDate>${stamp(p.date).toUTCString()}</pubDate><category>${esc(category(p))}</category>${
+        text === undefined ? "" : `<description>${esc(text)}</description>`
+      }</item>`;
+    })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${esc(name)}</title><link>${absolute("blog/")}</link><description>Posts by ${esc(name)}</description><language>en</language><atom:link href="${absolute("blog/feed.xml")}" rel="self" type="application/rss+xml"/>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${esc(name)}</title><link>${esc(absolute("blog/"))}</link><description>Posts by ${esc(name)}</description><language>en</language><atom:link href="${esc(absolute("blog/feed.xml"))}" rel="self" type="application/rss+xml"/>
 ${items}
 </channel></rss>
 `;
@@ -52,13 +68,15 @@ export const atom = (): string => {
   const posts = postsByDate;
   const updated = posts[0] ? stamp(posts[0].date).toISOString() : new Date(0).toISOString();
   const entries = posts
-    .map(
-      (p) =>
-        `<entry><title>${esc(unmark(plain(p.title)))}</title><id>${esc(link(p))}</id><link href="${esc(link(p))}"/><updated>${stamp(p.date).toISOString()}</updated><category term="${p.section}/${p.sub}"/></entry>`,
-    )
+    .map((p) => {
+      const text = summary(p);
+      return `<entry><title>${esc(unmark(plain(p.title)))}</title><id>${esc(idOf(p))}</id><link href="${esc(link(p))}"/><updated>${stamp(p.date).toISOString()}</updated><category term="${esc(category(p))}"/>${
+        text === undefined ? "" : `<summary>${esc(text)}</summary>`
+      }</entry>`;
+    })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><title>${esc(name)}</title><id>${absolute("blog/")}</id><link href="${absolute("blog/")}"/><link rel="self" href="${absolute("blog/atom.xml")}"/><author><name>${esc(name)}</name></author><updated>${updated}</updated>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>${esc(name)}</title><id>${esc(absolute("blog/"))}</id><link href="${esc(absolute("blog/"))}"/><link rel="self" href="${esc(absolute("blog/atom.xml"))}"/><author><name>${esc(name)}</name></author><updated>${updated}</updated>
 ${entries}
 </feed>
 `;
@@ -77,9 +95,11 @@ export const jsonFeed = (): string => {
       language: "en",
       authors: [{ name, url: absolute() }],
       items: postsByDate.map((p) => {
-        const item: Record<string, unknown> = { id: link(p), url: link(p) };
-        if (!p.hosted && p.url) item["external_url"] = link(p);
+        const item: Record<string, unknown> = { id: idOf(p), url: link(p) };
+        if (!p.hosted && p.url) item["external_url"] = p.url;
         item["title"] = unmark(plain(p.title));
+        const text = summary(p);
+        if (text !== undefined) item["summary"] = text;
         item["date_published"] = stamp(p.date).toISOString();
         item["tags"] = [p.section, p.sub];
         return item;
@@ -98,13 +118,16 @@ export const sitemap = (
   preview: boolean = PREVIEW_BUILD,
 ): string => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${(preview ? [] : publicPaths()).map((p) => `  <url><loc>${absolute(p)}</loc></url>`).join("\n")}
+${(preview ? [] : publicPaths()).map((p) => `  <url><loc>${esc(absolute(p))}</loc></url>`).join("\n")}
 </urlset>
 `;
 
-/** robots.txt: everything may be crawled except the embeds, and the sitemap is named. */
-export const robots = (): string => `User-agent: *
-Disallow: ${new URL(absolute("embed/")).pathname}
+/**
+ * robots.txt: everything may be crawled, and the sitemap is named. The embeds are not disallowed:
+ * they carry noindex, and a crawler kept out would never read it. A preview build disallows all.
+ */
+export const robots = (preview: boolean = PREVIEW_BUILD): string => `User-agent: *
+${preview ? "Disallow: /" : "Allow: /"}
 Sitemap: ${absolute("sitemap.xml")}
 `;
 
@@ -118,7 +141,10 @@ export const llms = (): string => {
     const title = page.home ? "Home" : unmark(plain(page.title));
     return `- [${title}](${absolute(path)})${page.description ? `: ${unmark(page.description)}` : ""}`;
   };
-  const top = publicPaths().filter((p) => p.split("/").filter(Boolean).length <= 2);
+  // Section pages, albums, and each Workshop project (one level deeper than the albums).
+  const top = publicPaths().filter(
+    (p) => p.split("/").filter(Boolean).length <= 2 || p.startsWith("workshop/"),
+  );
   return `# ${name}
 
 > ${description}
@@ -130,6 +156,7 @@ ${top.map(line).join("\n")}
 ## Feeds
 
 - [Blog RSS](${absolute("blog/feed.xml")})
+- [Blog Atom](${absolute("blog/atom.xml")})
 - [Blog JSON Feed](${absolute("blog/feed.json")})
 - [Sitemap](${absolute("sitemap.xml")}): every page
 `;

@@ -5,9 +5,10 @@
 // A photo by key (components map rows 1 and 2): a local photo through astro:assets, a placeholder,
 // YouTube's thumbnail, or the media host; its alt from the page or else media.yaml. A photo with a
 // blurred preview sits over it in a .pic wrapper (media N-035, media N-101).
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { imageByKey } from "../../../src/lib/content";
+import { localPhoto } from "../../../src/lib/assets";
 
 /** The photo itself, not its preview. */
 const PHOTO = "img:not(.pic-blur)";
@@ -90,4 +91,43 @@ describe("Img", { tags: ["sanity"] }, () => {
       expect(img.getAttribute("alt")).toBe("Me");
     },
   );
+
+  test("a photo kept in the repo that media.yaml marks a placeholder shows the placeholder", async () => {
+    const avatar = imageByKey("site/avatar") as {
+      placeholder?: boolean;
+      preview?: string | undefined;
+    };
+    const preview = avatar.preview;
+    avatar.placeholder = true;
+    delete avatar.preview;
+    onTestFinished(() => {
+      delete avatar.placeholder;
+      avatar.preview = preview;
+    });
+    const img = (await mountSample("Img.astro", { key: "site/avatar", alt: "Soon" })).querySelector(
+      "img",
+    ) as HTMLElement;
+    expect(img.getAttribute("src")).not.toMatch(/avatar/);
+    expect(img.hasAttribute("srcset")).toBe(false);
+  });
+
+  test("half an odd local width is a whole number of pixels", async () => {
+    const avatar = localPhoto("site/avatar");
+    vi.doMock("../../../src/lib/assets", async (real) => ({
+      ...(await real<object>()),
+      localPhoto: (key: string) =>
+        key === "site/avatar" ? { ...avatar, width: 401, height: 401 } : undefined,
+    }));
+    onTestFinished(() => {
+      vi.doUnmock("../../../src/lib/assets");
+      vi.resetModules();
+    });
+    vi.resetModules();
+    const img = (await mountSample("Img.astro", { key: "site/avatar", alt: "Me" })).querySelector(
+      PHOTO,
+    ) as HTMLElement;
+    const widths = (img.getAttribute("srcset") ?? "").match(/\d+(?:\.\d+)?w/g) ?? [];
+    expect(widths.length).toBeGreaterThan(0);
+    for (const w of widths) expect(w).toMatch(/^\d+w$/);
+  });
 });

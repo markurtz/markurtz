@@ -17,8 +17,14 @@ import {
   type Collections,
   type Entry,
 } from "../../../../src/lib/content/load";
-import type { ExternalPost, HostedPost } from "../../../../src/lib/content/schema";
-import { buildFilm, buildImage, buildWork, buildHostedEntry } from "../../../helpers/builders";
+import type { ExternalPost, HostedPost, Post } from "../../../../src/lib/content/schema";
+import {
+  buildFilm,
+  buildImage,
+  buildWork,
+  buildWorkshopRecord,
+  buildHostedEntry,
+} from "../../../helpers/builders";
 
 const REAL = readCollections();
 
@@ -26,6 +32,28 @@ const REAL = readCollections();
 const collections = (overrides: Partial<Collections> = {}): Collections => ({
   ...REAL,
   ...overrides,
+});
+
+/** An external post as a merged entry. */
+let nextOrder = 9001;
+const post = (id: string, more: Partial<ExternalPost> = {}): Entry<Post> => ({
+  id,
+  data: {
+    title: id,
+    date: "2026-01-01",
+    section: "professional",
+    sub: "software",
+    source: "S",
+    url: "https://x.test/",
+    order: nextOrder++,
+    ...more,
+  } as Post,
+});
+
+/** A hosted post as a merged entry. */
+const hostedPost = (id: string, slug: string): Entry<Post> => ({
+  id,
+  data: { ...buildHostedEntry(id).data, hosted: true, slug, order: nextOrder++ } as unknown as Post,
 });
 
 /** A record as an entry, its id from its own id or slug. */
@@ -136,6 +164,60 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "content/talks/",
       /: "short" is not a YouTube video id$/,
     ],
+    [
+      "an album's video id that is not YouTube's",
+      {
+        studio: [
+          ...REAL.studio,
+          entry(buildWork({ slug: "w", photos: ["yt-aaaaaaaaaaa"], yt: "short", order: 9001 })),
+        ],
+      },
+      "content/studio/",
+      /^w: "short" is not a YouTube video id$/,
+    ],
+    [
+      "a project's video id that is not YouTube's",
+      {
+        workshop: [
+          ...REAL.workshop,
+          entry(
+            buildWorkshopRecord({ slug: "p", yt: "short", build: { text: "Built." }, order: 9001 }),
+          ),
+        ],
+      },
+      "content/workshop/",
+      /^p: "short" is not a YouTube video id$/,
+    ],
+    [
+      "a post's missing image",
+      { posts: [...REAL.posts, post("2026-01-pic", { img: "no/pic" })] },
+      "content/posts/",
+      /^2026-01-pic: no image "no\/pic" in media\.yaml$/,
+    ],
+    [
+      "two hosted posts at one address",
+      {
+        posts: [
+          ...REAL.posts,
+          hostedPost("2025-01-launch", "launch"),
+          hostedPost("2026-01-launch", "launch"),
+        ],
+      },
+      "content/posts/",
+      /^2025-01-launch and 2026-01-launch would both be blog\/launch\/$/,
+    ],
+    [
+      "an external post listed twice",
+      {
+        posts: [
+          ...REAL.posts,
+          post("2026-01-one", { title: "Same Title" }),
+          post("2026-02-two", { title: "same title " }),
+        ],
+      },
+      "content/posts/",
+      /^2026-01-one and 2026-02-two have the same title$/,
+    ],
   ])("%s fails and names it", (_name, overrides, file, issue) => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
@@ -208,7 +290,12 @@ describe("albums with nothing uploaded", { tags: ["sanity"] }, () => {
       [],
       { key: "r/film", dur: "1:00" },
     ],
-    ["a YouTube album keeps no photos", { photos: [], yt: "aaaaaaaaaaa" }, [], undefined],
+    [
+      "a YouTube album with no photo shows its video's thumbnail",
+      { photos: [], yt: "aaaaaaaaaaa" },
+      ["yt-aaaaaaaaaaa"],
+      undefined,
+    ],
     ["real photos stay", { photos: ["p/1", "r/1"] }, ["r/1"], undefined],
   ])("%s", (_name, more, photos, film) => {
     const w = work("w", more as Parameters<typeof buildWork>[0]);

@@ -3,9 +3,9 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 import * as fc from "fast-check";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { esc } from "../../../src/lib/html";
-import { findHeld, markHeld, unmark } from "../../../src/lib/held";
+import { findHeld, hasHeld, heldPattern, markHeld, unmark } from "../../../src/lib/held";
 
 describe(
   "held marks, shown in PR and dev builds (content-copy N-090)",
@@ -37,6 +37,32 @@ describe(
     });
   },
 );
+
+describe("heldPattern and hasHeld", { tags: ["regression"] }, () => {
+  test("each use gets its own pattern, so a second search starts at the start", () => {
+    const a = heldPattern();
+    expect(a.test("⟦x⟧")).toBe(true);
+    expect(heldPattern()).not.toBe(a);
+    expect(heldPattern().lastIndex).toBe(0);
+    expect([hasHeld("⟦x⟧"), hasHeld("⟦x⟧"), hasHeld("plain")]).toEqual([true, true, false]);
+  });
+
+  test("the guess marker's label is escaped for its attribute", async () => {
+    vi.doMock("../../../src/i18n/utils.ts", () => ({
+      useTranslations: () => () => "Held \"for\" <launch> & 'now'",
+    }));
+    onTestFinished(() => {
+      vi.doUnmock("../../../src/i18n/utils.ts");
+      vi.resetModules();
+    });
+    vi.resetModules();
+    const held = await import("../../../src/lib/held");
+    document.body.innerHTML = held.markHeld("<p>⟦Guess⟧</p>");
+    const span = document.querySelector(".tbd");
+    expect(span?.getAttribute("title")).toBe("Held \"for\" <launch> & 'now'");
+    expect(span?.textContent).toBe("Guess");
+  });
+});
 
 describe("held marks, for any text (test pass N-044)", { tags: ["sanity"] }, () => {
   const plainText = fc.string().filter((s) => !/[⟦⟧]|\[confirm/.test(s));

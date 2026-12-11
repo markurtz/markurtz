@@ -10,7 +10,7 @@
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
-import { HELD } from "../../src/lib/held";
+import { hasHeld } from "../../src/lib/held";
 import {
   PREVIEW_MAX_BYTES,
   filmFile,
@@ -26,10 +26,9 @@ const TEXT_FILES = site.files.filter((f) => /\.(html|xml|json|txt|webmanifest)$/
 
 describe("held facts", { tags: ["sanity"] }, () => {
   test("0.1.0 content-media N-152, site-text-review N-091: the launch build holds no held mark, in any page or file", () => {
-    const found = TEXT_FILES.filter((f) => {
-      HELD.lastIndex = 0;
-      return HELD.test(site.text(f)) || site.text(f).includes('class="tbd');
-    });
+    const found = TEXT_FILES.filter(
+      (f) => hasHeld(site.text(f)) || site.text(f).includes('class="tbd'),
+    );
     expect(found).toEqual([]);
   });
 });

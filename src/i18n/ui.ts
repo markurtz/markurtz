@@ -62,6 +62,7 @@ export const ui = {
     "feed.rss": "Blog",
     "feed.atom": "Blog (Atom)",
     "feed.json": "Blog (JSON)",
+    "og.bannerAlt": "{site}: {page}",
     "pager.name": "More",
     "card.citations": "{n} citations",
     "card.film": "Film",

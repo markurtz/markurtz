@@ -15,15 +15,32 @@ import { localPhotoFile, PLACEHOLDER_FILE } from "./assets";
 import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
-import { filmFile, imageFile, posterFile, versionOf } from "./media-files";
+import { posterFilm } from "./html";
+import { filmFile, flatKey, imageFile, posterFile, versionOf } from "./media-files";
 import { routes } from "./routes";
 
 /** Preview size. */
 export const OG = { width: 1200, height: 630 } as const;
 
-/** Every preview image some page uses, by key (a photo key, or `<film>-poster`). */
-export const ogKeys = (): string[] =>
-  [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
+/** How many requests the media check has open at once, so a big media list can't flood the host. */
+const CHECK_CONCURRENCY = 8;
+/** How long one request to the media host may take before its file counts as missing. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * Every preview image some page uses, by key (a photo key, or `<film>-poster`). Each is served at
+ * its key with folders turned to dashes, so two keys that flatten alike stop the build.
+ */
+export const ogKeys = (): string[] => {
+  const keys = [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
+  const byFile = new Map<string, string>();
+  for (const key of keys) {
+    const other = byFile.get(flatKey(key));
+    if (other) throw new Error(`The previews of ${other} and ${key} would share one file name`);
+    byFile.set(flatKey(key), key);
+  }
+  return keys;
+};
 
 /** Whether a preview key is a placeholder photo or a placeholder film's poster. */
 const isPlaceholder = (key: string): boolean =>
@@ -33,10 +50,17 @@ const isPlaceholder = (key: string): boolean =>
 
 /** The film a `<film key>-poster` preview key belongs to. */
 const filmOfPoster = (key: string): (typeof content.media.films)[number] => {
-  const film = content.media.films.find((f) => `${f.key}-poster` === key);
+  const film = posterFilm(key);
   if (!film) throw new Error(`No film for the preview ${key} in content/media.yaml`);
   return film;
 };
+
+/**
+ * The photo size a preview is cropped from: the smallest at least as wide as the preview, so the
+ * deploy build downloads no more than it needs, else the largest.
+ */
+const previewWidth = (widths: readonly number[]): number =>
+  widths.filter((w) => w >= OG.width).toSorted((a, b) => a - b)[0] ?? Math.max(...widths);
 
 /**
  * Where a preview's source is: a file in src/assets (the placeholder, or a photo kept in the
@@ -48,7 +72,7 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
   if (local) return { file: local };
   const name = key.endsWith("-poster")
     ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
-    : imageFile(key, versionOf(imageByKey(key)), Math.max(...imageByKey(key).widths));
+    : imageFile(key, versionOf(imageByKey(key)), previewWidth(imageByKey(key).widths));
   return { url: `${MEDIA_BASE}${name}` };
 };
 
@@ -63,6 +87,8 @@ export interface MissingRule {
   /** The deploy build: read real files from the media host, and fail on any that's missing. */
   readonly strict: boolean;
   readonly fetcher?: typeof fetch;
+  /** How long one request may take; the media host's default otherwise. */
+  readonly timeoutMs?: number;
   readonly warn?: (message: string) => void;
 }
 
@@ -94,7 +120,9 @@ export const loadSource = async (
   if (!rule.strict) return placeholder();
   if (!/^https?:\/\//.test(source.url))
     deployFails(`${source.url} is on the media host, and PUBLIC_MEDIA_BASE is not set`);
-  const res = await (rule.fetcher ?? fetch)(source.url).catch(() => undefined);
+  const res = await (rule.fetcher ?? fetch)(source.url, {
+    signal: AbortSignal.timeout(rule.timeoutMs ?? REQUEST_TIMEOUT_MS),
+  }).catch(() => undefined);
   if (!res?.ok)
     return deployFails(
       `${source.url} is missing from the media host (${res?.status ?? "no answer"})`,
@@ -115,8 +143,9 @@ export const remoteMediaFiles = (): string[] => [
 ];
 
 /**
- * Checks that every real file is on the media host, with one HEAD request each. The deploy build
- * runs it before it makes any preview, and fails on the first build that would ship a broken photo.
+ * Checks that every real file is on the media host, with one HEAD request each, a few at a time and
+ * each with a time limit. The deploy build runs it before it makes any preview, and fails on the
+ * first build that would ship a broken photo.
  */
 export const checkMedia = async (
   rule: MissingRule = DEFAULT_RULE,
@@ -132,22 +161,47 @@ export const checkMedia = async (
     return [...files];
   }
   const fetcher = rule.fetcher ?? fetch;
-  const found = await Promise.all(
-    files.map((file) =>
-      fetcher(`${base}${file}`, { method: "HEAD" }).then(
-        (res) => res.ok,
-        () => false,
-      ),
-    ),
-  );
+  const found: boolean[] = [];
+  let next = 0;
+  // Each worker takes the next file when its last one answers, until none are left.
+  const worker = async (): Promise<void> => {
+    const i = next++;
+    if (i >= files.length) return;
+    found[i] = await fetcher(`${base}${files[i] as string}`, {
+      method: "HEAD",
+      signal: AbortSignal.timeout(rule.timeoutMs ?? REQUEST_TIMEOUT_MS),
+    }).then(
+      (res) => res.ok,
+      () => false,
+    );
+    return worker();
+  };
+  await Promise.all(Array.from({ length: Math.min(CHECK_CONCURRENCY, files.length) }, worker));
   const absent = files.filter((_, i) => !found[i]);
   if (absent.length) missing(rule, `Missing from the media host: ${absent.join(", ")}`);
   return absent;
 };
 
-/** The preview JPEG for one key, cropped from the centre. */
-export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Promise<Buffer> =>
-  sharp(await loadSource(ogSource(key), rule))
+/** A source cropped to a preview JPEG. */
+const encode = async (source: Buffer): Promise<Buffer> =>
+  sharp(source)
     .resize(OG.width, OG.height, { fit: "cover", position: "centre" })
     .jpeg({ quality: 82, progressive: true, mozjpeg: true })
     .toBuffer();
+
+/** Previews made from a file in this repo, by file: every key that shows it shares one JPEG. */
+const fromFile = new Map<string, Promise<Buffer>>();
+
+/**
+ * The preview JPEG for one key, cropped from the centre. A preview made from a file in the repo
+ * (the placeholder, which any build but the deploy build shows for every real photo, or a photo
+ * kept here) is encoded once and shared.
+ */
+export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Promise<Buffer> => {
+  const source = ogSource(key);
+  const file = "file" in source ? source.file : rule.strict ? undefined : PLACEHOLDER_FILE;
+  if (file === undefined) return encode(await loadSource(source, rule));
+  const made = fromFile.get(file) ?? loadSource({ file }, rule).then(encode);
+  fromFile.set(file, made);
+  return made;
+};

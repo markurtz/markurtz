@@ -54,9 +54,19 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(locs.some((l) => l.includes("/embed/"))).toBe(false);
   });
 
-  test("robots.txt names the sitemap and keeps crawlers out of embeds", () => {
-    expect(robots()).toMatch(/^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
-    expect(robots()).toMatch(/^Disallow: \/(?:[\w-]+\/)?embed\/$/m);
+  test("robots.txt names the sitemap and lets crawlers reach the embeds, which say noindex", () => {
+    expect(robots(false)).toMatch(/^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
+    expect(robots(false)).not.toMatch(/^Disallow:/m);
+    expect(robots(true)).toMatch(/^Disallow: \/$/m);
+  });
+
+  test("llms.txt lists every feed and each Workshop project, and no Studio photo page", () => {
+    const text = llms();
+    for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
+      expect(text).toContain(`(${SITE_URL}${feed})`);
+    for (const w of content.workshop)
+      expect(text).toContain(`(${SITE_URL}workshop/${w.sub}/${w.slug}/)`);
+    expect(text).not.toMatch(/studio\/[^/]+\/\d+\/\)/);
   });
 
   test("llms.txt and the feeds show no held marks", () => {
@@ -69,6 +79,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(text).toContain("Expires: 2027-12-07T00:00:00.000Z");
   });
 });
+
+/** An archived post: listed with no link, since no copy is online. */
+const archived = (id: string, title: string) =>
+  buildPostEntry(id, { title, source: "Old blog", archived: true, date: "2020-01-01" });
 
 describe("feeds with other posts", { tags: ["sanity"] }, () => {
   test("a hosted post links to its page here and names no source; an archived one links to the blog", async () => {
@@ -91,6 +105,59 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
     expect(hosted?.querySelector("source")).toBeNull();
     const gone = items.find((i) => i.querySelector("title")?.textContent === "Gone");
     expect(gone?.querySelector("link")?.textContent).toBe(`${SITE_URL}blog/`);
+    expect(gone?.querySelector("source")).toBeNull();
+  });
+
+  test("two archived posts get two ids, neither claimed as a permanent link", async () => {
+    const machine = await withRecords(
+      { posts: [archived("2020-01-first", "First"), archived("2020-01-second", "Second")] },
+      () => import("../../../src/lib/machine"),
+    );
+    const guids = [...xml(machine.rss()).querySelectorAll("item")]
+      .filter((i) => ["First", "Second"].includes(i.querySelector("title")?.textContent ?? ""))
+      .map((i) => i.querySelector("guid"));
+    expect(guids.map((g) => g?.getAttribute("isPermaLink"))).toEqual(["false", "false"]);
+    expect(new Set(guids.map((g) => g?.textContent)).size).toBe(2);
+    const ids = [...xml(machine.atom()).querySelectorAll("entry > id")].map((e) => e.textContent);
+    expect(new Set(ids).size).toBe(ids.length);
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { id: string }[] };
+    expect(new Set(feed.items.map((i) => i.id)).size).toBe(feed.items.length);
+  });
+
+  test("each feed carries a post's excerpt, and escapes its category and words", async () => {
+    const machine = await withCollections(
+      {
+        hosted: [],
+        posts: [
+          buildPostEntry("2026-01-odd", {
+            title: "Odd",
+            url: "https://example.com/a?b=1&c=2",
+            sub: "a&b" as never,
+            excerpt: "Fish & <chips>.",
+          }),
+        ],
+      },
+      () => import("../../../src/lib/machine"),
+    );
+    const item = xml(machine.rss()).querySelector("item");
+    expect(item?.querySelector("category")?.textContent).toBe("professional/a&b");
+    expect(item?.querySelector("description")?.textContent).toBe("Fish & <chips>.");
+    expect(item?.querySelector("link")?.textContent).toBe("https://example.com/a?b=1&c=2");
+    const entry = xml(machine.atom()).querySelector("entry");
+    expect(entry?.querySelector("summary")?.textContent).toBe("Fish & <chips>.");
+    expect(entry?.querySelector("category")?.getAttribute("term")).toBe("professional/a&b");
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { summary: string }[] };
+    expect(feed.items[0]?.summary).toBe("Fish & <chips>.");
+  });
+
+  test("a post with no excerpt has no summary in any feed", async () => {
+    const machine = await withCollections(
+      { hosted: [], posts: [buildPostEntry("2026-01-bare", { url: "https://example.com/" })] },
+      () => import("../../../src/lib/machine"),
+    );
+    expect(xml(machine.rss()).querySelector("item > description")).toBeNull();
+    expect(xml(machine.atom()).querySelector("entry > summary")).toBeNull();
+    expect(JSON.parse(machine.jsonFeed()).items[0]).not.toHaveProperty("summary");
   });
 
   test("with no posts, the Atom feed's update time is the epoch", async () => {

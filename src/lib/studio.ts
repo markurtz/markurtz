@@ -87,8 +87,15 @@ export const workDescription = (s: Work): string =>
 export const photoAlt = (s: Work, n: number): string =>
   fill("studio.photoOf", { title: s.title, n, total: s.photos.length });
 
-/** The local calendar day a capture time falls on. */
+/** The local calendar day a capture time falls on, by its own offset. */
 const dayOf = (taken: string): string => taken.slice(0, 10);
+
+/**
+ * A capture time as an instant, for ordering. A time with no offset is read as UTC, so the order
+ * never depends on the time zone of the machine running the build.
+ */
+const instant = (taken: string): number =>
+  Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`);
 
 /** Whole days from one `YYYY-MM-DD` to another. */
 const daysBetween = (from: string, to: string): number =>
@@ -96,8 +103,10 @@ const daysBetween = (from: string, to: string): number =>
 
 /**
  * A trip's photos as days (test pass N-052). A photo with a capture time in media.yaml goes under
- * its own day, numbered from the trip's first day ("Day 1", "Day 3" after a day with none), in
- * time order. Photos with no time yet (placeholders) follow as stand-in days of two.
+ * the calendar day it was taken where it was taken (its own offset), numbered from the trip's
+ * earliest such day ("Day 1", "Day 3" after a day with none), in time order within the day. A trip
+ * across time zones can take a later photo on an earlier local day, so days come from the dates and
+ * never from the order. Photos with no time yet (placeholders) follow as stand-in days of two.
  *
  * @param keys The photos to show.
  * @param offset The number of the first one, less one.
@@ -120,13 +129,15 @@ export const storyDays = (
       },
     ];
   const items = keys.map((key, i) => ({ key, n: i + offset, taken: takenOf(key) }));
-  const timed = items
-    .filter((it): it is typeof it & { taken: string } => it.taken !== undefined)
-    .toSorted((a, b) => Date.parse(a.taken) - Date.parse(b.taken));
+  const withTime = items.filter(
+    (it): it is typeof it & { taken: string } => it.taken !== undefined,
+  );
+  const first = withTime.map((it) => dayOf(it.taken)).toSorted()[0] ?? "";
+  const timed = withTime
+    .map(({ key, n, taken }) => ({ key, n, taken, day: daysBetween(first, dayOf(taken)) + 1 }))
+    .toSorted((a, b) => a.day - b.day || instant(a.taken) - instant(b.taken));
   const days: { day: number; items: { key: string; n: number }[] }[] = [];
-  const first = timed[0] ? dayOf(timed[0].taken) : "";
-  for (const { key, n, taken } of timed) {
-    const day = daysBetween(first, dayOf(taken)) + 1;
+  for (const { key, n, day } of timed) {
     const last = days.at(-1);
     if (last?.day === day) last.items.push({ key, n });
     else days.push({ day, items: [{ key, n }] });

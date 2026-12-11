@@ -52,6 +52,14 @@ const filmSrc = p.film ? ctx.film(p.film.key).src : null;
 const filmRecord = content.media.films.find((f) => f.key === p.film?.key);
 const filmUrl =
   filmRecord && filmSrc ? mediaUrl(filmFile(filmRecord.key, versionOf(filmRecord))) : "";
+// A post hosted here is an article; every other page (hubs, lists, albums, About) is the website's.
+const ogType = /^blog\/[^/]+\/$/.test(ctx.path) ? "article" : "website";
+// A page with no photo of its own previews its section's banner, which says the page's name.
+const ogAlt = ogKey
+  ? unmark(p.imageAlt ?? plain(p.title))
+  : p.home
+    ? name
+    : t("og.bannerAlt").replace("{site}", name).replace("{page}", shortTitle);
 const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
   unmark(`${name}: ${t(kind)}`);
 ---
@@ -73,7 +81,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     ) : (
       <link rel="canonical" href={url} />
     )}
-    <meta property="og:type" content={p.home ? "website" : "article"} />
+    <meta property="og:type" content={ogType} />
     <meta property="og:title" content={shortTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={url} />
@@ -82,7 +90,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta property="og:image:type" content={ogKey ? "image/jpeg" : "image/png"} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    {ogKey && <meta property="og:image:alt" content={unmark(p.imageAlt ?? plain(p.title))} />}
+    <meta property="og:image:alt" content={ogAlt} />
     {p.film && filmSrc && (
       <>
         <meta property="og:video" content={filmUrl} />

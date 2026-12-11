@@ -5,13 +5,13 @@
 // A photo by key from content/media.yaml, with its space reserved: lazy unless it is the page's
 // main image. Its alt text is the page's, or else its media.yaml entry's. A photo kept in src/assets/photos goes through astro:assets, which makes its sizes
 // and formats; a placeholder shows src/assets/placeholder.svg; a `yt-` key shows YouTube's
-// thumbnail; any other photo loads from the media host. A photo with a blurred preview in
+// thumbnail; a film's poster key (`<film>-poster`) shows its poster; any other photo loads from the
+// media host. A photo with a blurred preview in
 // media.yaml (media N-035) sits in a `.pic` wrapper over that preview, which shows while it loads;
 // the wrapper takes the photo's place in every layout, and the photo fills it.
 import { Image } from "astro:assets";
-import { localPhoto } from "../lib/assets";
 import { imageByKey } from "../lib/content";
-import { imgAttrs, unmark } from "../lib/html";
+import { imgAttrs, posterFilm, repoPhoto, unmark } from "../lib/html";
 import { ytThumb } from "../lib/youtube";
 
 interface Props {
@@ -23,10 +23,12 @@ interface Props {
 }
 
 const { key, sizes = "100vw", priority = false, cls } = Astro.props;
-const alt = Astro.props.alt ?? (ytThumb(key) ? "" : (imageByKey(key).alt ?? ""));
-const local = localPhoto(key);
+// A YouTube thumbnail or a film's poster has no media.yaml entry of its own.
+const record = ytThumb(key) || posterFilm(key) ? undefined : imageByKey(key);
+const alt = Astro.props.alt ?? record?.alt ?? "";
+const local = repoPhoto(key);
 const a = local ? undefined : imgAttrs(Astro.locals.ctx, key);
-const preview = ytThumb(key) ? undefined : imageByKey(key).preview;
+const preview = record?.preview;
 const size = local ?? a;
 ---
 
@@ -43,7 +45,7 @@ const size = local ?? a;
     {local ? (
       <Image
         src={local}
-        widths={[local.width / 2, local.width]}
+        widths={[Math.round(local.width / 2), local.width]}
         sizes={sizes}
         alt={unmark(alt)}
         decoding="async"
@@ -70,7 +72,7 @@ const size = local ?? a;
   <Image
     src={local}
     class={cls || undefined}
-    widths={[local.width / 2, local.width]}
+    widths={[Math.round(local.width / 2), local.width]}
     sizes={sizes}
     alt={unmark(alt)}
     decoding="async"

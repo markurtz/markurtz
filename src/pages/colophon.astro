@@ -3,12 +3,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Colophon: type, color, build, and the licences for the code, writing and photos.
-import { readFileSync } from "node:fs";
 import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
+import { palette } from "../lib/tokens";
 
 Astro.locals.ctx = pageContext("colophon/");
 const copy = pageCopy("colophon");
@@ -16,16 +16,10 @@ const s = copy.strings ?? {};
 const rows = copy.rows ?? {};
 const REPO = "https://github.com/markurtz/markurtz";
 /** The palette token for each color, by hex, so a swatch is a class and not a style attribute. */
-const PALETTE = new Map(
-  [
-    ...readFileSync("src/styles/tokens.css", "utf8").matchAll(
-      /--palette-([\w-]+):\s*(#[0-9a-f]{6})/gi,
-    ),
-  ].map(([, name, hex]) => [(hex as string).toLowerCase(), name as string]),
-);
+const PALETTE = new Map(Object.entries(palette).map(([name, hex]) => [hex.toLowerCase(), name]));
 const swatch = (hex: string): string => {
   const name = PALETTE.get(hex.toLowerCase());
-  if (!name) throw new Error(`Colophon swatch ${hex} is not a palette color in tokens.css`);
+  if (!name) throw new Error(`Colophon swatch ${hex} is not a palette color in src/lib/tokens.ts`);
   return `colo-chip colo-chip--${name}`;
 };
 ---

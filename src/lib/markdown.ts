@@ -8,7 +8,7 @@
  * @module
  */
 
-import { HELD, markHeld } from "./held.ts";
+import { hasHeld, markHeld } from "./held.ts";
 
 /** The parts of Sätteri's visitor context the plugins use (its plugins are plain objects). */
 interface Context {
@@ -30,8 +30,7 @@ const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ENTITIES
 export const heldMarks = {
   name: "held-marks",
   text(node: { value: string }, ctx: Context): void {
-    HELD.lastIndex = 0;
-    if (HELD.test(node.value))
+    if (hasHeld(node.value))
       ctx.replaceNode(node, { raw: markHeld(escape(node.value)), mdxExpressions: false });
   },
 };

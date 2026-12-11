@@ -19,9 +19,9 @@ import { siteConfig } from "../site.config";
 const TIMEOUT_MS = 15_000;
 /** Scholar lists at most this many papers on one profile page. */
 const SCHOLAR_PAGE = 100;
-/** A Scholar profile row: its title link, then its "cited by" link. */
+/** A Scholar profile row's title link, then its "cited by" link, read within one table row. */
 const SCHOLAR_ROW =
-  /class="gsc_a_at"[^>]*>([^<]+)<\/a>[\s\S]*?class="gsc_a_ac[^"]*"[^>]*>(\d*)<\/a>/g;
+  /class="gsc_a_at"[^>]*>([^<]*)<\/a>[\s\S]*?class="gsc_a_ac[^"]*"[^>]*>(\d*)<\/a>/;
 /** The profile's total citations: the first number in its "Cited by" table. */
 const SCHOLAR_TOTAL = /class="gsc_rsb_std">(\d+)</;
 
@@ -37,9 +37,13 @@ const titleKey = (title: string): string =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-/** A paper's count on Scholar: its exact title, or one title starting with the other. */
+/**
+ * A paper's count on Scholar: its exact title, or one title starting with the other. A title with
+ * no letters or digits matches nothing, since every title starts with the empty one.
+ */
 const scholarCites = (byTitle: ReadonlyMap<string, number>, title: string): number | undefined => {
   const k = titleKey(title);
+  if (!k) return undefined;
   const exact = byTitle.get(k);
   if (exact !== undefined) return exact;
   for (const [s, n] of byTitle) if (s.startsWith(k) || k.startsWith(s)) return n;
@@ -52,7 +56,11 @@ const get = async (url: string, headers: Record<string, string> = {}): Promise<R
   return res;
 };
 
-/** The stars on every public repository listed under Software, added up. */
+/**
+ * The stars on every public repository listed under Software, added up. A repository that fails is
+ * named in a warning and the others still count; since the stored number is a total, a partial sum
+ * never goes below it. Only when every repository fails does the stored number stand alone.
+ */
 const fetchStars = async (): Promise<number> => {
   const token = env("GITHUB_TOKEN");
   const headers: Record<string, string> = {
@@ -60,7 +68,7 @@ const fetchStars = async (): Promise<number> => {
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   };
   const repos = content.software.filter((r) => !r.closed && !r.url);
-  const counts = await Promise.all(
+  const results = await Promise.allSettled(
     repos.map(async (r) => {
       const data = (await (
         await get(`https://api.github.com/repos/${r.owner}/${r.name}`, headers)
@@ -70,7 +78,14 @@ const fetchStars = async (): Promise<number> => {
       return data.stargazers_count ?? 0;
     }),
   );
-  return counts.reduce((a, b) => a + b, 0);
+  const failed = results.flatMap((r, i) =>
+    r.status === "rejected" ? [{ repo: repos[i] as (typeof repos)[number], why: r.reason }] : [],
+  );
+  if (failed.length && failed.length === results.length) throw failed[0]?.why;
+  for (const { repo, why } of failed)
+    console.warn(`metrics: stars of ${repo.owner}/${repo.name} not fetched (${String(why)})`);
+  const sum = results.reduce((a, r) => a + (r.status === "fulfilled" ? r.value : 0), 0);
+  return failed.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
 };
 
 /** Total citations and each paper's, by title, from the Scholar profile. */
@@ -84,8 +99,10 @@ const fetchScholar = async (): Promise<{ total: number; byTitle: Map<string, num
   const total = SCHOLAR_TOTAL.exec(html)?.[1];
   if (!total) throw new Error("Scholar answered without a citation count (likely a robot check)");
   const byTitle = new Map<string, number>();
-  for (const [, title = "", n] of html.matchAll(SCHOLAR_ROW))
-    byTitle.set(titleKey(title), Number(n || 0));
+  for (const row of html.split(/<tr\b/)) {
+    const [, title = "", n] = SCHOLAR_ROW.exec(row) ?? [];
+    if (titleKey(title)) byTitle.set(titleKey(title), Number(n || 0));
+  }
   return { total: Number(total), byTitle };
 };
 

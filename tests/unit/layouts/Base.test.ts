@@ -64,10 +64,10 @@ describe("Base", { tags: ["smoke"] }, () => {
       /\/studio\/$/,
     );
     expect(meta(head, "og:title")).toBe("Studio");
-    expect(meta(head, "og:type")).toBe("article");
+    expect(meta(head, "og:type")).toBe("website");
     expect(meta(head, "og:image")).toMatch(/\/og\/studio\.png$/);
     expect(meta(head, "og:image:type")).toBe("image/png");
-    expect(meta(head, "og:image:alt")).toBeNull();
+    expect(meta(head, "og:image:alt")).toBe("Mark Kurtz: Studio");
     expect(html).toContain(THEME_SCRIPT);
     expect(head.querySelector('script[type="application/ld+json"]')).toBeNull();
     expect(head.querySelectorAll('link[rel="alternate"]')).toHaveLength(3);
@@ -77,9 +77,16 @@ describe("Base", { tags: ["smoke"] }, () => {
     expect(head.querySelector("base")).toBeNull();
   });
 
+  test("a post hosted here is an article; its banner preview names it", async () => {
+    const { head } = await base({ title: "A ⟦post⟧" }, "blog/a-post/");
+    expect(meta(head, "og:type")).toBe("article");
+    expect(meta(head, "og:image:alt")).toBe("Mark Kurtz: A post");
+  });
+
   test("Home is a website with the site's name and Person data", async () => {
     const { head } = await base({}, "");
     expect(meta(head, "og:type")).toBe("website");
+    expect(meta(head, "og:image:alt")).toBe("Mark Kurtz");
     expect(head.title).toBe("Mark Kurtz");
     expect(head.querySelector('script[type="application/ld+json"]')?.textContent).toContain(
       '"Person"',

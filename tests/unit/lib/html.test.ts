@@ -5,7 +5,7 @@
 // The text helpers (escaping and slugs as properties, test pass N-044), image and film addresses,
 // and each page's relative links (0.1.0 N-140).
 import * as fc from "fast-check";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import {
   dims,
@@ -14,6 +14,9 @@ import {
   heldText,
   imgAttrs,
   longDate,
+  posterFilm,
+  posterKey,
+  repoPhoto,
   month,
   pageContext,
   plain,
@@ -22,7 +25,7 @@ import {
 } from "../../../src/lib/html";
 import { markHeld } from "../../../src/lib/held";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
-import { content } from "../../../src/lib/content";
+import { content, imageByKey } from "../../../src/lib/content";
 import { localPhoto } from "../../../src/lib/assets";
 import { buildFilm, withMedia } from "../../helpers/builders";
 
@@ -114,6 +117,16 @@ describe("imgAttrs", { tags: ["sanity"] }, () => {
     expect(imgAttrs(ctx, YT)).toMatchObject({ srcset: undefined, ...YT_THUMB_SIZE });
   });
 
+  test("a photo kept in the repo that media.yaml marks a placeholder is the placeholder everywhere", () => {
+    const avatar = imageByKey("site/avatar") as { placeholder?: boolean };
+    avatar.placeholder = true;
+    onTestFinished(() => void delete avatar.placeholder);
+    const a = imgAttrs(ctx, "site/avatar");
+    expect(a.src).toBe(ctx.src("site/avatar"));
+    expect(a.src).not.toMatch(/avatar/);
+    expect(repoPhoto("site/avatar")).toBeUndefined();
+  });
+
   test("a photo kept in the repo is its imported file at its own size", () => {
     const a = imgAttrs(ctx, "site/avatar");
     expect(a.src).toMatch(/avatar(\.[\w-]+)?\.webp/);
@@ -181,6 +194,23 @@ describe("pageContext", { tags: ["smoke"] }, () => {
       src: null,
       poster: ctx.src("studio/mediterranean-2025/02"),
     });
+  });
+
+  test("a film's poster key stands for its poster, at the film's size", () => {
+    withMedia({ films: [buildFilm({ key: "studio/x/film" })] });
+    const ctx = pageContext("");
+    const key = posterKey("studio/x/film");
+    expect(ctx.src(key)).toBe(ctx.film("studio/x/film").poster);
+    expect(dims(key)).toEqual([1920, 1080]);
+    expect(imgAttrs(ctx, key)).toEqual({
+      src: ctx.film("studio/x/film").poster,
+      srcset: undefined,
+      width: 1920,
+      height: 1080,
+    });
+    expect(repoPhoto(key)).toBeUndefined();
+    expect(posterFilm("studio/x/film")).toBeUndefined();
+    expect(() => dims("studio/none-poster")).toThrow(/studio\/none-poster/);
   });
 
   test("throws on an image or film that media.yaml does not list", () => {

@@ -5,8 +5,10 @@
 // Rules every page keeps (pages map rows 1 to 3 and 12, 0.1.0 N-138 and N-139): each page file has
 // its own test file; every route renders with one h1, a title and a description; links to its pages
 // and fixed-address files are relative; and no raw held mark shows.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
+import { labels } from "../../../src/lib/content";
 import { withoutElements } from "../../helpers/markup";
 import { PAGE_FILES, type Rendered, render, routesOf } from "../../helpers/pages";
 
@@ -65,5 +67,49 @@ describe("every page", { tags: ["smoke"] }, () => {
 
   test("the page counts beacon stays out of every non-production build", () => {
     for (const name of SITE) expect(page(name).html).not.toContain("cloudflareinsights");
+  });
+});
+
+/** Every page, layout and component source file, by path. */
+const SOURCES: readonly string[] = ["src/pages", "src/layouts", "src/components"].flatMap((dir) =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.(astro|ts)$/.test(f))
+    .map((f) => join(dir, f))
+    .toSorted(),
+);
+
+/**
+ * A file read at build time: the file system module, or a `?raw` import. Pages and components take
+ * what they show from modules (src/lib, the generated src/lib/tokens.ts), never by reading a source
+ * file and picking it apart with a pattern, which breaks silently when that file's format changes.
+ */
+const FILE_READ =
+  /\bfrom\s+["'](?:node:)?fs(?:\/promises)?["']|\brequire\(\s*["'](?:node:)?fs|\?raw["']/;
+
+/** The `sub` each blog strip on a page asks for. */
+const stripSubs = (source: string): string[] =>
+  [...source.matchAll(/<PostStrip\b[^>]*\bsub="([^"]*)"/g)].map((m) => m[1] ?? "");
+
+describe("page and component source", { tags: ["sanity"] }, () => {
+  test.each(SOURCES)("%s reads no file from disk", (file) => {
+    expect(readFileSync(file, "utf8")).not.toMatch(FILE_READ);
+  });
+
+  test.each([
+    ['import { readFileSync } from "node:fs";'],
+    ["import { readFile } from 'fs/promises';"],
+    ['const fs = require("fs");'],
+    ['import css from "../styles/tokens.css?raw";'],
+  ])("the file-read rule catches %s", (line) => {
+    expect(line).toMatch(FILE_READ);
+  });
+
+  test.each(SOURCES)("%s asks each blog strip for a post sub-section that exists", (file) => {
+    for (const sub of stripSubs(readFileSync(file, "utf8")))
+      expect(labels.posts.sub as readonly string[]).toContain(sub);
+  });
+
+  test("the strip rule reads the sub a page passes", () => {
+    expect(stripSubs('<PostStrip section="professional" sub="speaking" />')).toEqual(["speaking"]);
   });
 });

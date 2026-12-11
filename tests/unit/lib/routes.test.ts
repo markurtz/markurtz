@@ -73,7 +73,8 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       () => import("../../../src/lib/routes"),
     );
     expect(metaOf("workshop/builds/bare/").image).toBe("");
-    expect(metaOf("studio/video-only/").image).toBe("");
+    // A video-only album stands for itself with its thumbnail, which no preview crops.
+    expect(metaOf("studio/video-only/").image).toBe("yt-aaaaaaaaaaa");
     expect(metaOf("studio/filmed/film/")).toMatchObject({
       image: "",
       film: { key: "studio/filmed/film" },

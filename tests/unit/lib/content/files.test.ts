@@ -90,6 +90,7 @@ describe("splitPage", { tags: ["sanity"] }, () => {
   test.each([
     ["---\ntitle: A\n---\nBody\n", { data: { title: "A" }, body: "Body\n" }],
     ["---\ntitle: A\n---", { data: { title: "A" }, body: "" }],
+    ["---\r\ntitle: A\r\n---\r\nBody\r\n", { data: { title: "A" }, body: "Body\r\n" }],
   ])("%j splits", (text, want) => {
     expect(splitPage("a.md", text)).toEqual(want);
   });

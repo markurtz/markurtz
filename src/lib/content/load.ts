@@ -241,13 +241,18 @@ export const assemble = (c: Collections): Content => {
         .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
     ),
   );
-  fail(
-    "workshop",
-    content.workshop
+  fail("workshop", [
+    ...content.workshop
       .filter((w) => w.img && !images.has(w.img))
       .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
-  );
+    // A project's views share its record, so its id is checked once.
+    ...[...new Map(content.workshop.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
+      badVideo(slug, yt),
+    ),
+  ]);
+  fail("posts", postIssues(c.posts, images));
   fail("studio", [
+    ...content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
     ...content.studio.flatMap((w) =>
       w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`),
     ),
@@ -262,6 +267,46 @@ export const assemble = (c: Collections): Content => {
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
   return { ...content, studio: content.studio.map((w) => withMedia(w, content.media)) };
+};
+
+/** A record's video id that YouTube's thumbnail address can't be made from. */
+const badVideo = (owner: string, yt: string | undefined): string[] =>
+  yt !== undefined && !ytThumb(`yt-${yt}`) ? [`${owner}: "${yt}" is not a YouTube video id`] : [];
+
+/**
+ * The posts' own checks: every post image exists, no two hosted posts share an address once their
+ * dates are dropped, and no external post is listed twice under one title.
+ */
+const postIssues = (
+  posts: readonly Entry<Post>[],
+  images: { has: (key: string) => boolean },
+): string[] => {
+  const twice = (
+    key: (p: Post) => string | undefined,
+    say: (k: string, a: string, b: string) => string,
+  ) => {
+    const seen = new Map<string, string>();
+    return posts.flatMap(({ id, data }) => {
+      const k = key(data);
+      if (k === undefined) return [];
+      const other = seen.get(k);
+      seen.set(k, id);
+      return other ? [say(k, other, id)] : [];
+    });
+  };
+  return [
+    ...posts
+      .filter(({ data }) => data.img && !images.has(data.img))
+      .map(({ id, data }) => `${id}: no image "${data.img}" in media.yaml`),
+    ...twice(
+      (p) => (p.hosted ? p.slug : undefined),
+      (slug, a, b) => `${a} and ${b} would both be blog/${slug}/`,
+    ),
+    ...twice(
+      (p) => (p.hosted ? undefined : p.title.trim().toLowerCase()),
+      (_title, a, b) => `${a} and ${b} have the same title`,
+    ),
+  ];
 };
 
 /** The block for each workshop section, by section. */
@@ -288,8 +333,9 @@ const projectViews = (r: ProjectRecord): Project[] => {
 export const COMING_SOON = "site/coming-soon";
 
 /**
- * An album as its pages show it: only uploaded photos and film. One with neither, and no video,
- * shows a single coming-soon placeholder.
+ * An album as its pages show it: only uploaded photos and film. One shown as a YouTube video with
+ * no photo of its own shows the video's thumbnail; one with nothing shows a single coming-soon
+ * placeholder. Only an album with a film can have no photos: its pages lead with the film.
  */
 const withMedia = (w: Work, media: Content["media"]): Work => {
   const pending = new Set(
@@ -301,6 +347,6 @@ const withMedia = (w: Work, media: Content["media"]): Work => {
   return {
     ...rest,
     ...(film ? { film } : {}),
-    photos: photos.length || film || w.yt ? photos : [COMING_SOON],
+    photos: photos.length || film ? photos : w.yt ? [`yt-${w.yt}`] : [COMING_SOON],
   };
 };

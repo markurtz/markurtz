@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { ImageMetadata } from "astro";
 import { localPhoto, PLACEHOLDER_IMAGE } from "./assets";
 import { MEDIA_BASE } from "./config";
 import { filmFile, imageFile, posterFile, versionOf } from "./media-files";
@@ -68,9 +69,18 @@ export const longDate = (iso: string): string =>
     timeZone: "UTC",
   });
 
+/** A film's poster as an image key, for a place that shows one picture of a work with no photo. */
+export const posterKey = (filmKey: string): string => `${filmKey}-poster`;
+
+/** The film a poster key (`<film key>-poster`) belongs to, if it is one. */
+export const posterFilm = (key: string): (typeof content.media.films)[number] | undefined =>
+  key.endsWith("-poster") ? content.media.films.find((f) => posterKey(f.key) === key) : undefined;
+
 /** Width and height of an image, for layout math such as justified photo rows. */
 export const dims = (key: string): [number, number] => {
   if (ytThumb(key)) return [YT_THUMB_SIZE.width, YT_THUMB_SIZE.height];
+  const film = posterFilm(key);
+  if (film) return [film.width, film.height];
   const image = imageByKey(key);
   return [image.width, image.height];
 };
@@ -91,7 +101,7 @@ export interface PageContext {
   href(to?: string): string;
   /** A relative link to a fixed-address file in public/, such as `favicon.svg`. */
   asset(path: string): string;
-  /** The address of an image's largest file. */
+  /** The address of an image's largest file, or of a film's poster by its poster key. */
   src(key: string): string;
   /** A film's MP4 and poster. */
   film(key: string): FilmSource;
@@ -106,6 +116,16 @@ export interface ImgAttrs {
 }
 
 /**
+ * A photo kept in this repo, by key. A placeholder in media.yaml is a placeholder even when a file
+ * of its name is here, so every image helper checks the placeholder first.
+ *
+ * @param key The image's key in content/media.yaml, or a `yt-` key.
+ * @returns The imported file, or undefined for a placeholder, a thumbnail or a photo on the host.
+ */
+export const repoPhoto = (key: string): ImageMetadata | undefined =>
+  ytThumb(key) || posterFilm(key) || imageByKey(key).placeholder ? undefined : localPhoto(key);
+
+/**
  * The attributes of one image by key, relative to a page.
  *
  * @param ctx The page's link helpers.
@@ -114,7 +134,9 @@ export interface ImgAttrs {
  */
 export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
   if (ytThumb(key)) return { src: ctx.src(key), srcset: undefined, ...YT_THUMB_SIZE };
-  const local = localPhoto(key);
+  const film = posterFilm(key);
+  if (film) return { src: ctx.src(key), srcset: undefined, width: film.width, height: film.height };
+  const local = repoPhoto(key);
   if (local) return { src: local.src, srcset: undefined, width: local.width, height: local.height };
   const image = imageByKey(key);
   const media = MEDIA_BASE;
@@ -151,9 +173,11 @@ export const pageContext = (path: string): PageContext => {
   const src = (key: string): string => {
     const thumb = ytThumb(key);
     if (thumb) return thumb;
+    const poster = posterFilm(key);
+    if (poster) return film(poster.key).poster;
     const image = imageByKey(key);
     if (image.placeholder) return placeholder;
-    const local = localPhoto(key);
+    const local = repoPhoto(key);
     if (local) return local.src;
     return `${media}${imageFile(key, versionOf(image), Math.max(...image.widths))}`;
   };

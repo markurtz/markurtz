@@ -15,12 +15,26 @@ import { useTranslations } from "../i18n/utils.ts";
 
 const t = useTranslations();
 
-/** Both marks: group 1 is a guess's text; a `[confirm …]` match has no group. */
-export const HELD = /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g;
+/**
+ * Both marks, as a fresh pattern for each use: group 1 is a guess's text; a `[confirm …]` match has
+ * no group. A shared global pattern keeps its `lastIndex` between calls and can skip a match.
+ */
+export const heldPattern = (): RegExp => /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g;
+
+/** Whether text holds either mark. */
+export const hasHeld = (text: string): boolean => heldPattern().test(text);
+
+/**
+ * Text for a double-quoted attribute. html.ts has the site's escaper, but it imports this module and
+ * Astro's assets, which the Markdown plugin and the release scripts must not load.
+ */
+const attr = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Text with the marks removed: a guess keeps its words, a missing fact disappears. */
 export const unmark = (text: string): string =>
-  text.replace(HELD, (_match, inner: string | undefined) => (inner === undefined ? "" : inner));
+  text.replace(heldPattern(), (_match, inner: string | undefined) =>
+    inner === undefined ? "" : inner,
+  );
 
 /**
  * Turns the marks in page HTML into visible markers. Text between tags gets a marker; tag
@@ -36,10 +50,10 @@ export const markHeld = (html: string): string =>
     .map((part, i) =>
       i % 2
         ? unmark(part)
-        : part.replace(HELD, (match, inner: string | undefined) =>
+        : part.replace(heldPattern(), (match, inner: string | undefined) =>
             inner === undefined
               ? ` <span class="tbd tbd--ask">${match.trim()}</span>`
-              : `<span class="tbd" title="${t("held.title")}">${inner}</span>`,
+              : `<span class="tbd" title="${attr(t("held.title"))}">${inner}</span>`,
           ),
     )
     .join("");
@@ -65,7 +79,7 @@ export interface HeldMark {
  */
 export const findHeld = (file: string, source: string): HeldMark[] =>
   source.split("\n").flatMap((text, i) =>
-    [...text.matchAll(HELD)].map((m) => ({
+    [...text.matchAll(heldPattern())].map((m) => ({
       file,
       line: i + 1,
       text: m[0].trim(),

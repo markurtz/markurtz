@@ -75,7 +75,11 @@ const related = [
     <div class="frame detail-grid">
       <div class="prose">
         {(w.text || w.ext) && <h2>{t(`workshop.about.${w.sub}`)}</h2>}
-        {w.text && <p>{w.text}</p>}
+        {w.text && (
+          <p>
+            <Held text={w.text} />
+          </p>
+        )}
         {w.ext && (
           <p>
             <a class="btn" href={w.ext.url} rel="noopener">

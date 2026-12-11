@@ -28,6 +28,7 @@ import {
   workWhen,
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
+import { withEnv } from "../../helpers/env";
 
 const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["images"][number] => ({
   key,
@@ -184,6 +185,31 @@ describe("a trip's days (N-052)", { tags: ["sanity"] }, () => {
       { key: "a", n: 1 },
     ]);
     expect(days.at(-1)?.items).toEqual([{ key: "f", n: 6 }]);
+  });
+
+  test("a trip across time zones numbers days by each photo's own date, never Day 0", () => {
+    const times: Record<string, string> = {
+      // Earliest instant, but already the 2nd where it was taken.
+      tokyo: "2025-03-02T08:00:00+09:00",
+      // Later instant, still the 1st in Hawaii.
+      hawaii: "2025-03-01T20:00:00-10:00",
+      home: "2025-03-03T12:00:00",
+    };
+    const days = storyDays(["tokyo", "hawaii", "home"], 1, (k) => times[k]);
+    expect(days.map((d) => [d.label, d.items.map((i) => i.key)])).toEqual([
+      ["Day 1", ["hawaii"]],
+      ["Day 2", ["tokyo"]],
+      ["Day 3", ["home"]],
+    ]);
+  });
+
+  test("a time with no offset sorts as UTC, whatever the build machine's zone", () => {
+    withEnv({ TZ: "America/New_York" });
+    const times: Record<string, string> = { a: "2025-03-01T10:00:00", b: "2025-03-01T11:00:00Z" };
+    expect(storyDays(["b", "a"], 1, (k) => times[k])[0]?.items.map((i) => i.key)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   test("with no capture times, photos go two to a day, and one day sits at the start", () => {

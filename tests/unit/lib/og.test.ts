@@ -21,7 +21,7 @@ import {
   remoteMediaFiles,
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
-import { buildFilm } from "../../helpers/builders";
+import { buildFilm, buildImage, buildWork } from "../../helpers/builders";
 import { captureConsole } from "../../helpers/console";
 import { withRecords } from "../../helpers/content";
 import { server } from "../../helpers/setup";
@@ -36,6 +36,11 @@ const offline: typeof fetch = async () => {
 /** A media host with only a/480-00000000.webp on it. */
 const there: typeof fetch = async (input) =>
   new Response(null, { status: String(input).endsWith("a/480-00000000.webp") ? 200 : 404 });
+/** A media host that never answers until the request is aborted. */
+const hang: typeof fetch = (_input, init) =>
+  new Promise((_resolve, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+  );
 const PHOTO_URL = "https://media.test/studio/antarctica/02/2400-3fa9c2e1.webp";
 
 describe("a missing media file (media N-091)", { tags: ["sanity"] }, () => {
@@ -113,12 +118,48 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect(ogSource(key)).toEqual(want);
   });
 
-  test("a real photo's preview is cropped from its largest size on the media host", () => {
+  test("a real photo's preview is cropped from its smallest size as wide as the preview", () => {
     expect(real).toBeDefined();
     const r = real as NonNullable<typeof real>;
-    expect(ogSource(r.key)).toEqual({
-      url: `${MEDIA_BASE}${r.key}/${Math.max(...r.widths)}-${r.version}.webp`,
+    const width = r.widths.filter((w) => w >= OG.width).toSorted((a, b) => a - b)[0];
+    expect(width).toBe(1600);
+    expect(ogSource(r.key)).toEqual({ url: `${MEDIA_BASE}${r.key}/1600-${r.version}.webp` });
+  });
+
+  test("a photo with no size as wide as the preview is cropped from its largest", async () => {
+    const og = await withRecords(
+      { media: { images: [buildImage({ key: "studio/small/01", widths: [480, 960] })] } },
+      () => import("../../../src/lib/og"),
+    );
+    expect(og.ogSource("studio/small/01")).toEqual({
+      url: `${MEDIA_BASE}studio/small/01/960-0123abcd.webp`,
     });
+  });
+
+  test("two keys whose file names would clash stop the build, naming both", async () => {
+    const og = await withRecords(
+      {
+        media: {
+          images: [buildImage({ key: "studio/a-b/01" }), buildImage({ key: "studio/a/b-01" })],
+        },
+        studio: [
+          buildWork({ slug: "clash-one", photos: ["studio/a-b/01"], order: 9001 }),
+          buildWork({ slug: "clash-two", photos: ["studio/a/b-01"], order: 9002 }),
+        ],
+      },
+      () => import("../../../src/lib/og"),
+    );
+    expect(() => og.ogKeys()).toThrow(
+      "The previews of studio/a-b/01 and studio/a/b-01 would share one file name",
+    );
+  });
+
+  test("every preview made from the placeholder is encoded once and shared", async () => {
+    const og = await withRecords({}, () => import("../../../src/lib/og"));
+    const [a, b] = [placeholderPhoto, "studio/antarctica/film-poster"];
+    const first = await og.ogImage(a, { strict: false });
+    expect(await og.ogImage(b, { strict: false })).toBe(first);
+    expect(await og.ogImage(real?.key ?? "", { strict: false })).toBe(first);
   });
 
   test("a real film's preview is its poster on the media host", () => {
@@ -143,6 +184,17 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("the deploy build crops a real photo's preview from the media host's file", async () => {
+    const png = await sharp({
+      create: { width: 20, height: 10, channels: 3, background: "#000000" },
+    })
+      .png()
+      .toBuffer();
+    const host: typeof fetch = async () => new Response(new Uint8Array(png));
+    const jpeg = await ogImage(real?.key ?? "", { strict: true, fetcher: host });
+    expect((await sharp(jpeg).metadata()).width).toBe(OG.width);
+  });
+
   test("a preview is a 1200×630 JPEG", async () => {
     const jpeg = await ogImage("site/avatar", { strict: false });
     const meta = await sharp(jpeg).metadata();
@@ -159,6 +211,35 @@ describe("the media check's other cases", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     expect(await checkMedia({ strict: false }, ["a"], "")).toEqual(["a"]);
     expect(printed.warn[0]).toMatch(/PUBLIC_MEDIA_BASE is not set: showing the placeholder$/);
+  });
+
+  test("a request that hangs times out, and the file counts as missing", async () => {
+    const warn = vi.fn<(message: string) => void>();
+    expect(
+      await checkMedia(
+        { strict: false, fetcher: hang, warn, timeoutMs: 20 },
+        ["a"],
+        "https://m.test/",
+      ),
+    ).toEqual(["a"]);
+  });
+
+  test("a few requests run at a time, however many files there are", async () => {
+    let open = 0;
+    let most = 0;
+    const counted: typeof fetch = async () => {
+      open++;
+      most = Math.max(most, open);
+      await new Promise((r) => setTimeout(r, 1));
+      open--;
+      return new Response(null, { status: 200 });
+    };
+    const files = Array.from({ length: 40 }, (_, i) => `f${i}`);
+    expect(await checkMedia({ strict: true, fetcher: counted }, files, "https://m.test/")).toEqual(
+      [],
+    );
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
   });
 
   test("a host that doesn't answer counts as missing", async () => {

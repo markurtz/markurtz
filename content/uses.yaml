@@ -47,7 +47,7 @@ groups:
       - {icon: monitor, name: "Google Pixel 11 Pro XL, Pixel Watch 5 and WHOOP"}
   - name: "Software"
     items:
-      - {icon: terminal, name: "Systems", why: "MacOS, Ubuntu, Android, iOS"}
+      - {icon: terminal, name: "Systems", why: "macOS, Ubuntu, Android, iOS"}
       - {icon: code, name: "Code", why: "Visual Studio Code, Google Antigravity, iTerm2"}
       - {icon: message, name: "AI", why: "Claude and Claude Code, Gemini"}
       - {icon: image, name: "Creative", why: "Adobe Creative Cloud (Lightroom, Photoshop, Premiere Pro), Insta360 Studio"}

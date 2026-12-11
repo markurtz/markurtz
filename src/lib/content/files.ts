@@ -150,9 +150,9 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
 /** Where each language's page files live. */
 export const PAGES_DIR = "pages";
 
-/** A page file split into its front matter and its Markdown body. */
+/** A page file split into its front matter and its Markdown body; Windows line endings load too. */
 export const splitPage = (file: string, text: string): { data: unknown; body: string } => {
-  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?([\s\S]*)$/.exec(text);
   if (!m) throw new ContentError(file, ["the file: no front matter between --- lines"]);
   try {
     // Both groups always match, if only the empty string.

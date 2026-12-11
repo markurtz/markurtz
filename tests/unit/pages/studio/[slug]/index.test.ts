@@ -60,6 +60,21 @@ describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(filmed.links).toEqual(["1/", "2/", "3/"]);
   });
 
+  test.each([
+    ["a film and no photos", { photos: [], film: { key: "studio/antarctica/film", dur: "1:00" } }],
+    ["a YouTube video and no photos", { photos: ["yt-aaaaaaaaaaa"], yt: "aaaaaaaaaaa" }],
+    ["nothing uploaded", { photos: ["site/coming-soon"] }],
+  ])("an album with %s renders, with a picture at its top", async (_shape, change) => {
+    const { doc } = await render(await antarctica(change as Partial<Work>));
+    expect(doc.querySelector(".cin img, .media-hero img")).not.toBeNull();
+  });
+
+  test("held marks in an album's moment and story show as markers", async () => {
+    const { doc } = await render(await antarctica({ moment: "A ⟦guess⟧.", story: "Day ⟦two⟧." }));
+    expect(doc.querySelector(".lede .tbd")?.textContent).toBe("guess");
+    expect(doc.querySelector(".story .tbd")?.textContent).toBe("two");
+  });
+
   test("every album renders", async () => {
     expect((await routesOf(FILE)).length).toBeGreaterThan(10);
   });
