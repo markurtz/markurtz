@@ -7,8 +7,8 @@
 // link is checked, so the page is a shell that src/scripts/clients.ts fills in. It needs
 // JavaScript and says so. The toolbar is the Studio list's: search and one Filter menu on the
 // right, the count and "Jump to" line under it, and the photos on their timeline rail.
-// Only one view shows at a time, each with its own level-1 heading; the gallery's is the page's
-// one h1 and the others are marked as level-1 headings.
+// Only one view shows at a time. The gallery's title is the page's one h1; the other views,
+// which have no gallery open, head themselves with an h2 styled the same.
 // `share` is the page a share link opens: the same gallery with every way to share taken away.
 import Icon from "@markurtz/icons/Icon.astro";
 import { pageCopy } from "../lib/content";
@@ -39,9 +39,7 @@ const FACETS = [
   />
   <noscript>
     <section class="frame cg-page">
-      <p class="h1" role="heading" aria-level="1">
-        {str("headingNone")}
-      </p>
+      <h2 class="h1">{str("headingNone")}</h2>
       <p class="lede">{str("needsJs")}</p>
     </section>
   </noscript>
@@ -55,9 +53,7 @@ const FACETS = [
   {!share && (
     <section class="frame cg-page" data-view="none" hidden>
       <div class="center-page stack-s">
-        <p class="h1" role="heading" aria-level="1">
-          {str("headingNone")}
-        </p>
+        <h2 class="h1">{str("headingNone")}</h2>
         <p class="lede">{str("ledeNone")}</p>
         <div class="actions">
           <a class="btn btn--primary" href={ctx.href("studio/")}>
@@ -71,9 +67,7 @@ const FACETS = [
   {!share && (
     <section class="frame cg-page" data-view="list" hidden>
       <p class="eyebrow">{str("eyebrowList")}</p>
-      <p class="h1" role="heading" aria-level="1">
-        {str("headingList")}
-      </p>
+      <h2 class="h1">{str("headingList")}</h2>
       <p class="lede">{copy.lede}</p>
       <ul class="view view--feature cg-gals" role="list" data-gals></ul>
     </section>
@@ -81,7 +75,6 @@ const FACETS = [
 
   <article class="trip" data-view="gallery" hidden>
     <header class="media-hero">
-      <img class="cg-hero" data-hero alt="" decoding="async" />
       <div class="media-hero-text frame">
         <nav class="ph-trail" aria-label={str("trailClient")}>
           <ol role="list">
@@ -195,9 +188,7 @@ const FACETS = [
           <span data-back></span>
         </a>
       </p>
-      <p class="h1" role="heading" aria-level="1">
-        {str("headingLinks")}
-      </p>
+      <h2 class="h1">{str("headingLinks")}</h2>
       <p class="lede">{str("ledeLinks")}</p>
       <ul class="ways cg-links" role="list" data-links></ul>
       <p class="cg-empty" data-no-links hidden>
@@ -223,17 +214,19 @@ const FACETS = [
   {!share && (
     <dialog class="cg-sheet" data-sheet aria-labelledby="cg-sheet-h">
       <form method="dialog" class="stack-s">
-        <h2 id="cg-sheet-h" data-sheet-title></h2>
+        <h2 id="cg-sheet-h" data-sheet-title>
+          {str("shareGallery")}
+        </h2>
         <p>{str("sheetBody")}</p>
         <label data-sheet-dl hidden>
           <input type="checkbox" data-sheet-check />
           {str("sheetDownload")}
         </label>
         <div class="cg-sheet-row">
-          <button class="btn btn--sm" value="cancel">
+          <button class="btn btn--sm" type="submit" value="cancel">
             {str("cancel")}
           </button>
-          <button class="btn btn--sm btn--primary" value="go" data-sheet-go>
+          <button class="btn btn--sm btn--primary" type="submit" value="go" data-sheet-go>
             <Icon name="link" />
             {str("copyLink")}
           </button>
@@ -246,14 +239,18 @@ const FACETS = [
 
   <template data-tpl="tile">
     <li>
-      <a data-lightbox>
-        <img loading="lazy" decoding="async" alt="" />
-      </a>
+      <a data-lightbox></a>
       <button class="pick" type="button" aria-pressed="false" hidden>
         <Icon name="check" />
       </button>
       <span class="tile-acts cg-tile-acts">
-        <button class="tile-link cg-tile-share" type="button" data-photo-share hidden>
+        <button
+          class="tile-link cg-tile-share"
+          type="button"
+          data-photo-share
+          hidden
+          aria-label={str("sharePhoto")}
+        >
           <Icon name="link" />
         </button>
         <a class="tile-link cg-tile-dl" data-photo-dl hidden>
@@ -288,11 +285,12 @@ const FACETS = [
       <article class="card gc gc--over">
         <div class="gc-media">
           <div class="gc-main">
-            <img class="cg-card-img" loading="lazy" decoding="async" alt="" />
             <div class="gc-over">
               <p class="gc-eye"></p>
               <h3 class="gc-title">
-                <a class="stretch" href="#"></a>
+                <a class="stretch" href="./">
+                  {str("upClient")}
+                </a>
               </h3>
             </div>
           </div>
