@@ -88,7 +88,26 @@ runs:
           *) echo "::error::cache must be none, read or write, not $MODE"; exit 1 ;;
         esac
         echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+    # The install checks mise's signature against Sigstore, whose metadata refresh can time
+    # out when a run's jobs all start at once; it failed in two jobs of one run while the others
+    # passed. One retry, after a pause, with the same inputs; a second failure fails the job.
     - name: Install tools with mise
+      id: mise
+      continue-on-error: true
+      uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      env:
+        MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
+      with:
+        cache: ${{ steps.cache.outputs.mode != 'none' }}
+        cache_save: ${{ steps.cache.outputs.mode == 'write' }}
+        cache_save_post: true
+    - name: Wait before retrying the install
+      if: steps.mise.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - name: Install tools with mise (retry)
+      if: steps.mise.outcome == 'failure'
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
         MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
