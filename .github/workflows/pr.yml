@@ -38,35 +38,30 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       full: ${{ steps.labels.outputs.full }}
       level: ${{ steps.labels.outputs.level }}
       github: ${{ steps.labels.outputs.github }}
     steps:
-      # ubuntu-slim gate job holds no secrets or untrusted checkouts; omits egress firewall for speed.
+      # ubuntu-slim gate job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       # Live labels from the API: a re-run replays the original event, whose label
-      # list is frozen at the time of the push.
+      # list is frozen at the time of the push. The work is in .github/scripts/pr-labels.mjs.
       - name: Read the PR's ci:full label, and whether it changes .github/
         if: ${{ !env.ACT }}
         id: labels
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |-
-          full=false level=sanity github=false
-          if [ "$EVENT" = merge_group ] || [ "$EVENT" = workflow_dispatch ]; then
-            full=true
-          else
-            if gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --paginate --jq '.[].name' | grep -qx 'ci:full'; then
-              full=true level=weekly
-            fi
-            if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' | grep -q '^\.github/'; then
-              github=true
-            fi
-          fi
-          printf 'full=%s\nlevel=%s\ngithub=%s\n' "$full" "$level" "$github" >>"$GITHUB_OUTPUT"
+        with:
+          script: |-
+            const { readLabels } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels.mjs`);
+            await readLabels({ github, context, core }, { event: context.eventName, number: Number(process.env.PR_NUMBER) });
 
   ci:
     name: ci

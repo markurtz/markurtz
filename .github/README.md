@@ -41,8 +41,15 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `actions/setup` | Egress firewall, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
+| `scripts/deploy.mjs` | Builds the Pages root: the newest release, or `main` before the first one |
+| `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
+| `scripts/periodic.mjs` | periodic.yml's level and nightly skip, and the Sunday issue for runs that failed to start |
 | `scripts/pr-hygiene.mjs` | The pull request body check pr-hygiene.yml runs through actions/github-script |
+| `scripts/pr-info.mjs` | The pr-info action's trusted facts about the PR behind a pr.yml run |
+| `scripts/pr-labels.mjs` | pr.yml's gate: the `ci:full` label, and whether the PR changes `.github/` |
+| `scripts/pr-report.mjs` | The one report comment pr-report.yml keeps on each PR |
 | `scripts/release.mjs` | Works out the next version and writes the CHANGELOG section and `package.json` version |
+| `scripts/summary.mjs` | The job summary lines the other scripts write |
 
 <!-- /table -->
 

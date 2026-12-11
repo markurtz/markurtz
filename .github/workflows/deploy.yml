@@ -77,20 +77,9 @@ jobs:
           mise run build --target dev
           mkdir -p site
           mv out site/dev
+      # The work is in .github/scripts/deploy.mjs, with its tests.
       - name: Build the newest release for /
-        run: |
-          tag=$(git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -n 1 || true)
-          if [ -z "$tag" ]; then
-            echo "No release yet: the root holds main's build."
-            mise run build
-          else
-            echo "The root holds $tag."
-            git worktree add --detach "$RUNNER_TEMP/release" "$tag"
-            (cd "$RUNNER_TEMP/release" && mise trust --yes && mise run setup && mise run build)
-            mv "$RUNNER_TEMP/release/out" out
-          fi
-          cp -R out/. site/
-          echo "- root: ${tag:-main}, /dev/: main ($(git rev-parse --short HEAD))" >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/scripts/deploy.mjs root
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: ${{ !env.ACT }}
         with:

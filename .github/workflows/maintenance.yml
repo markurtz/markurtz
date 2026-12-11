@@ -58,33 +58,19 @@ jobs:
     permissions:
       issues: write
     steps:
-      # ubuntu-slim API-only job holds no secrets or checkouts; omits egress firewall for speed.
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # The work is in .github/scripts/maintenance.mjs, with its tests.
       - name: Open the review issue
         if: ${{ !env.ACT }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          year=$(date -u +%Y)
-          today=$(date -u +%Y-%m-%d)
-          title="Yearly policy review $year"
-          if gh issue list -R "$GITHUB_REPOSITORY" --state all --search "in:title \"$title\"" --json number --jq '.[].number' | grep -q .; then
-            echo "already open: $title"
-            echo "- Policy review issue already open for \`$year\`" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$(cat <<EOF
-          Once a year, review the repository's policies so they stay true:
-
-          - [ ] .github/SECURITY.md: the scope, the response times and the reporting link
-          - [ ] .github/ACCESSIBILITY.md and the site's accessibility page: known limitations and the review date
-          - [ ] Account security: GitHub and every service the site uses sign in with 2FA
-          - [ ] Repository settings: run \`mise run scan --settings\` with an admin login and apply or fix any drift
-
-          Set \`last-reviewed\` in \`.github/security-insights.yml\` to $today, and close this issue with the pull request.
-          EOF
-          )"
-          echo "- Opened \`$title\`" >> "$GITHUB_STEP_SUMMARY"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const { openPolicyReview } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/maintenance.mjs`);
+            await openPolicyReview({ github, context });
 
   ci-failure-yearly:
     name: ci-failure | yearly
