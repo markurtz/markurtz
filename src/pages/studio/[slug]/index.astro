@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Studio work's page: its film or first photo large, the trip, its photos by day, and more work.
+// One Studio work's page: its film or first photo large, the trip, every photo by day (the cover
+// photo first among them, as photo 1), and more work.
 import type { GetStaticPaths } from "astro";
 import Facts from "../../../components/Facts.astro";
 import FilmTag from "../../../components/FilmTag.astro";
@@ -48,8 +49,6 @@ const more3 = content.studio
   .filter((o) => o !== s)
   .toSorted((a, b) => b.year - a.year)
   .slice(0, 3);
-/** The photos on the timeline: with a film on top, all of them; else all but the first. */
-const offset = s.film ? 0 : 1;
 ---
 
 <Base>
@@ -135,8 +134,8 @@ const offset = s.film ? 0 : 1;
       ) : comingSoon(s) ? null : (
         <PhotoTimeline
           caption={s.title}
-          moments={storyDays(s.photos.slice(offset), offset)}
-          film={offset ? null : (s.film ?? null)}
+          moments={storyDays(s.photos, 0)}
+          film={s.film ?? null}
           alt={(n) => photoAlt(s, n + 1)}
           links={links}
         />

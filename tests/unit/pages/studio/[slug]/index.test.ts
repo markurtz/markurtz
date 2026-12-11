@@ -2,11 +2,31 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// An album's page (pages map row 7): its moment, story, dates and gear, and its description.
+// An album's page (pages map row 7): its moment, story, dates and gear, its description, and every
+// photo on its timeline, the cover photo included.
 import { describe, expect, test } from "vitest";
-import { renderRoute, routesOf } from "../../../../helpers/pages";
+import { render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";
+import type { Work } from "../../../../../src/lib/content";
 
 const FILE = "studio/[slug]/index.astro";
+
+/** The Antarctica route, with its album changed. */
+const antarctica = async (change: Partial<Work> = {}): Promise<Route> => {
+  const route = (await routesOf(FILE)).find((r) => r.params["slug"] === "antarctica") as Route;
+  const { s } = route.props as { s: Work };
+  return { ...route, props: { s: { ...s, ...change } } };
+};
+
+/** The photos a rendered album's timeline lists, by their links, and whether it has the film. */
+const timeline = async (route: Route): Promise<{ links: string[]; film: boolean }> => {
+  const ptl = (await render(route)).doc.querySelector(".ptl") as HTMLElement;
+  return {
+    links: [...ptl.querySelectorAll("img:not(.pic-blur)")].map((img) =>
+      (img.closest("a")?.getAttribute("data-link") ?? "").replace(/^.*\/antarctica\//, ""),
+    ),
+    film: ptl.hasAttribute("data-film"),
+  };
+};
 
 describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
   test("an album shows its gear and its description", async () => {
@@ -19,6 +39,25 @@ describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
   test("an album of many trips says so", async () => {
     const { head } = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(head).toContain("25 for 25: moments from North America, across four countries.");
+  });
+
+  test("an album with one uploaded photo and no film shows that photo on its timeline, as photo 1", async () => {
+    const route = await antarctica();
+    expect((route.props as { s: Work }).s.photos).toEqual(["studio/antarctica/01"]);
+    expect((route.props as { s: Work }).s.film).toBeUndefined();
+    expect(await timeline(route)).toEqual({ links: ["1/"], film: false });
+  });
+
+  test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
+    const photos = ["studio/antarctica/01", "studio/antarctica/02", "studio/antarctica/03"];
+    expect(await timeline(await antarctica({ photos }))).toEqual({
+      links: ["1/", "2/", "3/"],
+      film: false,
+    });
+    const filmed = await timeline(
+      await antarctica({ photos, film: { key: "studio/antarctica/film" } as Work["film"] }),
+    );
+    expect(filmed.links).toEqual(["1/", "2/", "3/"]);
   });
 
   test("every album renders", async () => {
