@@ -8,7 +8,10 @@
         "http://localhost/about/",
         "http://localhost/studio/antarctica/",
         "http://localhost/professional/"
-      ]
+      ],
+      "settings": {
+        "chromeFlags": ["--host-resolver-rules=MAP localhost 127.0.0.1"]
+      }
     },
     "assert": {
       "assertions": {

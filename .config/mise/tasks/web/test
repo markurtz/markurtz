@@ -104,7 +104,11 @@ if is "$e2e"; then
 		export CHROME_PATH
 		lhci=(lhci autorun --config=lighthouserc.json)
 		# act's runner container is root, and Chrome won't start as root with its sandbox on.
-		if [ -n "${ACT:-}" ]; then lhci+=(--collect.settings.chromeFlags=--no-sandbox); fi
+		# Flags given here replace lighthouserc.json's, so this repeats its localhost rule.
+		if [ -n "${ACT:-}" ]; then
+			lhci+=(--collect.settings.chromeFlags=--no-sandbox
+				"--collect.settings.chromeFlags=--host-resolver-rules=MAP localhost 127.0.0.1")
+		fi
 		step lighthouse pnpm exec "${lhci[@]}"
 	fi
 fi

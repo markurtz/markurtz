@@ -40,6 +40,13 @@ const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
  * two to four cores, under coverage, that took longer than Vitest's 60-second default.
  */
 const BROWSER_CONNECT_TIMEOUT = 300_000;
+/**
+ * The address local test servers listen on. Behind CI's egress firewall, a browser's connection
+ * to "localhost" timed out: the name can resolve to ::1, which the firewall drops.
+ */
+const LOOPBACK = "127.0.0.1";
+/** Chromium's flag that sends "localhost" to LOOPBACK (Vite still names its address localhost). */
+const LOCALHOST_RULE = `--host-resolver-rules=MAP localhost ${LOOPBACK}`;
 /** The workflow tests, which `repo:test --unit` runs: contract rules and the scripts' tests. */
 const GITHUB_TESTS = "tests/unit/github/**/*.test.ts";
 
@@ -79,11 +86,15 @@ export default getViteConfig({
         test: {
           name: "browser",
           include: [BROWSER_TESTS],
+          // The browser server listens on an address, not "localhost", which may resolve to ::1.
+          api: { host: LOOPBACK },
           setupFiles: ["./tests/helpers/browser-setup.ts"],
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            // Chromium resolves "localhost" itself, and may try ::1, which the firewall drops;
+            // the rule sends it to the address the server listens on.
+            provider: playwright({ launchOptions: { args: [LOCALHOST_RULE] } }),
             instances: [{ browser: "chromium" }],
             screenshotFailures: false,
             connectTimeout: BROWSER_CONNECT_TIMEOUT,

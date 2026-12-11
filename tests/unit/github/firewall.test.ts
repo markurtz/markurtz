@@ -96,3 +96,36 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
     );
   });
 });
+
+describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
+  // "localhost" can resolve to ::1, which the firewall drops, so a browser's connection to it
+  // timed out on the runner. Servers listen on 127.0.0.1, and browsers open that address, or map
+  // "localhost" to it when a tool names its own address localhost.
+  const LOOPBACK_RULE = "--host-resolver-rules=MAP localhost 127.0.0.1";
+
+  test("the in-browser unit tests' server listens on 127.0.0.1, and Chromium maps localhost to it", () => {
+    const config = readFileSync("vitest.config.ts", "utf8");
+    expect(config).toContain('const LOOPBACK = "127.0.0.1";');
+    expect(config).toContain("api: { host: LOOPBACK }");
+    expect(config).toContain(
+      "const LOCALHOST_RULE = `--host-resolver-rules=MAP localhost ${LOOPBACK}`;",
+    );
+    expect(config).toContain("launchOptions: { args: [LOCALHOST_RULE] }");
+  });
+
+  test("the browser tests serve and open the site on 127.0.0.1", () => {
+    const config = readFileSync("playwright.config.ts", "utf8");
+    expect(config).toContain("baseURL: `http://127.0.0.1:");
+    expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1", "--host 127.0.0.1"]);
+  });
+
+  test("Lighthouse's Chromium maps localhost to 127.0.0.1, in act too", () => {
+    const rc = JSON.parse(readFileSync("lighthouserc.json", "utf8")) as {
+      ci: { collect: { settings: { chromeFlags: string[] } } };
+    };
+    expect(rc.ci.collect.settings.chromeFlags).toContain(LOOPBACK_RULE);
+    expect(readFileSync(".config/mise/tasks/web/test", "utf8")).toContain(
+      `"--collect.settings.chromeFlags=${LOOPBACK_RULE}"`,
+    );
+  });
+});
