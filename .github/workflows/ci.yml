@@ -5,7 +5,8 @@
 # that have that verb (.github/scripts/blocks.mjs reads .github/filters.yml and
 # `mise tasks ls`), so a new block needs no change here. The stages (quality,
 # functional, build, e2e) chain through `stage-*` gates, which pass when all
-# their jobs pass or skip and fail when anything before them failed.
+# their jobs pass or skip and fail when anything before them failed. Tests run
+# alongside the quality jobs, and the functional gate waits for both.
 name: CI
 
 on:
@@ -159,10 +160,13 @@ jobs:
         run: exit 1
 
   # ---------------------------------------------------------------- functional
+  # Tests start with the quality jobs rather than after them, to save a stage's
+  # wait; the functional gate still needs both, so nothing past it runs on a
+  # quality failure.
   test:
     name: Test
-    needs: [changes, stage-quality]
-    if: ${{ !cancelled() && needs.stage-quality.result == 'success' && needs.changes.outputs.test != '[]' }}
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.test != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

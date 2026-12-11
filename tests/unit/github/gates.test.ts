@@ -114,3 +114,14 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
     expect(gateProblems(sample(jobs))).toEqual([]);
   });
 });
+
+describe("ci.yml's test stage", { tags: ["smoke"] }, () => {
+  test("starts with the quality jobs, and the functional gate waits for both", () => {
+    const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
+    const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
+    expect(job("test")?.needs).toEqual(["changes"]);
+    expect(job("test")?.if).not.toContain("stage-quality");
+    expect(job("stage-functional")?.needs).toEqual(["stage-quality", "test"]);
+    expect(job("build")?.needs).toContain("stage-functional");
+  });
+});
