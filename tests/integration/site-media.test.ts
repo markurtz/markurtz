@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// What the built site says about media and held facts (integration map rows 7, 8 and 12): the
+// What the built site says about media and held facts (8 and 12): the
 // launch build holds no held mark; every media address in a page is a file media.yaml lists, on
 // the media host; every photo sits over its blurred preview; the build made its link previews with
 // the media host unreachable.
@@ -25,7 +25,7 @@ const site = builtSite();
 const TEXT_FILES = site.files.filter((f) => /\.(html|xml|json|txt|webmanifest)$/.test(f));
 
 describe("held facts", { tags: ["sanity"] }, () => {
-  test("0.1.0 content-media N-152, site-text-review N-091: the launch build holds no held mark, in any page or file", () => {
+  test("the launch build holds no held mark, in any page or file", () => {
     const found = TEXT_FILES.filter(
       (f) => hasHeld(site.text(f)) || site.text(f).includes('class="tbd'),
     );
@@ -49,7 +49,7 @@ const listed = (): Set<string> => {
 };
 
 describe("media addresses", { tags: ["sanity"] }, () => {
-  test("media N-100: every media address in a page is a file media.yaml lists", () => {
+  test("every media address in a page is a file media.yaml lists", () => {
     const files = listed();
     const used = new Set(
       [...site.pages.values()].flatMap((p) =>
@@ -70,7 +70,7 @@ const isPhoto = (img: Element): boolean =>
   img.hasAttribute("srcset") || /\/\d+-[0-9a-f]{8}\.webp$/.test(img.getAttribute("src") ?? "");
 
 describe("blurred previews", { tags: ["sanity"] }, () => {
-  test("media N-101: every photo on a built page renders its preview behind it", () => {
+  test("every photo on a built page renders its preview behind it", () => {
     const problems: string[] = [];
     let photos = 0;
     for (const [path, page] of site.pages) {
@@ -95,7 +95,7 @@ describe("blurred previews", { tags: ["sanity"] }, () => {
 describe("link previews made offline", { tags: ["sanity"] }, () => {
   const previews = site.files.filter((f) => f.startsWith("media/og/"));
 
-  test("pass N-028: the build made every preview with the media host unreachable", () => {
+  test("the build made every preview with the media host unreachable", () => {
     // The build's media host is a closed port: a build that fetched a photo would have failed.
     expect(site.text("index.html")).toContain(OFFLINE_MEDIA.replace(/\/$/, ""));
     expect(previews.length).toBeGreaterThan(5);

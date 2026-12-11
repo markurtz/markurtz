@@ -42,18 +42,18 @@ export const originOf = (url: string): string[] =>
 export const YT_THUMBS = "https://i.ytimg.com";
 
 /**
- * The Content Security Policy every page carries in a meta element (N-153). Pages on GitHub Pages
+ * The Content Security Policy every page carries in a meta element. Pages on GitHub Pages
  * cannot send headers, so frame-ancestors and reporting wait for a host that can.
  */
 export const csp = (): string => {
   const media = originOf(MEDIA_BASE);
-  // Page counts (N-026): Cloudflare's beacon, in the production build only.
+  // Page counts: Cloudflare's beacon, in the production build only.
   const beacon = ANALYTICS_TOKEN ? [new URL(ANALYTICS_SCRIPT).origin] : [];
   const report = ANALYTICS_TOKEN ? [ANALYTICS_REPORT] : [];
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
     ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
-    // No inline styles: a photo's aspect ratio is a class (site-source N-020).
+    // No inline styles: a photo's aspect ratio is a class.
     ["style-src", ["'self'"]],
     ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],
     ["media-src", ["'self'", ...media]],

@@ -7,14 +7,14 @@
 // - unit: tests/unit/ in jsdom. Astro components render through the container API, so the
 //   config comes from Astro's (getViteConfig).
 // - browser: tests/unit/**/*.browser.test.ts in Chromium, for the art scripts, which measure SVG
-//   geometry that jsdom lacks (test pass N-048).
+//   geometry that jsdom lacks.
 // - integration: tests/integration/ in node, against the built site and the mise helpers run as
-//   commands (N-021).
+//   commands.
 //
 // MSW answers every request a unit or integration test makes and fails the test on any request
 // without a handler, so no test reaches the network. Each test carries one intent tag and at most
-// one cadence tag (N-038); `web:test` selects by them. Coverage thresholds come from the policy in
-// .config/coverage.toml (N-039).
+// one cadence tag; `web:test` selects by them. Coverage thresholds come from the policy in
+// .config/coverage.toml.
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
@@ -99,8 +99,8 @@ export default getViteConfig({
     ],
     coverage: {
       provider: "v8",
-      // All running code (N-024): the site, the art scripts, the mise helper libraries and the
-      // packages. Astro components can't be measured; each has a render test instead (N-093).
+      // All running code: the site, the art scripts, the mise helper libraries and the
+      // packages. Astro components can't be measured; each has a render test instead.
       include: ["src/**/*.{ts,js}", ".config/mise/tasks/**/*.ts", "packages/*/src/**/*.ts"],
       exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "json-summary"],

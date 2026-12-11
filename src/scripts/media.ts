@@ -3,7 +3,7 @@
 
 /**
  * Videos, film previews and copy buttons. YouTube loads (from the no-cookie domain)
- * only when someone presses play (N-149).
+ * only when someone presses play.
  *
  * @module
  */

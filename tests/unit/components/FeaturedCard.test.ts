@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A featured Workshop project (components map row 7): its photo or the grid art, its first
+// A featured Workshop project: its photo or the grid art, its first
 // material (held when it is held) and the facts it has.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

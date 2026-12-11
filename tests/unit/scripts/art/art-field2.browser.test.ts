@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The shared marker-line field (art-scripts map rows 1 and 2): the same markup for the same seed
+// The shared marker-line field: the same markup for the same seed
 // and a different field for another; each motif draws its rows, and `none` draws plain lines; rows
 // stop around the icon.
 import { beforeAll, describe, expect, test } from "vitest";

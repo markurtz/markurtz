@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A compact highlight card (components map row 7): a thumbnail or an icon tile, and an external
+// A compact highlight card: a thumbnail or an icon tile, and an external
 // mark only for links elsewhere.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

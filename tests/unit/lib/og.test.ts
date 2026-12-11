@@ -3,8 +3,8 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// A real file missing from the media host (media plan N-024, check N-091): the deploy build fails,
-// and every other build shows the placeholder without calling the host (test pass N-051).
+// A real file missing from the media host: the deploy build fails,
+// and every other build shows the placeholder without calling the host.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { DEPLOY_BUILD } from "../../../src/lib/config";
 import sharp from "sharp";
@@ -44,7 +44,7 @@ const hang: typeof fetch = (_input, init) =>
   );
 const PHOTO_URL = "https://media.test/studio/antarctica/02/2400-3fa9c2e1.webp";
 
-describe("a missing media file (media N-091)", { tags: ["sanity"] }, () => {
+describe("a missing media file", { tags: ["sanity"] }, () => {
   test("a test build is not the deploy build", () => {
     expect(DEPLOY_BUILD).toBe(false);
   });
@@ -58,7 +58,7 @@ describe("a missing media file (media N-091)", { tags: ["sanity"] }, () => {
     ).rejects.toThrow(/no answer/);
   });
 
-  test("any other build shows the placeholder and never calls the media host (N-051)", async () => {
+  test("any other build shows the placeholder and never calls the media host", async () => {
     const fetcher = vi.fn<typeof fetch>(answer(200));
     const warn = vi.fn<(message: string) => void>();
     const shown = await Promise.all(

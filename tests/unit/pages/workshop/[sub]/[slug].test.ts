@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A Workshop project's pages (pages map row 6): a build and a design link to each other, and
+// A Workshop project's pages: a build and a design link to each other, and
 // missing facts are hidden.
 import { describe, expect, test } from "vitest";
 import { hasRoute, render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";

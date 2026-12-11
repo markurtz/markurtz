@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The site's behaviors in a browser (browser map rows 5 to 10): search and filters, the photo
+// The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
 // fading in over their blurred previews; and the shared fixture that fails a test on an uncaught
 // page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
@@ -24,7 +24,7 @@ for (const [what, path] of [
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
 
 test(
-  "a photo shows its blurred preview while it loads, then fades in over it (media N-035, media N-036)",
+  "a photo shows its blurred preview while it loads, then fades in over it",
   { tag: "@sanity" },
   async ({ page }) => {
     let release!: () => void;
@@ -113,7 +113,7 @@ test("an uncaught error in the page fails the test", { tag: "@sanity" }, async (
   await page.waitForTimeout(100);
 });
 
-/** A page with an uploaded photo: Antarctica's first, live since 10 December 2026 (media plan N-030). */
+/** A page with an uploaded photo: Antarctica's first, live since 10 December 2026. */
 const PHOTO_PAGE = "./studio/antarctica/1/";
 /** An album with an uploaded photo, which the stepping test grows to three. */
 const ALBUM = "./studio/antarctica/";
@@ -121,7 +121,7 @@ const ALBUM = "./studio/antarctica/";
 const ALBUM_SIZE = 3;
 
 test(
-  "media N-092: the photo viewer opens on a photo and steps with the arrow keys",
+  "the photo viewer opens on a photo and steps with the arrow keys",
   { tag: "@sanity" },
   async ({ page }) => {
     await page.goto(ALBUM);
@@ -178,43 +178,39 @@ test(
   },
 );
 
-test.describe(
-  "without JavaScript (0.1.0 public-site N-069, media N-092)",
-  { tag: "@sanity" },
-  () => {
-    test.use({ javaScriptEnabled: false });
+test.describe("without JavaScript", { tag: "@sanity" }, () => {
+  test.use({ javaScriptEnabled: false });
 
-    test("an album's photo links to its own page, and that page's photo to its file", async ({
-      page,
-    }) => {
-      await page.goto(ALBUM);
-      const tile = page.locator("[data-gallery] [data-lightbox]").first();
-      await expect(tile).toHaveAttribute("href", /studio\/antarctica\/1\/$/);
-      await page.goto(PHOTO_PAGE);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
-      await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
-        "href",
-        /^https:\/\/.+\.(webp|jpe?g)$/,
-      );
+  test("an album's photo links to its own page, and that page's photo to its file", async ({
+    page,
+  }) => {
+    await page.goto(ALBUM);
+    const tile = page.locator("[data-gallery] [data-lightbox]").first();
+    await expect(tile).toHaveAttribute("href", /studio\/antarctica\/1\/$/);
+    await page.goto(PHOTO_PAGE);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
+    await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
+      "href",
+      /^https:\/\/.+\.(webp|jpe?g)$/,
+    );
+  });
+
+  for (const path of [
+    "professional/research/",
+    "professional/software/",
+    "professional/speaking/",
+    "workshop/builds/",
+    "workshop/designs/",
+    "studio/",
+    "blog/",
+  ])
+    test(`/${path} reads in full`, async ({ page }) => {
+      await page.goto(`./${path}`);
+      const items = await page.locator("[data-item]").count();
+      expect(items).toBeGreaterThan(0);
+      await expect(page.locator("[data-item]:visible")).toHaveCount(items);
     });
-
-    for (const path of [
-      "professional/research/",
-      "professional/software/",
-      "professional/speaking/",
-      "workshop/builds/",
-      "workshop/designs/",
-      "studio/",
-      "blog/",
-    ])
-      test(`/${path} reads in full`, async ({ page }) => {
-        await page.goto(`./${path}`);
-        const items = await page.locator("[data-item]").count();
-        expect(items).toBeGreaterThan(0);
-        await expect(page.locator("[data-item]:visible")).toHaveCount(items);
-      });
-  },
-);
+});
 
 test(
   "embed pages fill the frame, credit the photo and stay out of search",
@@ -242,7 +238,7 @@ test(
 );
 
 test(
-  "the favicon, touch icon and manifest load from the site root (N-099)",
+  "the favicon, touch icon and manifest load from the site root",
   { tag: "@smoke" },
   async ({ request, baseURL }) => {
     const get = async (path: string) => {

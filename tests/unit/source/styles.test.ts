@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The stylesheets (style pass N-093): no refinements layer, and index.css imports only files that
+// The stylesheets: no refinements layer, and index.css imports only files that
 // exist; every fluid size has its smallest bound below its largest; and page transitions run only
 // for visitors who have not asked for less motion.
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
-describe("the stylesheets (style-pass N-093)", { tags: ["sanity"] }, () => {
+describe("the stylesheets", { tags: ["sanity"] }, () => {
   test("there is no refinements layer, and index.css imports only files that exist", () => {
     expect(existsSync("src/styles/site/19-refinements.css")).toBe(false);
     const imports = [

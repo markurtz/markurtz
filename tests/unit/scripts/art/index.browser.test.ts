@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The art loader with art on the page (client-scripts map row 17): the field, the page's subjects,
+// The art loader with art on the page: the field, the page's subjects,
 // then the motion and page-art scripts, after which the runtime is ready. In a real browser,
 // because the runtime measures SVG.
 import { describe, expect, test } from "vitest";

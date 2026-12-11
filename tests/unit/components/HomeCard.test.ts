@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The home page's card (components map row 7): a photo or a cover, a play mark for films, a type
+// The home page's card: a photo or a cover, a play mark for films, a type
 // pill, and a noopener link for links elsewhere.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

@@ -152,7 +152,7 @@ const copyOf = (): string => {
   return root;
 };
 
-describe("adding content needs no code (N-095)", { tags: ["sanity"] }, () => {
+describe("adding content needs no code", { tags: ["sanity"] }, () => {
   test("a new record file joins its collection in order", () => {
     const root = copyOf();
     const bench = parse(readFileSync(join(root, "workshop/entryway-bench.yaml"), "utf8")) as Record<
@@ -186,7 +186,7 @@ describe("adding content needs no code (N-095)", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("page files (N-096)", { tags: ["sanity"] }, () => {
+describe("page files", { tags: ["sanity"] }, () => {
   test("every page file is read and checked", () => {
     expect(readPages().map((p) => p.id)).toContain("en/about");
   });
@@ -214,7 +214,7 @@ describe("page files (N-096)", { tags: ["sanity"] }, () => {
 const examplePost = (date: string): string =>
   readFileSync("content/posts/_example/index.mdx", "utf8").replace(/^date: .*$/m, `date: ${date}`);
 
-describe("hosted posts (N-036, N-095)", { tags: ["sanity"] }, () => {
+describe("hosted posts", { tags: ["sanity"] }, () => {
   test("the template folder is never read", () => {
     expect(content.posts.some((p) => p.title.startsWith("A post's title"))).toBe(false);
   });
@@ -240,7 +240,7 @@ describe("hosted posts (N-036, N-095)", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("images and public/ (N-097)", { tags: ["sanity"] }, () => {
+describe("images and public/", { tags: ["sanity"] }, () => {
   test("a real file without alt text fails and names its key", () => {
     const error = errorOf(
       readWith("media.yaml", (data) => {
@@ -268,7 +268,7 @@ describe("images and public/ (N-097)", { tags: ["sanity"] }, () => {
     expect(error.message).toMatch(/license/);
   });
 
-  test("a tag not in its group's list fails and names it (photo-tags N-090)", () => {
+  test("a tag not in its group's list fails and names it", () => {
     const error = errorOf(
       readWith("media.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
@@ -335,7 +335,7 @@ describe("images and public/ (N-097)", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("field rules (content map rows 5 to 8)", { tags: ["sanity"] }, () => {
+describe("field rules", { tags: ["sanity"] }, () => {
   const schemas = schemasFor(readLabels());
   const post = (date: unknown) => schemas.posts.safeParse({ ...buildPost(), date });
 
@@ -388,7 +388,7 @@ describe("field rules (content map rows 5 to 8)", { tags: ["sanity"] }, () => {
       { preview: `data:image/webp;base64,${"A".repeat(804)}` },
       "preview",
     ],
-    ["no preview on a real photo (media N-101)", { preview: undefined }, "preview"],
+    ["no preview on a real photo", { preview: undefined }, "preview"],
   ])("a media entry with %s fails at %s", (_name, fields, path) => {
     const result = mediaSchema.safeParse({ images: [buildImage(fields as never)], films: [] });
     expect(result.success).toBe(false);

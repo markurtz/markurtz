@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Every stylesheet, in the mock's order: tokens, page art, then the site styles section by section (N-054). */
+/* Every stylesheet, in the mock's order: tokens, page art, then the site styles section by section. */
 @import "./tokens.css";
 @import "./fonts.css";
 @import "./page-art.css";

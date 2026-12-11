@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// robots.txt (N-152).
+// robots.txt.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../src/pages/robots.txt";
 import { robots } from "../../../src/lib/machine";

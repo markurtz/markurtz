@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Media addresses (media plan N-027, N-029, check N-100): one folder per photo under its
+// Media addresses: one folder per photo under its
 // section, and a version in every file name.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
@@ -14,7 +14,7 @@ import {
   versionOf,
 } from "../../../src/lib/media-files";
 
-describe("media addresses (media N-100)", { tags: ["sanity"] }, () => {
+describe("media addresses", { tags: ["sanity"] }, () => {
   test("a photo, a film and its poster sit in the key's folder, named by version", () => {
     expect(imageFile("studio/antarctica/01", "3fa9c2e1", 1600)).toBe(
       "studio/antarctica/01/1600-3fa9c2e1.webp",

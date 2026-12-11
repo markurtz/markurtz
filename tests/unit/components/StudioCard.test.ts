@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A Studio album card (components map row 7): its title on the photo, its count, or Video for an
+// A Studio album card: its title on the photo, its count, or Video for an
 // album that is a video.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

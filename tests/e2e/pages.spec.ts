@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Every page in the built sitemap, in light and dark (browser map rows 1 and 2): it answers 200,
+// Every page in the built sitemap, in light and dark: it answers 200,
 // has one h1 and the footer's Accessibility link, and shows no axe violation, console error or
 // CSP violation. Home is the smoke test; the rest run on every pull request.
 import { axeViolations, expect, pageTable, test, watchCsp } from "../helpers/e2e";
 
 for (const [path, theme] of pageTable()) {
   test(
-    `/${path} in ${theme}: no accessibility, console or CSP problem (test-pass N-092, site-source N-090, 0.1.0 N-066)`,
+    `/${path} in ${theme}: no accessibility, console or CSP problem`,
     { tag: path === "" ? "@smoke" : "@sanity" },
     async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme });

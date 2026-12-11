@@ -211,7 +211,7 @@ export const assemble = (c: Collections): Content => {
       .filter((k) => (seen.has(k) ? true : (seen.add(k), false)))
       .map((k) => `"${k}" is used twice`),
   );
-  // Every tag is one from its group's list (photo tags plan N-025).
+  // Every tag is one from its group's list.
   fail(
     "media",
     [...content.media.images, ...content.media.films].flatMap((m) =>

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Photos in justified rows (components map row 5): each a ratio class, a viewer link and the three
+// Photos in justified rows: each a ratio class, a viewer link and the three
 // buttons; the film joins the viewer set once uploaded; nested galleries leave the set to the timeline.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A fake GitHub REST API on MSW, for the settings script (test pass N-028: no test calls GitHub).
+// A fake GitHub REST API on MSW, for the settings script: no test calls GitHub.
 // It keeps what is written and answers reads the way GitHub does for the endpoints the script
 // uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules and
 // branch policies, and a new Pages site that ignores all but how it builds.

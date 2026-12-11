@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// N-090: a release stops while a held fact remains in content/ or src/, naming its file and line.
+// A release stops while a held fact remains in content/ or src/, naming its file and line.
 // Also: a backport copies a release's notes and its compare link from another branch.
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
@@ -36,7 +36,7 @@ const guard = (dir: string): { code: number | null; out: string } => {
   return { code: run.status, out: run.stdout + run.stderr };
 };
 
-describe("the release guard for held facts (content-copy N-090)", { tags: ["sanity"] }, () => {
+describe("the release guard for held facts", { tags: ["sanity"] }, () => {
   test("passes when no mark remains", () => {
     const { code, out } = guard(
       repoWith({ "content/a.yaml": "title: Done\n", "src/a.ts": "x;\n" }),

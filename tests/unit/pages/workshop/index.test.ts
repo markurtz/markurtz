@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Workshop (pages map row 6): a coming-soon placeholder has no link.
+// Workshop: a coming-soon placeholder has no link.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 

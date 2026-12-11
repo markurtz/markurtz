@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The color check and the generated token files (style pass N-090, N-091): every color from the
+// The color check and the generated token files: every color from the
 // tokens, and the token module resolving each theme's roles to palette colors.
 // @vitest-environment node
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ import { repoFile, tempRepo } from "../../../../helpers/fs";
 
 const tokens = tokenColors(readFileSync("design/tokens.json", "utf8"));
 
-describe("the color check (style-pass N-090)", { tags: ["sanity"] }, () => {
+describe("the color check", { tags: ["sanity"] }, () => {
   test("a color literal in CSS fails, naming the file, line and value", () => {
     const problems = checkFile("src/styles/site/x.css", ".a {\n  color: #123456;\n}\n", tokens);
     expect(problems).toEqual([
@@ -112,7 +112,7 @@ describe("the color check (style-pass N-090)", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("the generated token files (style-pass N-091)", { tags: ["sanity"] }, () => {
+describe("the generated token files", { tags: ["sanity"] }, () => {
   test("the TypeScript module resolves each theme's roles to palette colors", () => {
     expect(light.bg).toBe(palette["slate-50"]);
     expect(dark.bg).toBe(palette["navy-950"]);

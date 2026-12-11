@@ -1,4 +1,4 @@
-# The labels filters narrow by. A record that uses a label not listed here fails the build (N-128).
+# The labels filters narrow by. A record that uses a label not listed here fails the build.
 orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal]
 software:
   kind: [library, tool, app]
@@ -19,7 +19,7 @@ studio:
 posts:
   section: [professional, workshop, studio]
   sub: [software, research, builds, designs, code, travel]
-# Photo and film tags, one list per group (photo tags plan N-020). In Lightroom, file each keyword
+# Photo and film tags, one list per group. In Lightroom, file each keyword
 # under a top-level keyword named Subject, People or Theme; web:setup --media stops on any keyword
 # not listed here. Subjects and themes are lower case; people keep their names' capitals.
 media:

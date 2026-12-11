@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Where each photo and film file sits on the media host (media plan N-027, N-029): one folder per
+ * Where each photo and film file sits on the media host: one folder per
  * photo, inside its section and album, named by its key (`studio/antarctica/01`). Every file name
  * carries the version, the first 8 hex characters of the source file's sha256, so a replaced
  * photo gets a new address and the one-year immutable cache stays correct.
@@ -22,7 +22,7 @@ export const MEDIA_KEY = new RegExp(`^(${MEDIA_SECTIONS.join("|")})(/[a-z0-9][a-
 /** A version: the first 8 hex characters of the source file's sha256. */
 export const MEDIA_VERSION = /^[0-9a-f]{8}$/;
 
-/** The most bytes a photo's blurred preview may take (media N-035, media N-101). */
+/** The most bytes a photo's blurred preview may take. */
 export const PREVIEW_MAX_BYTES = 600;
 
 /** One width of a photo, as WebP. */
@@ -39,7 +39,7 @@ export const posterFile = (key: string, version: string): string => `${key}/post
 export const flatKey = (key: string): string => key.replaceAll("/", "-");
 
 /**
- * The version in a media-host file's name (media plan N-029). Every uploaded entry has one; a
+ * The version in a media-host file's name. Every uploaded entry has one; a
  * real entry without one must be a photo kept in the repo.
  */
 export const versionOf = (m: {

@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Gallery photos are sized by a ratio class, never a style attribute, so the CSP needs no
-// 'unsafe-inline' (site-source N-020).
+// 'unsafe-inline'.
 import { readFileSync } from "node:fs";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A button link (components map row 10): its icons on either side, its kind, and held marks shown.
+// A button link: its icons on either side, its kind, and held marks shown.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 

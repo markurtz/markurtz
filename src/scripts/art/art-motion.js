@@ -16,7 +16,7 @@
 
 import { palette } from "../../lib/tokens";
 
-/** The art's colors, from the brand tokens (style pass N-024). */
+/** The art's colors, from the brand tokens. */
 const ART = {
   glow: palette["art-glow"],
   glowSoft: palette["art-glow-soft"],

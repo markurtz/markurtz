@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The More menu on photos and films (site-source N-024): it opens under its button with the
+// The More menu on photos and films: it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";

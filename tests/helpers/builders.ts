@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Builders for content in tests (test pass N-035): each starts from a valid record and takes the
+// Builders for content in tests: each starts from a valid record and takes the
 // fields a test cares about, so a test names only what it checks.
 import { onTestFinished } from "vitest";
 import { content } from "../../src/lib/content";

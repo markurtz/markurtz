@@ -151,7 +151,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `story` | yes | text | The trip in my words. |
 | `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
 | `photos` | no | a list of text | Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. |
-| `retired` | no | a list of a whole number | Photo numbers --prune removed, which web:setup --media never gives out again (media plan N-062), so an address never comes back for a different photo. |
+| `retired` | no | a list of a whole number | Photo numbers --prune removed, which web:setup --media never gives out again, so an address never comes back for a different photo. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
@@ -234,11 +234,11 @@ Each of `images`:
 | `height` | yes | a whole number | Its height in pixels. |
 | `widths` | yes | a list of a whole number | The widths it's stored at on the media host. |
 | `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
-| `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads (media N-035). |
-| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name (media plan N-029). |
+| `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads. |
+| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
-| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it (test pass N-052). |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
@@ -252,10 +252,10 @@ Each of `films`:
 | `width` | yes | a whole number | Its width in pixels. |
 | `height` | yes | a whole number | Its height in pixels. |
 | `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
-| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name (media plan N-029). |
+| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
-| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it (test pass N-052). |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |

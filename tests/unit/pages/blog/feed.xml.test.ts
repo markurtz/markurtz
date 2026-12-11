@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The RSS feed (N-152).
+// The RSS feed.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../../src/pages/blog/feed.xml";
 import { rss } from "../../../../src/lib/machine";

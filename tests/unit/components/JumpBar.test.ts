@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The jump bar (components map row 6): shown only with at least MIN_JUMPS stops.
+// The jump bar: shown only with at least MIN_JUMPS stops.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";

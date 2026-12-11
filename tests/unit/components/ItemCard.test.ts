@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// One list item's card, by kind (components map row 7).
+// One list item's card, by kind.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { buildPaper, buildPost, buildProject, buildRepo, buildTalk } from "../../helpers/builders";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Captures what a command prints, so a test can read it and the run stays quiet (test pass N-035).
+// Captures what a command prints, so a test can read it and the run stays quiet.
 import { onTestFinished, vi } from "vitest";
 
 /** What was printed, one string per call. */

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Keeps the dev container's VS Code setup a copy of `.vscode/`, the one source (N-030): writes
+ * Keeps the dev container's VS Code setup a copy of `.vscode/`, the one source: writes
  * `customizations.vscode.settings` in devcontainer.json from `.vscode/settings.json`, and
  * `customizations.vscode.extensions` from the recommendations in `.vscode/extensions.json`,
  * leaving the rest of devcontainer.json as it is. With `--check` it writes nothing and fails

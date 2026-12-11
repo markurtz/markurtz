@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// content/README.md is written from the schema and labels.yaml (test pass N-027, N-095): every
+// content/README.md is written from the schema and labels.yaml: every
 // field of every record, its kind in words, and what it means from the schema's comments.
 import { describe, expect, test } from "vitest";
 import {

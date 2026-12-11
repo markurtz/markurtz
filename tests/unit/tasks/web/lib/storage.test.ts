@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The storage drivers web:setup --media uploads through (media plan N-032), restored with their
+// The storage drivers web:setup --media uploads through, restored with their
 // tests from the scripts/media tool.
 // @vitest-environment node
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ const drivers: [string, () => Storage][] = [
   ],
 ];
 
-describe.each(drivers)("the %s storage driver (N-153)", { tags: ["sanity"] }, (_name, make) => {
+describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, make) => {
   test("stores, finds and lists files", async () => {
     const storage = make();
     const a = "studio/iceland-2025/01/480-3fa9c2e1.webp";

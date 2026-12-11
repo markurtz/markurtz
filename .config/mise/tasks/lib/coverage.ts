@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The coverage policy in `.config/coverage.toml` (test pass N-039): its mode, fixed or ratchet,
+ * The coverage policy in `.config/coverage.toml`: its mode, fixed or ratchet,
  * and its thresholds. `vitest.config.ts` reads it. In ratchet mode, `web:test --cov` runs
  * `node .config/mise/tasks/lib/coverage.ts ratchet` after a passing run, which raises each
  * threshold to the measured value, rounded down; it never lowers one.

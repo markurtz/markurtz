@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Where prepared photos and films are kept (N-129, media plan N-032): one interface with a local
+ * Where prepared photos and films are kept: one interface with a local
  * driver, for the site's own `public/media/` folder, and an R2 driver for the public bucket. R2
  * speaks the S3 API; the driver signs its requests (AWS Signature Version 4) with node:crypto, so it
  * needs no SDK. `web:setup --media` (media.ts beside this file) uploads through it. Restored from
@@ -307,7 +307,7 @@ export const storageFromEnv = (
   localDir = "public/media",
 ): Storage => {
   if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
-  // The token lives in Mark's own .env: uploads never run in CI (media plan N-023).
+  // The token lives in Mark's own .env: uploads never run in CI.
   if (env["CI"]) throw new Error("MEDIA_DRIVER=r2 uploads from your own machine, never from CI");
   const need = (name: string): string => {
     const value = env[name];

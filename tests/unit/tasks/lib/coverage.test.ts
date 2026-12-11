@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The coverage policy (test pass N-020, N-039): fixed thresholds hold as they are; a ratchet only
+// The coverage policy: fixed thresholds hold as they are; a ratchet only
 // ever raises them to what a passing run measured.
 import { describe, expect, test } from "vitest";
 import {
@@ -36,7 +36,7 @@ describe("parsePolicy", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("the repo's policy is fixed at 100/100/100/95 (N-020)", () => {
+  test("the repo's policy is fixed at 100/100/100/95", () => {
     expect(readPolicy()).toEqual({
       mode: "fixed",
       thresholds: { lines: 100, statements: 100, functions: 100, branches: 95 },

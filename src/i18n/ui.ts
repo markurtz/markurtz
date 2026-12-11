@@ -207,7 +207,7 @@ export const ui = {
 export type UiKey = keyof (typeof ui)[typeof defaultLang];
 
 /**
- * The strings the browser scripts write (test pass N-053). Each page carries them in a JSON block
+ * The strings the browser scripts write. Each page carries them in a JSON block
  * (src/layouts/Base.astro), which `src/scripts/strings.ts` reads, so no script holds words of its
  * own.
  */

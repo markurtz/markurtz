@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Every enhancement runs once, and a page with none of their markup throws nothing
-// (client-scripts map row 1).
+// Every enhancement runs once, and a page with none of their markup throws nothing.
 import { describe, expect, test } from "vitest";
 import { initSite } from "../../../src/scripts/site";
 

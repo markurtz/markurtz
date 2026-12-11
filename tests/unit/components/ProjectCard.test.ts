@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A Workshop project card (components map row 7): its photo or the grid art, its badge, its page.
+// A Workshop project card: its photo or the grid art, its badge, its page.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";

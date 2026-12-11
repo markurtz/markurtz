@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The test layout lint (test pass N-029, N-034, N-037, N-097): every file under a tests/ folder
+// The test layout lint: every file under a tests/ folder
 // sits in a tier, every unit test mirrors one source file (or is a rules test in
 // tests/unit/source/), and no test builds content by hand. Tags are checked as each test runs
 // (tests/helpers/tags.ts).
@@ -107,7 +107,7 @@ describe("textProblem", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("every test file (test-pass N-097)", { tags: ["smoke"] }, () => {
+describe("every test file", { tags: ["smoke"] }, () => {
   test.each(TEST_FILES)("%s sits in the layout and follows the file rules", (file) => {
     expect(layoutProblem(file)).toBeUndefined();
     const text = file.endsWith(".ts") ? readFileSync(file, "utf8") : undefined;
@@ -119,7 +119,7 @@ describe("every test file (test-pass N-097)", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("tagProblem (test-pass N-099)", { tags: ["sanity"] }, () => {
+describe("tagProblem", { tags: ["sanity"] }, () => {
   test.each([
     [["sanity"], undefined],
     [["regression", "on_nightly"], undefined],
@@ -137,7 +137,7 @@ describe("tagProblem (test-pass N-099)", { tags: ["sanity"] }, () => {
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
   test.each(["viewer", "more", "media", "pic"])(
-    "site-source N-093: src/scripts/%s.ts has a unit test file",
+    "src/scripts/%s.ts has a unit test file",
     (name) => {
       expect(existsSync(`tests/unit/scripts/${name}.test.ts`)).toBe(true);
     },

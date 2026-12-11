@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Professional (pages map row 5): its section cards with counts that follow their number, the
+// Professional: its section cards with counts that follow their number, the
 // research count computed, and the roles and schools.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";

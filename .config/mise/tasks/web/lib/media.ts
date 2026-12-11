@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Syncs a folder of photos and films with its Studio album (media plan N-023 to N-029):
+ * Syncs a folder of photos and films with its Studio album:
  * `mise run web:setup --media <folder>`, or `node .config/mise/tasks/web/lib/media.ts <folder>`.
  *
  * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`. Each
@@ -29,13 +29,13 @@
  * first 8 hex characters of the source's sha256 (src/lib/media-files.ts).
  *
  * Only added and replaced photos are checked for camera, lens, capture time, offset and location
- * (N-025) and repaired where it can into a sidecar `<name>.xmp`, never the original (N-026):
+ * and repaired where it can into a sidecar `<name>.xmp`, never the original:
  * `--shift <±HH:MM>` first, then `--track <file.gpx>`, the midpoint of close neighbors
  * (`--near-minutes` 30, `--near-km` 2), a time from sequence order, and the offset from the place.
  * A gap stops the run unless `--allow-missing`. The plan, repairs and gaps are printed, and it asks
  * before changing anything (`--yes` skips the question).
  *
- * Tags come from Lightroom's keywords (photo tags plan N-021, N-026): a keyword under a top-level
+ * Tags come from Lightroom's keywords: a keyword under a top-level
  * Subject, People or Theme keyword is a tag in that group, checked against content/labels.yaml; a
  * keyword with no group or not in the list stops the run, named. `--tags-only` rereads the keywords
  * of photos already uploaded into media.yaml and uploads nothing.
@@ -45,9 +45,9 @@
  * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
  * (asked, or from `--alt-file`), the credit Mark Kurtz and the license CC BY-NC 4.0.
  *
- * Each photo also gets a blurred preview in media.yaml (media N-035): a 16-pixel-wide WebP data URI
+ * Each photo also gets a blurred preview in media.yaml: a 16-pixel-wide WebP data URI
  * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
- * nothing (N-037), and `--previews` adds one to every photo in media.yaml that lacks it, from
+ * nothing, and `--previews` adds one to every photo in media.yaml that lacks it, from
  * src/assets/photos or the media host's smallest size, with no folder at all.
  *
  * The bucket's settings come from Mark's own .env, never from CI: MEDIA_DRIVER=r2, R2_ACCOUNT_ID,
@@ -108,7 +108,7 @@ export const STUDIO_DIR = "content/studio";
 export const RETIRED_YAML = "content/media-retired.yaml";
 /** How long a retired file stays on the media host: longer than a release stays live unreplaced. */
 export const RETIRE_DAYS = 30;
-/** How many hex characters of the source's sha256 make its version (N-029). */
+/** How many hex characters of the source's sha256 make its version. */
 const VERSION_LENGTH = 8;
 /** WebP quality for every size. */
 const WEBP_QUALITY = 82;
@@ -123,7 +123,7 @@ const MS_PER_DAY = 86_400_000;
 /** A film's rotation, in degrees, that turns it on its side. */
 const SIDEWAYS = new Set([90, 270]);
 
-/** The five things every photo needs (N-025). */
+/** The five things every photo needs. */
 export const FIELDS = ["camera", "lens", "time", "offset", "location"] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -480,7 +480,7 @@ const assignments = (p: Photo, fields: ReadonlySet<Field>, group: "XMP" | "EXIF"
   return args;
 };
 
-/** Writes a photo's repairs to its sidecar, never to the original (N-026). */
+/** Writes a photo's repairs to its sidecar, never to the original. */
 export const writeSidecar = (p: Photo, fields: ReadonlySet<Field>): void => {
   const args = assignments(p, fields, "XMP");
   if (!args.length) return;
@@ -491,14 +491,14 @@ export const writeSidecar = (p: Photo, fields: ReadonlySet<Field>): void => {
 
 // --- sizes and films --------------------------------------------------------------
 
-/** How wide a photo's blurred preview is, in pixels (media N-035). */
+/** How wide a photo's blurred preview is, in pixels. */
 export const PREVIEW_WIDTH = 16;
 
 /** The WebP qualities a preview tries, best first, until one fits. */
 const PREVIEW_QUALITIES = [50, 30, 10] as const;
 
 /**
- * A photo's blurred preview (media N-035): a 16-pixel-wide WebP with no metadata, as a data URI
+ * A photo's blurred preview: a 16-pixel-wide WebP with no metadata, as a data URI
  * that media.yaml stores and every page inlines behind the photo while it loads.
  *
  * @param input The photo's file, or its bytes.
@@ -588,7 +588,7 @@ export const makePoster = async (film: string, width: number, out: string): Prom
 
 // --- tags ------------------------------------------------------------------------------------
 
-/** The tag groups (photo tags plan N-020), as Lightroom's top-level keywords name them. */
+/** The tag groups, as Lightroom's top-level keywords name them. */
 export const TAG_GROUPS = ["subject", "people", "theme"] as const;
 export type TagGroup = (typeof TAG_GROUPS)[number];
 /** A photo's tags, by group; a group with none is left out. */
@@ -630,7 +630,7 @@ export const readKeywords = (files: readonly string[]): Map<string, string[]> =>
 };
 
 /**
- * Files keywords into tag groups (photo tags plan N-026): the top-level keyword (Subject, People or
+ * Files keywords into tag groups: the top-level keyword (Subject, People or
  * Theme) names the group, and the keyword itself is the tag, in lower case except people's names.
  * A keyword with no group, under another parent, or missing from its list is a problem, named.
  */
@@ -686,14 +686,14 @@ export interface Entry {
   readonly credit?: string | undefined;
   readonly license?: string | undefined;
   readonly tags?: PhotoTags | undefined;
-  /** When it was taken, local time with its offset (test pass N-052). */
+  /** When it was taken, local time with its offset. */
   readonly taken?: string | undefined;
-  /** The blurred preview, a WebP data URI (media N-035). */
+  /** The blurred preview, a WebP data URI. */
   readonly preview?: string | undefined;
 }
 
 /**
- * A photo's capture time as media.yaml stores it (test pass N-052): ISO 8601 local time with its
+ * A photo's capture time as media.yaml stores it: ISO 8601 local time with its
  * offset, such as `2024-12-28T09:25:01-03:00`, or without the offset when it has none.
  *
  * @returns Nothing for a photo with no capture time.
@@ -710,7 +710,7 @@ export const albumPrefix = (album: string): string => `studio/${album}/`;
 export const sha256Of = (file: string): string =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** Every file an entry has on the media host (N-027). */
+/** Every file an entry has on the media host. */
 export const filesOf = (e: Entry): string[] => {
   if (!e.version) return [];
   if (e.kind === "films") return [filmFile(e.key, e.version), posterFile(e.key, e.version)];
@@ -764,7 +764,7 @@ const numberOf = (key: string): number => Number(/\/(\d+)$/.exec(key)?.[1] ?? 0)
 
 // --- the plan -----------------------------------------------------------------------------
 
-/** What a run does with each file and entry (N-028). */
+/** What a run does with each file and entry. */
 export type Step =
   | { readonly do: "skip"; readonly file: string; readonly entry: Entry }
   | { readonly do: "add"; readonly file: string; readonly key: string; readonly film: boolean }
@@ -791,7 +791,7 @@ export const folderFiles = (folder: string): { films: string[]; photos: string[]
 };
 
 /**
- * Works out what to do (N-028): each file is matched to the album's entries by its name. The
+ * Works out what to do: each file is matched to the album's entries by its name. The
  * same hash is skipped (or healed, when a size is missing from the bucket); a new hash is
  * replaced; a new name is added, into the album's first placeholder, else under the next number
  * nobody has used, retired numbers included; an entry whose file is gone from the folder is listed.
@@ -820,7 +820,7 @@ export const plan = (
       0,
       ...entries.filter((e) => e.kind === "images").map((e) => numberOf(e.key)),
       ...[...bucket].map((f) => numberOf(f.slice(0, f.lastIndexOf("/")))),
-      // A number --prune retired is never given out again (N-062).
+      // A number --prune retired is never given out again.
       ...retired,
     ) + 1;
   const filmKey = `${prefix}film`;
@@ -1003,7 +1003,7 @@ export const entryFor = async (file: string, key: string, film: boolean): Promis
 const CARRIED: ReadonlySet<Field> = new Set(["time", "offset", "location"]);
 
 /**
- * --tags-only (photo tags plan N-027): writes each uploaded photo's tags to media.yaml from its
+ * --tags-only: writes each uploaded photo's tags to media.yaml from its
  * keywords, and uploads and deletes nothing. The public files keep the keywords they had.
  */
 const retag = async (
@@ -1045,7 +1045,7 @@ const retag = async (
   return result;
 };
 
-/** Syncs a folder with its Studio album: checks, repairs, sizes, uploads and records (N-028). */
+/** Syncs a folder with its Studio album: checks, repairs, sizes, uploads and records. */
 export const run = async (o: RunOptions): Promise<RunResult> => {
   const log = o.log ?? ((line: string) => console.log(line));
   const ask = o.ask ?? prompt;
@@ -1081,7 +1081,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     : [];
   const steps = plan(album, files, doc, albumPhotos, bucket, sha256Of, retired);
 
-  // Tags from Lightroom's keywords (photo tags plan N-021, N-026): for what is added or replaced,
+  // Tags from Lightroom's keywords: for what is added or replaced,
   // or with --tags-only for every photo already uploaded. An unknown keyword stops the run.
   const lists = readTagLists(o.labelsYaml);
   const tagged = steps.filter((s) =>
@@ -1138,7 +1138,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   if (missing.size && !o.allowMissing)
     throw new Error(`${missing.size} photo(s) still have gaps: fix them, or pass --allow-missing`);
   const work = steps.filter((s) => s.do !== "skip" && (s.do !== "gone" || o.prune));
-  // Photos uploaded before previews existed get one from their file, with nothing uploaded (N-037).
+  // Photos uploaded before previews existed get one from their file, with nothing uploaded.
   const unpreviewed = steps.filter(
     (s): s is Extract<Step, { do: "skip" | "missing" }> =>
       (s.do === "skip" || s.do === "missing") && s.entry.kind === "images" && !s.entry.preview,
@@ -1259,7 +1259,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       } else if (s.do === "gone") {
         retire(s.entry);
         dropEntry(doc, s.entry.kind, s.entry.key);
-        // Its number is retired, so no later photo takes its address (N-062).
+        // Its number is retired, so no later photo takes its address.
         if (s.entry.kind === "images") {
           retired.push(numberOf(s.entry.key));
           albumDoc.set(
@@ -1366,7 +1366,7 @@ export interface PreviewOptions {
 }
 
 /**
- * `--previews` (media N-037): gives every photo in media.yaml that has no preview one, from its
+ * `--previews`: gives every photo in media.yaml that has no preview one, from its
  * file in src/assets/photos (`site/<name>`) or else the smallest size on the media host. It
  * uploads nothing, and skips placeholders and YouTube thumbnails.
  *

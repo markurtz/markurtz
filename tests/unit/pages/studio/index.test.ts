@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Studio (pages map row 5): an album card for every album.
+// Studio: an album card for every album.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 import { useTranslations } from "../../../../src/i18n/utils";

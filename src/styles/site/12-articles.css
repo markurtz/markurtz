@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* Ported from the mock's site.css; sections keep its order. */
 
 /* ---------- articles and prose ---------- */
 /* min-width: 0 so a wide code block or table scrolls inside the column of a grid or flex layout

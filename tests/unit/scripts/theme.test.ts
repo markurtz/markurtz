@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The theme button cycles System, Light and Dark from the saved theme (client-scripts map rows 2
-// and 3), and the header gets its border once the page scrolls (row 4).
+// The theme button cycles System, Light and Dark from the saved theme, and the header gets its
+// border once the page scrolls.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import SiteHeader from "../../../src/components/SiteHeader.astro";
 import { initHeader, initTheme } from "../../../src/scripts/theme";

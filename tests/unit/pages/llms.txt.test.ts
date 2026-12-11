@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// llms.txt (N-152): the machine module's index, as text.
+// llms.txt: the machine module's index, as text.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../src/pages/llms.txt";
 import { llms } from "../../../src/lib/machine";

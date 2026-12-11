@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Environment variables for one test (test pass N-035): set or cleared until the test finishes.
+// Environment variables for one test: set or cleared until the test finishes.
 import { onTestFinished, vi } from "vitest";
 
 /** Sets each variable, or removes it for `undefined`, until the test finishes. */

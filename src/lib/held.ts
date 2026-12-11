@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Held facts (N-124). Content marks a guess as `⟦text⟧`, shown as written with an amber underline,
+ * Held facts. Content marks a guess as `⟦text⟧`, shown as written with an amber underline,
  * and a missing fact as `[confirm …]`, shown as a small amber tag. Inside tags and titles the marks
  * are dropped, so no attribute or preview ever shows them.
  *

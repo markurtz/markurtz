@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The color check (style pass N-025, N-090): every color in the site comes from
+ * The color check: every color in the site comes from
  * `design/tokens.json`. `web:lint` runs it: `node .config/mise/tasks/web/lib/colors.ts`.
  *
  * - In CSS (stylesheets, and `<style>` blocks in Astro and SVG files) there is no color literal at

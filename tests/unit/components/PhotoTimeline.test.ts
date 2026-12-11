@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Photos as a timeline of moments (components map row 4): a jump line with enough moments, each
+// Photos as a timeline of moments: a jump line with enough moments, each
 // moment a rail with its gallery and story, and the film first in the viewer set once uploaded.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Temp folders for tests that read and write files (test pass N-035). Each is removed when its
+// Temp folders for tests that read and write files. Each is removed when its
 // test finishes.
 import { execFileSync } from "node:child_process";
 import {
@@ -67,7 +67,7 @@ export const tempRepo = (files: Readonly<Record<string, string | Uint8Array>> = 
 
 /**
  * A temp copy of this repo's tracked files, with its node_modules linked in, for running the
- * mise helpers as real commands (integration map rows 10 and 11). Removed when the test finishes.
+ * mise helpers as real commands. Removed when the test finishes.
  *
  * @returns The copy's absolute path.
  */

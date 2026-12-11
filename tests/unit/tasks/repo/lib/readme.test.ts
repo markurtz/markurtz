@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The README's generated blocks and the content guide (generators map 4, test pass N-027): each
+// The README's generated blocks and the content guide: each
 // block is rewritten from content, text outside the markers is kept, and `--check` fails when the
 // README or content/README.md is stale.
 import { cpSync } from "node:fs";

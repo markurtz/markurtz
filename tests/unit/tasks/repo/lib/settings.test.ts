@@ -3,9 +3,9 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// Repository settings as code (generators map 7 to 9): `check` reads the file's shape offline,
+// Repository settings as code: `check` reads the file's shape offline,
 // `drift` names each difference from GitHub, and `apply` writes the file, safe to rerun. GitHub
-// is a fake on MSW (test pass N-028).
+// is a fake on MSW.
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";

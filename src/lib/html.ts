@@ -3,7 +3,7 @@
 
 /**
  * Small HTML helpers shared by every template, ported from the mock's `src/html.mjs`: escaping,
- * relative links, responsive images and films (N-132). Every link is relative to the page that
+ * relative links, responsive images and films. Every link is relative to the page that
  * holds it, so the built site works under `/markurtz/` today and at the domain later.
  *
  * @module

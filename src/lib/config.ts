@@ -3,7 +3,7 @@
 
 /**
  * The few values that change between the GitHub Pages address, the domain and local builds
- * (N-098, N-127, N-137). Each comes from the environment at build time, with a default that builds
+ *. Each comes from the environment at build time, with a default that builds
  * the site for local preview.
  *
  * @module
@@ -43,7 +43,7 @@ const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 /**
  * Whether this build is a preview in a folder of the live site: main's at /dev/, or a pull
  * request's at /pr-<n>/. Its pages carry noindex and its sitemap is empty, so search engines keep
- * to the release at the root (launch plan N-022).
+ * to the release at the root.
  */
 export const PREVIEW_BUILD: boolean = (process.env["WEB_BASE_PATH"] || "/") !== "/";
 
@@ -62,13 +62,13 @@ const productionRoot = (): boolean =>
 /**
  * Whether this is the deploy build: production, at the site root, with FETCH_METRICS=1 as the
  * deploy sets it. Only this build reads the media host, to check every real photo and film is
- * there and to crop their link previews, and it fails on any that's missing (media plan N-024,
- * test pass N-051). Every other build stays offline and previews them with the placeholder.
+ * there and to crop their link previews, and it fails on any that's missing. Every other build
+ * stays offline and previews them with the placeholder.
  */
 export const DEPLOY_BUILD: boolean = productionRoot() && env("FETCH_METRICS") === "1";
 
 /**
- * The Cloudflare Web Analytics token for page counts (N-026), or empty. The beacon loads only in
+ * The Cloudflare Web Analytics token for page counts, or empty. The beacon loads only in
  * the production build: a token is set (the deploy passes the CF_ANALYTICS_TOKEN repository
  * variable), the build is for the site root rather than /dev/ or a pull request's folder, and it
  * isn't the dev server.

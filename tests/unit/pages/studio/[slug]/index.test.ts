@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// An album's page (pages map row 7): its moment, story, dates and gear, its description, and every
+// An album's page: its moment, story, dates and gear, its description, and every
 // photo on its timeline, the cover photo included.
 import { describe, expect, test } from "vitest";
 import { render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";

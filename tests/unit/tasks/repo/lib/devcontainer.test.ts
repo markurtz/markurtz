@@ -3,8 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The dev container's VS Code setup is a copy of .vscode/ (generators map 6, dev-environment
-// N-030).
+// The dev container's VS Code setup is a copy of .vscode/.
 import { describe, expect, test } from "vitest";
 import {
   EXTENSIONS,

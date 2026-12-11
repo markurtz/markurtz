@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The test layout's rules (test pass N-029, N-034, N-037, N-097), as functions over file paths
+// The test layout's rules, as functions over file paths
 // and text, so the lint in tests/unit/source/tests.test.ts can check every test file and its own
 // tests can check the rules.
 
@@ -47,7 +47,7 @@ export const layoutProblem = (file: string): string | undefined => {
 };
 
 /**
- * The source files a unit test may mirror (N-034): `tests/unit/lib/html.test.ts` →
+ * The source files a unit test may mirror: `tests/unit/lib/html.test.ts` →
  * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts` (or the
  * bash task `y`, or the library `y.sh`);
  * `tests/unit/github/scripts/x.test.ts` → `.github/scripts/x.mjs`; a package's tests mirror its
@@ -81,7 +81,7 @@ export const HEADER_LINE = "// SPDX-License-Identifier: Apache-2.0\n";
 // REUSE-IgnoreEnd
 
 /**
- * Content written by hand instead of by a builder in tests/helpers/builders.ts (N-037): an object
+ * Content written by hand instead of by a builder in tests/helpers/builders.ts: an object
  * literal that opens with an entry's id and data, or a record's slug and title. A literal passed
  * straight to a call, such as a builder's overrides, opens after `(` and doesn't count.
  */

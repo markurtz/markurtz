@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #
-# The coverage policy (test pass N-039): one file for the repo, read by every
+# The coverage policy: one file for the repo, read by every
 # language's test config. Vitest reads it in vitest.config.ts.
 #
 # mode = "fixed": a run fails below these numbers, which change only by hand.

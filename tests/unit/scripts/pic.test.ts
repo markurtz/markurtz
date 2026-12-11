@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Photos over their blurred previews (media N-036): one still loading waits hidden over its
+// Photos over their blurred previews: one still loading waits hidden over its
 // preview and shows once it loads or fails; one already loaded, and the preview, are left alone.
 import { describe, expect, test } from "vitest";
 import { WAITING, initPics } from "../../../src/scripts/pic";

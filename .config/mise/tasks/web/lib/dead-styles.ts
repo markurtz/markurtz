@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The dead-style check (style pass N-026, N-092): after the build, every class selector in
+ * The dead-style check: after the build, every class selector in
  * `src/styles` must match something: a class in the built pages or scripts, or one the source can
  * render (a component's markup shows a class even when no content uses it yet, such as the photo
  * timeline before an album has two photos). `web:build` runs it:

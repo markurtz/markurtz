@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A hub page's section cards (components map row 9): each with its line and its count,
+// A hub page's section cards: each with its line and its count,
 // with plurals filled, and Coming soon for an empty section.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

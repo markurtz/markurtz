@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Loads the art runtime (N-073) on a page that shows art: the shared field, the subjects the page
+ * Loads the art runtime on a page that shows art: the shared field, the subjects the page
  * shows and nothing else, then the motion and page-art scripts, in the order the runtime needs.
  * A visitor who asks for less motion gets none of it: each host's still image is the art.
  * The runtime is the approved mock's, kept as delivered; Vite bundles and hashes each file.

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Rewrites the profile blocks in README.md from the site's content (N-146): the introduction,
+ * Rewrites the profile blocks in README.md from the site's content: the introduction,
  * pinned software, the newest posts, the featured talks and the profiles. Only the text between
  * `<!-- >>> site:NAME -->` and `<!-- <<< site:NAME -->` changes; everything else is written by
  * hand. With `--check` it writes nothing and fails when a block is stale. `repo:format` runs it:
@@ -85,8 +85,8 @@ export const fill = (readme: string, bodies: Record<string, string>): string =>
   }, readme);
 
 /**
- * Writes or checks the README's blocks and the content guide (`content/README.md`, test pass
- * N-027). Returns the exit code.
+ * Writes or checks the README's blocks and the content guide (`content/README.md`). Returns the
+ * exit code.
  */
 export const main = (check: boolean, root = "."): number => {
   const content = readContent(join(root, "content"));

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Writes `content/README.md` (test pass N-027): each content folder and its fields, the checked
+ * Writes `content/README.md`: each content folder and its fields, the checked
  * lists from `labels.yaml`, held marks, and media and tags. The fields come from the content
  * schema (`src/lib/content/schema.ts`): their names, whether they're required and their kind from
  * Zod, and their meaning from the doc comment above each one. `readme.ts` writes it with the

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A photo card (components map row 1): framed or with its title over the photo; one photo, a mosaic
+// A photo card: framed or with its title over the photo; one photo, a mosaic
 // with a +n, a film leading it (playing on hover only once uploaded), or the grid art.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

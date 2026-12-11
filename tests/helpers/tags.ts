@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Intent and cadence tags (test pass N-038, N-099): every test carries exactly one intent and at
+ * Intent and cadence tags: every test carries exactly one intent and at
  * most one cadence override, usually set once on its `describe`.
  *
  * @module

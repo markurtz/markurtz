@@ -3,8 +3,8 @@
 
 /**
  * Writes `src/styles/tokens.css` and `src/lib/tokens.ts` from `design/tokens.json` (W3C Design
- * Tokens), so the tokens have one source for CSS, scripts, the manifest and the page head (N-053,
- * N-134; style pass N-024). With `--check` it writes nothing and fails when either is out of date.
+ * Tokens), so the tokens have one source for CSS, scripts, the manifest and the page head. With
+ * `--check` it writes nothing and fails when either is out of date.
  * `repo:format` runs it:
  * `node .config/mise/tasks/repo/lib/tokens.ts [--check]`.
  *

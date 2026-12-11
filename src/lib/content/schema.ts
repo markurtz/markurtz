@@ -29,7 +29,7 @@ export const labelsSchema = z.strictObject({
   }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
-  /** The tags a photo or film may carry, by group (photo tags plan N-020). */
+  /** The tags a photo or film may carry, by group. */
   media: z.strictObject({
     subject: z.array(z.string()),
     people: z.array(z.string()),
@@ -53,7 +53,7 @@ const oneOf = (list: readonly string[], what: string): z.ZodString =>
       error: (issue) =>
         `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml`,
     })
-    // Names the list in content/README.md (test pass N-027).
+    // Names the list in content/README.md.
     .meta({ "x-labels": what });
 
 const text = z.string().min(1);
@@ -254,8 +254,8 @@ export const schemasFor = (labels: Labels) => {
     /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
     photos: z.array(text).default([]),
     /**
-     * Photo numbers --prune removed, which web:setup --media never gives out again (media plan
-     * N-062), so an address never comes back for a different photo.
+     * Photo numbers --prune removed, which web:setup --media never gives out again, so an address
+     * never comes back for a different photo.
      */
     retired: z.array(z.number().int().positive()).optional(),
     /** Its film: the key in media.yaml and its length. */
@@ -357,12 +357,12 @@ export const accessibilitySchema = z.strictObject({
 /** A capture time: ISO 8601 local time, with its offset when the photo records one. */
 export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
 
-/** A media key: its folder on the media host, under a section (media plan N-027). */
+/** A media key: its folder on the media host, under a section. */
 const mediaKey = z
   .string()
   .regex(MEDIA_KEY, "a folder under a section, such as studio/antarctica/01 or site/avatar");
 
-/** What an uploaded file came from, so the helper can tell a changed file (media plan N-028). */
+/** What an uploaded file came from, so the helper can tell a changed file. */
 const mediaSource = z.strictObject({
   /** The original's file name in the album's folder. */
   name: text,
@@ -370,23 +370,22 @@ const mediaSource = z.strictObject({
   sha256: z.string().regex(/^[0-9a-f]{64}$/, "a sha256 in hex"),
 });
 
-/** What a reader and a reuser need to know about one image or film (N-071). */
+/** What a reader and a reuser need to know about one image or film. */
 const mediaFacts = {
-  /** The first 8 hex characters of the source's sha256, in every file name (media plan N-029). */
+  /** The first 8 hex characters of the source's sha256, in every file name. */
   version: z.string().regex(MEDIA_VERSION, "8 hex characters").optional(),
   /** What it was uploaded from. */
   source: mediaSource.optional(),
   /**
    * When it was taken: local time with its offset from the photo's EXIF, such as
-   * `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it (test
-   * pass N-052).
+   * `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it.
    */
   taken: z
     .string()
     .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
     .optional(),
   /**
-   * What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its
+   * What it shows, who is in it and what it belongs to, each from its
    * list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet.
    */
   tags: z
@@ -411,7 +410,7 @@ const base64Bytes = (b64: string): number =>
   Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
 
 /**
- * A photo's blurred preview (media N-035): a tiny WebP as a data URI, which pages show behind the
+ * A photo's blurred preview: a tiny WebP as a data URI, which pages show behind the
  * photo while it loads. The media helper makes it.
  */
 const preview = z
@@ -421,7 +420,7 @@ const preview = z
     message: `at most ${PREVIEW_MAX_BYTES} bytes`,
   });
 
-/** A real photo needs its blurred preview (media N-101); the media helper writes it. */
+/** A real photo needs its blurred preview; the media helper writes it. */
 const needsPreview = (
   m: { placeholder?: boolean | undefined; preview?: string | undefined },
   ctx: z.RefinementCtx,
@@ -470,7 +469,7 @@ export const mediaSchema = z.strictObject({
         height: z.number().int().positive(),
         widths: z.array(z.number().int().positive()).min(1),
         placeholder: z.boolean().optional(),
-        /** The blurred preview pages show while the photo loads (media N-035). */
+        /** The blurred preview pages show while the photo loads. */
         preview: preview.optional(),
         ...mediaFacts,
       })

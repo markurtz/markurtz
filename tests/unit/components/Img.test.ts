@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A photo by key (components map rows 1 and 2): a local photo through astro:assets, a placeholder,
+// A photo by key: a local photo through astro:assets, a placeholder,
 // YouTube's thumbnail, or the media host; its alt from the page or else media.yaml. A photo with a
-// blurred preview sits over it in a .pic wrapper (media N-035, media N-101).
+// blurred preview sits over it in a .pic wrapper.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { imageByKey } from "../../../src/lib/content";
@@ -54,7 +54,7 @@ describe("Img", { tags: ["sanity"] }, () => {
   });
 
   test.each(["studio/antarctica/01", "site/avatar"])(
-    "media N-101: %s sits over its blurred preview, hidden from assistive tech",
+    "%s sits over its blurred preview, hidden from assistive tech",
     async (key) => {
       const body = await mountSample("Img.astro", { key, alt: "A photo", cls: "" });
       const pic = body.querySelector(".pic") as HTMLElement;

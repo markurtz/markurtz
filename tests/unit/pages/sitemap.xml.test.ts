@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// sitemap.xml (N-152): the machine module's sitemap, as XML.
+// sitemap.xml: the machine module's sitemap, as XML.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../src/pages/sitemap.xml";
 import { sitemap } from "../../../src/lib/machine";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Speaking (pages map row 5): talk cards show kind and month, name their links, and link the event
+// Speaking: talk cards show kind and month, name their links, and link the event
 // page for a talk with no recording.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";

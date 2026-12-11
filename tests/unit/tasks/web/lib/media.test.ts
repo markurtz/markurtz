@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// web:setup --media (media plan N-023 to N-029): checks N-090 and N-094 to N-100. Fixture photos
+// web:setup --media, from checking a folder to the uploads and media.yaml. Fixture photos
 // are made here with sharp and exiftool; the bucket is a map in memory, and media.yaml and the
 // album are copies in a temporary folder.
 import { execFileSync } from "node:child_process";
@@ -120,7 +120,7 @@ const far = (minutes: string, lat: number): Photo[] => [
   }),
 ];
 
-describe("repair rules (media N-096)", { tags: ["sanity"] }, () => {
+describe("repair rules", { tags: ["sanity"] }, () => {
   test("a location between two neighbors inside the limits gets their midpoint", () => {
     const photos = [
       rec("/a/IMG_1.jpg", {
@@ -200,7 +200,7 @@ describe("repair rules (media N-096)", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("media.yaml entries (media N-090)", { tags: ["sanity"] }, () => {
+describe("media.yaml entries", { tags: ["sanity"] }, () => {
   const yaml = `# The media list.
 images:
   - key: studio/antarctica/01
@@ -271,37 +271,33 @@ films: []
 /** A fake sha256 made of one character. */
 const sha = (c: string): string => c.repeat(64);
 
-describe(
-  "tags from Lightroom keywords (photo-tags N-091, photo-tags N-092)",
-  { tags: ["sanity"] },
-  () => {
-    const lists = { subject: ["penguin", "glacier"], people: ["Mark Kurtz"], theme: ["wildlife"] };
+describe("tags from Lightroom keywords", { tags: ["sanity"] }, () => {
+  const lists = { subject: ["penguin", "glacier"], people: ["Mark Kurtz"], theme: ["wildlife"] };
 
-    test("the helper and the site agree on the groups", () => {
-      expect(TAG_GROUPS).toEqual(SITE_TAG_GROUPS);
+  test("the helper and the site agree on the groups", () => {
+    expect(TAG_GROUPS).toEqual(SITE_TAG_GROUPS);
+  });
+
+  test("the parent keyword names the group, and only people keep their capitals", () => {
+    expect(
+      tagsFrom(["Subject|Penguin", "People|Mark Kurtz", "Theme|Wildlife", "Subject"], lists),
+    ).toEqual({
+      tags: { subject: ["penguin"], people: ["Mark Kurtz"], theme: ["wildlife"] },
+      problems: [],
     });
+    expect(tagsFrom([], lists)).toEqual({ tags: undefined, problems: [] });
+  });
 
-    test("the parent keyword names the group, and only people keep their capitals", () => {
-      expect(
-        tagsFrom(["Subject|Penguin", "People|Mark Kurtz", "Theme|Wildlife", "Subject"], lists),
-      ).toEqual({
-        tags: { subject: ["penguin"], people: ["Mark Kurtz"], theme: ["wildlife"] },
-        problems: [],
-      });
-      expect(tagsFrom([], lists)).toEqual({ tags: undefined, problems: [] });
-    });
+  test("a keyword with no group, another parent or not in its list is named", () => {
+    expect(tagsFrom(["Penguin", "Places|Antarctica", "Subject|Seal"], lists).problems).toEqual([
+      '"Penguin" has no group: file it under Subject, People or Theme in Lightroom',
+      '"Places|Antarctica" is under "Places", not Subject, People or Theme',
+      'subject tag "seal" is not in content/labels.yaml: add it, or fix the keyword',
+    ]);
+  });
+});
 
-    test("a keyword with no group, another parent or not in its list is named", () => {
-      expect(tagsFrom(["Penguin", "Places|Antarctica", "Subject|Seal"], lists).problems).toEqual([
-        '"Penguin" has no group: file it under Subject, People or Theme in Lightroom',
-        '"Places|Antarctica" is under "Places", not Subject, People or Theme',
-        'subject tag "seal" is not in content/labels.yaml: add it, or fix the keyword',
-      ]);
-    });
-  },
-);
-
-describe("the sync plan (N-028)", { tags: ["sanity"] }, () => {
+describe("the sync plan", { tags: ["sanity"] }, () => {
   const doc = (): ReturnType<typeof parseDocument> =>
     parseDocument(`images:
   - { key: studio/a/01, width: 1, height: 1, widths: [480], placeholder: true }
@@ -454,7 +450,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
     dir = mkdtempSync(join(tmpdir(), "media-fixtures-"));
   });
 
-  test("a GPX track geotags a photo by its capture time (N-096)", async () => {
+  test("a GPX track geotags a photo by its capture time", async () => {
     const file = await photo(
       dir,
       "track_1.jpg",
@@ -680,7 +676,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("keywords become tags, an unknown one stops the run, and --tags-only uploads nothing (photo-tags N-091, photo-tags N-092, photo-tags N-094)", async () => {
+  test("keywords become tags, an unknown one stops the run, and --tags-only uploads nothing", async () => {
     const folder = mkdtempSync(join(tmpdir(), "keywords-"));
     const file = await photo(
       folder,
@@ -760,7 +756,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
     ).rejects.toThrow(/--album/);
   });
 
-  test("a photo with a gap stops the run unless --allow-missing (media N-095)", async () => {
+  test("a photo with a gap stops the run unless --allow-missing", async () => {
     const folder = mkdtempSync(join(tmpdir(), "gaps-"));
     await photo(
       folder,
@@ -857,7 +853,7 @@ describe("time and place", { tags: ["sanity"] }, () => {
     expect(sequenceOf("/a/cover.jpg")).toBeUndefined();
   });
 
-  test("a capture time becomes ISO local time, with its offset when it has one (N-052)", () => {
+  test("a capture time becomes ISO local time, with its offset when it has one", () => {
     expect(takenOf({ time: "2024:12:28 09:25:01", offset: "-03:00" })).toBe(
       "2024-12-28T09:25:01-03:00",
     );
@@ -867,7 +863,7 @@ describe("time and place", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("repairs from a GPS track (N-096)", { tags: ["sanity"] }, () => {
+describe("repairs from a GPS track", { tags: ["sanity"] }, () => {
   test("a photo with no place takes the track's, and one with a place keeps it", () => {
     const photos = [
       rec("/a/IMG_1.jpg", { time: "2026:01:10 14:00:00", offset: "-03:00" }),
@@ -1005,7 +1001,7 @@ const still = (width: number, height: number): Promise<Buffer> =>
     .jpeg()
     .toBuffer();
 
-describe("blurred previews (media N-035, media N-037)", { tags: ["sanity"] }, () => {
+describe("blurred previews", { tags: ["sanity"] }, () => {
   test("a preview is a WebP data URI, 16 pixels wide and small enough to inline", async () => {
     const uri = await makePreview(await still(2600, 1733));
     expect(uri).toMatch(/^data:image\/webp;base64,/);
@@ -1123,7 +1119,7 @@ films: []
     await expect(previews({ mediaYaml: media, log: () => {} })).rejects.toThrow(/no images list/);
   });
 
-  test("media N-101: every real photo in content/media.yaml already has its preview", async () => {
+  test("every real photo in content/media.yaml already has its preview", async () => {
     const printed = captureConsole();
     expect(await previews()).toEqual([]);
     expect(printed.log).toEqual(["Nothing to do: every photo has a preview."]);

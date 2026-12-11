@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /*
- * Self-hosted fonts (N-056, N-135): the latin subset of each Fontsource variable font, bundled by
+ * Self-hosted fonts: the latin subset of each Fontsource variable font, bundled by
  * Astro, so no page asks Google for anything. The weight axis only, which keeps the three
  * families near 120 KB; the serif's italic loads only where a page uses it.
  */

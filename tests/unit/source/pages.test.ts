@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Rules every page keeps (pages map rows 1 to 3 and 12, 0.1.0 N-138 and N-139): each page file has
+// Rules every page keeps: each page file has
 // its own test file; every route renders with one h1, a title and a description; links to its pages
 // and fixed-address files are relative; and no raw held mark shows.
 import { existsSync, readFileSync, readdirSync } from "node:fs";

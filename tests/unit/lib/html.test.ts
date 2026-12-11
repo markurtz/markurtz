@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The text helpers (escaping and slugs as properties, test pass N-044), image and film addresses,
-// and each page's relative links (0.1.0 N-140).
+// The text helpers (escaping and slugs as properties), image and film addresses,
+// and each page's relative links.
 import * as fc from "fast-check";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { MEDIA_BASE } from "../../../src/lib/config";

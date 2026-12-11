@@ -44,7 +44,7 @@ jobs:
       contents: read
     env:
       SITE_URL: ${{ vars.SITE_URL }}
-      # Photos and films on Cloudflare R2, and page counts with Cloudflare Web Analytics (N-026);
+      # Photos and films on Cloudflare R2, and page counts with Cloudflare Web Analytics;
       # the beacon loads only in the root build, never in /dev/.
       PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
       PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The header (components map row 9): the current section marked in the links and the menu, the
+// The header: the current section marked in the links and the menu, the
 // theme switch and the menu button.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

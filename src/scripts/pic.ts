@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Photos over their blurred previews (media N-036): a photo still loading is hidden, so its preview
+ * Photos over their blurred previews: a photo still loading is hidden, so its preview
  * shows, and fades in once it has loaded or failed. Without this script the photo shows as it
  * loads, over the same preview.
  *

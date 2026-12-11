@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The mise helpers run as real commands in a temp copy of the repo (integration map rows 10 and
-// 11): a media sync with the local driver uploads every size and writes a valid entry, and a
+// The mise helpers run as real commands in a temp copy of the repo: a media sync with the local
+// driver uploads every size and writes a valid entry, and a
 // second sync uploads nothing; the token and README generators' --check pass on the repo and fail
 // once their output is edited by hand.
 // @vitest-environment node
@@ -31,7 +31,7 @@ const helper = (dir: string, script: string, args: string[] = []) => {
 };
 
 describe("the media sync", { tags: ["sanity"] }, () => {
-  test("media N-090, media N-097: a sync uploads every size and writes a valid entry; a second uploads nothing", async () => {
+  test("a sync uploads every size and writes a valid entry; a second uploads nothing", async () => {
     const repo = repoCopy();
     const album = readFileSync(join(repo, "content/studio/antarctica.yaml"), "utf8")
       .replace(/^slug: .*$/m, "slug: test-album")
@@ -96,7 +96,7 @@ describe("the generators", { tags: ["sanity"] }, () => {
   ] as const;
 
   test.each(GENERATORS)(
-    "%s --check passes on the repo, and fails once %s is edited by hand (test-pass N-095)",
+    "%s --check passes on the repo, and fails once %s is edited by hand",
     (script, file, edit) => {
       const repo = repoCopy();
       expect(helper(repo, script, ["--check"]).code).toBe(0);

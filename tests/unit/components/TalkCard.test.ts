@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A talk card (components map row 7): its recording, or the Speaking cover linking its event; a
+// A talk card: its recording, or the Speaking cover linking its event; a
 // talk with both links its event under the venue.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

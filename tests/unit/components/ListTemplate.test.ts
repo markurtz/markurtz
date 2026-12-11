@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The shared list template (components map row 6, N-055): the pinned band, filters with counts and
+// The shared list template: the pinned band, filters with counts and
 // sub-labels, search, years, the count line, groups and rails, the jump bar, and the empty text.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

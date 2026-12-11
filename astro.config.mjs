@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A static site in out/, so a web app at the repo root never empties the root dist/ (packages and
-// release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages, N-137),
+// release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages),
 // and siteConfig.url (or SITE_URL for one build) the public address for canonicals and feeds. Pages build their own HTML from
-// src/lib (N-136); Astro bundles the stylesheet, the fonts and the site script.
+// src/lib; Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
 import { iconGallery } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
@@ -35,7 +35,7 @@ export default defineConfig({
   },
   vite: {
     build: {
-      // Never inline scripts or fonts as data: URLs, so script-src stays 'self' (N-153).
+      // Never inline scripts or fonts as data: URLs, so script-src stays 'self'.
       assetsInlineLimit: 0,
     },
   },

@@ -20,7 +20,7 @@
  * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
  *   branch's CHANGELOG section back to main, and starts its required checks.
  * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
- * - `held`: lists every held fact still in content/ and src/ (N-090), each with its file and
+ * - `held`: lists every held fact still in content/ and src/, each with its file and
  *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
  *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
  *

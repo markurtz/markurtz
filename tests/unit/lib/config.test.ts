@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The build's settings follow its environment (site-source N-092, launch N-022, media N-024,
-// N-026). Each case imports the module fresh under its own variables.
+// The build's settings follow its environment. Each case imports the module fresh under its own
+// variables.
 import { describe, expect, test, vi } from "vitest";
 import { siteConfig } from "../../../src/site.config";
 import { withEnv } from "../../helpers/env";
@@ -75,7 +75,7 @@ describe("DEV_SERVER", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("ANALYTICS_TOKEN (N-026)", { tags: ["sanity"] }, () => {
+describe("ANALYTICS_TOKEN", { tags: ["sanity"] }, () => {
   test.each([
     ["no token", {}, ""],
     ["a token on the dev server", { PUBLIC_CF_ANALYTICS_TOKEN: TOKEN }, ""],

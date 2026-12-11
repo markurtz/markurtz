@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the art loader (N-073)", { tags: ["sanity"] }, () => {
+describe("the art loader", { tags: ["sanity"] }, () => {
   test("finds each subject a page shows once, in page order", () => {
     const root = page(
       '<div data-page-art="blog"></div><div data-page-art="studio"></div><div data-page-art="blog"></div>',

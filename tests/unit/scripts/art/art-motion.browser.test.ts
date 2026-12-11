@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The art motion (art-scripts map rows 10 to 14): toSvg strips metadata and inks a page picture
+// The art motion: toSvg strips metadata and inks a page picture
 // with currentColor; every subject rigs and poses through each of its loops in every mode without
 // throwing, and its working part moves; the page art drives it, so it has no driver of its own. In
 // a real browser, because rigging measures SVG.

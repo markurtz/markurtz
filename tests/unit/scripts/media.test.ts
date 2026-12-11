@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Videos, copy buttons, printing and film previews (site-source N-024): YouTube loads only on play,
+// Videos, copy buttons, printing and film previews: YouTube loads only on play,
 // from the no-cookie domain, and a film preview loads on first hover and never on touch.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { initMedia } from "../../../src/scripts/media";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The images in src/assets (N-070): page art, the header's mark, the placeholder and local photos.
+ * The images in src/assets: page art, the header's mark, the placeholder and local photos.
  * Each is imported, so it gets a hashed name and a missing file fails the build.
  *
  * @module

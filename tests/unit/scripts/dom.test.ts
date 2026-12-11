@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The scripts' small DOM helpers, and copying (client-scripts map row 16): the Clipboard API, a
+// The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { $, $$, closest, copyText, esc, reducedMotion } from "../../../src/scripts/dom";

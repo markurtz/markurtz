@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The parts of a built page that browser scripts read, for tests that run them in jsdom or a
-// browser (test pass N-035, N-053).
+// browser.
 import { CLIENT_KEYS, CLIENT_STRINGS_ID } from "../../src/i18n/ui";
 import { useTranslations } from "../../src/i18n/utils";
 

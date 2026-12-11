@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The scripts' words come from the page's JSON block (test pass N-053), read once.
+// The scripts' words come from the page's JSON block, read once.
 import { describe, expect, test } from "vitest";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { resetStrings, uiText } from "../../../src/scripts/strings";

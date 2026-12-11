@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Site modules over content a test chose (test pass N-035): the collections given replace the
+// Site modules over content a test chose: the collections given replace the
 // repo's own, and the module is imported fresh so everything it builds from content sees them.
 import { onTestFinished, vi } from "vitest";
 import type { Entry } from "../../src/lib/content/load";

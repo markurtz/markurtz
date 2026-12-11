@@ -15,7 +15,7 @@
 #
 # With no type flag it runs every type. Each test has one intent tag (smoke,
 # sanity, regression) and at most one cadence tag (on_pr, on_main,
-# on_nightly, on_weekly) that moves it to another run (test pass N-038). A
+# on_nightly, on_weekly) that moves it to another run. A
 # level runs the intents up to its own, plus on_pr, less any test whose
 # cadence is later. Browser tests run in Chromium up to regression and in all
 # three browsers from nightly, then Lighthouse at every level but smoke. In

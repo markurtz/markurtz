@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// robots.txt, written at build time (N-152).
+// robots.txt, written at build time.
 import type { APIRoute } from "astro";
 import { robots } from "../lib/machine";
 

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * An Astro integration that adds the icon gallery at /dev/icons while `astro dev` runs (N-077).
+ * An Astro integration that adds the icon gallery at /dev/icons while `astro dev` runs.
  * A build never has the page.
  *
  * @module

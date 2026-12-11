@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// N-100: every glyph renders, has a unique name and tags, and draws exactly what the site's
+// Every glyph renders, has a unique name and tags, and draws exactly what the site's
 // icons.ts drew before the library (tests/helpers/today.json holds a hash of each drawing at each size).
 // @vitest-environment node
 import { createHash } from "node:crypto";

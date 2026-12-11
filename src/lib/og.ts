@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Link-preview images (N-145): a page about one photo or film shows that photo, or the film's
+ * Link-preview images: a page about one photo or film shows that photo, or the film's
  * poster, cropped to 1200×630 JPEG, which Slack, iMessage, X and LinkedIn all read.
  *
  * @module
@@ -78,7 +78,7 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
 };
 
 /**
- * How a build treats the media host (media plan N-024, test pass N-051). Only the deploy build
+ * How a build treats the media host. Only the deploy build
  * reads real files from it to crop their previews, and it fails on any that's missing. Every other
  * build (pull requests, /dev/, local and test builds) never calls the host: its previews of real
  * photos show the placeholder, so it stays fast and offline. Pages point at the real photos either

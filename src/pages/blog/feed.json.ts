@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// blog/feed.json, written at build time (N-152).
+// blog/feed.json, written at build time.
 import type { APIRoute } from "astro";
 import { jsonFeed } from "../../lib/machine";
 

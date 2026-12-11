@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// N-092: every interface string a page asks for by a built key exists, none is left unused, every
+// Every interface string a page asks for by a built key exists, none is left unused, every
 // page has its file, and a string missing in a language falls back to English.
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";

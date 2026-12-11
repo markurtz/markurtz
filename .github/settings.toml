@@ -71,9 +71,9 @@ days = 14
 
 # ------------------------------------------------------------------ pages
 # deploy.yml publishes a Pages artifact; there is no gh-pages branch. cname is the
-# custom domain: GitHub redirects www and markurtz.github.io/markurtz/ to it
-# (launch plan N-021, N-032). GitHub enforces HTTPS only once it has issued the
-# certificate for the domain, so until then the Sunday check reports it as drift.
+# custom domain: GitHub redirects www and markurtz.github.io/markurtz/ to it.
+# GitHub enforces HTTPS only once it has issued the certificate for the domain, so until
+# then the Sunday check reports it as drift.
 [pages]
 build_type = "workflow"
 cname = "markurtz.com"
@@ -121,7 +121,7 @@ pull_request = { required_approving_review_count = 0, require_code_owner_review 
 # A v* tag, once made, never moves or goes. Creation stays open: release.yml
 # tags with the built-in token, which a repository ruleset cannot exempt, and
 # only its publish job, in the release environment (main and release/* only),
-# creates tags (N-3612).
+# creates tags.
 [rulesets.release-tags]
 target = "tag"
 include = ["refs/tags/v*"]

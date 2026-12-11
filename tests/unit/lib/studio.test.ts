@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Studio's addresses and lines, its trip days (N-052), and an album's tags from its photos (photo
-// tags plan N-020, check N-093).
+// Studio's addresses and lines, its trip days, and an album's tags from its photos.
 import { describe, expect, test } from "vitest";
 import { content, type Media, type Work } from "../../../src/lib/content";
 import { absolute } from "../../../src/lib/config";
@@ -42,7 +41,7 @@ const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["imag
   ...(tags ? { tags } : {}),
 });
 
-describe("album tags (photo-tags N-093)", { tags: ["sanity"] }, () => {
+describe("album tags", { tags: ["sanity"] }, () => {
   test("an album's tag set is exactly the tags its photos and film use", () => {
     const media: Media = {
       images: [
@@ -181,7 +180,7 @@ describe("a work's lines", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("a trip's days (N-052)", { tags: ["sanity"] }, () => {
+describe("a trip's days", { tags: ["sanity"] }, () => {
   const taken: Record<string, string> = {
     a: "2024-12-28T09:00:00-03:00",
     b: "2024-12-28T08:00:00-03:00",

@@ -3,8 +3,8 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The token generator (generators map 1 to 3): design/tokens.json becomes tokens.css and
-// tokens.ts, and `--check` fails when either is stale (style pass N-091).
+// The token generator: design/tokens.json becomes tokens.css and
+// tokens.ts, and `--check` fails when either is stale.
 import { describe, expect, test } from "vitest";
 import {
   alias,

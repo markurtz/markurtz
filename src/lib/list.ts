@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The shared list every list page uses (N-055): what one item is, and the sums the list template
+ * The shared list every list page uses: what one item is, and the sums the list template
  * and the jump bar over each timeline make. `src/components/ListTemplate.astro` draws it.
  *
  * @module

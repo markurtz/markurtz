@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// How pages read content: every lookup finds what exists and fails loudly on what doesn't (content
-// map row 17), and a page's words fall back to English.
+// How pages read content: every lookup finds what exists and fails loudly on what doesn't, and a
+// page's words fall back to English.
 import { describe, expect, test } from "vitest";
 import {
   content,

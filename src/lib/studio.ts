@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Studio's addresses and lines: every photo and film has its own page and embed page (N-143), and
+ * Studio's addresses and lines: every photo and film has its own page and embed page, and
  * each work's pages share the lines worked out here.
  *
  * @module
@@ -111,7 +111,7 @@ const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
- * A trip's photos as days (test pass N-052). A photo with a capture time in media.yaml goes under
+ * A trip's photos as days. A photo with a capture time in media.yaml goes under
  * the calendar day it was taken where it was taken (its own offset), numbered from the trip's
  * earliest such day ("Day 1", "Day 3" after a day with none), in time order within the day. A trip
  * across time zones can take a later photo on an earlier local day, so days come from the dates and
@@ -188,12 +188,12 @@ export const itemDescription = (s: Work, which: Which): string =>
 export const itemAlt = (s: Work, which: Which): string =>
   which === "film" ? fill("studio.film", { title: s.title }) : photoAlt(s, which);
 
-/** An album's tags, by group: exactly the ones its photos and film carry (photo tags plan N-093). */
+/** An album's tags, by group: exactly the ones its photos and film carry. */
 export type AlbumTags = Readonly<Record<TagGroup, readonly string[]>>;
 
 /**
- * Works out an album's tags from its photos and film, so nothing extra is kept (photo tags plan
- * N-020). Nothing shows them in 0.1.0; 0.2's filter reads them.
+ * Works out an album's tags from its photos and film, so nothing extra is kept. Nothing shows them
+ * in 0.1.0; 0.2's filter reads them.
  *
  * @param s The album.
  * @param media The media list.

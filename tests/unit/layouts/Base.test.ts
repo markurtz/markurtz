@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The document every page shares (components map rows 11 and 12): the CSP, the canonical or
+// The document every page shares: the CSP, the canonical or
 // noindex, the link previews (a photo, an uploaded film, or the page's banner), the feeds, the theme
 // script, Person data on Home, the script strings, and the beacon only in production.
 import { createHash } from "node:crypto";

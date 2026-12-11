@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// One working set of props for every component, from the real content (components map rows 2, 3
+// One working set of props for every component, from the real content (3
 // and 13): each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
 import { content, pageCopy, type Work } from "../../src/lib/content";

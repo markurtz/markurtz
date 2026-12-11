@@ -16,6 +16,6 @@ esac
 export WEB_BASE_PATH="$base"
 echo "-- web: build for $base"
 pnpm exec astro build
-# Every class in the stylesheets is one the site or its source shows (style pass N-026).
+# Every class in the stylesheets is one the site or its source shows.
 node .config/mise/tasks/web/lib/dead-styles.ts out
 pnpm exec size-limit

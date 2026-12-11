@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The three buttons on every Studio photo and film (components map row 7): Copy link, Embed with
+// The three buttons on every Studio photo and film: Copy link, Embed with
 // its frame, and More with the page, credit and local link.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

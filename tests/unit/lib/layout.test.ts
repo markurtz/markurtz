@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The head's parts: the theme script's hash, the CSP (site-source N-090), link previews and the
+// The head's parts: the theme script's hash, the CSP, link previews and the
 // Person data on Home.
 import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";

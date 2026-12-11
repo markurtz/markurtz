@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Research (pages map row 5): a hosted paper links to its file on the site, relatively.
+// Research: a hosted paper links to its file on the site, relatively.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 import { siteConfig } from "../../../../src/site.config";

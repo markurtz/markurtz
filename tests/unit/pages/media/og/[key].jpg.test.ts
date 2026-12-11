@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// One link-preview image per photo or film page (N-145): a path per key with its folders as
+// One link-preview image per photo or film page: a path per key with its folders as
 // dashes, and a JPEG for each. The deploy build checks the media host first.
 import { describe, expect, test, vi } from "vitest";
 import { flatKey } from "../../../../../src/lib/media-files";

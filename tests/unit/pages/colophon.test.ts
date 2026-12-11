@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The Colophon (pages map row 11): it asks for permission through the one site report form.
+// The Colophon: it asks for permission through the one site report form.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 

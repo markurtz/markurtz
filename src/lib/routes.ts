@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The route table (N-136, N-155): every public address and what its head says (title,
+ * The route table: every public address and what its head says (title,
  * description, preview image). Each page's head reads its row, and the sitemap, llms.txt and the
  * preview images list from it, so they always agree.
  *
@@ -129,7 +129,7 @@ export const routeMeta = (path: string): PageMeta => {
   return meta;
 };
 
-/** Every embed page's path: framable anywhere and never indexed (N-144). */
+/** Every embed page's path: framable anywhere and never indexed. */
 export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
   studioItemsOf(s).map((which) => `embed/${itemPath(s, which)}`),
 );

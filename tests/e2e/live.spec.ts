@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The live media host, nightly only (browser map row 4): the one test that leaves the fixtures
+// The live media host, nightly only: the one test that leaves the fixtures
 // and loads a real photo from media.markurtz.com.
 import { expect, test, watchCsp } from "../helpers/e2e";
 
 test(
-  "media N-093: the Antarctica page loads its photo from the live host with no CSP violation",
+  "the Antarctica page loads its photo from the live host with no CSP violation",
   { tag: ["@sanity", "@on_nightly", "@live"] },
   async ({ page }) => {
     const csp = await watchCsp(page);

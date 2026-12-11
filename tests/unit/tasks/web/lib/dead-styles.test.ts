@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The dead-style check (style pass N-092): every class in a stylesheet matches something the build
+// The dead-style check: every class in a stylesheet matches something the build
 // or its source can show.
 // @vitest-environment node
 
@@ -16,7 +16,7 @@ import {
 import { captureConsole } from "../../../../helpers/console";
 import { tempDir } from "../../../../helpers/fs";
 
-describe("the dead-style check (style-pass N-092)", { tags: ["sanity"] }, () => {
+describe("the dead-style check", { tags: ["sanity"] }, () => {
   test("it reads the classes in selectors, not in declarations or at-rule preludes", () => {
     const css =
       "/* .note */\n.a .b:not(.c) { width: 0.5em; }\n@media (min-width: 1.5em) {\n  .d { color: red; }\n}\n";

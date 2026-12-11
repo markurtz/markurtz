@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Components and pages rendered the way the build renders them (test pass N-035), with Astro's
+// Components and pages rendered the way the build renders them, with Astro's
 // container API: as HTML, or put in the test's document so a page script can run on it.
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { pageContext } from "../../src/lib/html";

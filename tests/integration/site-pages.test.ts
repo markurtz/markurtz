@@ -31,19 +31,16 @@ const hashOf = (text: string): string =>
   `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
 describe("the built pages", { tags: ["sanity"] }, () => {
-  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
-    "%s is valid HTML (test pass N-021)",
-    async (_, page) => {
-      const report = await validator.validateString(page.html);
-      const found = report.results.flatMap((r) =>
-        r.messages.map((m) => `${m.line}:${m.column} ${m.ruleId}: ${m.message}`),
-      );
-      expect(found).toEqual([]);
-    },
-  );
+  test.each(PAGES.map((p) => [p.path || "/", p] as const))("%s is valid HTML", async (_, page) => {
+    const report = await validator.validateString(page.html);
+    const found = report.results.flatMap((r) =>
+      r.messages.map((m) => `${m.line}:${m.column} ${m.ruleId}: ${m.message}`),
+    );
+    expect(found).toEqual([]);
+  });
 
   test.each(PAGES.map((p) => [p.path || "/", p] as const))(
-    "%s links only to built files and anchors that exist (test pass N-021)",
+    "%s links only to built files and anchors that exist",
     (_, page) => {
       const broken: string[] = [];
       for (const el of page.doc.querySelectorAll<HTMLElement>("[href], [src]")) {
@@ -66,7 +63,7 @@ describe("the built pages", { tags: ["sanity"] }, () => {
   );
 
   test.each(PAGES.map((p) => [p.path || "/", p] as const))(
-    "%s carries the CSP, which holds every inline script's and style's hash (0.1.0 release N-100, site-source N-090)",
+    "%s carries the CSP, which holds every inline script's and style's hash",
     (_, page) => {
       const csp =
         page.doc
@@ -88,7 +85,7 @@ describe("the built pages", { tags: ["sanity"] }, () => {
     },
   );
 
-  test("launch N-091, site-source N-092: every canonical starts with the site address", () => {
+  test("every canonical starts with the site address", () => {
     const wrong = PAGES.map(
       (p) => p.doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "",
     ).filter((href) => href && !href.startsWith(siteConfig.url));

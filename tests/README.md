@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Testing Guide
 
-The site's tests, from the test pass plan (its decisions are cited as N-0xx). `mise run test` runs them through `web:test`, with Vitest for unit and integration tests and Playwright for browser tests.
+The site's tests. `mise run test` runs them through `web:test`, with Vitest for unit and integration tests and Playwright for browser tests.
 
 ## Tiers
 
@@ -16,11 +16,11 @@ Each tier has its own folder. The icons package (`packages/icons/tests/`) has th
 | **Unit**        | `tests/unit/`        | `test --unit` | One test file per source file (`src/lib/html.ts` → `tests/unit/lib/html.test.ts`; `.config/mise/tasks/web/lib/media.ts` → `tests/unit/tasks/web/lib/media.test.ts`). Runs in jsdom with Astro's server build, so components and pages render. `*.browser.test.ts` files run in Chromium instead (Vitest browser mode), for the art scripts, which measure SVG. `tests/unit/source/` holds the rules tests that read the whole source: every component, every page, every test file |
 | **Integration** | `tests/integration/` | `test --int`  | The built site read with no browser: valid HTML, links and anchors, the CSP, the sitemap, feeds, link previews, held marks and media addresses. The mise helpers run as real commands in a temp copy of the repo. The launch and `/dev/` builds are made once per run, with the media host on a closed port                                                                                                                                                                        |
 | **Browser**     | `tests/e2e/`         | `test --e2e`  | Playwright on `out/` served by `astro preview`: every sitemap page in light and dark with axe, and the site's behaviors. Then Lighthouse with `lighthouserc.json`'s budgets                                                                                                                                                                                                                                                                                                        |
-| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own (N-035)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## Intent and cadence
 
-Every test carries exactly one intent tag, and at most one cadence tag that moves it to another run (N-038). Tags usually go once on a file's `describe`; Playwright tests take them in `{ tag: "@sanity" }`. A test with no intent, or two, fails when it runs.
+Every test carries exactly one intent tag, and at most one cadence tag that moves it to another run. Tags usually go once on a file's `describe`; Playwright tests take them in `{ tag: "@sanity" }`. A test with no intent, or two, fails when it runs.
 
 | Tag          | Meaning                                    | Runs at                                                                        |
 | :----------- | :----------------------------------------- | :----------------------------------------------------------------------------- |
@@ -65,7 +65,7 @@ act needs Docker. It runs on fake variables and secrets from `.config/act/`, nev
 
 ## Coverage
 
-`.config/coverage.toml` holds the policy (N-039): fixed at 100% of lines, statements and functions and 95% of branches, over `src/`, the art scripts, the mise helper libraries and the packages. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
+`.config/coverage.toml` holds the policy: fixed at 100% of lines, statements and functions and 95% of branches, over `src/`, the art scripts, the mise helper libraries and the packages. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
 
 ## Helpers
 
@@ -85,6 +85,6 @@ act needs Docker. It runs on fake variables and secrets from `.config/act/`, nev
 
 ## Adding Tests
 
-Start from [`helpers/TEMPLATE.test.ts`](helpers/TEMPLATE.test.ts) (N-037): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior (with a plan check first, such as `"N-090: ..."`), arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots (N-036). Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys (N-044).
+Start from [`helpers/TEMPLATE.test.ts`](helpers/TEMPLATE.test.ts): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior, arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots. Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys.
 
-`tests/unit/source/tests.test.ts` is the layout lint (N-097): it fails on a file outside the tiers, a unit test with no source file to mirror, a test file without the SPDX header, or content built by hand instead of by a builder.
+`tests/unit/source/tests.test.ts` is the layout lint: it fails on a file outside the tiers, a unit test with no source file to mirror, a test file without the SPDX header, or content built by hand instead of by a builder.

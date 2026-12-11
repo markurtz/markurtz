@@ -60,7 +60,7 @@ export interface Settings {
   repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
   security: Record<string, boolean>;
   actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
-  /** cname: the custom domain (launch plan N-031). */
+  /** cname: the custom domain. */
   pages: { build_type: "workflow" | "legacy"; cname?: string; https_enforced?: boolean };
   environments: Record<string, Environment>;
   rulesets: Record<string, Ruleset>;

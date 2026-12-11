@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order (N-054). */
+/* Ported from the mock's site.css; sections keep its order. */
 
 /* ---------- base ---------- */
 :root {
@@ -76,7 +76,7 @@ span:where(.pic),
 }
 
 /*
- * A photo over its blurred preview (media N-035): every photo rule styles the .pic wrapper in the
+ * A photo over its blurred preview: every photo rule styles the .pic wrapper in the
  * photo's place, and the photo fills it, taking its fit and corners. The preview sits behind, and
  * the photo fades in over it once loaded (src/scripts/pic.ts); --duration-base is 0 when motion is
  * reduced.

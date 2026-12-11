@@ -58,7 +58,7 @@ export const RATIO_MAX = 60;
 
 /**
  * The class that sizes a gallery photo by its aspect ratio, such as `r-30` for 3:2. The ratio is a
- * class rather than a style attribute so the CSP needs no 'unsafe-inline' (site-source N-020); the
+ * class rather than a style attribute so the CSP needs no 'unsafe-inline'; the
  * rules for every class are in 11-studio.css.
  */
 export const ratioClass = (ratio: number): string =>

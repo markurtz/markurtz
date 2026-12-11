@@ -40,12 +40,12 @@ export interface SiteConfig {
   /** Mark's name, the site's name in every language. */
   readonly name: string;
   /**
-   * The site's public address, with its sub-path: the one place it is written (site-source N-023).
+   * The site's public address, with its sub-path: the one place it is written.
    * Canonicals, previews, feeds, the sitemap and llms.txt all use it; SITE_URL overrides it for one
    * build.
    */
   readonly url: string;
-  /** Where photos and films are served from: the R2 bucket's public address (media plan N-020). */
+  /** Where photos and films are served from: the R2 bucket's public address. */
   readonly media: string;
   /** The header menu. */
   readonly menu: readonly MenuEntry[];
@@ -62,7 +62,7 @@ export interface SiteConfig {
 /** The site's identity. */
 export const siteConfig: SiteConfig = {
   name: "Mark Kurtz",
-  // The canonical address (launch plan N-021): www and markurtz.github.io/markurtz/ redirect here.
+  // The canonical address: www and markurtz.github.io/markurtz/ redirect here.
   url: "https://markurtz.com/",
   media: "https://media.markurtz.com/",
   logotype: ["mar", "k", "urtz"],

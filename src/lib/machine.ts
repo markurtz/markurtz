@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The files written for machines rather than people (N-152): the blog's RSS, Atom and JSON feeds,
+ * The files written for machines rather than people: the blog's RSS, Atom and JSON feeds,
  * the sitemap, robots.txt, llms.txt and security.txt. Every address in them is absolute, and held
  * marks become plain words.
  *
@@ -112,7 +112,7 @@ export const jsonFeed = (): string => {
 
 /**
  * Every indexable page, for search engines. A preview build (/dev/ or a pull request's folder)
- * lists none, so its pages stay out of search (launch plan N-022).
+ * lists none, so its pages stay out of search.
  */
 export const sitemap = (
   preview: boolean = PREVIEW_BUILD,

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The Atom feed (N-152).
+// The Atom feed.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../../src/pages/blog/atom.xml";
 import { atom } from "../../../../src/lib/machine";

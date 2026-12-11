@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Shared setup for the browser tests (browser map, test pass N-035):
-// - `test` checks each test's intent and cadence tags (N-038, N-099) and answers the media host
-//   and YouTube's thumbnails from local images, so every run is offline (N-028). A request to any
+// Shared setup for the browser tests (browser map):
+// - `test` checks each test's intent and cadence tags and answers the media host
+//   and YouTube's thumbnails from local images, so every run is offline. A request to any
 //   other outside host fails the test, and so does an uncaught error in the page. A test tagged
 //   @live loads the real media host instead.
-// - `pageTable()` is every page in the built sitemap, in both themes (N-022, N-092).
+// - `pageTable()` is every page in the built sitemap, in both themes.
 // - `watchCsp()` and `axeViolations()` are the per-page checks; the accessibility check waits for
 //   the art near the screen to be drawn first (`artSettled()`), so it reads the finished page.
 import { readFileSync } from "node:fs";
@@ -25,7 +25,7 @@ export const DEV_PORT = 4322;
 
 export const THEMES = ["light", "dark"] as const;
 
-/** axe's WCAG 2.2 AA rule tags (0.1.0 public-site N-066). */
+/** axe's WCAG 2.2 AA rule tags. */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Hosts answered from local images instead of the network. */

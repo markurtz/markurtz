@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The icon gallery integration (N-077): the page is added under `astro dev` and never in a build.
+// The icon gallery integration: the page is added under `astro dev` and never in a build.
 import { describe, expect, test, vi } from "vitest";
 import { GALLERY_PATH, iconGallery } from "../../../src/astro/integration";
 

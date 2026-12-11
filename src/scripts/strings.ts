@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The interface strings a browser script writes (test pass N-053), read from the page's JSON block
+ * The interface strings a browser script writes, read from the page's JSON block
  * so the words stay in src/i18n/ui.ts.
  *
  * @module

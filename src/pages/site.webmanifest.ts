@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The web app manifest, written at build time so its colors come from the tokens (style pass N-024).
+// The web app manifest, written at build time so its colors come from the tokens.
 import type { APIRoute } from "astro";
 import { dark, palette } from "../lib/tokens";
 

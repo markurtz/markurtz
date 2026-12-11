@@ -13,6 +13,6 @@ if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi
 step types pnpm exec astro check --minimumSeverity warning
-# Every color from the brand tokens (style pass N-025).
+# Every color from the brand tokens.
 step colors node .config/mise/tasks/web/lib/colors.ts
 exit "$STATUS"

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The built site's machine files, with no browser (integration map rows 4, 5 and 6): the sitemap
+// The built site's machine files, with no browser (5 and 6): the sitemap
 // lists exactly the indexable pages, and the dev build's lists none; the feeds parse and llms.txt
 // links only built pages; every link preview is a built 1200 × 630 image.
 // @vitest-environment jsdom
@@ -35,7 +35,7 @@ const xml = (text: string): Document => {
 };
 
 describe("the sitemap", { tags: ["sanity"] }, () => {
-  test("lists exactly the indexable pages (test pass N-021)", () => {
+  test("lists exactly the indexable pages", () => {
     expect(sitemapPaths(site, ORIGIN).toSorted()).toEqual(indexable());
   });
 
@@ -78,7 +78,7 @@ describe("the feeds and llms.txt", { tags: ["sanity"] }, () => {
 });
 
 describe("the site address", { tags: ["sanity"] }, () => {
-  test("launch N-091, site-source N-092: feed entries, sitemap URLs and llms.txt links start with it", () => {
+  test("feed entries, sitemap URLs and llms.txt links start with it", () => {
     const addresses = [
       ...site.text("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g),
       ...site.text("blog/feed.xml").matchAll(/<link>([^<]+)<\/link>/g),
@@ -108,7 +108,7 @@ describe("link previews", { tags: ["sanity"] }, () => {
     ),
   ].toSorted();
 
-  test.each(images)("%s is a built 1200 × 630 image (art-sharing-api N-157)", async (url) => {
+  test.each(images)("%s is a built 1200 × 630 image", async (url) => {
     expect(url.startsWith(`${ORIGIN}/`)).toBe(true);
     const path = localPath(site, "", url.slice(ORIGIN.length)) as string;
     expect(site.has(path)).toBe(true);

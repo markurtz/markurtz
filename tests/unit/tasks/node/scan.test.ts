@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The license scan (generators map 10, test pass N-044): a runtime dependency passes when its SPDX
+// The license scan: a runtime dependency passes when its SPDX
 // expression holds with only the allowed licenses true, or when it is a listed exception.
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";

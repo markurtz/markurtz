@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Home (pages map row 4): the Person data, the stats, the featured cards and the rows of work.
+// Home: the Person data, the stats, the featured cards and the rows of work.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 

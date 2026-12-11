@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The small card (components map row 7): linked, or plain text for a coming-soon placeholder.
+// The small card: linked, or plain text for a coming-soon placeholder.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
