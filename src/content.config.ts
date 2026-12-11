@@ -4,7 +4,8 @@
 /**
  * The content collections. Records are one YAML file each in `content/<collection>/`, except the
  * posts, which stay one list; the labels, kit, accessibility statement and media list are single
- * documents; each page's words are a Markdown file in `content/pages/<lang>/`. A file that breaks its schema fails the build with its name and key.
+ * documents; each page's words are a Markdown file in `content/pages/<lang>/`. A file that breaks
+ * its schema fails the build with its name and key.
  *
  * @module
  */

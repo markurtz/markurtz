@@ -174,7 +174,7 @@ export const ui = {
     "item.descFilm": "A film from {title}, {place}.",
     "item.descPhoto": "Photo {n} of {total} from {title}, {place}.",
     "item.seeAll": "Back to {title}",
-    "item.licence": "CC BY-NC",
+    "item.license": "CC BY-NC",
     "item.thisFilm": "this film",
     "item.thisPhoto": "this photo",
     "embed.credit": "{title} · Mark Kurtz",

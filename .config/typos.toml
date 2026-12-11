@@ -24,6 +24,8 @@ extend-exclude = [
 ]
 
 [default]
+# US spelling, as the site's own words use: "licence" or "colour" is a typo here.
+locale = "en-us"
 # Hex strings such as commit SHAs, checksums and GitHub advisories are not words, nor is the
 # g<sha> suffix of a `git describe` version (v1.2.3-4-gabc1234).
 extend-ignore-re = ["\\b[0-9a-f]{7,64}\\b", "-g[0-9a-f]{7,40}\\b", "GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "\\([b]a\\)\\?sh"]
@@ -35,5 +37,9 @@ alls = "alls"
 Tre = "Tre"
 Pont = "Pont"
 Goin = "Goin"
+# axe-core, the accessibility checker the browser tests run.
+axe = "axe"
+# Renovate's own option name: minimumReleaseAgeBehaviour.
+Behaviour = "Behaviour"
 # The plan viewer's ".cite.nd" class.
 nd = "nd"

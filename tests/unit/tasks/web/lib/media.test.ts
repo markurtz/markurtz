@@ -25,7 +25,7 @@ import * as fc from "fast-check";
 import {
   clean,
   cli,
-  DEFAULT_LICENCE,
+  DEFAULT_LICENSE,
   makePreview,
   previews,
   PREVIEW_WIDTH,
@@ -221,7 +221,7 @@ films: []
     source: { name: "IMG_1.jpg", sha256: "3fa9c2e1".padEnd(64, "0") },
     alt: "A ship in the ice",
     credit: "Mark Kurtz",
-    licence: DEFAULT_LICENCE,
+    license: DEFAULT_LICENSE,
     preview: "data:image/webp;base64,UklGRg==",
   };
 
@@ -305,8 +305,8 @@ describe("the sync plan (N-028)", { tags: ["sanity"] }, () => {
   const doc = (): ReturnType<typeof parseDocument> =>
     parseDocument(`images:
   - { key: studio/a/01, width: 1, height: 1, widths: [480], placeholder: true }
-  - { key: studio/a/02, width: 1, height: 1, widths: [480], version: aaaaaaaa, source: { name: A.jpg, sha256: ${sha("a")} }, alt: A, licence: L }
-  - { key: studio/a/03, width: 1, height: 1, widths: [480], version: bbbbbbbb, source: { name: B.jpg, sha256: ${sha("b")} }, alt: B, licence: L }
+  - { key: studio/a/02, width: 1, height: 1, widths: [480], version: aaaaaaaa, source: { name: A.jpg, sha256: ${sha("a")} }, alt: A, license: L }
+  - { key: studio/a/03, width: 1, height: 1, widths: [480], version: bbbbbbbb, source: { name: B.jpg, sha256: ${sha("b")} }, alt: B, license: L }
   - { key: studio/a/04, width: 1, height: 1, widths: [480], placeholder: true }
   - { key: studio/other/09, width: 1, height: 1, widths: [480], placeholder: true }
 films: []
@@ -376,7 +376,7 @@ const sandbox = (
   for (const it of images.items.filter((i) =>
     String(i.get("key")).startsWith(`studio/${album}/`),
   )) {
-    for (const k of ["version", "source", "alt", "credit", "licence", "tags", "preview"])
+    for (const k of ["version", "source", "alt", "credit", "license", "tags", "preview"])
       it.delete(k);
     it.set("placeholder", true);
   }
@@ -513,7 +513,7 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
           widths: [480, 960, 1600, 2400],
           version: one?.source?.sha256.slice(0, 8),
           alt: "A ship",
-          licence: "CC BY-NC 4.0",
+          license: "CC BY-NC 4.0",
         }),
       );
       expect(one?.placeholder).toBeUndefined();
@@ -1036,20 +1036,20 @@ describe("blurred previews (media N-035, media N-037)", { tags: ["sanity"] }, ()
     height: 40
     widths: [40]
     alt: Me
-    licence: All rights reserved
+    license: All rights reserved
   - key: studio/far/01
     width: 2600
     height: 1733
     widths: [960, 480]
     version: aaaaaaaa
     alt: Far
-    licence: All rights reserved
+    license: All rights reserved
   - key: studio/far/02
     width: 10
     height: 10
     widths: [10]
     alt: Lost
-    licence: All rights reserved
+    license: All rights reserved
   - key: studio/far/03
     width: 10
     height: 10
@@ -1060,7 +1060,7 @@ describe("blurred previews (media N-035, media N-037)", { tags: ["sanity"] }, ()
     height: 10
     widths: [10]
     alt: Done
-    licence: All rights reserved
+    license: All rights reserved
     preview: data:image/webp;base64,UklGRg==
 films: []
 `;
@@ -1154,10 +1154,10 @@ describe("the command line", { tags: ["sanity"] }, () => {
       },
     ],
     [
-      ["pics", "--credit", "Me", "--licence=CC0", "--alt-file", "a.yaml"],
+      ["pics", "--credit", "Me", "--license=CC0", "--alt-file", "a.yaml"],
       {
         credit: "Me",
-        licence: "CC0",
+        license: "CC0",
         altFile: "a.yaml",
       },
     ],

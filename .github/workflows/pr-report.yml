@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Managed by markurtz/hello-agentic (version in .copier-answers.yml) — local edits are kept by copier update but may conflict
 # PR report: after each pr.yml run, labels the PR by path and upserts one report
 # comment. It has a write token, so it runs only the default branch's code: the
 # PR and its files come from the API.

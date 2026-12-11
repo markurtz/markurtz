@@ -15,7 +15,7 @@ min_version = "2026.11.0"
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 [env]
-# Local settings, ignored by git. No task reads any in 0.1.0 (DEVELOPING.md).
+# Local settings, ignored by git: only web:setup --media reads its own (DEVELOPING.md).
 _.file = ".env"
 # Stops the Astro CLI sending its own usage data while it builds.
 ASTRO_TELEMETRY_DISABLED = "1"
@@ -84,7 +84,7 @@ flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolc
 run = "bash .config/mise/tasks/lib/verb.sh test"
 
 [tasks.scan]
-description = "Secret, tool, dependency, workflow and licence scans (--settings: GitHub settings drift)"
+description = "Secret, tool, dependency, workflow and license scans (--settings: GitHub settings drift)"
 usage = '''
 flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
 flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"

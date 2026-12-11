@@ -10,7 +10,7 @@ describe("GridArt", { tags: ["sanity"] }, () => {
   test.each([
     [false, "grid-art"],
     [true, "grid-art grid-art--lg"],
-  ])("large %s: one labelled image of the cells asked for", async (large, cls) => {
+  ])("large %s: one labeled image of the cells asked for", async (large, cls) => {
     const art = (await mountSample("GridArt.astro", { large })).querySelector(
       ".grid-art",
     ) as HTMLElement;

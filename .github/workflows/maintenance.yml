@@ -78,7 +78,7 @@ jobs:
 
           - [ ] .github/SECURITY.md: the scope, the response times and the reporting link
           - [ ] .github/ACCESSIBILITY.md and the site's accessibility page: known limitations and the review date
-          - [ ] Account security: GitHub and every service the site uses sign in with 2FA (passkey or security key)
+          - [ ] Account security: GitHub and every service the site uses sign in with 2FA
           - [ ] Repository settings: run \`mise run scan --settings\` with an admin login and apply or fix any drift
 
           Set \`last-reviewed\` in \`.github/security-insights.yml\` to $today, and close this issue with the pull request.

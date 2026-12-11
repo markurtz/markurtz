@@ -73,14 +73,22 @@ export const headerSentence = (file: string, comment: string): string => {
   return sentence.replace(/[.:]$/, "").replace(/\|/g, "\\|") || TODO;
 };
 
-/** The block task a task file or lib helper belongs to: `repo:lint`, or the tasks that run a helper. */
+/**
+ * The block task a task file or lib helper belongs to: `repo:lint`, or the tasks that run a helper.
+ * tasks/lib/ holds helpers shared by every block, never a task of its own.
+ */
 export const owners = (all: string[], file: string): string[] => {
   const task = /^\.config\/mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
-  if (task) return [`${task[1]}:${task[2]}`];
+  if (task && task[1] !== "lib") return [`${task[1]}:${task[2]}`];
   const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
   if (!helper) return [];
   return all
-    .filter((f) => /^\.config\/mise\/tasks\/[^/]+\/[^/]+$/.test(f) && read(f).includes(helper))
+    .filter(
+      (f) =>
+        /^\.config\/mise\/tasks\/[^/]+\/[^/]+$/.test(f) &&
+        !f.startsWith(".config/mise/tasks/lib/") &&
+        read(f).includes(helper),
+    )
     .flatMap((f) => owners(all, f));
 };
 

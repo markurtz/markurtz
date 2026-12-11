@@ -28,7 +28,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 
 <!-- /table -->
 
-Test level per run: pull requests sanity, `main` regression, periodic nightly or weekly, and a PR labelled `ci:full` weekly with every block.
+Test level per run: pull requests sanity, `main` regression, periodic nightly or weekly, and a PR labeled `ci:full` weekly with every block.
 
 ## Actions and scripts
 

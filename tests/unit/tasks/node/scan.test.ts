@@ -3,8 +3,8 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// The licence scan (generators map 10, test pass N-044): a runtime dependency passes when its SPDX
-// expression holds with only the allowed licences true, or when it is a listed exception.
+// The license scan (generators map 10, test pass N-044): a runtime dependency passes when its SPDX
+// expression holds with only the allowed licenses true, or when it is a listed exception.
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { ALLOWED, main, problems, satisfies } from "../../../../.config/mise/tasks/node/scan";
@@ -69,7 +69,7 @@ describe("main", { tags: ["regression"] }, () => {
     expect(printed.log).toEqual(["-- node: checked 1 runtime packages (0 outside the allowlist)"]);
   });
 
-  test("fails on a disallowed licence, with a CI annotation in CI", () => {
+  test("fails on a disallowed license, with a CI annotation in CI", () => {
     const printed = captureConsole();
     expect(main({ CI: "true" }, () => JSON.stringify({ "GPL-3.0": [{ name: "b" }] }))).toBe(1);
     expect(printed.error).toEqual([expect.stringMatching(/^error: node:scan: b@/)]);

@@ -186,7 +186,7 @@ export const checkMedia = async (
 /** A source cropped to a preview JPEG. */
 const encode = async (source: Buffer): Promise<Buffer> =>
   sharp(source)
-    .resize(OG.width, OG.height, { fit: "cover", position: "centre" })
+    .resize(OG.width, OG.height, { fit: "cover", position: "center" })
     .jpeg({ quality: 82, progressive: true, mozjpeg: true })
     .toBuffer();
 
@@ -194,7 +194,7 @@ const encode = async (source: Buffer): Promise<Buffer> =>
 const fromFile = new Map<string, Promise<Buffer>>();
 
 /**
- * The preview JPEG for one key, cropped from the centre. A preview made from a file in the repo
+ * The preview JPEG for one key, cropped from the center. A preview made from a file in the repo
  * (the placeholder, which any build but the deploy build shows for every real photo, or a photo
  * kept here) is encoded once and shared.
  */

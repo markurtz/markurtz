@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Check the site's runtime licences"
+#MISE description="Check the site's runtime licenses"
 #USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports into <dir>"
 #USAGE flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml"
 #
-# The licence check writes no SARIF, and settings are repo's.
+# The license check writes no SARIF, and settings are repo's.
 set -euo pipefail
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
 exec mise run --quiet node:scan

@@ -6,7 +6,7 @@
 # so a version changes here only; Renovate bumps the catalog (npm manager).
 packages:
   - "."
-  # Libraries, each in its own folder (hello-agentic's layout): packages/icons.
+  # Libraries, each in its own folder: packages/icons.
   - "packages/*"
 
 catalog:
@@ -36,7 +36,7 @@ catalog:
   "@lhci/cli": 0.16.1
   # Reads .github/settings.toml for the settings helper (repo lint, scan, setup).
   smol-toml: 1.9.1
-  # The SPDX licence and exception ids, for the workflow contract test on allow-licenses.
+  # The SPDX license and exception ids, for the workflow contract test on allow-licenses.
   spdx-exceptions: 2.5.0
   spdx-license-ids: 3.0.24
   # TypeScript 6, the last JavaScript-API line, which TypeDoc and astro check need.

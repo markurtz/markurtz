@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-//MISE description="Fail on a runtime dependency licence outside the allowlist"
+//MISE description="Fail on a runtime dependency license outside the allowlist"
 //MISE hide=true
-//USAGE flag "--sarif-dir <dir>" help="Ignored: the licence check writes no SARIF"
+//USAGE flag "--sarif-dir <dir>" help="Ignored: the license check writes no SARIF"
 //USAGE flag "--settings" help="Ignored: settings are repo's"
 
 /**
- * Checks every runtime dependency's licence (`pnpm licenses list --prod`) against
+ * Checks every runtime dependency's license (`pnpm licenses list --prod`) against
  * the allowlist below, and fails on any that does not satisfy it. An SPDX
  * expression passes when its OR/AND/WITH logic holds with the allowed ids.
  *
@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** SPDX licence ids (lowercase) a runtime dependency may use. */
+/** SPDX license ids (lowercase) a runtime dependency may use. */
 export const ALLOWED = new Set([
   "apache-2.0",
   "apache-2.0 with llvm-exception",
@@ -36,8 +36,8 @@ export const ALLOWED = new Set([
 ]);
 
 /**
- * Packages allowed despite their licence, each with why. Matched by name prefix
- * and exact licence, so a new licence or another package still fails.
+ * Packages allowed despite their license, each with why. Matched by name prefix
+ * and exact license, so a new license or another package still fails.
  */
 export const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
   {
@@ -47,7 +47,7 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
   },
 ];
 
-/** pnpm's JSON: packages grouped by licence expression. */
+/** pnpm's JSON: packages grouped by license expression. */
 export type Report = Record<string, { name: string; versions?: string[] }[]>;
 
 /**
@@ -102,7 +102,7 @@ export const satisfies = (expression: string): boolean => {
 export const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
-/** The packages outside the allowlist in a pnpm licence report, one message each. */
+/** The packages outside the allowlist in a pnpm license report, one message each. */
 export const problems = (report: Report): { checked: number; messages: string[] } => {
   let checked = 0;
   const messages: string[] = [];
@@ -118,7 +118,7 @@ export const problems = (report: Report): { checked: number; messages: string[] 
 };
 
 /**
- * Checks the runtime dependencies' licences. Returns the exit code.
+ * Checks the runtime dependencies' licenses. Returns the exit code.
  *
  * @param list Runs `pnpm licenses list --prod --json`; tests pass their own.
  */

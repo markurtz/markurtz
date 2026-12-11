@@ -72,7 +72,6 @@ const hostedPaper = z
 /** Where a record sits in its list: pages show records in this order, not in file order. */
 const order = z.number().int().positive();
 
-/** One title held at a role or school. */
 /** One title, with its own dates when the role had more than one. */
 const titleSchema = z.strictObject({ title: text, when: text.optional() });
 
@@ -401,8 +400,8 @@ const mediaFacts = {
   alt: text.optional(),
   /** Who made it. */
   credit: text.optional(),
-  /** Its licence, such as "All rights reserved" or "CC BY-NC 4.0". */
-  licence: text.optional(),
+  /** Its license, such as "All rights reserved" or "CC BY-NC 4.0". */
+  license: text.optional(),
   /** A line shown under it where a page shows captions. */
   caption: text.optional(),
 };
@@ -436,19 +435,19 @@ const needsPreview = (
     });
 };
 
-/** A real file needs its alt text and licence; a placeholder has neither yet. */
+/** A real file needs its alt text and license; a placeholder has neither yet. */
 const needsFacts = <
   T extends {
     placeholder?: boolean | undefined;
     alt?: string | undefined;
-    licence?: string | undefined;
+    license?: string | undefined;
   },
 >(
   m: T,
   ctx: z.RefinementCtx,
 ): void => {
   if (m.placeholder) return;
-  for (const key of ["alt", "licence"] as const)
+  for (const key of ["alt", "license"] as const)
     if (!m[key])
       ctx.addIssue({
         code: "custom",
@@ -458,7 +457,7 @@ const needsFacts = <
 };
 
 /**
- * `media.yaml`: every image and film, with its size, alt text, credit and licence. A placeholder
+ * `media.yaml`: every image and film, with its size, alt text, credit and license. A placeholder
  * has no file yet and shows its drawing from `src/assets/placeholders/` until its photo or film is uploaded.
  */
 export const mediaSchema = z.strictObject({

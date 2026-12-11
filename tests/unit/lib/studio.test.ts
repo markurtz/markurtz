@@ -38,7 +38,7 @@ const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["imag
   widths: [10],
   version: "00000000",
   alt: key,
-  licence: "CC BY-NC 4.0",
+  license: "CC BY-NC 4.0",
   ...(tags ? { tags } : {}),
 });
 

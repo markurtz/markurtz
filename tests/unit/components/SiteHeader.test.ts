@@ -22,7 +22,7 @@ describe("SiteHeader", { tags: ["sanity"] }, () => {
       t("theme.system"),
     );
     expect(h.querySelector(".menu-btn")?.getAttribute("aria-label")).toBe(t("menu.open"));
-    // a labelled popover needs a role, or the label is dropped
+    // a labeled popover needs a role, or the label is dropped
     expect(h.querySelector("#menu")?.getAttribute("role")).toBe("dialog");
     expect(h.querySelector("#menu")?.getAttribute("aria-label")).toBe(t("menu.name"));
   });

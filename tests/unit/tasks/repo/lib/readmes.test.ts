@@ -45,6 +45,8 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     ".config/mise/tasks/repo/lint": "node .config/mise/tasks/repo/lib/check.ts tool.toml",
     ".config/mise/tasks/repo/lib/check.ts": "reads tool.toml",
     ".config/mise/tasks/web/build.ts": "x",
+    ".config/mise/tasks/web/test": "node .config/mise/tasks/lib/shared.ts",
+    ".config/mise/tasks/lib/shared.ts": "reused from .config/mise/tasks/lib/shared.ts",
     ".pre-commit-config.yaml": "args: [tool.toml]",
     "other.txt": "tool.toml",
   };
@@ -54,6 +56,7 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     tempRepo(files);
     expect(owners(all, ".config/mise/tasks/web/build.ts")).toEqual(["web:build"]);
     expect(owners(all, ".config/mise/tasks/repo/lib/check.ts")).toEqual(["repo:lint"]);
+    expect(owners(all, ".config/mise/tasks/lib/shared.ts")).toEqual(["web:test"]);
     expect(owners(all, "other.txt")).toEqual([]);
   });
 

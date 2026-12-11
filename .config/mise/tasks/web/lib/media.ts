@@ -43,7 +43,7 @@
  * Sizes are WebP at 480, 960, 1600 and 2400 px (never wider than the original), keeping the
  * metadata and the sidecar's repairs; `--strip-gps` leaves the location out. A film's poster is a
  * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
- * (asked, or from `--alt-file`), the credit Mark Kurtz and the licence CC BY-NC 4.0.
+ * (asked, or from `--alt-file`), the credit Mark Kurtz and the license CC BY-NC 4.0.
  *
  * Each photo also gets a blurred preview in media.yaml (media N-035): a 16-pixel-wide WebP data URI
  * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
@@ -94,8 +94,8 @@ import { storageFromEnv, type Storage } from "./storage.ts";
 
 /** The widths the site serves, in px (src/lib/html.ts reads them from media.yaml). */
 export const WIDTHS = [480, 960, 1600, 2400] as const;
-/** The licence a new photo or film gets unless `--licence` says otherwise. */
-export const DEFAULT_LICENCE = "CC BY-NC 4.0";
+/** The license a new photo or film gets unless `--license` says otherwise. */
+export const DEFAULT_LICENSE = "CC BY-NC 4.0";
 /** The credit a new photo or film gets unless `--credit` says otherwise. */
 export const DEFAULT_CREDIT = "Mark Kurtz";
 /** The neighbor limits for a location between two photos. */
@@ -684,7 +684,7 @@ export interface Entry {
   readonly placeholder?: boolean | undefined;
   readonly alt?: string | undefined;
   readonly credit?: string | undefined;
-  readonly licence?: string | undefined;
+  readonly license?: string | undefined;
   readonly tags?: PhotoTags | undefined;
   /** When it was taken, local time with its offset (test pass N-052). */
   readonly taken?: string | undefined;
@@ -896,7 +896,7 @@ export interface RunOptions {
   /** The labels file with the tag lists (default content/labels.yaml). */
   readonly labelsYaml?: string | undefined;
   readonly credit?: string | undefined;
-  readonly licence?: string | undefined;
+  readonly license?: string | undefined;
   /** Answers every question with yes and asks for no alt text (it must then be in the alt file). */
   readonly yes?: boolean | undefined;
   /** A YAML or JSON map of file name to alt text, instead of asking. */
@@ -1230,7 +1230,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
           tags: tagsOf.get(s.file),
           alt: altOf.get(s.file),
           credit: o.credit ?? DEFAULT_CREDIT,
-          licence: o.licence ?? DEFAULT_LICENCE,
+          license: o.license ?? DEFAULT_LICENSE,
         };
         await upload(s.file, named);
         putEntry(doc, named);
@@ -1464,7 +1464,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
     prune: flags.has("prune"),
     tagsOnly: flags.has("tags-only"),
     credit: text("credit"),
-    licence: text("licence"),
+    license: text("license"),
     yes: flags.has("yes"),
     altFile: text("alt-file"),
   };

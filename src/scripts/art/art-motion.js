@@ -671,9 +671,9 @@ function buildWeb(r) {
   // (round 7) one base web for every picture: it fills the picture's whole frame edge to edge (the 1000 x 625
   // window a header picture is seen through, or the whole tile or cover), is tied down along the frame's edge and
   // has faded right out by the time it gets there. The same lattice, scaled to the frame, sits under every picture;
-  // only what the picture does to it (stretch, shape, colour) differs.
-  // (round 9) the frame is centred on the picture's subject; on cards and tiles (not page tops) the picture is also
-  // re-centred, so the subject sits in the middle of its web (some covers had it drawn off to the left)
+  // only what the picture does to it (stretch, shape, color) differs.
+  // (round 9) the frame is centered on the picture's subject; on cards and tiles (not page tops) the picture is also
+  // re-centered, so the subject sits in the middle of its web (some covers had it drawn off to the left)
   const hero = vb[2] === 1920 && vb[3] === 660, FW = hero ? 1150 : vb[2], FH = hero ? 720 : vb[3];
   const F = [C[0] - FW / 2, C[1] - FH / 2, FW, FH];
   if (svg.dataset.view !== "page") {
@@ -682,9 +682,9 @@ function buildWeb(r) {
   }
   { let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9; parts.forEach(({ bb }) => { a0 = Math.min(a0, bb[0]); b0 = Math.min(b0, bb[1]); a1 = Math.max(a1, bb[2]); b1 = Math.max(b1, bb[3]); });
     const m = 0.1 * S; if (a0 - m < F[0]) { F[2] += F[0] - (a0 - m); F[0] = a0 - m; } if (b0 - m < F[1]) { F[3] += F[1] - (b0 - m); F[1] = b0 - m; } F[2] = Math.max(F[2], a1 + m - F[0]); F[3] = Math.max(F[3], b1 + m - F[1]); }
-  const RX = F[2] / 2, RY = F[3] / 2, FC = [F[0] + RX, F[1] + RY]; // rho: 0 at the centre, 1 on the frame's edge
-  // (round 5) the web is densest at the centre and opens out toward the edges: an even lattice is pulled in
-  // radially (rho -> rho * (WA + (1 - WA) * rho)), so spacing is about WA x g at the centre and grows outward
+  const RX = F[2] / 2, RY = F[3] / 2, FC = [F[0] + RX, F[1] + RY]; // rho: 0 at the center, 1 on the frame's edge
+  // (round 5) the web is densest at the center and opens out toward the edges: an even lattice is pulled in
+  // radially (rho -> rho * (WA + (1 - WA) * rho)), so spacing is about WA x g at the center and grows outward
   // (round 8) the same grid on every picture: WCOL columns by WROW rows across the frame, whatever its size
   const WA = 0.88, WCOL = 14, WROW = 10, g = F[2] / WCOL, h = F[3] / WROW;
   const rr = r.rings.map((q) => +(q.el.querySelector("circle") || /* v8 ignore next -- a ring is a group with a circle in it, so this fallback never runs */ { getAttribute: () => 2 }).getAttribute("r")).filter((v) => v > 0);
@@ -700,13 +700,13 @@ function buildWeb(r) {
     rows.push(us.map((u) => {
       const v = j / NR, rho = Math.max(Math.abs(u), Math.abs(v)), edge = rho > 0.999;
       const wv = WA + (1 - WA) * rho, x = FC[0] + u * RX * wv, y = FC[1] + v * RY * wv;
-      // near: colour toward the centre; tie: how free it is to move (none on the edge, where it is pinned)
+      // near: color toward the center; tie: how free it is to move (none on the edge, where it is pinned)
       const near = 1 - smooth(0.05, 0.98, rho), tie = edge ? 0 : 1 - smooth(0.78, 1, rho);
       const n = { x, y, u, rho, near, fade: edge ? 0 : 1, edge, tie, px: x, py: y, hide: 1, cov: 0, reg: -1 };
       nodes.push(n); return n;
     }));
   }
-  // strands: along each row, and zipped between neighbouring rows; points on the edge only hold strands running
+  // strands: along each row, and zipped between neighboring rows; points on the edge only hold strands running
   // inward, never to each other, so the web reads as fading into the background rather than ending in a border
   const links = [], link = (a, b) => { if (!(a.edge && b.edge)) links.push([a, b]); };
   rows.forEach((row, k) => {
@@ -837,7 +837,7 @@ function buildWeb(r) {
   const grid = new Map(); nodes.forEach((n) => { const k2 = `${Math.floor(n.x / g)},${Math.floor(n.y / g)}`; if (!grid.has(k2)) grid.set(k2, []); grid.get(k2).push(n); });
   if (r.kind === "professional" && parts[3]) parts[3].samples.forEach(([x, y], k, A) => k % 3 === 0 && anchors.push({ j: 3, t: k / (A.length - 1), x, y, zone: 1 }));
   links.forEach((l) => (l.L0 = Math.hypot(l[1].x - l[0].x, l[1].y - l[0].y)));
-  // colour by level: slate at rest on the edges, teal toward the centre, bright teal where the web is working
+  // color by level: slate at rest on the edges, teal toward the center, bright teal where the web is working
   const lvCol = (t, A) => rgb(t < 0.62 ? mixc(A[0], A[1], t / 0.62) : mixc(A[1], hex(ART.glowBright), (t - 0.62) / 0.38));
   const ink = [...Array(BANDS).keys()].map((b) => lvCol(b / (BANDS - 1), WEB_INK)), line = [...Array(BANDS).keys()].map((b) => lvCol(b / (BANDS - 1), WEB_LINE));
   // a hand-drawn wobble for each strand, fixed per strand (used by the sketched stroke style)
@@ -982,8 +982,8 @@ function renderWeb(r, mode, k, glow) {
   const lag = new Float32Array(nA);
   const mNow = new Float32Array(nA);
   for (let q = 0; q < nA; q++) { const mN = tb.M[ci * nA + q] * (1 - cf) + tb.M[(ci + 1) * nA + q] * cf; mNow[q] = mN; lag[q] = Math.hypot(fx[q] - cx(q), fy[q] - cy(q)) / gg + 0.8 * Math.abs(fm[q] - mN); }
-  // (round 6) the colour ring: a smooth ring runs in from the edge each loop and the web settles to its resting
-  // gradient behind it; played once at the top of a page, the web fills in with colour from the edge inward
+  // (round 6) the color ring: a smooth ring runs in from the edge each loop and the web settles to its resting
+  // gradient behind it; played once at the top of a page, the web fills in with color from the edge inward
   const u = p || 0, front = 1.2 - 1.45 * u, env = Math.sin(Math.PI * clamp01(u)) ** 0.6;
   const ringAt = (rho) => 0.42 * Math.exp(-((rho - front) ** 2) / 0.018) * env;
   const settle = (rho) => (tb.periodic ? 1 : 0.3 + 0.7 * smooth(front - 0.04, front + 0.16, rho));
@@ -1020,7 +1020,7 @@ function renderWeb(r, mode, k, glow) {
     const op = n.fa * n.fade * n.hide * (0.8 + 0.2 * Math.min(1, n.lv));
     if (n.op === undefined || Math.abs(op - n.op) > 0.01 || (op < 0.01) !== (n.op < 0.01)) { n.el.style.opacity = op < 0.999 ? f2(op) : ""; n.el.style.display = op < 0.01 ? "none" : ""; n.op = op; }
   }
-  // strands, grouped by colour level (resting gradient + ring + stress) and by how far they have faded
+  // strands, grouped by color level (resting gradient + ring + stress) and by how far they have faded
   const B = Wb.BANDS, LV = Wb.LEV.length, d = Wb.paths.map(() => []);
   const put = (lv, f, s) => { if (f < 0.04) return; const b = Math.max(0, Math.min(B - 1, Math.round(Math.min(1, lv) * (B - 1)))), l = Math.min(LV - 1, Math.max(0, Math.round((1 - f) / 0.15))); d[b * LV + l].push(s); };
   const sk = Wb.style === "sketch", ties = [];
@@ -1056,7 +1056,7 @@ function renderWeb(r, mode, k, glow) {
     /* v8 ignore next -- every link's fade is 1 in 0.1.0 */ if (l.fade < 0.04) continue;
     const [a, b] = l;
     const hl = 1;
-    // a stretched strand carries more of the load, so it colours in
+    // a stretched strand carries more of the load, so it colors in
     const dx = b.px - a.px, dy = b.py - a.py, strain = Math.max(0, Math.hypot(dx, dy) / l.L0 - 1);
     const lv = (a.lv + b.lv) / 2 + Math.min(0.5, 1.6 * strain);
     if (act.length && nearSolid(Math.min(a.px, b.px), Math.min(a.py, b.py), Math.max(a.px, b.px), Math.max(a.py, b.py))) { cutStrand(l, a, b, lv, sk); continue; }

@@ -3,7 +3,7 @@
 # Pull requests: the stage pipeline in ci.yml at the sanity level, dependency
 # review, then `ci-ok`, which with `pr | hygiene` (pr-hygiene.yml) is a required
 # check. Read-only token; fork PRs run the same jobs with no secrets. A PR
-# labelled ci:full runs every block at the weekly level: add the label and rerun
+# labeled ci:full runs every block at the weekly level: add the label and rerun
 # (the labels job reads labels live). release.yml dispatches this workflow on a
 # release PR's branch, since a PR opened with the built-in token starts no run.
 # A PR that changes .github/ also dry-runs main, release, deploy and periodic:
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Fails on a new dependency with a known vulnerability or a licence outside
+      # Fails on a new dependency with a known vulnerability or a license outside
       # the allowlist (the same list as node:scan).
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         if: ${{ !env.ACT }}

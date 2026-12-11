@@ -20,7 +20,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `content/labels.yaml` | The labels file: the only values filters may narrow by. |
 | `content/uses.yaml` | `uses.yaml`: the kit page's groups. |
 | `content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
-| `content/media.yaml` | `media.yaml`: every image and film, with its size, alt text, credit and licence. |
+| `content/media.yaml` | `media.yaml`: every image and film, with its size, alt text, credit and license. |
 | `content/pages/<lang>/<page>.md` | Each page's words: front matter for its head and short copy, the body for its prose. |
 
 ## Held facts
@@ -222,8 +222,8 @@ Each of `groups`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `licence`, `caption` | Every photo and picture. |
-| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `licence`, `caption` | Every film. |
+| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption` | Every photo and picture. |
+| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption` | Every film. |
 
 Each of `images`:
 
@@ -241,7 +241,7 @@ Each of `images`:
 | `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
-| `licence` | no | text | Its licence, such as "All rights reserved" or "CC BY-NC 4.0". |
+| `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
 | `caption` | no | text | A line shown under it where a page shows captions. |
 
 Each of `films`:
@@ -258,7 +258,7 @@ Each of `films`:
 | `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to (photo tags plan N-020), each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
-| `licence` | no | text | Its licence, such as "All rights reserved" or "CC BY-NC 4.0". |
+| `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
 | `caption` | no | text | A line shown under it where a page shows captions. |
 
 ### Page files

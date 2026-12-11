@@ -22,7 +22,7 @@ import { readPolicy } from "./.config/mise/tasks/lib/coverage.ts";
 
 const policy = readPolicy();
 
-/** Intent and cadence tags (hello-agentic's model; tests/README.md says when each runs). */
+/** Intent and cadence tags (tests/README.md says when each runs). */
 const TAGS = [
   { name: "smoke", description: "Critical paths: every run, the commit hook included" },
   { name: "sanity", description: "Main paths and expected edge cases: every pull request" },

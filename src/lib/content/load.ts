@@ -111,7 +111,6 @@ const fail = (name: RecordCollection | DocumentCollection, issues: string[]): vo
   if (issues.length) throw new ContentError(collectionPath(name), issues);
 };
 
-/** A collection's records in their `order`; fails when a file's name and its record's id differ. */
 /**
  * Where posts live: an external post is a file (`<yyyy-mm>-<slug>.yaml`), a hosted post a folder
  * (`<yyyy-mm>-<slug>/index.mdx`); a folder starting with `_` is a template.

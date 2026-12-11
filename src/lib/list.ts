@@ -65,7 +65,7 @@ export interface JumpMark {
 /** The fewest stops a jump bar shows. */
 export const MIN_JUMPS = 3;
 
-/** Jump marks for groups labelled by year, newest first, placed on the span of years. */
+/** Jump marks for groups labeled by year, newest first, placed on the span of years. */
 export const yearMarks = (
   groups: readonly { id: string; year: number; n: number }[],
 ): JumpMark[] => {

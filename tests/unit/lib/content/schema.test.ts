@@ -255,17 +255,17 @@ describe("images and public/ (N-097)", { tags: ["sanity"] }, () => {
     expect(error.message).toMatch(/alt/);
   });
 
-  test("a real file without a licence fails", () => {
+  test("a real file without a license fails", () => {
     const error = errorOf(
       readWith("media.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
-          m["key"] === "site/avatar" ? { ...m, licence: undefined } : m,
+          m["key"] === "site/avatar" ? { ...m, license: undefined } : m,
         );
         return media;
       }),
     );
-    expect(error.message).toMatch(/licence/);
+    expect(error.message).toMatch(/license/);
   });
 
   test("a tag not in its group's list fails and names it (photo-tags N-090)", () => {
@@ -281,9 +281,9 @@ describe("images and public/ (N-097)", { tags: ["sanity"] }, () => {
     expect(error.message).toMatch(/site\/avatar: unknown subject tag "unicorn"/);
   });
 
-  test("every real image has alt text and a licence", () => {
+  test("every real image has alt text and a license", () => {
     for (const m of [...content.media.images, ...content.media.films].filter((i) => !i.placeholder))
-      expect([m.key, Boolean(m.alt && m.licence)]).toEqual([m.key, true]);
+      expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);
   });
 
   test("every paper the site hosts is in public/papers, and every file there is linked", () => {
@@ -376,7 +376,7 @@ describe("field rules (content map rows 5 to 8)", { tags: ["sanity"] }, () => {
     ["a bad key", { key: "Studio/A B" }, "key"],
     ["a bad version", { version: "XYZ" }, "version"],
     ["a bad sha256", { source: { name: "a.jpg", sha256: "abc" } }, "source.sha256"],
-    ["an unknown tag group", { tags: { colour: ["red"] } }, "tags"],
+    ["an unknown tag group", { tags: { mood: ["red"] } }, "tags"],
     ["a bad capture time", { taken: "2024-12-28 09:25" }, "taken"],
     [
       "a preview that isn't a WebP data URI",

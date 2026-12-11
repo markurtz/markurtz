@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Every entry of a dependency review's `allow-licenses` is an SPDX licence id
+// Every entry of a dependency review's `allow-licenses` is an SPDX license id
 // or expression, checked against the SPDX lists. The action rejects anything else at run time,
 // as it did with a bare `LLVM-exception`. Its license exceptions name every platform package of
 // sharp's image library the lockfile lists, so a sharp update never fails on a new one.
@@ -33,13 +33,13 @@ const spdxProblem = (expression: string): string | undefined => {
       return tokens[at++] === ")" || fail(`${expression}: a ( is never closed`);
     }
     if (!token || ["AND", "OR", "WITH", ")"].includes(token))
-      return fail(`${expression}: a licence id is missing`);
+      return fail(`${expression}: a license id is missing`);
     const id = token.replace(/\+$/, "");
     if (!LICENSES.has(id.toLowerCase()) && !id.startsWith("LicenseRef-"))
       return fail(
         EXCEPTIONS.has(id.toLowerCase())
-          ? `${id} is an exception: write it as <licence> WITH ${id}`
-          : `${id} is not an SPDX licence id`,
+          ? `${id} is an exception: write it as <license> WITH ${id}`
+          : `${id} is not an SPDX license id`,
       );
     if (tokens[at] !== "WITH") return true;
     at++;
@@ -58,7 +58,7 @@ const spdxProblem = (expression: string): string | undefined => {
   return problem;
 };
 
-describe("dependency review's licence list", { tags: ["smoke"] }, () => {
+describe("dependency review's license list", { tags: ["smoke"] }, () => {
   test("every allow-licenses entry is an SPDX id or expression", () => {
     const problems = allSteps()
       .filter((s) => DEPENDENCY_REVIEW.test(s.uses ?? ""))
@@ -83,12 +83,12 @@ describe("spdxProblem", { tags: ["sanity"] }, () => {
     ["(MIT OR Apache-2.0) AND BSD-3-Clause", undefined],
     ["Apache-2.0+", undefined],
     ["LicenseRef-custom", undefined],
-    ["LLVM-exception", "LLVM-exception is an exception: write it as <licence> WITH LLVM-exception"],
-    ["MTI", "MTI is not an SPDX licence id"],
+    ["LLVM-exception", "LLVM-exception is an exception: write it as <license> WITH LLVM-exception"],
+    ["MTI", "MTI is not an SPDX license id"],
     ["MIT WITH Nothing-exception", "Nothing-exception is not an SPDX exception"],
     ["(MIT OR ISC", "(MIT OR ISC: a ( is never closed"],
     ["MIT ISC", "MIT ISC: unexpected ISC"],
-    ["MIT AND", "MIT AND: a licence id is missing"],
+    ["MIT AND", "MIT AND: a license id is missing"],
   ])("%s", (expression, problem) => {
     expect(spdxProblem(expression)).toBe(problem);
   });

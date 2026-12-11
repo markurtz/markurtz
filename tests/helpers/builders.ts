@@ -177,7 +177,7 @@ export const buildImage = (overrides: Partial<Image> = {}): Image => ({
   widths: [480, 960, 1600, 2400],
   version: "0123abcd",
   alt: "A photo.",
-  licence: "CC BY-NC 4.0",
+  license: "CC BY-NC 4.0",
   preview: "data:image/webp;base64,UklGRg==",
   ...overrides,
 });
