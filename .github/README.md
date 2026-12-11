@@ -53,6 +53,12 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 
 <!-- /table -->
 
+## Dry runs
+
+`main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
+
+`pr.yml` dry-runs all four whenever a pull request changes `.github/`, so a broken workflow fails its pull request instead of `main`. To run one by hand, dispatch it with `dry_run` set. `tests/unit/github/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
+
 ## Settings and policy files
 
 | File | What it is |

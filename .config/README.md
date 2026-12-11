@@ -26,3 +26,7 @@ Each tool's configuration, read by the mise tasks in [mise/](mise/README.md). `m
 | `zizmor.yml` | [zizmor](https://docs.zizmor.sh/): workflow security | `repo:scan` |
 
 <!-- /table -->
+
+## act/
+
+`act/` holds what [act](https://nektosact.com) needs to run the workflows locally for `repo:test --int`: `actrc` (the runner image, pinned by digest, for both GitHub runners, and offline action fetching), and `vars.env` and `secrets.env` with fake values only. Real secrets never go to act. [tests/README.md](../tests/README.md#testing-workflows) says what the act runs check.

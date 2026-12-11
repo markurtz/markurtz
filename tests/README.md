@@ -48,6 +48,21 @@ INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integr
 
 `--changed` limits any run to the tests related to files that differ from `HEAD`.
 
+## Testing workflows
+
+The workflows in `.github/` are tested in four layers, all without pushing. `mise run repo:test` runs them; the commit hook runs the first.
+
+| Layer | Where | What it checks | When |
+| :---- | :---- | :------------- | :--- |
+| Contract rules | `tests/unit/github/*.test.ts` | Each file is one rule over every workflow and action: pins, permissions, inputs, secrets, the egress firewall, gates that see every job, dry-run guards, the act skip list, thin steps and more. Each says what it checks in its header | Every run, from smoke |
+| Scripts | `tests/unit/github/scripts/` | The logic in `.github/scripts/`, against a fake GitHub API (`tests/helpers/github-script.ts`) or fake commands, at 100% of lines | From sanity |
+| Recorded events | `tests/fixtures/events/` | One event per trigger a workflow runs on, as GitHub sends it, for act. A contract rule fails a trigger with no fixture, and a fixture no workflow runs on | Read by act |
+| act | `.config/mise/tasks/repo/lib/act.ts`, `.config/act/` | `repo:test --int` plans every workflow against every fixture, runs `ci.yml`'s `changes` job for real in Docker, and from `--regression` runs every stage. Never in CI, which runs the workflows themselves | `--int` |
+
+A workflow step stays thin: at most ten lines of glue around one `mise run` task or one script in `.github/scripts/`, where its logic has tests. A step that only works on GitHub carries `if: ${{ !env.ACT }}`, and a step that pushes, publishes, comments or opens an issue is skipped in a dry run (see [.github/README.md](../.github/README.md#dry-runs)).
+
+act needs Docker. It runs on fake variables and secrets from `.config/act/`, never real ones, and keeps each run's output in `.cache/act/`.
+
 ## Coverage
 
 `.config/coverage.toml` holds the policy (N-039): fixed at 100% of lines, statements and functions and 95% of branches, over `src/`, the art scripts, the mise helper libraries and the packages. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.

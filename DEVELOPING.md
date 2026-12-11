@@ -224,6 +224,8 @@ The deploy passes the token to the build, and only the build for the site root u
 
 `mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Every browser run is offline. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
 
+The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/README.md#dry-runs).
+
 `repo:test --int` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
 
 ## Git Hook
