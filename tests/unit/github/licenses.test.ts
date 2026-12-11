@@ -5,10 +5,12 @@
 // Every entry of a dependency review's `allow-licenses` is an SPDX license id
 // or expression, checked against the SPDX lists. The action rejects anything else at run time,
 // as it did with a bare `LLVM-exception`. Its license exceptions name every platform package of
-// sharp's image library the lockfile lists, so a sharp update never fails on a new one.
+// sharp's image library the lockfile lists, so a sharp update never fails on a new one. Its
+// licenses match node:scan's, and node:scan excuses each npm package it allows by license.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
+import { ALLOWED, EXCEPTIONS as SCAN_EXCEPTIONS } from "../../../.config/mise/tasks/node/scan.ts";
 import { allSteps, where } from "../../helpers/workflows";
 
 const require = createRequire(import.meta.url);
@@ -109,5 +111,34 @@ describe("the dependency review's exceptions", { tags: ["smoke"] }, () => {
       .toSorted();
     expect(locked.length).toBeGreaterThan(0);
     expect(listed).toEqual(locked);
+  });
+});
+
+/** The dependency review step's entries for one key, split on commas. */
+const reviewEntries = (key: string): string[] =>
+  allSteps()
+    .filter((s) => DEPENDENCY_REVIEW.test(s.uses ?? ""))
+    .flatMap((s) => String(s.with[key] ?? "").split(","))
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
+  test("allow the same licenses", () => {
+    expect(
+      reviewEntries("allow-licenses")
+        .map((id) => id.toLowerCase())
+        .toSorted(),
+    ).toEqual([...ALLOWED].toSorted());
+  });
+
+  test("node:scan excuses every sharp and sentry package the review allows", () => {
+    const npm = reviewEntries("allow-dependencies-licenses")
+      .filter((purl) => purl.startsWith("pkg:npm/"))
+      .map((purl) => decodeURIComponent(purl.slice("pkg:npm/".length)))
+      .filter((name) => name.startsWith("@img/sharp-") || name === "sentry");
+    expect(npm.length).toBeGreaterThan(0);
+    expect(npm.filter((name) => !SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)))).toEqual(
+      [],
+    );
   });
 });

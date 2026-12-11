@@ -96,10 +96,30 @@ jobs:
           # @lhci/cli's rimraf 3 (dev only, though GitHub counts pnpm's packages as
           # runtime); the fix is in glob 14, which rimraf 3 can't use.
           allow-ghsas: GHSA-c6wh-w8c3-cv3g
-          allow-licenses: Apache-2.0, Apache-2.0 WITH LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, Unicode-3.0, Unicode-DFS-2016, Zlib
-          # sharp's image library (LGPL-3.0), used at build time only (node:scan's exception).
-          # Every platform's package the lockfile lists.
+          # The same list as node:scan's ALLOWED (a test keeps them in step).
+          allow-licenses: 0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-3.0, CC-BY-4.0, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, PSF-2.0, Unicode-3.0, Unicode-DFS-2016, Zlib
+          # Packages allowed despite their license, none of which ships in the site:
+          # - reuse (GPL-3.0-or-later) and python-debian (GPL-2.0-or-later): the
+          #   licensing check's dev tool, from its mise lockfile.
+          # - yamllint (GPL-3.0): the YAML lint dev tool, from its mise lockfile.
+          # - sharp's image library (LGPL-3.0), used at build time only (node:scan's
+          #   exceptions): every libvips platform package the lockfile lists, and the
+          #   wasm32 and win32 builds.
+          # - vscode-css-languageservice and vscode-html-languageservice: MIT code with
+          #   CC-BY-SA-2.5 data, used by the Astro editor and type check tooling.
+          # - sentry 0.50.0 (FSL-1.1-Apache-2.0, not open source): reached through
+          #   Lighthouse, a dev-only audit tool.
           allow-dependencies-licenses: >-
+            pkg:pypi/reuse,
+            pkg:pypi/python-debian,
+            pkg:pypi/yamllint,
+            pkg:npm/%40img/sharp-wasm32,
+            pkg:npm/%40img/sharp-win32-arm64,
+            pkg:npm/%40img/sharp-win32-ia32,
+            pkg:npm/%40img/sharp-win32-x64,
+            pkg:npm/vscode-css-languageservice,
+            pkg:npm/vscode-html-languageservice,
+            pkg:npm/sentry,
             pkg:npm/%40img/sharp-libvips-darwin-arm64,
             pkg:npm/%40img/sharp-libvips-darwin-x64,
             pkg:npm/%40img/sharp-libvips-linux-arm,

@@ -20,16 +20,20 @@ import { fileURLToPath } from "node:url";
 
 /** SPDX license ids (lowercase) a runtime dependency may use. */
 export const ALLOWED = new Set([
+  "0bsd",
   "apache-2.0",
   "apache-2.0 with llvm-exception",
   "blueoak-1.0.0",
   "bsd-2-clause",
   "bsd-3-clause",
+  "cc-by-3.0",
+  "cc-by-4.0",
   "cc0-1.0",
   "isc",
   "mit",
   "mpl-2.0",
   "ofl-1.1",
+  "psf-2.0",
   "unicode-3.0",
   "unicode-dfs-2016",
   "zlib",
@@ -44,6 +48,21 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
     prefix: "@img/sharp-libvips-",
     license: "LGPL-3.0-or-later",
     reason: "sharp's image library: used by Astro at build time only, never shipped in the site",
+  },
+  {
+    prefix: "@img/sharp-wasm32",
+    license: "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+    reason: "sharp's WebAssembly build of the same library: build time only",
+  },
+  {
+    prefix: "@img/sharp-win32-",
+    license: "Apache-2.0 AND LGPL-3.0-or-later",
+    reason: "sharp's Windows builds of the same library: build time only",
+  },
+  {
+    prefix: "sentry",
+    license: "FSL-1.1-Apache-2.0",
+    reason: "reached through Lighthouse, a dev-only audit tool; never shipped in the site",
   },
 ];
 
