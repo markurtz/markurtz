@@ -334,3 +334,6 @@ packages/*/dist/
 
 # web:setup --media without MEDIA_DRIVER=r2 writes here, for trying it out locally.
 public/media/
+
+# infra:plan's saved plan, applied by infra:apply (never committed).
+infra/tfplan

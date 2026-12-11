@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+# infra block pins: OpenTofu for the Cloudflare account in infra/. Renovate's mise
+# manager bumps it; the Cloudflare provider's version is pinned in infra/versions.tf
+# and locked in infra/.terraform.lock.hcl.
+[tools]
+opentofu = "1.13.11"

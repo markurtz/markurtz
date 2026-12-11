@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Apply the plan infra:plan saved, exactly as it was shown"
+#
+# Applies only infra/tfplan, never a fresh plan, so what changes is what the
+# plan showed. OpenTofu refuses a saved plan once the state has moved on since,
+# so a stale plan stops here rather than applying over someone else's change.
+# Needs a write CLOUDFLARE_API_TOKEN and the same variables as infra:plan.
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/infra/lib/tofu.sh
+source .config/mise/tasks/infra/lib/tofu.sh
+
+if [ ! -f "$INFRA_DIR/$INFRA_PLAN" ]; then
+	echo "infra: no saved plan at $INFRA_DIR/$INFRA_PLAN; run mise run infra:plan first" >&2
+	exit 1
+fi
+tofu_require CLOUDFLARE_API_TOKEN
+tofu_backend_init
+tofu_state apply -input=false -lock-timeout=5m "$INFRA_PLAN"
