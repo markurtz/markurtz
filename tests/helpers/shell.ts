@@ -39,8 +39,8 @@ const fakeScript = (dir: string, name: string, fake: Fake): string =>
  *
  * @param task The task's path in the repo, such as `.config/mise/tasks/repo/scan`.
  * @param fakes The commands to fake, by name.
- * @param options The task's environment (mise's usage_* values and the like), its arguments, and
- *   the bash to run it with (`/bin/bash` for macOS's 3.2).
+ * @param options The task's environment (mise's usage_* values and the like), its arguments, the
+ *   bash to run it with (`/bin/bash` for macOS's 3.2), and other files the folder holds.
  */
 export const runTask = (
   task: string,
@@ -49,9 +49,15 @@ export const runTask = (
     env = {},
     args = [],
     shell = "bash",
-  }: { env?: Readonly<Record<string, string>>; args?: readonly string[]; shell?: string } = {},
+    files = {},
+  }: {
+    env?: Readonly<Record<string, string>>;
+    args?: readonly string[];
+    shell?: string;
+    files?: Readonly<Record<string, string>>;
+  } = {},
 ): ShellRun => {
-  const dir = tempDir();
+  const dir = tempDir(files);
   for (const file of [task, ".config/mise/tasks/lib/task.sh"]) {
     writeIn(dir, file, "");
     copyFileSync(file, join(dir, file));

@@ -7,8 +7,7 @@
 #
 # Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links
 # only; `test --int` checks external ones) and node:lint over the JavaScript and
-# TypeScript helpers. Whole repo: typos, jactionlint, the two lockfiles (once
-# committed), reuse, .github/settings.toml's shape and the CHANGELOG's section
+# TypeScript helpers. Whole repo: typos, jactionlint, mise.lock, reuse, .github/settings.toml's shape and the CHANGELOG's section
 # order.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
@@ -33,9 +32,13 @@ if [ -n "${FILES[*]:-}" ]; then
 fi
 step spelling typos --config .config/typos.toml
 step workflows jactionlint --config-file .config/jactionlint.yaml
-# Offline: every `uses:` and every tool and platform has a locked entry.
-if [ -f .github/workflows/actions.lock ]; then step "actions lockfile" gh-actions-lock --verify-local; fi
-if [ -f .config/mise/mise.lock ]; then step "mise lockfile" mise lock --check; fi
+# Offline: every tool and platform has a locked entry, so mise.lock must exist. The workflows
+# pin actions by SHA (uses.test.ts), and there is no actions.lock: its tool rewrites pins to tags.
+step "mise lockfile" mise lock --check
+if [ -e .github/workflows/actions.lock ]; then
+	step "no actions.lock" false
+	echo "  .github/workflows/actions.lock: remove it; the workflows pin actions by SHA" >&2
+fi
 # --lines prints one line per problem, and nothing when the repo is compliant.
 step licensing reuse lint --lines
 step settings node .config/mise/tasks/repo/lib/settings.ts check

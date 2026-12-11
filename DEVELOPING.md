@@ -212,7 +212,7 @@ The deploy passes the token to the build, and only the build for the site root u
 
 - **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro. `format --check` also fails when a generated file (see [Verbs](#verbs)) is out of date.
 - **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`. Besides the tools, `lint` checks:
-  - the tool lockfile, once it is committed: every tool and platform has an entry in `.config/mise/mise.lock`;
+  - the tool lockfile: every tool and platform has an entry in `.config/mise/mise.lock`, and there is no `actions.lock` (the workflows pin actions by SHA);
   - the shape of `.github/settings.toml` (`tasks/repo/lib/settings.ts`);
   - the CHANGELOG: `## [Unreleased]` first, then each release newest first;
   - the folder READMEs' file tables: no row may still say `TODO`;
