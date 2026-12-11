@@ -2,21 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * art-motion.js: scroll-driven motion for the site's Layers art (page headers, home doors, cards, tiles, edge pages).
+ * art-motion.js: the motion for the site's Layers art (page headers, home doors, cards, tiles, edge pages).
  * Approved by Mark 2026-11-22: "Parts + signal" (each subject's working part moves, and a teal pulse runs inward
  * through the rings), at Subtle strength (k = 0.6). Source prototype: imagery/motion/scroll-motion.html.
  *
- * Markup:
- *   <div class="ph-art" data-art-motion="workshop" data-art-motion-view="page"><svg>…inlined hero…</svg></div>
- *   <img src="…/covers/software-2.svg" alt="" data-art-motion="software">   (fetched and swapped for inline SVG)
- * data-art-motion names the subject: home, professional, software, research, speaking, workshop, builds, designs,
- * code, studio, blog, about, 404, link-expired, clients-sign-in. View "page" = header art on the page background
- * (subject in currentColor); anything else = art on its navy tile.
- * Loops (Mark, 2026-11-23): every motion is a loop that starts and ends on the approved still. Page-top art (the page
- * header and the edge pages' art) plays one full cycle on load; every other picture moves through its loop while the
- * page scrolls (scrolling back plays it backward) and stops where it is when scrolling stops. prefers-reduced-motion = stills.
- * data-art-motion-loop="A|B|C" picks a candidate for one picture; PICK sets the default per subject.
- * Only transforms and the link paths change per frame, and only for pictures on screen.
+ * API: ArtMotion.rig(svg, name) rigs a picture's parts; ArtMotion.pose(rig, phase, loop) puts it at a point of
+ * its loop; toSvg(text, view) turns a picture file into an inline SVG for a view ("page" = on the page background,
+ * subject in currentColor; anything else = on its navy tile). The page art (art-page.js) drives every picture.
+ * Loops (Mark, 2026-11-23): every motion is a loop that starts and ends on the approved still.
+ * PICK sets the loop each subject uses, HEAD_PICK the page-top version where it differs.
+ * Only transforms and the link paths change per frame. prefers-reduced-motion = stills.
  */
 
 import { palette } from "../../lib/tokens";
@@ -1188,9 +1183,9 @@ function apply(r, s, mode, k) {
   });
 }
 
-/* ---------------- driver ---------------- */
-const DUR = 3200;   // ms for the one cycle that page-top art plays on load
-const CYCLE = 1400; // px of scrolling per loop for every other picture
+/* ---------------- posing ---------------- */
+/* The page art (art-page.js) runs its own clock and calls rig and pose; this file has no driver of
+   its own, so it adds no scroll or resize listeners. */
 const loopsOf = (kind) => LOOPS[kind] || LOOPS[COVER_KIND[kind]] || null;
 /** Put a rigged picture at loop phase p (0..1) of candidate id. */
 function pose(r, p, id, k = K, md = mode(), once = false) {
@@ -1202,62 +1197,6 @@ function pose(r, p, id, k = K, md = mode(), once = false) {
   apply(r, s, md, k);
 }
 const rm = matchMedia("(prefers-reduced-motion: reduce)");
-const items = [];
 const mode = () => (rm.matches ? "none" : MODE);
-const io = new IntersectionObserver((es) => es.forEach((e) => { const it = items.find((i) => i.host === e.target); if (it) it.vis = e.isIntersecting; }), { rootMargin: "120px 0px" });
-let raf = 0, lastY = scrollY;
-function tick(now) {
-  raf = 0; let busy = false;
-  for (const it of items) {
-    if (!it.host.isConnected) continue;
-    if (rm.matches) { pose(it.r, it.once ? 1 : 0, it.id, K, mode(), it.once); continue; }
-    if (it.once) {
-      if (it.done) continue;
-      if (!it.start) it.start = now;
-      const p = Math.min(1, (now - it.start) / DUR);
-      if (p >= 1) it.done = true; else busy = true;
-      if (it.vis) pose(it.r, p, it.id, K, mode(), true);
-      continue;
-    }
-    if (!it.vis) { it.cur = it.ph; continue; }
-    const d = it.ph - it.cur;
-    it.cur = Math.abs(d) < 0.0004 ? it.ph : it.cur + d * 0.16;
-    if (it.cur !== it.ph) busy = true;
-    pose(it.r, it.cur, it.id);
-  }
-  if (busy) raf = requestAnimationFrame(tick);
-}
-const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
-function onScroll() {
-  const dy = scrollY - lastY; lastY = scrollY;
-  if (dy) for (const it of items) if (!it.once) it.ph += dy / CYCLE;
-  kick();
-}
-
-function attach(host, svg, kind, view, once, id) {
-  const r = rig(svg, "x/" + kind); r.view = view;
-  const it = { host, r, view, once, id: id || (once && HEAD_PICK[kind]) || PICK[kind] || "A", ph: 0, cur: 0, vis: true, start: 0, done: false };
-  items.push(it); io.observe(host);
-  pose(r, once ? 0 : 0, it.id, K, mode(), once); kick();
-}
-async function setup(el) {
-  if (el.dataset.artMotionReady) return; el.dataset.artMotionReady = "1";
-  const kind = el.dataset.artMotion, view = el.dataset.artMotionView || "tile", id = el.dataset.artMotionLoop;
-  if (el.tagName === "IMG") {
-    const text = await (await fetch(el.currentSrc || el.src)).text();
-    const svg = toSvg(text, view);
-    svg.setAttribute("class", el.getAttribute("class") || "");
-    if (/\bpos-right\b/.test(svg.getAttribute("class"))) svg.setAttribute("preserveAspectRatio", "xMaxYMid slice");
-    el.replaceWith(svg);
-    attach(svg.parentElement, svg, kind, view, /\bedge-art\b/.test(svg.getAttribute("class")), id);
-  } else {
-    const svg = el.querySelector("svg"); if (svg) attach(el, svg, kind, view, view === "page", id);
-  }
-}
-function init(root = document) { root.querySelectorAll("[data-art-motion]").forEach(setup); }
-addEventListener("scroll", onScroll, { passive: true });
-addEventListener("resize", kick);
-rm.addEventListener?.("change", () => { items.forEach((it) => { it.r.lastSig = ""; pose(it.r, it.once ? 1 : 0, it.id, K, mode(), it.once); }); });
-window.ArtMotion = { init, rig, toSvg, pose, LOOPS, PICK, HEAD_PICK, WEB_STROKE, restyle: (st) => { WEB_STROKE.v = st; items.forEach((it) => { it.r.lastSig = ""; it.r.animating = true; }); kick(); } };
-/* v8 ignore next -- the site loads the runtime after the page has loaded */ if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => init()); else init();
+window.ArtMotion = { rig, toSvg, pose, LOOPS, PICK, HEAD_PICK, WEB_STROKE, restyle: (st) => { WEB_STROKE.v = st; } };
 })();

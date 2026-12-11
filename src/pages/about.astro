@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // About: who Mark is, in his words, and where else to find him.
+import Ext from "../components/Ext.astro";
 import Held from "../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "../components/Img.astro";
@@ -47,6 +48,7 @@ const s = copy.strings ?? {};
           <span>
             <a class="stretch" href={url} rel="me noopener">
               {name}
+              <Ext quiet />
             </a>
             <small>
               <Held text={filledHandle(handle)} />

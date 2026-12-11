@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A post as a full-width card, built like the paper cards. Hosted posts show their cover on the right.
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
@@ -41,6 +42,7 @@ const source = p.source ?? "";
       ) : (
         <a class="stretch" href={postUrl(ctx, p)} rel={p.hosted ? undefined : "noopener"}>
           <Held text={p.title} />
+          {!p.hosted && <Ext quiet />}
         </a>
       )}
     </h3>

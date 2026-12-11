@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The page header (components map row 9): its art for the page, the one-part line, the parent as a
-// link before the title, and the lede, meta and actions it has.
+// The page header (components map row 9): its art for the page, set up once and hidden from screen
+// readers, the one-part line as plain text, the parent as a link before the title, and the lede,
+// meta and actions it has.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { heroArt } from "../../../src/lib/art";
@@ -13,11 +14,14 @@ describe("PageHeader", { tags: ["sanity"] }, () => {
     const h = (await mountSample("PageHeader.astro")).querySelector("header.ph") as HTMLElement;
     expect(h.querySelector(".ph-up")?.getAttribute("href")).toBe("../../professional/");
     expect(h.querySelector(".ph-here")?.textContent?.trim()).toBe("Software");
-    expect(h.querySelector(".ph-trail [aria-current]")?.textContent?.trim()).toBe("Kick");
+    expect(h.querySelector(".ph-trail")?.textContent?.trim()).toBe("Kick");
+    expect(h.querySelector("nav")).toBeNull();
     expect(h.querySelector(".ph-lede")?.textContent?.trim()).toBe("Lede");
     const art = h.querySelector(".ph-art") as HTMLElement;
     expect(art.dataset["pageArt"]).toBe(heroArt("professional/software/"));
-    expect(art.dataset["pageArtLabel"]).toBe("Animated drawing for Software");
+    expect(art.hasAttribute("data-page-art-label")).toBe(false);
+    expect(h.querySelectorAll("[data-page-art]")).toHaveLength(1);
+    expect(art.querySelector("img")?.getAttribute("alt")).toBe("");
     expect(h.querySelector(".ph-meta")).toBeNull();
     expect(h.querySelector(".actions")).toBeNull();
   });
@@ -32,7 +36,6 @@ describe("PageHeader", { tags: ["sanity"] }, () => {
           lede: undefined,
           meta: "Meta",
           art: "studio",
-          name: "Studio page",
           cls: "x",
         },
         "",
@@ -43,9 +46,7 @@ describe("PageHeader", { tags: ["sanity"] }, () => {
     expect(h.querySelector(".ph-trail")).toBeNull();
     expect(h.querySelector("h1")?.textContent?.trim()).toBe("Software");
     expect(h.querySelector(".ph-meta")?.textContent?.trim()).toBe("Meta");
-    expect((h.querySelector(".ph-art") as HTMLElement).dataset["pageArtLabel"]).toBe(
-      "Animated drawing for Studio page",
-    );
+    expect((h.querySelector(".ph-art") as HTMLElement).dataset["pageArt"]).toBe("studio");
   });
 
   test("a trail with no link above shows a plain title; slots fill meta and actions", async () => {

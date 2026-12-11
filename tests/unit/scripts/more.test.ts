@@ -5,7 +5,10 @@
 // The More menu on photos and films (site-source N-024): it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { initMore } from "../../../src/scripts/more";
+import { resetStrings } from "../../../src/scripts/strings";
+import { clientStrings } from "../../helpers/page";
 
 const writeText = vi.fn<(text: string) => Promise<void>>();
 const press = (el: Element | null | undefined): void => {
@@ -103,5 +106,77 @@ describe("the More menu", { tags: ["sanity"] }, () => {
     expect(menu().hidden).toBe(true);
     press(credit);
     expect(writeText).not.toHaveBeenCalled();
+  });
+});
+
+const keyDown = (k: string, shiftKey = false): KeyboardEvent => {
+  const e = new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true });
+  (document.activeElement ?? document.body).dispatchEvent(e);
+  return e;
+};
+
+describe("the More menu by keyboard and on screen", { tags: ["sanity"] }, () => {
+  test("the arrow keys move through its entries and wrap; Home and End go to the ends", () => {
+    press(more());
+    const items = [...menu().querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(keyDown("ArrowDown").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(items[1]);
+    keyDown("ArrowDown");
+    expect(document.activeElement).toBe(items[0]);
+    keyDown("ArrowUp");
+    expect(document.activeElement).toBe(items[1]);
+    keyDown("Home");
+    expect(document.activeElement).toBe(items[0]);
+    keyDown("End");
+    expect(document.activeElement).toBe(items[1]);
+  });
+
+  test("Tab out of it closes it, and its button keeps the focus to move on from", () => {
+    press(more());
+    expect(keyDown("Tab").defaultPrevented).toBe(false);
+    expect(menu().hidden).toBe(true);
+    expect(document.activeElement).toBe(more());
+  });
+
+  test("closing the viewer closes a menu open inside it, and the menu goes back to the page", () => {
+    const dialog = document.querySelector("dialog") as HTMLDialogElement;
+    const button = dialog.querySelector("[data-more]") as HTMLElement;
+    press(button);
+    expect(menu().parentElement).toBe(dialog);
+    dialog.dispatchEvent(new Event("close"));
+    expect(menu().hidden).toBe(true);
+    expect(menu().parentElement).toBe(document.body);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    press(more());
+    document.querySelector("#away")?.dispatchEvent(new Event("close"));
+    expect(menu().hidden).toBe(false);
+  });
+
+  test("near the bottom of the window it opens above its button, and never off the top", () => {
+    const below = { top: innerHeight - 40, bottom: innerHeight - 10, left: 100, right: 140 };
+    more().getBoundingClientRect = () => ({ ...below }) as DOMRect;
+    press(more());
+    press(more());
+    Object.defineProperty(menu(), "offsetHeight", { value: 120, configurable: true });
+    press(more());
+    expect(parseFloat(menu().style.top) - scrollY).toBe(below.top - 6 - 120);
+    press(more());
+    Object.defineProperty(menu(), "offsetHeight", { value: innerHeight * 2, configurable: true });
+    press(more());
+    expect(parseFloat(menu().style.top) - scrollY).toBe(8);
+    Reflect.deleteProperty(menu(), "offsetHeight");
+  });
+
+  test("its words are escaped, and it has a name", () => {
+    const block = document.getElementById(CLIENT_STRINGS_ID) as HTMLElement;
+    block.textContent = JSON.stringify({
+      ...clientStrings(),
+      "more.credit": 'Copy <b>"credit"</b>',
+    });
+    resetStrings();
+    press(more());
+    expect(menu().querySelector("b")).toBeNull();
+    expect(entries()).toContain('Copy <b>"credit"</b>');
+    expect(menu().getAttribute("aria-label")).toBe(clientStrings()["more.label"]);
   });
 });

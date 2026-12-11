@@ -5,6 +5,7 @@
 // Gallery photos are sized by a ratio class, never a style attribute, so the CSP needs no
 // 'unsafe-inline' (site-source N-020).
 import { readFileSync } from "node:fs";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   creditLine,
@@ -49,6 +50,22 @@ describe("embedFrame and creditLine", { tags: ["sanity"] }, () => {
     const [, w, h] = /width="(\d+)" height="(\d+)"/.exec(frame) ?? [];
     expect(Number(w) / Number(h)).toBeCloseTo(1.5, 2);
     expect(frame).not.toContain("**");
+  });
+
+  test("a title or address with quotes and angle brackets round-trips through the copied markup (fast-check)", () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string(), (title, path) => {
+        const embed = `https://x.test/${path}`;
+        const doc = new DOMParser().parseFromString(embedFrame(embed, title, 1.5), "text/html");
+        const frames = doc.body.querySelectorAll("iframe");
+        expect(frames).toHaveLength(1);
+        expect(frames[0]?.getAttribute("src")).toBe(embed);
+        expect(frames[0]?.getAttribute("title")).toContain(title.replace(/\*\*/g, ""));
+      }),
+    );
+    const frame = embedFrame('https://x.test/"><script>', 'A "quoted" <b>title</b>', 1.5);
+    expect(frame).not.toContain("<script>");
+    expect(frame).not.toContain("<b>");
   });
 
   test.each([

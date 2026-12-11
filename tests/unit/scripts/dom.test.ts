@@ -62,6 +62,22 @@ describe("copyText", { tags: ["sanity"] }, () => {
     expect(button.classList.contains("is-said")).toBe(false);
   });
 
+  test("a second click before the label returns restarts its timer and still puts the label back", async () => {
+    vi.useFakeTimers();
+    clipboard(async () => undefined);
+    document.body.innerHTML = `<button><span data-say>Embed</span></button>`;
+    const button = $("button") as HTMLElement;
+    await copyText(button, "x");
+    vi.advanceTimersByTime(100);
+    await copyText(button, "x");
+    vi.advanceTimersByTime(1450);
+    expect($("[data-say]")?.textContent).toBe("Copied");
+    expect(button.classList.contains("is-said")).toBe(true);
+    vi.advanceTimersByTime(50);
+    expect($("[data-say]")?.textContent).toBe("Embed");
+    expect(button.classList.contains("is-said")).toBe(false);
+  });
+
   test("a failed copy says so, on a button with no label", async () => {
     clipboard(async () => {
       throw new Error("denied");

@@ -50,16 +50,30 @@ describe("media", { tags: ["sanity"] }, () => {
   test("a video button becomes the no-cookie YouTube player only when pressed", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      '<button type="button" data-yt="a b" data-title="Talk &quot;one&quot;">Play</button>',
+      '<a href="https://www.youtube.com/watch?v=a%20b" data-yt="a b" data-title="Talk &quot;one&quot;">Play</a>',
     );
     expect(document.querySelector("iframe")).toBeNull();
-    press(document.querySelector("[data-yt]"));
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector("[data-yt]")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
     const frame = document.querySelector(".player iframe");
+    expect(document.activeElement).toBe(frame);
     expect(frame?.getAttribute("src")).toBe(
       "https://www.youtube-nocookie.com/embed/a%20b?autoplay=1",
     );
     expect(frame?.getAttribute("title")).toBe('Talk "one"');
     expect(document.querySelector("[data-yt]")).toBeNull();
+  });
+
+  test("a video link clicked with Cmd, Ctrl, Shift or Alt opens YouTube as the browser would", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<a href="https://www.youtube.com/watch?v=a" data-yt="a" data-title="Talk">Play</a>',
+    );
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    document.querySelector("[data-yt]")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   test("a copy button copies its text and says so", async () => {

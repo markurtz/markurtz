@@ -9,11 +9,22 @@
 
 import { $$ } from "./dom";
 
-/** Fades the stops whose target is hidden. Every stop has its data-jump (the selector needs it). */
+/**
+ * Fades the stops whose target is hidden, and takes them out of the tab order, since they lead
+ * nowhere. Every stop has its data-jump (the selector needs it).
+ */
 export const syncJumps = (): void => {
   for (const a of $$("[data-jump]")) {
     const target = document.getElementById(a.dataset["jump"] as string);
-    a.classList.toggle("is-off", !target || Boolean(target.closest("[hidden]")));
+    const off = !target || Boolean(target.closest("[hidden]"));
+    a.classList.toggle("is-off", off);
+    if (off) {
+      a.setAttribute("tabindex", "-1");
+      a.setAttribute("aria-disabled", "true");
+    } else {
+      a.removeAttribute("tabindex");
+      a.removeAttribute("aria-disabled");
+    }
   }
 };
 

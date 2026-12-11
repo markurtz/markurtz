@@ -118,10 +118,11 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
   test("swipes step left and right; a short one or one on the film does not", () => {
     const swipe = (from: number, to: number, on: Element = dlg): void => {
       const start = new Event("touchstart", { bubbles: true });
-      Object.defineProperty(start, "touches", { value: [{ clientX: from }] });
+      Object.defineProperty(start, "touches", { value: [{ clientX: from, clientY: 0 }] });
       on.dispatchEvent(start);
       const end = new Event("touchend", { bubbles: true });
-      Object.defineProperty(end, "changedTouches", { value: [{ clientX: to }] });
+      Object.defineProperty(end, "touches", { value: [] });
+      Object.defineProperty(end, "changedTouches", { value: [{ clientX: to, clientY: 0 }] });
       on.dispatchEvent(end);
     };
     press(gallery.querySelector("a"));
@@ -132,6 +133,7 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
     swipe(100, 120);
     expect(pos()).toBe("1 / 3");
     const lonely = new Event("touchend", { bubbles: true });
+    Object.defineProperty(lonely, "touches", { value: [] });
     Object.defineProperty(lonely, "changedTouches", { value: [] });
     dlg.dispatchEvent(lonely);
     expect(pos()).toBe("1 / 3");
@@ -150,6 +152,74 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
     };
     press(dlg.querySelector("[data-pv-close]"));
     expect(paused).toBeGreaterThan(0);
+  });
+});
+
+/** A touch event on the viewer with these points (a touchend's are the fingers lifted). */
+const touch = (type: string, points: { clientX: number; clientY: number }[]): void => {
+  const e = new Event(type, { bubbles: true });
+  Object.defineProperty(e, type === "touchend" ? "changedTouches" : "touches", { value: points });
+  if (type === "touchend") Object.defineProperty(e, "touches", { value: [] });
+  dlg.dispatchEvent(e);
+};
+
+describe("the viewer and the browser's own ways to open a link", { tags: ["sanity"] }, () => {
+  test.each([
+    ["Cmd", { metaKey: true }],
+    ["Ctrl", { ctrlKey: true }],
+    ["Shift", { shiftKey: true }],
+    ["Alt", { altKey: true }],
+    ["the middle button", { button: 1 }],
+  ])("a click with %s is left to the browser, to open the photo's page in a new tab", (_, init) => {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+    gallery.querySelector("a")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(dlg.open).toBe(false);
+  });
+
+  test("a link that goes to the photo's page shows its full-size file in the viewer", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Paged"><li><a href="/studio/a/1/" data-full="/media/a1.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li></ul>`,
+    );
+    press(document.querySelector('[data-caption="Paged"] a'));
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a1.jpg");
+  });
+
+  test("a pinch or an up-and-down swipe leaves the photo where it is", () => {
+    press(gallery.querySelector("a"));
+    touch("touchstart", [
+      { clientX: 200, clientY: 100 },
+      { clientX: 300, clientY: 100 },
+    ]);
+    touch("touchend", [{ clientX: 100, clientY: 100 }]);
+    expect(pos()).toBe("1 / 3");
+    touch("touchstart", [{ clientX: 200, clientY: 100 }]);
+    touch("touchend", [{ clientX: 150, clientY: 400 }]);
+    expect(pos()).toBe("1 / 3");
+  });
+
+  test("its labels are the page's interface strings", () => {
+    press(filmed.querySelector("a"));
+    expect(dlg.getAttribute("aria-label")).toBe("Photo viewer");
+    expect(dlg.querySelector("[data-pv-close]")?.getAttribute("aria-label")).toBe("Close viewer");
+    expect(dlg.querySelector('[data-step="-1"]')?.getAttribute("aria-label")).toBe("Previous");
+    expect(dlg.querySelector('[data-step="1"]')?.getAttribute("aria-label")).toBe("Next");
+    expect(dlg.querySelector("video")?.getAttribute("aria-label")).toBe("Antarctica film");
+  });
+
+  test("addresses, sizes and words with quotes and angle brackets stay inside their attributes", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption='Odd "one" <b>' data-film='/media/f.mp4"><b>x</b>' data-film-poster='/t/"><em>'><li><a href='/media/a.jpg"><u>' data-lightbox><img src='/t/a.jpg"><s>' alt='A "b"' width='3"><q>' height="2"></a></li></ul>`,
+    );
+    press(document.querySelector("[data-caption^='Odd'] a"));
+    for (const tag of ["b", "em", "u", "s", "q"]) expect(dlg.querySelector(tag)).toBeNull();
+    expect(dlg.querySelector("video")?.getAttribute("src")).toBe('/media/f.mp4"><b>x</b>');
+    expect(dlg.querySelector("video")?.getAttribute("poster")).toBe('/t/"><em>');
+    expect(dlg.querySelector(".pv-strip img")?.getAttribute("src")).toBe('/t/"><em>');
+    press(dlg.querySelector('[data-go="1"]'));
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("width")).toBe('3"><q>');
   });
 });
 

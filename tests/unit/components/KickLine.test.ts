@@ -5,14 +5,11 @@
 // The one-part line on pages with no page header.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
 
 describe("KickLine", { tags: ["sanity"] }, () => {
-  test("shows its words in a named line", async () => {
-    const nav = (await mountSample("KickLine.astro")).querySelector("nav") as HTMLElement;
-    expect(nav.getAttribute("aria-label")).toBe(t("a11y.aboutPage"));
-    expect(nav.textContent?.trim()).toBe("Studio · 2024");
+  test("shows its words as plain text, not a navigation landmark, since nothing in it is a link", async () => {
+    const root = await mountSample("KickLine.astro");
+    expect(root.querySelector("nav")).toBeNull();
+    expect(root.querySelector(".ph-trail")?.textContent?.trim()).toBe("Studio · 2024");
   });
 });

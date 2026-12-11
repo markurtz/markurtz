@@ -3,8 +3,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Photos in justified rows: each photo grows by its aspect ratio, so rows end flush. Each opens the
-// photo viewer; a work's film joins the viewer's set first. `nested` leaves the viewer set to the
-// timeline around it.
+// photo viewer, which shows the file in data-full; without JavaScript a photo links to its own page
+// (or to its file, where it has no page). A work's film joins the viewer's set first. `nested`
+// leaves the viewer set to the timeline around it.
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
@@ -51,9 +52,16 @@ const filmAttrs =
   {items.map(({ key, n }) => {
     const [w, h] = dims(key);
     const link = links?.(n + 1);
+    const full = ctx.src(key);
     return (
       <li class={ratioClass(w / h)}>
-        <a href={ctx.src(key)} data-lightbox data-caption={unmark(caption)} data-link={link?.page}>
+        <a
+          href={link?.local ?? full}
+          data-full={full}
+          data-lightbox
+          data-caption={unmark(caption)}
+          data-link={link?.page}
+        >
           <Img key={key} alt={alt(n)} sizes="(min-width: 1000px) 50vw, 100vw" />
         </a>
         {link && (

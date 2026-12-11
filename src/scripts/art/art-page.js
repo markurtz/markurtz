@@ -6,11 +6,12 @@
    then everything undraws left to right. Every picture loops in exactly 6 s. Background = shared field (field2.js).
    Needs: field2.js, subjects.js (window.SUBJ, SUBJ_VB), art-motion.js (window.ArtMotion), page-art.css.
    Markup:  <div class="page-art" data-page-art="software"></div>
-     data-page-art-mode="loop" (default; page tops, edge pages) | "scroll" (cards: phase follows scroll, 1400 px per loop)
+     data-page-art-mode="loop" (default; page tops, edge pages) | "hover" (cards: one pass when pointed at or focused)
      data-page-art-aspect="2" (header, default) | "1.6667" (card 5:3)
    API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.MOTIF (subject -> motif), PageArt.LOOP (ms).
-   Every host names its drawing in data-page-art-label, from the interface strings (src/i18n/ui.ts).
-   prefers-reduced-motion shows the finished still. */
+   The drawing is decoration, like the still it replaces (alt=""), so it is hidden from screen readers.
+   A host that has left the page before it is set up is skipped.
+   prefers-reduced-motion shows the finished still (the site does not load this script at all then). */
 (function(){
 "use strict";
 if(window.PageArt)return;
@@ -34,7 +35,7 @@ const CFG={
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */
-const M={};{const h=document.createElementNS(SVGNS,"svg");h.style.cssText=("position:absolute;left:-9999px;top:0;width:10px;height:10px;visibility:hidden");document.body.appendChild(h);
+const M={};{const h=document.createElementNS(SVGNS,"svg");Object.assign(h.style,{position:"absolute",left:"-9999px",top:"0",width:"10px",height:"10px",visibility:"hidden"});document.body.appendChild(h);
   for(const k in SUBJ){h.innerHTML=SUBJ[k];const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
     const dots=[...h.querySelectorAll("circle")].map(c=>[+c.getAttribute("cx"),+c.getAttribute("cy")]),line=[];
     {const seen=new Set();h.querySelectorAll("path").forEach(p=>{const d=p.getAttribute("d");if(seen.has(d))return;seen.add(d);const L=p.getTotalLength(),n=Math.max(8,Math.round(L/12));for(let i=0;i<=n;i++){const q=p.getPointAtLength(L*i/n);line.push([q.x,q.y]);}});}
@@ -97,7 +98,7 @@ function plan(r,jin,jout,cfg,U){
 }
 function mkStage(host,k){
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
-  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${(host.dataset.pageArtLabel||"").replace(/"/g,"&quot;")}">${SUBJ[k]}</svg>`;
+  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
   const cfg=CFG[k]||{},r=window.ArtMotion.rig(svg,"x/"+k),id=cfg.id||window.ArtMotion.PICK[k]||"A";
   window.ArtMotion.pose(r,0,id);
@@ -111,9 +112,7 @@ function mkStage(host,k){
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
   if(cfg.jout)M[k].jout=cfg.jout;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);
-  const st={host,k,cfg,vb,svg,r,id,mode:host.dataset.pageArtMode||"loop",ph2:0,cur:0,inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
-  /* mock (2026-11-24): a scroll card shows its finished icon when it sits mid-screen, draws in as it scrolls up to there and undraws past it, instead of starting blank at load */
-  if(st.mode==="scroll"){const R=host.getBoundingClientRect(),hold=(st.T.set[1]+LOOP-BLANK-ERASE)/2/LOOP;st.ph2=st.cur=hold+(innerHeight/2-(R.top+R.height/2))/1400;}
+  const st={host,k,cfg,vb,svg,r,id,mode:host.dataset.pageArtMode||"loop",inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
   stages.push(st);io.observe(host);draw(st,RM.matches?-1:0);return st;
 }
 function jpos(st,j,fb){/* v8 ignore next -- every stage has both joints */ if(!j)return fb;try{const src=j.el||j.p.og,a=st.svg.getScreenCTM(),b=src.getScreenCTM();if(a&&b){const m=a.inverse().multiply(b),x=j.el?+j.el.getAttribute("cx"):j.x,y=j.el?+j.el.getAttribute("cy"):j.y;if(isFinite(x)&&isFinite(y))return j.last=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}}catch(e){}/* v8 ignore next -- a picture on the page always has a screen matrix */ return j.last||fb;}
@@ -174,20 +173,17 @@ function tick(now){raf=0;if(frozen!=null)return;let any=false;
     /* mock (Mark, 2026-11-24): hover cards rest on the finished picture and play one pass when pointed at or focused */
     if(st.mode==="hover"&&!RM.matches){const end=st.T.set[1];if(st.play==null){t=end;}else{const e=now-st.play;if(e>=end){st.play=null;t=end;}else{t=e;any=true;}}try{draw(st,t);}catch(x){oops(x);st.vis=false;}continue;}
     /* mock (Mark, 2026-11-24): page tops with data-page-art-once play one pass and stop as the icon settles to ink */
-    if(st.host.dataset.pageArtOnce!=null&&!RM.matches&&st.mode!=="scroll"){const end=st.T.set[1];if(st.done||now-st.t0>=end){st.done=true;t=end;}else any=true;try{draw(st,t);}catch(x){oops(x);st.vis=false;}continue;}
-    if(st.mode==="scroll"&&!RM.matches){const d=st.ph2-st.cur;st.cur=Math.abs(d)<.0004?st.ph2:st.cur+d*.16;t=(((st.cur%1)+1)%1)*st.T.loop;if(st.cur!==st.ph2)any=true;}
-    else if(!RM.matches)any=true;
+    if(st.host.dataset.pageArtOnce!=null&&!RM.matches){const end=st.T.set[1];if(st.done||now-st.t0>=end){st.done=true;t=end;}else any=true;try{draw(st,t);}catch(x){oops(x);st.vis=false;}continue;}
+    if(!RM.matches)any=true;
     try{draw(st,t);}catch(x){oops(x);st.vis=false;}}
   if(any)raf=requestAnimationFrame(tick);}
 const kick=()=>{if(!raf)raf=requestAnimationFrame(tick);};
 const io=new IntersectionObserver(es=>{for(const en of es){const st=stages.find(s=>s.host===en.target);if(st){if(en.isIntersecting&&!st.vis)st.t0=performance.now();st.vis=en.isIntersecting;}}kick();},{rootMargin:"40px"});
 
-const lazy=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){lazy.unobserve(en.target);try{mkStage(en.target,en.target.dataset.pageArt);}catch(x){oops(x);}}},{rootMargin:"300px"});
+const lazy=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){lazy.unobserve(en.target);if(!en.target.isConnected)continue;try{mkStage(en.target,en.target.dataset.pageArt);}catch(x){oops(x);}}},{rootMargin:"300px"});
 const hoverCard=el=>el.closest("li, article, .door, .card")||el.parentElement;
 const playHover=e=>{const c=e.target.closest&&e.target.closest("li, article, .door, .card");if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
 addEventListener("pointerover",playHover,{passive:true});addEventListener("focusin",playHover);
-let lastY=scrollY;
-addEventListener("scroll",()=>{const dy=scrollY-lastY;lastY=scrollY;if(dy)for(const st of stages)if(st.mode==="scroll")st.ph2+=dy/1400;kick();},{passive:true});
 function init(root){(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
 window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS,LOOP,_test:t=>window.__pageArtTest(t)};
 /* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();

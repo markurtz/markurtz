@@ -36,6 +36,19 @@ describe("syncJumps", { tags: ["sanity"] }, () => {
       ["y-2024", "y-2022", "y-2020"].map((id) => stop(id)?.classList.contains("is-off")),
     ).toEqual([false, true, true]);
   });
+
+  test("a faded stop leaves the tab order and says it is unavailable; it comes back with its part", async () => {
+    await page();
+    syncJumps();
+    expect(stop("y-2022")?.getAttribute("tabindex")).toBe("-1");
+    expect(stop("y-2022")?.getAttribute("aria-disabled")).toBe("true");
+    expect(stop("y-2024")?.hasAttribute("tabindex")).toBe(false);
+    expect(stop("y-2024")?.hasAttribute("aria-disabled")).toBe(false);
+    document.querySelector("div[hidden]")?.toggleAttribute("hidden", false);
+    syncJumps();
+    expect(stop("y-2022")?.hasAttribute("tabindex")).toBe(false);
+    expect(stop("y-2022")?.hasAttribute("aria-disabled")).toBe(false);
+  });
 });
 
 describe("initJumps", { tags: ["sanity"] }, () => {

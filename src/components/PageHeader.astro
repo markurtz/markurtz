@@ -3,13 +3,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The page header, styled after the share banners: the three-part line, a large title with its
-// parent as a link before it, a muted line, and the page's art on the right.
-import ArtPic from "./ArtPic.astro";
+// parent as a link before it, a muted line, and the page's art on the right. The art host holds a
+// plain still, so the art runtime sets it up once; the art is decoration (alt="").
 import Held from "./Held.astro";
-import { useTranslations } from "../i18n/utils";
 import { heroArt } from "../lib/art";
-import { fill } from "../lib/cards";
-import { plain, unmark } from "../lib/html";
+import { artImage } from "../lib/assets";
 
 interface Props {
   /** The way up: the last entry with a path becomes the link before the title. */
@@ -17,7 +15,10 @@ interface Props {
   /** The three-part line over the title. */
   kicker?: string | undefined;
   title: string;
-  /** The page's own name, for the art's label, when the heading says something else. */
+  /**
+   * @deprecated The page's name for the art's label, which the art no longer has (it is hidden from
+   * screen readers). Ignored; kept only until no page passes it.
+   */
   name?: string | undefined;
   /** The muted line under the title; the `lede` slot takes markup instead. */
   lede?: string | undefined;
@@ -28,10 +29,10 @@ interface Props {
   cls?: string;
 }
 
-const { trail, kicker, title, name = title, lede, meta, art, cls = "" } = Astro.props;
+const { trail, kicker, title, lede, meta, art, cls = "" } = Astro.props;
 const { ctx } = Astro.locals;
-const t = useTranslations();
 const key = heroArt(ctx.path, art);
+const still = artImage("heroes", key);
 const up = trail ? [...trail].toReversed().find(([, to]) => to) : undefined;
 // A slot passed on by another component is always there, so test what it renders.
 const metaHtml = Astro.slots.has("meta") ? (await Astro.slots.render("meta")).trim() : "";
@@ -39,26 +40,21 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
 ---
 
 <header class={`ph ${cls}`}>
-  <div
-    class="ph-art page-art"
-    data-page-art={key}
-    data-page-art-label={unmark(fill("art.drawingFor", { page: plain(name) }))}
-    data-page-art-once
-  >
-    <ArtPic kind="heroes" name={key} width={1920} height={660} />
+  <div class="ph-art page-art" data-page-art={key} data-page-art-once>
+    <img src={still.src} width={1920} height={660} alt="" />
   </div>
   <div class="frame">
     <div class="ph-text">
       {kicker && (
-        <nav class="ph-trail" aria-label={t("a11y.breadcrumb")}>
+        <div class="ph-trail">
           <ol role="list">
             <li>
-              <span aria-current="page">
+              <span>
                 <Held text={kicker} />
               </span>
             </li>
           </ol>
-        </nav>
+        </div>
       )}
       <h1 class="ph-title">
         {up ? (

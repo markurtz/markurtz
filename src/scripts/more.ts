@@ -3,16 +3,26 @@
 
 /**
  * More: the third button on every photo and film, with Share, Open its page and Copy credit line.
+ * A menu by the keyboard too: the arrow keys, Home and End move through it, Escape and Tab close
+ * it. It opens above its button when there is no room below, and closes with the viewer it is in.
  *
  * @module
  */
 
-import { $, closest, copyText } from "./dom";
+import { $, $$, closest, copyText, esc } from "./dom";
 import { uiText } from "./strings";
+
+/** The gap between the menu and its button, and between the menu and the window's edge, in px. */
+const GAP = 6;
+const EDGE = 8;
 
 /** One menu entry. */
 const item = (act: string, label: string): string =>
-  `<button type="button" role="menuitem" data-act="${act}">${label}</button>`;
+  `<button type="button" role="menuitem" data-act="${esc(act)}">${esc(label)}</button>`;
+
+/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
+const moveFor = (key: string, at: number, n: number): number | undefined =>
+  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];
 
 /** Wires the More menu. */
 export const initMore = (): void => {
@@ -22,11 +32,11 @@ export const initMore = (): void => {
   menu.hidden = true;
   document.body.append(menu);
   let menuFor: HTMLElement | null = null;
-  const closeMenu = (): void => {
+  const closeMenu = (focus = true): void => {
     if (menu.hidden) return;
     menu.hidden = true;
     menuFor?.setAttribute("aria-expanded", "false");
-    menuFor?.focus();
+    if (focus) menuFor?.focus();
     menuFor = null;
   };
   document.addEventListener("click", (e) => {
@@ -48,6 +58,7 @@ export const initMore = (): void => {
       item("credit", uiText("more.credit")),
     ];
     menu.innerHTML = items.join("");
+    menu.setAttribute("aria-label", uiText("more.label"));
     const host = more.closest("dialog");
     (host ?? document.body).append(menu);
     menu.classList.toggle("is-fixed", Boolean(host));
@@ -56,13 +67,35 @@ export const initMore = (): void => {
     const w = menu.offsetWidth;
     const ox = host ? 0 : scrollX;
     const oy = host ? 0 : scrollY;
-    menu.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + ox}px`;
-    menu.style.top = `${b.bottom + 6 + oy}px`;
+    const h = menu.offsetHeight;
+    const below = b.bottom + GAP;
+    const top = below + h > innerHeight - EDGE ? Math.max(EDGE, b.top - GAP - h) : below;
+    menu.style.left = `${Math.max(EDGE, Math.min(innerWidth - w - EDGE, b.right - w)) + ox}px`;
+    menu.style.top = `${top + oy}px`;
     $("[role=menuitem]", menu)?.focus();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeMenu();
+    if (e.key === "Escape" || e.key === "Tab") closeMenu();
   });
+  menu.addEventListener("keydown", (e) => {
+    const entries = $$("[role=menuitem]", menu);
+    const at = entries.indexOf(document.activeElement as HTMLElement);
+    const to = moveFor(e.key, at, entries.length);
+    if (to === undefined) return;
+    e.preventDefault();
+    entries[to]?.focus();
+  });
+  // A viewer that closes takes its menu with it: hide the menu and keep it on the page.
+  document.addEventListener(
+    "close",
+    (e) => {
+      // A close event's target is always an element, such as a dialog.
+      if (!(e.target as Node).contains(menu)) return;
+      closeMenu(false);
+      document.body.append(menu);
+    },
+    true,
+  );
   menu.addEventListener("click", (e) => {
     const b = closest(e, "[data-act]");
     const m = menuFor;

@@ -28,7 +28,7 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".status")?.className).toBe("status status--active");
     expect(c.textContent).toContain(fill("repo.since", { year: 2024 }));
     expect(c.querySelector(".repo-gh")).not.toBeNull();
-    expect(c.querySelector(".ext")).toBeNull();
+    expect(c.querySelector(".ext")).not.toBeNull();
   });
 
   test("a closed repo says Not public, links its page elsewhere, and has no GitHub mark", async () => {

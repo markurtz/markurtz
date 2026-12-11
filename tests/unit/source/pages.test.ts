@@ -27,6 +27,11 @@ const BUNDLED = /^\/(?:_astro\/|_image\/|@fs\/)|\?astro&type=script/;
 
 const SITE = ROUTES.filter((r) => !r.file.startsWith("embed/")).map((r) => r.name);
 const ALL = ROUTES.map((r) => r.name);
+/**
+ * The 404 page is served at any depth, so its links start at the site's root instead
+ * (tests/unit/pages/404.test.ts checks them).
+ */
+const RELATIVE = ROUTES.filter((r) => r.file !== "404.astro").map((r) => r.name);
 
 describe("every page file", { tags: ["smoke"] }, () => {
   test("there is a route for every kind of page", () => {
@@ -46,7 +51,7 @@ describe("every page", { tags: ["smoke"] }, () => {
     expect(head).toMatch(/<meta name="description" content="[^"]+"/);
   });
 
-  test.each(ALL)("%s links its pages and fixed-address files relatively", (name) => {
+  test.each(RELATIVE)("%s links its pages and fixed-address files relatively", (name) => {
     const absolute = [...page(name).body.matchAll(/\s(?:href|src|srcset)="([^"]*)"/g)]
       .map((m) => m[1] ?? "")
       .filter((u) => u.startsWith("/") && !BUNDLED.test(u));

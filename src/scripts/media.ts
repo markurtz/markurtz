@@ -8,9 +8,9 @@
  * @module
  */
 
-import { $, $$, closest, copyText, esc, reducedMotion } from "./dom";
+import { $, $$, closest, copyText, esc, ownClick, reducedMotion } from "./dom";
 
-/** Swaps a video button for the YouTube player. */
+/** Swaps a video link for the YouTube player, and moves focus into it so the keyboard follows. */
 const playVideo = (button: HTMLElement): void => {
   // VideoButton writes both data-yt and data-title.
   const id = button.dataset["yt"] as string;
@@ -18,13 +18,18 @@ const playVideo = (button: HTMLElement): void => {
   box.className = "player";
   box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1" title="${esc(button.dataset["title"] as string)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
   button.replaceWith(box);
+  ($("iframe", box) as HTMLIFrameElement).focus();
 };
 
 /** Wires videos, copy buttons, printing and film previews. */
 export const initMedia = (): void => {
   document.addEventListener("click", (e) => {
     const video = closest(e, "[data-yt]");
-    if (video) playVideo(video);
+    // A video is a link to YouTube: a click that asks for a new tab opens it there.
+    if (video && !ownClick(e)) {
+      e.preventDefault();
+      playVideo(video);
+    }
     const copy = closest(e, "[data-copy]");
     if (copy) void copyText(copy, copy.dataset["copy"] as string);
   });

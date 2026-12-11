@@ -8,7 +8,7 @@
  * @module
  */
 
-import { $, $$, closest } from "./dom";
+import { $, $$, closest, ownClick } from "./dom";
 import { syncJumps } from "./jumps";
 import { uiText } from "./strings";
 
@@ -111,7 +111,8 @@ export const initList = (): void => {
 
   list.addEventListener("click", (e) => {
     const pill = closest(e, ".seg a, [data-clear]");
-    if (!pill) return;
+    // A pill is a link: a click that asks for a new tab opens its filtered page there.
+    if (!pill || ownClick(e)) return;
     e.preventDefault();
     const param = pill.dataset["param"];
     if (pill.hasAttribute("data-clear") || !param) {

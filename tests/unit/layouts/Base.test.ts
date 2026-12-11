@@ -93,11 +93,11 @@ describe("Base", { tags: ["smoke"] }, () => {
     );
   });
 
-  test("a page with its own head: noindex with no canonical, a base, the site's description", async () => {
-    const { head } = await base({ title: "Lost ⟦page⟧", noindex: true, base: "/x/" }, "404/");
+  test("a page with its own head: noindex with no canonical, no base, the site's description", async () => {
+    const { head } = await base({ title: "Lost ⟦page⟧", noindex: true }, "404/");
     expect(head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex");
     expect(head.querySelector('link[rel="canonical"]')).toBeNull();
-    expect(head.querySelector("base")?.getAttribute("href")).toBe("/x/");
+    expect(head.querySelector("base")).toBeNull();
     expect(head.title).toBe("Lost page · Mark Kurtz");
     expect(meta(head, "description")).toBeTruthy();
   });

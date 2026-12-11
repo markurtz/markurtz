@@ -16,6 +16,22 @@ describe("artImage", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("the art that ships", { tags: ["sanity"] }, () => {
+  test.each([
+    ["covers", "blog-2"],
+    ["covers", "software-1"],
+    ["edge", "clients-sign-in"],
+  ] as const)("%s/%s, which no page shows, is not part of the build", (kind, name) => {
+    expect(() => artImage(kind, name)).toThrow(`No art at src/assets/art/${kind}/${name}.svg`);
+  });
+
+  test("every subject a page shows still is", () => {
+    for (const name of ["blog", "software", "speaking"])
+      expect(artImage("covers", name)).toBeTruthy();
+    for (const name of ["404", "link-expired"]) expect(artImage("edge", name)).toBeTruthy();
+  });
+});
+
 describe("localPhoto and localPhotoFile", { tags: ["sanity"] }, () => {
   test("a site/ photo is its file in src/assets/photos, and any other key has none", () => {
     expect(localPhoto("site/avatar")?.width).toBeGreaterThan(0);

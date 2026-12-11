@@ -35,7 +35,11 @@ export const scriptHash = (script: string): string =>
 export const styleHash: (style: string) => string = scriptHash;
 
 /** The origin of an absolute address, or nothing for a relative one. */
-const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
+export const originOf = (url: string): string[] =>
+  /^https?:\/\//.test(url) ? [new URL(url).origin] : [];
+
+/** Where YouTube's thumbnails come from (src/lib/youtube.ts), for the image sources of a CSP. */
+export const YT_THUMBS = "https://i.ytimg.com";
 
 /**
  * The Content Security Policy every page carries in a meta element (N-153). Pages on GitHub Pages
@@ -51,7 +55,7 @@ export const csp = (): string => {
     ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
     // No inline styles: a photo's aspect ratio is a class (site-source N-020).
     ["style-src", ["'self'"]],
-    ["img-src", ["'self'", "data:", "https://i.ytimg.com", ...media]],
+    ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
     ["frame-src", ["https://www.youtube-nocookie.com"]],

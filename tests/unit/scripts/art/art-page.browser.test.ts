@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The page art (art-scripts map rows 3 to 9): every subject measures and mounts as a labelled
-// picture with the field, the marker lines and the tip; a stage runs its loop (draw, work, set, hold,
+// The page art (art-scripts map rows 3 to 9): every subject measures and mounts as a picture
+// hidden from screen readers, with the field, the marker lines and the tip; each host is set up
+// once, and one that has left the page is skipped; a stage runs its loop (draw, work, set, hold,
 // erase, blank); reduced motion shows the finished picture; hovering a card replays it; a page top
-// plays once; a scroll card follows the scroll; a stage that throws is logged and the others still
-// draw; the runtime loads once. In a real browser, because the runtime measures SVG.
+// plays once; a stage that throws is logged and the others still draw; the runtime loads once and
+// listens to no scrolling. In a real browser, because the runtime measures SVG.
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { SUBJECTS, art, artHost, loadSubjects, loadRuntime } from "../../../helpers/art-host";
 
@@ -24,7 +25,7 @@ const mount = (
   attrs: Record<string, string> = {},
   size: [number, number] = [960, 480],
 ) => {
-  const host = artHost({ "data-page-art-label": `Drawing of ${k}`, ...attrs }, ...size);
+  const host = artHost(attrs, ...size);
   return { host, st: pageArt().mount(host, k) };
 };
 
@@ -50,13 +51,14 @@ afterEach(() => {
 
 describe("mount", { tags: ["sanity"] }, () => {
   test.each(SUBJECTS)(
-    "%s mounts as a labelled picture with its field, marker lines and tip",
+    "%s mounts as a picture hidden from screen readers, with its field, marker lines and tip",
     (k) => {
       const { host, st } = mount(k);
       const svg = host.querySelector("svg") as SVGSVGElement;
       expect(st.k).toBe(k);
-      expect(svg.getAttribute("role")).toBe("img");
-      expect(svg.getAttribute("aria-label")).toBe(`Drawing of ${k}`);
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+      expect(svg.hasAttribute("role")).toBe(false);
+      expect(svg.hasAttribute("aria-label")).toBe(false);
       expect(svg.querySelector(".fld")).not.toBeNull();
       expect(svg.querySelector("path.tip")).not.toBeNull();
       const [x, y, w, h] = (svg.dataset["vb"] ?? "").split(" ").map(Number);
@@ -66,21 +68,17 @@ describe("mount", { tags: ["sanity"] }, () => {
     },
   );
 
-  test("a card's aspect gives a 5:3 frame, and a quote in a label is escaped", () => {
-    const { host } = mount("blog", {
-      "data-page-art-aspect": "1.6667",
-      "data-page-art-label": 'The "blog"',
-    });
+  test("a card's aspect gives a 5:3 frame", () => {
+    const { host } = mount("blog", { "data-page-art-aspect": "1.6667" });
     const svg = host.querySelector("svg") as SVGSVGElement;
     const [, , w, h] = (svg.dataset["vb"] ?? "").split(" ").map(Number);
     expect((w as number) / (h as number)).toBeCloseTo(1.6667, 2);
-    expect(svg.getAttribute("aria-label")).toBe('The "blog"');
   });
 
-  test("a host with no label gets an empty one", () => {
-    const host = artHost();
-    pageArt().mount(host, "code");
-    expect(host.querySelector("svg")?.getAttribute("aria-label")).toBe("");
+  test("a label left on a host, with quotes and angle brackets, never reaches the picture", () => {
+    const { host } = mount("code", { "data-page-art-label": 'A "b" <i>c</i>' });
+    expect(host.querySelector("i")).toBeNull();
+    expect(host.querySelector("svg")?.hasAttribute("aria-label")).toBe(false);
   });
 
   test("every subject belongs to a group with its motif", () => {
@@ -98,6 +96,55 @@ describe("init", { tags: ["sanity"] }, () => {
     expect(near.dataset["pageArtReady"]).toBe("1");
     expect(odd.querySelector("svg")).toBeNull();
     expect(errors).toHaveBeenCalledWith("[page-art]", "unknown subject nowhere");
+  });
+
+  test("a host inside another is set up once: the outer one's drawing replaces it", async () => {
+    const outer = artHost({ "data-page-art": "studio" });
+    outer.innerHTML = '<div data-page-art="blog" style="width:100px;height:50px"></div>';
+    const inner = outer.firstElementChild as HTMLElement;
+    const mounted: string[] = [];
+    const rig = art().ArtMotion.rig;
+    art().ArtMotion.rig = (svg, name) => {
+      mounted.push(name);
+      return rig(svg, name);
+    };
+    pageArt().init(document.body);
+    await vi.waitFor(() => expect(outer.querySelector(".fld")).not.toBeNull());
+    await wait(100);
+    art().ArtMotion.rig = rig;
+    expect(inner.isConnected).toBe(false);
+    expect(mounted).toEqual(["x/studio"]);
+  });
+
+  test("setting up never writes a style attribute as text, which a strict CSP could block", async () => {
+    const cssText = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "cssText");
+    const writes: string[] = [];
+    Object.defineProperty(CSSStyleDeclaration.prototype, "cssText", {
+      ...cssText,
+      set(value: string) {
+        writes.push(value);
+        cssText?.set?.call(this, value);
+      },
+    });
+    try {
+      await import(
+        /* @vite-ignore */ `../../../../src/scripts/art/art-page.js?fresh=${Date.now()}`
+      );
+      const before = art().PageArt;
+      Reflect.deleteProperty(window, "PageArt");
+      await import(
+        /* @vite-ignore */ `../../../../src/scripts/art/art-page.js?strict=${Date.now()}`
+      );
+      expect(art().PageArt).not.toBe(before);
+      mount("software");
+    } finally {
+      Object.defineProperty(
+        CSSStyleDeclaration.prototype,
+        "cssText",
+        cssText as PropertyDescriptor,
+      );
+    }
+    expect(writes).toEqual([]);
   });
 
   test("a picture that fails to mount is logged", async () => {
@@ -162,19 +209,18 @@ describe("the clock", { tags: ["regression"] }, () => {
     card.remove();
   }, 15_000);
 
-  test("a scroll card follows the page's scroll", async () => {
+  test("a picture that has finished stays put when the page scrolls", async () => {
     document.body.style.height = "5000px";
-    const { host } = mount("research", { "data-page-art-mode": "scroll" });
-    await wait(200);
-    const a = host.querySelector("svg")?.innerHTML;
+    const { host, st } = mount("research", { "data-page-art-once": "" });
+    await wait(((st.T["set"] as number[])[1] as number) + 300);
+    const settled = host.querySelector("svg")?.innerHTML;
     window.scrollTo(0, 300);
     window.dispatchEvent(new Event("scroll"));
-    await wait(500);
-    expect(host.querySelector("svg")?.innerHTML).not.toBe(a);
-    window.dispatchEvent(new Event("scroll"));
+    await wait(300);
+    expect(host.querySelector("svg")?.innerHTML).toBe(settled);
     window.scrollTo(0, 0);
     document.body.style.height = "";
-  });
+  }, 15_000);
 
   test("with reduced motion every picture shows its finished still", async () => {
     reduce = true;

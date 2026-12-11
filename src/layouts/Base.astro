@@ -27,14 +27,11 @@ import { dark, light } from "../lib/tokens";
 import { siteConfig } from "../site.config";
 import "../styles/index.css";
 
-interface Props extends Partial<PageMeta> {
-  /** For the 404 page: a base address, so its relative links work at any depth. */
-  base?: string | undefined;
-}
+type Props = Partial<PageMeta>;
 
 const { ctx } = Astro.locals;
 // A page's head comes from the route table unless it brings its own (the 404 page).
-const p: PageMeta & { base?: string | undefined } =
+const p: PageMeta =
   Astro.props.title === undefined
     ? routeMeta(ctx.path)
     : { ...Astro.props, path: ctx.path, title: Astro.props.title };
@@ -70,7 +67,6 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {!DEV_SERVER && <meta http-equiv="Content-Security-Policy" content={csp()} />}
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    {p.base && <base href={p.base} />}
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />

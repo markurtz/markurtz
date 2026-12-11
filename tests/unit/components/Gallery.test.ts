@@ -32,6 +32,14 @@ describe("Gallery", { tags: ["sanity"] }, () => {
     expect(li.querySelectorAll(".tile-acts button")).toHaveLength(3);
   });
 
+  test("without JavaScript a photo links to its own page; the viewer reads the file from data-full", async () => {
+    const a = (await list()).querySelector("a") as HTMLAnchorElement;
+    expect(a.getAttribute("href")).toMatch(/^(\.\.\/)*studio\/[^/]+\/\d+\/$/);
+    expect(a.dataset["full"]).toMatch(/antarctica/);
+    const bare = (await list({ links: undefined })).querySelector("a") as HTMLAnchorElement;
+    expect(bare.getAttribute("href")).toBe(bare.dataset["full"]);
+  });
+
   test("an uploaded film joins the viewer set, with its page", async () => {
     withMedia({ films: [buildFilm()] });
     const ul = await list({ film: FILM });

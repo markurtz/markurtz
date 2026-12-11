@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A button-styled link, with an icon before or after its words.
+// A button-styled link, with an icon before or after its words; a link to another site carries the
+// external mark.
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 
@@ -17,9 +19,10 @@ interface Props {
 }
 
 const { href, label, kind = "", lead, icon } = Astro.props;
+const external = /^https?:/.test(href);
 ---
 
-<a class={`btn${kind ? ` btn--${kind}` : ""}`} href={href}>
+<a class={`btn${kind ? ` btn--${kind}` : ""}`} href={href} rel={external ? "noopener" : undefined}>
   {lead && (
     <>
       <Icon name={lead} />{" "}
@@ -32,4 +35,5 @@ const { href, label, kind = "", lead, icon } = Astro.props;
       <Icon name={icon} />
     </>
   )}
+  {external && <Ext />}
 </a>

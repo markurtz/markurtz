@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One paper or patent: kind, venue and citations, a Cite button on papers, then title and authors.
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
@@ -49,6 +50,7 @@ const cites = citesOf(p);
     {link ? (
       <a href={link.href} rel={link.external ? "noopener" : undefined}>
         <Held text={p.title} />
+        {link.external && <Ext />}
       </a>
     ) : (
       <Held text={p.title} />

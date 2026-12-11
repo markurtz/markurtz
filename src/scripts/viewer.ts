@@ -3,12 +3,14 @@
 
 /**
  * The photo viewer: always dark, a filmstrip, arrow keys and swipe; a work's film is in the set.
- * Without JavaScript each photo links to its own page.
+ * Without JavaScript each photo links to its own page; the viewer shows the full-size file its link
+ * names in `data-full`. A click the browser handles itself (a new tab) is left alone.
  *
  * @module
  */
 
-import { $, $$, closest, esc } from "./dom";
+import { $, $$, closest, esc, ownClick } from "./dom";
+import { uiText } from "./strings";
 
 interface ViewItem {
   readonly kind: "photo" | "film";
@@ -23,6 +25,9 @@ interface ViewItem {
 const svg = (d: string, size = 20, fill = "none"): string =>
   `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
+/** How far a finger moves sideways, in px, before a swipe steps the photos. */
+const SWIPE_PX = 40;
+
 /** The photos a gallery shows right now (filters can hide some). */
 const visible = (gallery: HTMLElement): HTMLAnchorElement[] =>
   $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
@@ -32,7 +37,6 @@ export const initViewer = (): void => {
   if (!$("[data-gallery]")) return;
   const dlg = document.createElement("dialog");
   dlg.className = "pv";
-  dlg.setAttribute("aria-label", "Photo viewer");
   document.body.append(dlg);
   let frames: HTMLElement[] = [];
   let thumbs: HTMLElement[] = [];
@@ -74,7 +78,7 @@ export const initViewer = (): void => {
       const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
       return {
         kind: "photo",
-        src: a.href,
+        src: a.dataset["full"] ?? a.href,
         thumb: im.currentSrc || im.src,
         alt: im.alt,
         w: im.getAttribute("width"),
@@ -99,22 +103,26 @@ export const initViewer = (): void => {
         acts,
       });
     }
-    const cap = esc(gallery.dataset["caption"] as string);
+    const caption = gallery.dataset["caption"] as string;
+    const cap = esc(caption);
     const frame = (it: ViewItem): string =>
       it.kind === "film"
-        ? `<video controls playsinline preload="none" poster="${it.thumb}" src="${it.src}" aria-label="${cap} film"></video>`
-        : `<img data-src="${it.src}" alt="${esc(it.alt as string)}" width="${it.w ?? ""}" height="${it.h ?? ""}">`;
+        ? `<video controls playsinline preload="none" poster="${esc(it.thumb)}" src="${esc(it.src)}" aria-label="${esc(uiText("viewer.filmOf", { caption }))}"></video>`
+        : `<img data-src="${esc(it.src)}" alt="${esc(it.alt as string)}" width="${esc(it.w ?? "")}" height="${esc(it.h ?? "")}">`;
+    const name = (it: ViewItem, i: number): string =>
+      it.kind === "film" ? uiText("viewer.film") : uiText("viewer.photo", { n: i + 1 - offset });
     const thumb = (it: ViewItem, i: number): string =>
-      `<li><button type="button" data-go="${i}" aria-label="${it.kind === "film" ? "Film" : `Photo ${i + 1 - offset}`}"><img src="${it.thumb}" alt="" width="60" height="40" loading="lazy">${
+      `<li><button type="button" data-go="${i}" aria-label="${esc(name(it, i))}"><img src="${esc(it.thumb)}" alt="" width="60" height="40" loading="lazy">${
         it.kind === "film"
           ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>`
           : ""
       }</button></li>`;
+    dlg.setAttribute("aria-label", uiText("viewer.label"));
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
-<button class="pv-ic pv-x" type="button" data-pv-close aria-label="Close viewer">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
-<button class="pv-ic pv-l" type="button" data-step="-1" aria-label="Previous">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
-<button class="pv-ic pv-r" type="button" data-step="1" aria-label="Next">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
+<button class="pv-ic pv-x" type="button" data-pv-close aria-label="${esc(uiText("viewer.close"))}">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
+<button class="pv-ic pv-l" type="button" data-step="-1" aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
+<button class="pv-ic pv-r" type="button" data-step="1" aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
 <div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list">${items.map(thumb).join("")}</ul></div>`;
     frames = $$(".pv-frame", dlg);
     thumbs = $$(".pv-strip li", dlg);
@@ -125,7 +133,7 @@ export const initViewer = (): void => {
   document.addEventListener("click", (e) => {
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
     const gallery = a?.closest<HTMLElement>("[data-gallery]");
-    if (!a || !gallery) return;
+    if (!a || !gallery || ownClick(e)) return;
     e.preventDefault();
     open(gallery, visible(gallery).indexOf(a));
   });
@@ -158,15 +166,24 @@ export const initViewer = (): void => {
   dlg.addEventListener("close", () => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
   });
-  let x0: number | null = null;
-  dlg.addEventListener("touchstart", (e) => (x0 = (e.touches[0] as Touch).clientX), {
-    passive: true,
-  });
+  // One finger moving mostly sideways steps; a pinch (two fingers) or a scroll up or down does not.
+  let start: { x: number; y: number } | null = null;
+  dlg.addEventListener(
+    "touchstart",
+    (e) => {
+      const t = e.touches.length === 1 ? e.touches[0] : undefined;
+      start = t ? { x: t.clientX, y: t.clientY } : null;
+    },
+    { passive: true },
+  );
   dlg.addEventListener("touchend", (e) => {
-    const x1 = e.changedTouches[0]?.clientX;
-    if (x0 === null || x1 === undefined) return;
-    const dx = x1 - x0;
-    if (Math.abs(dx) > 40 && !closest(e, "video")) show(at + (dx < 0 ? 1 : -1));
-    x0 = null;
+    const end = e.changedTouches[0];
+    const from = start;
+    start = null;
+    if (!from || !end || e.touches.length > 0) return;
+    const dx = end.clientX - from.x;
+    const dy = end.clientY - from.y;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) && !closest(e, "video"))
+      show(at + (dx < 0 ? 1 : -1));
   });
 };

@@ -65,6 +65,20 @@ test(
   },
 );
 
+test(
+  "on a missing path, the skip link stays on the 404 page and moves focus to its content",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./no/such/page/");
+    await page.keyboard.press("Tab");
+    const skip = page.locator(".skip-link");
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/no\/such\/page\/#main$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page isn't here");
+  },
+);
+
 test("search and filters narrow a list from the address", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("./professional/research/?q=sparse");
   await expect(page.locator("[data-count]")).toContainText("for “sparse”");

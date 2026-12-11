@@ -18,9 +18,19 @@ type ImageModule = { readonly default: ImageMetadata };
 /** The kinds of page art: card covers, page heroes and edge pictures. */
 export type ArtKind = "covers" | "heroes" | "edge";
 
-const ART = import.meta.glob<ImageModule>("../assets/art/{covers,heroes,edge}/*.svg", {
-  eager: true,
-});
+/**
+ * The art pages show. The numbered cover variants (`blog-2.svg`) and the client sign-in drawing stay
+ * in the repo as drawn, but no page shows them (a numbered cover shows its subject's still), so
+ * they are left out of the build.
+ */
+const ART = import.meta.glob<ImageModule>(
+  [
+    "../assets/art/{covers,heroes,edge}/*.svg",
+    "!../assets/art/covers/*-[0-9].svg",
+    "!../assets/art/edge/clients-sign-in.svg",
+  ],
+  { eager: true },
+);
 
 const PHOTOS = import.meta.glob<ImageModule>("../assets/photos/*.{webp,jpg,png}", {
   eager: true,

@@ -4,8 +4,8 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The art motion (art-scripts map rows 10 to 14): toSvg strips metadata and inks a page picture
 // with currentColor; every subject rigs and poses through each of its loops in every mode without
-// throwing, and its working part moves; scrolling poses the pictures in view; an <img> is fetched
-// and swapped for inline SVG. In a real browser, because rigging measures SVG.
+// throwing, and its working part moves; the page art drives it, so it has no driver of its own. In
+// a real browser, because rigging measures SVG.
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { PICTURES, art, loadRuntime } from "../../../helpers/art-host";
 
@@ -32,23 +32,7 @@ const shape = (svg: SVGSVGElement): string =>
     )
     .join("|");
 
-/** Reduced motion, as the runtime reads it: a stub it is given before it loads. */
-let reduce = false;
-let onMotionChange: (() => void) | undefined;
-const realMatchMedia = window.matchMedia.bind(window);
-
 beforeAll(async () => {
-  window.matchMedia = (q: string) =>
-    q.includes("reduced-motion")
-      ? ({
-          get matches() {
-            return reduce;
-          },
-          addEventListener: (_: string, f: () => void) => {
-            onMotionChange = f;
-          },
-        } as unknown as MediaQueryList)
-      : realMatchMedia(q);
   await loadRuntime("art-motion");
 });
 
@@ -163,35 +147,23 @@ describe("rig and pose", { tags: ["regression"] }, () => {
   });
 });
 
-describe("init", { tags: ["sanity"] }, () => {
-  test("a page-top picture plays once; an <img> is fetched and swapped for inline SVG", async () => {
+describe("no driver of its own", { tags: ["sanity"] }, () => {
+  test("loading it adds no scroll or resize listener and sets up nothing on the page", async () => {
     const top = document.createElement("div");
     top.dataset["artMotion"] = "studio";
-    top.dataset["artMotionView"] = "page";
     top.innerHTML = PICTURES["heroes/studio.svg"] as string;
     document.body.append(top);
-    const card = document.createElement("div");
-    const img = document.createElement("img");
-    img.className = "pos-right";
-    img.dataset["artMotion"] = "software";
-    img.src = `data:image/svg+xml,${encodeURIComponent(PICTURES["covers/software.svg"] as string)}`;
-    card.append(img);
-    const edge = document.createElement("img");
-    edge.className = "edge-art";
-    edge.dataset["artMotion"] = "404";
-    edge.src = `data:image/svg+xml,${encodeURIComponent(PICTURES["edge/404.svg"] as string)}`;
-    document.body.append(card, edge);
-    art().ArtMotion.init();
-    await vi.waitFor(() => expect(card.querySelector("svg")).not.toBeNull());
-    expect(card.querySelector("svg")?.getAttribute("class")).toBe("pos-right");
-    expect(top.dataset["artMotionReady"]).toBe("1");
-    art().ArtMotion.init();
-    await new Promise((done) => setTimeout(done, 3500));
-    window.scrollTo(0, 200);
-    window.dispatchEvent(new Event("scroll"));
-    window.dispatchEvent(new Event("resize"));
-    await new Promise((done) => setTimeout(done, 300));
-    expect(document.querySelectorAll("img[data-art-motion]")).toHaveLength(0);
+    const added = vi.spyOn(window, "addEventListener");
+    await import(
+      /* @vite-ignore */ `../../../../src/scripts/art/art-motion.js?fresh=${Date.now()}`
+    );
+    const kinds = added.mock.calls.map(([kind]) => kind);
+    added.mockRestore();
+    expect(kinds).not.toContain("scroll");
+    expect(kinds).not.toContain("resize");
+    expect("init" in art().ArtMotion).toBe(false);
+    expect(top.dataset["artMotionReady"]).toBeUndefined();
+    top.remove();
   });
 });
 
@@ -306,33 +278,4 @@ describe("odd pictures", { tags: ["regression"] }, () => {
       }).not.toThrow();
     },
   );
-});
-
-describe("the scroll driver", { tags: ["sanity"] }, () => {
-  test("a picture out of view waits; reduced motion shows the stills, and a change re-poses them", async () => {
-    const far = document.createElement("div");
-    far.style.cssText = "position:absolute;top:6000px";
-    far.dataset["artMotion"] = "studio";
-    far.innerHTML = PICTURES["heroes/studio.svg"] as string;
-    const top = document.createElement("div");
-    top.dataset["artMotion"] = "home";
-    top.dataset["artMotionView"] = "page";
-    top.innerHTML = PICTURES["heroes/home.svg"] as string;
-    document.body.append(far, top);
-    art().ArtMotion.init();
-    await new Promise((done) => setTimeout(done, 200));
-    window.scrollTo(0, 0);
-    window.dispatchEvent(new Event("scroll"));
-    await new Promise((done) => setTimeout(done, 100));
-    reduce = true;
-    onMotionChange?.();
-    window.dispatchEvent(new Event("resize"));
-    await new Promise((done) => setTimeout(done, 100));
-    reduce = false;
-    onMotionChange?.();
-    far.remove();
-    window.dispatchEvent(new Event("resize"));
-    await new Promise((done) => setTimeout(done, 100));
-    expect(top.dataset["artMotionReady"]).toBe("1");
-  });
 });

@@ -132,6 +132,17 @@ describe(
       );
     });
 
+    test("a pill clicked with Cmd, Ctrl, Shift or Alt is left to the browser to open in a new tab", async () => {
+      await open();
+      for (const held of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true, [held]: true });
+        pill("workshop").dispatchEvent(click);
+        expect(click.defaultPrevented).toBe(false);
+      }
+      expect(location.search).toBe("");
+      expect(shown()).toHaveLength(3);
+    });
+
     test("a shared link's tracking parameters leave the list whole, and filters still apply", async () => {
       await open("?utm_source=newsletter&fbclid=aaaaaaaaaaa");
       expect(shown()).toHaveLength(3);

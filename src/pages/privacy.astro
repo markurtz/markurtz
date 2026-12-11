@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Privacy: what the site collects, why, and for how long, and who else sees a visit.
+import Ext from "../components/Ext.astro";
 import Held from "../components/Held.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
@@ -39,6 +40,7 @@ const rows = copy.rows?.["collected"] ?? [];
                       {link ? (
                         <a href={link[2]} rel="noopener">
                           {link[1]}
+                          <Ext />
                         </a>
                       ) : (
                         <Held text={cell} />

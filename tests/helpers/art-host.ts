@@ -10,7 +10,6 @@ export interface ArtWindow {
   Field2: { build: (vb: number[], S: unknown, o: Record<string, unknown>) => string; TH: number };
   SUBJ: Record<string, string>;
   ArtMotion: {
-    init: (root?: ParentNode) => void;
     rig: (svg: SVGSVGElement, name: string) => Rig;
     toSvg: (text: string, view: string) => SVGSVGElement;
     pose: (r: Rig, p: number, id: string, k?: number, md?: string, once?: boolean) => void;

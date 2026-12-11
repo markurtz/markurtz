@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A video that loads YouTube only when pressed; the thumbnail is the real one.
+// A video that loads YouTube only when pressed; the thumbnail is the real one. It is a link to the
+// video on YouTube, so it works without JavaScript; the site script swaps in the player instead.
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
 import { fill } from "../lib/cards";
@@ -18,9 +19,9 @@ interface Props {
 const { id, title, sizes = "(min-width: 1000px) 33vw, 100vw", priority = false } = Astro.props;
 ---
 
-<button
+<a
   class="video"
-  type="button"
+  href={`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`}
   data-yt={id}
   data-title={unmark(title)}
   aria-label={unmark(fill("video.play", { title }))}
@@ -29,4 +30,4 @@ const { id, title, sizes = "(min-width: 1000px) 33vw, 100vw", priority = false }
   <span class="play">
     <Icon name="play" />
   </span>
-</button>
+</a>
