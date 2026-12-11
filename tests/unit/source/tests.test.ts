@@ -54,12 +54,14 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
     ["tests/unit/scripts/art/art-page.browser.test.ts", "src/scripts/art/art-page.js"],
     ["tests/unit/tasks/web/lib/media.test.ts", ".config/mise/tasks/web/lib/media.ts"],
     ["packages/icons/tests/unit/render.test.ts", "packages/icons/src/render.ts"],
+    ["tests/unit/github/scripts/release.test.ts", ".github/scripts/release.mjs"],
   ])("%s may mirror %s", (file, source) => {
     expect(mirrorsOf(file)).toContain(source);
   });
 
   test("a rules test mirrors nothing, and a non-unit file has no candidates", () => {
     expect(mirrorsOf("tests/unit/source/pages.test.ts")).toBeUndefined();
+    expect(mirrorsOf("tests/unit/github/uses.test.ts")).toBeUndefined();
     expect(mirrorsOf("tests/integration/site-pages.test.ts")).toEqual([]);
   });
 });

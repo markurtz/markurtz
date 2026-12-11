@@ -251,6 +251,12 @@ catalogs:
     smol-toml:
       specifier: 1.9.1
       version: 1.9.1
+    spdx-exceptions:
+      specifier: 2.5.0
+      version: 2.5.0
+    spdx-license-ids:
+      specifier: 3.0.24
+      version: 3.0.24
     typescript:
       specifier: 6.0.3
       version: 6.0.3
@@ -359,6 +365,12 @@ importers:
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
+      spdx-exceptions:
+        specifier: 'catalog:'
+        version: 2.5.0
+      spdx-license-ids:
+        specifier: 'catalog:'
+        version: 3.0.24
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -3436,6 +3448,12 @@ packages:
 
   space-separated-tokens@2.0.2:
     resolution: {integrity: sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q==}
+
+  spdx-exceptions@2.5.0:
+    resolution: {integrity: sha512-PiU42r+xO4UbUS1buo3LPJkjlO7430Xn5SVAhdpzzsPHsjbYVflnnFdATgabnLude+Cqu25p6N+g2lw/PFsa4w==}
+
+  spdx-license-ids@3.0.24:
+    resolution: {integrity: sha512-cLS9TtWkIQFyLkJ3/5aFQAOHOSKTlOs/7WDut/XPSdjom1fJhUdkepeJAKXa9Y05+FabHd0sti+Et559vDtkpQ==}
 
   speedline-core@1.4.3:
     resolution: {integrity: sha512-DI7/OuAUD+GMpR6dmu8lliO2Wg5zfeh+/xsdyJZCzd8o5JgFUjCeLsBDuZjIQJdwXS3J0L/uZYrELKYqx+PXog==}
@@ -7089,6 +7107,10 @@ snapshots:
     optional: true
 
   space-separated-tokens@2.0.2: {}
+
+  spdx-exceptions@2.5.0: {}
+
+  spdx-license-ids@3.0.24: {}
 
   speedline-core@1.4.3:
     dependencies:

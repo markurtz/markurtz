@@ -36,6 +36,9 @@ catalog:
   "@lhci/cli": 0.16.1
   # Reads .github/settings.toml for the settings helper (repo lint, scan, setup).
   smol-toml: 1.9.1
+  # The SPDX licence and exception ids, for the workflow contract test on allow-licenses.
+  spdx-exceptions: 2.5.0
+  spdx-license-ids: 3.0.24
   # TypeScript 6, the last JavaScript-API line, which TypeDoc and astro check need.
   typescript: 6.0.3
   # Mocks every request in unit tests.

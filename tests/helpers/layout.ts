@@ -15,6 +15,9 @@ const GUIDE = /^(packages\/[^/]+\/)?tests\/README\.md$/;
 /** Where a test file's unit tests may look instead of mirroring one source file. */
 const RULES_FOLDER = "source";
 
+/** The workflow tests: contract rules over every workflow, and the scripts' own tests. */
+const GITHUB_FOLDER = "github";
+
 /**
  * The problem with a file's place in the layout, or nothing.
  *
@@ -41,9 +44,10 @@ export const layoutProblem = (file: string): string | undefined => {
 
 /**
  * The source files a unit test may mirror (N-034): `tests/unit/lib/html.test.ts` →
- * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts`; a package's
- * tests mirror its own `src/`. Tests in `tests/unit/source/` are rules over the whole source and
- * mirror nothing.
+ * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts`;
+ * `tests/unit/github/scripts/x.test.ts` → `.github/scripts/x.mjs`; a package's tests mirror its
+ * own `src/`. Tests in `tests/unit/source/` are rules over the whole source, and the rest of
+ * `tests/unit/github/` are rules over every workflow and action; they mirror nothing.
  *
  * @returns The candidate source paths, or nothing for a rules test.
  */
@@ -52,6 +56,11 @@ export const mirrorsOf = (file: string): string[] | undefined => {
   if (!m) return [];
   const [, pkg = "", path] = m as unknown as [string, string | undefined, string];
   if (path.startsWith(`${RULES_FOLDER}/`)) return undefined;
+  if (!pkg && path.startsWith(`${GITHUB_FOLDER}/scripts/`))
+    return [".mjs", ".js", ".ts"].map(
+      (ext) => `.github/scripts/${path.slice(`${GITHUB_FOLDER}/scripts/`.length)}${ext}`,
+    );
+  if (!pkg && path.startsWith(`${GITHUB_FOLDER}/`)) return undefined;
   const base = path.startsWith("tasks/")
     ? `.config/mise/tasks/${path.slice("tasks/".length)}`
     : `${pkg}src/${path}`;

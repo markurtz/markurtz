@@ -24,6 +24,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
@@ -45,7 +46,7 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
 /** The newest v* tag reachable from HEAD, or "" before the first release. */
-const lastTag = () => {
+export const lastTag = () => {
   try {
     return execFileSync("git", ["describe", "--tags", "--abbrev=0", "--match", "v*"], {
       encoding: "utf8",
@@ -57,7 +58,7 @@ const lastTag = () => {
 };
 
 /** The Conventional Commits since `tag`: { type, breaking, subject }. */
-const commits = (tag) =>
+export const commits = (tag) =>
   git("log", "--format=%s%x1f%b%x1e", tag ? `${tag}..HEAD` : "HEAD")
     .split("\x1e")
     .map((entry) => entry.trim())
@@ -73,7 +74,7 @@ const commits = (tag) =>
     })
     .filter((c) => c.type !== "release");
 
-const next = (args) => {
+export const next = (args) => {
   const forced = args[args.indexOf("--version") + 1];
   if (args.includes("--version") && forced) {
     if (!SEMVER.test(forced)) throw new Error(`--version ${forced} is not X.Y.Z or X.Y.Z-pre`);
@@ -94,7 +95,7 @@ const next = (args) => {
 };
 
 /** CHANGELOG.md split around its [Unreleased] section. */
-const splitChangelog = (text) => {
+export const splitChangelog = (text) => {
   const start = text.indexOf("## [Unreleased]");
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [Unreleased] section`);
   const bodyStart = text.indexOf("\n", start) + 1;
@@ -107,7 +108,7 @@ const splitChangelog = (text) => {
  * Every held fact in the tracked files under content/ and src/, skipping templates (a path part
  * starting with `_`), the READMEs that explain the marks, and code marked `held-guard: ignore`.
  */
-const heldFacts = () =>
+export const heldFacts = () =>
   git("ls-files", "-z", "--", ...HELD_ROOTS)
     .split("\0")
     .filter((file) => file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
@@ -127,7 +128,7 @@ const heldFacts = () =>
     });
 
 /** Fails with every held fact's file and line while any remains. */
-const held = () => {
+export const held = () => {
   const found = heldFacts();
   if (found.length === 0) return;
   throw new Error(
@@ -135,7 +136,7 @@ const held = () => {
   );
 };
 
-const prepare = (version) => {
+export const prepare = (version) => {
   if (!SEMVER.test(version ?? "")) throw new Error("prepare needs a version, such as 1.2.3");
   held();
   const tag = lastTag();
@@ -163,7 +164,7 @@ const prepare = (version) => {
   writeFileSync(PACKAGE, `${JSON.stringify(pkg, null, 2)}\n`);
 };
 
-const section = (text, version) => {
+export const section = (text, version) => {
   const start = text.indexOf(`## [${version}]`);
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
   const rest = text.slice(text.indexOf("\n", start) + 1);
@@ -171,9 +172,9 @@ const section = (text, version) => {
   return { header: text.slice(start, text.indexOf("\n", start)), body: rest.slice(0, end < 0 ? rest.length : end).trim() };
 };
 
-const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
+export const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
 
-const backport = (version, ref) => {
+export const backport = (version, ref) => {
   const theirs = git("show", `${ref}:${CHANGELOG}`);
   const { header, body } = section(theirs, version);
   // A plain prefix match, not a pattern built from the command line (CodeQL js/regex-injection).
@@ -185,21 +186,28 @@ const backport = (version, ref) => {
   writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${kept}\n${header}\n\n${body}\n\n${links}`);
 };
 
-const [command, ...args] = process.argv.slice(2);
-if (command === "next") console.log(next(args));
-else if (command === "prepare") prepare(args[0]);
-else if (command === "notes") console.log(notes(args[0]));
-else if (command === "backport") backport(args[0], args[1]);
-else if (command === "held") {
-  try {
-    held();
-    console.log("No held facts remain.");
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+/**
+ * Runs one command from the command line.
+ *
+ * @param {string[]} argv The arguments after the script's path.
+ */
+export const main = ([command, ...args]) => {
+  if (command === "next") console.log(next(args));
+  else if (command === "prepare") prepare(args[0]);
+  else if (command === "notes") console.log(notes(args[0]));
+  else if (command === "backport") backport(args[0], args[1]);
+  else if (command === "held") {
+    try {
+      held();
+      console.log("No held facts remain.");
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  } else {
+    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held");
+    process.exitCode = 2;
   }
-}
-else {
-  console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held");
-  process.exitCode = 2;
-}
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2));

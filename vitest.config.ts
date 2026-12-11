@@ -34,6 +34,8 @@ const TAGS = [
 ];
 
 const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
+/** The workflow tests, which `repo:test --unit` runs: contract rules and the scripts' tests. */
+const GITHUB_TESTS = "tests/unit/github/**/*.test.ts";
 
 export default getViteConfig({
   resolve: {
@@ -53,7 +55,16 @@ export default getViteConfig({
           name: "unit",
           environment: "./tests/helpers/jsdom-ssr.ts",
           include: ["tests/unit/**/*.test.ts", "packages/*/tests/unit/**/*.test.ts"],
-          exclude: [BROWSER_TESTS],
+          exclude: [BROWSER_TESTS, GITHUB_TESTS],
+          setupFiles: ["./tests/helpers/setup.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "github",
+          environment: "node",
+          include: [GITHUB_TESTS],
           setupFiles: ["./tests/helpers/setup.ts"],
         },
       },
