@@ -42,10 +42,12 @@ const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 
 /**
  * Whether this build is a preview in a folder of the live site: main's at /dev/, or a pull
- * request's at /pr-<n>/. Its pages carry noindex and its sitemap is empty, so search engines keep
+ * request's at /pr-<n>/, or a preview on a host of its own (WEB_PREVIEW=1, as dev.markurtz.com
+ * is built). Its pages carry noindex and its sitemap is empty, so search engines keep
  * to the release at the root.
  */
-export const PREVIEW_BUILD: boolean = (process.env["WEB_BASE_PATH"] || "/") !== "/";
+export const PREVIEW_BUILD: boolean =
+  (process.env["WEB_BASE_PATH"] || "/") !== "/" || process.env["WEB_PREVIEW"] === "1";
 
 /**
  * Whether this is Astro's dev server (`mise run serve`). Vite serves styles there as inline style
@@ -56,8 +58,7 @@ export const DEV_SERVER: boolean = (import.meta.env as { MODE?: string }).MODE =
 
 /** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
 const productionRoot = (): boolean =>
-  (process.env["WEB_BASE_PATH"] || "/") === "/" &&
-  Boolean((import.meta.env as { PROD?: boolean }).PROD);
+  !PREVIEW_BUILD && Boolean((import.meta.env as { PROD?: boolean }).PROD);
 
 /**
  * Whether this is the deploy build: production, at the site root, with FETCH_METRICS=1 as the

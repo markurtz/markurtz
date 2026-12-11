@@ -5,7 +5,17 @@
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
-import { atom, jsonFeed, llms, robots, rss, securityTxt, sitemap } from "../../../src/lib/machine";
+import {
+  atom,
+  headers,
+  HSTS,
+  jsonFeed,
+  llms,
+  robots,
+  rss,
+  securityTxt,
+  sitemap,
+} from "../../../src/lib/machine";
 import { siteConfig } from "../../../src/site.config";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
@@ -52,6 +62,20 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(locs.length).toBeGreaterThan(20);
     for (const loc of locs) expect(loc).toMatch(/^https?:\/\/[^ ]+\/$/);
     expect(locs.some((l) => l.includes("/embed/"))).toBe(false);
+  });
+
+  test("_headers sends HSTS and the page's CSP everywhere, and keeps previews and workers.dev unindexed", () => {
+    const live = headers(false);
+    const [all = "", portal = "", workers = ""] = live.trimEnd().split("\n\n");
+    expect(all.split("\n")[0]).toBe("/*");
+    expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
+    expect(HSTS).toBe("max-age=31536000; includeSubDomains");
+    expect(all).toMatch(/Content-Security-Policy: default-src 'self'; .*style-src 'self';/);
+    expect(all).not.toContain("X-Robots-Tag");
+    expect(portal).toBe("/clients/*\n  ! Referrer-Policy\n  Referrer-Policy: no-referrer");
+    expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
+    expect(headers(true).split("\n\n")[0]).toContain("X-Robots-Tag: noindex");
+    for (const line of live.split("\n")) expect(line.length).toBeLessThanOrEqual(2000);
   });
 
   test("robots.txt names the sitemap and lets crawlers reach the embeds, which say noindex", () => {
