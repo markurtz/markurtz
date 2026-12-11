@@ -31,4 +31,4 @@ osv-scanner = "2.7.1"
 zizmor = "1.32.0"
 # Install yamllint and reuse.
 uv = "0.13.10"
-python = "3.13"
+python = "3.13.18"

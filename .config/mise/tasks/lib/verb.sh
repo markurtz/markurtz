@@ -47,7 +47,7 @@ if [ -n "${usage_paths+set}" ]; then
 fi
 
 status=0
-for block in "${blocks[@]}"; do
+for block in ${blocks[@]+"${blocks[@]}"}; do
 	mise run --quiet "$block:$verb" ${args[@]+"${args[@]}"} ${paths[@]+"${paths[@]}"} || status=1
 done
 exit "$status"

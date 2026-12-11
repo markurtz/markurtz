@@ -4,7 +4,8 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A fake GitHub REST API on MSW, for the settings script (test pass N-028: no test calls GitHub).
 // It keeps what is written and answers reads the way GitHub does for the endpoints the script
-// uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules.
+// uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules and
+// branch policies, and a new Pages site that ignores all but how it builds.
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { server } from "./setup";
 
@@ -64,6 +65,17 @@ export const fakeGitHub = (): FakeGitHub => {
         return found === null ? new HttpResponse(null, { status: 204 }) : json(found);
       }
       if (request.method === "DELETE") {
+        const policy = /^(.*\/deployment-branch-policies)\/(\d+)$/.exec(path);
+        if (policy) {
+          const [, list = "", id] = policy;
+          gh.store.set(
+            list,
+            ((gh.store.get(list) as Table[] | undefined) ?? []).filter(
+              (p) => String(p["id"]) !== id,
+            ),
+          );
+          return new HttpResponse(null, { status: 204 });
+        }
         gh.store.delete(path);
         return new HttpResponse(null, { status: 204 });
       }
@@ -77,8 +89,10 @@ export const fakeGitHub = (): FakeGitHub => {
         else if (path.endsWith("/deployment-branch-policies"))
           gh.store.set(path, [
             ...((gh.store.get(path) as Table[] | undefined) ?? []),
-            { name: b["name"] },
+            { id: nextId++, name: b["name"] },
           ]);
+        // Like GitHub, creating a Pages site takes only how it builds.
+        else if (path === `${repo}/pages`) gh.store.set(path, { build_type: b["build_type"] });
         else gh.store.set(path, b);
         return json(b);
       }

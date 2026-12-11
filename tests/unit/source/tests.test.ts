@@ -60,6 +60,8 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
     ["tests/unit/tasks/web/lib/media.test.ts", ".config/mise/tasks/web/lib/media.ts"],
     ["packages/icons/tests/unit/render.test.ts", "packages/icons/src/render.ts"],
     ["tests/unit/github/scripts/release.test.ts", ".github/scripts/release.mjs"],
+    ["tests/unit/tasks/repo/scan.test.ts", ".config/mise/tasks/repo/scan"],
+    ["tests/unit/tasks/lib/verb.test.ts", ".config/mise/tasks/lib/verb.sh"],
   ])("%s may mirror %s", (file, source) => {
     expect(mirrorsOf(file)).toContain(source);
   });

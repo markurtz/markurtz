@@ -61,7 +61,7 @@ export interface Settings {
   security: Record<string, boolean>;
   actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
   /** cname: the custom domain (launch plan N-031). */
-  pages: { build_type: "workflow" | "legacy"; cname?: string };
+  pages: { build_type: "workflow" | "legacy"; cname?: string; https_enforced?: boolean };
   environments: Record<string, Environment>;
   rulesets: Record<string, Ruleset>;
   labels: Label[];
@@ -96,6 +96,10 @@ export const check = (s: Settings): string[] => {
   want(
     s.pages?.cname === undefined || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s.pages.cname),
     `pages.cname must be a domain name, such as "example.com"`,
+  );
+  want(
+    s.pages?.https_enforced === undefined || typeof s.pages.https_enforced === "boolean",
+    "pages.https_enforced must be true or false",
   );
   for (const [name, env] of Object.entries(s.environments ?? {})) {
     for (const key of Object.keys(env))
@@ -287,10 +291,12 @@ export const sections = async (s: Settings): Promise<Section[]> => {
     name: "pages",
     want: s.pages,
     read: () => api("GET", `${r}/pages`),
-    write: async () =>
-      (await api("GET", `${r}/pages`)) === undefined
-        ? api("POST", `${r}/pages`, s.pages)
-        : api("PUT", `${r}/pages`, s.pages),
+    write: async () => {
+      // Creating a site ignores its domain and HTTPS setting, so the update below sets them.
+      if ((await api("GET", `${r}/pages`)) === undefined)
+        await api("POST", `${r}/pages`, { build_type: s.pages.build_type });
+      await api("PUT", `${r}/pages`, s.pages);
+    },
   });
   for (const [name, env] of Object.entries(s.environments)) {
     const path = `${r}/environments/${encodeURIComponent(name)}`;
@@ -331,9 +337,13 @@ export const sections = async (s: Settings): Promise<Section[]> => {
             : null,
         });
         const live = (await api("GET", `${path}/deployment-branch-policies`)) as Table | undefined;
-        const have = new Set(
-          ((live?.["branch_policies"] as Table[] | undefined) ?? []).map((p) => p["name"]),
-        );
+        const policies = (live?.["branch_policies"] as Table[] | undefined) ?? [];
+        const have = new Set(policies.map((p) => p["name"]));
+        const wanted = new Set(env.branches ?? []);
+        // A branch taken out of the file loses its policy, so it may no longer deploy.
+        for (const policy of policies)
+          if (!wanted.has(String(policy["name"])))
+            await api("DELETE", `${path}/deployment-branch-policies/${String(policy["id"])}`);
         for (const branch of env.branches ?? [])
           if (!have.has(branch))
             await api("POST", `${path}/deployment-branch-policies`, {
@@ -343,18 +353,27 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       },
     });
   }
-  const live = ((await api("GET", `${r}/rulesets`)) as Table[] | undefined) ?? [];
+  // The rulesets are listed inside each section's read or write, where a token that may not
+  // list them is reported as skipped like any other section.
+  const idOf = async (name: string): Promise<Json | undefined> =>
+    (((await api("GET", `${r}/rulesets`)) as Table[] | undefined) ?? []).find(
+      (x) => x["name"] === name,
+    )?.["id"];
   for (const [name, ruleset] of Object.entries(s.rulesets)) {
-    const id = live.find((x) => x["name"] === name)?.["id"];
     const want = rulesetBody(name, ruleset);
     list.push({
       name: `rulesets.${name}`,
       want,
-      read: async () => (id === undefined ? undefined : api("GET", `${r}/rulesets/${id}`)),
-      write: () =>
-        id === undefined
+      read: async () => {
+        const id = await idOf(name);
+        return id === undefined ? undefined : api("GET", `${r}/rulesets/${String(id)}`);
+      },
+      write: async () => {
+        const id = await idOf(name);
+        return id === undefined
           ? api("POST", `${r}/rulesets`, want)
-          : api("PUT", `${r}/rulesets/${id}`, want),
+          : api("PUT", `${r}/rulesets/${String(id)}`, want);
+      },
     });
   }
   for (const label of s.labels) {
@@ -390,7 +409,16 @@ export const differences = (want: Json, live: Json | undefined, at = ""): string
   }
   if (Array.isArray(want)) {
     if (!Array.isArray(live) || want.length !== live.length) return changed();
-    return want.flatMap((value, i) => differences(value, live[i], `${at}[${i}]`));
+    const ordered = want.flatMap((value, i) => differences(value, live[i], `${at}[${i}]`));
+    if (ordered.length === 0) return [];
+    // GitHub may list the same entries in another order: match each to a live one.
+    const left = [...live];
+    for (const value of want) {
+      const i = left.findIndex((item) => differences(value, item).length === 0);
+      if (i < 0) return ordered;
+      left.splice(i, 1);
+    }
+    return [];
   }
   return JSON.stringify(want) === JSON.stringify(live) ? [] : changed();
 };
@@ -436,9 +464,14 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
     }
   }
   /* oxlint-enable no-await-in-loop */
-  if (!(await renovateActive(settings.repo))) {
-    console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);
-    if (mode === "drift") drift += 1;
+  try {
+    if (!(await renovateActive(settings.repo))) {
+      console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);
+      if (mode === "drift") drift += 1;
+    }
+  } catch (error) {
+    if (!(error instanceof Forbidden)) throw error;
+    console.log("skipped the Renovate check: the token may not read issues");
   }
   if (mode === "drift") console.log(`${drift} difference(s) from ${file}`);
   return drift > 0 ? 1 : 0;

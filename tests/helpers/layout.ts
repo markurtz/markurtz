@@ -48,7 +48,8 @@ export const layoutProblem = (file: string): string | undefined => {
 
 /**
  * The source files a unit test may mirror (N-034): `tests/unit/lib/html.test.ts` →
- * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts`;
+ * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts` (or the
+ * bash task `y`, or the library `y.sh`);
  * `tests/unit/github/scripts/x.test.ts` → `.github/scripts/x.mjs`; a package's tests mirror its
  * own `src/`. Tests in `tests/unit/source/` are rules over the whole source, and the rest of
  * `tests/unit/github/` are rules over every workflow and action; they mirror nothing.
@@ -68,7 +69,10 @@ export const mirrorsOf = (file: string): string[] | undefined => {
   const base = path.startsWith("tasks/")
     ? `.config/mise/tasks/${path.slice("tasks/".length)}`
     : `${pkg}src/${path}`;
-  return [".ts", ".js", ".astro", ""].map((ext) => `${base}${ext}`);
+  // Tasks may be bash: a script with no extension, or a sourced .sh library.
+  return [".ts", ".js", ".astro", "", ...(path.startsWith("tasks/") ? [".sh"] : [])].map(
+    (ext) => `${base}${ext}`,
+  );
 };
 
 // REUSE-IgnoreStart

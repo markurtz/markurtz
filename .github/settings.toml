@@ -13,7 +13,9 @@
 repo = "markurtz/markurtz"
 
 # ------------------------------------------------------------------ general
-# PATCH /repos/{repo}. Squash merges only, so the PR title becomes the commit.
+# PATCH /repos/{repo}. Squash merges only: the PR title becomes the commit's
+# subject and the PR's commit messages its body (the filled-in template stays on
+# the PR).
 [repository]
 description = "Mark Kurtz's personal website, markurtz.com, and his GitHub profile README"
 homepage = "https://markurtz.com"
@@ -23,7 +25,7 @@ allow_squash_merge = true
 allow_merge_commit = false
 allow_rebase_merge = false
 squash_merge_commit_title = "PR_TITLE"
-squash_merge_commit_message = "PR_BODY"
+squash_merge_commit_message = "COMMIT_MESSAGES"
 delete_branch_on_merge = true
 allow_auto_merge = true
 allow_update_branch = true
@@ -70,11 +72,12 @@ days = 14
 # ------------------------------------------------------------------ pages
 # deploy.yml publishes a Pages artifact; there is no gh-pages branch. cname is the
 # custom domain: GitHub redirects www and markurtz.github.io/markurtz/ to it
-# (launch plan N-021, N-032). Turn on HTTPS enforcement in Settings, Pages once
-# GitHub has issued the certificate.
+# (launch plan N-021, N-032). GitHub enforces HTTPS only once it has issued the
+# certificate for the domain, so until then the Sunday check reports it as drift.
 [pages]
 build_type = "workflow"
 cname = "markurtz.com"
+https_enforced = true
 
 # ------------------------------------------------------------------ environments
 # branches limits what may deploy; reviewers pause a deployment for approval.
@@ -93,8 +96,9 @@ branches = ["main", "release/*"]
 # pinned to the GitHub Actions app, so editing a PR title or body turns green
 # without rerunning CI. Admins bypass branch rules through a pull request only.
 # Loose mode: a PR need not be up to date with main, since main.yml reruns
-# everything after each merge. Code-owner review covers CHANGELOG.md and
-# package.json, the files a release PR changes (.github/CODEOWNERS).
+# everything after each merge. No code-owner review while there is one
+# maintainer, who can't approve their own PR: the required checks are the gate.
+# CODEOWNERS still decides who may cut or force a release.
 [rulesets.main]
 target = "branch"
 include = ["~DEFAULT_BRANCH"]
@@ -102,7 +106,7 @@ bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
 required_status_checks = ["ci-ok", "pr | hygiene"]
 strict = false
-pull_request = { required_approving_review_count = 0, require_code_owner_review = true, allowed_merge_methods = ["squash"] }
+pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
 
 # release/<minor> branches, cut by release.yml, take the same checks.
 [rulesets.release-branches]
@@ -112,7 +116,7 @@ bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
 required_status_checks = ["ci-ok", "pr | hygiene"]
 strict = false
-pull_request = { required_approving_review_count = 0, require_code_owner_review = true, allowed_merge_methods = ["squash"] }
+pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
 
 # A v* tag, once made, never moves or goes. Creation stays open: release.yml
 # tags with the built-in token, which a repository ruleset cannot exempt, and

@@ -37,17 +37,24 @@ secrets_uncommitted() {
 	gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$work"
 }
 
-# tools: mise audit, failing only on an advisory with a fix or of high or
-# critical severity; the others are printed as warnings.
+# tools: mise audit, failing on an advisory with a fix or of high or critical
+# severity (the others are printed as warnings), and when the audit itself
+# didn't run: it exited non-zero without writing its report.
 # shellcheck disable=SC2329 # called through step
 tools() {
-	local report=$work/mise-audit.json
-	mise audit --json >"$report" || true
-	python3 - "$report" <<'PY'
+	local report=$work/mise-audit.json code=0
+	mise audit --json >"$report" || code=$?
+	python3 - "$report" "$code" <<'PY'
 import json, sys
 
 text = open(sys.argv[1], encoding="utf-8").read().strip()
-advisories = json.loads(text).get("vulnerabilities", []) if text else []
+try:
+    advisories = json.loads(text).get("vulnerabilities", []) if text else []
+except ValueError:
+    advisories = None
+if advisories is None or (not text and sys.argv[2] != "0"):
+    print(f"error: mise audit didn't run (exit {sys.argv[2]}); see its output above", file=sys.stderr)
+    sys.exit(1)
 failed = False
 for a in advisories:
     fatal = bool(a.get("fixed")) or (a.get("severity") or "").lower() in ("high", "critical")
@@ -62,18 +69,33 @@ sys.exit(1 if failed else 0)
 PY
 }
 
-# report <name> <command>...: runs a scanner, and with --sarif-dir also writes its
-# SARIF report to <dir>/<name>.sarif (the command takes --format sarif).
+# report <name> <target> <command>...: runs a scanner on a target, and with
+# --sarif-dir writes its SARIF report to <dir>/<name>.sarif instead (the
+# command takes --format sarif, before the target). A failed scan also prints
+# each result the report holds, since the report alone isn't in the log.
 # shellcheck disable=SC2329 # called through step
 report() {
-	local name=$1
-	shift
+	local name=$1 target=$2 code=0
+	shift 2
 	if [ -z "$sarif_dir" ]; then
-		"$@"
+		"$@" "$target"
 		return
 	fi
 	mkdir -p "$sarif_dir"
-	"$@" --format sarif >"$sarif_dir/$name.sarif"
+	"$@" --format sarif "$target" >"$sarif_dir/$name.sarif" || code=$?
+	if [ "$code" != 0 ]; then
+		python3 - "$sarif_dir/$name.sarif" <<'PY' >&2 || true
+import json, sys
+
+for run in json.load(open(sys.argv[1], encoding="utf-8")).get("runs", []):
+    for r in run.get("results", []):
+        where = next(iter(r.get("locations") or []), {}).get("physicalLocation", {})
+        line = where.get("region", {}).get("startLine")
+        path = where.get("artifactLocation", {}).get("uri", "")
+        print(f"{r.get('level', 'error')}: {path}{f':{line}' if line else ''}: {r.get('ruleId')}: {r.get('message', {}).get('text', '')}")
+PY
+	fi
+	return "$code"
 }
 
 if git rev-parse --verify --quiet HEAD >/dev/null; then
@@ -85,11 +107,11 @@ if [ "$offline" = "1" ]; then
 	step "tools and dependencies skipped (SECURITY_OFFLINE=1)" true
 else
 	step tools tools
-	step dependencies report osv-scanner osv-scanner scan source --recursive \
-		--allow-no-lockfiles --config .config/osv-scanner.toml .
+	step dependencies report osv-scanner . osv-scanner scan source --recursive \
+		--allow-no-lockfiles --config .config/osv-scanner.toml
 fi
 
 zizmor=(zizmor --config .config/zizmor.yml)
 if [ "$offline" = "1" ] || [ -z "${GH_TOKEN:-}" ]; then zizmor+=(--offline); fi
-step workflows report zizmor "${zizmor[@]}" .github
+step workflows report zizmor .github "${zizmor[@]}"
 exit "$STATUS"

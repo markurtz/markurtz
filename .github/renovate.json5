@@ -45,13 +45,6 @@
       groupName: "npm dependencies",
     },
     {
-      matchManagers: ["npm"],
-      matchDepTypes: ["devDependencies", "dev-dependencies", "dependency-groups", "dev"],
-      matchUpdateTypes: ["minor", "patch"],
-      groupName: "npm development dependencies",
-      automerge: true,
-    },
-    {
       matchManagers: ["github-actions", "mise", "pre-commit"],
       matchUpdateTypes: ["minor", "patch", "digest"],
       groupName: "toolchain",

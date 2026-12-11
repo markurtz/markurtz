@@ -88,7 +88,7 @@ describe("rulesetBody", { tags: ["sanity"] }, () => {
       { actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
     ]);
     expect(JSON.stringify(body["rules"])).toContain('"context":"ci-ok","integration_id":15368');
-    expect(JSON.stringify(body["rules"])).toContain('"require_code_owner_review":true');
+    expect(JSON.stringify(body["rules"])).toContain('"require_code_owner_review":false');
   });
 
   test("a tag ruleset's admins always bypass, with no checks or exclusions", () => {
@@ -105,6 +105,13 @@ describe("rulesetBody", { tags: ["sanity"] }, () => {
 });
 
 describe("differences", { tags: ["sanity"] }, () => {
+  test("lists compare without order, and a missing entry is still a difference", () => {
+    expect(
+      differences([{ context: "a" }, { context: "b" }], [{ context: "b" }, { context: "a" }]),
+    ).toEqual([]);
+    expect(differences(["a", "b"], ["b", "c"])).toEqual(['[0]: "b" → "a"', '[1]: "c" → "b"']);
+  });
+
   test.each([
     [{ a: 1 }, { a: 1, b: 2 }, []],
     [{ a: { b: 1 } }, { a: { b: 2 } }, ["a.b: 2 → 1"]],
@@ -247,6 +254,64 @@ describe("main", { tags: ["regression"] }, () => {
     expect(await main("apply", file)).toBe(0);
     expect(await main("drift", file)).toBe(0);
     expect(gh.calls).toContainEqual({ method: "GET", path: "/users/markurtz" });
+  });
+});
+
+/** The real file with one line changed, in a temp folder. */
+const fileWith = (from: string, to: string): string =>
+  join(tempDir({ "s.toml": repoFile(FILE).replace(from, to) }), "s.toml");
+
+describe("drift fixes", { tags: ["regression"] }, () => {
+  test("a token that may not list rulesets or read issues is skipped, and the check passes", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    expect(await main("apply")).toBe(0);
+    gh.forbidden.add("/repos/markurtz/markurtz/rulesets");
+    gh.forbidden.add("/repos/markurtz/markurtz/issues");
+    expect(await main("drift")).toBe(0);
+    expect(printed.log).toContain("skipped rulesets.main: the token may not read it");
+    expect(printed.log).toContain("skipped the Renovate check: the token may not read issues");
+  });
+
+  test("a branch taken out of an environment loses its deployment policy", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const narrower = fileWith('branches = ["main", "release/*"]', 'branches = ["main"]');
+    expect(await main("apply", narrower)).toBe(0);
+    expect(
+      gh.calls
+        .filter((c) => c.method === "DELETE" && c.path.includes("/environments/"))
+        .map((c) => c.path),
+    ).toEqual([
+      expect.stringMatching(/\/environments\/github-pages\/deployment-branch-policies\/\d+$/),
+    ]);
+    expect(await main("drift", narrower)).toBe(0);
+  });
+
+  test("a new Pages site gets its domain and HTTPS setting", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    expect(gh.store.get("/repos/markurtz/markurtz/pages")).toEqual({
+      build_type: "workflow",
+      cname: "markurtz.com",
+      https_enforced: true,
+    });
+    expect(await main("drift")).toBe(0);
+  });
+
+  test("the file asks for no code-owner review, commit messages in squashes, and HTTPS", () => {
+    const s = settings();
+    expect(s.repository["squash_merge_commit_message"]).toBe("COMMIT_MESSAGES");
+    expect(s.pages.https_enforced).toBe(true);
+    for (const r of Object.values(s.rulesets).filter((x) => x.pull_request))
+      expect(r.pull_request?.["require_code_owner_review"]).toBe(false);
   });
 });
 
