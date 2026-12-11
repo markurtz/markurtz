@@ -55,6 +55,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
 | `web` | App | The Astro site: `src/`, `content/`, `tests/`, and the icon library in `packages/icons/` ([its README](packages/icons/README.md)) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `api` | App | The client Worker in `api/` ([its README](api/README.md)) and the gallery task ([Client galleries](#client-galleries)) | `setup`, `format`, `clean`, `lint`, `test`, `build` |
 | `infra` | App | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure)) | `setup`, `format`, `clean`, `lint`, and the block-only `plan` and `apply` |
 | `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
@@ -73,7 +74,7 @@ Each folder has a short README: [.config](.config/README.md) (which tool reads w
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --media` reads its own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. `web:setup --media`, `api:setup` and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable | What it does |
 | :------- | :----------- |
@@ -85,6 +86,8 @@ mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --me
 | `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
 | `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
+| `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `api:setup` signs links with and uploads to: see [Client galleries](#client-galleries). |
+| `CLOUDFLARE_*`, `TOFU_STATE_*` | What `infra:plan` and `infra:apply` read: see [Infrastructure](#infrastructure). |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 
@@ -122,6 +125,75 @@ Resources that hold data (the zones, the apex and `www` records, and the buckets
 
    The apply and deploy tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
 
+## Client galleries
+
+A client gets one link, `https://markurtz.com/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `api:setup`, which refuses to run in CI.
+
+### Set up (once)
+
+1. **Make the dev bucket and widen the token.** Create `markurtz-clients-dev` like `markurtz-clients` ([Set up the bucket](#set-up-the-bucket-once)), and add it to the R2 token's buckets. `infra/clients.tf` imports or creates both.
+
+2. **Make a signing secret per environment**, at least 32 characters, such as `openssl rand -base64 48`. Give each to its Worker, then keep a copy in your `.env`, which mints links with it:
+
+   ```bash
+   pnpm --dir api exec wrangler secret put SIGNING_SECRET --env ""
+   pnpm --dir api exec wrangler secret put SIGNING_SECRET --env dev
+   ```
+
+   ```bash
+   CLIENT_SIGNING_SECRET=<production secret>
+   CLIENT_SIGNING_SECRET_DEV=<dev secret>
+   R2_CLIENT_BUCKET_DEV=markurtz-clients-dev
+   ```
+
+3. **Log wrangler in** with `pnpm --dir api exec wrangler login`: listing and revoking links read and write the Worker's KV namespace through it.
+
+### Deliver a gallery
+
+Put the photos in a folder with a `gallery.yaml` beside them (git ignores the name everywhere):
+
+```yaml
+title: Alex and Sam
+place: Lakeside Inn
+date: 2026-06-14
+cover: DSC_0412.jpg          # optional; the first photo otherwise
+parts:                       # the timeline's headings, each from its first photo
+  - title: Getting ready
+    from: DSC_0001.jpg
+    where: Suite             # optional tags for the whole part
+  - title: Ceremony
+    from: DSC_0100.jpg
+    where: Garden
+photos:                      # optional: a range or one photo overrides its part
+  DSC_0100.jpg..DSC_0160.jpg: { kind: Candid }
+  DSC_0142.jpg: { who: [Alex, Sam], kind: Portrait }
+```
+
+Tags (`who`, `where`, `kind`) are never required: a gallery with none works, and a facet with no tags is left out of the Filter menu. Then:
+
+```bash
+mise run api:setup --gallery ~/Pictures/smith-wedding      # upload; run again to add a delivery
+mise run api:setup --mint smith-wedding --download          # print the client link
+```
+
+Running `--gallery` again on the same folder with more photos adds them as a new dated delivery; photos already there keep theirs. A part whose first photo isn't there yet waits for the delivery that has it. The gallery's id is the folder's name unless `gallery.yaml` sets `id`.
+
+| Command | What it does |
+| :------ | :----------- |
+| `--gallery <folder>` | Sizes every new photo (grid, viewer and a small preview crop), uploads them with the originals, zips the whole gallery for "Download all" and writes `gallery.json` |
+| `--mint <gallery>` | Prints a new client link. `--download` lets it download originals and the zip; `--expires <days>` ends it |
+| `--links <gallery>` | Every client link minted for it, live or not, and the shares each has made |
+| `--revoke <id>` | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too |
+| `--remove-gallery <gallery>` | Deletes its files and revokes its links, after asking (`--yes` skips the question) |
+
+Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
+
+A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo.
+
+### Rotate the signing secret
+
+If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then mint each live gallery's client links again (`--links` lists them) and send them out. Old links, and the shares made from them, stop at once.
+
 ## Photos and films
 
 Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. `mise run web:setup --media <folder>` checks each photo's metadata, sizes it, uploads it and writes its entry in `content/media.yaml`; you commit that file.
@@ -145,8 +217,6 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
    PUBLIC_MEDIA_BASE=https://media.markurtz.com/
    R2_CLIENT_BUCKET=markurtz-clients
    ```
-
-   Nothing reads `R2_CLIENT_BUCKET` until 0.2.
 
 5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
 

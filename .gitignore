@@ -341,3 +341,5 @@ infra/tfplan
 # The client Worker: its bundle (api:build) and wrangler's local state.
 api/dist/
 .wrangler/
+# A client gallery's description, kept beside its photos and never committed.
+gallery.yaml
