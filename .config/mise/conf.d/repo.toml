@@ -22,6 +22,9 @@ jactionlint = "2.6.0"
 # charset-normalizer avoids requiring system libmagic on macOS.
 "pypi:reuse" = { version = "6.3.0", with = ["charset-normalizer"] }
 lychee = "0.24.2"
+# test --int: runs the workflows locally in Docker against recorded events. 0.2.91: 0.2.81
+# to 0.2.89 have CVE-2026-76847, and mise can't yet verify the attestations of 0.2.92 on.
+act = "0.2.91"
 # scan.
 gitleaks = "8.30.1"
 osv-scanner = "2.7.1"

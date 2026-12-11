@@ -100,7 +100,10 @@ if is "$e2e"; then
 		CHROME_PATH=$(node --input-type=module -e \
 			'console.log((await import("@playwright/test")).chromium.executablePath())')
 		export CHROME_PATH
-		step lighthouse pnpm exec lhci autorun --config=lighthouserc.json
+		lhci=(lhci autorun --config=lighthouserc.json)
+		# act's runner container is root, and Chrome won't start as root with its sandbox on.
+		if [ -n "${ACT:-}" ]; then lhci+=(--collect.settings.chromeFlags=--no-sandbox); fi
+		step lighthouse pnpm exec "${lhci[@]}"
 	fi
 fi
 exit "$STATUS"

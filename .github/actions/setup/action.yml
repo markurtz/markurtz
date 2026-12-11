@@ -29,6 +29,7 @@ runs:
     # GitHub, the tool and package registries, Sigstore (mise's attestation
     # checks), the Playwright downloads and Ubuntu's mirrors (their libraries).
     - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      if: ${{ !env.ACT }}
       with:
         egress-policy: ${{ inputs.egress }}
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}

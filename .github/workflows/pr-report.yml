@@ -35,7 +35,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
@@ -63,13 +63,13 @@ jobs:
         with:
           token: ${{ github.token }}
       - name: Label by path
-        if: steps.meta.outputs.number
+        if: ${{ !env.ACT && (steps.meta.outputs.number) }}
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           pr-number: ${{ steps.meta.outputs.number }}
           sync-labels: true
       - name: Upsert the report comment
-        if: steps.meta.outputs.number
+        if: ${{ !env.ACT && (steps.meta.outputs.number) }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ steps.meta.outputs.number }}

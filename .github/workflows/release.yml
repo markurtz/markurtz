@@ -59,6 +59,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
@@ -84,7 +85,7 @@ jobs:
       # release-pr/ branch; the title of a fork's PR proves nothing.
       - name: Is this push a release?
         id: check
-        if: github.event_name == 'push'
+        if: ${{ !env.ACT && (github.event_name == 'push') }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -108,6 +109,7 @@ jobs:
       contents: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
@@ -120,6 +122,7 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Create release/v<cut> from main
+        if: ${{ !env.ACT }}
         env:
           CUT: ${{ inputs.cut }}
           GH_TOKEN: ${{ github.token }}
@@ -148,6 +151,7 @@ jobs:
         with:
           cache: none
       - name: Open or update the release PR
+        if: ${{ !env.ACT }}
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.ref_name }}
@@ -210,6 +214,7 @@ jobs:
         with:
           cache: none
       - name: Tag the merge and create the GitHub release
+        if: ${{ !env.ACT }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -221,7 +226,7 @@ jobs:
           gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
           echo "- released v$VERSION" >> "$GITHUB_STEP_SUMMARY"
       - name: Carry the CHANGELOG back to main
-        if: startsWith(github.ref_name, 'release/')
+        if: ${{ !env.ACT && (startsWith(github.ref_name, 'release/')) }}
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref_name }}
@@ -260,6 +265,7 @@ jobs:
       issues: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only

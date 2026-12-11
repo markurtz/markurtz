@@ -7,7 +7,7 @@
 // tests can check the rules.
 
 /** The tiers, each a folder under a `tests/` folder. */
-export const TIERS = ["unit", "integration", "e2e", "helpers"] as const;
+export const TIERS = ["unit", "integration", "e2e", "helpers", "fixtures"] as const;
 
 /** The one file allowed beside the tier folders. */
 const GUIDE = /^(packages\/[^/]+\/)?tests\/README\.md$/;
@@ -26,13 +26,17 @@ const GITHUB_FOLDER = "github";
 export const layoutProblem = (file: string): string | undefined => {
   if (GUIDE.test(file)) return undefined;
   const m = /^(?:packages\/[^/]+\/)?tests\/([^/]+)\/(.+)$/.exec(file);
-  if (!m) return "sits outside a tier folder (tests/unit, integration, e2e or helpers)";
+  if (!m) return "sits outside a tier folder (tests/unit, integration, e2e, helpers or fixtures)";
   const [, tier, rest] = m as unknown as [string, string, string];
   if (!(TIERS as readonly string[]).includes(tier))
     return `sits in tests/${tier}/, which is not a tier (${TIERS.join(", ")})`;
   if (tier === "helpers")
     return /\.(test|spec)\.ts$/.test(rest) && rest !== "TEMPLATE.test.ts"
       ? "is a test in tests/helpers/, which holds only shared setup and the template"
+      : undefined;
+  if (tier === "fixtures")
+    return /\.[cm]?[jt]s$/.test(rest)
+      ? "is code in tests/fixtures/, which holds only recorded data"
       : undefined;
   if (tier === "e2e")
     return rest.endsWith(".spec.ts") ? undefined : "is not a .spec.ts file (Playwright)";

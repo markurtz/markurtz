@@ -43,17 +43,19 @@ jobs:
         language: ["actions", "javascript-typescript"]
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        if: ${{ !env.ACT }}
         with:
           languages: ${{ matrix.language }}
           build-mode: none
       - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        if: ${{ !env.ACT }}
         with:
           category: "/language:${{ matrix.language }}"
           # Fork PR tokens cannot upload SARIF; keep analysis failing cleanly without upload errors.
@@ -80,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: mise run scan --sarif-dir .reports/sarif
       - name: Upload the SARIF reports to code scanning
-        if: ${{ !cancelled() && hashFiles('.reports/sarif/*.sarif') != '' }}
+        if: ${{ !env.ACT && (!cancelled() && hashFiles('.reports/sarif/*.sarif') != '') }}
         uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: .reports/sarif
@@ -102,7 +104,7 @@ jobs:
       issues: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
@@ -147,7 +149,7 @@ jobs:
       issues: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: runner.os == 'Linux'
+        if: ${{ !env.ACT && (runner.os == 'Linux') }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only

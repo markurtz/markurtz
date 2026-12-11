@@ -39,7 +39,7 @@ jobs:
     steps:
       # ubuntu-slim runs in a container; bullfrog egress firewall targets Linux VMs only.
       # The squash commit takes the PR title: a Conventional Commit (optional known scope).
-      - if: github.event_name == 'pull_request'
+      - if: ${{ !env.ACT && (github.event_name == 'pull_request') }}
         uses: amannn/action-semantic-pull-request@c5e23b7e584519ee15caa684cf60d056aa9f035f # v6.1.3
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -67,6 +67,7 @@ jobs:
             release
           requireScope: false
       - name: Check required PR body sections and formatting
+        if: ${{ !env.ACT }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}

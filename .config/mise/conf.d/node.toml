@@ -11,3 +11,6 @@ pnpm = "12.21.0"
 "aqua:oxc-project/oxc/oxlint" = "1.95.0"
 # Reads and repairs photo metadata for web:setup --media (media plan N-026).
 "conda:exiftool" = "13.67"
+# Makes a film's poster from its first frame (web:setup --media); the media tests run it.
+# GitHub's Ubuntu runner has no ffmpeg.
+"conda:ffmpeg" = "9.1.0"

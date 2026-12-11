@@ -43,6 +43,7 @@ jobs:
       # Live labels from the API: a re-run replays the original event, whose label
       # list is frozen at the time of the push.
       - name: Read the PR's ci:full label
+        if: ${{ !env.ACT }}
         id: labels
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,6 +86,7 @@ jobs:
       # Fails on a new dependency with a known vulnerability or a licence outside
       # the allowlist (the same list as node:scan).
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: ${{ !env.ACT }}
         with:
           fail-on-severity: low
           fail-on-scopes: runtime

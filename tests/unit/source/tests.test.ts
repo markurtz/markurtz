@@ -30,10 +30,15 @@ describe("layoutProblem", { tags: ["sanity"] }, () => {
     ["tests/helpers/builders.ts", undefined],
     ["tests/helpers/TEMPLATE.test.ts", undefined],
     ["packages/icons/tests/unit/render.test.ts", undefined],
-    ["tests/x.test.ts", "sits outside a tier folder (tests/unit, integration, e2e or helpers)"],
+    ["tests/fixtures/events/push.json", undefined],
+    ["tests/fixtures/a.ts", "is code in tests/fixtures/, which holds only recorded data"],
     [
-      "tests/fixtures/a.json",
-      "sits in tests/fixtures/, which is not a tier (unit, integration, e2e, helpers)",
+      "tests/x.test.ts",
+      "sits outside a tier folder (tests/unit, integration, e2e, helpers or fixtures)",
+    ],
+    [
+      "tests/data/a.json",
+      "sits in tests/data/, which is not a tier (unit, integration, e2e, helpers, fixtures)",
     ],
     [
       "tests/helpers/a.test.ts",

@@ -43,6 +43,7 @@ jobs:
     steps:
       # ubuntu-slim API-only job holds no secrets or checkouts; omits egress firewall for speed.
       - name: Pick the level, and skip an unchanged nightly
+        if: ${{ !env.ACT }}
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,6 +127,7 @@ jobs:
       issues: write
     steps:
       - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
