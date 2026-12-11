@@ -64,7 +64,10 @@ patterns_allowed = ["amannn/action-semantic-pull-request@*", "bullfrogsec/bullfr
 
 [actions.workflow]
 default_workflow_permissions = "read"
-can_approve_pull_request_reviews = false
+# The release workflow opens its release and sync-back pull requests with the built-in token,
+# which GitHub refuses unless Actions may create pull requests. That setting also lets Actions
+# approve reviews, which no workflow does; the rulesets require no approvals anyway.
+can_approve_pull_request_reviews = true
 
 [actions.retention]
 days = 14
