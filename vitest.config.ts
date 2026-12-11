@@ -34,6 +34,12 @@ const TAGS = [
 ];
 
 const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
+/**
+ * How long the browser project waits for Chromium's page to connect. The page loads its modules
+ * from the same Vite server that is transforming every unit test at once, and on a runner with
+ * two to four cores, under coverage, that took longer than Vitest's 60-second default.
+ */
+const BROWSER_CONNECT_TIMEOUT = 300_000;
 /** The workflow tests, which `repo:test --unit` runs: contract rules and the scripts' tests. */
 const GITHUB_TESTS = "tests/unit/github/**/*.test.ts";
 
@@ -80,6 +86,7 @@ export default getViteConfig({
             provider: playwright(),
             instances: [{ browser: "chromium" }],
             screenshotFailures: false,
+            connectTimeout: BROWSER_CONNECT_TIMEOUT,
           },
         },
       },
