@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The stylesheets in a real browser: printing in dark mode prints dark text on white and leaves out
+// the timeline rows and jump bar; the More menu shows keyboard focus and a hover in both themes;
+// and an article's code blocks and tables stay inside the text column.
+import { THEMES, expect, test } from "../helpers/e2e";
+
+/** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
+const lightness = (color: string): number => {
+  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
+  return (r + g + b) / 3 / 255;
+};
+
+/** Dark enough to read on white paper. */
+const DARK = 0.4;
+
+test.describe("print", { tag: "@sanity" }, () => {
+  test("in dark mode the page prints dark text on white, without the timeline rows or jump bar", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("./professional/research/");
+    await expect(page.locator(".tl-row").first()).toBeVisible();
+    await page.emulateMedia({ colorScheme: "dark", media: "print" });
+    const h1 = page.getByRole("heading", { level: 1 });
+    expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+    const title = page.locator(".paper-title").first();
+    expect(lightness(await title.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(lightness(bg)).toBe(1);
+    await expect(page.locator(".tl-row").first()).toBeHidden();
+    await expect(page.locator(".jump").first()).toBeHidden();
+  });
+});
+
+test.describe("the More menu", { tag: "@sanity" }, () => {
+  for (const theme of THEMES)
+    test(`in ${theme}, its entries show keyboard focus and a hover that stands out`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("./studio/antarctica/");
+      const more = page.locator("[data-more]").first();
+      await more.focus();
+      await page.keyboard.press("Enter");
+      const menu = page.locator(".tile-menu");
+      await expect(menu).toBeVisible();
+      const first = menu.getByRole("menuitem").first();
+      await expect(first).toBeFocused();
+      const ring = await first.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+      });
+      expect(ring.style).not.toBe("none");
+      expect(ring.width).toBeGreaterThan(0);
+      const last = menu.getByRole("menuitem").last();
+      await last.hover();
+      const [hover, plate] = await last.evaluate((el) => [
+        getComputedStyle(el).backgroundColor,
+        getComputedStyle(el.parentElement as HTMLElement).backgroundColor,
+      ]);
+      expect(hover).not.toBe(plate);
+      expect(hover).not.toBe("rgba(0, 0, 0, 0)");
+    });
+});
+
+test.describe("articles", { tag: "@sanity" }, () => {
+  test("a code block and a wide table stay inside the text column, and the other parts are styled", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("./about/");
+    const prose = page.locator(".prose").first();
+    await prose.evaluate((el) => {
+      const long = "x".repeat(200);
+      el.insertAdjacentHTML(
+        "beforeend",
+        `<h3>A sub-heading</h3><ol><li>One</li><li>Two</li></ol><hr>
+<pre><code>const line = "${long}";</code></pre>
+<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>${long}</td><td>1</td></tr></tbody></table>`,
+      );
+    });
+    const width = await prose.evaluate((el) => el.clientWidth);
+    const right = await prose.locator("pre, table").evaluateAll((parts) =>
+      parts.map((el) => {
+        const outer = el.closest(".prose") as HTMLElement;
+        return el.getBoundingClientRect().right - outer.getBoundingClientRect().left;
+      }),
+    );
+    expect(right).toHaveLength(2);
+    for (const edge of right) expect(edge).toBeLessThanOrEqual(width + 1);
+    const scroll = await prose.locator("pre").evaluate((el) => getComputedStyle(el).overflowX);
+    expect(scroll).toBe("auto");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    const ol = await prose.locator("ol").evaluate((el) => getComputedStyle(el).paddingLeft);
+    expect(parseFloat(ol)).toBeGreaterThan(0);
+    const hr = await prose.locator("hr").evaluate((el) => getComputedStyle(el).borderTopStyle);
+    expect(hr).not.toBe("inset");
+  });
+});

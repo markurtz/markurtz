@@ -51,6 +51,7 @@
   --color-surface: var(--palette-white);
   --color-surface-raised: var(--palette-white);
   --color-surface-sunken: var(--palette-slate-100);
+  --color-surface-hover: var(--palette-slate-100);
   --color-line: var(--palette-slate-200);
   --color-line-strong: var(--palette-slate-500);
   --color-ink: var(--palette-navy-900);
@@ -74,7 +75,7 @@
   --font-body: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --text-small: clamp(0.885rem, 0.902rem + -0.075vw, 0.844rem);
+  --text-small: clamp(0.844rem, 0.902rem + -0.075vw, 0.885rem);
   --text-body: clamp(1.062rem, 1.037rem + 0.114vw, 1.125rem);
   --text-lead: clamp(1.275rem, 1.183rem + 0.408vw, 1.5rem);
   --text-h4: clamp(1.53rem, 1.338rem + 0.853vw, 1.999rem);
@@ -118,6 +119,7 @@
     --color-surface: var(--palette-navy-900);
     --color-surface-raised: var(--palette-navy-700);
     --color-surface-sunken: var(--palette-navy-900);
+    --color-surface-hover: var(--palette-navy-700);
     --color-line: var(--palette-slate-800);
     --color-line-strong: var(--palette-slate-400);
     --color-ink: var(--palette-slate-100);
@@ -146,6 +148,7 @@
   --color-surface: var(--palette-navy-900);
   --color-surface-raised: var(--palette-navy-700);
   --color-surface-sunken: var(--palette-navy-900);
+  --color-surface-hover: var(--palette-navy-700);
   --color-line: var(--palette-slate-800);
   --color-line-strong: var(--palette-slate-400);
   --color-ink: var(--palette-slate-100);

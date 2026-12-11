@@ -4,7 +4,32 @@
 /* Ported from the mock's site.css; sections keep its order (N-054). */
 
 /* ---------- print: Professional prints as a résumé ---------- */
+/* Paper is white whatever the theme: the color tokens go back to their light values on the root,
+   so everything that reads them prints dark on white. The selectors match the dark theme's, so
+   these win by coming later. */
 @media print {
+  :root,
+  :root:not([data-theme="light"]),
+  :root[data-theme="dark"] {
+    --color-bg: var(--palette-white);
+    --color-surface: var(--palette-white);
+    --color-surface-raised: var(--palette-white);
+    --color-surface-sunken: var(--palette-slate-100);
+    --color-surface-hover: var(--palette-slate-100);
+    --color-line: var(--palette-slate-200);
+    --color-line-strong: var(--palette-slate-500);
+    --color-ink: var(--palette-navy-900);
+    --color-ink-muted: var(--palette-slate-550);
+    --color-link: var(--palette-teal-600);
+    --color-mark: var(--palette-teal-500);
+    --color-band: var(--palette-navy-900);
+    --color-selected: var(--palette-navy-900);
+    --color-on-selected: var(--palette-slate-100);
+    --color-on-band: var(--palette-slate-100);
+    --color-on-accent: var(--palette-white);
+    --color-accent-fill: var(--palette-teal-600);
+    color-scheme: light;
+  }
   .site-head,
   .site-foot,
   .skip-link,
@@ -12,7 +37,9 @@
   .subnav-cards,
   .section--tint,
   .built,
-  .pager {
+  .pager,
+  .tl-row,
+  .jump {
     display: none !important;
   }
   body {

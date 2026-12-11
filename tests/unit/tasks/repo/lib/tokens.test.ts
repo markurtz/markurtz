@@ -61,6 +61,10 @@ describe("alias", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A color token's value in a block of the generated CSS. */
+const colorIn = (block: string, name: string): string | undefined =>
+  new RegExp(`--color-${name}: ([^;]+);`).exec(block)?.[1];
+
 describe("render", { tags: ["sanity"] }, () => {
   test("writes every palette color, both themes and the fluid type scale", () => {
     const css = render(tokens());
@@ -68,6 +72,22 @@ describe("render", { tags: ["sanity"] }, () => {
     expect(css).toContain(':root[data-theme="dark"]');
     expect(css).toMatch(/--text-\w+: clamp\(/);
     expect(css).toContain(`Generated from ${SOURCE}`);
+  });
+
+  test("a fluid size that shrinks as the window grows still has its smaller bound first", () => {
+    const css = render(tokens());
+    const small = /--text-small: clamp\(([\d.]+)rem, [^,]+, ([\d.]+)rem\);/.exec(css);
+    expect(small).not.toBeNull();
+    expect(Number(small?.[1])).toBeLessThan(Number(small?.[2]));
+  });
+
+  test("a hovered entry on a surface has its own color, unlike the surface, in both themes", () => {
+    const css = render(tokens());
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"]'));
+    for (const block of [css, dark]) {
+      expect(colorIn(block, "surface-hover")).toBeTruthy();
+      expect(colorIn(block, "surface-hover")).not.toBe(colorIn(block, "surface"));
+    }
   });
 
   test("a font size with no fluid step stops, naming it", () => {

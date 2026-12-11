@@ -118,8 +118,11 @@ export const render = (tokens: Record<string, Group>): string => {
     const max = fluid.maxBase * fluid.maxRatio ** step;
     const slope = (max - min) / (fluid.maxViewport - fluid.minViewport);
     const intercept = min - slope * fluid.minViewport;
+    // clamp() takes its smaller bound first; a step below the base shrinks as the window grows,
+    // so its size at the widest window is the smaller one.
+    const [low, high] = min <= max ? [min, max] : [max, min];
     lines.push(
-      `  --text-${name}: clamp(${fixed(min / ROOT_PX)}rem, ${fixed(intercept / ROOT_PX)}rem + ${fixed(slope * 100)}vw, ${fixed(max / ROOT_PX)}rem);`,
+      `  --text-${name}: clamp(${fixed(low / ROOT_PX)}rem, ${fixed(intercept / ROOT_PX)}rem + ${fixed(slope * 100)}vw, ${fixed(high / ROOT_PX)}rem);`,
     );
   }
   lines.push("  --leading-body: 1.6;", "  --leading-heading: 1.1;");

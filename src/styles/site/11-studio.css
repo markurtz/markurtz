@@ -728,10 +728,15 @@
   text-align: left;
   cursor: pointer;
 }
+/* Hover and keyboard focus stand out from the menu in both themes: a color of their own, and a
+   focus ring for the keyboard. */
 .tile-menu button:hover,
 .tile-menu button:focus-visible {
-  background: var(--color-surface-sunken);
-  outline: none;
+  background: var(--color-surface-hover);
+}
+.tile-menu button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 .cin-box {
   position: relative;

@@ -136,8 +136,11 @@ a:hover {
 main {
   flex: 1;
 }
-@view-transition {
-  navigation: auto;
+/* Page transitions only for visitors who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 .frame {
   width: 100%;
