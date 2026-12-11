@@ -26,7 +26,6 @@ web:
   - "src/**"
   - "public/**"
   - "tests/**"
-  - "e2e/**"
   - "content/**"
   - "design/**"
   - "astro.config.mjs"

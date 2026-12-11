@@ -74,7 +74,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
 
   test("adds up the stars and reads each paper's citations from Scholar", async () => {
     const auth: (string | null)[] = [];
-    const title = (paper?.title ?? "").replace("&", "&amp;");
+    const title = (paper?.title ?? "").replaceAll("&", "&amp;");
     const m = await fresh(
       [
         http.get("https://api.github.com/repos/:owner/:name", ({ request }) => {

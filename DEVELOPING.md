@@ -81,7 +81,7 @@ mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --me
 | `SITE_URL` | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap. |
 | `PUBLIC_MEDIA_BASE` | Where photos and films are served from, with a trailing slash. Unset, every build loads them from `https://media.markurtz.com/` (`siteConfig.media`), so local and test builds show the real photos. |
 | `PUBLIC_CF_ANALYTICS_TOKEN` | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview. |
-| `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. |
+| `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
 | `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
 

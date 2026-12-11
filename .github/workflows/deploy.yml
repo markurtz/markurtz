@@ -41,7 +41,9 @@ jobs:
       PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
       PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
       # GitHub stars and Scholar citations are fetched on every deploy, so the weekly deploy
-      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts.
+      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts. The
+      # firewall lets the GitHub API through but not Google Scholar, so citations keep their
+      # stored number in CI (update it in src/site.config.ts by hand).
       FETCH_METRICS: "1"
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -57,9 +59,16 @@ jobs:
           ref: main
           # The tags, to find the newest release.
           fetch-depth: 0
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: none
+          # The build checks every photo and film on the media host, and the last step fetches
+          # the deployed home page: markurtz.com once the domain moves, the github.io address
+          # before.
+          allow: |-
+            media.markurtz.com
+            markurtz.com
+            markurtz.github.io
       - name: Build main for /dev/
         run: |
           mise run build --target dev

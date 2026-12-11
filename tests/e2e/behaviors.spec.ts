@@ -73,6 +73,21 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
+for (const list of ["blog", "studio", "workshop/builds"])
+  test(
+    `/${list}/ keeps every item when a shared link adds tracking parameters`,
+    { tag: "@sanity" },
+    async ({ page }) => {
+      await page.goto(`./${list}/`);
+      const all = await page.locator("[data-item]:visible").count();
+      expect(all).toBeGreaterThan(0);
+      await page.goto(`./${list}/?utm_source=newsletter&utm_medium=email&fbclid=aaaaaaaaaaa`);
+      await expect(page.locator("[data-list][data-enhanced]")).toBeAttached();
+      await expect(page.locator("[data-item]:visible")).toHaveCount(all);
+      await expect(page.locator("[data-empty]")).toBeHidden();
+    },
+  );
+
 /** A page with an uploaded photo: Antarctica's first, live since 10 December 2026 (media plan N-030). */
 const PHOTO_PAGE = "./studio/antarctica/1/";
 /** If that photo were ever taken down, the page would show a placeholder with no viewer. */

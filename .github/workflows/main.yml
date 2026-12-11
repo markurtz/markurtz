@@ -22,7 +22,7 @@ concurrency:
 jobs:
   ci:
     name: ci
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       pull-requests: read
@@ -35,7 +35,7 @@ jobs:
   deploy:
     name: deploy
     needs: [ci]
-    uses: $/.github/workflows/deploy.yml
+    uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
       pages: write
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/ci-failure
+      - uses: ./.github/actions/ci-failure
         with:
           token: ${{ github.token }}
           status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

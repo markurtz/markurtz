@@ -11,7 +11,7 @@
 #USAGE flag "--nightly" help="All but on_weekly, in Chromium, Firefox and WebKit"
 #USAGE flag "--weekly" help="Every test, in all three browsers"
 #USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
-#USAGE flag "--cov" help="Unit coverage, failing below .config/coverage.toml's thresholds"
+#USAGE flag "--cov" help="Unit coverage over every unit test, whatever the level, failing below .config/coverage.toml's thresholds"
 #
 # With no type flag it runs every type. Each test has one intent tag (smoke,
 # sanity, regression) and at most one cadence tag (on_pr, on_main,
@@ -67,8 +67,16 @@ vitest_for() {
 if is "$unit"; then
 	# The art scripts' tests run in Chromium (Vitest browser mode).
 	install chromium
-	vitest_for unit browser
-	if is "${usage_cov:-false}"; then cmd+=(--coverage); fi
+	# Coverage counts every unit test, whatever the level: a sanity run skips the
+	# regression tests that cover the deep cases, so it would always come up short.
+	if is "${usage_cov:-false}"; then
+		level_tags=$tags tags=''
+		vitest_for unit browser
+		cmd+=(--coverage)
+		tags=$level_tags
+	else
+		vitest_for unit browser
+	fi
 	step "unit ($level)" pnpm exec "${cmd[@]}"
 fi
 

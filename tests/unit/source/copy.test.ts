@@ -7,6 +7,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { withoutElements } from "../../helpers/markup";
 
 const FILES = Object.keys(
   import.meta.glob([
@@ -21,9 +22,7 @@ const PUNCTUATION = /^[\s·/↗+:;,.()-]*$/;
 
 /** The words an Astro file's markup writes itself: outside its frontmatter, scripts and expressions. */
 const literalText = (source: string): string[] => {
-  const markup = source
-    .replace(/^---\n[\s\S]*?\n---\n/, "")
-    .replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "");
+  const markup = withoutElements(source.replace(/^---\n[\s\S]*?\n---\n/, ""), ["style", "script"]);
   let depth = 0;
   let outside = "";
   for (const ch of markup) {

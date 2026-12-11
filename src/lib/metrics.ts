@@ -6,6 +6,8 @@
  * citations, fetched once per build when FETCH_METRICS is 1 (the deploy sets it, so the weekly
  * deploy refreshes them). Any other build, and any build whose fetch fails, uses the last numbers
  * stored in `siteConfig.metrics`. Counts of papers, patents and talks come from the stored items.
+ * CI's egress firewall leaves Google Scholar out on purpose, so a deploy keeps the stored citation
+ * counts; update `citations` in src/site.config.ts by hand when they change.
  *
  * @module
  */

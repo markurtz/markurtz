@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
       - name: Detect changed paths
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
@@ -128,7 +128,7 @@ jobs:
           persist-credentials: false
           # gitleaks scans the history.
           fetch-depth: 0
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
@@ -227,7 +227,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
@@ -272,7 +272,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}

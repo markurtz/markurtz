@@ -144,7 +144,7 @@ jobs:
           persist-credentials: false
           # The history and tags, to find the commits since the last release.
           fetch-depth: 0
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: none
       - name: Open or update the release PR
@@ -206,7 +206,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cache: none
       - name: Tag the merge and create the GitHub release
@@ -238,7 +238,7 @@ jobs:
   deploy:
     name: deploy
     needs: [publish]
-    uses: $/.github/workflows/deploy.yml
+    uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
       pages: write
@@ -270,7 +270,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/ci-failure
+      - uses: ./.github/actions/ci-failure
         with:
           token: ${{ github.token }}
           status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

@@ -12,11 +12,22 @@ import { $, $$, closest } from "./dom";
 import { syncJumps } from "./jumps";
 import { uiText } from "./strings";
 
+/**
+ * The query's filters: only parameters named after one of the list's facets, so a shared link's
+ * `utm_source`, `fbclid` or `gclid` doesn't hide every item.
+ *
+ * @param keys The facet names the list's filter pills set, such as `section` and `sub`.
+ */
+export const facetsOf = (
+  params: URLSearchParams,
+  keys: ReadonlySet<string>,
+): (readonly [string, string])[] => [...params].filter(([k]) => keys.has(k));
+
 /** The words the count line uses for the current query. */
-export const describe = (params: URLSearchParams): string[] => {
+export const describe = (params: URLSearchParams, keys: ReadonlySet<string>): string[] => {
   const q = (params.get("q") ?? "").trim().toLowerCase();
   const y = params.get("year") ?? "";
-  const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+  const facets = facetsOf(params, keys);
   return [
     ...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`),
     y && uiText("list.yearPart", { year: y }),
@@ -25,10 +36,14 @@ export const describe = (params: URLSearchParams): string[] => {
 };
 
 /** Whether one item matches the query. */
-export const matches = (item: HTMLElement, params: URLSearchParams): boolean => {
+export const matches = (
+  item: HTMLElement,
+  params: URLSearchParams,
+  keys: ReadonlySet<string>,
+): boolean => {
   const q = (params.get("q") ?? "").trim().toLowerCase();
   const y = params.get("year") ?? "";
-  const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+  const facets = facetsOf(params, keys);
   return (
     (!q || (item.dataset["text"] ?? "").includes(q)) &&
     (!y || item.dataset["year"] === y) &&
@@ -48,18 +63,20 @@ export const initList = (): void => {
   const year = $<HTMLSelectElement>("#year", list);
   const count = $("[data-count]", list);
   const empty = $("[data-empty]", list);
+  // Every filter pill has its param (ListTemplate writes it).
+  const keys = new Set($$(".seg a[data-param]", list).map((a) => a.dataset["param"] as string));
 
   const apply = (): void => {
     const params = new URLSearchParams(location.search);
-    const facets = [...params].filter(([k]) => k !== "q" && k !== "year");
+    const facets = facetsOf(params, keys);
     if (input && document.activeElement !== input) input.value = params.get("q") ?? "";
     if (year) year.value = params.get("year") ?? "";
-    const parts = describe(params);
+    const parts = describe(params, keys);
     const narrowed = parts.length > 0;
     list.classList.toggle("is-narrowed", narrowed);
     let shown = 0;
     for (const el of items) {
-      const ok = matches(el, params);
+      const ok = matches(el, params, keys);
       el.hidden = !ok;
       if (ok) shown++;
     }

@@ -105,12 +105,12 @@ const splitChangelog = (text) => {
 
 /**
  * Every held fact in the tracked files under content/ and src/, skipping templates (a path part
- * starting with `_`) and code marked `held-guard: ignore`.
+ * starting with `_`), the READMEs that explain the marks, and code marked `held-guard: ignore`.
  */
 const heldFacts = () =>
   git("ls-files", "-z", "--", ...HELD_ROOTS)
     .split("\0")
-    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_")))
+    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
     .flatMap((file) => {
       let text;
       try {
@@ -176,10 +176,13 @@ const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).bod
 const backport = (version, ref) => {
   const theirs = git("show", `${ref}:${CHANGELOG}`);
   const { header, body } = section(theirs, version);
-  const link = new RegExp(`^\\[${version.replace(/\./g, "\\.")}\\]: .*$`, "m").exec(theirs)?.[0];
+  // A plain prefix match, not a pattern built from the command line (CodeQL js/regex-injection).
+  const link = theirs.split("\n").find((line) => line.startsWith(`[${version}]: `));
   const { head, body: unreleased, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
   const links = link ? tail.replace(/^(\[Unreleased\]: .*)$/m, `$1\n${link}`) : tail;
-  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${unreleased.trimEnd()}\n\n${header}\n\n${body}\n\n${links}`);
+  // One blank line around [Unreleased]'s own entries, or just one below it when it has none.
+  const kept = unreleased.trim() ? `\n${unreleased.trim()}\n` : "";
+  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${kept}\n${header}\n\n${body}\n\n${links}`);
 };
 
 const [command, ...args] = process.argv.slice(2);

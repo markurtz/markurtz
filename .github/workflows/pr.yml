@@ -60,7 +60,7 @@ jobs:
   ci:
     name: ci
     needs: [labels]
-    uses: $/.github/workflows/ci.yml
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       pull-requests: read
@@ -88,7 +88,7 @@ jobs:
         with:
           fail-on-severity: low
           fail-on-scopes: runtime
-          allow-licenses: Apache-2.0, LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, Unicode-3.0, Unicode-DFS-2016, Zlib
+          allow-licenses: Apache-2.0, Apache-2.0 WITH LLVM-exception, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0, OFL-1.1, Unicode-3.0, Unicode-DFS-2016, Zlib
           # sharp's image library (LGPL-3.0), used at build time only (node:scan's exception).
           allow-dependencies-licenses: pkg:npm/%40img/sharp-libvips-linux-x64, pkg:npm/%40img/sharp-libvips-linux-arm64, pkg:npm/%40img/sharp-libvips-darwin-arm64, pkg:npm/%40img/sharp-libvips-linuxmusl-x64
 

@@ -16,6 +16,9 @@ const item = (attrs: Record<string, string>): HTMLElement => {
   return li;
 };
 
+/** The facets these samples filter on. */
+const KEYS: ReadonlySet<string> = new Set(["kind"]);
+
 describe("list filters", { tags: ["sanity"] }, () => {
   test("search, year and facets narrow together", () => {
     const el = item({
@@ -23,14 +26,24 @@ describe("list filters", { tags: ["sanity"] }, () => {
       "data-year": "2024",
       "data-f-kind": "paper preprint",
     });
-    expect(matches(el, new URLSearchParams("q=Sparse"))).toBe(true);
-    expect(matches(el, new URLSearchParams("q=sparse&year=2023"))).toBe(false);
-    expect(matches(el, new URLSearchParams("kind=preprint"))).toBe(true);
-    expect(matches(el, new URLSearchParams("kind=patent"))).toBe(false);
+    expect(matches(el, new URLSearchParams("q=Sparse"), KEYS)).toBe(true);
+    expect(matches(el, new URLSearchParams("q=sparse&year=2023"), KEYS)).toBe(false);
+    expect(matches(el, new URLSearchParams("kind=preprint"), KEYS)).toBe(true);
+    expect(matches(el, new URLSearchParams("kind=patent"), KEYS)).toBe(false);
   });
 
+  test.each(["utm_source=newsletter&utm_medium=email", "fbclid=aaaaaaaaaaa", "gclid=aaaaaaaaaaa"])(
+    "a parameter that names no facet filters nothing: %s",
+    (query) => {
+      const el = item({ "data-text": "sparse", "data-year": "2024", "data-f-kind": "paper" });
+      expect(matches(el, new URLSearchParams(query), KEYS)).toBe(true);
+      expect(matches(el, new URLSearchParams(`${query}&kind=patent`), KEYS)).toBe(false);
+      expect(words(new URLSearchParams(query), KEYS)).toEqual([]);
+    },
+  );
+
   test("the count line says what narrowed the list", () => {
-    expect(words(new URLSearchParams("kind=not-public&year=2021&q=bert"))).toEqual([
+    expect(words(new URLSearchParams("kind=not-public&year=2021&q=bert"), KEYS)).toEqual([
       "kind not public",
       "year 2021",
       "“bert”",
@@ -119,6 +132,18 @@ describe(
       );
     });
 
+    test("a shared link's tracking parameters leave the list whole, and filters still apply", async () => {
+      await open("?utm_source=newsletter&fbclid=aaaaaaaaaaa");
+      expect(shown()).toHaveLength(3);
+      expect(count()).toBe("3 posts, newest first");
+      expect(document.querySelector(".seg a:not([data-param])")?.getAttribute("aria-current")).toBe(
+        "true",
+      );
+      await open("?section=workshop&gclid=aaaaaaaaaaa");
+      expect(shown()).toEqual(["2022"]);
+      expect(count()).toBe("1 post for section workshop");
+    });
+
     test("a sub-label shows under its section, and keeps the section chosen", async () => {
       await open("?section=professional");
       expect(pill("research").hidden).toBe(false);
@@ -181,7 +206,8 @@ describe(
 
     test("hand-made markup with no noun, no count and no inputs still filters", () => {
       history.replaceState(null, "", "/?q=x&kind=a");
-      document.body.innerHTML = `<div data-list><ul><li data-item></li><li data-item data-text="x" data-f-kind="a"></li><li data-item data-text="x"></li></ul></div>`;
+      // A facet filters only when a pill names it.
+      document.body.innerHTML = `<div data-list><div class="seg"><a data-param="kind" data-value="a"></a></div><ul><li data-item></li><li data-item data-text="x" data-f-kind="a"></li><li data-item data-text="x"></li></ul></div>`;
       initList();
       expect(
         [...document.querySelectorAll<HTMLElement>("[data-item]")].map((li) => li.hidden),

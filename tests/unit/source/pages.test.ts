@@ -7,6 +7,7 @@
 // and fixed-address files are relative; and no raw held mark shows.
 import { existsSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
+import { withoutElements } from "../../helpers/markup";
 import { PAGE_FILES, type Rendered, render, routesOf } from "../../helpers/pages";
 
 const ROUTES = await routesOf();
@@ -53,9 +54,11 @@ describe("every page", { tags: ["smoke"] }, () => {
   test.each(ALL)("%s shows no raw held mark", (name) => {
     const { head, body } = page(name);
     expect(head).not.toMatch(/⟦|\[confirm/);
-    const text = body
-      .replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, "")
-      .replace(/<script[\s\S]*?<\/script>/g, "");
+    const text = withoutElements(
+      body.replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, ""),
+      ["script"],
+      { ignoreCase: true },
+    );
     expect(text).not.toMatch(/⟦/);
     expect(text.replace(/>[^<]*</g, "><")).not.toMatch(/\[confirm/);
   });

@@ -69,3 +69,10 @@ blockExoticSubdeps: true
 trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 10080
 trustPolicyExcludePrune: true
+
+# Security fixes for transitive dependencies, each with its advisory. Drop an entry
+# once the packages that pull it in depend on the fixed version themselves.
+overrides:
+  # GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff (deeply nested
+  # selectors overflow the parser). astro -> svgo 4 -> css-select 6 asks for ^7.
+  "css-what@<8.1.0": 8.1.0

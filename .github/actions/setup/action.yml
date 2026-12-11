@@ -18,6 +18,10 @@ inputs:
     description: "Egress firewall: block (only the hosts below) or audit (log only, for runs that check external links)"
     required: false
     default: block
+  allow:
+    description: "More hosts the firewall lets through, one per line, for a job that needs them (the deploy's media and site checks)"
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -55,6 +59,7 @@ runs:
           *.ubuntu.com
           packages.microsoft.com
           nodejs.org
+          ${{ inputs.allow }}
     - name: Pick the cache mode
       id: cache
       shell: bash

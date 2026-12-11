@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
       - id: meta
-        uses: $/.github/actions/pr-info
+        uses: ./.github/actions/pr-info
         with:
           token: ${{ github.token }}
       - name: Label by path

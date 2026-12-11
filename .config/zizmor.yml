@@ -8,3 +8,8 @@ rules:
       policies:
         # Every action is pinned to a full commit SHA, local actions excepted.
         "*": hash-pin
+  self-repository:
+    # Local actions and workflows use `./` after a checkout. GitHub's `$/` form failed
+    # on pull requests: in ci.yml, called from pr.yml, it resolved to the PR's merge
+    # commit and found no action.yml there (run 48786143067).
+    disable: true

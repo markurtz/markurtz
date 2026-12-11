@@ -66,6 +66,7 @@ INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integr
 | `fs.ts`, `photos.ts`                               | Temp folders, temp repos and a copy of this repo; fixture photos with camera tags                                                            |
 | `env.ts`, `console.ts`, `github.ts`, `observer.ts` | Environment variables, captured output, a fake GitHub API and fake observers, each undone when its test ends                                 |
 | `layout.ts`, `tags.ts`                             | The layout and tag rules, which the lint and every run check                                                                                 |
+| `markup.ts` | `withoutElements()`: markup with its scripts or styles taken out, read as text |
 
 ## Adding Tests
 
