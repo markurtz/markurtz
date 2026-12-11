@@ -224,6 +224,17 @@ export const forget = (
 
 // ------------------------------------------------------------------ the page
 
+/** A lazily loaded image. */
+const image = (src: string, alt: string, cls = ""): HTMLImageElement => {
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = alt;
+  img.loading = "lazy";
+  img.decoding = "async";
+  if (cls) img.className = cls;
+  return img;
+};
+
 type Strings = Readonly<Record<string, string>>;
 
 /** Asks the Worker about a token. Undefined when the link no longer works. */
@@ -296,8 +307,12 @@ export const initClients = (): void => {
     const gal = el("[data-ptl]");
     gal.dataset["caption"] = g.title;
     el("[data-title]").textContent = g.title;
-    const hero = el<HTMLImageElement>("[data-hero]");
-    hero.src = photoUrl(g.cover, "web");
+    // The page's images are made here: an image with no address yet isn't valid HTML.
+    const heroBox = el("[data-view='gallery'] .media-hero");
+    heroBox.querySelector(":scope > img")?.remove();
+    const hero = image(photoUrl(g.cover, "web"), "", "cg-hero");
+    hero.loading = "eager";
+    heroBox.prepend(hero);
     const last = g.deliveries.at(-1)?.date;
     el("[data-meta]").textContent = [
       g.place,
@@ -380,8 +395,8 @@ export const initClients = (): void => {
         a.href = photoUrl(p.id, "web");
         a.dataset["full"] = photoUrl(p.id, "web");
         a.dataset["caption"] = g.title;
-        const img = $<HTMLImageElement>("img", a) as HTMLImageElement;
-        img.src = photoUrl(p.id, "thumb");
+        const img = image(photoUrl(p.id, "thumb"), "");
+        a.append(img);
         img.alt = t("alt", { n, title: g.title });
         img.width = p.w;
         img.height = p.h;
@@ -699,8 +714,9 @@ export const initClients = (): void => {
       ...saved.map((s) => {
         const li = tpl("card");
         li.dataset["gallery"] = s.gallery;
-        const img = $<HTMLImageElement>("img", li) as HTMLImageElement;
-        img.src = `${API}t/${s.link}/photo/${s.cover}/web`;
+        ($(".gc-main", li) as HTMLElement).prepend(
+          image(`${API}t/${s.link}/photo/${s.cover}/web`, "", "cg-card-img"),
+        );
         ($(".gc-eye", li) as HTMLElement).textContent = [s.place, day(s.date)]
           .filter(Boolean)
           .join(" · ");
