@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # api
 
-The client Worker. It checks every client and share link on every request and serves client galleries from the private bucket. Its resources and deploys are in [DEVELOPING.md](../DEVELOPING.md#infrastructure).
+The client Worker. It checks every client and share link on every request and serves client galleries from the private bucket. How galleries are made and links minted is in [DEVELOPING.md](../DEVELOPING.md#client-galleries).
 
 | File | What it holds |
 | :--- | :------------ |

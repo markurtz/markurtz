@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Install the client Worker's packages, or run the gallery task (DEVELOPING.md, Client galleries)"
+#USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
+#USAGE flag "--hooks" help="Also install the commit hook"
+#USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
+#USAGE flag "--gallery <folder>" help="Make or update a client gallery from a folder of photos and its gallery.yaml"
+#USAGE flag "--mint <gallery>" help="Print a new client link to a gallery"
+#USAGE flag "--download" help="With --mint: the link may download originals and the zip"
+#USAGE flag "--expires <days>" help="With --mint: the link stops working after this many days"
+#USAGE flag "--links <gallery>" help="List a gallery's client links and the shares each has made"
+#USAGE flag "--revoke <id>" help="Turn a client or share link off, for good"
+#USAGE flag "--remove-gallery <gallery>" help="Delete a gallery's files and revoke its links, after asking"
+#USAGE flag "--dev" help="Work on the dev bucket, KV namespace and secret, which hold sample galleries only"
+#USAGE flag "--yes" help="With --remove-gallery: go ahead without asking"
+#
+# The packages are the workspace's, which node:setup (through web:setup) installs.
+# The gallery flags run .config/mise/tasks/api/lib/gallery.ts, which refuses to
+# run in CI: client photos and the signing secret stay on Mark's machine.
+set -euo pipefail
+args=()
+for flag in gallery mint expires links revoke remove_gallery; do
+	var="usage_${flag}"
+	if [ -n "${!var:-}" ]; then args+=("--${flag//_/-}" "${!var}"); fi
+done
+if [ -z "${args[*]:-}" ]; then exit 0; fi
+for flag in download dev yes; do
+	var="usage_${flag}"
+	if [ "${!var:-false}" = "true" ]; then args+=("--${flag}"); fi
+done
+exec node .config/mise/tasks/api/lib/gallery.ts "${args[@]}"
