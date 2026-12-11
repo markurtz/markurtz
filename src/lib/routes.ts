@@ -106,6 +106,12 @@ export const routes: readonly PageMeta[] = [
     description: content.accessibility.lede,
   }),
   fromCopy("link-expired/", pageCopy("link-expired"), { noindex: true, description: undefined }),
+  // The client portal: a client's own galleries, and the page every share link opens. Private.
+  fromCopy("clients/", pageCopy("clients"), { noindex: true }),
+  fromCopy("s/", pageCopy("clients"), {
+    noindex: true,
+    title: pageCopy("clients").strings?.["upShare"] ?? "",
+  }),
 ];
 
 /** The page for a missing address: never indexed, never in the site map. */
@@ -135,7 +141,7 @@ export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
 );
 
 /** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/)/;
+const PRIVATE = /^(embed\/|link-expired\/|clients\/|s\/)/;
 
 /** The indexable paths, for the sitemap and llms.txt. */
 export const publicPaths = (): string[] =>

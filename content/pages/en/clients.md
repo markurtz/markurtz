@@ -1,0 +1,83 @@
+---
+title: Your photos
+description: A private photo gallery from Mark Kurtz, opened from the link he sent you.
+lede: Each of these opened from a link Mark sent you. Forgetting one only removes it from this browser. The link still works.
+action: Go to Studio
+strings:
+  eyebrowList: Private · Saved on this browser only
+  headingList: Your galleries
+  headingNone: Open the link Mark sent you
+  ledeNone: There are no galleries saved on this browser. Your gallery opens from the link in the message Mark sent, and then it will be listed here.
+  needsJs: This page needs JavaScript to open a gallery. Turn JavaScript on and open your link again.
+  loading: Opening your photos…
+  trailClient: Private gallery · Only people with a link can see this
+  trailShare: Shared with you · Only people with this link can see it
+  upClient: Your photos
+  upShare: Shared photos
+  photos: "{n} photos"
+  onePhoto: 1 photo
+  lastAdded: last added {date}
+  share: Share
+  shareThese: Share these {n}
+  downloadAll: Download all
+  downloadN: Download {n} photos
+  downloadOne: Download 1 photo
+  downloadPhoto: Download this photo
+  sharePhoto: Share this photo
+  linksMade: Links you've made · {n}
+  search: Search photos
+  filter: Filter
+  filterLabel: Filter photos
+  clearAll: Clear all
+  clear: Clear
+  remove: Remove filter {name}
+  facetPart: Part of the day
+  facetWho: Who
+  facetWhere: Where
+  facetKind: Kind
+  facetDelivery: Added
+  added: Added {date}
+  countOf: "{shown} of {total} photos"
+  jump: Jump to
+  jumpLabel: Jump to a part of the day
+  span: "{from} to {to}"
+  railPhotos: "{n} photos"
+  railPlaces: "{n} photos · {places}"
+  and: and
+  noMatch: No photos match.
+  clearFilters: Clear the filters
+  noteClient: These photos are yours to keep and share for personal use. Photos by Mark Kurtz.
+  noteShare: Shared with you for personal use. Photos by Mark Kurtz.
+  alt: Photo {n} of {title}
+  pick: Select photo {n}
+  selected: "{n} selected"
+  shareSelected: Share these
+  shareGallery: Share the whole gallery
+  shareN: Share these {n} photos
+  shareOne: Share this photo
+  sheetBody: Anyone with the link can view these photos. They can't share them onward.
+  sheetDownload: Let them download too
+  cancel: Cancel
+  copyLink: Copy link
+  copied: Link copied.
+  copiedView: Link copied. Anyone with it can view these photos.
+  copiedDownload: Link copied. Anyone with it can view and download these photos.
+  copyFailed: "The link is made, but it couldn't be copied. Here it is: {url}"
+  startDownloads: Starting {n} downloads. Your browser may ask once to allow them.
+  failed: Something went wrong. Try again in a moment.
+  stored: This browser now remembers this gallery, so it opens again from Your photos. On a shared computer, use Forget on this browser when you're done.
+  headingLinks: Links you've made
+  ledeLinks: Anyone with one of these links can see what it covers. Delete one and it stops working within a minute. The others keep working.
+  noteLinks: Deleting a link stops it working for everyone who has it, for good. Make a new one from the gallery if you need it again.
+  noLinks: You haven't made any links yet. Share from the gallery to make one.
+  back: Back to {title}
+  whole: The whole gallery
+  made: Made {date}
+  viewOnly: View only
+  canDownload: Can download
+  delete: Delete
+  deleteSure: Delete for good?
+  deleted: Deleted. Anyone opening that link now sees the link-expired page.
+  forget: Forget on this browser
+  forgotten: Forgotten on this browser. The link itself still works.
+---

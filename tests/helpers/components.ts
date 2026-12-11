@@ -64,6 +64,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "Btn.astro": {
     props: { href: "about/", label: "About", kind: "primary", lead: "camera", icon: "arrow-right" },
   },
+  "ClientPortal.astro": { props: {}, path: "clients/" },
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },

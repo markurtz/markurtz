@@ -1,0 +1,395 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Client portal: the Studio album page with the list pages' toolbar, one Filter menu, a sticky
+   "Jump to" line with progress, selection, the share sheet, "Links you've made" and the list of
+   galleries saved on this browser. */
+.cg-page {
+  min-height: 60vh;
+  padding-block: clamp(40px, 6vw, 80px);
+}
+.cg-page .lede {
+  max-width: 62ch;
+  margin-bottom: 32px;
+}
+.cg-hero {
+  background: var(--palette-navy-950);
+}
+.cg-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.cg-acts .btn .icon {
+  width: 16px;
+  height: 16px;
+}
+.cg-on-dark {
+  color: color-mix(in srgb, var(--palette-white) 80%, transparent);
+}
+.cg-top {
+  padding-block: clamp(28px, 4vw, 48px) 0;
+}
+
+/* Search and the Filter menu on the right, where the Studio page keeps search and its year menu. */
+.cg-toolbar {
+  justify-content: flex-end;
+}
+.cg-filter {
+  position: relative;
+  flex: 0 0 auto;
+}
+.cg-filter summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  list-style: none;
+  cursor: pointer;
+}
+.cg-filter summary::-webkit-details-marker {
+  display: none;
+}
+.cg-filter summary .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-ink-muted);
+}
+.cg-filter[open] summary {
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent);
+}
+.cg-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--color-mark);
+  color: var(--palette-white);
+  font: 500 0.72rem/1.2 var(--font-mono);
+}
+.cg-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 16px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--palette-navy-950) 30%, transparent);
+}
+.cg-pop h3 {
+  margin: 0 0 8px;
+  color: var(--color-ink-muted);
+  font: 600 0.74rem/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cg-chips,
+.cg-active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cg-active {
+  margin: -4px 0 16px;
+}
+.cg-chips .chip i,
+.cg-stick .tl-links a i {
+  margin-left: 4px;
+  font: 500 0.72rem/1 var(--font-mono);
+  font-style: normal;
+  opacity: 0.7;
+}
+.cg-active .chip b {
+  margin-left: 6px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.cg-pop-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+@media (width <= 600px) {
+  .cg-toolbar {
+    position: relative;
+  }
+  .cg-filter {
+    position: static;
+    flex: 1 1 100%;
+  }
+  .cg-pop {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+}
+
+/* The count and "Jump to" line stay at the top while the photos scroll, with how far through. */
+.cg-stick {
+  position: sticky;
+  top: var(--cg-stick, 0px);
+  z-index: 20;
+  margin-bottom: 18px;
+  padding: 10px 0;
+  border-bottom: 1px solid transparent;
+  background: var(--color-bg);
+}
+.cg-stick .tl-row {
+  margin: 0;
+}
+.cg-stick.is-stuck {
+  border-bottom-color: var(--color-line);
+}
+.cg-prog {
+  height: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-line);
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.cg-stick.is-stuck .cg-prog {
+  opacity: 1;
+}
+.cg-prog span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--color-mark);
+}
+.ptl-y small {
+  display: block;
+}
+.cg-empty {
+  padding: 48px 0;
+  color: var(--color-ink-muted);
+}
+
+/* Each photo: select at top left, share and download at top right, the time it was taken. */
+.cg .gallery li {
+  position: relative;
+}
+.cg .gallery li .pick,
+.cg-tile-acts {
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.cg .gallery li:hover .pick,
+.cg .gallery li:focus-within .pick,
+.cg.has-sel .gallery li .pick,
+.cg .pick[aria-pressed="true"],
+.cg .gallery li:hover .cg-tile-acts,
+.cg .gallery li:focus-within .cg-tile-acts {
+  opacity: 1;
+}
+.cg .gallery li.is-sel {
+  outline: 3px solid var(--color-mark);
+  outline-offset: -3px;
+}
+/* The download link is a gallery link too, but a round button, not a photo. */
+.cg .gallery a.tile-link {
+  display: inline-flex;
+  height: 36px;
+  cursor: pointer;
+}
+.cg-time {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  color: color-mix(in srgb, var(--palette-white) 80%, transparent);
+  font: 500 0.75rem/1 var(--font-mono);
+  text-shadow: 0 1px 3px color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
+  pointer-events: none;
+}
+@media (hover: none) {
+  .cg .gallery li .pick,
+  .cg-tile-acts {
+    opacity: 1;
+  }
+}
+
+/* The selection bar, the toast and the share sheet. */
+.cg-selbar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 18px;
+  border-radius: 999px;
+  background: var(--palette-navy-950);
+  color: var(--palette-white);
+  font-size: 0.92rem;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-navy-950) 40%, transparent);
+  transform: translateX(-50%);
+}
+.cg-selbar .btn {
+  min-height: 36px;
+}
+.cg-selclear {
+  border: 0;
+  background: none;
+  color: var(--palette-slate-200);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cg-toast {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  z-index: 95;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--palette-teal-600);
+  color: var(--palette-white);
+  font-size: 0.9rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+}
+.cg-sheet {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--palette-navy-950) 40%, transparent);
+}
+.cg-sheet::backdrop {
+  background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
+}
+.cg-sheet h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.cg-sheet p {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.95rem;
+}
+.cg-sheet label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.cg-sheet-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+@media (width <= 600px) {
+  .cg-selbar {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    justify-content: center;
+    padding: 10px 12px;
+    border-radius: 16px;
+    transform: none;
+  }
+  .cg-toast {
+    bottom: 120px;
+  }
+  .cg-stick .tl-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}
+
+/* Galleries saved on this browser: Studio's album cards, each with "Forget on this browser". */
+.cg-gals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 28px 24px;
+}
+.cg-gals > li {
+  display: block;
+  min-width: 0;
+}
+.cg-card-img {
+  aspect-ratio: 3 / 2;
+}
+.cg-gal-foot {
+  margin: 8px 0 0;
+  text-align: right;
+}
+
+/* "Links you've made": the "Your sets" rows, each with a few of its photos. */
+.cg-links .way {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "ic main status" "ic val val" "ic act act";
+  gap: 6px 16px;
+}
+.cg-lk-th {
+  display: flex;
+  grid-area: ic;
+  gap: 3px;
+}
+.cg-lk-th img {
+  width: 34px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.cg-lk-main {
+  display: grid;
+  grid-area: main;
+}
+.cg-lk-main span {
+  color: var(--color-ink-muted);
+  font-size: 0.88rem;
+}
+.cg-lk-url {
+  grid-area: val;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font: 500 0.8rem/1.4 var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-lk-st {
+  color: var(--color-ink-muted);
+  font: 500 0.78rem/1 var(--font-mono);
+  white-space: nowrap;
+}
+.cg-lk-st.is-dl {
+  color: var(--color-mark);
+}
+.cg-lk-act {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: act;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (min-width: 760px) {
+  .cg-links .way {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);
+    grid-template-areas: "ic main val status act";
+  }
+}
