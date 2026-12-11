@@ -8,19 +8,16 @@ cards:
   - name: Builds
     path: workshop/builds/
     icon: builds
-    art: builds
     desc: "Built by hand: beds, tables, benches and the odd flaming rig."
     count: "{n} build{s}"
   - name: Designs
     path: workshop/designs/
     icon: designs
-    art: designs
     desc: The plans and models behind the builds.
     count: "{n} design{s}"
   - name: Code
     path: workshop/code/
     icon: code
-    art: code
     desc: Software I've written for making things.
     count: "{n} project{s}"
 sections:

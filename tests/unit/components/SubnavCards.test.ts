@@ -16,7 +16,6 @@ describe("SubnavCards", { tags: ["sanity"] }, () => {
       name: "Builds",
       path: "workshop/builds/",
       icon: "hammer",
-      art: "builds",
       desc: "Made.",
       count: "{n} project{s}",
     },

@@ -497,6 +497,7 @@ const pageCard = z.strictObject({
   name: text,
   path: z.string(),
   icon: text,
+  /** A door's page art on Home. Hub pages' section cards have none (Mark, 2026-12-11). */
   art: text.optional(),
   desc: text,
   count: text.optional(),

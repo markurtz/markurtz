@@ -8,19 +8,16 @@ cards:
   - name: Software
     path: professional/software/
     icon: code
-    art: software
     desc: Built in the open where I can.
     count: "{n} project{s}"
   - name: Research
     path: professional/research/
     icon: file
-    art: research
     desc: Peer-reviewed papers and granted patents.
     count: "{papers} paper{papers:s} · {patents} patent{patents:s}"
   - name: Speaking
     path: professional/speaking/
     icon: mic
-    art: speaking
     desc: Conference talks, lectures, webinars and podcast appearances.
     count: "{n} talk{s}"
 sections:
