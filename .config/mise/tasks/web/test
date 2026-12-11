@@ -102,13 +102,22 @@ if is "$e2e"; then
 		CHROME_PATH=$(node --input-type=module -e \
 			'console.log((await import("@playwright/test")).chromium.executablePath())')
 		export CHROME_PATH
-		lhci=(lhci autorun --config=lighthouserc.json)
+		rc=lighthouserc.json
 		# act's runner container is root, and Chrome won't start as root with its sandbox on.
-		# Flags given here replace lighthouserc.json's, so this repeats its localhost rule.
+		# A chromeFlags option on the command line would replace the file's flags rather than
+		# add to them, so act gets a copy of the file with --no-sandbox added. lhci takes the
+		# flags as one string, which Lighthouse splits like a command line (hence the quotes).
 		if [ -n "${ACT:-}" ]; then
-			lhci+=(--collect.settings.chromeFlags=--no-sandbox
-				"--collect.settings.chromeFlags=--host-resolver-rules=MAP localhost 127.0.0.1")
+			rc="$(mktemp -d)/lighthouserc.json"
+			node -e '
+				const [from, to] = process.argv.slice(1);
+				const fs = require("node:fs");
+				const rc = JSON.parse(fs.readFileSync(from, "utf8"));
+				rc.ci.collect.settings.chromeFlags += " --no-sandbox";
+				fs.writeFileSync(to, JSON.stringify(rc));
+			' lighthouserc.json "$rc"
 		fi
+		lhci=(lhci autorun "--config=$rc")
 		step lighthouse pnpm exec "${lhci[@]}"
 	fi
 fi

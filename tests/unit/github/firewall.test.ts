@@ -101,7 +101,6 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
   // "localhost" can resolve to ::1, which the firewall drops, so a browser's connection to it
   // timed out on the runner. Servers listen on 127.0.0.1, and browsers open that address, or map
   // "localhost" to it when a tool names its own address localhost.
-  const LOOPBACK_RULE = "--host-resolver-rules=MAP localhost 127.0.0.1";
 
   test("the in-browser unit tests' server listens on 127.0.0.1, and Chromium maps localhost to it", () => {
     const config = readFileSync("vitest.config.ts", "utf8");
@@ -119,13 +118,18 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
     expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1", "--host 127.0.0.1"]);
   });
 
-  test("Lighthouse's Chromium maps localhost to 127.0.0.1, in act too", () => {
+  test("Lighthouse's Chromium maps localhost to 127.0.0.1, and act adds to the flags", () => {
     const rc = JSON.parse(readFileSync("lighthouserc.json", "utf8")) as {
-      ci: { collect: { settings: { chromeFlags: string[] } } };
+      ci: { collect: { settings: { chromeFlags: string } } };
     };
-    expect(rc.ci.collect.settings.chromeFlags).toContain(LOOPBACK_RULE);
-    expect(readFileSync(".config/mise/tasks/web/test", "utf8")).toContain(
-      `"--collect.settings.chromeFlags=${LOOPBACK_RULE}"`,
+    // lhci passes the flags on as one string (an array would be joined with commas), and
+    // Lighthouse splits it like a command line, so the rule's spaces are quoted.
+    expect(rc.ci.collect.settings.chromeFlags).toBe(
+      '--host-resolver-rules="MAP localhost 127.0.0.1"',
+    );
+    // A chromeFlags option on lhci's command line replaces the file's flags.
+    expect(readFileSync(".config/mise/tasks/web/test", "utf8")).not.toContain(
+      "--collect.settings.chromeFlags",
     );
   });
 });
