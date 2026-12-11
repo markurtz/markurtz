@@ -12,6 +12,7 @@
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
+import { csp } from "./layout";
 import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
@@ -176,3 +177,31 @@ Canonical: ${absolute(".well-known/security.txt")}
 Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 `;
 };
+
+/** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
+export const HSTS = "max-age=31536000; includeSubDomains";
+
+/**
+ * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security
+ * policy (the same one the page's meta tag carries), and the rest of the site's response headers.
+ * A preview build is never indexed, nor is any workers.dev address. The client portal sends no
+ * referrer at all. Responses the client Worker makes set their own headers.
+ */
+export const headers = (preview: boolean = PREVIEW_BUILD): string =>
+  [
+    "/*",
+    `  Strict-Transport-Security: ${HSTS}`,
+    `  Content-Security-Policy: ${csp()}`,
+    "  X-Content-Type-Options: nosniff",
+    "  Referrer-Policy: strict-origin-when-cross-origin",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    ...(preview ? ["  X-Robots-Tag: noindex"] : []),
+    "",
+    "/clients/*",
+    "  ! Referrer-Policy",
+    "  Referrer-Policy: no-referrer",
+    "",
+    "https://:sub.workers.dev/*",
+    "  X-Robots-Tag: noindex",
+    "",
+  ].join("\n");

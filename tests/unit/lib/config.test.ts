@@ -16,6 +16,7 @@ const configWith = async (vars: Record<string, string | undefined>): Promise<Con
     SITE_URL: undefined,
     PUBLIC_MEDIA_BASE: undefined,
     WEB_BASE_PATH: undefined,
+    WEB_PREVIEW: undefined,
     FETCH_METRICS: undefined,
     PUBLIC_CF_ANALYTICS_TOKEN: undefined,
     ...vars,
@@ -55,6 +56,7 @@ describe("the kind of build", { tags: ["sanity"] }, () => {
   test.each([
     ["the dev server", {}, false, false],
     ["a preview folder", { WEB_BASE_PATH: "/dev/", PROD: "1", FETCH_METRICS: "1" }, true, false],
+    ["a preview on its own host", { WEB_PREVIEW: "1", PROD: "1", FETCH_METRICS: "1" }, true, false],
     ["a production build without metrics", { PROD: "1" }, false, false],
     ["the deploy build", { WEB_BASE_PATH: "/", PROD: "1", FETCH_METRICS: "1" }, false, true],
   ])("%s: preview %s, deploy %s", async (_name, vars, preview, deploy) => {
@@ -82,6 +84,11 @@ describe("ANALYTICS_TOKEN", { tags: ["sanity"] }, () => {
     [
       "a token in a preview",
       { PUBLIC_CF_ANALYTICS_TOKEN: TOKEN, PROD: "1", WEB_BASE_PATH: "/pr-4/" },
+      "",
+    ],
+    [
+      "a token in the dev host's build",
+      { PUBLIC_CF_ANALYTICS_TOKEN: TOKEN, PROD: "1", WEB_PREVIEW: "1" },
       "",
     ],
     ["a token at the production root", { PUBLIC_CF_ANALYTICS_TOKEN: TOKEN, PROD: "1" }, TOKEN],

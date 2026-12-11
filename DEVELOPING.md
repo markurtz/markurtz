@@ -111,7 +111,7 @@ Resources that hold data (the zones, the apex and `www` records, and the buckets
 
 3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
    - *Plan* (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
-   - *Apply*: the same permissions with Edit in place of Read.
+   - *Apply*: the same permissions with Edit in place of Read (the API names some of them Write, such as DNS Write).
    - *Deploy*: Account, Workers Scripts, Edit, and nothing else. Only wrangler uses it.
 
 4. **Put them in your `.env`** to plan from your machine:
@@ -124,6 +124,14 @@ Resources that hold data (the zones, the apex and `www` records, and the buckets
    ```
 
    The apply and deploy tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
+
+### Switch on domains and routes
+
+A Worker's domain or routes can only be made once wrangler has deployed it, so `infra/settings.auto.tfvars` switches each environment on separately:
+
+1. **Dev's site.** Deploy main once (`WEB_PREVIEW=1 SITE_URL=https://dev.markurtz.com/ mise run web:build`, then `pnpm --dir api exec wrangler deploy --config ../site.wrangler.jsonc --env dev`), add `"dev"` to `enable_site_domains`, and plan and apply. dev.markurtz.com then serves main, never indexed or counted.
+2. **The client Worker**, per environment: deploy it (`pnpm --dir api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
+3. **Production's site is the cut-over** from GitHub Pages, done once with the change that removes the Pages deploy: deploy the release with `--env ""`, compare its workers.dev address with markurtz.com, then add `"production"` to `enable_site_domains` in the same pull request that takes GitHub's records for markurtz.com out of `infra/`.
 
 ## Client galleries
 

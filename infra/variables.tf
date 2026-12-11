@@ -21,3 +21,14 @@ variable "enable_client_routes" {
     error_message = "enable_client_routes may hold only dev and production."
   }
 }
+
+variable "enable_site_domains" {
+  description = "The environments whose site Worker is deployed and should get its domain: dev, production."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for env in var.enable_site_domains : contains(["dev", "production"], env)])
+    error_message = "enable_site_domains may hold only dev and production."
+  }
+}
