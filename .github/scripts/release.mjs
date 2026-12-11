@@ -13,17 +13,29 @@
  * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
  * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
  *   release/* branch) into this one, below [Unreleased], with its link.
+ * - `open-release <base> [version]`: keeps one `release: vX.Y.Z` pull request current from
+ *   release-pr/<base> and starts its required checks, or closes it when there is nothing to release.
+ * - `publish <version> <sha>`: tags the merged release and creates its GitHub release; a rerun
+ *   keeps what the last run made.
+ * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
+ *   branch's CHANGELOG section back to main, and starts its required checks.
+ * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
  * - `held`: lists every held fact still in content/ and src/ (N-090), each with its file and
  *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
  *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
  *
- * Usage: node .github/scripts/release.mjs next|prepare|notes|backport|held ...
+ * With DRY_RUN=true, every step that would push, tag, release, open or edit a pull request or
+ * start a workflow prints what it would do instead, along with the notes and tag.
+ *
+ * Usage: node .github/scripts/release.mjs <command> ...
  *
  * @module
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const CHANGELOG = "CHANGELOG.md";
@@ -89,6 +101,8 @@ export const next = (args) => {
   else if (found.some((c) => c.type in SECTIONS)) bump = "patch";
   if (bump && args.includes("--patch-only")) bump = "patch";
   if (!bump) return "";
+  // After a pre-release, the next release is the version it previewed.
+  if (tag.includes("-")) return `${major}.${minor}.${patch}`;
   if (bump === "major") return `${major + 1}.0.0`;
   if (bump === "minor") return `${major}.${minor + 1}.0`;
   return `${major}.${minor}.${patch + 1}`;
@@ -186,6 +200,191 @@ export const backport = (version, ref) => {
   writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${kept}\n${header}\n\n${body}\n\n${links}`);
 };
 
+/** Where a release PR's body keeps a forced version until it ships; an edited body may use CRLF. */
+const FORCED_MARK = /^<!-- release-version: (\S+) -->\r?$/m;
+/** The name and address the built-in token's commits carry. */
+const BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
+/** The checks a pull request needs before it can merge; a PR the built-in token opens starts none. */
+export const REQUIRED = ["pr.yml", "pr-hygiene.yml"];
+
+/** Whether this run only shows what it would do (DRY_RUN=true). */
+const dryRun = () => process.env.DRY_RUN === "true";
+
+/**
+ * Runs a command and returns what it printed. A command that writes outside the run (`writes`)
+ * is printed instead in a dry run, and returns "".
+ *
+ * @param {string} command The program.
+ * @param {string[]} args Its arguments.
+ * @param {{ writes?: boolean, env?: Record<string, string> }} [options] Whether it writes, and
+ *   extra environment.
+ * @returns {string} What it printed, trimmed.
+ */
+export const shell = (command, args, { writes = false, env = {} } = {}) => {
+  if (writes && dryRun()) {
+    console.log(`dry run, would run: ${[command, ...args].join(" ")}`);
+    return "";
+  }
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "inherit"],
+  }).trim();
+};
+
+/**
+ * The token as an HTTP header for git, set through the environment so it is in neither the
+ * command line nor the remote's address.
+ */
+const auth = () => ({
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+  GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${process.env.GH_TOKEN ?? ""}`).toString("base64")}`,
+});
+
+/** Force-pushes HEAD to a branch on origin. */
+const pushBranch = (branch) =>
+  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], { writes: true, env: auth() });
+
+/** Adds a line to the job's summary, when there is one. */
+const summary = (line) => {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+};
+
+/** The open pull request from `head` into `base`: { number, body }, or {} when there is none. */
+const openPull = (head, base) =>
+  JSON.parse(
+    shell("gh", ["pr", "list", "--head", head, "--base", base, "--state", "open", "--json", "number,body", "--jq", "first // {}"]) ||
+      "{}",
+  );
+
+/**
+ * Edits the open pull request, or opens one, and returns its number ("new" for one a dry run
+ * would open).
+ */
+const upsertPull = ({ number, head, base, title, body }) => {
+  if (number) {
+    shell("gh", ["pr", "edit", String(number), "--title", title, "--body", body], { writes: true });
+    return String(number);
+  }
+  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], { writes: true });
+  return dryRun() ? "new" : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
+};
+
+/** Starts every required check on a branch, for the pull request given. */
+const startChecks = (branch, number) => {
+  for (const workflow of REQUIRED)
+    shell("gh", ["workflow", "run", workflow, "--ref", branch, ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : [])], {
+      writes: true,
+    });
+};
+
+/**
+ * Whether `actor` is one of CHANGELOG.md's owners in CODEOWNERS (the last line for it wins),
+ * matched exactly, since GitHub logins may contain hyphens.
+ */
+export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS", "utf8")) => {
+  const owners =
+    codeowners
+      .split("\n")
+      .map((line) => line.replace(/#.*/, "").trim().split(/\s+/))
+      .findLast(([path]) => path === "/CHANGELOG.md" || path === "CHANGELOG.md")
+      ?.slice(1) ?? [];
+  return Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase());
+};
+
+/** The forced version kept in a release PR's body, or "". */
+export const forcedVersion = (body) => FORCED_MARK.exec(body ?? "")?.[1] ?? "";
+
+/**
+ * Keeps one `release: vX.Y.Z` pull request current from release-pr/<base>: works out the next
+ * version, writes the CHANGELOG, pushes, opens or edits the PR and starts its checks. Closes the
+ * PR when there is nothing to release.
+ *
+ * @returns {string} The version, or "" when there is nothing to release.
+ */
+export const openRelease = (base, forced = "") => {
+  const head = `release-pr/${base}`;
+  const open = openPull(head, base);
+  const keep = forced || forcedVersion(open.body);
+  const version = next([...(keep ? ["--version", keep] : []), ...(base.startsWith("release/") ? ["--patch-only"] : [])]);
+  if (!version) {
+    console.log("Nothing to release since the last tag.");
+    if (open.number) shell("gh", ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."], { writes: true });
+    return "";
+  }
+  git("switch", "-qC", head);
+  prepare(version);
+  git(...BOT, "commit", "-qam", `release: v${version}`);
+  pushBranch(head);
+  const title = `release: v${version}`;
+  const body = [
+    `Merging this releases v${version}: release.yml tags the merge, creates the GitHub release and deploys the site.`,
+    notes(version),
+    ...(keep ? [`<!-- release-version: ${keep} -->`] : []),
+  ].join("\n\n");
+  if (dryRun()) console.log(`dry run, the release PR:\n${title}\n\n${body}`);
+  const number = upsertPull({ number: open.number, head, base, title, body: `${body}\n` });
+  startChecks(head, number);
+  summary(`- release PR #${number}: v${version}`);
+  // The dry run's next step shows the tag and release this version would get.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+  return version;
+};
+
+/**
+ * Tags a merged release and creates its GitHub release. Safe to run again: a tag already on the
+ * same commit and a release that already exists are kept, and a tag on another commit fails.
+ */
+export const publish = (version, sha) => {
+  if (!SEMVER.test(version ?? "") || !sha) throw new Error("publish needs a version and a commit");
+  const tag = `v${version}`;
+  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(/\s/)[0];
+  if (at && at !== sha) throw new Error(`${tag} already tags ${at}, not ${sha}`);
+  if (at) console.log(`${tag} already tags ${sha}.`);
+  else shell("git", ["push", "origin", `${sha}:refs/tags/${tag}`], { writes: true, env: auth() });
+  const text = notes(version);
+  if (dryRun()) console.log(`dry run, the release ${tag} at ${sha}:\n\n${text}`);
+  let released = false;
+  try {
+    shell("gh", ["release", "view", tag, "--json", "tagName"]);
+    released = true;
+  } catch {
+    // No release for the tag yet.
+  }
+  if (released) console.log(`The ${tag} release already exists.`);
+  else {
+    const file = join(process.env.RUNNER_TEMP || tmpdir(), `notes-${tag}.md`);
+    writeFileSync(file, `${text}\n`);
+    shell("gh", ["release", "create", tag, "--verify-tag", "--title", tag, "--notes-file", file, ...(version.includes("-") ? ["--prerelease"] : [])], {
+      writes: true,
+    });
+  }
+  summary(`- released ${tag}`);
+};
+
+/**
+ * Carries a release branch's CHANGELOG section back to main in its own pull request, reusing an
+ * open one, and starts its required checks.
+ */
+export const syncBack = (version, ref) => {
+  const branch = `release-sync/v${version}`;
+  const title = `docs(release): add v${version} to the CHANGELOG`;
+  git("switch", "-qC", branch, "origin/main");
+  backport(version, `origin/${ref}`);
+  git(...BOT, "commit", "-qam", title);
+  pushBranch(branch);
+  const number = upsertPull({
+    number: openPull(branch, "main").number,
+    head: branch,
+    base: "main",
+    title,
+    body: `v${version} shipped from ${ref}; this carries its CHANGELOG section to main.\n`,
+  });
+  startChecks(branch, number);
+  summary(`- CHANGELOG PR #${number} to main`);
+};
+
 /**
  * Runs one command from the command line.
  *
@@ -196,6 +395,15 @@ export const main = ([command, ...args]) => {
   else if (command === "prepare") prepare(args[0]);
   else if (command === "notes") console.log(notes(args[0]));
   else if (command === "backport") backport(args[0], args[1]);
+  else if (command === "open-release") openRelease(args[0], args[1]);
+  else if (command === "publish") publish(args[0], args[1]);
+  else if (command === "sync-back") syncBack(args[0], args[1]);
+  else if (command === "may-release") {
+    if (!mayRelease(args[0])) {
+      console.error(`${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`);
+      process.exitCode = 1;
+    }
+  }
   else if (command === "held") {
     try {
       held();
@@ -205,7 +413,7 @@ export const main = ([command, ...args]) => {
       process.exitCode = 1;
     }
   } else {
-    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held");
+    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>");
     process.exitCode = 2;
   }
 };

@@ -17,13 +17,13 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | :--- | :--- | :--- |
 | `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `stage \| *` gates |
 | `deploy.yml` | Called by other workflows; dispatch | One Pages artifact: the newest `v*` tag at `/`, `main` at `/dev/` |
-| `main.yml` | Push to `main` | `ci.yml` at regression, every block, then `deploy.yml` |
+| `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
-| `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
+| `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
 | `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `pr \| hygiene` |
 | `pr-report.yml` | After `pr` | Labels the PR by path and keeps one report comment current |
-| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `ci-ok` |
-| `release.yml` | Push to `main`, `release/*`; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
+| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, dry runs of `main`, `release`, `deploy` and `periodic` when the PR changes `.github/`, then the required `ci-ok` |
+| `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
 
 <!-- /table -->
@@ -40,6 +40,8 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `actions/pr-info` | Reads a PR's number, origin and labels from the API |
 | `actions/setup` | Egress firewall, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
+| `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
+| `scripts/pr-hygiene.mjs` | The pull request body check pr-hygiene.yml runs through actions/github-script |
 | `scripts/release.mjs` | Works out the next version and writes the CHANGELOG section and `package.json` version |
 
 <!-- /table -->

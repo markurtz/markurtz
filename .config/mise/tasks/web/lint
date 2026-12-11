@@ -8,7 +8,7 @@ set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
 
-select_files '^((src|e2e|config|tests)/.*|[^/]+)\.([cm]?[jt]sx?|astro)$'
+select_files '^((src|packages|tests)/.*|[^/]+)\.([cm]?[jt]sx?|astro)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi

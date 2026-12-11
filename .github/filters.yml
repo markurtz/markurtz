@@ -24,6 +24,7 @@ node:
   - ".config/mise/tasks/node/**"
 web:
   - "src/**"
+  - "packages/**"
   - "public/**"
   - "tests/**"
   - "content/**"
@@ -33,4 +34,5 @@ web:
   - "vitest.config.ts"
   - "playwright.config.ts"
   - "lighthouserc.json"
+  - ".config/coverage.toml"
   - ".config/mise/tasks/web/**"

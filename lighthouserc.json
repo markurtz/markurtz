@@ -1,7 +1,14 @@
 {
   "ci": {
     "collect": {
-      "staticDistDir": "./out"
+      "staticDistDir": "./out",
+      "url": [
+        "http://localhost/",
+        "http://localhost/blog/",
+        "http://localhost/about/",
+        "http://localhost/studio/antarctica/",
+        "http://localhost/professional/"
+      ]
     },
     "assert": {
       "assertions": {

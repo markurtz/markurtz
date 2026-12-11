@@ -34,7 +34,11 @@ export const SKIPPED = [
   {
     why: "the GitHub API: labels, PR checks and comments, releases, failure issues",
     uses: /^(actions\/(labeler|github-script)|amannn\/action-semantic-pull-request)@/,
-    run: /\bgh (api|cache|issue|label|pr|release|run|workflow)\b/,
+    run: /\bgh (api|cache|issue|label|pr|release|run|workflow)\b|\brelease\.mjs (open-release|publish|sync-back)\b/,
+  },
+  {
+    why: "the deployed site's check: it fetches the address the Pages deploy returns",
+    run: /\$PAGE_URL\b/,
   },
 ] as const;
 
@@ -42,7 +46,7 @@ export const SKIPPED = [
 const skippable = (step: Step): boolean =>
   SKIPPED.some(
     (kind) =>
-      (step.uses !== undefined && kind.uses.test(step.uses)) ||
+      ("uses" in kind && step.uses !== undefined && kind.uses.test(step.uses)) ||
       ("run" in kind && step.run !== undefined && kind.run.test(step.run)),
   );
 

@@ -11,7 +11,7 @@ source .config/mise/tasks/lib/task.sh
 
 check=()
 if [ "${usage_check:-false}" = "true" ]; then check=(--check); fi
-select_files '^((src|e2e|config|tests)/.*|[^/]+)\.([cm]?[jt]sx?|css|astro)$'
+select_files '^((src|packages|tests)/.*|[^/]+)\.([cm]?[jt]sx?|css|astro)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${check[@]+"${check[@]}"} -- "${FILES[@]}"
 fi

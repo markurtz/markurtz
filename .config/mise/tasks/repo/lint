@@ -14,33 +14,6 @@ set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
 
-# CHANGELOG.md opens with "## [Unreleased]", then each release as
-# "## [X.Y.Z] - YYYY-MM-DD", newest first. Prints one line per problem.
-# shellcheck disable=SC2329 # called through step
-changelog() {
-	awk '
-		function fail(msg) { print "CHANGELOG.md: " msg > "/dev/stderr"; failed = 1 }
-		/^## / {
-			if (++sections == 1) {
-				if ($0 != "## [Unreleased]") fail("the first section must be \"## [Unreleased]\"")
-				next
-			}
-			if ($0 !~ /^## \[[0-9]+\.[0-9]+\.[0-9]+\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$/) {
-				fail("\"" $0 "\" is not \"## [X.Y.Z] - YYYY-MM-DD\"")
-				next
-			}
-			split(substr($2, 2, length($2) - 2), v, ".")
-			version = sprintf("%09d.%09d.%09d", v[1], v[2], v[3])
-			if (previous != "" && (version >= previous || $4 > date)) fail("\"" $0 "\" must come after \"" heading "\"")
-			previous = version; date = $4; heading = $0
-		}
-		END {
-			if (sections == 0) fail("the first section must be \"## [Unreleased]\"")
-			exit failed
-		}
-	' CHANGELOG.md
-}
-
 select_files '\.md$'
 markdown=(${FILES[@]+"${FILES[@]}"})
 if [ -n "${markdown[*]:-}" ]; then
@@ -66,7 +39,7 @@ if [ -f .config/mise/mise.lock ]; then step "mise lockfile" mise lock --check; f
 # --lines prints one line per problem, and nothing when the repo is compliant.
 step licensing reuse lint --lines
 step settings node .config/mise/tasks/repo/lib/settings.ts check
-step changelog changelog
+step changelog node .config/mise/tasks/repo/lib/changelog.ts
 step "README tables" node .config/mise/tasks/repo/lib/readmes.ts --todo
 if [ -n "${markdown[*]:-}" ]; then
 	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"

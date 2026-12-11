@@ -6,11 +6,23 @@
 # Sundays so the site's GitHub numbers refresh. No schedule of its own; deploys
 # queue in one concurrency group. The github-pages environment lets only main
 # and release/* deploy. Needs the SITE_URL variable (.github/SECRETS.md).
+# With dry_run (pr.yml, on pull requests that change .github/), it builds the
+# pull request's own tree and uploads the Pages artifact, but doesn't deploy.
 name: deploy
 
 on:
   workflow_call:
+    inputs:
+      dry_run:
+        description: Build and upload the Pages artifact, but don't deploy
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and upload the Pages artifact, but don't deploy
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -19,21 +31,17 @@ defaults:
     shell: bash
 
 concurrency:
-  group: deploy
+  # A dry run never waits behind, or holds up, a real deploy.
+  group: deploy${{ inputs.dry_run && format('-dry-run-{0}', github.ref) || '' }}
   cancel-in-progress: false
 
 jobs:
-  pages:
-    name: deploy | pages
+  build:
+    name: deploy | build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     permissions:
       contents: read
-      pages: write
-      id-token: write
     env:
       SITE_URL: ${{ vars.SITE_URL }}
       # Photos and films on Cloudflare R2, and page counts with Cloudflare Web Analytics (N-026);
@@ -41,9 +49,8 @@ jobs:
       PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
       PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
       # GitHub stars and Scholar citations are fetched on every deploy, so the weekly deploy
-      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts. The
-      # firewall lets the GitHub API through but not Google Scholar, so citations keep their
-      # stored number in CI (update it in src/site.config.ts by hand).
+      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts. Scholar
+      # often refuses cloud runners, so most weeks the citations keep their stored number.
       FETCH_METRICS: "1"
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -56,19 +63,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: main
+          # main, except in a dry run, which builds the pull request's own tree.
+          ref: ${{ !inputs.dry_run && 'main' || '' }}
           # The tags, to find the newest release.
           fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
           cache: none
-          # The build checks every photo and film on the media host, and the last step fetches
-          # the deployed home page: markurtz.com once the domain moves, the github.io address
-          # before.
-          allow: |-
-            media.markurtz.com
-            markurtz.com
-            markurtz.github.io
+          # The build checks every photo and film on the media host and fetches citations.
+          site: true
       - name: Build main for /dev/
         run: |
           mise run build --target dev
@@ -76,7 +79,7 @@ jobs:
           mv out site/dev
       - name: Build the newest release for /
         run: |
-          tag=$(git tag --list 'v*' --sort=-v:refname | grep -vE -- '-(rc|alpha|beta)' | head -n 1 || true)
+          tag=$(git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -n 1 || true)
           if [ -z "$tag" ]; then
             echo "No release yet: the root holds main's build."
             mise run build
@@ -92,10 +95,39 @@ jobs:
         if: ${{ !env.ACT }}
         with:
           path: site/
+
+  pages:
+    name: deploy | pages
+    needs: [build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      # Only the deployed home page: markurtz.com once the domain moves, the
+      # github.io address before.
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        if: ${{ !env.ACT }}
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            *.actions.githubusercontent.com
+            markurtz.com
+            www.markurtz.com
+            markurtz.github.io
       - id: deploy
         if: ${{ !env.ACT }}
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: Check the home page answers
+        if: ${{ !env.ACT }}
         env:
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$PAGE_URL" >/dev/null

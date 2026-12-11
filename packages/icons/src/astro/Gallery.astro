@@ -23,7 +23,9 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
     <title>Icons · {ICONS.length} glyphs</title>
     <style>
       body {
-        font: 14px/1.4 system-ui, sans-serif;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
         margin: 2rem;
       }
       ul {
@@ -58,31 +60,29 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
   <body>
     <h1>Icons</h1>
     <p>{ICONS.length} glyphs. Each drawn at the three detail levels, 20, 28 and 48 pixels.</p>
-    {
-      categories.map((category) => (
-        <section>
-          <h2>{category}</h2>
-          <ul>
-            {ICONS.filter((i) => i.category === category).map((i) => (
-              <li>
-                <div class="sizes">
-                  {SIZES.map(([size, px]) => (
-                    <Fragment
-                      set:html={icon(i.name, "", size).replace(
-                        'width="20" height="20"',
-                        `width="${px}" height="${px}"`,
-                      )}
-                    />
-                  ))}
-                </div>
-                <code>{i.name}</code>
-                {i.aliases.length > 0 && <small>also: {i.aliases.join(", ")}</small>}
-                <small>tags: {i.tags.join(", ")}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))
-    }
+    {categories.map((category) => (
+      <section>
+        <h2>{category}</h2>
+        <ul>
+          {ICONS.filter((i) => i.category === category).map((i) => (
+            <li>
+              <div class="sizes">
+                {SIZES.map(([size, px]) => (
+                  <Fragment
+                    set:html={icon(i.name, "", size).replace(
+                      'width="20" height="20"',
+                      `width="${px}" height="${px}"`,
+                    )}
+                  />
+                ))}
+              </div>
+              <code>{i.name}</code>
+              {i.aliases.length > 0 && <small>also: {i.aliases.join(", ")}</small>}
+              <small>tags: {i.tags.join(", ")}</small>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
   </body>
 </html>

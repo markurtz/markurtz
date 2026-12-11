@@ -10,6 +10,9 @@
 # - publish: when the pushed commit merges a release PR from this repo, tags it,
 #   creates the GitHub release from its CHANGELOG section, deploys the site and,
 #   from a release/* branch, opens a PR carrying the CHANGELOG back to main.
+# - dry_run: runs the pr job against the pull request's base, printing the next
+#   version, its notes and tag, and every push, PR and dispatch instead of making
+#   it. pr.yml calls it this way when a pull request changes .github/.
 #
 # Who can release: CODEOWNERS owns the files a release PR changes, the release
 # environment can require reviewers before publish, and a dispatch that cuts or
@@ -20,8 +23,19 @@ name: release
 on:
   push:
     branches: [main, "release/*"]
+  # pr.yml calls it with dry_run on pull requests that change .github/.
+  workflow_call:
+    inputs:
+      dry_run:
+        description: Show what a release would do, writing nothing outside the run
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: Show what a release would do, writing nothing outside the run
+        type: boolean
+        default: false
       cut:
         description: Create release/v<cut> from main, such as 0.2
         type: string
@@ -42,10 +56,6 @@ concurrency:
 defaults:
   run:
     shell: bash
-
-env:
-  BOT_NAME: github-actions[bot]
-  BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
 
 jobs:
   check:
@@ -75,12 +85,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && (inputs.cut != '' || inputs.version != '')
         env:
           ACTOR: ${{ github.actor }}
-        run: |
-          owners=$(awk '$1 == "/CHANGELOG.md" || $1 == "CHANGELOG.md" { $1 = ""; print }' .github/CODEOWNERS)
-          if ! grep -qw -- "@$ACTOR" <<<"$owners"; then
-            echo "::error::$ACTOR does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release"
-            exit 1
-          fi
+        run: node .github/scripts/release.mjs may-release "$ACTOR"
       # A release is the merge of a `release: vX.Y.Z` PR whose head is this repo's
       # release-pr/ branch; the title of a fork's PR proves nothing.
       - name: Is this push a release?
@@ -122,7 +127,7 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Create release/v<cut> from main
-        if: ${{ !env.ACT }}
+        if: ${{ !env.ACT && !inputs.dry_run }}
         env:
           CUT: ${{ inputs.cut }}
           GH_TOKEN: ${{ github.token }}
@@ -151,46 +156,22 @@ jobs:
         with:
           cache: none
       - name: Open or update the release PR
+        id: release
         if: ${{ !env.ACT }}
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.ref_name }}
+          # A pull request's dry run releases from the branch it merges into.
+          BASE: ${{ github.base_ref || github.ref_name }}
           FORCED: ${{ inputs.version }}
-        run: |
-          head="release-pr/$BASE"
-          open=$(gh pr list --head "$head" --base "$BASE" --state open --json number,body --jq 'first // {}')
-          number=$(jq -r '.number // ""' <<<"$open")
-          # A forced version stays until it ships, kept in the PR body.
-          if [ -z "$FORCED" ]; then
-            FORCED=$(jq -r '.body // ""' <<<"$open" | sed -n 's/^<!-- release-version: \(.*\) -->$/\1/p')
-          fi
-          args=()
-          if [ -n "$FORCED" ]; then args+=(--version "$FORCED"); fi
-          if [[ "$BASE" == release/* ]]; then args+=(--patch-only); fi
-          version=$(node .github/scripts/release.mjs next "${args[@]}")
-          if [ -z "$version" ]; then
-            echo "Nothing to release since the last tag."
-            if [ -n "$number" ]; then gh pr close "$number" --delete-branch --comment "Nothing to release."; fi
-            exit 0
-          fi
-          git switch -C "$head"
-          node .github/scripts/release.mjs prepare "$version"
-          git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" commit -qam "release: v$version"
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$head"
-          body=$(printf '%s\n\n%s\n\n%s\n' \
-            "Merging this releases v$version: release.yml tags the merge, creates the GitHub release and deploys the site." \
-            "$(node .github/scripts/release.mjs notes "$version")" \
-            "${FORCED:+<!-- release-version: $FORCED -->}")
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --title "release: v$version" --body "$body"
-          else
-            gh pr create --head "$head" --base "$BASE" --title "release: v$version" --body "$body"
-            number=$(gh pr view "$head" --json number --jq .number)
-          fi
-          # The built-in token's push and PR start no runs, so start the required checks.
-          gh workflow run pr.yml --ref "$head"
-          gh workflow run pr-hygiene.yml --ref "$head" -f "pr=$number"
-          echo "- release PR #$number: v$version" >> "$GITHUB_STEP_SUMMARY"
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node .github/scripts/release.mjs open-release "$BASE" "$FORCED"
+      - name: Show the tag and release a merge would make
+        if: ${{ !env.ACT && inputs.dry_run && steps.release.outputs.version != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node .github/scripts/release.mjs publish "$VERSION" "$(git rev-parse HEAD)"
 
   publish:
     name: release | publish
@@ -218,32 +199,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$SHA"
-          node .github/scripts/release.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
-          prerelease=()
-          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
-          echo "- released v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node .github/scripts/release.mjs publish "$VERSION" "$SHA"
       - name: Carry the CHANGELOG back to main
         if: ${{ !env.ACT && (startsWith(github.ref_name, 'release/')) }}
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref_name }}
-        run: |
-          branch="release-sync/v$VERSION"
-          git switch -C "$branch" origin/main
-          node .github/scripts/release.mjs backport "$VERSION" "origin/$REF"
-          git -c "user.name=$BOT_NAME" -c "user.email=$BOT_EMAIL" commit -qam "docs: add v$VERSION to the CHANGELOG"
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$branch"
-          gh pr create --head "$branch" --base main --title "docs: add v$VERSION to the CHANGELOG" \
-            --body "v$VERSION shipped from $REF; this carries its CHANGELOG section to main."
-          gh workflow run pr.yml --ref "$branch"
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node .github/scripts/release.mjs sync-back "$VERSION" "$REF"
 
   deploy:
     name: deploy
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
+    with:
+      dry_run: ${{ inputs.dry_run }}
     permissions:
       contents: read
       pages: write
@@ -251,7 +222,7 @@ jobs:
 
   ci-failure:
     name: ci-failure
-    if: always()
+    if: ${{ always() && !inputs.dry_run }}
     needs: [check, cut, pr, publish, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5

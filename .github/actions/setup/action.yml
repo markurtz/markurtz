@@ -19,15 +19,21 @@ inputs:
     required: false
     default: block
   allow:
-    description: "More hosts the firewall lets through, one per line, for a job that needs them (the deploy's media and site checks)"
+    description: "More hosts the firewall lets through, one per line, for a job that needs them"
     required: false
     default: ""
+  site:
+    description: "Whether the firewall lets the site's own hosts through: the media host, the site, its github.io address and Google Scholar (the deploy and the nightly browser runs)"
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
-    # GitHub, the tool and package registries, Sigstore (mise's attestation
-    # checks), the Playwright downloads and Ubuntu's mirrors (their libraries).
+    # GitHub, the tool and package registries (conda's for exiftool and ffmpeg),
+    # Sigstore (mise's attestation checks), the Playwright downloads and Ubuntu's
+    # mirrors (their libraries). With `site`, also the hosts a build that checks
+    # the live media, fetches citations or loads the deployed site reaches.
     - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       if: ${{ !env.ACT }}
       with:
@@ -60,6 +66,12 @@ runs:
           *.ubuntu.com
           packages.microsoft.com
           nodejs.org
+          conda.anaconda.org
+          ${{ inputs.site == 'true' && 'media.markurtz.com' || '' }}
+          ${{ inputs.site == 'true' && 'markurtz.com' || '' }}
+          ${{ inputs.site == 'true' && 'www.markurtz.com' || '' }}
+          ${{ inputs.site == 'true' && 'markurtz.github.io' || '' }}
+          ${{ inputs.site == 'true' && 'scholar.google.com' || '' }}
           ${{ inputs.allow }}
     - name: Pick the cache mode
       id: cache

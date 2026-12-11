@@ -4,7 +4,9 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Every entry of a dependency review's `allow-licenses` is an SPDX licence id
 // or expression, checked against the SPDX lists. The action rejects anything else at run time,
-// as it did with a bare `LLVM-exception`.
+// as it did with a bare `LLVM-exception`. Its license exceptions name every platform package of
+// sharp's image library the lockfile lists, so a sharp update never fails on a new one.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
 import { allSteps, where } from "../../helpers/workflows";
@@ -89,5 +91,23 @@ describe("spdxProblem", { tags: ["sanity"] }, () => {
     ["MIT AND", "MIT AND: a licence id is missing"],
   ])("%s", (expression, problem) => {
     expect(spdxProblem(expression)).toBe(problem);
+  });
+});
+
+describe("the dependency review's exceptions", { tags: ["smoke"] }, () => {
+  test("allow every platform package of sharp's image library the lockfile lists, and no other", () => {
+    const locked = [
+      ...new Set(
+        readFileSync("pnpm-lock.yaml", "utf8").match(/@img\/sharp-libvips-[a-z0-9-]+/g) ?? [],
+      ),
+    ].toSorted();
+    const listed = allSteps()
+      .filter((s) => DEPENDENCY_REVIEW.test(s.uses ?? ""))
+      .flatMap((s) => String(s.with["allow-dependencies-licenses"] ?? "").split(","))
+      .map((entry) => decodeURIComponent(entry.trim().replace(/^pkg:npm\//, "")))
+      .filter((name) => name.startsWith("@img/sharp-libvips-"))
+      .toSorted();
+    expect(locked.length).toBeGreaterThan(0);
+    expect(listed).toEqual(locked);
   });
 });

@@ -5,15 +5,31 @@
 # browsers. The nightly run skips when main has not changed since the last green
 # run; the weekly run never skips. Sunday also compares GitHub's settings with
 # .github/settings.toml and redeploys the site, so its GitHub numbers refresh.
-# Dispatch with a level to run one now.
+# Dispatch with a level to run one now. With dry_run (pr.yml, on pull requests
+# that change .github/), only the plan and, at weekly, the read-only settings
+# check run.
 name: periodic
 
 on:
   schedule:
     - cron: "23 6 * * 1-6" # nightly
     - cron: "23 6 * * 0" # weekly
+  workflow_call:
+    inputs:
+      level:
+        description: Test level, nightly or weekly
+        type: string
+        default: nightly
+      dry_run:
+        description: Check the workflow loads and plans, running nothing that writes or tests
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: Check the workflow loads and plans, running nothing that writes or tests
+        type: boolean
+        default: false
       level:
         description: Test level
         type: choice
@@ -27,7 +43,8 @@ defaults:
     shell: bash
 
 concurrency:
-  group: periodic
+  # A dry run never waits behind, or holds up, a real run.
+  group: periodic${{ inputs.dry_run && format('-dry-run-{0}', github.ref) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -68,7 +85,7 @@ jobs:
   ci:
     name: ci
     needs: [plan]
-    if: needs.plan.outputs.run == 'true'
+    if: ${{ needs.plan.outputs.run == 'true' && !inputs.dry_run }}
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -104,16 +121,18 @@ jobs:
   deploy:
     name: deploy
     needs: [plan, ci]
-    if: needs.plan.outputs.level == 'weekly' && needs.ci.result == 'success'
+    if: ${{ needs.plan.outputs.level == 'weekly' && needs.ci.result == 'success' && !inputs.dry_run }}
     uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
       pages: write
       id-token: write
+    with:
+      dry_run: ${{ inputs.dry_run }}
 
   ci-failure:
     name: ci-failure
-    if: always()
+    if: ${{ always() && !inputs.dry_run }}
     needs: [plan, ci, settings, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
