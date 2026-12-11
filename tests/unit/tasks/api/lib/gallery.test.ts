@@ -11,10 +11,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { importSecret, verifyToken } from "../../../../../api/src/token.ts";
 import {
   buildGallery,
+  cli,
   gallerySchema,
   keyMatches,
   listLinks,
@@ -75,6 +76,16 @@ describe("buildGallery", { tags: ["smoke"] }, () => {
     expect(by["a4.jpg"]).toMatchObject({ where: "Lakeside", who: ["Family"] });
   });
 
+  test("a single photo can set its kind, and the cover must be in the folder", () => {
+    const tagged = gallerySchema.parse({ ...yaml, photos: { "a2.jpg": { kind: "Detail" } } });
+    const g = buildGallery("sample", tagged, shots, undefined, "2026-06-20");
+    expect(g.photos.find((p) => p.file === "a2.jpg")?.kind).toBe("Detail");
+    const lost = gallerySchema.parse({ ...yaml, cover: "zz.jpg" });
+    expect(() => buildGallery("sample", lost, shots, undefined, "2026-06-20")).toThrow(
+      /the cover zz\.jpg isn't in the folder/,
+    );
+  });
+
   test("works with no tags at all", () => {
     const bare = gallerySchema.parse({
       title: "T",
@@ -118,6 +129,8 @@ describe("names and times", { tags: ["sanity"] }, () => {
     expect(slug("Smith Wedding 2026!")).toBe("smith-wedding-2026");
     expect(photoId("DSC_0001.JPG", new Set())).toBe("dsc-0001");
     expect(photoId("DSC_0001.JPG", new Set(["dsc-0001"]))).toBe("dsc-0001-2");
+    const long = "a".repeat(64);
+    expect(() => photoId(`${long}.jpg`, new Set([long]))).toThrow(/Can't make a photo id/);
   });
 
   test("reads exiftool's times", () => {
@@ -217,5 +230,137 @@ describe("the task on a folder", { tags: ["sanity"] }, () => {
 
   test("won't mint a link to a gallery that doesn't exist", async () => {
     await expect(mint(t, "nothing-here", { download: false })).rejects.toThrow(/No gallery/);
+  });
+});
+
+/** What the command line printed. */
+const printed = (): string[] => vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+
+describe("the command line", { tags: ["regression"] }, () => {
+  let dir: string;
+  let kv: Map<string, string>;
+  let t: Target;
+  let kvDown = false;
+  const run = (argv: string[], ask = async (): Promise<boolean> => false): Promise<number> =>
+    cli(argv, () => t, ask);
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "gallery-cli-"));
+    kv = new Map();
+    // A stand-in for wrangler's KV commands: get, put and list on a Map.
+    const wrangler = (args: readonly string[]): string => {
+      const [verb, key = "", value = ""] = args;
+      if (verb === "put") return (void kv.set(key, value), "");
+      if (verb === "get") {
+        if (kvDown) throw new Error("wrangler failed");
+        return kv.has(key) ? (kv.get(key) ?? "") : "Value not found";
+      }
+      // A share's value here stands for its metadata.
+      return JSON.stringify(
+        [...kv.entries()]
+          .filter(([k]) => k.startsWith(value))
+          .map(([name, v]) => (v ? { name, metadata: JSON.parse(v) as unknown } : { name })),
+      );
+    };
+    t = targetFromEnv(
+      false,
+      { CLIENT_SIGNING_SECRET: SECRET },
+      localStorage(join(dir, "bucket")),
+      wrangler,
+    );
+    const folder = join(dir, "Lee Party");
+    execFileSync("mkdir", ["-p", folder]);
+    await photo(folder, "b1.jpg", "2026:07:01 18:00:00");
+    writeFileSync(
+      join(folder, "gallery.yaml"),
+      "title: Lee\ndate: 2026-07-01\nparts:\n  - title: Party\n    from: b1.jpg\n",
+    );
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    if ((await run(["--gallery", folder])) !== 0) throw new Error("the gallery didn't upload");
+  });
+  afterEach(() => {
+    kvDown = false;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("mints, lists and revokes a link, and removes a gallery only when asked twice", async () => {
+    expect(await run(["--mint", "lee-party", "--download", "--expires", "7"])).toBe(0);
+    const link = String(vi.mocked(console.log).mock.calls.at(-1)?.[0]);
+    const claims = await verifyToken(link.split("#")[1] ?? "", await importSecret(SECRET));
+    expect(claims).toMatchObject({ gallery: "lee-party", download: true });
+    expect(await run(["--links", "lee-party"])).toBe(0);
+    expect(await run(["--revoke", claims?.id ?? ""])).toBe(0);
+    expect(kv.has(`revoked:${claims?.id}`)).toBe(true);
+
+    expect(await run(["--remove-gallery", "lee-party"])).toBe(1);
+    expect(await t.storage.list("galleries/lee-party/")).not.toEqual([]);
+    expect(await run(["--remove-gallery", "lee-party", "--yes"])).toBe(0);
+    expect(await t.storage.list("galleries/lee-party/")).toEqual([]);
+  });
+
+  test("refuses a bad expiry, a folder with no usable name, and no command", async () => {
+    await expect(run(["--mint", "lee-party", "--expires", "1.5"])).rejects.toThrow(/whole number/);
+    const bad = join(dir, "???");
+    execFileSync("mkdir", ["-p", bad]);
+    writeFileSync(
+      join(bad, "gallery.yaml"),
+      "title: X\ndate: 2026-07-01\nparts:\n  - title: P\n    from: x.jpg\n",
+    );
+    await expect(run(["--gallery", bad])).rejects.toThrow(/Can't make a gallery id/);
+    await expect(run([])).rejects.toThrow(/Give one of/);
+  });
+  test("lists each link as live, expired or revoked, with the shares of the live ones", async () => {
+    const idOf = async (): Promise<string> => {
+      const link = printed().at(-1) ?? "";
+      return (await verifyToken(link.split("#")[1] ?? "", await importSecret(SECRET)))?.id ?? "";
+    };
+    await run(["--mint", "lee-party"]);
+    const view = await idOf();
+    await run(["--mint", "lee-party", "--download", "--expires", "1"]);
+    const soon = await idOf();
+    await run(["--mint", "lee-party"]);
+    const gone = await idOf();
+    await run(["--revoke", gone]);
+    kv.set(
+      `share:${view}:abcdefghijklmnop`,
+      JSON.stringify({ n: null, d: true, m: "2026-07-02T00:00:00Z" }),
+    );
+    kv.set(`share:${view}:qrstuvwxyzabcdef`, "");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3 * 86_400_000 });
+    vi.mocked(console.log).mockClear();
+    await run(["--links", "lee-party"]);
+    const lines = printed().join("\n");
+    expect(lines).toMatch(new RegExp(`${view} {2}client {2}view .* live`));
+    expect(lines).toMatch(/abcdefghijklmnop {2}share {2}download {2}whole gallery {2}2026-07-02/);
+    expect(lines).toMatch(/qrstuvwxyzabcdef {2}share {2}view {2}whole gallery/);
+    expect(lines).toMatch(new RegExp(`${soon} {2}client {2}download .* expired`));
+    expect(lines).toMatch(new RegExp(`${gone} .* revoked`));
+    // When wrangler can't answer, a link reads as not revoked.
+    kvDown = true;
+    vi.mocked(console.log).mockClear();
+    await run(["--links", "lee-party"]);
+    expect(printed().join("\n")).toMatch(new RegExp(`${gone} .* live`));
+  });
+
+  test("refuses a bad link id, a bad gallery name, an empty folder and a gallery with no links yet is no error", async () => {
+    await expect(run(["--revoke", "short"])).rejects.toThrow(/isn't a link id/);
+    await expect(run(["--remove-gallery", "Not A Name", "--yes"])).rejects.toThrow(/No gallery/);
+    // Running a folder again keeps what was delivered.
+    expect(await run(["--gallery", join(dir, "Lee Party")])).toBe(0);
+    expect(await run(["--remove-gallery", "lee-party"], async () => true)).toBe(0);
+    expect(await run(["--links", "lee-party"])).toBe(0);
+    const empty = join(dir, "Empty");
+    execFileSync("mkdir", ["-p", empty]);
+    writeFileSync(
+      join(empty, "gallery.yaml"),
+      "title: E\ndate: 2026-07-01\nparts:\n  - title: P\n    from: x.jpg\n",
+    );
+    await expect(run(["--gallery", empty])).rejects.toThrow(/no photos/);
+    await sharp({ create: { width: 20, height: 20, channels: 3, background: "#000" } })
+      .jpeg()
+      .toFile(join(empty, "x.jpg"));
+    await expect(run(["--gallery", empty])).rejects.toThrow(/x\.jpg has no capture time/);
   });
 });

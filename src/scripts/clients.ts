@@ -437,6 +437,7 @@ export const initClients = (): void => {
   /** Brings every count, tile, chip and button in step with the filters and the selection. */
   const render = (): void => {
     const g = session?.gallery;
+    /* v8 ignore next -- a guard; the page always has it here */
     if (!g) return;
     const total = g.photos.length;
     const visible = new Set(shown().map((p) => p.id));
@@ -581,6 +582,7 @@ export const initClients = (): void => {
   let shareSet: string[] | null = null;
   const openSheet = (photos: string[] | null): void => {
     const sheet = $<HTMLDialogElement>("[data-sheet]", root);
+    /* v8 ignore next -- a guard; the page always has it here */
     if (!sheet) return;
     shareSet = photos;
     el("[data-sheet-title]").textContent =
@@ -682,6 +684,7 @@ export const initClients = (): void => {
   };
   const deleteLink = async (button: HTMLElement): Promise<void> => {
     const row = button.closest<HTMLElement>("[data-link-id]");
+    /* v8 ignore next -- a guard; the page always has it here */
     if (!row) return;
     // Delete is for good, so it asks once, on the button itself.
     if (!button.dataset["sure"]) {

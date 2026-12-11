@@ -45,6 +45,10 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
       return new Response(null, { status: 204 });
     }
     if (method === "HEAD") return new Response(null, { status: objects.has(key) ? 200 : 404 });
+    if (key) {
+      const body = objects.get(key);
+      return body ? new Response(new Blob([body.slice()])) : new Response(null, { status: 404 });
+    }
     const prefix = url.searchParams.get("prefix") ?? "";
     const keys = [...objects.keys()].filter((k) => k.startsWith(prefix));
     return new Response(
@@ -83,6 +87,13 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     expect(await storage.has(a)).toBe(true);
     expect(await storage.list("studio/iceland-2025/")).toEqual([a, b]);
     expect(storage.url(a)).toMatch(/studio\/iceland-2025\/01\/480-3fa9c2e1\.webp$/);
+  });
+
+  test("reads a file back as text, and a missing one as undefined", async () => {
+    const storage = make();
+    await storage.put("g/gallery.json", new TextEncoder().encode('{"a":1}'), "application/json");
+    expect(await storage.read("g/gallery.json")).toBe('{"a":1}');
+    expect(await storage.read("g/none.json")).toBeUndefined();
   });
 
   test("deletes a file, and deleting one already gone is no error", async () => {
@@ -194,6 +205,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
       "R2 put a.webp failed: 500 nope",
     ],
     ["head", (s: Storage) => s.has("a.webp"), "R2 head a.webp failed: 500"],
+    ["get", (s: Storage) => s.read("a.webp"), "R2 get a.webp failed: 500"],
     ["list", (s: Storage) => s.list("a/"), "R2 list failed: 500"],
     ["delete", (s: Storage) => s.delete("a.webp"), "R2 delete a.webp failed: 500 nope"],
   ])("a failed %s says so, with its status", async (_name, call, message) => {
