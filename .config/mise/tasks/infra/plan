@@ -6,6 +6,7 @@
 #
 # Needs CLOUDFLARE_API_TOKEN (read-only is enough), CLOUDFLARE_ACCOUNT_ID and the
 # state bucket's TOFU_STATE_ACCESS_KEY_ID and TOFU_STATE_SECRET_ACCESS_KEY.
+# INFRA_DRIFT=1 is the same as --drift, for the workflow that runs the check.
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/infra/lib/tofu.sh
 source .config/mise/tasks/infra/lib/tofu.sh
@@ -13,5 +14,5 @@ source .config/mise/tasks/infra/lib/tofu.sh
 tofu_require CLOUDFLARE_API_TOKEN
 tofu_backend_init
 args=(plan -input=false -lock-timeout=5m -out="$INFRA_PLAN")
-if [ "${usage_drift:-false}" = "true" ]; then args+=(-detailed-exitcode); fi
+if [ "${usage_drift:-false}" = "true" ] || [ "${INFRA_DRIFT:-}" = "1" ]; then args+=(-detailed-exitcode); fi
 tofu_state "${args[@]}"
