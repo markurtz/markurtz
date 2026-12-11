@@ -5,11 +5,11 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Secrets and Variables
 
-The workflows use the built-in token only, so no secrets are stored. Set the one variable under **Settings > Secrets and variables > Actions > Variables**.
+The workflows use the built-in token only, so no secrets are stored. Set the variables under **Settings > Secrets and variables > Actions > Variables**.
 
 | Name | Kind | Where | Required | Used by | How to create |
 | :--- | :--- | :---- | :------- | :------ | :------------ |
-| `SITE_URL` | variable | repository | yes | deploy.yml: canonical links, feeds and social tags; a deploy fails while it is unset | The site's public address with a trailing slash, such as `https://example.com/` |
+| `SITE_URL` | variable | repository | yes | deploy.yml: canonical links, feeds and social tags; a deploy fails while it is unset | `https://markurtz.com/`: the site's public address, with its trailing slash |
 | `MEDIA_BASE` | variable | repository | no | deploy.yml: where photos and films load from; unset, the build uses `siteConfig.media` (`https://media.markurtz.com/`) | The R2 bucket's public address with a trailing slash (its custom domain or `r2.dev` address), from the bucket's Settings in Cloudflare |
 | `CF_ANALYTICS_TOKEN` | variable | repository | no | deploy.yml: page counts in the root build only; unset, no beacon loads | In Cloudflare, Web Analytics → Add a site → "Sites not proxied through Cloudflare", then copy the token from the snippet. It ships in every page, so it isn't a secret |
 

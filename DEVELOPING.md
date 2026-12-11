@@ -165,6 +165,47 @@ Names stay in the public files: anyone can read the keywords in a photo on the s
 
 To change tags on photos already uploaded without exporting again, update the keywords on the files in the folder and run the helper with `--tags-only`. It updates `tags` in `media.yaml` and uploads nothing.
 
+## Domain and page counts
+
+GitHub Pages serves the site at `markurtz.com`. The domain is a full zone on Cloudflare, and `.github/settings.toml` sets it as the Pages custom domain (`[pages] cname`, applied with `mise run setup --settings`). Once it's set, GitHub redirects `www.markurtz.com` and `markurtz.github.io/markurtz/` to it. markkurtzjr.com and markjkurtz.com redirect to it through Cloudflare Redirect Rules.
+
+### DNS records
+
+These are the records in the markurtz.com zone. The Pages records stay DNS only (grey cloud), so GitHub can issue and renew the HTTPS certificate:
+
+| Name | Type | Value | Proxy |
+| :--- | :--- | :---- | :---- |
+| `markurtz.com` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` | DNS only |
+| `markurtz.com` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` | DNS only |
+| `www` | CNAME | `markurtz.github.io` | DNS only |
+| `media` | Added by R2 when the bucket's custom domain is connected | | Proxied |
+| `_github-pages-challenge-markurtz` | TXT | From GitHub's domain verification (Settings, Pages, in your account) | |
+| `uatwkpslavcr` | CNAME | Google's existing verification record; leave it as it is | DNS only |
+
+The Pages addresses are GitHub's published ones ([GitHub's docs](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)). Don't add other A, AAAA or wildcard records on the apex, which can block the certificate.
+
+### Moving the domain to the site
+
+The domain served a placeholder Worker until launch. The move goes in this order, and every step can be undone until the merge in step 4:
+
+1. Verify `markurtz.com` for Pages in your GitHub account settings (the TXT record above), and connect `media.markurtz.com` to the bucket ([Set up the bucket](#set-up-the-bucket-once)).
+2. In Cloudflare, remove the placeholder Worker's two custom domains (`markurtz.com` and `www`, under the Worker's Settings, Domains & Routes), then add the Pages records above. Keep the Worker, so it can go back quickly.
+3. Wait until Settings, Pages shows the DNS check passing and the certificate issued, then turn on Enforce HTTPS.
+4. Set the `SITE_URL` variable to `https://markurtz.com/` ([.github/SECRETS.md](.github/SECRETS.md)), then push and merge to `main` and cut the release. Check the home page, a photo, a feed and the sitemap on the new domain.
+
+To go back before step 4, remove the Pages records and add the Worker's custom domains again.
+
+### Page counts
+
+[Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) counts visits with no cookies, so there is no consent banner. To set it up:
+
+1. In Cloudflare, open Web Analytics, add a site, choose the option for sites not proxied through Cloudflare, and enter `markurtz.com`.
+2. Copy the token from the snippet it shows. Leave the snippet itself: the site writes its own beacon tag, which its CSP allows.
+3. Add a repository **variable** named `CF_ANALYTICS_TOKEN` with the token. It ships in every page, so it isn't a secret.
+4. Set data retention to the shortest it offers.
+
+The deploy passes the token to the build, and only the build for the site root uses it, so `/dev/`, pull request builds and `serve` never count. Without the variable, no beacon loads.
+
 ## Quality Checks
 
 - **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro.
