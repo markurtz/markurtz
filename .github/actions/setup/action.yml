@@ -31,8 +31,9 @@ runs:
   using: composite
   steps:
     # GitHub, the tool and package registries (conda's for exiftool and ffmpeg),
-    # Sigstore (mise's attestation checks), the Playwright downloads and Ubuntu's
-    # mirrors (their libraries). With `site`, also the hosts a build that checks
+    # Sigstore (mise's attestation checks), the Playwright downloads (Chromium's
+    # come from Chrome for Testing, which cdn.playwright.dev redirects to Google's
+    # storage host) and Ubuntu's mirrors (their libraries). With `site`, also the hosts a build that checks
     # the live media, fetches citations or loads the deployed site reaches.
     - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       if: ${{ !env.ACT }}
@@ -63,6 +64,7 @@ runs:
           api.deps.dev
           cdn.playwright.dev
           playwright.download.prss.microsoft.com
+          storage.googleapis.com
           *.ubuntu.com
           packages.microsoft.com
           nodejs.org

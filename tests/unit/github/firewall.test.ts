@@ -6,6 +6,8 @@
 // tools mise installs, and the site's own hosts for the jobs that check the live media, fetch
 // citations or load real photos (the deploy's build, and the browser tests from nightly on).
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { readAction, workflows } from "../../helpers/workflows";
 
@@ -23,6 +25,33 @@ const allowed = (): string => {
   const step = readAction(SETUP).steps.find((s) => s.uses?.startsWith("bullfrogsec/bullfrog@"));
   return String(step?.with["allowed-domains"] ?? "");
 };
+
+/**
+ * The hosts `playwright install` downloads browsers from, read from the installed Playwright: its
+ * download mirrors, and the Chrome for Testing mirror that Chromium comes from.
+ */
+const playwrightHosts = (): string[] => {
+  // playwright-core comes in through @playwright/test and playwright, so resolve it down that chain.
+  const core = dirname(
+    ["@playwright/test", "playwright", "playwright-core"].reduce(
+      (from, pkg) => createRequire(from).resolve(`${pkg}/package.json`),
+      import.meta.filename,
+    ),
+  );
+  const bundle = readFileSync(join(core, "lib/coreBundle.js"), "utf8");
+  const lists = [...bundle.matchAll(/(?:PLAYWRIGHT_CDN_MIRRORS = |mirrors: )\[([^\]]*)\]/g)];
+  return [
+    ...new Set(
+      lists.flatMap((m) => [...(m[1] ?? "").matchAll(/"https:\/\/([^/"]+)/g)].map((h) => h[1])),
+    ),
+  ] as string[];
+};
+
+/**
+ * Where cdn.playwright.dev redirects a Chrome for Testing download. It is only in the redirect, so
+ * the Playwright source cannot name it.
+ */
+const CHROME_FOR_TESTING = "storage.googleapis.com";
 
 /** The setup step's `site` input in a workflow's job, or undefined. */
 const siteInput = (file: string, job: string): unknown =>
@@ -42,6 +71,17 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
         .split("\n")
         .map((l) => l.trim()),
     ).toContain("conda.anaconda.org");
+  });
+
+  test("lets every host the Playwright browser download reaches through", () => {
+    const hosts = new Set(
+      allowed()
+        .split("\n")
+        .map((l) => l.trim()),
+    );
+    const wanted = [...playwrightHosts(), CHROME_FOR_TESTING];
+    expect(wanted.length).toBeGreaterThan(2);
+    expect(wanted.filter((host) => !hosts.has(host))).toEqual([]);
   });
 
   test("lets each site host through when `site` is on", () => {
