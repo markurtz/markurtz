@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import { labels } from "../../../src/lib/content";
-import { withoutElements } from "../../helpers/markup";
+import { hasHeld } from "../../../src/lib/held";
 import { PAGE_FILES, type Rendered, render, routesOf } from "../../helpers/pages";
 
 const ROUTES = await routesOf();
@@ -21,6 +21,20 @@ beforeAll(async () => {
 }, 120_000);
 
 const page = (name: string): Rendered => rendered.get(name) as Rendered;
+
+/**
+ * The raw held marks a reader would meet in a page's body: in its visible text, or in an attribute
+ * such as an alt or a label. A missing fact shown as its marker on purpose doesn't count, nor does
+ * a script's source.
+ */
+const rawHeld = (doc: Document): string[] => {
+  const body = doc.body.cloneNode(true) as HTMLElement;
+  for (const el of body.querySelectorAll("script, style, .tbd--ask")) el.remove();
+  const attrs = [body, ...body.querySelectorAll("*")].flatMap((el) =>
+    [...el.attributes].map((a) => a.value),
+  );
+  return [body.textContent ?? "", ...attrs].filter(hasHeld);
+};
 
 /** An address Astro gave a bundled file: /_astro/ in a build, the source file in the container. */
 const BUNDLED = /^\/(?:_astro\/|_image\/|@fs\/)|\?astro&type=script/;
@@ -59,15 +73,9 @@ describe("every page", { tags: ["smoke"] }, () => {
   });
 
   test.each(ALL)("%s shows no raw held mark", (name) => {
-    const { head, body } = page(name);
+    const { head, doc } = page(name);
     expect(head).not.toMatch(/⟦|\[confirm/);
-    const text = withoutElements(
-      body.replace(/<span class="tbd tbd--ask">\[confirm[^<]*<\/span>/g, ""),
-      ["script"],
-      { ignoreCase: true },
-    );
-    expect(text).not.toMatch(/⟦/);
-    expect(text.replace(/>[^<]*</g, "><")).not.toMatch(/\[confirm/);
+    expect(rawHeld(doc)).toEqual([]);
   });
 
   test("the page counts beacon stays out of every non-production build", () => {
@@ -94,6 +102,28 @@ const FILE_READ =
 /** The `sub` each blog strip on a page asks for. */
 const stripSubs = (source: string): string[] =>
   [...source.matchAll(/<PostStrip\b[^>]*\bsub="([^"]*)"/g)].map((m) => m[1] ?? "");
+
+/** A page with the given body. */
+const docOf = (body: string): Document =>
+  new DOMParser().parseFromString(`<!doctype html><body>${body}</body>`, "text/html");
+
+describe("the raw held mark check", { tags: ["regression"] }, () => {
+  test.each([
+    ["a guess in the text", "<p>Built in ⟦2019⟧.</p>"],
+    ["a missing fact in the text", "<p>Built in [confirm year].</p>"],
+    ["a mark in an attribute", '<img alt="A ⟦table⟧" src="x.webp">'],
+  ])("catches %s", (_name, body) => {
+    expect(rawHeld(docOf(body))).not.toEqual([]);
+  });
+
+  test("passes marks shown as markers, and a script's own text", () => {
+    const body =
+      '<p>Built in <span class="tbd" title="Held">2019</span>.</p>' +
+      '<p>Year <span class="tbd tbd--ask">[confirm year]</span></p>' +
+      '<script>const s = "[confirm x] ⟦y⟧";</script>';
+    expect(rawHeld(docOf(body))).toEqual([]);
+  });
+});
 
 describe("page and component source", { tags: ["sanity"] }, () => {
   test.each(SOURCES)("%s reads no file from disk", (file) => {

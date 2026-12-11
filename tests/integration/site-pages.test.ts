@@ -2,15 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Every built page, with no browser (integration map rows 1, 2, 3 and 9): valid HTML; every
-// internal link and anchor resolves; the CSP meta tag holds every inline script's hash; every
-// canonical starts with the site address.
+// Every built page, with no browser: valid HTML; every internal link and anchor resolves, and so
+// does every srcset entry and video poster; the CSP meta tag holds every inline script's hash;
+// every page search engines may index has one canonical link, to its own address; and the Studio
+// builds no page for a photo that isn't uploaded.
 // @vitest-environment jsdom
 import { createHash } from "node:crypto";
 import { HtmlValidate } from "html-validate";
 import { describe, expect, test } from "vitest";
 import { siteConfig } from "../../src/site.config";
-import { builtSite, localPath, sitemapPaths, type BuiltPage } from "../helpers/site";
+import { builtSite, localPath, OFFLINE_MEDIA, sitemapPaths, type BuiltPage } from "../helpers/site";
 
 const site = builtSite();
 const PAGES: readonly BuiltPage[] = [...site.pages.values()];
@@ -94,6 +95,63 @@ describe("the built pages", { tags: ["sanity"] }, () => {
     expect(wrong).toEqual([]);
     expect(siteConfig.url).toBe("https://markurtz.com/");
   });
+});
+
+/** Where a page's images and posters may come from besides its own built files. */
+const REMOTE = [OFFLINE_MEDIA, "https://i.ytimg.com/"];
+
+/** Every address a page's srcset entries and video posters name. */
+const mediaRefs = (page: BuiltPage): string[] => [
+  ...[...page.doc.querySelectorAll("[srcset]")].flatMap((el) =>
+    (el.getAttribute("srcset") ?? "")
+      .split(",")
+      .map((c) => c.trim().split(/\s+/)[0] ?? "")
+      .filter(Boolean),
+  ),
+  ...[...page.doc.querySelectorAll("video")].map((v) => v.getAttribute("poster") ?? ""),
+];
+
+/** The srcset entries and posters of a page that point at nothing built and at no media host. */
+const brokenRefs = (page: BuiltPage): string[] =>
+  mediaRefs(page).filter((ref) => {
+    if (ref === "") return true;
+    if (REMOTE.some((r) => ref.startsWith(r))) return false;
+    const path = localPath(site, page.path, ref);
+    return path === undefined || !site.has(path);
+  });
+
+/** Whether a page asks search engines to leave it out. */
+const noindex = (page: BuiltPage): boolean =>
+  /noindex/.test(page.doc.querySelector('meta[name="robots"]')?.getAttribute("content") ?? "");
+
+describe("the built pages' images and canonical links", { tags: ["regression"] }, () => {
+  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+    "%s: every srcset entry and video poster is a built file or on the media host",
+    (_, page) => {
+      expect(brokenRefs(page)).toEqual([]);
+    },
+  );
+
+  test("the check finds srcset entries to follow, and catches a missing file or poster", () => {
+    expect(PAGES.flatMap(mediaRefs).length).toBeGreaterThan(10);
+    const doc = new DOMParser().parseFromString(
+      '<img srcset="/_astro/gone.webp 400w, /favicon.svg 800w"><video poster=""></video>',
+      "text/html",
+    );
+    expect(brokenRefs({ ...(PAGES[0] as BuiltPage), path: "", doc })).toEqual([
+      "/_astro/gone.webp",
+      "",
+    ]);
+  });
+
+  test.each(PAGES.filter((p) => !noindex(p)).map((p) => [p.path || "/", p] as const))(
+    "%s has one canonical link, to its own address",
+    (_, page) => {
+      const links = page.doc.querySelectorAll('link[rel="canonical"]');
+      expect(links).toHaveLength(1);
+      expect(links[0]?.getAttribute("href")).toBe(`${siteConfig.url}${page.path}`);
+    },
+  );
 });
 
 describe("the built Studio", { tags: ["regression"] }, () => {
