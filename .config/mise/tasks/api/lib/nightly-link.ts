@@ -42,6 +42,7 @@ export const nightlyLink = async (
   return `${DEV_ORIGIN}/clients/#${token}`;
 };
 
+/* v8 ignore if -- runs only as a command; the nightly workflow runs it that way */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const secret = process.env["CLIENT_SIGNING_SECRET_DEV"];
   if (!secret) {

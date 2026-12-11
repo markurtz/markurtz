@@ -309,13 +309,76 @@ export interface Target {
   readonly storage: Storage;
   readonly secret: string;
   readonly origin: string;
+  /** Runs a `wrangler kv key` command on the client Worker's namespace, giving its output. */
+  readonly kv: (args: readonly string[]) => string;
 }
+
+/** Runs wrangler's KV commands against the client Worker's namespace, production's or dev's. */
+/* v8 ignore next -- the real wrangler; tests give the target their own */
+const wranglerKv =
+  (dev: boolean) =>
+  (args: readonly string[]): string =>
+    execFileSync(
+      "pnpm",
+      [
+        "--dir",
+        "api",
+        "exec",
+        "wrangler",
+        "kv",
+        "key",
+        ...args,
+        "--binding",
+        "LINKS",
+        "--remote",
+        ...(dev ? ["--env", "dev"] : ["--env", ""]),
+      ],
+      {
+        encoding: "utf8",
+      },
+    );
+
+/** Every client link of a gallery, and the shares each made, as lines to print. */
+export const listLinks = async (
+  t: Target,
+  gallery: string,
+  kvList = (prefix: string): string => t.kv(["list", "--prefix", prefix]),
+  isRevoked = (id: string): boolean => kvGet(t, `revoked:${id}`),
+): Promise<string[]> => {
+  const ledger = (await readJson<LedgerEntry[]>(t, ledgerKey(gallery))) ?? [];
+  const lines: string[] = [];
+  for (const link of ledger) {
+    const state = isRevoked(link.id)
+      ? "revoked"
+      : link.expires !== undefined && link.expires * 1000 < Date.now()
+        ? "expired"
+        : "live";
+    lines.push(
+      `${link.id}  client  ${link.download ? "download" : "view"}  ${link.made.slice(0, 10)}  ${state}`,
+    );
+    if (state !== "live") continue;
+    lines.push(`  ${t.origin}/clients/#${link.token}`);
+    const shares = JSON.parse(kvList(`share:${link.id}:`)) as {
+      name: string;
+      metadata?: { n: number | null; d: boolean; m: string };
+    }[];
+    for (const share of shares) {
+      const meta = share.metadata;
+      const sid = share.name.split(":")[2] ?? "";
+      lines.push(
+        `  ${sid}  share  ${meta?.d ? "download" : "view"}  ${meta?.n === null || meta === undefined ? "whole gallery" : `${meta.n} photos`}  ${meta?.m.slice(0, 10) ?? ""}`,
+      );
+    }
+  }
+  return lines;
+};
 
 /** The bucket, secret and address for production or dev, from the environment. Refuses in CI. */
 export const targetFromEnv = (
   dev: boolean,
   env: NodeJS.ProcessEnv = process.env,
   storage?: Storage,
+  kv: (args: readonly string[]) => string = wranglerKv(dev),
 ): Target => {
   if (env["CI"]) throw new Error("The gallery task runs on your own machine, never in CI");
   const need = (name: string): string => {
@@ -331,6 +394,7 @@ export const targetFromEnv = (
     dev,
     secret: need(`CLIENT_SIGNING_SECRET${suffix}`),
     origin: dev ? ORIGINS.dev : ORIGINS.production,
+    kv,
     storage:
       storage ??
       r2Storage({
@@ -429,6 +493,7 @@ const uploadZip = async (
       .map((p) => byFile.get(p.file)?.path)
       .filter((p): p is string => p !== undefined);
     execFileSync("zip", ["-0", "-j", "-q", zip, ...files]);
+    /* v8 ignore if -- a zip this big can't be made in a test */
     if (statSync(zip).size > ZIP_LIMIT_BYTES) {
       console.warn(
         `The zip is over ${Math.floor(ZIP_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload; "Download all" will download photo by photo.`,
@@ -478,67 +543,10 @@ export const mint = async (
   return `${t.origin}/clients/#${token}`;
 };
 
-/** Runs wrangler's KV commands against the client Worker's namespace for the target. */
-const kv = (t: Target, args: readonly string[]): string =>
-  execFileSync(
-    "pnpm",
-    [
-      "--dir",
-      "api",
-      "exec",
-      "wrangler",
-      "kv",
-      "key",
-      ...args,
-      "--binding",
-      "LINKS",
-      "--remote",
-      ...(t.dev ? ["--env", "dev"] : ["--env", ""]),
-    ],
-    {
-      encoding: "utf8",
-    },
-  );
-
-/** Every client link of a gallery, and the shares each made, as lines to print. */
-export const listLinks = async (
-  t: Target,
-  gallery: string,
-  kvList = (prefix: string): string => kv(t, ["list", "--prefix", prefix]),
-  isRevoked = (id: string): boolean => kvGet(t, `revoked:${id}`),
-): Promise<string[]> => {
-  const ledger = (await readJson<LedgerEntry[]>(t, ledgerKey(gallery))) ?? [];
-  const lines: string[] = [];
-  for (const link of ledger) {
-    const state = isRevoked(link.id)
-      ? "revoked"
-      : link.expires !== undefined && link.expires * 1000 < Date.now()
-        ? "expired"
-        : "live";
-    lines.push(
-      `${link.id}  client  ${link.download ? "download" : "view"}  ${link.made.slice(0, 10)}  ${state}`,
-    );
-    if (state !== "live") continue;
-    lines.push(`  ${t.origin}/clients/#${link.token}`);
-    const shares = JSON.parse(kvList(`share:${link.id}:`)) as {
-      name: string;
-      metadata?: { n: number | null; d: boolean; m: string };
-    }[];
-    for (const share of shares) {
-      const meta = share.metadata;
-      const sid = share.name.split(":")[2] ?? "";
-      lines.push(
-        `  ${sid}  share  ${meta?.d ? "download" : "view"}  ${meta?.n === null || meta === undefined ? "whole gallery" : `${meta.n} photos`}  ${meta?.m.slice(0, 10) ?? ""}`,
-      );
-    }
-  }
-  return lines;
-};
-
 /** Whether a KV key exists, through wrangler (it prints "Value not found" and exits 0 when not). */
 const kvGet = (t: Target, key: string): boolean => {
   try {
-    return !/Value not found/i.test(kv(t, ["get", key]));
+    return !/Value not found/i.test(t.kv(["get", key]));
   } catch {
     return false;
   }
@@ -548,7 +556,7 @@ const kvGet = (t: Target, key: string): boolean => {
 export const revokeLink = (
   t: Target,
   id: string,
-  put = (key: string) => kv(t, ["put", key, ""]),
+  put = (key: string) => t.kv(["put", key, ""]),
 ): void => {
   if (!LINK_ID.test(id)) throw new Error(`${id} isn't a link id`);
   put(`revoked:${id}`);
@@ -568,6 +576,7 @@ export const removeGallery = async (
   return files.length;
 };
 
+/* v8 ignore next -- the real terminal; tests pass their own ask */
 const confirm = async (question: string): Promise<boolean> => {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(`${question} [y/N] `);
@@ -576,7 +585,11 @@ const confirm = async (question: string): Promise<boolean> => {
 };
 
 /** The command line: `node gallery.ts --gallery <folder> | --mint <g> | --links <g> | --revoke <id> | --remove-gallery <g>`. */
-export const cli = async (argv: readonly string[]): Promise<number> => {
+export const cli = async (
+  argv: readonly string[],
+  target: (dev: boolean) => Target = targetFromEnv,
+  ask: (question: string) => Promise<boolean> = confirm,
+): Promise<number> => {
   const { values } = parseArgs({
     args: [...argv],
     options: {
@@ -591,7 +604,7 @@ export const cli = async (argv: readonly string[]): Promise<number> => {
       yes: { type: "boolean", default: false },
     },
   });
-  const t = targetFromEnv(values.dev);
+  const t = target(values.dev);
   if (values.gallery) {
     await makeGallery(t, values.gallery);
   } else if (values.mint) {
@@ -613,7 +626,7 @@ export const cli = async (argv: readonly string[]): Promise<number> => {
     const g = values["remove-gallery"];
     if (
       !values.yes &&
-      !(await confirm(`Delete every file of ${g} and revoke its links? This can't be undone.`))
+      !(await ask(`Delete every file of ${g} and revoke its links? This can't be undone.`))
     )
       return 1;
     console.log(`Removed ${await removeGallery(t, g)} files from ${g}.`);

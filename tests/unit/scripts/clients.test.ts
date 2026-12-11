@@ -45,6 +45,8 @@ const GALLERY: Gallery = {
   parts: [
     { id: "a", title: "Getting ready" },
     { id: "b", title: "Ceremony" },
+    // A part with nothing in it yet is left out.
+    { id: "c", title: "Reception" },
   ],
   deliveries: [
     { id: "1", date: "2026-06-20" },
@@ -258,6 +260,11 @@ describe("the portal page", { tags: ["regression"] }, () => {
     expect(q("[data-share-view]").textContent).toBe("Share these 1");
     expect(q("[data-download-label]").textContent).toBe("Download 1 photo");
     expect(q("[data-badge]").textContent).toBe("2");
+    q<HTMLButtonElement>("[data-share-view]").click();
+    expect(q("[data-sheet-title]").textContent).toBe("Share this photo");
+    const submit = new Event("submit", { cancelable: true });
+    q("[data-cg-search]").dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
     // The first active chip is the part: removing it widens back to every candid photo.
     q<HTMLButtonElement>("[data-active] .chip").click();
     expect(visible()).toEqual(["p1", "p3"]);
@@ -340,6 +347,196 @@ describe("the portal page", { tags: ["regression"] }, () => {
     await flush();
     expect(q("[data-view='none']").hidden).toBe(false);
     expect(w.seen).toEqual([]);
+    dispatchEvent(new Event("scroll"));
+  });
+
+  test("downloads go one by one for a selection or a filter, and as the zip for all of a whole link", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.stubGlobal("fetch", worker(true).fetch);
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await vi.runAllTimersAsync();
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.download);
+    });
+    q<HTMLButtonElement>("[data-download-view]").click();
+    expect(location.assign).toHaveBeenCalledWith(`/clients/api/t/${"L".repeat(16)}/zip`);
+
+    q<HTMLButtonElement>(`[data-photo="p2"] .pick`).click();
+    q<HTMLButtonElement>("[data-sel-download]").click();
+    await vi.runAllTimersAsync();
+    expect(clicked).toEqual(["p2.jpg"]);
+    q<HTMLButtonElement>("[data-sel-clear]").click();
+    expect(q("[data-selbar]").hidden).toBe(true);
+
+    const search = q<HTMLInputElement>("#cg-q");
+    search.value = "garden";
+    search.dispatchEvent(new Event("input"));
+    expect(visible()).toEqual(["p3", "p4"]);
+    q<HTMLButtonElement>("[data-download-view]").click();
+    await vi.runAllTimersAsync();
+    expect(clicked).toEqual(["p2.jpg", "p3.jpg", "p4.jpg"]);
+    vi.useRealTimers();
+  });
+
+  test("the Filter menu closes on a click outside it, and a jump scrolls to its part", async () => {
+    vi.stubGlobal("fetch", worker(true).fetch);
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    const menu = q<HTMLDetailsElement>("[data-filter]");
+    menu.open = true;
+    q<HTMLElement>("[data-title]").click();
+    expect(menu.open).toBe(false);
+    q<HTMLAnchorElement>('[data-jump="part-b"]').click();
+    expect(scrollTo).toHaveBeenCalled();
+    q<HTMLElement>("#part-b").hidden = true;
+    vi.mocked(scrollTo).mockClear();
+    q<HTMLAnchorElement>('[data-jump="part-b"]').click();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test("a single photo's share button shares that photo, and failures say so", async () => {
+    const w = worker(true);
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {
+      throw new Error("denied");
+    });
+    vi.stubGlobal("fetch", w.fetch);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    q<HTMLButtonElement>('[data-photo-share][data-photo="p4"]').click();
+    expect(q("[data-sheet-title]").textContent).toBe("Share this photo");
+    const sheet = q<HTMLDialogElement>("[data-sheet]");
+    sheet.returnValue = "go";
+    sheet.dispatchEvent(new Event("close"));
+    await flush();
+    expect(w.shares[0]?.photos).toEqual(["p4"]);
+    expect(q("[data-toast]").textContent).toContain("https://markurtz.com/s/share0");
+
+    // Links you've made: copying can fail too, and a refused delete or listing says so.
+    q<HTMLButtonElement>("[data-open-links]").click();
+    await flush();
+    q<HTMLButtonElement>("[data-copy-link]").click();
+    await flush();
+    expect(writeText).toHaveBeenLastCalledWith("https://markurtz.com/s/share0");
+    expect(q("[data-toast]").textContent).toContain("https://markurtz.com/s/share0");
+    writeText.mockResolvedValueOnce(undefined);
+    q<HTMLButtonElement>("[data-copy-link]").click();
+    await flush();
+    expect(q("[data-toast]").textContent).toBe("Link copied.");
+    w.fetch.mockResolvedValue(new Response("nope", { status: 500 }));
+    const del = q<HTMLButtonElement>("[data-delete-link]");
+    del.click();
+    del.click();
+    await flush();
+    expect(document.querySelectorAll("[data-link-id]")).toHaveLength(1);
+    expect(q("[data-toast]").textContent).toBe("Something went wrong. Try again in a moment.");
+    q<HTMLAnchorElement>("[data-to-gallery]").click();
+    expect(q("[data-view='gallery']").hidden).toBe(false);
+    q<HTMLButtonElement>("[data-share-view]").click();
+    sheet.returnValue = "go";
+    sheet.dispatchEvent(new Event("close"));
+    await flush();
+    expect(w.shares).toHaveLength(1);
+    w.fetch.mockRejectedValue(new Error("offline"));
+    q<HTMLButtonElement>("[data-open-links]").click();
+    await flush();
+    expect(q("[data-toast]").textContent).toBe("Something went wrong. Try again in a moment.");
+  });
+
+  test("galleries saved here: one opens straight away, several are listed, and each can be forgotten", async () => {
+    vi.stubGlobal("location", { ...window.location, hash: "", pathname: "/clients/", replace });
+    const w = worker(true);
+    vi.stubGlobal("fetch", w.fetch);
+    save({ ...entry("alex-sam"), token: "tok-a" });
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    expect(q("[data-view='gallery']").hidden).toBe(false);
+    expect(w.fetch.mock.calls[0]?.[1]?.headers).toEqual({ authorization: "Bearer tok-a" });
+
+    save({ ...entry("other"), token: "tok-b", count: 1 });
+    q<HTMLAnchorElement>("[data-to-list]").click();
+    expect(q("[data-view='list']").hidden).toBe(false);
+    const cards = document.querySelectorAll<HTMLElement>("[data-gals] [data-gallery]");
+    expect(cards).toHaveLength(2);
+    expect(q("[data-gals]").textContent).toContain("1 photo");
+    q<HTMLAnchorElement>('[data-gallery="alex-sam"] .gc-title a').click();
+    await flush();
+    expect(q("[data-view='gallery']").hidden).toBe(false);
+
+    q<HTMLAnchorElement>("[data-to-list]").click();
+    q<HTMLButtonElement>('[data-gallery="other"] [data-forget]').click();
+    expect(loadSaved().map((x) => x.gallery)).toEqual(["alex-sam"]);
+    q<HTMLButtonElement>('[data-gallery="alex-sam"] [data-forget]').click();
+    expect(q("[data-view='none']").hidden).toBe(false);
+  });
+
+  test("selections follow the filters, chips and picks toggle, and failures say so", async () => {
+    initClients(); // no portal on the page: nothing to do
+    const w = worker(true);
+    vi.stubGlobal("fetch", w.fetch);
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    const pick = (id: string): HTMLButtonElement => q(`[data-photo="${id}"] .pick`);
+    pick("p2").click();
+    pick("p1").click();
+    pick("p1").click();
+    expect(q("[data-sel-count]").textContent).toBe("1 selected");
+    const candid = q<HTMLButtonElement>('.cg-pop .chip[data-f="kind"][data-v="Candid"]');
+    candid.click();
+    expect(q("[data-selbar]").hidden).toBe(true);
+    candid.click();
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+    dispatchEvent(new Event("resize"));
+
+    w.fetch.mockResolvedValue(new Response("nope", { status: 500 }));
+    q<HTMLButtonElement>("[data-open-links]").click();
+    await flush();
+    expect(q("[data-toast]").textContent).toBe("Something went wrong. Try again in a moment.");
+    location.hash = "#again";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(q("[data-toast]").textContent).toBe("Something went wrong. Try again in a moment.");
+  });
+
+  test("with several galleries saved and no link, it lists them", async () => {
+    vi.stubGlobal("location", { ...window.location, hash: "", pathname: "/clients/", replace });
+    vi.stubGlobal("fetch", worker(true).fetch);
+    save(entry("one"));
+    save(entry("two"));
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    expect(q("[data-view='list']").hidden).toBe(false);
+    expect(document.querySelectorAll("[data-gals] [data-gallery]")).toHaveLength(2);
+  });
+
+  test("a new link in the address opens it; a failed request says so", async () => {
+    vi.stubGlobal("location", { ...window.location, hash: "", pathname: "/clients/", replace });
+    const w = worker(true);
+    vi.stubGlobal("fetch", w.fetch);
+    await mount(ClientPortal, {}, "clients/");
+    initClients();
+    await flush();
+    location.hash = "#fresh-token";
+    // Every portal set up in this file hears the event, so the failure lasts for all of them.
+    const answer = w.fetch.getMockImplementation();
+    w.fetch.mockRejectedValue(new Error("offline"));
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(q("[data-toast]").textContent).toBe("Something went wrong. Try again in a moment.");
+    if (answer) w.fetch.mockImplementation(answer);
+    location.hash = "#fresh-token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(q("[data-view='gallery']").hidden).toBe(false);
   });
 
   test("a share page takes every way to share away and always offers search and Filter", async () => {
