@@ -81,6 +81,10 @@ const memory = (): Storage & { objects: Map<string, Uint8Array> } => {
       objects.set(key, "path" in body ? readFileSync(body.path) : body);
     },
     has: async (key) => objects.has(key),
+    read: async (key) => {
+      const bytes = objects.get(key);
+      return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
+    },
     delete: async (key) => {
       objects.delete(key);
     },

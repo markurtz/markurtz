@@ -106,7 +106,7 @@ describe("buildGallery", { tags: ["smoke"] }, () => {
     );
     const later = buildGallery("s", yaml, shots.slice(1, 3), undefined, "2026-06-20");
     expect(later.parts.map((p) => p.id)).toEqual(["ceremony"]);
-    const backwards = gallerySchema.parse({ ...yaml, parts: [...yaml.parts].reverse() });
+    const backwards = gallerySchema.parse({ ...yaml, parts: yaml.parts.toReversed() });
     expect(() => buildGallery("s", backwards, shots, undefined, "2026-06-20")).toThrow(
       /capture order/,
     );
@@ -148,6 +148,15 @@ describe("targetFromEnv", { tags: ["smoke"] }, () => {
   });
 });
 
+/** A small JPEG with a capture time. */
+const photo = async (folder: string, name: string, time: string): Promise<void> => {
+  const path = join(folder, name);
+  await sharp({ create: { width: 120, height: 80, channels: 3, background: "#88aacc" } })
+    .jpeg()
+    .toFile(path);
+  execFileSync("exiftool", ["-q", "-overwrite_original", `-DateTimeOriginal=${time}`, path]);
+};
+
 describe("the task on a folder", { tags: ["sanity"] }, () => {
   let dir: string;
   let t: Target;
@@ -157,14 +166,6 @@ describe("the task on a folder", { tags: ["sanity"] }, () => {
     t = targetFromEnv(false, { CLIENT_SIGNING_SECRET: SECRET }, localStorage(join(dir, "bucket")));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-  const photo = async (folder: string, name: string, time: string): Promise<void> => {
-    const path = join(folder, name);
-    await sharp({ create: { width: 120, height: 80, channels: 3, background: "#88aacc" } })
-      .jpeg()
-      .toFile(path);
-    execFileSync("exiftool", ["-q", "-overwrite_original", `-DateTimeOriginal=${time}`, path]);
-  };
 
   test("uploads every size, the zip and gallery.json, then mints a link the Worker accepts", async () => {
     const folder = join(dir, "Smith Wedding");
