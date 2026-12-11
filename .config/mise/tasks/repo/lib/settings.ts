@@ -395,7 +395,24 @@ export const sections = async (s: Settings): Promise<Section[]> => {
   return list;
 };
 
-/** The places where `live` differs from `want`, comparing only what `want` sets. */
+/**
+ * The fields `want` sets that GitHub left out of `live`. GitHub omits a field the token may not
+ * read (a repository's merge settings, a ruleset's bypass list) rather than refusing the call.
+ */
+export const hidden = (want: Json, live: Json | undefined, at = ""): string[] => {
+  if (want === null || typeof want !== "object" || Array.isArray(want)) return [];
+  if (live === null || typeof live !== "object" || Array.isArray(live)) return [];
+  return Object.entries(want).flatMap(([key, value]) => {
+    const path = at ? `${at}.${key}` : key;
+    const inner = (live as Table)[key];
+    return inner === undefined ? [path] : hidden(value, inner, path);
+  });
+};
+
+/**
+ * The places where `live` differs from `want`, comparing only what `want` sets. A field GitHub
+ * left out is not a difference: `hidden` lists those.
+ */
 export const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
   const changed = (): string[] => [
     `${at ? `${at}: ` : ""}${JSON.stringify(live)} → ${JSON.stringify(want)}`,
@@ -404,7 +421,9 @@ export const differences = (want: Json, live: Json | undefined, at = ""): string
     if (live === null || typeof live !== "object" || Array.isArray(live))
       return [`${at || "it"} is missing`];
     return Object.entries(want).flatMap(([key, value]) =>
-      differences(value, (live as Table)[key], at ? `${at}.${key}` : key),
+      (live as Table)[key] === undefined
+        ? []
+        : differences(value, (live as Table)[key], at ? `${at}.${key}` : key),
     );
   }
   if (Array.isArray(want)) {
@@ -455,6 +474,9 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
       const live = await section.read();
       const found = live === undefined ? ["missing on GitHub"] : differences(section.want, live);
       for (const d of found) console.error(`drift: ${section.name}: ${d}`);
+      const unread = live === undefined ? [] : hidden(section.want, live);
+      if (unread.length > 0)
+        console.log(`skipped ${section.name}: ${unread.join(", ")}: the token may not read them`);
       drift += found.length;
     } catch (error) {
       if (!(error instanceof Forbidden)) throw error;

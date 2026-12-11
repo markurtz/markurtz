@@ -16,6 +16,7 @@ import {
   differences,
   FILE,
   Forbidden,
+  hidden,
   main,
   RENOVATE_HINT,
   rulesetBody,
@@ -121,8 +122,21 @@ describe("differences", { tags: ["sanity"] }, () => {
     [[1, 2], [1, 3], ["[1]: 3 → 2"]],
     ["x", "x", []],
     [true, undefined, ["undefined → true"]],
+    [{ a: 1, b: { c: 2 } }, { b: {} }, []],
   ])("want %j, live %j", (want, live, found) => {
     expect(differences(want, live as never)).toEqual(found);
+  });
+});
+
+describe("hidden", { tags: ["sanity"] }, () => {
+  test.each([
+    [{ a: 1, b: { c: 2, d: 3 } }, { b: { d: 4 } }, ["a", "b.c"]],
+    [{ a: 1 }, { a: 2 }, []],
+    [{ a: 1 }, null, []],
+    [[1], [], []],
+    [{ a: { b: 1 } }, { a: [1] }, []],
+  ])("want %j, live %j", (want, live, found) => {
+    expect(hidden(want, live as never)).toEqual(found);
   });
 });
 
@@ -277,6 +291,25 @@ const fileWith = (from: string, to: string): string =>
   join(tempDir({ "s.toml": repoFile(FILE).replace(from, to) }), "s.toml");
 
 describe("drift fixes", { tags: ["regression"] }, () => {
+  test("fields GitHub leaves out for this token are skipped, not drift", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const { server } = await import("../../../../helpers/setup");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get("https://api.github.com/repos/markurtz/markurtz", () =>
+        HttpResponse.json({ name: "markurtz" }),
+      ),
+    );
+    expect(await main("drift")).toBe(0);
+    expect(printed.log.join("\n")).toMatch(
+      /skipped repository: [^\n]*allow_squash_merge[^\n]*: the token may not read them/,
+    );
+  });
+
   test("a token that may not list rulesets or read issues is skipped, and the check passes", async () => {
     const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
