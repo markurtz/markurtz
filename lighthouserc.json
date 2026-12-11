@@ -10,7 +10,7 @@
         "http://localhost/professional/"
       ],
       "settings": {
-        "chromeFlags": "--host-resolver-rules=\"MAP localhost 127.0.0.1\""
+        "chromeFlags": "--host-resolver-rules=\"MAP localhost 127.0.0.1, MAP * ~NOTFOUND\""
       }
     },
     "assert": {

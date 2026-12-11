@@ -103,11 +103,13 @@ if is "$e2e"; then
 			'console.log((await import("@playwright/test")).chromium.executablePath())')
 		export CHROME_PATH
 		rc=lighthouserc.json
-		# act's runner container is root, and Chrome won't start as root with its sandbox on.
-		# A chromeFlags option on the command line would replace the file's flags rather than
-		# add to them, so act gets a copy of the file with --no-sandbox added. lhci takes the
-		# flags as one string, which Lighthouse splits like a command line (hence the quotes).
-		if [ -n "${ACT:-}" ]; then
+		# Chrome's sandbox needs user namespaces, which neither act's root container nor GitHub's
+		# Ubuntu runner (AppArmor) allows; Playwright already launches it without one there. A
+		# developer's machine keeps the sandbox. A chromeFlags option on the command line would
+		# replace the file's flags rather than add to them, so CI gets a copy of the file with
+		# --no-sandbox added. lhci takes the flags as one string, which Lighthouse splits like a
+		# command line (hence the quotes in the file).
+		if [ -n "${ACT:-}" ] || [ "${CI:-}" = "true" ]; then
 			rc="$(mktemp -d)/lighthouserc.json"
 			node -e '
 				const [from, to] = process.argv.slice(1);

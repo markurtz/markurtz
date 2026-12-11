@@ -281,7 +281,7 @@ jobs:
         with:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
-          # From nightly on, the browser tests and Lighthouse load the real photos.
+          # From nightly on, the browser tests load the real photos (Lighthouse stays offline).
           site: ${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}
       # The site the build stage made, tested as is: no rebuild.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

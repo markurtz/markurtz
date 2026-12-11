@@ -118,18 +118,21 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
     expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1", "--host 127.0.0.1"]);
   });
 
-  test("Lighthouse's Chromium maps localhost to 127.0.0.1, and act adds to the flags", () => {
+  test("Lighthouse's Chromium maps localhost to 127.0.0.1 and no other host, and CI drops the sandbox", () => {
     const rc = JSON.parse(readFileSync("lighthouserc.json", "utf8")) as {
       ci: { collect: { settings: { chromeFlags: string } } };
     };
     // lhci passes the flags on as one string (an array would be joined with commas), and
-    // Lighthouse splits it like a command line, so the rule's spaces are quoted.
+    // Lighthouse splits it like a command line, so the rules' spaces are quoted. Every other
+    // host fails to resolve at once, so Lighthouse runs offline like the browser tests, the same
+    // in CI, act and locally, rather than wait on the firewall for the media host's images.
     expect(rc.ci.collect.settings.chromeFlags).toBe(
-      '--host-resolver-rules="MAP localhost 127.0.0.1"',
+      '--host-resolver-rules="MAP localhost 127.0.0.1, MAP * ~NOTFOUND"',
     );
+    const task = readFileSync(".config/mise/tasks/web/test", "utf8");
     // A chromeFlags option on lhci's command line replaces the file's flags.
-    expect(readFileSync(".config/mise/tasks/web/test", "utf8")).not.toContain(
-      "--collect.settings.chromeFlags",
-    );
+    expect(task).not.toContain("--collect.settings.chromeFlags");
+    // GitHub's runner blocks Chrome's sandbox as act's root container does.
+    expect(task).toContain('if [ -n "${ACT:-}" ] || [ "${CI:-}" = "true" ]; then');
   });
 });
