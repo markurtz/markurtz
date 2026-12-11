@@ -67,15 +67,6 @@ SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
-# The placeholder every photo and film shows until it is uploaded: made for the code.
-# Mark's public photos and films are CC BY-NC 4.0 and live on R2; the first one
-# committed here brings LICENSES/CC-BY-NC-4.0.txt and its own entry.
-path = ["src/assets/placeholder.svg"]
-precedence = "override"
-SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
-SPDX-License-Identifier = "Apache-2.0"
-
-[[annotations]]
 # Papers and reports the site hosts, as their authors wrote them.
 path = ["public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
 precedence = "override"

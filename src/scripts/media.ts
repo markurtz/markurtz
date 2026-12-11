@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Videos, film previews, copy buttons and Save as PDF. YouTube loads (from the no-cookie domain)
+ * Videos, film previews and copy buttons. YouTube loads (from the no-cookie domain)
  * only when someone presses play (N-149).
  *
  * @module
@@ -33,7 +33,6 @@ export const initMedia = (): void => {
     const copy = closest(e, "[data-copy]");
     if (copy) void copyText(copy, copy.dataset["copy"] as string);
   });
-  $("[data-print]")?.addEventListener("click", () => print());
   // Film previews on cards load on first hover and play muted while the pointer is over.
   for (const lead of $$("[data-hoverplay]")) {
     const video = $<HTMLVideoElement>("video", lead);

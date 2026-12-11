@@ -9,7 +9,6 @@
  */
 
 import type { ImageMetadata } from "astro";
-import placeholder from "../assets/placeholder.svg";
 import mark from "../assets/mark/mark.svg";
 
 /** An imported image module. */
@@ -38,12 +37,6 @@ const PHOTOS = import.meta.glob<ImageModule>("../assets/photos/*.{webp,jpg,png}"
 
 /** Where the image files live, from the repo root, for reading them at build. */
 export const ASSETS_DIR = "src/assets";
-
-/** The placeholder every photo and film shows until its file is uploaded. */
-export const PLACEHOLDER_IMAGE: ImageMetadata = placeholder;
-
-/** The placeholder's file, from the repo root. */
-export const PLACEHOLDER_FILE = `${ASSETS_DIR}/placeholder.svg`;
 
 /** The monogram in the header. */
 export const MARK_IMAGE: ImageMetadata = mark;

@@ -95,7 +95,7 @@ const workHref = ctx.href(`studio/${s.slug}/`);
         ) : (
           key && (
             <div class="item-media" data-gallery data-caption={unmark(s.title)}>
-              <a href={ctx.src(key)} data-lightbox data-link={link.page}>
+              <a href={ctx.src(key)} data-full={ctx.src(key)} data-lightbox data-link={link.page}>
                 <Img key={key} alt={alt} sizes="(min-width: 1100px) 1100px, 100vw" priority />
               </a>
               <LinkBtn

@@ -16,8 +16,20 @@ const t = useTranslations();
 const contact = profileOf("LinkedIn");
 const links = siteConfig.more.filter(({ label }) => label !== "nav.rss");
 const socials = [
-  ...siteConfig.profiles.map(({ name, url, icon }) => ({ name, url, icon, rel: "me noopener" })),
-  { name: t("nav.rss"), url: ctx.href("blog/feed.xml"), icon: "rss", rel: undefined },
+  ...siteConfig.profiles.map(({ name, url, icon }) => ({
+    name,
+    url,
+    icon,
+    rel: "me noopener",
+    external: true,
+  })),
+  {
+    name: t("nav.rss"),
+    url: ctx.href("blog/feed.xml"),
+    icon: "rss",
+    rel: undefined,
+    external: false,
+  },
 ];
 ---
 
@@ -34,10 +46,11 @@ const socials = [
         </ul>
       </nav>
       <ul class="soc" role="list">
-        {socials.map(({ name, url, icon, rel }) => (
+        {socials.map(({ name, url, icon, rel, external }) => (
           <li>
             <a class="icon-btn" href={url} rel={rel} title={name}>
               <Icon name={icon} label={name} />
+              {external && <Ext quiet />}
             </a>
           </li>
         ))}

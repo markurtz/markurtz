@@ -1,6 +1,6 @@
 # Every image and film: its size, and for a real file its alt text, credit and licence (a
 # caption is optional). A placeholder has no file yet: it shows
-# src/assets/placeholder.svg until the real photo or film is uploaded.
+# a drawing from src/assets/placeholders/ until the real photo or film is uploaded.
 images:
   - key: site/avatar
     width: 400

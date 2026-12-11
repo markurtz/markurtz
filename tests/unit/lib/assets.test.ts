@@ -5,7 +5,7 @@
 // Art and photos kept in the repo.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { artImage, localPhoto, localPhotoFile, PLACEHOLDER_FILE } from "../../../src/lib/assets";
+import { artImage, localPhoto, localPhotoFile } from "../../../src/lib/assets";
 
 describe("artImage", { tags: ["sanity"] }, () => {
   test("art is its imported file, and missing art stops the build, naming the file", () => {
@@ -38,6 +38,5 @@ describe("localPhoto and localPhotoFile", { tags: ["sanity"] }, () => {
     expect(existsSync(localPhotoFile("site/avatar") ?? "")).toBe(true);
     expect(localPhoto("studio/antarctica/01")).toBeUndefined();
     expect(localPhotoFile("studio/antarctica/01")).toBeUndefined();
-    expect(existsSync(PLACEHOLDER_FILE)).toBe(true);
   });
 });

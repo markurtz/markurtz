@@ -8,11 +8,9 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { initMedia } from "../../../src/scripts/media";
 
 const writeText = vi.fn<(text: string) => Promise<void>>();
-const printPage = vi.fn<() => void>();
 let reduce = false;
 let lead: HTMLElement;
 let card: HTMLElement;
-let printButton: HTMLElement;
 const play = vi.spyOn(HTMLMediaElement.prototype, "play");
 const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
 const press = (el: Element | null | undefined): void => {
@@ -27,13 +25,10 @@ const video = (): HTMLVideoElement => lead.querySelector("video") as HTMLVideoEl
 
 beforeAll(() => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-  vi.stubGlobal("print", printPage);
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduce && q.includes("reduce") }));
-  document.body.innerHTML = `<article class="gc"><div data-hoverplay><video muted data-src="/media/f-preview.mp4"></video></div></article>
-<button type="button" data-print>Save as PDF</button>`;
+  document.body.innerHTML = `<article class="gc"><div data-hoverplay><video muted data-src="/media/f-preview.mp4"></video></div></article>`;
   card = document.querySelector(".gc") as HTMLElement;
   lead = document.querySelector("[data-hoverplay]") as HTMLElement;
-  printButton = document.querySelector("[data-print]") as HTMLElement;
   initMedia();
 });
 
@@ -43,7 +38,7 @@ beforeEach(() => {
   pause.mockReset().mockReturnValue(undefined);
   writeText.mockReset().mockResolvedValue(undefined);
   video().removeAttribute("src");
-  document.body.replaceChildren(card, printButton);
+  document.body.replaceChildren(card);
 });
 
 describe("media", { tags: ["sanity"] }, () => {
@@ -85,11 +80,6 @@ describe("media", { tags: ["sanity"] }, () => {
     press(button);
     await vi.waitFor(() => expect(button.textContent).toBe("Copied"));
     expect(writeText).toHaveBeenCalledWith("<iframe>");
-  });
-
-  test("Save as PDF opens the print dialog", () => {
-    press(printButton);
-    expect(printPage).toHaveBeenCalledTimes(1);
   });
 
   test("a film preview loads on first hover, plays while pointed at and pauses after", () => {
