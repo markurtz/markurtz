@@ -214,7 +214,9 @@ jobs:
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
     with:
-      dry_run: ${{ inputs.dry_run }}
+      # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
+      # for the called workflow's boolean input before the job starts.
+      dry_run: ${{ inputs.dry_run == true }}
     permissions:
       contents: read
       pages: write

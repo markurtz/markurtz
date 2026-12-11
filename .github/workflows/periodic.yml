@@ -150,7 +150,9 @@ jobs:
       pages: write
       id-token: write
     with:
-      dry_run: ${{ inputs.dry_run }}
+      # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
+      # for the called workflow's boolean input before the job starts.
+      dry_run: ${{ inputs.dry_run == true }}
 
   ci-failure:
     name: CI failure
