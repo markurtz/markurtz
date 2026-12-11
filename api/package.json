@@ -1,0 +1,23 @@
+{
+  "name": "@markurtz/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The client Worker: checks client and share links, and serves client galleries from the private bucket.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./token": "./src/token.ts",
+    "./gallery": "./src/gallery.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

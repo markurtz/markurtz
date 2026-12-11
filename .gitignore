@@ -337,3 +337,7 @@ public/media/
 
 # infra:plan's saved plan, applied by infra:apply (never committed).
 infra/tfplan
+
+# The client Worker: its bundle (api:build) and wrangler's local state.
+api/dist/
+.wrangler/
