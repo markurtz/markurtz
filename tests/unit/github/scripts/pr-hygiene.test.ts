@@ -88,6 +88,9 @@ describe("bodyErrors and section", { tags: ["sanity"] }, () => {
   test("a section ignores comments and stops at the next heading", () => {
     expect(section("## A\r\n<!-- hint -->\nyes\n## B\nno", "A")).toBe("yes");
     expect(section("## A\nyes", "C")).toBe("");
+    // A comment that only appears once another is removed goes too, as does one left open.
+    expect(section("## A\n<!<!-- a -->-- b -->yes", "A")).toBe("yes");
+    expect(section("## A\nyes\n<!-- never closed\nno", "A")).toBe("yes");
   });
 });
 

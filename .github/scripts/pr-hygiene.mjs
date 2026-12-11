@@ -25,7 +25,19 @@ const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|astro)$/;
 const SOURCE_ROOT = /^(src\/|packages\/[^/]+\/src\/)/;
 const CHECKED = /- \[[xX]\] /;
 
-const stripComments = (text) => text.replace(/<!--[\s\S]*?-->/g, "");
+/**
+ * A body with its HTML comments removed. It repeats until nothing changes, since removing one
+ * comment can join the pieces of another, and drops an unclosed comment to the end, which GitHub
+ * hides too.
+ */
+const stripComments = (text) => {
+  let out = text;
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(/<!--[\s\S]*?-->/g, "");
+  }
+  return out.replace(/<!--[\s\S]*$/, "");
+};
 
 /** A `## heading` section of a body, comments removed and trimmed, or "". */
 export const section = (body, heading) => {
