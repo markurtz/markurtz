@@ -55,6 +55,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
 | `web` | App | The Astro site: `src/`, `content/`, `tests/`, and the icon library in `packages/icons/` ([its README](packages/icons/README.md)) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `infra` | App | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure)) | `setup`, `format`, `clean`, `lint`, and the block-only `plan` and `apply` |
 | `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
 Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
@@ -65,7 +66,7 @@ Key locations:
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
 - `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on). For `repo:format`, `tasks/repo/lib/tokens.ts` writes `tokens.css` and `src/lib/tokens.ts`, `readme.ts` the README's site blocks and, through `content-guide.ts`, `content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
 - `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
-- `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
+- `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`, `infra.toml`).
 - `.config/`: each tool's configuration.
 
 Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/WORKFLOWS.md) (the workflows, actions and settings; named WORKFLOWS.md, because GitHub would show a README there in place of the repository's own) and [.devcontainer](.devcontainer/README.md).
@@ -86,6 +87,40 @@ mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --me
 | `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
+
+## Infrastructure
+
+Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, buckets, KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
+
+| Task | What it does | Needs |
+| :--- | :----------- | :---- |
+| `mise run infra:lint` | Validates the files. Part of `mise run lint` | Nothing |
+| `mise run infra:plan` | Shows what would change in the account and saves the plan to `infra/tfplan`. `--drift` exits 2 when anything would | The read-only token and the state token |
+| `mise run infra:apply` | Applies `infra/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on | The write token and the state token |
+
+Resources that hold data (the zones, the apex and `www` records, and the buckets) are marked so OpenTofu refuses to destroy them. A resource that already exists in the account gets an `import` block beside its definition, and its first plan must show it as an import with nothing to add, change or destroy.
+
+### Set up the state and tokens (once)
+
+1. **Create the state bucket.** In R2, create a bucket named `markurtz-tofu-state` (Standard storage, automatic location) with no public address. `infra/storage.tf` imports it on the first apply.
+
+2. **Make a token for the state bucket.** In R2, Manage API tokens, create an API token with **Object Read & Write** on **`markurtz-tofu-state` only**. Copy its Access Key ID and Secret Access Key.
+
+3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
+   - *Plan* (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
+   - *Apply*: the same permissions with Edit in place of Read.
+   - *Deploy*: Account, Workers Scripts, Edit, and nothing else. Only wrangler uses it.
+
+4. **Put them in your `.env`** to plan from your machine:
+
+   ```bash
+   CLOUDFLARE_ACCOUNT_ID=<account id>
+   CLOUDFLARE_API_TOKEN=<the plan token>
+   TOFU_STATE_ACCESS_KEY_ID=<state access key id>
+   TOFU_STATE_SECRET_ACCESS_KEY=<state secret access key>
+   ```
+
+   The apply and deploy tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
 
 ## Photos and films
 
