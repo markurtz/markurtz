@@ -6,7 +6,7 @@
 // draws it with no console error, a hub page's top art stays as it is while its sub-page cards are
 // pointed at or focused, a card's own art plays when it is hovered, and with reduced motion it shows the finished still.
 import type { Locator } from "@playwright/test";
-import { expect, sitemapPages, test } from "../support/e2e";
+import { expect, sitemapPages, test } from "../helpers/e2e";
 
 /** One page with each kind of art: page tops, cards and doors. */
 const ART_PAGES = ["", "professional/", "workshop/", "studio/", "blog/", "about/"].filter((p) =>

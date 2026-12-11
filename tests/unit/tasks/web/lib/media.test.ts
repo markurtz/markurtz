@@ -17,6 +17,9 @@ import * as fc from "fast-check";
 import {
   cli,
   DEFAULT_LICENCE,
+  makePreview,
+  previews,
+  PREVIEW_WIDTH,
   describe as describeStep,
   distanceKm,
   filesOf,
@@ -51,10 +54,11 @@ import {
 } from "../../../../../.config/mise/tasks/web/lib/media";
 import type { Storage } from "../../../../../.config/mise/tasks/web/lib/storage";
 import { mediaSchema, TAG_GROUPS as SITE_TAG_GROUPS } from "../../../../../src/lib/content/schema";
-import { captureConsole } from "../../../../support/console";
-import { withEnv } from "../../../../support/env";
-import { tempDir } from "../../../../support/fs";
-import { exif, photo } from "../../../../support/photos";
+import { PREVIEW_MAX_BYTES } from "../../../../../src/lib/media-files";
+import { captureConsole } from "../../../../helpers/console";
+import { withEnv } from "../../../../helpers/env";
+import { tempDir } from "../../../../helpers/fs";
+import { exif, photo } from "../../../../helpers/photos";
 
 /** A bucket in memory. */
 const memory = (): Storage & { objects: Map<string, Uint8Array> } => {
@@ -207,6 +211,7 @@ films: []
     alt: "A ship in the ice",
     credit: "Mark Kurtz",
     licence: DEFAULT_LICENCE,
+    preview: "data:image/webp;base64,UklGRg==",
   };
 
   test("a new photo takes its placeholder's place, keeps the comments and passes the schema", () => {
@@ -239,7 +244,13 @@ films: []
 
   test("a film entry has no widths and passes the schema", () => {
     const doc = parseDocument(yaml);
-    putEntry(doc, { ...entry, kind: "films", key: "studio/antarctica/film", widths: undefined });
+    putEntry(doc, {
+      ...entry,
+      kind: "films",
+      key: "studio/antarctica/film",
+      widths: undefined,
+      preview: undefined,
+    });
     expect(mediaSchema.parse(parse(doc.toString())).films).toEqual([
       expect.objectContaining({ key: "studio/antarctica/film", version: "3fa9c2e1" }),
     ]);
@@ -348,7 +359,8 @@ const sandbox = (
   for (const it of images.items.filter((i) =>
     String(i.get("key")).startsWith(`studio/${album}/`),
   )) {
-    for (const k of ["version", "source", "alt", "credit", "licence", "tags"]) it.delete(k);
+    for (const k of ["version", "source", "alt", "credit", "licence", "tags", "preview"])
+      it.delete(k);
     it.set("placeholder", true);
   }
   writeFileSync(media, doc.toString({ lineWidth: 0 }));
@@ -479,6 +491,8 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
         }),
       );
       expect(one?.placeholder).toBeUndefined();
+      // Each photo gets its blurred preview (media N-035).
+      expect(images.filter((i) => i.version).every((i) => i.preview)).toBe(true);
       expect([...bucket.objects.keys()].toSorted()).toEqual(
         images
           .filter((i) => i.version)
@@ -529,6 +543,22 @@ describe("with exiftool", { tags: ["sanity"] }, () => {
       expect(result.uploaded).toEqual([]);
       expect(result.steps.every((s) => s.do === "skip")).toBe(true);
       expect(lines.at(-1)).toMatch(/Nothing to do/);
+    });
+
+    test("a photo recorded before previews gets one, uploading nothing (media N-037)", async () => {
+      const doc = parseDocument(readFileSync(box.media, "utf8"));
+      const it = (doc.get("images") as YAMLSeq<YAMLMap>).items.find(
+        (i) => i.get("key") === "studio/antarctica/02",
+      ) as YAMLMap;
+      const had = it.get("preview");
+      it.delete("preview");
+      writeFileSync(box.media, doc.toString({ lineWidth: 0 }));
+      const result = await sync();
+      expect(result.uploaded).toEqual([]);
+      expect(lines.some((l) => /^preview +DSC_0002\.jpg +\(studio\/antarctica\/02\)/.test(l))).toBe(
+        true,
+      );
+      expect(entries(box.media).find((i) => i.key === "studio/antarctica/02")?.preview).toBe(had);
     });
 
     test("a re-exported photo is replaced under a new version, and its old files go (N-098)", async () => {
@@ -910,6 +940,147 @@ describe("the plan's printout", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The bytes in a preview's data URI. */
+const previewBytes = (uri: string): number =>
+  Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64").length;
+
+/** A plain photo of the given size. */
+const still = (width: number, height: number): Promise<Buffer> =>
+  sharp({ create: { width, height, channels: 3, background: "#336699" } })
+    .jpeg()
+    .toBuffer();
+
+describe("blurred previews (media N-035, media N-037)", { tags: ["sanity"] }, () => {
+  test("a preview is a WebP data URI, 16 pixels wide and small enough to inline", async () => {
+    const uri = await makePreview(await still(2600, 1733));
+    expect(uri).toMatch(/^data:image\/webp;base64,/);
+    expect(previewBytes(uri)).toBeLessThanOrEqual(PREVIEW_MAX_BYTES);
+    const meta = await sharp(Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([PREVIEW_WIDTH, 11]);
+  });
+
+  test("a photo whose preview can't fit stops, naming the limit", async () => {
+    const noise = await sharp({
+      create: {
+        width: 64,
+        height: 8000,
+        channels: 3,
+        background: "#000000",
+        noise: { type: "gaussian", mean: 128, sigma: 90 },
+      },
+    })
+      .png()
+      .toBuffer();
+    await expect(makePreview(noise)).rejects.toThrow(`more than ${PREVIEW_MAX_BYTES} bytes`);
+  });
+
+  /** A media.yaml with one entry of each kind --previews meets. */
+  const yaml = `images:
+  - key: site/me
+    width: 40
+    height: 40
+    widths: [40]
+    alt: Me
+    licence: All rights reserved
+  - key: studio/far/01
+    width: 2600
+    height: 1733
+    widths: [960, 480]
+    version: aaaaaaaa
+    alt: Far
+    licence: All rights reserved
+  - key: studio/far/02
+    width: 10
+    height: 10
+    widths: [10]
+    alt: Lost
+    licence: All rights reserved
+  - key: studio/far/03
+    width: 10
+    height: 10
+    widths: [10]
+    placeholder: true
+  - key: studio/far/04
+    width: 10
+    height: 10
+    widths: [10]
+    alt: Done
+    licence: All rights reserved
+    preview: data:image/webp;base64,UklGRg==
+films: []
+`;
+
+  test("--previews fills every photo with none, from the repo or the media host, uploading nothing", async () => {
+    const dir = tempDir();
+    const media = join(dir, "media.yaml");
+    writeFileSync(media, yaml);
+    mkdirSync(join(dir, "photos"));
+    writeFileSync(join(dir, "photos", "me.webp"), await still(40, 40));
+    const asked: string[] = [];
+    const lines: string[] = [];
+    const remote = await still(480, 320);
+    const done = await previews({
+      mediaYaml: media,
+      photosDir: join(dir, "photos"),
+      mediaBase: "https://media.example/",
+      fetch: (url) => {
+        asked.push(String(url));
+        return Promise.resolve(new Response(new Uint8Array(remote)));
+      },
+      log: (l) => lines.push(l),
+    });
+    expect(done).toEqual(["site/me", "studio/far/01"]);
+    // The smallest size is enough for 16 pixels.
+    expect(asked).toEqual(["https://media.example/studio/far/01/480-aaaaaaaa.webp"]);
+    expect(lines).toContain("skip     studio/far/02  (no file here or on the media host)");
+    expect(lines.at(-1)).toMatch(/^done +2 preview/);
+    // studio/far/02 is still without one, so the file is read as it is, not through the schema.
+    const { images } = parse(readFileSync(media, "utf8")) as { images: { preview?: string }[] };
+    expect(images.map((i) => (i.preview ? previewBytes(i.preview) > 0 : false))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+    ]);
+    // A second run has nothing to do and writes nothing.
+    const before = readFileSync(media, "utf8");
+    expect(
+      await previews({ mediaYaml: media, photosDir: join(dir, "none"), log: () => {} }),
+    ).toEqual([]);
+    expect(readFileSync(media, "utf8")).toBe(before);
+  });
+
+  test("--previews stops on a media host error or a media.yaml with no images", async () => {
+    const dir = tempDir();
+    const media = join(dir, "media.yaml");
+    writeFileSync(media, yaml.replace("  - key: site/me", "  - key: site/gone"));
+    await expect(
+      previews({
+        mediaYaml: media,
+        photosDir: dir,
+        mediaBase: "https://media.example/",
+        fetch: () => Promise.resolve(new Response("", { status: 404 })),
+        log: () => {},
+      }),
+    ).rejects.toThrow("https://media.example/studio/far/01/480-aaaaaaaa.webp answered 404");
+    writeFileSync(media, "films: []\n");
+    await expect(previews({ mediaYaml: media, log: () => {} })).rejects.toThrow(/no images list/);
+  });
+
+  test("media N-101: every real photo in content/media.yaml already has its preview", async () => {
+    const printed = captureConsole();
+    expect(await previews()).toEqual([]);
+    expect(printed.log).toEqual(["Nothing to do: every photo has a preview."]);
+    const sizes = mediaSchema
+      .parse(parse(readFileSync("content/media.yaml", "utf8")))
+      .images.filter((i) => !i.placeholder)
+      .map((i) => previewBytes(i.preview ?? ""));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((n) => n === 0 || n > PREVIEW_MAX_BYTES)).toEqual([]);
+  });
+});
+
 describe("the command line", { tags: ["sanity"] }, () => {
   test.each([
     [["pics"], { folder: "pics" }],
@@ -958,6 +1129,14 @@ describe("the command line", { tags: ["sanity"] }, () => {
     expect(printed.error[0]).toMatch(/^usage: /);
     expect(await cli(["x"], () => Promise.reject("plain"))).toBe(1);
     expect(printed.error[1]).toBe("plain");
+    let backfilled = 0;
+    expect(
+      await cli(["--previews"], undefined, () => {
+        backfilled++;
+        return Promise.resolve([]);
+      }),
+    ).toBe(0);
+    expect(backfilled).toBe(1);
   });
 });
 

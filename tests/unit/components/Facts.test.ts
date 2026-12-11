@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A detail page's fact list (components map row 7): rows with no value are left out.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("Facts", { tags: ["sanity"] }, () => {
   test("lists the rows that have a value", async () => {

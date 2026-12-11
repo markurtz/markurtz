@@ -61,16 +61,51 @@ h2 {
 p {
   text-wrap: pretty;
 }
-img,
+img:not(:where(.pic > img)),
+span:where(.pic),
 svg,
 video,
 .art.page-art {
   display: block;
   max-width: 100%;
 }
-img,
+img:not(:where(.pic > img)),
+span:where(.pic),
 .art.page-art {
   height: auto;
+}
+
+/*
+ * A photo over its blurred preview (media N-035): every photo rule styles the .pic wrapper in the
+ * photo's place, and the photo fills it, taking its fit and corners. The preview sits behind, and
+ * the photo fades in over it once loaded (src/scripts/pic.ts); --duration-base is 0 when motion is
+ * reduced.
+ */
+span:where(.pic) {
+  position: relative;
+  overflow: hidden;
+}
+.pic > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: inherit;
+  border-radius: inherit;
+  object-fit: inherit;
+  object-position: inherit;
+}
+.pic > img:not(.pic-blur) {
+  position: relative;
+  transition: opacity var(--duration-base);
+}
+.pic > .pic-blur {
+  position: absolute;
+  inset: 0;
+  filter: blur(12px);
+  transform: scale(1.1);
+}
+.pic > .pic-wait {
+  opacity: 0;
 }
 button,
 input,

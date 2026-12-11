@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A home row: one card per key, in order.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("HomeRow", { tags: ["sanity"] }, () => {
   test("lists a card for each key", async () => {

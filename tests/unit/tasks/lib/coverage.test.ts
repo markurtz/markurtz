@@ -16,8 +16,8 @@ import {
   SUMMARY_FILE,
   withThresholds,
 } from "../../../../.config/mise/tasks/lib/coverage";
-import { captureConsole } from "../../../support/console";
-import { readIn, tempDir } from "../../../support/fs";
+import { captureConsole } from "../../../helpers/console";
+import { readIn, tempDir } from "../../../helpers/fs";
 
 const POLICY = (mode: string, lines = 80): string =>
   `# The bar.\nmode = "${mode}"\n\n[thresholds]\nlines = ${lines} # kept\nstatements = 80\nfunctions = 80\nbranches = 70\n`;

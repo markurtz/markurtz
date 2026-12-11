@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The built site, for integration tests (integration map, `builtSite()`): built once per run by
-// tests/support/build-site.ts, then read and parsed once per test file (tests that read it run in
+// tests/helpers/build-site.ts, then read and parsed once per test file (tests that read it run in
 // the jsdom environment, for its DOMParser). The media host is a closed
 // local port, so a build that asked the network for anything would fail (test pass N-028).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

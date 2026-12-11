@@ -7,7 +7,7 @@
 // tests can check the rules.
 
 /** The tiers, each a folder under a `tests/` folder. */
-export const TIERS = ["unit", "integration", "e2e", "support"] as const;
+export const TIERS = ["unit", "integration", "e2e", "helpers"] as const;
 
 /** The one file allowed beside the tier folders. */
 const GUIDE = /^(packages\/[^/]+\/)?tests\/README\.md$/;
@@ -23,13 +23,13 @@ const RULES_FOLDER = "source";
 export const layoutProblem = (file: string): string | undefined => {
   if (GUIDE.test(file)) return undefined;
   const m = /^(?:packages\/[^/]+\/)?tests\/([^/]+)\/(.+)$/.exec(file);
-  if (!m) return "sits outside a tier folder (tests/unit, integration, e2e or support)";
+  if (!m) return "sits outside a tier folder (tests/unit, integration, e2e or helpers)";
   const [, tier, rest] = m as unknown as [string, string, string];
   if (!(TIERS as readonly string[]).includes(tier))
     return `sits in tests/${tier}/, which is not a tier (${TIERS.join(", ")})`;
-  if (tier === "support")
+  if (tier === "helpers")
     return /\.(test|spec)\.ts$/.test(rest) && rest !== "TEMPLATE.test.ts"
-      ? "is a test in tests/support/, which holds only shared setup and the template"
+      ? "is a test in tests/helpers/, which holds only shared setup and the template"
       : undefined;
   if (tier === "e2e")
     return rest.endsWith(".spec.ts") ? undefined : "is not a .spec.ts file (Playwright)";
@@ -64,7 +64,7 @@ export const HEADER_LINE = "// SPDX-License-Identifier: Apache-2.0\n";
 // REUSE-IgnoreEnd
 
 /**
- * Content written by hand instead of by a builder in tests/support/builders.ts (N-037): an object
+ * Content written by hand instead of by a builder in tests/helpers/builders.ts (N-037): an object
  * literal that opens with an entry's id and data, or a record's slug and title. A literal passed
  * straight to a call, such as a builder's overrides, opens after `(` and doesn't count.
  */
@@ -76,7 +76,7 @@ const HAND_BUILT = [
 /** The problem with a test file's text, or nothing. */
 export const textProblem = (file: string, text: string): string | undefined => {
   if (!text.startsWith(HEADER_LINE)) return "does not start with the SPDX header";
-  if (!/^(?:packages\/[^/]+\/)?tests\/support\//.test(file) && HAND_BUILT.some((r) => r.test(text)))
-    return "builds a content record by hand: use a builder from tests/support/builders.ts";
+  if (!/^(?:packages\/[^/]+\/)?tests\/helpers\//.test(file) && HAND_BUILT.some((r) => r.test(text)))
+    return "builds a content record by hand: use a builder from tests/helpers/builders.ts";
   return undefined;
 };

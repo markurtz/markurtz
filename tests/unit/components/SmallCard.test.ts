@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The small card (components map row 7): linked, or plain text for a coming-soon placeholder.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("SmallCard", { tags: ["sanity"] }, () => {
   test("links its title", async () => {

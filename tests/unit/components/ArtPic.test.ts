@@ -5,7 +5,7 @@
 // Page art (components map, page frame): a card's art follows the pointer, an edge picture loops
 // once; a numbered variant shows its subject's still.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("ArtPic", { tags: ["sanity"] }, () => {
   test("a card's picture follows the pointer and names its subject", async () => {

@@ -7,8 +7,8 @@
 // script, Person data on Home, the script strings, and the beacon only in production.
 import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
-import { buildFilm, withMedia } from "../../support/builders";
-import { renderComponent } from "../../support/render";
+import { buildFilm, withMedia } from "../../helpers/builders";
+import { renderComponent } from "../../helpers/render";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { THEME_SCRIPT, csp } from "../../../src/lib/layout";
 import Base from "../../../src/layouts/Base.astro";

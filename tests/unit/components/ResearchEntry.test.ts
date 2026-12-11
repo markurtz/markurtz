@@ -5,11 +5,11 @@
 // A paper, patent or report (components map row 7): its badge, venue and citations, a Cite button on
 // papers only, and its title linked off-site, to a hosted file, or not at all.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildPaper } from "../../support/builders";
+import { buildPaper } from "../../helpers/builders";
 import { citation, fill } from "../../../src/lib/cards";
 import { unmark } from "../../../src/lib/html";
 

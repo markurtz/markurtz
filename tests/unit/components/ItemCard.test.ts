@@ -4,9 +4,9 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // One list item's card, by kind (components map row 7).
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
-import { buildPaper, buildPost, buildProject, buildRepo, buildTalk } from "../../support/builders";
-import { photos } from "../../support/components";
+import { mountSample } from "../../helpers/components";
+import { buildPaper, buildPost, buildProject, buildRepo, buildTalk } from "../../helpers/builders";
+import { photos } from "../../helpers/components";
 import type { Card } from "../../../src/lib/list";
 
 describe("ItemCard", { tags: ["sanity"] }, () => {

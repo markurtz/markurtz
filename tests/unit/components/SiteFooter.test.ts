@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The footer: the pages not in the header, every profile with rel=me, the feed, and the licences.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

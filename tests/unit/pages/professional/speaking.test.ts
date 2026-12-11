@@ -5,7 +5,7 @@
 // Speaking (pages map row 5): talk cards show kind and month, name their links, and link the event
 // page for a talk with no recording.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../support/pages";
+import { renderRoute } from "../../../helpers/pages";
 
 const FILE = "professional/speaking.astro";
 

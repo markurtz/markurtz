@@ -5,7 +5,7 @@
 // The dev server (mise run serve) styles its pages. Vite serves styles there as inline style
 // elements, which the built pages' CSP would block, so a page from the dev server has no CSP
 // (src/lib/config.ts DEV_SERVER). The other browser tests read the built site.
-import { DEV_PORT, expect, test } from "../support/e2e";
+import { DEV_PORT, expect, test } from "../helpers/e2e";
 
 test.describe("the dev server", { tag: ["@sanity"] }, () => {
   test("a page is styled, with no CSP to block Vite's inline styles", async ({ page }) => {

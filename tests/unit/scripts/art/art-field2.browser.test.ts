@@ -6,7 +6,7 @@
 // and a different field for another; each motif draws its rows, and `none` draws plain lines; rows
 // stop around the icon.
 import { beforeAll, describe, expect, test } from "vitest";
-import { art, loadRuntime } from "../../../support/art-host";
+import { art, loadRuntime } from "../../../helpers/art-host";
 
 const MOTIFS = [
   "bars",

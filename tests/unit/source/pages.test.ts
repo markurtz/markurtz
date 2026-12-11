@@ -7,7 +7,7 @@
 // and fixed-address files are relative; and no raw held mark shows.
 import { existsSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
-import { PAGE_FILES, type Rendered, render, routesOf } from "../../support/pages";
+import { PAGE_FILES, type Rendered, render, routesOf } from "../../helpers/pages";
 
 const ROUTES = await routesOf();
 const rendered = new Map<string, Rendered>();

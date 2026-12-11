@@ -14,7 +14,8 @@
   background: var(--palette-navy-950);
   color: var(--palette-white);
 }
-.media-hero > img,
+.media-hero > img:not(:where(.pic > img)),
+.media-hero > span:where(.pic),
 .media-hero > .art.page-art {
   position: absolute;
   inset: 0;
@@ -277,14 +278,16 @@
   height: 100%;
   cursor: zoom-in;
 }
-.gallery img,
+.gallery img:not(:where(.pic > img)),
+.gallery span:where(.pic),
 .gallery .art.page-art {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition: transform 700ms var(--ease-out);
 }
-.gallery a:hover img,
+.gallery a:hover img:not(:where(.pic > img)),
+.gallery a:hover span:where(.pic),
 .gallery a:hover .art.page-art {
   transform: scale(1.02);
 }
@@ -349,7 +352,8 @@
   visibility: visible;
   transition: opacity 200ms;
 }
-.pv-frame img,
+.pv-frame img:not(:where(.pic > img)),
+.pv-frame span:where(.pic),
 .pv-frame .art.page-art {
   width: 100%;
   height: 100%;
@@ -464,7 +468,8 @@
   background: none;
   cursor: pointer;
 }
-.pv-strip img,
+.pv-strip img:not(:where(.pic > img)),
+.pv-strip span:where(.pic),
 .pv-strip .art.page-art {
   width: 100%;
   height: 100%;
@@ -806,7 +811,8 @@
   overflow: hidden;
   background: var(--palette-navy-950);
 }
-.item-media img,
+.item-media img:not(:where(.pic > img)),
+.item-media span:where(.pic),
 .item-media video,
 .item-media .art.page-art {
   display: block;

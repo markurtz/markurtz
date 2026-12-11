@@ -5,7 +5,7 @@
 // A list page (components map row 6): its header, the list with the page's own words, and the
 // header's slots passed through.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

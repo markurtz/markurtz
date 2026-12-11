@@ -5,7 +5,7 @@
 // which answers a missing path with 404.html and status 404, as GitHub Pages does.
 import { defineConfig, devices } from "@playwright/test";
 
-import { DEV_PORT } from "./tests/support/e2e";
+import { DEV_PORT } from "./tests/helpers/e2e";
 
 const port = 4173;
 const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}/`.replace(

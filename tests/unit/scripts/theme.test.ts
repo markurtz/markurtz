@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import SiteHeader from "../../../src/components/SiteHeader.astro";
 import { initHeader, initTheme } from "../../../src/scripts/theme";
-import { mount } from "../../support/render";
+import { mount } from "../../helpers/render";
 
 const root = document.documentElement;
 const button = (): HTMLElement => document.querySelector("[data-theme-toggle]") as HTMLElement;

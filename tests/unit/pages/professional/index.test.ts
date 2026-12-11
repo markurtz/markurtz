@@ -5,7 +5,7 @@
 // Professional (pages map row 5): its section cards with counts that follow their number, the
 // research count computed, and the roles and schools.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../support/pages";
+import { renderRoute } from "../../../helpers/pages";
 
 const FILE = "professional/index.astro";
 

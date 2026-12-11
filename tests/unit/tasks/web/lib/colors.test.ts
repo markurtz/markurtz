@@ -14,8 +14,8 @@ import {
   tokenColors,
 } from "../../../../../.config/mise/tasks/web/lib/colors";
 import { dark, light, palette } from "../../../../../src/lib/tokens";
-import { captureConsole } from "../../../../support/console";
-import { repoFile, tempRepo } from "../../../../support/fs";
+import { captureConsole } from "../../../../helpers/console";
+import { repoFile, tempRepo } from "../../../../helpers/fs";
 
 const tokens = tokenColors(readFileSync("design/tokens.json", "utf8"));
 

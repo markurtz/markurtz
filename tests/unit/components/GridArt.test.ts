@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The pattern that stands in for a project with no photo yet.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("GridArt", { tags: ["sanity"] }, () => {
   test.each([

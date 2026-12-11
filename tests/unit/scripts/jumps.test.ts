@@ -7,8 +7,8 @@
 import { describe, expect, test } from "vitest";
 import JumpBar from "../../../src/components/JumpBar.astro";
 import { initJumps, syncJumps } from "../../../src/scripts/jumps";
-import { fakeIntersectionObserver } from "../../support/observer";
-import { mount } from "../../support/render";
+import { fakeIntersectionObserver } from "../../helpers/observer";
+import { mount } from "../../helpers/render";
 
 const MARKS = [
   { id: "y-2024", label: "2024", at: 0 },

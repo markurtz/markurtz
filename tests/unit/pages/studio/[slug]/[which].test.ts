@@ -5,7 +5,7 @@
 // A photo or film page (pages map row 8): a photo page previews its own photo, and a film page
 // exists only once its film is uploaded.
 import { describe, expect, test } from "vitest";
-import { hasRoute, renderRoute } from "../../../../support/pages";
+import { hasRoute, renderRoute } from "../../../../helpers/pages";
 
 const FILE = "studio/[slug]/[which].astro";
 

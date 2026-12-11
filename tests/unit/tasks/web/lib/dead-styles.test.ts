@@ -13,8 +13,8 @@ import {
   shipped,
   source,
 } from "../../../../../.config/mise/tasks/web/lib/dead-styles";
-import { captureConsole } from "../../../../support/console";
-import { tempDir } from "../../../../support/fs";
+import { captureConsole } from "../../../../helpers/console";
+import { tempDir } from "../../../../helpers/fs";
 
 describe("the dead-style check (style-pass N-092)", { tags: ["sanity"] }, () => {
   test("it reads the classes in selectors, not in declarations or at-rule preludes", () => {

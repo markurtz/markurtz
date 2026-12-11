@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A section: its heading, intro and see-all link when it has them, then its body.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("Section", { tags: ["sanity"] }, () => {
   test("shows its heading, intro, link and body", async () => {

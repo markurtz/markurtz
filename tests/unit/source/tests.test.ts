@@ -5,12 +5,12 @@
 // The test layout lint (test pass N-029, N-034, N-037, N-097): every file under a tests/ folder
 // sits in a tier, every unit test mirrors one source file (or is a rules test in
 // tests/unit/source/), and no test builds content by hand. Tags are checked as each test runs
-// (tests/support/tags.ts).
+// (tests/helpers/tags.ts).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { HEADER_LINE, layoutProblem, mirrorsOf, textProblem } from "../../support/layout";
-import { tagProblem } from "../../support/tags";
+import { HEADER_LINE, layoutProblem, mirrorsOf, textProblem } from "../../helpers/layout";
+import { tagProblem } from "../../helpers/tags";
 
 /** Every tracked or new file under a tests/ folder. */
 const TEST_FILES = execFileSync(
@@ -27,17 +27,17 @@ describe("layoutProblem", { tags: ["sanity"] }, () => {
     ["tests/unit/lib/html.test.ts", undefined],
     ["tests/unit/scripts/art/x.browser.test.ts", undefined],
     ["tests/e2e/pages.spec.ts", undefined],
-    ["tests/support/builders.ts", undefined],
-    ["tests/support/TEMPLATE.test.ts", undefined],
+    ["tests/helpers/builders.ts", undefined],
+    ["tests/helpers/TEMPLATE.test.ts", undefined],
     ["packages/icons/tests/unit/render.test.ts", undefined],
-    ["tests/x.test.ts", "sits outside a tier folder (tests/unit, integration, e2e or support)"],
+    ["tests/x.test.ts", "sits outside a tier folder (tests/unit, integration, e2e or helpers)"],
     [
       "tests/fixtures/a.json",
-      "sits in tests/fixtures/, which is not a tier (unit, integration, e2e, support)",
+      "sits in tests/fixtures/, which is not a tier (unit, integration, e2e, helpers)",
     ],
     [
-      "tests/support/a.test.ts",
-      "is a test in tests/support/, which holds only shared setup and the template",
+      "tests/helpers/a.test.ts",
+      "is a test in tests/helpers/, which holds only shared setup and the template",
     ],
     ["tests/e2e/a.test.ts", "is not a .spec.ts file (Playwright)"],
     ["tests/unit/a.spec.ts", "is not a .test.ts file"],
@@ -72,17 +72,17 @@ describe("textProblem", { tags: ["sanity"] }, () => {
       "a hand-built entry",
       "tests/unit/a.test.ts",
       `${HEADER}const e = {\n  id: "2026-01-a",\n  data: { title: "A" } };\n`,
-      "builds a content record by hand: use a builder from tests/support/builders.ts",
+      "builds a content record by hand: use a builder from tests/helpers/builders.ts",
     ],
     [
       "a hand-built record",
       "tests/unit/a.test.ts",
       `${HEADER}const r = [\n  {\n    slug: "a",\n    title: "A" }];\n`,
-      "builds a content record by hand: use a builder from tests/support/builders.ts",
+      "builds a content record by hand: use a builder from tests/helpers/builders.ts",
     ],
     [
       "a builder's own file",
-      "tests/support/builders.ts",
+      "tests/helpers/builders.ts",
       `${HEADER}({ slug: "a",\n title: "A" });\n`,
       undefined,
     ],
@@ -127,7 +127,7 @@ describe("tagProblem (test-pass N-099)", { tags: ["sanity"] }, () => {
 });
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
-  test.each(["viewer", "more", "media"])(
+  test.each(["viewer", "more", "media", "pic"])(
     "site-source N-093: src/scripts/%s.ts has a unit test file",
     (name) => {
       expect(existsSync(`tests/unit/scripts/${name}.test.ts`)).toBe(true);

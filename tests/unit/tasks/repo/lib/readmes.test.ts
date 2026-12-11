@@ -17,8 +17,8 @@ import {
   TODO,
   triggers,
 } from "../../../../../.config/mise/tasks/repo/lib/readmes";
-import { captureConsole } from "../../../../support/console";
-import { readIn, tempRepo } from "../../../../support/fs";
+import { captureConsole } from "../../../../helpers/console";
+import { readIn, tempRepo } from "../../../../helpers/fs";
 
 const SPDX = "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: x\n";
 

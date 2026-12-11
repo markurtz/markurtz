@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The monogram and name, linking home from any page.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { siteConfig } from "../../../src/site.config";
 
 describe("Lockup", { tags: ["sanity"] }, () => {

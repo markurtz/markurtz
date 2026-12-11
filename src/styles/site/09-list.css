@@ -216,7 +216,8 @@
   border-radius: calc(var(--radius-md) - 2px);
   background: var(--color-surface-sunken);
 }
-.cp-media img,
+.cp-media img:not(:where(.pic > img)),
+.cp-media span:where(.pic),
 .cp-media .art.page-art {
   width: 100%;
   height: 100%;

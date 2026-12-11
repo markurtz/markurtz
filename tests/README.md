@@ -16,7 +16,7 @@ Each tier has its own folder. The icons package (`packages/icons/tests/`) has th
 | **Unit**        | `tests/unit/`        | `test --unit` | One test file per source file (`src/lib/html.ts` → `tests/unit/lib/html.test.ts`; `.config/mise/tasks/web/lib/media.ts` → `tests/unit/tasks/web/lib/media.test.ts`). Runs in jsdom with Astro's server build, so components and pages render. `*.browser.test.ts` files run in Chromium instead (Vitest browser mode), for the art scripts, which measure SVG. `tests/unit/source/` holds the rules tests that read the whole source: every component, every page, every test file |
 | **Integration** | `tests/integration/` | `test --int`  | The built site read with no browser: valid HTML, links and anchors, the CSP, the sitemap, feeds, link previews, held marks and media addresses. The mise helpers run as real commands in a temp copy of the repo. The launch and `/dev/` builds are made once per run, with the media host on a closed port                                                                                                                                                                        |
 | **Browser**     | `tests/e2e/`         | `test --e2e`  | Playwright on `out/` served by `astro preview`: every sitemap page in light and dark with axe, and the site's behaviors. Then Lighthouse with `lighthouserc.json`'s budgets                                                                                                                                                                                                                                                                                                        |
-| **Support**     | `tests/support/`     |               | Shared setup. No test file builds its own (N-035)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own (N-035)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## Intent and cadence
 
@@ -52,7 +52,7 @@ INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integr
 
 `.config/coverage.toml` holds the policy (N-039): fixed at 100% of lines, statements and functions and 95% of branches, over `src/`, the art scripts, the mise helper libraries and the packages. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
 
-## Support
+## Helpers
 
 | File                                               | What it gives a test                                                                                                                         |
 | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,6 +69,6 @@ INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integr
 
 ## Adding Tests
 
-Start from [`support/TEMPLATE.test.ts`](support/TEMPLATE.test.ts) (N-037): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior (with a plan check first, such as `"N-090: ..."`), arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots (N-036). Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys (N-044).
+Start from [`helpers/TEMPLATE.test.ts`](helpers/TEMPLATE.test.ts) (N-037): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior (with a plan check first, such as `"N-090: ..."`), arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots (N-036). Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys (N-044).
 
 `tests/unit/source/tests.test.ts` is the layout lint (N-097): it fails on a file outside the tiers, a unit test with no source file to mirror, a test file without the SPDX header, or content built by hand instead of by a builder.

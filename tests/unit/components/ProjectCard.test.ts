@@ -4,11 +4,11 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A Workshop project card (components map row 7): its photo or the grid art, its badge, its page.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildProject } from "../../support/builders";
+import { buildProject } from "../../helpers/builders";
 
 describe("ProjectCard", { tags: ["sanity"] }, () => {
   test("a project with no photo shows the grid art and its section line", async () => {

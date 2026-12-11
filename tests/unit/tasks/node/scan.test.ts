@@ -8,7 +8,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { ALLOWED, main, problems, satisfies } from "../../../../.config/mise/tasks/node/scan";
-import { captureConsole } from "../../../support/console";
+import { captureConsole } from "../../../helpers/console";
 
 const allowed = fc.constantFrom("MIT", "Apache-2.0", "ISC", "BSD-3-Clause");
 const refused = fc.constantFrom("GPL-3.0-only", "AGPL-3.0", "SSPL-1.0", "Proprietary");

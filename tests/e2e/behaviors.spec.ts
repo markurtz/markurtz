@@ -3,17 +3,54 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // The site's behaviors in a browser (browser map rows 5 to 10): search and filters, the photo
-// viewer, the theme button, reading without JavaScript, embeds, the 404 page and the icons. Every
-// run is offline (tests/support/e2e.ts answers the media host).
-import { expect, test, watchCsp } from "../support/e2e";
+// viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
+// fading in over their blurred previews. Every
+// run is offline (tests/helpers/e2e.ts answers the media host).
+import { expect, test, watchCsp } from "../helpers/e2e";
 
-test("a photo's embed page loads with no CSP violation", { tag: "@sanity" }, async ({ page }) => {
-  const violations = await watchCsp(page);
-  const response = await page.goto("./embed/studio/hawaii-2022/1/");
-  expect(response?.status()).toBe(200);
-  await expect(page.locator("a.cr")).toBeVisible();
-  expect(await violations()).toEqual([]);
-});
+for (const [what, path] of [
+  ["a placeholder", "hawaii-2022/1"],
+  ["a photo over its blurred preview", "antarctica/1"],
+])
+  test(`${what}'s embed page loads with no CSP violation`, { tag: "@sanity" }, async ({ page }) => {
+    const violations = await watchCsp(page);
+    const response = await page.goto(`./embed/studio/${path}/`);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("a.cr")).toBeVisible();
+    expect(await violations()).toEqual([]);
+  });
+
+/** An element's laid-out size, before any transform. */
+const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
+
+test(
+  "a photo shows its blurred preview while it loads, then fades in over it (media N-035, media N-036)",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/_astro/avatar*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    // The photo is held back, so the page's load event waits for it.
+    await page.goto("./about/", { waitUntil: "domcontentloaded" });
+    const pic = page.locator(".about-portrait .pic");
+    const photo = pic.locator("img:not(.pic-blur)");
+    const blur = pic.locator("img.pic-blur");
+    await expect(photo).toHaveClass(/pic-wait/);
+    await expect(photo).toHaveCSS("opacity", "0");
+    await expect(blur).toBeVisible();
+    // The preview fills the photo's box (before its slight zoom, which hides the blur's soft edge).
+    expect(await blur.evaluate(size)).toEqual(await pic.evaluate(size));
+    release();
+    await expect(photo).not.toHaveClass(/pic-wait/);
+    await expect(photo).toHaveCSS("opacity", "1");
+    expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  },
+);
 
 test(
   "a missing path serves the 404 page, and its links work at any depth",

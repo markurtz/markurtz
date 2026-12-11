@@ -5,11 +5,11 @@
 // A featured Workshop project (components map row 7): its photo or the grid art, its first
 // material (held when it is held) and the facts it has.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildProject } from "../../support/builders";
+import { buildProject } from "../../helpers/builders";
 
 describe("FeaturedCard", { tags: ["sanity"] }, () => {
   test("shows the grid art when there is no photo, and links its page", async () => {

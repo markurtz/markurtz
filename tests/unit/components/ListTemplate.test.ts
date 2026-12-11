@@ -5,11 +5,11 @@
 // The shared list template (components map row 6, N-055): the pinned band, filters with counts and
 // sub-labels, search, years, the count line, groups and rails, the jump bar, and the empty text.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildPost } from "../../support/builders";
+import { buildPost } from "../../helpers/builders";
 import type { Filter, Group, ListItem } from "../../../src/lib/list";
 
 const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({

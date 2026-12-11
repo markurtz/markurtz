@@ -4,7 +4,7 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons and the More menu.
+ * photo viewer, copy buttons, the More menu and photos fading in over their previews.
  *
  * @module
  */
@@ -13,6 +13,7 @@ import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
 import { initMore } from "./more";
+import { initPics } from "./pic";
 import { initHeader, initTheme } from "./theme";
 import { initViewer } from "./viewer";
 
@@ -25,4 +26,5 @@ export const initSite = (): void => {
   initViewer();
   initMore();
   initJumps();
+  initPics();
 };

@@ -15,7 +15,7 @@ import {
   talkItems,
   workshopItems,
 } from "../../../src/lib/items";
-import { buildPost } from "../../support/builders";
+import { buildPost } from "../../helpers/builders";
 
 const ctx = pageContext("professional/");
 
@@ -50,7 +50,7 @@ describe("researchItems", { tags: ["sanity"] }, () => {
     [{ kind: "Paper", venue: "arXiv" }, "preprint"],
     [{ kind: "Paper", venue: "ICML 2020" }, "conference"],
   ])("%j is a %s", async (fields, kind) => {
-    const { withRecords } = await import("../../support/content");
+    const { withRecords } = await import("../../helpers/content");
     const items = await withRecords(
       {
         research: [

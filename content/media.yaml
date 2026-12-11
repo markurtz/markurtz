@@ -9,6 +9,7 @@ images:
       - 400
     alt: Mark Kurtz
     licence: All rights reserved
+    preview: data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwAgCdASoQABAAAsBMJbACdAEVVW5eZPy3igD++LhurF+Y3M/vUrbEVKKa5EdQ7Vc+JcdWwJIe2iJgqU70KbTL2QKfEVzAthBG17DEGt0mBKdzjxLBpXL+wo9Ltq/8zBMbZco0le3H4wJwtzqAAA==
   - key: studio/mediterranean-2025/02
     width: 800
     height: 530
@@ -55,6 +56,7 @@ images:
     alt: Penguins swimming in the Antarctic Ocean around Petermann Island
     credit: Mark Kurtz
     licence: CC BY-NC 4.0
+    preview: data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoQAAsAAsBMJZQCdAEPEJk26wbzAAD+8ldg+un8w7Py2ZeHBXxCJ10zP2gW7jeAwkO6fUziIo6NJ0jAAAA=
   - key: studio/antarctica/05
     width: 800
     height: 435

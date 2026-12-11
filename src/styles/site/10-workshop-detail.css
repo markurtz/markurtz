@@ -9,7 +9,8 @@
   border-radius: 12px;
   background: var(--color-surface-sunken);
 }
-.detail-media img,
+.detail-media img:not(:where(.pic > img)),
+.detail-media span:where(.pic),
 .detail-media .art.page-art {
   width: 100%;
   max-height: 76vh;

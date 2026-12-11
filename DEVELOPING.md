@@ -140,10 +140,13 @@ Before changing anything it prints that plan and asks (`--yes` skips the questio
 3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
 4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
 5. For a new photo, asks for its alt text (or reads a YAML map of file name to alt text from `--alt-file`) and gives it the credit "Mark Kurtz" and the licence CC BY-NC 4.0.
+6. Makes its blurred preview: a 16-pixel-wide WebP of under 600 bytes, stored in its entry as `preview`. Pages show it behind the photo while the photo loads, and the photo fades in over it.
 
 Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
 
 The helper saves `media.yaml` and the album file after each photo. Review them with `git diff` and commit them.
+
+Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run web:setup --previews`: it makes each missing one from the photo in `src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
 
 Without `MEDIA_DRIVER=r2` the files go to `public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 

@@ -14,8 +14,8 @@ import {
   render,
   SETTINGS,
 } from "../../../../../.config/mise/tasks/repo/lib/devcontainer";
-import { captureConsole } from "../../../../support/console";
-import { readIn, tempDir } from "../../../../support/fs";
+import { captureConsole } from "../../../../helpers/console";
+import { readIn, tempDir } from "../../../../helpers/fs";
 
 /** A repo with a container file and the two VS Code files. */
 const repo = (container: object, extensions: object = { recommendations: ["a.b"] }): string =>

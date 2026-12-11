@@ -5,11 +5,11 @@
 // A Studio album card (components map row 7): its title on the photo, its count, or Video for an
 // album that is a video.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { photos } from "../../support/components";
+import { photos } from "../../helpers/components";
 import { photoCount } from "../../../src/lib/studio";
 import { stLine as line } from "../../../src/lib/cards";
 

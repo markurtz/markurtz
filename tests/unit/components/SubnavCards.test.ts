@@ -5,7 +5,7 @@
 // A hub page's section cards (components map row 9): each with its line and its count,
 // with plurals filled, and Coming soon for an empty section.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

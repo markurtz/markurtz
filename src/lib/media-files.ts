@@ -22,6 +22,9 @@ export const MEDIA_KEY = new RegExp(`^(${MEDIA_SECTIONS.join("|")})(/[a-z0-9][a-
 /** A version: the first 8 hex characters of the source file's sha256. */
 export const MEDIA_VERSION = /^[0-9a-f]{8}$/;
 
+/** The most bytes a photo's blurred preview may take (media N-035, media N-101). */
+export const PREVIEW_MAX_BYTES = 600;
+
 /** One width of a photo, as WebP. */
 export const imageFile = (key: string, version: string, width: number): string =>
   `${key}/${width}-${version}.webp`;

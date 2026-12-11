@@ -5,8 +5,8 @@
 // A talk card (components map row 7): its recording, or the Speaking cover linking its event; a
 // talk with both links its event under the venue.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
-import { buildTalk } from "../../support/builders";
+import { mountSample } from "../../helpers/components";
+import { buildTalk } from "../../helpers/builders";
 import { eventLabel, fill } from "../../../src/lib/cards";
 
 const card = async (props: Record<string, unknown>, withId = true): Promise<HTMLElement> =>

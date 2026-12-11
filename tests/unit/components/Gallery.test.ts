@@ -5,12 +5,12 @@
 // Photos in justified rows (components map row 5): each a ratio class, a viewer link and the three
 // buttons; the film joins the viewer set once uploaded; nested galleries leave the set to the timeline.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
-import { buildFilm, withMedia } from "../../support/builders";
+import { mountSample } from "../../helpers/components";
+import { buildFilm, withMedia } from "../../helpers/builders";
 
 /** An uploaded film (the real ones are all still to come). */
 const FILM = { key: buildFilm().key };
-import { filmed } from "../../support/components";
+import { filmed } from "../../helpers/components";
 import { ratioClass } from "../../../src/lib/gallery";
 import { dims } from "../../../src/lib/html";
 import { fill } from "../../../src/lib/cards";
@@ -51,7 +51,7 @@ describe("Gallery", { tags: ["sanity"] }, () => {
     expect(ul.hasAttribute("data-film")).toBe(false);
     expect(ul.querySelector(".tile-acts")).toBeNull();
     expect(ul.querySelector("a")?.hasAttribute("data-link")).toBe(false);
-    expect(ul.querySelector("img")?.getAttribute("alt")).toBe(
+    expect(ul.querySelector("img:not(.pic-blur)")?.getAttribute("alt")).toBe(
       fill("gallery.alt", { caption: filmed.title, n: 2 }),
     );
   });

@@ -71,7 +71,7 @@ export const initViewer = (): void => {
   const open = (gallery: HTMLElement, start: number): void => {
     items = visible(gallery).map((a): ViewItem => {
       // Every gallery link wraps its photo (Gallery and PhotoTimeline write both).
-      const im = $<HTMLImageElement>("img", a) as HTMLImageElement;
+      const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
       return {
         kind: "photo",
         src: a.href,

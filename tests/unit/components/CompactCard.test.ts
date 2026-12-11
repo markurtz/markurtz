@@ -5,7 +5,7 @@
 // A compact highlight card (components map row 7): a thumbnail or an icon tile, and an external
 // mark only for links elsewhere.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("CompactCard", { tags: ["sanity"] }, () => {
   test("shows its thumbnail, eyebrow and title", async () => {

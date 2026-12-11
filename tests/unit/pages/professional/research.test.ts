@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Research (pages map row 5): a hosted paper links to its file on the site, relatively.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../support/pages";
+import { renderRoute } from "../../../helpers/pages";
 
 const FILE = "professional/research.astro";
 

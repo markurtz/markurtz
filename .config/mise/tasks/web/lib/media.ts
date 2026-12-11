@@ -38,6 +38,11 @@
  * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
  * (asked, or from `--alt-file`), the credit Mark Kurtz and the licence CC BY-NC 4.0.
  *
+ * Each photo also gets a blurred preview in media.yaml (media N-035): a 16-pixel-wide WebP data URI
+ * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
+ * nothing (N-037), and `--previews` adds one to every photo in media.yaml that lacks it, from
+ * src/assets/photos or the media host's smallest size, with no folder at all.
+ *
  * The bucket's settings come from Mark's own .env, never from CI: MEDIA_DRIVER=r2, R2_ACCOUNT_ID,
  * R2_BUCKET (markurtz-media), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and PUBLIC_MEDIA_BASE, from
  * the bucket-scoped token DEVELOPING.md describes. R2_CLIENT_BUCKET is for 0.2's private galleries
@@ -55,7 +60,13 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import sharp from "sharp";
 import { isMap, isScalar, isSeq, parseDocument, type Document, type YAMLMap } from "yaml";
-import { filmFile, imageFile, posterFile } from "../../../../../src/lib/media-files.ts";
+import {
+  PREVIEW_MAX_BYTES,
+  filmFile,
+  imageFile,
+  posterFile,
+} from "../../../../../src/lib/media-files.ts";
+import { siteConfig } from "../../../../../src/site.config.ts";
 import { storageFromEnv, type Storage } from "./storage.ts";
 
 /** The widths the site serves, in px (src/lib/html.ts reads them from media.yaml). */
@@ -438,6 +449,33 @@ export const writeSidecar = (p: Photo, fields: ReadonlySet<Field>): void => {
 
 // --- sizes and films --------------------------------------------------------------
 
+/** How wide a photo's blurred preview is, in pixels (media N-035). */
+export const PREVIEW_WIDTH = 16;
+
+/** The WebP qualities a preview tries, best first, until one fits. */
+const PREVIEW_QUALITIES = [50, 30, 10] as const;
+
+/**
+ * A photo's blurred preview (media N-035): a 16-pixel-wide WebP with no metadata, as a data URI
+ * that media.yaml stores and every page inlines behind the photo while it loads.
+ *
+ * @param input The photo's file, or its bytes.
+ */
+export const makePreview = async (input: string | Uint8Array): Promise<string> => {
+  /* oxlint-disable no-await-in-loop -- the next quality is tried only when this one is too big */
+  for (const quality of PREVIEW_QUALITIES) {
+    const webp = await sharp(input)
+      .rotate()
+      .resize({ width: PREVIEW_WIDTH })
+      .webp({ quality })
+      .toBuffer();
+    if (webp.length <= PREVIEW_MAX_BYTES)
+      return `data:image/webp;base64,${webp.toString("base64")}`;
+  }
+  /* oxlint-enable no-await-in-loop */
+  throw new Error(`A preview of this photo takes more than ${PREVIEW_MAX_BYTES} bytes`);
+};
+
 /** The widths a photo gets: the site's, never wider than the original. */
 export const widthsFor = (width: number): number[] => {
   const fit = WIDTHS.filter((w) => w <= width);
@@ -594,6 +632,8 @@ export interface Entry {
   readonly tags?: PhotoTags | undefined;
   /** When it was taken, local time with its offset (test pass N-052). */
   readonly taken?: string | undefined;
+  /** The blurred preview, a WebP data URI (media N-035). */
+  readonly preview?: string | undefined;
 }
 
 /**
@@ -980,11 +1020,18 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   if (missing.size && !o.allowMissing)
     throw new Error(`${missing.size} photo(s) still have gaps: fix them, or pass --allow-missing`);
   const work = steps.filter((s) => s.do !== "skip" && (s.do !== "gone" || o.prune));
-  if (!work.length) {
+  // Photos uploaded before previews existed get one from their file, with nothing uploaded (N-037).
+  const unpreviewed = steps.filter(
+    (s): s is Extract<Step, { do: "skip" | "missing" }> =>
+      (s.do === "skip" || s.do === "missing") && s.entry.kind === "images" && !s.entry.preview,
+  );
+  for (const s of unpreviewed) log(`preview  ${basename(s.file)}  (${s.entry.key})`);
+  if (!work.length && !unpreviewed.length) {
     log("Nothing to do: the album matches the folder.");
     return { steps, repairs, gaps: missing, uploaded: [], deleted: [] };
   }
-  if (!o.yes && (await ask(`Go ahead with ${work.length} change(s)? [y/N] `)).toLowerCase() !== "y")
+  const count = work.length + unpreviewed.length;
+  if (!o.yes && (await ask(`Go ahead with ${count} change(s)? [y/N] `)).toLowerCase() !== "y")
     throw new Error("Stopped before changing anything");
 
   const repaired = new Map<string, Set<Field>>();
@@ -1050,6 +1097,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         const named: Entry = {
           ...e,
           taken: s.film ? undefined : takenOf(all.get(s.file)),
+          preview: s.film ? undefined : await makePreview(s.file),
           tags: tagsOf.get(s.file),
           alt: await altFor(s.file),
           credit: o.credit ?? DEFAULT_CREDIT,
@@ -1069,6 +1117,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         const e = {
           ...(await entryFor(s.file, s.entry.key, s.entry.kind === "films")),
           taken: s.entry.kind === "films" ? undefined : takenOf(all.get(s.file)),
+          preview: s.entry.kind === "films" ? undefined : await makePreview(s.file),
           tags: tagsOf.get(s.file),
         };
         await upload(s.file, e);
@@ -1100,6 +1149,8 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       writeFileSync(media, doc.toString({ lineWidth: 0 }));
       writeFileSync(albumFile, albumDoc.toString({ lineWidth: 0 }));
     }
+    for (const s of unpreviewed) putEntry(doc, { ...s.entry, preview: await makePreview(s.file) });
+    if (unpreviewed.length) writeFileSync(media, doc.toString({ lineWidth: 0 }));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -1108,6 +1159,66 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     `done     ${uploaded.length} uploaded, ${deleted.length} deleted; review and commit ${media} and ${albumFile}`,
   );
   return { steps, repairs, gaps: missing, uploaded, deleted };
+};
+
+/** Options for `--previews`. */
+export interface PreviewOptions {
+  readonly mediaYaml?: string | undefined;
+  /** Where photos kept in the repo are (default src/assets/photos). */
+  readonly photosDir?: string | undefined;
+  /** The media host (default PUBLIC_MEDIA_BASE, else the site's). */
+  readonly mediaBase?: string | undefined;
+  readonly fetch?: typeof fetch | undefined;
+  readonly log?: ((line: string) => void) | undefined;
+}
+
+/**
+ * `--previews` (media N-037): gives every photo in media.yaml that has no preview one, from its
+ * file in src/assets/photos (`site/<name>`) or else the smallest size on the media host. It
+ * uploads nothing, and skips placeholders and YouTube thumbnails.
+ *
+ * @returns The keys that got a preview.
+ */
+export const previews = async (o: PreviewOptions = {}): Promise<string[]> => {
+  const log = o.log ?? ((line: string) => console.log(line));
+  const media = o.mediaYaml ?? MEDIA_YAML;
+  const photosDir = o.photosDir ?? "src/assets/photos";
+  const base = o.mediaBase ?? (process.env["PUBLIC_MEDIA_BASE"] || siteConfig.media);
+  const fetcher = o.fetch ?? fetch;
+  const doc = parseDocument(readFileSync(media, "utf8"));
+  const list = doc.get("images");
+  if (!isSeq(list)) throw new Error(`${MEDIA_YAML} has no images list`);
+  const kept = existsSync(photosDir) ? readdirSync(photosDir) : [];
+  const done: string[] = [];
+  /* oxlint-disable no-await-in-loop -- one photo at a time keeps the log in order */
+  for (const it of list.items) {
+    const e = (it as YAMLMap).toJSON() as Omit<Entry, "kind">;
+    if (e.placeholder || e.preview || e.key.startsWith("yt-")) continue;
+    const name = e.key.startsWith("site/") ? e.key.slice("site/".length) : undefined;
+    const local = kept.find((f) => name && f.replace(/\.\w+$/, "") === name);
+    let input: string | Uint8Array;
+    if (local) input = join(photosDir, local);
+    else if (e.version && e.widths?.length) {
+      const url = new URL(imageFile(e.key, e.version, Math.min(...e.widths)), base).href;
+      const res = await fetcher(url);
+      if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+      input = new Uint8Array(await res.arrayBuffer());
+    } else {
+      log(`skip     ${e.key}  (no file here or on the media host)`);
+      continue;
+    }
+    (it as YAMLMap).set("preview", await makePreview(input));
+    log(`preview  ${e.key}`);
+    done.push(e.key);
+  }
+  /* oxlint-enable no-await-in-loop */
+  if (!done.length) {
+    log("Nothing to do: every photo has a preview.");
+    return done;
+  }
+  writeFileSync(media, doc.toString({ lineWidth: 0 }));
+  log(`done     ${done.length} preview(s); review and commit ${media}`);
+  return done;
 };
 
 /** Asks one question on the terminal. */
@@ -1165,9 +1276,14 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
 };
 
 /** The command line: syncs, or prints the error. Returns the exit code. */
-export const cli = async (argv: readonly string[], sync: typeof run = run): Promise<number> => {
+export const cli = async (
+  argv: readonly string[],
+  sync: typeof run = run,
+  backfill: typeof previews = previews,
+): Promise<number> => {
   try {
-    await sync(parseArgs(argv));
+    if (argv.includes("--previews")) await backfill();
+    else await sync(parseArgs(argv));
     return 0;
   } catch (e: unknown) {
     console.error(e instanceof Error ? e.message : String(e));

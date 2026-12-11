@@ -5,7 +5,7 @@
 // The 404 page (pages map row 11): its art for the runtime, no art scripts of its own, and a base
 // address so its relative links work at any depth.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../support/pages";
+import { renderRoute } from "../../helpers/pages";
 
 const FILE = "404.astro";
 

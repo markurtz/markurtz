@@ -35,8 +35,8 @@ import {
   buildWork,
   buildHostedEntry,
   buildWorkshopRecord,
-} from "../../support/builders";
-import { withRecords } from "../../support/content";
+} from "../../helpers/builders";
+import { withRecords } from "../../helpers/content";
 
 const ctx = pageContext("");
 

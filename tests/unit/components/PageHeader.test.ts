@@ -5,7 +5,7 @@
 // The page header (components map row 9): its art for the page, the one-part line, the parent as a
 // link before the title, and the lede, meta and actions it has.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { heroArt } from "../../../src/lib/art";
 
 describe("PageHeader", { tags: ["sanity"] }, () => {

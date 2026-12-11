@@ -178,6 +178,7 @@ export const buildImage = (overrides: Partial<Image> = {}): Image => ({
   version: "0123abcd",
   alt: "A photo.",
   licence: "CC BY-NC 4.0",
+  preview: "data:image/webp;base64,UklGRg==",
   ...overrides,
 });
 

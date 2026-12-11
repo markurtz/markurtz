@@ -21,10 +21,10 @@ import {
   remoteMediaFiles,
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
-import { buildFilm } from "../../support/builders";
-import { captureConsole } from "../../support/console";
-import { withRecords } from "../../support/content";
-import { server } from "../../support/setup";
+import { buildFilm } from "../../helpers/builders";
+import { captureConsole } from "../../helpers/console";
+import { withRecords } from "../../helpers/content";
+import { server } from "../../helpers/setup";
 
 const answer =
   (status: number): typeof fetch =>

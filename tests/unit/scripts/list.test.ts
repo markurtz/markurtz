@@ -7,8 +7,8 @@ import ListTemplate from "../../../src/components/ListTemplate.astro";
 import { pageContext } from "../../../src/lib/html";
 import { postItems } from "../../../src/lib/items";
 import { describe as words, initList, matches } from "../../../src/scripts/list";
-import { buildPost } from "../../support/builders";
-import { mount } from "../../support/render";
+import { buildPost } from "../../helpers/builders";
+import { mount } from "../../helpers/render";
 
 const item = (attrs: Record<string, string>): HTMLElement => {
   const li = document.createElement("li");

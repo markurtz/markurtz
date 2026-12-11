@@ -6,7 +6,7 @@
 // N-026). Each case imports the module fresh under its own variables.
 import { describe, expect, test, vi } from "vitest";
 import { siteConfig } from "../../../src/site.config";
-import { withEnv } from "../../support/env";
+import { withEnv } from "../../helpers/env";
 
 type Config = typeof import("../../../src/lib/config");
 

@@ -5,7 +5,7 @@
 // Roles or schools as a timeline (components map row 9): a jump bar by start year, a current role
 // marked Now, titles with their own dates, bullets, and a role's highlights as compact cards.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

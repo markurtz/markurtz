@@ -18,7 +18,7 @@ import {
   talkById,
   workBySlug,
 } from "../../../../src/lib/content";
-import { buildHostedEntry } from "../../../support/builders";
+import { buildHostedEntry } from "../../../helpers/builders";
 
 describe("lookups", { tags: ["sanity"] }, () => {
   test.each([
@@ -45,7 +45,7 @@ describe("pageCopy", { tags: ["sanity"] }, () => {
 
 describe("hosted posts", { tags: ["sanity"] }, () => {
   test("a hosted post joins the posts and is found by its slug", async () => {
-    const { withRecords } = await import("../../../support/content");
+    const { withRecords } = await import("../../../helpers/content");
     const fresh = await withRecords(
       {
         hosted: [buildHostedEntry("2026-02-here", { title: "Here" })],

@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Embed pages (pages map row 9, 0.1.0 N-157): every one is noindex and links back to its item.
 import { describe, expect, test } from "vitest";
-import { renderRoute, routesOf } from "../../../../../support/pages";
+import { renderRoute, routesOf } from "../../../../../helpers/pages";
 
 const FILE = "embed/studio/[slug]/[which].astro";
 

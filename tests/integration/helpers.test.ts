@@ -13,8 +13,8 @@ import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { mediaSchema } from "../../src/lib/content/schema";
-import { repoCopy, writeIn } from "../support/fs";
-import { photo } from "../support/photos";
+import { repoCopy, writeIn } from "../helpers/fs";
+import { photo } from "../helpers/photos";
 
 const LIB = resolve(".config/mise/tasks");
 

@@ -5,11 +5,11 @@
 // A post card (components map rows 7 and 8): hosted posts say so and give a read time; external
 // posts name where they go and mark an archived copy; an archived post has no link.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildPost } from "../../support/builders";
+import { buildPost } from "../../helpers/builders";
 import { postLinkText } from "../../../src/lib/cards";
 import { fill } from "../../../src/lib/cards";
 

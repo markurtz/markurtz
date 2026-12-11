@@ -22,10 +22,10 @@ import {
   type Settings,
   token,
 } from "../../../../../.config/mise/tasks/repo/lib/settings";
-import { captureConsole } from "../../../../support/console";
-import { withEnv } from "../../../../support/env";
-import { repoFile, tempDir } from "../../../../support/fs";
-import { fakeGitHub } from "../../../../support/github";
+import { captureConsole } from "../../../../helpers/console";
+import { withEnv } from "../../../../helpers/env";
+import { repoFile, tempDir } from "../../../../helpers/fs";
+import { fakeGitHub } from "../../../../helpers/github";
 
 const settings = (): Settings => parse(repoFile(FILE)) as unknown as Settings;
 
@@ -161,7 +161,7 @@ describe("api", { tags: ["sanity"] }, () => {
     const gh = fakeGitHub();
     gh.forbidden.add("/repos/o/r/secret");
     await expect(api("GET", "/repos/o/r/secret")).rejects.toBeInstanceOf(Forbidden);
-    const { server } = await import("../../../../support/setup");
+    const { server } = await import("../../../../helpers/setup");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/boom", () => new HttpResponse("down", { status: 500 })),
@@ -222,7 +222,7 @@ describe("main", { tags: ["regression"] }, () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("../../../../support/setup");
+    const { server } = await import("../../../../helpers/setup");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
@@ -261,7 +261,7 @@ describe("cli", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     expect(await cli("check")).toBe(0);
     withEnv({ GH_TOKEN: "t" });
-    const { server } = await import("../../../../support/setup");
+    const { server } = await import("../../../../helpers/setup");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.all("https://api.github.com/*", () => new HttpResponse("down", { status: 500 })),

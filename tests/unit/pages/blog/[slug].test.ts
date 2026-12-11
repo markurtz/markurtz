@@ -5,9 +5,9 @@
 // A hosted post (pages map row 10): none is hosted yet, so the test adds one and renders its page
 // with its header, words and strip.
 import { describe, expect, test } from "vitest";
-import { routesOf } from "../../../support/pages";
-import { withCollections } from "../../../support/content";
-import { buildHostedEntry } from "../../../support/builders";
+import { routesOf } from "../../../helpers/pages";
+import { withCollections } from "../../../helpers/content";
+import { buildHostedEntry } from "../../../helpers/builders";
 
 const FILE = "blog/[slug].astro";
 
@@ -29,7 +29,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         body: "Hello **world**.",
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../support/pages"));
+    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
     const { doc, head } = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");

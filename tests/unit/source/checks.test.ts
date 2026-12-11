@@ -31,6 +31,10 @@ const NAMED: readonly (readonly [check: string, file: string])[] = [
   ["media N-099", "tests/unit/tasks/web/lib/media.test.ts"],
   ["media N-100", "tests/unit/lib/media-files.test.ts"],
   ["media N-100", "tests/integration/site-media.test.ts"],
+  ["media N-101", "tests/unit/tasks/web/lib/media.test.ts"],
+  ["media N-101", "tests/unit/lib/content/schema.test.ts"],
+  ["media N-101", "tests/unit/components/Img.test.ts"],
+  ["media N-101", "tests/integration/site-media.test.ts"],
   ["photo-tags N-090", "tests/unit/lib/content/schema.test.ts"],
   ["photo-tags N-091", "tests/unit/tasks/web/lib/media.test.ts"],
   ["photo-tags N-092", "tests/unit/tasks/web/lib/media.test.ts"],
@@ -59,7 +63,6 @@ const NAMED: readonly (readonly [check: string, file: string])[] = [
 export const ELSEWHERE: Readonly<Record<string, string>> = {
   "0.1.0-audit N-136": "the plans repo's own generator, on its research nodes",
   "content-copy N-098": "a one-time comparison when the copy moved, not a lasting rule",
-  "media N-101": "step 34 (blurred previews), with its own test",
   "repo-identity N-090": "`mise run lint` passing in CI",
   "style-pass N-095": "every run of the suite",
   "test-pass N-090": "`web:test --unit --cov` passing in CI",

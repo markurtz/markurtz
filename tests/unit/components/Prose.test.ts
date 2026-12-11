@@ -4,8 +4,8 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A page's prose from content/pages/<lang>/, and a clear error for a page with none.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
-import { renderComponent } from "../../support/render";
+import { mountSample } from "../../helpers/components";
+import { renderComponent } from "../../helpers/render";
 import Prose from "../../../src/components/Prose.astro";
 
 describe("Prose", { tags: ["sanity"] }, () => {

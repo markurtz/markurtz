@@ -20,8 +20,8 @@ import {
   splitPage,
 } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
-import { tempDir } from "../../../support/fs";
-import { buildHostedEntry } from "../../../support/builders";
+import { tempDir } from "../../../helpers/fs";
+import { buildHostedEntry } from "../../../helpers/builders";
 
 /** A copy of content/ to break. */
 const copy = (): string => {

@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // N-100: every glyph renders, has a unique name and tags, and draws exactly what the site's
-// icons.ts drew before the library (tests/support/today.json holds a hash of each drawing at each size).
+// icons.ts drew before the library (tests/helpers/today.json holds a hash of each drawing at each size).
 // @vitest-environment node
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -23,7 +23,7 @@ import {
 } from "../../../src/index.ts";
 
 const TODAY = JSON.parse(
-  readFileSync(new URL("../../support/today.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../helpers/today.json", import.meta.url), "utf8"),
 ) as Record<string, string>;
 const SIZES: readonly IconSize[] = ["sm", "md", "lg"];
 const hash = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 16);

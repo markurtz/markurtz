@@ -15,7 +15,8 @@
     gap: 72px;
   }
 }
-.about-portrait img,
+.about-portrait img:not(:where(.pic > img)),
+.about-portrait span:where(.pic),
 .about-portrait .art.page-art {
   width: 100%;
   max-width: 340px;

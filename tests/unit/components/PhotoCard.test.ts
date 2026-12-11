@@ -5,11 +5,11 @@
 // A photo card (components map row 1): framed or with its title over the photo; one photo, a mosaic
 // with a +n, a film leading it (playing on hover only once uploaded), or the grid art.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildFilm, withMedia } from "../../support/builders";
+import { buildFilm, withMedia } from "../../helpers/builders";
 
 const P = [
   "studio/antarctica/01",
@@ -26,7 +26,7 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     const c = await card({ id: "a" });
     expect(c.className).toBe("card gc");
     expect(c.id).toBe("a");
-    expect(c.querySelectorAll(".gc-main img")).toHaveLength(1);
+    expect(c.querySelectorAll(".gc-main img:not(.pic-blur)")).toHaveLength(1);
     expect(c.querySelector(".gc-mos")).toBeNull();
     expect(c.querySelector(".shot-count")?.textContent).toBe("3 photos");
     expect(c.querySelector(".tile-desc")?.textContent?.trim()).toBe("Desc");
@@ -36,7 +36,7 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
   test("three or more photos make a mosaic with a +n, and drop the count", async () => {
     const c = await card({ photos: P, priority: true });
     expect(c.querySelector(".gc-mos")).not.toBeNull();
-    expect(c.querySelectorAll(".gc-main img")).toHaveLength(3);
+    expect(c.querySelectorAll(".gc-main img:not(.pic-blur)")).toHaveLength(3);
     expect(c.querySelector(".gc-last b")?.textContent).toBe("+2");
     expect(c.querySelector(".shot-count")).toBeNull();
   });

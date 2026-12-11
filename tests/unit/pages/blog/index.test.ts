@@ -5,7 +5,7 @@
 // The blog (pages map row 5): post cards name where their links go, archived posts have no link,
 // archived copies are marked, month-only posts show the month, and three posts are pinned.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../support/pages";
+import { renderRoute } from "../../../helpers/pages";
 
 const FILE = "blog/index.astro";
 

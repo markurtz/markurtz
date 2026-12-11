@@ -24,7 +24,7 @@ import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
 import { HOSTED_PAPER, mediaSchema, schemasFor } from "../../../../src/lib/content/schema";
-import { buildImage, buildPost, buildRepo } from "../../../support/builders";
+import { buildImage, buildPost, buildRepo } from "../../../helpers/builders";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -378,10 +378,37 @@ describe("field rules (content map rows 5 to 8)", { tags: ["sanity"] }, () => {
     ["a bad sha256", { source: { name: "a.jpg", sha256: "abc" } }, "source.sha256"],
     ["an unknown tag group", { tags: { colour: ["red"] } }, "tags"],
     ["a bad capture time", { taken: "2024-12-28 09:25" }, "taken"],
+    [
+      "a preview that isn't a WebP data URI",
+      { preview: "data:image/png;base64,UklGRg==" },
+      "preview",
+    ],
+    [
+      "a preview over 600 bytes",
+      { preview: `data:image/webp;base64,${"A".repeat(804)}` },
+      "preview",
+    ],
+    ["no preview on a real photo (media N-101)", { preview: undefined }, "preview"],
   ])("a media entry with %s fails at %s", (_name, fields, path) => {
     const result = mediaSchema.safeParse({ images: [buildImage(fields as never)], films: [] });
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((i) => i.path.slice(2).join("."))).toContain(path);
+  });
+
+  test.each([
+    [`${"A".repeat(800)}`, true],
+    [`${"A".repeat(798)}==`, true],
+    [`${"A".repeat(799)}=`, true],
+    [`${"A".repeat(802)}==`, false],
+    [`${"A".repeat(803)}=`, false],
+  ])("a preview of base64 %#, padding counted, fits in 600 bytes: %s", (b64, ok) => {
+    const images = [buildImage({ preview: `data:image/webp;base64,${b64}` })];
+    expect(mediaSchema.safeParse({ images, films: [] }).success).toBe(ok);
+  });
+
+  test("a placeholder needs no preview", () => {
+    const images = [buildImage({ placeholder: true, preview: undefined })];
+    expect(mediaSchema.safeParse({ images, films: [] }).success).toBe(true);
   });
 
   test.each([

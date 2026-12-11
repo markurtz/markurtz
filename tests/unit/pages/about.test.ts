@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // About: its prose from content/pages/en/about.md.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../support/pages";
+import { renderRoute } from "../../helpers/pages";
 
 const FILE = "about.astro";
 

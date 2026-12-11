@@ -52,7 +52,8 @@
     transparent 2px 10px
   );
 }
-.portrait img,
+.portrait img:not(:where(.pic > img)),
+.portrait span:where(.pic),
 .portrait .art.page-art {
   position: relative;
   width: 100%;
@@ -153,7 +154,8 @@
     aspect-ratio: 4 / 5;
   }
 }
-.door img,
+.door img:not(:where(.pic > img)),
+.door span:where(.pic),
 .door .art.page-art {
   position: absolute;
   inset: 0;
@@ -179,11 +181,13 @@
 .door:focus-within {
   box-shadow: 0 0 0 2px var(--color-mark);
 }
-.door img.pos-right,
+.door img:not(:where(.pic > img)).pos-right,
+.door span:where(.pic).pos-right,
 .door .art.page-art.pos-right {
   object-position: 100% 50%;
 }
-.door:hover img,
+.door:hover img:not(:where(.pic > img)),
+.door:hover span:where(.pic),
 .door:hover .art.page-art {
   transform: scale(1.04);
 }
@@ -253,7 +257,8 @@
   aspect-ratio: auto;
   background: var(--palette-navy-950);
 }
-.door--art img,
+.door--art img:not(:where(.pic > img)),
+.door--art span:where(.pic),
 .door--art .art.page-art {
   position: static;
   z-index: auto;
@@ -308,7 +313,8 @@
   overflow: hidden;
   background: var(--color-surface-sunken);
 }
-.hm-m img,
+.hm-m img:not(:where(.pic > img)),
+.hm-m span:where(.pic),
 .hm-m .art.page-art {
   display: block;
   width: 100%;
@@ -316,7 +322,8 @@
   object-fit: cover;
   transition: transform var(--duration-base) var(--ease-out);
 }
-.hm-c:hover .hm-m img,
+.hm-c:hover .hm-m img:not(:where(.pic > img)),
+.hm-c:hover .hm-m span:where(.pic),
 .hm-c:hover .hm-m .art.page-art {
   transform: scale(1.03);
 }

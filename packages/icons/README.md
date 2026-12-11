@@ -29,5 +29,5 @@ In an Astro page, `import Icon from "@markurtz/icons/Icon.astro"` and write
 - **Build** with `pnpm --filter @markurtz/icons build`: `dist/svg/`, `dist/sprite.svg`,
   `dist/names.d.ts` and `dist/icons.json`. `dist/` is never committed.
 - **Test** with `pnpm --filter @markurtz/icons test`; the site's `mise run test` runs these tests
-  too. `tests/support/today.json` holds a hash of every drawing, so a change to the renderer or a glyph
+  too. `tests/helpers/today.json` holds a hash of every drawing, so a change to the renderer or a glyph
   that alters what an icon looks like fails until the hashes are updated on purpose.

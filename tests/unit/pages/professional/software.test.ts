@@ -5,7 +5,7 @@
 // Software (pages map rows 5 and 8): a closed-source project links its own page, says Not
 // public, and shows no GitHub mark.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../support/pages";
+import { renderRoute } from "../../../helpers/pages";
 
 const FILE = "professional/software.astro";
 

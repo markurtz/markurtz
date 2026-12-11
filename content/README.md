@@ -222,7 +222,7 @@ Each of `groups`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `licence`, `caption` | Every photo and picture. |
+| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `licence`, `caption` | Every photo and picture. |
 | `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `licence`, `caption` | Every film. |
 
 Each of `images`:
@@ -234,6 +234,7 @@ Each of `images`:
 | `height` | yes | a whole number | Its height in pixels. |
 | `widths` | yes | a list of a whole number | The widths it's stored at on the media host. |
 | `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
+| `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads (media N-035). |
 | `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name (media plan N-029). |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
 | `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it (test pass N-052). |

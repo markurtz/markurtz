@@ -24,7 +24,7 @@ import { markHeld } from "../../../src/lib/held";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
 import { content } from "../../../src/lib/content";
 import { localPhoto } from "../../../src/lib/assets";
-import { buildFilm, withMedia } from "../../support/builders";
+import { buildFilm, withMedia } from "../../helpers/builders";
 
 /** A real photo on the media host, and a placeholder, from the site's own media list. */
 const REAL = content.media.images.find(

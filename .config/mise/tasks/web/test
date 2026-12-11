@@ -20,7 +20,7 @@
 # cadence is later. Browser tests run in Chromium up to regression and in all
 # three browsers from nightly, then Lighthouse at every level but smoke. In
 # CI an existing out/ is tested as is. Every browser run is offline: the
-# media host is answered from local images (tests/support/e2e.ts).
+# media host is answered from local images (tests/helpers/e2e.ts).
 set -euo pipefail
 # shellcheck source=.config/mise/tasks/lib/task.sh
 source .config/mise/tasks/lib/task.sh
@@ -73,7 +73,7 @@ if is "$unit"; then
 fi
 
 if is "$int"; then
-	# Builds the launch and dev sites once (tests/support/build-site.ts), then reads them.
+	# Builds the launch and dev sites once (tests/helpers/build-site.ts), then reads them.
 	vitest_for integration
 	step "integration ($level)" pnpm exec "${cmd[@]}"
 fi

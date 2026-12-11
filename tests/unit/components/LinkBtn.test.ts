@@ -5,7 +5,7 @@
 // The three buttons on every Studio photo and film (components map row 7): Copy link, Embed with
 // its frame, and More with the page, credit and local link.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { creditLine, embedFrame } from "../../../src/lib/gallery";
 
 describe("LinkBtn", { tags: ["sanity"] }, () => {

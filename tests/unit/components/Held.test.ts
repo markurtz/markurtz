@@ -5,7 +5,7 @@
 // Content text with its held marks shown (components map row 10, 0.1.0 N-140): text is escaped,
 // markup is kept.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

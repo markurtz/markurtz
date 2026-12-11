@@ -17,9 +17,9 @@ import {
   homeStats,
 } from "../../../src/lib/metrics";
 import { siteConfig } from "../../../src/site.config";
-import { captureConsole } from "../../support/console";
-import { withEnv } from "../../support/env";
-import { server } from "../../support/setup";
+import { captureConsole } from "../../helpers/console";
+import { withEnv } from "../../helpers/env";
+import { server } from "../../helpers/setup";
 
 describe("metrics", { tags: ["smoke"] }, () => {
   test("without a fetch, stars and citations are the stored numbers", () => {

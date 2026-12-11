@@ -5,7 +5,7 @@
 // Every page in the built sitemap, in light and dark (browser map rows 1 and 2): it answers 200,
 // has one h1 and the footer's Accessibility link, and shows no axe violation, console error or
 // CSP violation. Home is the smoke test; the rest run on every pull request.
-import { axeViolations, expect, pageTable, test, watchCsp } from "../support/e2e";
+import { axeViolations, expect, pageTable, test, watchCsp } from "../helpers/e2e";
 
 for (const [path, theme] of pageTable()) {
   test(

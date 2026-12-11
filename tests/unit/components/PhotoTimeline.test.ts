@@ -5,8 +5,8 @@
 // Photos as a timeline of moments (components map row 4): a jump line with enough moments, each
 // moment a rail with its gallery and story, and the film first in the viewer set once uploaded.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
-import { buildFilm, withMedia } from "../../support/builders";
+import { mountSample } from "../../helpers/components";
+import { buildFilm, withMedia } from "../../helpers/builders";
 
 /** An uploaded film (the real ones are all still to come). */
 const FILM = { key: buildFilm().key };

@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A film player, or its poster while the film has no file (components map row 1).
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("FilmTag", { tags: ["sanity"] }, () => {
   test("a film still to come shows its poster, named as coming soon with its held marks plain", async () => {

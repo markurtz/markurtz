@@ -8,7 +8,7 @@
 // plays once; a scroll card follows the scroll; a stage that throws is logged and the others still
 // draw; the runtime loads once. In a real browser, because the runtime measures SVG.
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
-import { SUBJECTS, art, artHost, loadSubjects, loadRuntime } from "../../../support/art-host";
+import { SUBJECTS, art, artHost, loadSubjects, loadRuntime } from "../../../helpers/art-host";
 
 /** Reduced motion, as both runtimes read it: a stub they are given before they load. */
 let reduce = false;

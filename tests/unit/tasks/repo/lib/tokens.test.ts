@@ -19,8 +19,8 @@ import {
   SOURCE,
   type Group,
 } from "../../../../../.config/mise/tasks/repo/lib/tokens";
-import { captureConsole } from "../../../../support/console";
-import { readIn, repoFile, tempDir } from "../../../../support/fs";
+import { captureConsole } from "../../../../helpers/console";
+import { readIn, repoFile, tempDir } from "../../../../helpers/fs";
 
 const tokens = (): Record<string, Group> => JSON.parse(repoFile(SOURCE)) as Record<string, Group>;
 

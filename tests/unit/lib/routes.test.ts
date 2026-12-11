@@ -9,8 +9,8 @@ import {
   buildHostedEntry,
   buildWork,
   buildWorkshopRecord,
-} from "../../support/builders";
-import { withRecords } from "../../support/content";
+} from "../../helpers/builders";
+import { withRecords } from "../../helpers/content";
 import { content } from "../../../src/lib/content";
 import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";

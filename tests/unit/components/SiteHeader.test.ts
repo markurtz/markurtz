@@ -5,7 +5,7 @@
 // The header (components map row 9): the current section marked in the links and the menu, the
 // theme switch and the menu button.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();

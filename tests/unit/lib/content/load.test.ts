@@ -18,7 +18,7 @@ import {
   type Entry,
 } from "../../../../src/lib/content/load";
 import type { ExternalPost, HostedPost } from "../../../../src/lib/content/schema";
-import { buildFilm, buildImage, buildWork, buildHostedEntry } from "../../../support/builders";
+import { buildFilm, buildImage, buildWork, buildHostedEntry } from "../../../helpers/builders";
 
 const REAL = readCollections();
 

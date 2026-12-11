@@ -5,7 +5,7 @@
 // A Workshop project's pages (pages map row 6): a build and a design link to each other, and
 // missing facts are hidden.
 import { describe, expect, test } from "vitest";
-import { hasRoute, renderRoute } from "../../../../support/pages";
+import { hasRoute, renderRoute } from "../../../../helpers/pages";
 
 const FILE = "workshop/[sub]/[slug].astro";
 

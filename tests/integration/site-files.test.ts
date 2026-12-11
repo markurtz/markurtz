@@ -10,7 +10,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { siteConfig } from "../../src/site.config";
-import { builtSite, localPath, sitemapPaths } from "../support/site";
+import { builtSite, localPath, sitemapPaths } from "../helpers/site";
 
 const site = builtSite();
 const ORIGIN = siteConfig.url.replace(/\/$/, "");

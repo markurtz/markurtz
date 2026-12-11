@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // What the Embed button's iframe shows on someone else's page: the photo or film filling the frame
-// and a credit line linking back; no header, footer or scripts (N-144). Never indexed.
+// and a credit line linking back; no header, footer or scripts (N-144). Never indexed. A photo's
+// blurred preview (media N-035) shows under it while it loads, so its CSP allows data: images.
 import type { GetStaticPaths } from "astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import Img from "../../../../components/Img.astro";
@@ -41,9 +42,10 @@ const { "navy-950": page, "slate-100": ink, white, "teal-600": hover } = palette
 const STYLE = `html,body{margin:0;height:100%;background:${page};color:${ink};font:500 13px/1.3 system-ui,sans-serif}
 main{position:fixed;inset:0}
 main img,main video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+main .pic-blur{filter:blur(12px)}
 .cr{position:absolute;left:8px;bottom:8px;display:inline-flex;gap:6px;align-items:center;max-width:calc(100% - 16px);padding:6px 10px;border-radius:999px;background:color-mix(in srgb, ${page} 60%, transparent);color:${white};text-decoration:none;backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cr:hover{background:${hover}}`;
-const CSP = `default-src 'none'; img-src 'self' https:; media-src 'self' https:; style-src ${styleHash(STYLE)}; base-uri 'none'; form-action 'none'`;
+const CSP = `default-src 'none'; img-src 'self' data: https:; media-src 'self' https:; style-src ${styleHash(STYLE)}; base-uri 'none'; form-action 'none'`;
 ---
 
 <html lang="en">

@@ -18,7 +18,7 @@ import {
 } from "../../../../../.config/mise/tasks/repo/lib/content-guide";
 import { readLabels } from "../../../../../src/lib/content/files";
 import { RECORDS } from "../../../../../src/lib/content/schema";
-import { repoFile } from "../../../../support/fs";
+import { repoFile } from "../../../../helpers/fs";
 
 const SOURCE = `
 /** The thing. Its second sentence. */

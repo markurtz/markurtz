@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { HtmlValidate } from "html-validate";
 import { describe, expect, test } from "vitest";
 import { siteConfig } from "../../src/site.config";
-import { builtSite, localPath, type BuiltPage } from "../support/site";
+import { builtSite, localPath, type BuiltPage } from "../helpers/site";
 
 const site = builtSite();
 const PAGES: readonly BuiltPage[] = [...site.pages.values()];

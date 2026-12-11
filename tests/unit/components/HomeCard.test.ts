@@ -5,7 +5,7 @@
 // The home page's card (components map row 7): a photo or a cover, a play mark for films, a type
 // pill, and a noopener link for links elsewhere.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("HomeCard", { tags: ["sanity"] }, () => {
   test("a talk shows its cover, play mark and pill", async () => {

@@ -11,7 +11,7 @@ import { MARKDOWN } from "../../src/lib/markdown";
 
 /**
  * What every fresh import of this module shares: the repo's collections, read once, and the ones a
- * test put in their place (tests/support/content.ts sets them). They live on globalThis because
+ * test put in their place (tests/helpers/content.ts sets them). They live on globalThis because
  * tests that re-import modules re-import this one too.
  */
 const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {

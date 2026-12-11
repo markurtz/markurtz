@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Uses: the gear list from content/uses.yaml.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../support/pages";
+import { renderRoute } from "../../helpers/pages";
 
 const FILE = "uses.astro";
 

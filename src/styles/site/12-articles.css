@@ -47,7 +47,8 @@
 .prose figure {
   margin-block: 2em;
 }
-.prose figure img,
+.prose figure img:not(:where(.pic > img)),
+.prose figure span:where(.pic),
 .prose figure .art.page-art {
   width: 100%;
   border-radius: var(--radius-md);

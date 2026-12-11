@@ -7,12 +7,12 @@
 // alt.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { COMPONENTS, SAMPLES, componentOf } from "../../support/components";
-import { renderComponent } from "../../support/render";
+import { COMPONENTS, SAMPLES, componentOf } from "../../helpers/components";
+import { renderComponent } from "../../helpers/render";
 
 const render = async (name: string): Promise<string> => {
   const s = SAMPLES[name];
-  if (!s) throw new Error(`${name} has no sample in tests/support/components.ts`);
+  if (!s) throw new Error(`${name} has no sample in tests/helpers/components.ts`);
   return renderComponent(await componentOf(name), s.props, s.path, s.slots);
 };
 

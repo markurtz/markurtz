@@ -39,7 +39,7 @@ export default getViteConfig({
   resolve: {
     // The content collections, read straight from content/ (Astro is not running).
     alias: {
-      "astro:content": fileURLToPath(new URL("tests/support/astro-content.ts", import.meta.url)),
+      "astro:content": fileURLToPath(new URL("tests/helpers/astro-content.ts", import.meta.url)),
     },
   },
   test: {
@@ -51,10 +51,10 @@ export default getViteConfig({
         extends: true,
         test: {
           name: "unit",
-          environment: "./tests/support/jsdom-ssr.ts",
+          environment: "./tests/helpers/jsdom-ssr.ts",
           include: ["tests/unit/**/*.test.ts", "packages/*/tests/unit/**/*.test.ts"],
           exclude: [BROWSER_TESTS],
-          setupFiles: ["./tests/support/setup.ts"],
+          setupFiles: ["./tests/helpers/setup.ts"],
         },
       },
       {
@@ -62,7 +62,7 @@ export default getViteConfig({
         test: {
           name: "browser",
           include: [BROWSER_TESTS],
-          setupFiles: ["./tests/support/browser-setup.ts"],
+          setupFiles: ["./tests/helpers/browser-setup.ts"],
           browser: {
             enabled: true,
             headless: true,
@@ -78,9 +78,9 @@ export default getViteConfig({
           name: "integration",
           environment: "node",
           include: ["tests/integration/**/*.test.ts"],
-          setupFiles: ["./tests/support/setup.ts"],
-          // Builds the launch and dev sites once per run (tests/support/site.ts reads them).
-          globalSetup: ["./tests/support/build-site.ts"],
+          setupFiles: ["./tests/helpers/setup.ts"],
+          // Builds the launch and dev sites once per run (tests/helpers/site.ts reads them).
+          globalSetup: ["./tests/helpers/build-site.ts"],
           testTimeout: 60_000,
           hookTimeout: 600_000,
         },

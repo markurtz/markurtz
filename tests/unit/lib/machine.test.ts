@@ -7,8 +7,8 @@ import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import { atom, jsonFeed, llms, robots, rss, securityTxt, sitemap } from "../../../src/lib/machine";
 import { siteConfig } from "../../../src/site.config";
-import { withCollections, withRecords } from "../../support/content";
-import { buildHostedEntry, buildPostEntry } from "../../support/builders";
+import { withCollections, withRecords } from "../../helpers/content";
+import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
 
 const xml = (text: string): Document => {
   const doc = new DOMParser().parseFromString(text, "application/xml");

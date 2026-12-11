@@ -4,15 +4,22 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // What the built site says about media and held facts (integration map rows 7, 8 and 12): the
 // launch build holds no held mark; every media address in a page is a file media.yaml lists, on
-// the media host; the build made its link previews with the media host unreachable.
+// the media host; every photo sits over its blurred preview; the build made its link previews with
+// the media host unreachable.
 // @vitest-environment jsdom
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { HELD } from "../../src/lib/held";
-import { filmFile, imageFile, posterFile, versionOf } from "../../src/lib/media-files";
-import { repoContent } from "../support/builders";
-import { builtSite, OFFLINE_MEDIA } from "../support/site";
+import {
+  PREVIEW_MAX_BYTES,
+  filmFile,
+  imageFile,
+  posterFile,
+  versionOf,
+} from "../../src/lib/media-files";
+import { repoContent } from "../helpers/builders";
+import { builtSite, OFFLINE_MEDIA } from "../helpers/site";
 
 const site = builtSite();
 const TEXT_FILES = site.files.filter((f) => /\.(html|xml|json|txt|webmanifest)$/.test(f));
@@ -56,6 +63,33 @@ describe("media addresses", { tags: ["sanity"] }, () => {
     );
     expect(used.size).toBeGreaterThan(0);
     expect([...used].filter((f) => !files.has(f))).toEqual([]);
+  });
+});
+
+/** A photo, not art, a placeholder or a thumbnail: it has sizes, or it is a size on the media host. */
+const isPhoto = (img: Element): boolean =>
+  img.hasAttribute("srcset") || /\/\d+-[0-9a-f]{8}\.webp$/.test(img.getAttribute("src") ?? "");
+
+describe("blurred previews", { tags: ["sanity"] }, () => {
+  test("media N-101: every photo on a built page renders its preview behind it", () => {
+    const problems: string[] = [];
+    let photos = 0;
+    for (const [path, page] of site.pages) {
+      const doc = new DOMParser().parseFromString(page.html, "text/html");
+      for (const img of doc.querySelectorAll("img:not(.pic-blur)")) {
+        if (!isPhoto(img)) continue;
+        photos++;
+        const blur = img.parentElement?.matches(".pic") ? img.previousElementSibling : null;
+        const src = blur?.matches("img.pic-blur[aria-hidden='true'][alt='']")
+          ? (blur.getAttribute("src") ?? "")
+          : "";
+        const bytes = Buffer.from(src.slice(src.indexOf(",") + 1), "base64").length;
+        if (!src.startsWith("data:image/webp;base64,") || bytes > PREVIEW_MAX_BYTES)
+          problems.push(`${path}: ${img.getAttribute("src")}`);
+      }
+    }
+    expect(photos).toBeGreaterThan(0);
+    expect(problems).toEqual([]);
   });
 });
 

@@ -19,9 +19,9 @@ import {
   README,
   readOr,
 } from "../../../../../.config/mise/tasks/repo/lib/readme";
-import { buildContent, buildPost, buildRepo, buildTalk } from "../../../../support/builders";
-import { captureConsole } from "../../../../support/console";
-import { readIn, repoFile, tempDir, writeIn } from "../../../../support/fs";
+import { buildContent, buildPost, buildRepo, buildTalk } from "../../../../helpers/builders";
+import { captureConsole } from "../../../../helpers/console";
+import { readIn, repoFile, tempDir, writeIn } from "../../../../helpers/fs";
 
 describe("md", { tags: ["sanity"] }, () => {
   test.each([

@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // Accessibility: the statement from content/accessibility.yaml.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../support/pages";
+import { renderRoute } from "../../helpers/pages";
 
 const FILE = "accessibility.astro";
 

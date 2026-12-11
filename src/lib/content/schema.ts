@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { MEDIA_KEY, MEDIA_VERSION } from "../media-files.ts";
+import { MEDIA_KEY, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "../media-files.ts";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -407,6 +407,35 @@ const mediaFacts = {
   caption: text.optional(),
 };
 
+/** The bytes a base64 string decodes to. */
+const base64Bytes = (b64: string): number =>
+  Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+
+/**
+ * A photo's blurred preview (media N-035): a tiny WebP as a data URI, which pages show behind the
+ * photo while it loads. The media helper makes it.
+ */
+const preview = z
+  .string()
+  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/, "a WebP data URI")
+  .refine((uri) => base64Bytes(uri.slice(uri.indexOf(",") + 1)) <= PREVIEW_MAX_BYTES, {
+    message: `at most ${PREVIEW_MAX_BYTES} bytes`,
+  });
+
+/** A real photo needs its blurred preview (media N-101); the media helper writes it. */
+const needsPreview = (
+  m: { placeholder?: boolean | undefined; preview?: string | undefined },
+  ctx: z.RefinementCtx,
+): void => {
+  if (!m.placeholder && !m.preview)
+    ctx.addIssue({
+      code: "custom",
+      path: ["preview"],
+      message:
+        "a preview for every photo that is not a placeholder: run mise run web:setup --previews",
+    });
+};
+
 /** A real file needs its alt text and licence; a placeholder has neither yet. */
 const needsFacts = <
   T extends {
@@ -442,9 +471,12 @@ export const mediaSchema = z.strictObject({
         height: z.number().int().positive(),
         widths: z.array(z.number().int().positive()).min(1),
         placeholder: z.boolean().optional(),
+        /** The blurred preview pages show while the photo loads (media N-035). */
+        preview: preview.optional(),
         ...mediaFacts,
       })
-      .superRefine(needsFacts),
+      .superRefine(needsFacts)
+      .superRefine(needsPreview),
   ),
   /** Every film. */
   films: z.array(

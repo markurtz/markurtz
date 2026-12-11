@@ -27,7 +27,7 @@ import {
   workMeta,
   workWhen,
 } from "../../../src/lib/studio";
-import { buildWork } from "../../support/builders";
+import { buildWork } from "../../helpers/builders";
 
 const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["images"][number] => ({
   key,

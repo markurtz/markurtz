@@ -5,11 +5,11 @@
 // A repository card (components map row 8): a closed repo says Not public, links its own page with
 // an external mark, and shows no GitHub mark.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildRepo } from "../../support/builders";
+import { buildRepo } from "../../helpers/builders";
 import { fill } from "../../../src/lib/cards";
 
 const card = async (props: Record<string, unknown>, withId = true): Promise<HTMLElement> =>

@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // An album's page (pages map row 7): its moment, story, dates and gear, and its description.
 import { describe, expect, test } from "vitest";
-import { renderRoute, routesOf } from "../../../../support/pages";
+import { renderRoute, routesOf } from "../../../../helpers/pages";
 
 const FILE = "studio/[slug]/index.astro";
 

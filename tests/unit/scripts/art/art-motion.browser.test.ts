@@ -7,7 +7,7 @@
 // throwing, and its working part moves; scrolling poses the pictures in view; an <img> is fetched
 // and swapped for inline SVG. In a real browser, because rigging measures SVG.
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
-import { PICTURES, art, loadRuntime } from "../../../support/art-host";
+import { PICTURES, art, loadRuntime } from "../../../helpers/art-host";
 
 const MODES = ["combo", "parts", "signal", "drift", "apart", "none"] as const;
 const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);

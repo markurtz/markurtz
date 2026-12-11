@@ -17,10 +17,14 @@
 #USAGE flag "--allow-missing" help="With --media: upload photos that still have gaps in their metadata"
 #USAGE flag "--strip-gps" help="With --media: leave the location out of every size (a private photo)"
 #USAGE flag "--yes" help="With --media: upload without asking first"
+#USAGE flag "--previews" help="Give every photo in media.yaml with no blurred preview one, uploading nothing"
 #
 # --hooks and --settings are repo's; the site has nothing to do for them.
 set -euo pipefail
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+if [ "${usage_previews:-false}" = "true" ]; then
+	exec node .config/mise/tasks/web/lib/media.ts --previews
+fi
 if [ -n "${usage_media:-}" ]; then
 	args=("${usage_media}")
 	for flag in album track shift near_minutes near_km alt_file; do

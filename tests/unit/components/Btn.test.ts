@@ -4,7 +4,7 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // A button link (components map row 10): its icons on either side, its kind, and held marks shown.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../support/components";
+import { mountSample } from "../../helpers/components";
 
 describe("Btn", { tags: ["sanity"] }, () => {
   test("shows a lead icon, the words, a trailing icon and its kind", async () => {
