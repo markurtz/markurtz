@@ -219,6 +219,22 @@ describe("share page", () => {
     expect(await preview.text()).toBe("crop p4");
   });
 
+  it("serves the site's share shell with its relative links made absolute", async () => {
+    const shell =
+      '<html><head><link rel="stylesheet" href="/_astro/a.css"></head><body><a href="../studio/">S</a></body></html>';
+    const env = {
+      ...makeEnv(),
+      SITE: {
+        fetch: async () => new Response(shell, { headers: { "content-type": "text/html" } }),
+      },
+    } as unknown as Parameters<typeof call>[0];
+    const share = await makeShare(env, await clientLink(true), {});
+    const html = await (await call(env, `/s/${share.token}`)).text();
+    expect(html).toContain('href="/studio/"');
+    expect(html).toContain('href="/_astro/a.css"');
+    expect(html).not.toContain('="../');
+  });
+
   it("sends a dead share to the link-expired page, and gives it no preview", async () => {
     const env = makeEnv();
     const owner = await clientLink(true);

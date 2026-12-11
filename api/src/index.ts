@@ -302,8 +302,11 @@ app.get(`${SHARE}/:token{[^/]+}`, async (c) => {
   const title = escapeAttr(link.gallery.title);
   const image = new URL(`${SHARE}/${token}/preview.jpg`, c.req.url).href;
   const tags = `<meta property="og:title" content="${title}"><meta property="og:image" content="${escapeAttr(image)}"><meta name="twitter:card" content="summary_large_image"><meta name="robots" content="noindex">`;
-  // The site's own preview tags describe the empty share shell; this share's replace them.
+  // The site's own preview tags describe the empty share shell; this share's replace them. The
+  // shell is built for /s/, one folder deep, but is served at /s/<token>, two deep, so its
+  // relative links are made absolute.
   const html = (await shell.text())
+    .replaceAll('="../', '="/')
     .replace(/<meta (?:property="og:[^"]*"|name="twitter:[^"]*"|name="robots")[^>]*>/g, "")
     .replace("</head>", `${tags}</head>`);
   const headers = new Headers(shell.headers);
