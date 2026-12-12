@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The root verb runner under macOS's Bash 3.2: with no block to run it does nothing and passes,
 // and it runs each block's task with the verb's flags.

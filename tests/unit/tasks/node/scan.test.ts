@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The license scan: a runtime dependency passes when its SPDX
 // expression holds with only the allowed licenses true, or when it is a listed exception.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The proxy act's job containers go through: it lets through the listed hosts, plain HTTP and
 // CONNECT tunnels alike, and refuses the rest with a 403 it logs. Each test runs it for real on
 // 127.0.0.1 against a local server; nothing reaches the internet.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The client Worker in the real Workers runtime beside the built site, with Cloudflare's own
 // bucket, KV namespace, rate limiter and HTMLRewriter running on this machine. What the unit
 // tests check with stand-ins, checked here where a stand-in could be wrong.

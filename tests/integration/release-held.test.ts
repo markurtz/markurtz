@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A release stops while a held fact remains in src/content/ or src/, naming its file and line.
 // Also: a backport copies a release's notes and its compare link from another branch.
 // @vitest-environment node

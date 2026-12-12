@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Reading content files outside Astro: bad YAML and bad front matter name their file (content map
 // rows 9 to 12).
 // @vitest-environment node

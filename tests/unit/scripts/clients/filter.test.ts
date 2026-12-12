@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Filters: tags in one facet widen, facets narrow, and only a facet with a choice is offered; then
 // the Filter menu on the page, with Share and Download following what is showing.
 import { describe, expect, test } from "vitest";

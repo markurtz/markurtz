@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A stand-in for the Workers runtime's HTMLRewriter, over jsdom, with what the Worker uses of it:
 // reading and setting attributes, removing an element and appending HTML. The integration tests
 // run the real one.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A job checks out before it uses a local action, since `./` reads the
 // action from the workspace. A job that calls a reusable workflow needs no checkout.
 import { describe, expect, test } from "vitest";

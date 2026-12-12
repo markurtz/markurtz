@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A list page: its header, the list with the page's own words, and the
 // header's slots passed through.
 import { describe, expect, test } from "vitest";

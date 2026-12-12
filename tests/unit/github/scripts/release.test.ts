@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The release script's steps, each run in a temp git repo: the next version from the commits,
 // the CHANGELOG section a release writes, its notes, a backport from a release branch, the held
 // guard, the pull request, publish and CHANGELOG steps against a local origin and a fake gh,

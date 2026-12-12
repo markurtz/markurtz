@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Runs a bash task the way mise does, in a temp folder holding the task and its helpers, with
 // fake commands first on the PATH. Each fake logs its arguments to <name>.log in the folder.
 import { spawnSync } from "node:child_process";

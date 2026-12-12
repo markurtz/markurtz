@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The gallery tool (media:gallery and its link commands). Fixture photos are made here with
 // sharp and exiftool; the bucket is the local storage driver in a temporary folder, and KV is

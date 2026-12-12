@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The blog: post cards name where their links go, archived posts have no link,
 // archived copies are marked, month-only posts show the month, and three posts are pinned.
 import { describe, expect, test } from "vitest";

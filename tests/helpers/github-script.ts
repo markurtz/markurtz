@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A fake of what actions/github-script hands a script: `github` with the REST methods the
 // workflow scripts call, `context` and `core`. Lists come back whole from `paginate`; every write
 // is recorded, and the job summary goes to a temporary file.

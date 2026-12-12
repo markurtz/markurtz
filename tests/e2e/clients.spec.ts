@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The client portal in every browser the site is tested in, with a stand-in for the client Worker
 // answering /clients/api/: a link opens its gallery, filters and selection work, a share is made,
 // and nothing breaks the CSP. The portal against the real Worker is tested in apps/api/tests/e2e.

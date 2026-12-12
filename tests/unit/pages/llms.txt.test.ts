@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // llms.txt: the machine module's index, as text.
 import { describe, expect, test } from "vitest";
 import { GET } from "../../../src/pages/llms.txt";

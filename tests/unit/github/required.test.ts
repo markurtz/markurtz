@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A pull request the release workflow opens with the built-in token starts no run, so the
 // release script starts each workflow that makes a required check: every required check in
 // .github/settings.toml is a job of one of those workflows, each can be dispatched, and the

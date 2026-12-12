@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The parts of a built page that browser scripts read, for tests that run them in jsdom or a
 // browser.
 import { CLIENT_KEYS, CLIENT_STRINGS_ID } from "../../src/i18n/ui";

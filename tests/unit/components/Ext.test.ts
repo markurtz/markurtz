@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The external link mark: an arrow hidden from screen readers, and words for them. Every link to
 // another site carries it, the same way on every card and page.
 import { describe, expect, test } from "vitest";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The built site, for integration tests (integration map, `builtSite()`): built once per run by
 // tests/helpers/build-site.ts, then read and parsed once per test file (tests that read it run in
 // the jsdom environment, for its DOMParser). The media host is a closed

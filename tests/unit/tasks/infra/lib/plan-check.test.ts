@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The plan check: a change or destroy nobody named fails; imports, additions and named ones pass.
 import { describe, expect, test, vi } from "vitest";
 import { main, surprises } from "../../../../../.mise/tasks/infra/lib/plan-check";

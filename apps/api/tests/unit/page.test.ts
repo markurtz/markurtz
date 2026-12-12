@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The share page's rewriting and its one-line description, with a stand-in for the runtime's
 // HTMLRewriter; the integration tests run the real one on the built page.
 import { describe, expect, test } from "vitest";

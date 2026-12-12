@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // GitHub refuses a pull request opened with the built-in token unless the repository lets Actions
 // create pull requests, a setting no fake API in the other tests can stand in for. Any step that
 // opens one with the built-in token, itself or through a script, needs the setting on.

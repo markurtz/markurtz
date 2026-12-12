@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The footer: the pages not in the header, every profile with rel=me, the feed, and the licenses.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

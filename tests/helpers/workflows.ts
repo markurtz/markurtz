@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Reads every workflow and action under .github/ as data, for the contract tests in
 // tests/unit/github/ . Each job and step keeps its file and line, so a
 // failing rule names where to look. Nothing here runs a workflow.

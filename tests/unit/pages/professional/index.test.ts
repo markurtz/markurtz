@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Professional: its section cards with counts that follow their number, the
 // research count computed, and the roles and schools.
 import { describe, expect, test } from "vitest";

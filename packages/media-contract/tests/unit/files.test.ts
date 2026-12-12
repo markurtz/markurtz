@@ -3,7 +3,6 @@
 
 // Media addresses: one folder per photo under its
 // section, and a version in every file name.
-// Written by an AI agent (Claude), reviewed by a person before merge.
 import { describe, expect, test } from "vitest";
 import { MEDIA_KEY, filmFile, flatKey, imageFile, posterFile, versionOf } from "../../src/files";
 

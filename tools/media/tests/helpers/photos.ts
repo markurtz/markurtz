@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Fixture photos: JPEGs made with sharp and tagged with exiftool, as a camera and
 // Lightroom would tag them, for the media helper's unit and integration tests.
 import { execFileSync } from "node:child_process";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // No visible copy in components, layouts or pages. Words live in src/content/ (records and page
 // files) and src/i18n/ui.ts; markup only places them.
 // @vitest-environment node

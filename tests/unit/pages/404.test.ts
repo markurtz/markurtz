@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The 404 page: its art for the runtime, no art scripts of its own, and links
 // from the site's root, so they work at any depth with no base element, which would send the skip
 // link to the home page.

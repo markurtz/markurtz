@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The Pages site's root: the newest release's build in its own worktree, or main's while there
 // is no release, copied into site/ beside main's /dev/ build.
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";

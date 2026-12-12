@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The head's parts: the theme script's hash, the CSP, link previews and the
 // Person data on Home.
 import { createHash } from "node:crypto";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 /**
  * In-memory stand-ins for the Worker's bindings, holding only what the Worker calls: an R2 bucket
  * that reads, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Which folders may use which: what ships (src/, apps/, packages/) never imports a tool, a package
 // never imports an app or the site, and a tool imports only packages. Tests may reach further.
 import { execFileSync } from "node:child_process";

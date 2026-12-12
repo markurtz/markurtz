@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A post card: hosted posts say so and give a read time; external
 // posts name where they go and mark an archived copy; an archived post has no link.
 import { describe, expect, test } from "vitest";

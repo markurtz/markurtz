@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The Markdown plugins: held marks shown as the rest of the site shows them, and other sites'
 // links opened with rel="noopener".
 import { describe, expect, test, vi } from "vitest";

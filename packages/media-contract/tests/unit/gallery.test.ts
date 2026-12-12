@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Where a gallery's files live in the bucket, and the part of a gallery one link sees.
 import { describe, expect, test } from "vitest";
 import { keys, PHOTO_ID, viewOf, type Gallery } from "../../src/gallery";

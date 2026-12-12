@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Jump bars: a stop fades when its part is filtered away or
 // missing, and the stop for the part in view is current.
 import { describe, expect, test } from "vitest";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A git identity for every git command a test runs, its own or a script's. With none configured,
 // as on the CI runner, git guesses one from the machine's hostname, and behind the egress
 // firewall that lookup stalls for about 20 seconds on each command that moves a ref.

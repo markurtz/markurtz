@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Shared setup for the portal's browser tests: the site's own `test`, with the portal running on
 // this machine, a wedding of 36 real pictures in its bucket, and links minted for each test.
 import { resolve } from "node:path";

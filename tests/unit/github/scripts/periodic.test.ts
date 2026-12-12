@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // periodic.yml's plan (the level, and skipping a nightly when main is unchanged since the last
 // green run) and its Sunday check for runs that failed to start, which no failure notice catches.
 import { describe, expect, test } from "vitest";

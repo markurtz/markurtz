@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";

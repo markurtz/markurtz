@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every `vars.*` and `secrets.*` a workflow or action reads is listed in
 // .github/SECRETS.md, so setting up the repo never misses one. The built-in GITHUB_TOKEN needs
 // no entry.

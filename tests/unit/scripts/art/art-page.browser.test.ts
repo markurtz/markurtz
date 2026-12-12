@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The page art: every subject measures and mounts as a picture
 // hidden from screen readers, with the field, the marker lines and the tip; each host is set up
 // once, and one that has left the page is skipped; a stage runs its loop (draw, work, set, hold,

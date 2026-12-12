@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // Repository settings as code: `check` reads the file's shape offline,
 // `drift` names each difference from GitHub, and `apply` writes the file, safe to rerun. GitHub

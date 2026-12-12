@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A job that calls a reusable workflow grants every permission that workflow's jobs ask for,
 // skipped ones included: GitHub checks this when it loads the run, and refuses to start a run
 // where a called job asks for more than its caller grants. It also refuses a value that isn't a

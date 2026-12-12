@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The folder READMEs' file tables: rows follow the files, generated cells are
 // rewritten every time, hand-written cells are kept, and a new row is seeded from the file.

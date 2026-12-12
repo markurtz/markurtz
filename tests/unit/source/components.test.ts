@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Rules every component keeps (3 and 13): each has a sample and a test file
 // of its own, renders it, writes no style attribute (the CSP allows none), and gives every image an
 // alt.

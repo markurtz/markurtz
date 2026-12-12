@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Page art (components map, page frame): a card's art follows the pointer, an edge picture loops
 // once; a numbered variant shows its subject's still. The art is decoration: no label.
 import { describe, expect, test } from "vitest";

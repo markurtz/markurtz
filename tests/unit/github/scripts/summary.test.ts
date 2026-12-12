@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The job summary the workflow scripts share: lines go to $GITHUB_STEP_SUMMARY when there is one.
 import { existsSync } from "node:fs";
 import { join } from "node:path";

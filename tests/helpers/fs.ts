@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Temp folders for tests that read and write files. Each is removed when its
 // test finishes.
 import { execFileSync } from "node:child_process";

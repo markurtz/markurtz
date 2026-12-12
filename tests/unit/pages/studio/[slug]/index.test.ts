@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // An album's page: its moment, story, dates and gear, its description, and every
 // photo on its timeline, the cover photo included.
 import { describe, expect, test } from "vitest";

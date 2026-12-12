@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every page the site builds, as Astro's container renders it: each page
 // file with its routes' params and props, and the rendered HTML split into head and body.
 import { type PageModule, renderPage } from "./render";

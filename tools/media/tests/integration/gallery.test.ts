@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Revoking a link through the real wrangler, on a KV namespace kept in a temp folder: wrangler has
 // its own rules about what it will write, which a stand-in can't show.
 import { execFileSync } from "node:child_process";

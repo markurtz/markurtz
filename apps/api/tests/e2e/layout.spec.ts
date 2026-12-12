@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The portal's layout, where only a browser can measure it: the toolbar, the lines that stick, the
 // viewer's filmstrip, the title, the toast and the way back.
 import type { Locator } from "@playwright/test";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The color check and the generated token files: every color from the
 // tokens, and the token module resolving each theme's roles to palette colors.
 // @vitest-environment node

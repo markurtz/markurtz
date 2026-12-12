@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The setup action tries the mise install three times: a download host or Sigstore's check can
 // fail when a run's jobs all start at once, and a setup flake would otherwise fail the whole pull
 // request. mise's own version is pinned, the same in every try.

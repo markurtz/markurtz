@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Rules every page keeps: each page file has
 // its own test file; every route renders with one h1, a title and a description; links to its pages
 // and fixed-address files are relative; and no raw held mark shows.

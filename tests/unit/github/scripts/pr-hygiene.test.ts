@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The pull request body check against a fake GitHub API: the template's sections, the test
 // reminder, bot pull requests, and dispatched runs, which
 // check only the release workflow's own pull requests.

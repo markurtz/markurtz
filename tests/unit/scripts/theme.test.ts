@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The theme button cycles System, Light and Dark from the saved theme, and the header gets its
 // border once the page scrolls.
 import { afterEach, describe, expect, test, vi } from "vitest";

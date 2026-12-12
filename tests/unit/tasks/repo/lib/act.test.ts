@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The act runner: what it plans from the workflows and fixtures, the repo copy it runs them in,
 // and how it reports. The job containers go through the egress proxy, and a host it refuses

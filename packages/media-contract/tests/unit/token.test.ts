@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Link tokens: what goes in comes back out, and an altered, expired or wrongly signed one is refused.
 import { describe, expect, it } from "vitest";
 import {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // "Links you've made": each share with a few of its photos, Copy link, and a Delete that asks once.
 import { describe, expect, test } from "vitest";
 import {

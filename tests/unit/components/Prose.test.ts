@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A page's prose from src/content/pages/<lang>/, and a clear error for a page with none.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
