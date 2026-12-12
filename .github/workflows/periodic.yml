@@ -220,7 +220,6 @@ jobs:
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com
-            registry.opentofu.org
       - name: Check for drift
         env:
           INFRA_DRIFT: "1"

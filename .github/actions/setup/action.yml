@@ -30,7 +30,25 @@ inputs:
 runs:
   using: composite
   steps:
-    # GitHub, the tool and package registries (conda's for exiftool and ffmpeg),
+    # The job's own hosts: the site's with `site`, then `allow`'s, with no blank lines between,
+    # since the firewall refuses an empty entry. An empty list may only ever end its input.
+    - name: List the job's own hosts
+      id: hosts
+      shell: bash
+      env:
+        SITE: ${{ inputs.site }}
+        ALLOW: ${{ inputs.allow }}
+      run: |
+        {
+          echo "list<<HOSTS"
+          if [ "$SITE" = "true" ]; then
+            printf '%s\n' media.markurtz.com markurtz.com www.markurtz.com markurtz.github.io scholar.google.com
+          fi
+          printf '%s\n' "$ALLOW" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
+          echo "HOSTS"
+        } >>"$GITHUB_OUTPUT"
+    # GitHub, the tool and package registries (conda's for exiftool and ffmpeg, OpenTofu's for
+    # the Cloudflare provider that `mise run setup` installs into infra/),
     # Sigstore (mise's attestation checks), the Playwright downloads (Chromium's
     # come from Chrome for Testing, which cdn.playwright.dev redirects to Google's
     # storage host) and Ubuntu's mirrors (their libraries). With `site`, also the hosts a build that checks
@@ -69,12 +87,8 @@ runs:
           packages.microsoft.com
           nodejs.org
           conda.anaconda.org
-          ${{ inputs.site == 'true' && 'media.markurtz.com' || '' }}
-          ${{ inputs.site == 'true' && 'markurtz.com' || '' }}
-          ${{ inputs.site == 'true' && 'www.markurtz.com' || '' }}
-          ${{ inputs.site == 'true' && 'markurtz.github.io' || '' }}
-          ${{ inputs.site == 'true' && 'scholar.google.com' || '' }}
-          ${{ inputs.allow }}
+          registry.opentofu.org
+          ${{ steps.hosts.outputs.list }}
     - name: Pick the cache mode
       id: cache
       shell: bash

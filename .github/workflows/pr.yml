@@ -163,7 +163,6 @@ jobs:
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com
-            registry.opentofu.org
       - name: Plan
         if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
         env:
