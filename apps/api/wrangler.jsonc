@@ -17,7 +17,8 @@
   "preview_urls": false,
   "observability": { "enabled": true, "head_sampling_rate": 0.1 },
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "markurtz-clients" }],
-  "kv_namespaces": [{ "binding": "LINKS", "id": "00000000000000000000000000000000" }],
+  // The KV namespace ids are OpenTofu's output links_namespace_ids (infra/clients.tf).
+  "kv_namespaces": [{ "binding": "LINKS", "id": "4c5c4f385ab24e32b04eedd247792241" }],
   "services": [{ "binding": "SITE", "service": "markurtz-site" }],
   // At most 30 a minute: refused requests from one address, and shares made or deleted by one
   // client link. namespace_id is any number this account doesn't use for another limit, and each
@@ -29,7 +30,7 @@
     "dev": {
       "name": "markurtz-clients-dev",
       "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "markurtz-clients-dev" }],
-      "kv_namespaces": [{ "binding": "LINKS", "id": "00000000000000000000000000000000" }],
+      "kv_namespaces": [{ "binding": "LINKS", "id": "3bfce801d5dc4f969911f69050ccc4d1" }],
       "services": [{ "binding": "SITE", "service": "markurtz-site-dev" }],
       "ratelimits": [
         { "name": "LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },

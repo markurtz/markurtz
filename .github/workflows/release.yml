@@ -225,6 +225,10 @@ jobs:
     name: Deploy
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
+    # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
+    # environment, empty while no caller passed secrets on. The repository has no
+    # secrets of its own, so this passes on nothing else.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
     with:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
       # for the called workflow's boolean input before the job starts.
