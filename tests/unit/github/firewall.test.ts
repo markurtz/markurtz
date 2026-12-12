@@ -14,6 +14,7 @@ import {
   groupHosts,
   readHosts,
   SETUP_GROUPS,
+  RUNNER,
   UNNEEDED,
 } from "../../../.github/scripts/egress.mjs";
 import { readAction, workflows, type Step } from "../../helpers/workflows";
@@ -127,7 +128,7 @@ describe("the host list", { tags: ["smoke"] }, () => {
       ...setupSteps().flatMap(allowOf),
     ]);
     const stale = entries
-      .filter((e) => e.group !== UNNEEDED && !used.has(e.host))
+      .filter((e) => e.group !== UNNEEDED && e.group !== RUNNER && !used.has(e.host))
       .map((e) => e.host);
     expect(stale).toEqual([]);
   });

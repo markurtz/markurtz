@@ -25,6 +25,7 @@ import {
   groupHosts,
   HOSTS_FILE,
   readHosts,
+  RUNNER,
   UNNEEDED,
 } from "../../../../.github/scripts/egress.mjs";
 
@@ -35,17 +36,19 @@ const HOP = new Set(["proxy-connection", "proxy-authorization", "connection", "k
 type Entry = { readonly group: string; readonly host: string };
 
 /**
- * The patterns act's jobs may reach: every group but unneeded. act can't tell which job turns
+ * The patterns act's jobs may reach: every group but unneeded and runner. act can't tell which job turns
  * on `site` or `cloudflare` through the setup action, so every job gets them all.
  */
 export const allowedHosts = (entries: readonly Entry[]): string[] => {
-  const groups = [...new Set(entries.map((e) => e.group))].filter((g) => g !== UNNEEDED);
+  const groups = [...new Set(entries.map((e) => e.group))].filter(
+    (g) => g !== UNNEEDED && g !== RUNNER,
+  );
   return groupHosts(entries, groups);
 };
 
-/** The unneeded group's patterns: refused, but never reported. */
+/** The unneeded and runner groups' patterns: refused, but never reported. */
 export const unneededHosts = (entries: readonly Entry[]): string[] =>
-  groupHosts(entries, [UNNEEDED]);
+  groupHosts(entries, [UNNEEDED, RUNNER]);
 
 /** A host and port from `host:port` or a URL's authority; IPv6 loses its brackets. */
 export const target = (authority: string, port = 443): { host: string; port: number } => {

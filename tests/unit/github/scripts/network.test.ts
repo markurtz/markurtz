@@ -160,6 +160,21 @@ describe("findUnlisted", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("names [runner] for a GitHub runner host, though it is a subdomain of an allowed name", () => {
+    const entries = parseHosts(
+      "[github]\napi.github.com The API\n[runner]\n*.github.com Runner services\n",
+    );
+    const log = ["api.github.com", "actions-proxy.github.com"].map((domain) => ({
+      domain,
+      decision: "blocked",
+      process: "pnpm",
+    }));
+    expect(findUnlisted(log, ["github.com"], entries).map((h) => [h.host, h.known])).toEqual([
+      ["actions-proxy.github.com", "runner"],
+      ["api.github.com", "github"],
+    ]);
+  });
+
   test("keeps at most five processes and skips empty decisions", () => {
     const log = ["a", "b", "c", "d", "e", "f"].map((p) => ({
       domain: "x.com",
@@ -419,6 +434,26 @@ describe("main check", { tags: ["sanity"] }, () => {
     const clean = tempDir({ "network.json": report("audit", []) });
     expect(main(["check", "--dir", clean], {})).toBe(0);
     expect(printed.log.join("\n")).toContain("Every job reached only listed hosts.");
+  });
+
+  test("warns, and passes, when an audit job reached only GitHub's runner hosts", () => {
+    const printed = captureConsole();
+    const dir = tempDir({
+      "a/network.json": report("audit", [host("glb-1a2b.github.com", "runner")]),
+    });
+    expect(main(["check", "--dir", dir], {})).toBe(0);
+    expect(printed.log.at(-1)).toMatch(
+      /^::warning title=Network::glb-1a2b\.github\.com \(curl\), reached by job-audit: .*\[runner\]/,
+    );
+    expect(printed.log.join("\n")).not.toContain("```text");
+  });
+
+  test("still fails on another unlisted host beside a runner host", () => {
+    captureConsole();
+    const dir = tempDir({
+      "a/network.json": report("audit", [host("glb-1a2b.github.com", "runner"), host("x.com")]),
+    });
+    expect(main(["check", "--dir", dir], {})).toBe(1);
   });
 
   test("no reports at all is said and passes", () => {

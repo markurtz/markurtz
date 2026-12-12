@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { createServer as createHttpServer, request, type Server } from "node:http";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { readHosts } from "../../../../../.github/scripts/egress.mjs";
+import { covering, readHosts } from "../../../../../.github/scripts/egress.mjs";
 import {
   allowedHosts,
   listen,
@@ -79,13 +79,20 @@ const tunnel = (port: number, authority: string): Promise<{ head: string; socket
 describe("the allow list", { tags: ["sanity"] }, () => {
   const entries = readHosts();
 
-  test("is every listed group but unneeded", () => {
+  test("is every listed group but unneeded and runner", () => {
     const allowed = allowedHosts(entries);
     expect(allowed).toContain("github.com");
     expect(allowed).toContain("registry.npmjs.org");
     expect(allowed).toContain("markurtz.com");
     for (const host of unneededHosts(entries)) expect(allowed).not.toContain(host);
     expect(allowed).toHaveLength(entries.length - unneededHosts(entries).length);
+  });
+
+  test("lets no GitHub runner host through, though [runner] covers every github.com subdomain", () => {
+    const allowed = allowedHosts(entries);
+    expect(covering("actions-proxy.github.com", allowed)).toBeUndefined();
+    expect(covering("glb-1a2b.github.com", allowed)).toBeUndefined();
+    expect(covering("api.github.com", allowed)).toBe("api.github.com");
   });
 });
 

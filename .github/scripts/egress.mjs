@@ -27,6 +27,11 @@ export const HOSTS_FILE = ".github/egress-hosts.txt";
 export const SETUP_GROUPS = ["github", "github-files", "mise", "tools"];
 /** Hosts jobs contact that nothing needs: never let through, never reported. */
 export const UNNEEDED = "unneeded";
+/**
+ * GitHub's own runner services, whose hosts come and go: never let through, and the Network
+ * check only warns about them.
+ */
+export const RUNNER = "runner";
 /** A host or a `*.` wildcard: lower-case labels of letters, digits and hyphens. */
 const HOST = /^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
@@ -60,7 +65,8 @@ export const parseHosts = (text) => {
     if (!group) throw new Error(`${at}: ${host} comes before any [group]`);
     if (!HOST.test(host)) throw new Error(`${at}: "${host}" is not a host name`);
     if (!reason) throw new Error(`${at}: ${host} needs a reason after it`);
-    if (seen.has(host)) throw new Error(`${at}: ${host} is already listed on line ${seen.get(host)}`);
+    if (seen.has(host))
+      throw new Error(`${at}: ${host} is already listed on line ${seen.get(host)}`);
     seen.set(host, i + 1);
     entries.push({ group, host, reason, line: i + 1 });
   });
@@ -129,7 +135,9 @@ export const main = (argv, file = HOSTS_FILE) => {
   }
   const groups = args;
   if (command !== "hosts" || !groups.length) {
-    console.error("usage: egress.mjs hosts <group>... | egress.mjs job <dir> <block|audit> <site> <allow>");
+    console.error(
+      "usage: egress.mjs hosts <group>... | egress.mjs job <dir> <block|audit> <site> <allow>",
+    );
     return 2;
   }
   const entries = readHosts(file);
@@ -144,4 +152,5 @@ export const main = (argv, file = HOSTS_FILE) => {
 };
 
 /* v8 ignore next -- runs only as a command */
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+  process.exitCode = main(process.argv.slice(2));

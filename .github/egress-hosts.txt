@@ -14,6 +14,9 @@
 #   hosts inline; tests/unit/github/firewall.test.ts keeps every one of them here.
 # - unneeded: hosts jobs contact that nothing needs. The firewall never lets them
 #   through; listing them keeps the Network check quiet about them.
+# - runner: GitHub's own runner services, whose hosts come and go (a new glb-<hash> or
+#   service name can turn up in any run). The firewall never lets them through either;
+#   the Network check warns about one instead of failing the pull request.
 # - `mise run test --int` runs the workflows locally in act behind a proxy that lets
 #   through the same hosts, so a missing one fails there first.
 
@@ -79,3 +82,6 @@ workers.cloudflare.com          Cloudflare's local Worker runtime asks it for sa
 *.githubapp.com                 GitHub's own runner services report here; main's jobs pass without them
 api.snapcraft.io                The runner image's snapd looks for updates; no job uses a snap
 *.packages.microsoft.com        apt's service lookup for packages.microsoft.com; it uses the plain name without it
+
+[runner]
+*.github.com                    GitHub's runner services (glb-<hash>, actions-proxy and the like); main's jobs pass without them
