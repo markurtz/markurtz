@@ -59,6 +59,8 @@ jobs:
           site: true
           allow: |-
             api.cloudflare.com
+            dev.markurtz.com
+            markurtz.com
       - name: Build main for dev.markurtz.com
         if: ${{ inputs.environment == 'dev' }}
         env:
@@ -92,6 +94,16 @@ jobs:
             exit 0
           fi
           pnpm --dir "$dir" exec wrangler deploy --env "$WRANGLER_ENV"
+      # What was just deployed answers: the home page, and for the client Worker its page loads
+      # and it refuses a made-up link. A failure fails the run, which opens the ci-failure issue.
+      # The work is in .github/scripts/deploy.mjs, with its tests.
+      - name: Check the live pages
+        if: ${{ !inputs.dry_run }}
+        env:
+          ORIGIN: ${{ inputs.environment == 'dev' && 'https://dev.markurtz.com' || 'https://markurtz.com' }}
+          SITE: ${{ contains(vars.SITE_WORKERS, inputs.environment) }}
+          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) }}
+        run: node .github/scripts/deploy.mjs check "$ORIGIN" "--site=$SITE" "--client=$CLIENT"
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
         if: ${{ always() }}

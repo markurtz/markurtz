@@ -3,21 +3,37 @@
 
 /**
  * The production site's build, which workers.yml deploys to markurtz.com: the newest release's,
- * built in its own worktree, or main's while there is no release. Either way it ends in out/.
+ * built in its own worktree, or main's while there is no release. A release and main may lay the
+ * site out differently: the site's build is in out/ at the root up to v0.2.0, and in
+ * apps/web/dist/ once the site lives in apps/web/, so each checkout's build is looked for where
+ * its own layout puts it, and the release's lands where main's own layout puts it.
+ *
+ * `check` opens what workers.yml just deployed: the home page, and with --client the client
+ * page and the Worker's refusal of a made-up link.
  *
  * Usage: node .github/scripts/deploy.mjs root
+ *        node .github/scripts/deploy.mjs check <origin> [--site[=true|false]] [--client[=true|false]]
  *
  * @module
  */
 
 import { execFileSync } from "node:child_process";
-import { renameSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { addSummary } from "./summary.mjs";
 
-/** The build output folder, which the site's Worker serves. */
+/** The site's build folder in the old layout and in apps/web/. */
 export const OUT = "out";
+export const WEB_DIST = "apps/web/dist";
+
+/**
+ * Where a checkout's site build goes: apps/web/dist/ once the site lives in apps/web/, else out/.
+ *
+ * @param {string} root The checkout.
+ */
+export const siteBuild = (root) =>
+  existsSync(join(root, "apps", "web", "package.json")) ? WEB_DIST : OUT;
 
 /**
  * The newest release tag, skipping prereleases (a `-` in the version), or undefined.
@@ -39,23 +55,38 @@ export const newestRelease = (tags) =>
  * @returns {string} Its output when captured, else "".
  */
 export const sh = (cmd, args, { cwd, capture = false }) =>
-  capture ? execFileSync(cmd, args, { cwd, encoding: "utf8" }) : (execFileSync(cmd, args, { cwd, stdio: "inherit" }), "");
+  capture
+    ? execFileSync(cmd, args, { cwd, encoding: "utf8" })
+    : (execFileSync(cmd, args, { cwd, stdio: "inherit" }), "");
 
 /**
- * Builds the site's root into out/.
+ * Builds the site's root into the checkout's own build folder.
  *
  * @param {{ run?: typeof sh, cwd?: string, tmp?: string }} [options] How commands run (a test
  *   passes a fake), the checkout, and a scratch folder for the release's worktree.
  * @returns {string} What the root holds: a tag, or "main".
  */
-export const buildRoot = ({ run = sh, cwd = process.cwd(), tmp = process.env.RUNNER_TEMP ?? "" } = {}) => {
-  const tag = newestRelease(run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }));
+export const buildRoot = ({
+  run = sh,
+  cwd = process.cwd(),
+  tmp = process.env.RUNNER_TEMP ?? "",
+} = {}) => {
+  const tag = newestRelease(
+    run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
+  );
   if (tag) {
     console.log(`The root holds ${tag}.`);
     const release = join(tmp, "release");
     run("git", ["worktree", "add", "--detach", release, tag], { cwd });
-    for (const args of [["trust", "--yes"], ["run", "setup"], ["run", "build"]]) run("mise", args, { cwd: release });
-    renameSync(join(release, OUT), join(cwd, OUT));
+    for (const args of [
+      ["trust", "--yes"],
+      ["run", "setup"],
+      ["run", "build"],
+    ])
+      run("mise", args, { cwd: release });
+    const into = join(cwd, siteBuild(cwd));
+    mkdirSync(dirname(into), { recursive: true });
+    renameSync(join(release, siteBuild(release)), into);
   } else {
     console.log("No release yet: the root holds main's build.");
     run("mise", ["run", "build"], { cwd });
@@ -65,20 +96,87 @@ export const buildRoot = ({ run = sh, cwd = process.cwd(), tmp = process.env.RUN
   return tag ?? "main";
 };
 
+/** How many times a check tries a page, and how long it waits between tries, in ms. */
+const TRIES = 5;
+const WAIT_MS = 5_000;
+
+/**
+ * Fetches a page, trying again while it fails, as a deploy takes a moment to reach every edge.
+ *
+ * @param {string} url The page.
+ * @param {RequestInit} init The request.
+ * @param {(status: number) => boolean} ok Whether the answer is the one wanted.
+ * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use and the wait.
+ * @returns {Promise<number>} The last status.
+ */
+const tryPage = async (url, init, ok, { get = fetch, wait = WAIT_MS } = {}) => {
+  let status = 0;
+  for (let i = 0; i < TRIES; i++) {
+    if (i) await new Promise((done) => setTimeout(done, wait));
+    // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
+    status = await get(url, init).then(
+      (r) => r.status,
+      () => 0,
+    );
+    if (ok(status)) return status;
+  }
+  return status;
+};
+
+/**
+ * Checks what was deployed: the home page answers, and with `client` the client page loads and the
+ * Worker refuses a made-up link with 403. Gives one line per problem.
+ *
+ * @param {string} origin Such as https://dev.markurtz.com.
+ * @param {{ site?: boolean, client?: boolean }} parts What was deployed.
+ * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use (a test's fake) and the wait.
+ * @returns {Promise<string[]>}
+ */
+export const checkLive = async (origin, { site = false, client = false }, options = {}) => {
+  const problems = [];
+  const page = async (path) => {
+    const status = await tryPage(`${origin}${path}`, {}, (s) => s === 200, options);
+    if (status !== 200) problems.push(`${origin}${path} answered ${status}, not 200`);
+  };
+  if (site) await page("/");
+  if (client) {
+    await page("/clients/");
+    const init = { method: "POST", headers: { authorization: "Bearer not-a-real-link" } };
+    const status = await tryPage(`${origin}/clients/api/session`, init, (s) => s === 403, options);
+    if (status !== 403)
+      problems.push(`the client Worker answered a made-up link with ${status}, not 403`);
+  }
+  return problems;
+};
+
 /**
  * The command line: `root` builds the site's root.
  *
  * @param {string[]} argv The arguments after the script.
- * @param {Parameters<typeof buildRoot>[0]} [options] Passed to buildRoot (a test's fakes).
- * @returns {number} The exit code.
+ * `check <origin> [--site] [--client]` checks what was deployed there.
+ *
+ * @param {Parameters<typeof buildRoot>[0] & Parameters<typeof checkLive>[2]} [options] Passed to
+ *   buildRoot and checkLive (a test's fakes).
+ * @returns {Promise<number>} The exit code.
  */
-export const main = (argv, options) => {
-  if (argv[0] !== "root") {
-    console.error("usage: node .github/scripts/deploy.mjs root");
-    return 2;
+export const main = async (argv, options) => {
+  if (argv[0] === "root") {
+    buildRoot(options);
+    return 0;
   }
-  buildRoot(options);
-  return 0;
+  if (argv[0] === "check" && argv[1]?.startsWith("https://")) {
+    const on = (/** @type {string} */ flag) => argv.includes(flag) || argv.includes(`${flag}=true`);
+    const parts = { site: on("--site"), client: on("--client") };
+    const problems = await checkLive(argv[1].replace(/\/+$/, ""), parts, options);
+    for (const problem of problems) console.error(`::error::${problem}`);
+    if (!problems.length) console.log(`${argv[1]}: what was deployed answers`);
+    return problems.length ? 1 : 0;
+  }
+  console.error(
+    "usage: node .github/scripts/deploy.mjs root | check <https://origin> [--site] [--client]",
+  );
+  return 2;
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+  process.exitCode = await main(process.argv.slice(2));

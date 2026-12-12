@@ -56,7 +56,7 @@ registry.opentofu.org           OpenTofu's registry: the Cloudflare provider inf
 
 [site]
 media.markurtz.com              The live media the build checks and nightly browser tests load
-markurtz.com                    The deployed site: the deploy's check and nightly tests
+markurtz.com                    The deployed site: the deploys' checks and nightly tests
 www.markurtz.com                The deployed site's www name
 markurtz.github.io              The site's old GitHub Pages address, which links may still name
 scholar.google.com              Citation counts the build fetches
@@ -70,7 +70,7 @@ api.cloudflare.com              Cloudflare's API: the infra plan and apply, Work
 *.r2.cloudflarestorage.com      R2, where OpenTofu keeps its state
 
 [dev]
-dev.markurtz.com                The dev site: the nightly portal check
+dev.markurtz.com                The dev site: the nightly portal check and the dev deploy's check
 
 [unneeded]
 ppa.launchpadcontent.net        An apt source in act's runner image (git's); apt goes on without it
