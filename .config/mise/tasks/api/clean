@@ -4,5 +4,5 @@
 #MISE description="Remove the client Worker's bundle and wrangler's local state"
 #USAGE flag "--all" help="Also remove node_modules"
 set -euo pipefail
-rm -rf api/dist api/.wrangler
+rm -rf out/api api/.wrangler
 if [ "${usage_all:-false}" = "true" ]; then mise run --quiet node:clean; fi
