@@ -3,4 +3,5 @@
 
 import { packageConfig } from "../../tests/helpers/package-config.ts";
 
-export default packageConfig("tools/media");
+// The e2e project runs by hand only, against the dev bucket (media:test --e2e).
+export default packageConfig("tools/media", [], { e2e: true });
