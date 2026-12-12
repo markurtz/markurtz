@@ -27,8 +27,9 @@ extend-exclude = [
 # US spelling, as the site's own words use: "licence" or "colour" is a typo here.
 locale = "en-us"
 # Hex strings such as commit SHAs, checksums and GitHub advisories are not words, nor is the
-# g<sha> suffix of a `git describe` version (v1.2.3-4-gabc1234).
-extend-ignore-re = ["\\b[0-9a-f]{7,64}\\b", "-g[0-9a-f]{7,40}\\b", "GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "\\([b]a\\)\\?sh"]
+# g<sha> suffix of a `git describe` version (v1.2.3-4-gabc1234), nor are Google's
+# domain-verification names (gv-<id>.dv.googlehosted.com) in infra/.
+extend-ignore-re = ["\\b[0-9a-f]{7,64}\\b", "gv-[0-9a-z]+\\.dv\\.googlehosted\\.com", "-g[0-9a-f]{7,40}\\b", "GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "\\([b]a\\)\\?sh"]
 
 [default.extend-words]
 # re-actors/alls-green, the action behind the CI result check.

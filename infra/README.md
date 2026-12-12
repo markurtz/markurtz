@@ -13,7 +13,7 @@ The Cloudflare account as [OpenTofu](https://opentofu.org/) files. How the state
 | `providers.tf` | The Cloudflare provider |
 | `variables.tf` | The account id, and what is switched on |
 | `settings.auto.tfvars` | Which environments have their site domain and client routes |
-| `storage.tf` | The state bucket |
-| `zones.tf` | The markurtz.com zone |
+| `storage.tf` | The state bucket and the media bucket |
+| `zones.tf` | The three zones, their DNS records and the redirect domains' rules |
 | `site.tf` | The site Workers' domains, markurtz.com and dev.markurtz.com |
 | `clients.tf` | The client Worker's buckets, KV namespaces and routes, for production and dev |

@@ -18,7 +18,7 @@ resource "cloudflare_workers_custom_domain" "site" {
   for_each = { for env, s in local.site_envs : env => s if contains(var.enable_site_domains, env) }
 
   account_id = var.account_id
-  zone_id    = data.cloudflare_zone.site.zone_id
+  zone_id    = local.site_zone_id
   hostname   = each.value.host
   service    = each.value.worker
 }
