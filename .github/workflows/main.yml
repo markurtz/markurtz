@@ -45,6 +45,10 @@ jobs:
     needs: [ci]
     if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/deploy.yml
+    # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
+    # environment, empty while no caller passed secrets on. The repository has no
+    # secrets of its own, so this passes on nothing else.
+    secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
       pages: write
