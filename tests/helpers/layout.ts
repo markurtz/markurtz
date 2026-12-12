@@ -10,7 +10,7 @@
 export const TIERS = ["unit", "integration", "e2e", "helpers", "fixtures"] as const;
 
 /** The one file allowed beside the tier folders. */
-const GUIDE = /^(packages\/[^/]+\/)?tests\/README\.md$/;
+const GUIDE = /^(?:(?:apps|packages|tools)\/[^/]+\/|infra\/)?tests\/README\.md$/;
 
 /** Where a test file's unit tests may look instead of mirroring one source file. */
 const RULES_FOLDER = "source";
@@ -25,7 +25,7 @@ const GITHUB_FOLDER = "github";
  */
 export const layoutProblem = (file: string): string | undefined => {
   if (GUIDE.test(file)) return undefined;
-  const m = /^(?:packages\/[^/]+\/)?tests\/([^/]+)\/(.+)$/.exec(file);
+  const m = /^(?:(?:apps|packages|tools)\/[^/]+\/|infra\/)?tests\/([^/]+)\/(.+)$/.exec(file);
   if (!m) return "sits outside a tier folder (tests/unit, integration, e2e, helpers or fixtures)";
   const [, tier, rest] = m as unknown as [string, string, string];
   if (!(TIERS as readonly string[]).includes(tier))
@@ -40,6 +40,8 @@ export const layoutProblem = (file: string): string | undefined => {
       : undefined;
   if (tier === "e2e")
     return rest.endsWith(".spec.ts") ? undefined : "is not a .spec.ts file (Playwright)";
+  // OpenTofu's own tests, which `tofu test` runs.
+  if (file.startsWith("infra/tests/unit/") && rest.endsWith(".tftest.hcl")) return undefined;
   if (!rest.endsWith(".test.ts")) return "is not a .test.ts file";
   if (tier === "unit" && rest.endsWith(".browser.test.ts") && !rest.startsWith("scripts/"))
     return "is a browser test outside tests/unit/scripts/";
@@ -48,7 +50,7 @@ export const layoutProblem = (file: string): string | undefined => {
 
 /**
  * The source files a unit test may mirror: `tests/unit/lib/html.test.ts` →
- * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.config/mise/tasks/x/y.ts` (or the
+ * `src/lib/html.ts`; `tests/unit/tasks/x/y.test.ts` → `.mise/tasks/x/y.ts` (or the
  * bash task `y`, or the library `y.sh`);
  * `tests/unit/github/scripts/x.test.ts` → `.github/scripts/x.mjs`; a package's tests mirror its
  * own `src/`. Tests in `tests/unit/source/` are rules over the whole source, and the rest of
@@ -57,7 +59,9 @@ export const layoutProblem = (file: string): string | undefined => {
  * @returns The candidate source paths, or nothing for a rules test.
  */
 export const mirrorsOf = (file: string): string[] | undefined => {
-  const m = /^(packages\/[^/]+\/)?tests\/unit\/(.+?)(\.browser)?\.test\.ts$/.exec(file);
+  const m = /^((?:apps|packages|tools)\/[^/]+\/)?tests\/unit\/(.+?)(\.browser)?\.test\.ts$/.exec(
+    file,
+  );
   if (!m) return [];
   const [, pkg = "", path] = m as unknown as [string, string | undefined, string];
   if (path.startsWith(`${RULES_FOLDER}/`)) return undefined;
@@ -67,7 +71,7 @@ export const mirrorsOf = (file: string): string[] | undefined => {
     );
   if (!pkg && path.startsWith(`${GITHUB_FOLDER}/`)) return undefined;
   const base = path.startsWith("tasks/")
-    ? `.config/mise/tasks/${path.slice("tasks/".length)}`
+    ? `.mise/tasks/${path.slice("tasks/".length)}`
     : `${pkg}src/${path}`;
   // Tasks may be bash: a script with no extension, or a sourced .sh library.
   return [".ts", ".js", ".astro", "", ...(path.startsWith("tasks/") ? [".sh"] : [])].map(
@@ -93,7 +97,7 @@ const HAND_BUILT = [
 /** The problem with a test file's text, or nothing. */
 export const textProblem = (file: string, text: string): string | undefined => {
   if (!text.startsWith(HEADER_LINE)) return "does not start with the SPDX header";
-  if (!/^(?:packages\/[^/]+\/)?tests\/helpers\//.test(file) && HAND_BUILT.some((r) => r.test(text)))
+  if (!/(?:^|\/)tests\/helpers\//.test(file) && HAND_BUILT.some((r) => r.test(text)))
     return "builds a content record by hand: use a builder from tests/helpers/builders.ts";
   return undefined;
 };

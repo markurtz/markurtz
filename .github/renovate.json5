@@ -56,7 +56,7 @@
     },
     {
       description: "mise lockfile sidecars belong only to the mise manager.",
-      matchFileNames: ["**/.config/mise/locks/**", "**/.mise/locks/**"],
+      matchFileNames: ["**/.mise/locks/**"],
       matchManagers: ["!mise"],
       enabled: false,
     },

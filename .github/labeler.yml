@@ -11,7 +11,7 @@ block:node:
           - ".npmrc"
           - ".config/oxfmtrc.json"
           - ".config/oxlintrc.json"
-          - ".config/mise/tasks/node/**"
+          - ".mise/tasks/node/**"
 block:web:
   - changed-files:
       - any-glob-to-any-file:
@@ -19,12 +19,38 @@ block:web:
           - "packages/**"
           - "public/**"
           - "tests/**"
-          - "content/**"
-          - "design/**"
           - "astro.config.mjs"
           - "tsconfig.json"
           - "vitest.config.ts"
           - "playwright.config.ts"
           - "lighthouserc.json"
           - ".config/coverage.toml"
-          - ".config/mise/tasks/web/**"
+          - ".mise/tasks/**"
+block:api:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "apps/api/**"
+          - "packages/media-contract/**"
+          - "src/components/ClientPortal.astro"
+          - "src/pages/clients/**"
+          - "src/pages/s/**"
+          - "src/scripts/clients/**"
+          - "site.wrangler.jsonc"
+          - "tests/helpers/**"
+          - ".config/coverage.toml"
+          - ".mise/tasks/api/**"
+block:media:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "tools/media/**"
+          - "packages/media-contract/**"
+          - "src/lib/content/**"
+          - "tests/helpers/**"
+          - ".config/coverage.toml"
+          - ".mise/tasks/media/**"
+block:infra:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "infra/**"
+          - ".config/tflint.hcl"
+          - ".mise/tasks/infra/**"

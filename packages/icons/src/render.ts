@@ -58,13 +58,11 @@ const LEANED: Record<string, Leaned> = Object.fromEntries(
     .map(([k, g]) => [k, { p: (g.p ?? []).map(leanLine), ...(g.d ? { d: leanLine(g.d) } : {}) }]),
 );
 
-const pts = (s: string | undefined): Point[] =>
+const pts = (s: string): Point[] =>
   s
-    ? s
-        .trim()
-        .split(/\s+/)
-        .map((q) => q.split(",").map(Number) as Point)
-    : [];
+    .trim()
+    .split(/\s+/)
+    .map((q) => q.split(",").map(Number) as Point);
 const r2 = (v: number): number => +v.toFixed(2);
 
 /** Dot spacing, dot radius and base line width for each detail level, in grid units. */

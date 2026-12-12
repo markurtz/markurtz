@@ -10,7 +10,7 @@ import { describe, expect, test } from "vitest";
 import { actions, workflows } from "../../helpers/workflows";
 
 const INSIGHTS = ".github/security-insights.yml";
-const TASKS = ".config/mise/tasks";
+const TASKS = ".mise/tasks";
 
 /** The tool names under `repository.security.tools`. */
 const toolsOf = (text: string): string[] =>

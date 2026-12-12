@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Reads `content/` the way the content collections do, for code that runs outside Astro: the
+ * Reads `src/content/` the way the content collections do, for code that runs outside Astro: the
  * README generator and the tests. `src/content.config.ts` uses the same parsers and schemas, so
  * both see the same records.
  *
@@ -41,7 +41,7 @@ import {
 } from "./load.ts";
 
 /** The content folder, relative to the repo. */
-export const CONTENT_DIR = "content";
+export const CONTENT_DIR = "src/content";
 
 /** The parser for a single-document file, such as `uses.yaml`: one entry, named after the file. */
 export const documentEntry =
@@ -87,7 +87,7 @@ const yamlOf = (file: string): unknown => {
   }
 };
 
-/** The hosted posts' folders: every `content/posts/<folder>/index.mdx` but the `_` templates. */
+/** The hosted posts' folders: every `src/content/posts/<folder>/index.mdx` but the `_` templates. */
 export const hostedFolders = (root = CONTENT_DIR): string[] => {
   const dir = join(root, POSTS_DIR);
   return existsSync(dir)

@@ -17,6 +17,8 @@
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/source-serif-4": "catalog:",
     "@markurtz/icons": "workspace:*",
+    "@markurtz/media-contract": "workspace:*",
+    "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"

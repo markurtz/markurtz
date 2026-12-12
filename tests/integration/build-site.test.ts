@@ -17,7 +17,7 @@ describe("buildTarget", { tags: ["regression"] }, () => {
   test("a failed build throws with its output, and keeps the original error as the cause", () => {
     const failure = Object.assign(new Error("Command failed: pnpm exec astro build"), {
       stdout: "building pages\n",
-      stderr: "content/studio/ is not valid\n",
+      stderr: "src/content/studio/ is not valid\n",
     });
     const run: Runner = () => {
       throw failure;
@@ -29,7 +29,7 @@ describe("buildTarget", { tags: ["regression"] }, () => {
       thrown = error;
     }
     expect((thrown as Error).message).toBe(
-      "The dev build failed:\nbuilding pages\ncontent/studio/ is not valid\n",
+      "The dev build failed:\nbuilding pages\nsrc/content/studio/ is not valid\n",
     );
     expect((thrown as Error).cause).toBe(failure);
   });

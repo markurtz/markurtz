@@ -4,7 +4,7 @@
 # What the client Worker needs, once per environment: a private bucket of galleries, a KV
 # namespace for the revoked list and share records, and its routes. Dev has its own of each and
 # only ever holds sample galleries. The Worker's code and its signing secret are wrangler's
-# (api/wrangler.jsonc), so the secret never enters this state.
+# (apps/api/wrangler.jsonc), so the secret never enters this state.
 
 locals {
   # Both buckets were made by hand (DEVELOPING.md, Photos and films, and Client galleries) and are imported.
@@ -14,16 +14,6 @@ locals {
   }
   # The paths the client Worker answers on each host; the site's Worker has the rest.
   client_paths = ["clients/api/*", "s/*"]
-}
-
-import {
-  to = cloudflare_r2_bucket.clients["production"]
-  id = "${var.account_id}/markurtz-clients/default"
-}
-
-import {
-  to = cloudflare_r2_bucket.clients["dev"]
-  id = "${var.account_id}/markurtz-clients-dev/default"
 }
 
 resource "cloudflare_r2_bucket" "clients" {
@@ -48,9 +38,9 @@ resource "cloudflare_workers_kv_namespace" "links" {
   }
 }
 
-# The KV namespace ids go in api/wrangler.jsonc, which binds them.
+# The KV namespace ids go in apps/api/wrangler.jsonc, which binds them.
 output "links_namespace_ids" {
-  description = "The client Worker's KV namespace id per environment, for api/wrangler.jsonc."
+  description = "The client Worker's KV namespace id per environment, for apps/api/wrangler.jsonc."
   value       = { for env, ns in cloudflare_workers_kv_namespace.links : env => ns.id }
 }
 

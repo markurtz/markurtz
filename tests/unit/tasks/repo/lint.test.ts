@@ -27,18 +27,18 @@ const TOOLS: Record<string, Fake> = Object.fromEntries(
 
 describe("repo:lint lockfiles", { tags: ["sanity"] }, () => {
   test("checks mise.lock every time, and passes without an actions.lock", () => {
-    const run = runTask(".config/mise/tasks/repo/lint", TOOLS);
+    const run = runTask(".mise/tasks/repo/lint", TOOLS);
     expect(run.code).toBe(0);
     expect(readIn(run.dir, "mise.log")).toBe("lock --check\n");
   });
 
   test("fails when mise lock --check does, as with no mise.lock", () => {
-    const run = runTask(".config/mise/tasks/repo/lint", { ...TOOLS, mise: { code: 1 } });
+    const run = runTask(".mise/tasks/repo/lint", { ...TOOLS, mise: { code: 1 } });
     expect(run.code).toBe(1);
   });
 
   test("fails on a committed actions.lock", () => {
-    const run = runTask(".config/mise/tasks/repo/lint", TOOLS, {
+    const run = runTask(".mise/tasks/repo/lint", TOOLS, {
       files: { ".github/workflows/actions.lock": "version: v0.0.3\n" },
     });
     expect(run.code).toBe(1);

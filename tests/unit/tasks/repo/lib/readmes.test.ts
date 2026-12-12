@@ -16,7 +16,7 @@ import {
   strip,
   TODO,
   triggers,
-} from "../../../../../.config/mise/tasks/repo/lib/readmes";
+} from "../../../../../.mise/tasks/repo/lib/readmes";
 import { captureConsole } from "../../../../helpers/console";
 import { readIn, tempRepo } from "../../../../helpers/fs";
 
@@ -42,11 +42,11 @@ describe("headerSentence", { tags: ["sanity"] }, () => {
 
 describe("owners and readers", { tags: ["sanity"] }, () => {
   const files = {
-    ".config/mise/tasks/repo/lint": "node .config/mise/tasks/repo/lib/check.ts tool.toml",
-    ".config/mise/tasks/repo/lib/check.ts": "reads tool.toml",
-    ".config/mise/tasks/web/build.ts": "x",
-    ".config/mise/tasks/web/test": "node .config/mise/tasks/lib/shared.ts",
-    ".config/mise/tasks/lib/shared.ts": "reused from .config/mise/tasks/lib/shared.ts",
+    ".mise/tasks/repo/lint": "node .mise/tasks/repo/lib/check.ts tool.toml",
+    ".mise/tasks/repo/lib/check.ts": "reads tool.toml",
+    ".mise/tasks/web/build.ts": "x",
+    ".mise/tasks/web/test": "node .mise/tasks/lib/shared.ts",
+    ".mise/tasks/lib/shared.ts": "reused from .mise/tasks/lib/shared.ts",
     ".pre-commit-config.yaml": "args: [tool.toml]",
     "other.txt": "tool.toml",
   };
@@ -54,9 +54,9 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
 
   test("a task file is its own task, and a helper belongs to the tasks that run it", () => {
     tempRepo(files);
-    expect(owners(all, ".config/mise/tasks/web/build.ts")).toEqual(["web:build"]);
-    expect(owners(all, ".config/mise/tasks/repo/lib/check.ts")).toEqual(["repo:lint"]);
-    expect(owners(all, ".config/mise/tasks/lib/shared.ts")).toEqual(["web:test"]);
+    expect(owners(all, ".mise/tasks/web/build.ts")).toEqual(["web:build"]);
+    expect(owners(all, ".mise/tasks/repo/lib/check.ts")).toEqual(["repo:lint"]);
+    expect(owners(all, ".mise/tasks/lib/shared.ts")).toEqual(["web:test"]);
     expect(owners(all, "other.txt")).toEqual([]);
   });
 
@@ -99,7 +99,7 @@ describe("render", { tags: ["sanity"] }, () => {
     const files = {
       ".config/kept.toml": "",
       ".config/new.toml": "",
-      ".config/mise/tasks/repo/lint": "kept.toml",
+      ".mise/tasks/repo/lint": "kept.toml",
     };
     tempRepo(files);
     expect(render(".config/README.md", CONFIG, Object.keys(files))).toBe(

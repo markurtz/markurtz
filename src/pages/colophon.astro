@@ -9,7 +9,7 @@ import Prose from "../components/Prose.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
-import { palette } from "../lib/tokens";
+import { palette } from "@markurtz/tokens";
 
 Astro.locals.ctx = pageContext("colophon/");
 const copy = pageCopy("colophon");
@@ -20,7 +20,7 @@ const REPO = "https://github.com/markurtz/markurtz";
 const PALETTE = new Map(Object.entries(palette).map(([name, hex]) => [hex.toLowerCase(), name]));
 const swatch = (hex: string): string => {
   const name = PALETTE.get(hex.toLowerCase());
-  if (!name) throw new Error(`Colophon swatch ${hex} is not a palette color in src/lib/tokens.ts`);
+  if (!name) throw new Error(`Colophon swatch ${hex} is not a palette color in @markurtz/tokens`);
   return `colo-chip colo-chip--${name}`;
 };
 ---

@@ -4,7 +4,7 @@
 # ==============================================================================
 # Repository settings as code
 # ==============================================================================
-# .config/mise/tasks/repo/lib/settings.ts reads this file: `mise run lint` checks
+# .mise/tasks/repo/lib/settings.ts reads this file: `mise run lint` checks
 # its shape, `mise run scan --settings` lists what differs on GitHub (periodic.yml
 # runs it on Sundays), and `mise run setup --settings` applies it with an admin
 # token (GH_TOKEN, or `gh auth login`). Edit here, then apply; a change made in
@@ -219,3 +219,18 @@ description = "Changes the node block"
 name = "block:web"
 color = "c2e0c6"
 description = "Changes the web block"
+
+[[labels]]
+name = "block:api"
+color = "c2e0c6"
+description = "Changes the api block"
+
+[[labels]]
+name = "block:media"
+color = "c2e0c6"
+description = "Changes the media block"
+
+[[labels]]
+name = "block:infra"
+color = "c2e0c6"
+description = "Changes the infra block"

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, expect, test } from "vitest";
-import { cells, triggers } from "../../../.config/mise/tasks/repo/lib/readmes";
+import { cells, triggers } from "../../../.mise/tasks/repo/lib/readmes";
 import { workflows } from "../../helpers/workflows";
 
 const README = ".github/WORKFLOWS.md";

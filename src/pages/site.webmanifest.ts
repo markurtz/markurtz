@@ -3,7 +3,7 @@
 
 // The web app manifest, written at build time so its colors come from the tokens.
 import type { APIRoute } from "astro";
-import { dark, palette } from "../lib/tokens";
+import { dark, palette } from "@markurtz/tokens";
 
 /** The manifest: the dark page behind the app's splash, and navy for its frame. */
 export const manifest = {

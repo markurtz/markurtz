@@ -12,7 +12,7 @@ import {
   OUTPUT,
   render,
   SETTINGS,
-} from "../../../../../.config/mise/tasks/repo/lib/devcontainer";
+} from "../../../../../.mise/tasks/repo/lib/devcontainer";
 import { captureConsole } from "../../../../helpers/console";
 import { readIn, tempDir } from "../../../../helpers/fs";
 

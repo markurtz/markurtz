@@ -31,11 +31,11 @@ afterEach(() => {
   for (const dir of copies.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A copy of content/ with one file changed, read the way the site reads it. */
+/** A copy of src/content/ with one file changed, read the way the site reads it. */
 const readWith = (file: string, change: (data: unknown) => unknown): (() => unknown) => {
   const root = mkdtempSync(join(tmpdir(), "content-"));
   copies.push(root);
-  cpSync("content", root, { recursive: true });
+  cpSync("src/content", root, { recursive: true });
   const path = join(root, file);
   writeFileSync(path, stringify(change(parse(readFileSync(path, "utf8")))));
   return () => readContent(root);
@@ -144,11 +144,11 @@ describe("content", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A copy of content/ to change by hand. */
+/** A copy of src/content/ to change by hand. */
 const copyOf = (): string => {
   const root = mkdtempSync(join(tmpdir(), "content-"));
   copies.push(root);
-  cpSync("content", root, { recursive: true });
+  cpSync("src/content", root, { recursive: true });
   return root;
 };
 
@@ -212,7 +212,10 @@ describe("page files", { tags: ["sanity"] }, () => {
 
 /** The example post with another date. */
 const examplePost = (date: string): string =>
-  readFileSync("content/posts/_example/index.mdx", "utf8").replace(/^date: .*$/m, `date: ${date}`);
+  readFileSync("src/content/posts/_example/index.mdx", "utf8").replace(
+    /^date: .*$/m,
+    `date: ${date}`,
+  );
 
 describe("hosted posts", { tags: ["sanity"] }, () => {
   test("the template folder is never read", () => {
@@ -424,4 +427,4 @@ describe("field rules", { tags: ["sanity"] }, () => {
 
 /** The first committed album, as its file holds it. */
 const readStudio = (): Record<string, unknown> =>
-  parse(readFileSync("content/studio/antarctica.yaml", "utf8")) as Record<string, unknown>;
+  parse(readFileSync("src/content/studio/antarctica.yaml", "utf8")) as Record<string, unknown>;

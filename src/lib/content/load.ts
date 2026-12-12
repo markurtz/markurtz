@@ -87,12 +87,12 @@ export const collectionPath = (name: RecordCollection | DocumentCollection): str
   !["posts", "roles", "education", "software", "research", "talks", "workshop", "studio"].includes(
     name,
   )
-    ? `content/${name}.yaml`
-    : `content/${name}/`;
+    ? `src/content/${name}.yaml`
+    : `src/content/${name}/`;
 
 /** Content that does not hold together. The message names the file and the record. */
 export class ContentError extends Error {
-  /** The file or folder, such as `content/software/`. */
+  /** The file or folder, such as `src/content/software/`. */
   readonly file: string;
   /** One line per problem. */
   readonly issues: readonly string[];
@@ -218,7 +218,7 @@ export const assemble = (c: Collections): Content => {
       TAG_GROUPS.flatMap((g) =>
         (m.tags?.[g] ?? [])
           .filter((t) => !c.labels.media[g].includes(t))
-          .map((t) => `${m.key}: unknown ${g} tag "${t}"; add it to content/labels.yaml`),
+          .map((t) => `${m.key}: unknown ${g} tag "${t}"; add it to src/content/labels.yaml`),
       ),
     ),
   );

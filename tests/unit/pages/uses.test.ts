@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// Uses: the gear list from content/uses.yaml.
+// Uses: the gear list from src/content/uses.yaml.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { pageCopy } from "../../../src/lib/content";

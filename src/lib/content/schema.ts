@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Zod schemas for every content collection in `content/`. `src/content.config.ts` gives them to
+ * Zod schemas for every content collection in `src/content/`. `src/content.config.ts` gives them to
  * Astro, and `files.ts` reads the same files for the scripts and tests that run outside Astro. The
  * schemas that use labels are built from `labels.yaml`, so a record with an unknown label fails.
  *
@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { MEDIA_KEY, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "../media-files.ts";
+import { MEDIA_KEY, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -51,9 +51,9 @@ const oneOf = (list: readonly string[], what: string): z.ZodString =>
     .string()
     .refine((v) => list.includes(v), {
       error: (issue) =>
-        `unknown ${what} label "${String(issue.input)}"; add it to content/labels.yaml`,
+        `unknown ${what} label "${String(issue.input)}"; add it to src/content/labels.yaml`,
     })
-    // Names the list in content/README.md.
+    // Names the list in src/content/README.md.
     .meta({ "x-labels": what });
 
 const text = z.string().min(1);
@@ -254,7 +254,7 @@ export const schemasFor = (labels: Labels) => {
     /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
     photos: z.array(text).default([]),
     /**
-     * Photo numbers --prune removed, which web:setup --media never gives out again, so an address
+     * Photo numbers --prune removed, which media:studio never gives out again, so an address
      * never comes back for a different photo.
      */
     retired: z.array(z.number().int().positive()).optional(),
@@ -265,7 +265,7 @@ export const schemasFor = (labels: Labels) => {
     yt: text.optional(),
     pin: z.boolean().optional(),
   });
-  /** An external post's file (`content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
+  /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
   const post = z
     .strictObject({
       title: text,
@@ -287,7 +287,7 @@ export const schemasFor = (labels: Labels) => {
     .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
       error: "an external post needs a url, or archived: true (and no url) when no copy is online",
     });
-  /** A hosted post's front matter (`content/posts/<yyyy-mm>-<slug>/index.mdx`). */
+  /** A hosted post's front matter (`src/content/posts/<yyyy-mm>-<slug>/index.mdx`). */
   const hosted = z.strictObject({
     title: text,
     date: isoDate,
@@ -430,7 +430,7 @@ const needsPreview = (
       code: "custom",
       path: ["preview"],
       message:
-        "a preview for every photo that is not a placeholder: run mise run web:setup --previews",
+        "a preview for every photo that is not a placeholder: run mise run media:studio --previews",
     });
 };
 
@@ -509,7 +509,7 @@ const sectionCopy = z.strictObject({
 });
 
 /**
- * `content/pages/<lang>/<page>.md`: one page's words. The front matter holds the head and header
+ * `src/content/pages/<lang>/<page>.md`: one page's words. The front matter holds the head and header
  * lines and the page's short copy; the body holds its prose, in Markdown.
  */
 export const pageSchema = z.strictObject({

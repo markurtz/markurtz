@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The share page's rewriting and its one-line description, with a stand-in for the runtime's
+// HTMLRewriter; the integration tests run the real one on the built page.
+import { describe, expect, test } from "vitest";
+import { describeShare, sharePage } from "../../src/page";
+import { SHELL } from "../helpers/fakes";
+import { useFakeRewriter } from "../helpers/html-rewriter";
+
+describe("describeShare", { tags: ["sanity"] }, () => {
+  test.each([
+    [1, false, "1 photo from Alex and Sam"],
+    [12, false, "12 photos from Alex and Sam"],
+    [12, true, "The whole gallery from Alex and Sam"],
+  ])("%i photos, whole: %s → %s", (count, whole, text) => {
+    expect(describeShare("Alex and Sam", count, whole)).toBe(text);
+  });
+});
+
+const page = async (title = "Alex and Sam") => {
+  useFakeRewriter();
+  const res = sharePage(
+    new Response(SHELL, { headers: { etag: '"x"', "content-length": "9", "x-kept": "1" } }),
+    { title, description: "2 photos", image: "https://markurtz.com/s/t/preview.jpg" },
+  );
+  return { res, html: await res.text() };
+};
+
+describe("sharePage", { tags: ["sanity"] }, () => {
+  test("makes links that climb a folder absolute, and leaves text that looks like one", async () => {
+    const { html } = await page();
+    expect(html).toContain('href="/studio/"');
+    expect(html).toContain('href="/_astro/a.css"');
+    expect(html).toContain('<p>="../</p>');
+  });
+
+  test("replaces the site's preview tags, escaping the title", async () => {
+    const { html } = await page('A "B" <C> & D');
+    expect(html).not.toContain('content="Site"');
+    expect(html.match(/og:title/g)).toHaveLength(1);
+    expect(html.match(/twitter:card/g)).toHaveLength(1);
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).toContain("A &quot;B&quot;");
+  });
+
+  test("is never stored, and drops headers that describe the site's own page", async () => {
+    const { res } = await page();
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("etag")).toBeNull();
+    expect(res.headers.get("content-length")).toBeNull();
+    expect(res.headers.get("x-kept")).toBe("1");
+  });
+});

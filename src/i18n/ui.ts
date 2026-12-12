@@ -4,7 +4,7 @@
 /**
  * Interface strings, keyed by language, as Astro's i18n recipe sets them out. English is the only
  * language and the default; a second one adds its keys here and falls back to English for the rest.
- * Held facts use the same two marks as content/.
+ * Held facts use the same two marks as src/content/.
  *
  * @module
  */

@@ -5,11 +5,11 @@
 // @vitest-environment node
 // The README's generated blocks and the content guide: each
 // block is rewritten from content, text outside the markers is kept, and `--check` fails when the
-// README or content/README.md is stale.
+// README or src/content/README.md is stale.
 import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { GUIDE } from "../../../../../.config/mise/tasks/repo/lib/content-guide";
+import { GUIDE } from "../../../../../.mise/tasks/repo/lib/content-guide";
 import {
   blocks,
   fill,
@@ -18,7 +18,7 @@ import {
   POSTS,
   README,
   readOr,
-} from "../../../../../.config/mise/tasks/repo/lib/readme";
+} from "../../../../../.mise/tasks/repo/lib/readme";
 import { buildContent, buildPost, buildRepo, buildTalk } from "../../../../helpers/builders";
 import { captureConsole } from "../../../../helpers/console";
 import { readIn, repoFile, tempDir, writeIn } from "../../../../helpers/fs";
@@ -110,7 +110,7 @@ describe("fill", { tags: ["sanity"] }, () => {
 });
 
 describe("main", { tags: ["regression"] }, () => {
-  test("the README and content/README.md are current", () => {
+  test("the README and src/content/README.md are current", () => {
     captureConsole();
     expect(main(true)).toBe(0);
   });
@@ -118,13 +118,13 @@ describe("main", { tags: ["regression"] }, () => {
   test("--check names each stale file; a write fixes them", () => {
     const printed = captureConsole();
     const dir = tempDir({ "src/lib/content/schema.ts": repoFile("src/lib/content/schema.ts") });
-    cpSync("content", join(dir, "content"), { recursive: true });
+    cpSync("src/content", join(dir, "src/content"), { recursive: true });
     writeIn(dir, README, repoFile(README).replace(/(site:talks -->\n)[^<]*/, "$1stale\n"));
     writeIn(dir, GUIDE, "stale");
     expect(main(true, dir)).toBe(1);
     expect(printed.error).toEqual([
-      `${README} is out of date with content/: run \`mise run format\`.`,
-      `${GUIDE} is out of date with content/: run \`mise run format\`.`,
+      `${README} is out of date with src/content/: run \`mise run format\`.`,
+      `${GUIDE} is out of date with src/content/: run \`mise run format\`.`,
     ]);
     expect(main(false, dir)).toBe(0);
     expect(readIn(dir, README)).toBe(repoFile(README));

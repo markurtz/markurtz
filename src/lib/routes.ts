@@ -46,7 +46,7 @@ export interface PageMeta {
 const currentOf = (path: string): string | undefined =>
   siteConfig.menu.find((m) => m.path && path.startsWith(m.path))?.path;
 
-/** A page's row from its words in content/pages. */
+/** A page's row from its words in src/content/pages. */
 const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
   path,
   title: copy.title,

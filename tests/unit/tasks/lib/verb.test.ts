@@ -10,7 +10,7 @@ import { describe, expect, test } from "vitest";
 import { readIn } from "../../../helpers/fs";
 import { runTask } from "../../../helpers/shell";
 
-const TASK = ".config/mise/tasks/lib/verb.sh";
+const TASK = ".mise/tasks/lib/verb.sh";
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 
 describe("verb.sh", { tags: ["sanity"] }, () => {

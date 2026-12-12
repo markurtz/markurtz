@@ -10,7 +10,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { build } from "../../../scripts/build.ts";
+import { build } from "../../../src/build.ts";
 import {
   ALIASES,
   GLYPH_NAMES,

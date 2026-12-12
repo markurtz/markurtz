@@ -14,7 +14,7 @@ import { runTask } from "../../../helpers/shell";
 describe("repo:setup --lock", { tags: ["sanity"] }, () => {
   test("locks the tools, and leaves the workflows' pins alone", () => {
     const run = runTask(
-      ".config/mise/tasks/repo/setup",
+      ".mise/tasks/repo/setup",
       { mise: {}, "gh-actions-lock": {} },
       { env: { usage_lock: "true" } },
     );

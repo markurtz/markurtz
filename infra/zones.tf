@@ -2,8 +2,7 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # The three zones, their DNS records and the two redirect domains' rules. All of them existed
-# before OpenTofu, so each is imported by the id Cloudflare gave it; the import blocks stay so
-# a fresh state can be rebuilt from the account.
+# before OpenTofu, so each is imported by the id Cloudflare gave it (imports.tf).
 
 locals {
   zone_ids = {
@@ -50,12 +49,6 @@ locals {
   }
 }
 
-import {
-  for_each = local.zone_ids
-  to       = cloudflare_zone.zones[each.key]
-  id       = each.value
-}
-
 resource "cloudflare_zone" "zones" {
   for_each = local.zone_ids
 
@@ -66,12 +59,6 @@ resource "cloudflare_zone" "zones" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-import {
-  for_each = local.records
-  to       = cloudflare_dns_record.records[each.key]
-  id       = "${local.zone_ids[each.value.zone]}/${each.value.id}"
 }
 
 resource "cloudflare_dns_record" "records" {
@@ -89,12 +76,6 @@ resource "cloudflare_dns_record" "records" {
   }
 }
 
-import {
-  for_each = local.pages_records
-  to       = cloudflare_dns_record.pages[each.key]
-  id       = "${local.zone_ids["markurtz.com"]}/${each.value.id}"
-}
-
 resource "cloudflare_dns_record" "pages" {
   for_each = local.pages_records
 
@@ -104,12 +85,6 @@ resource "cloudflare_dns_record" "pages" {
   content = each.value.content
   proxied = false
   ttl     = 1
-}
-
-import {
-  for_each = local.redirect_zones
-  to       = cloudflare_ruleset.redirect[each.key]
-  id       = "zones/${local.zone_ids[each.key]}/${each.value.ruleset}"
 }
 
 # Every path on a redirect domain goes to the same path on markurtz.com.

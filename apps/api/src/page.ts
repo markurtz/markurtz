@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The share page: the site's own empty share page (`/s/`), with this share's preview tags in its
+ * head. Rewritten as it streams through, by element and attribute, so no text in the page can be
+ * mistaken for a tag or a link.
+ *
+ * @module
+ */
+
+/** What a chat app shows when the link is pasted. */
+export interface Preview {
+  readonly title: string;
+  readonly description: string;
+  /** The picture's whole address. */
+  readonly image: string;
+}
+
+/** The site's tags about the empty page, which this share's replace. */
+const REPLACED = ['meta[property^="og:"]', 'meta[name^="twitter:"]', 'meta[name="robots"]'];
+
+const escapeAttr = (text: string): string =>
+  text.replace(
+    /[&"<>]/g,
+    (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] as string,
+  );
+
+/** "12 photos from Alex and Sam", or the same for the whole gallery. */
+export const describeShare = (title: string, count: number, whole: boolean): string =>
+  whole
+    ? `The whole gallery from ${title}`
+    : `${count} ${count === 1 ? "photo" : "photos"} from ${title}`;
+
+/**
+ * The page for one share.
+ *
+ * @param shell The site's `/s/` page. It is built one folder deep but served two deep, at
+ *   `/s/<token>`, so its links that climb one folder are made absolute.
+ */
+export const sharePage = (shell: Response, preview: Preview): Response => {
+  const tags = [
+    `<meta property="og:title" content="${escapeAttr(preview.title)}">`,
+    `<meta property="og:description" content="${escapeAttr(preview.description)}">`,
+    `<meta property="og:image" content="${escapeAttr(preview.image)}">`,
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="robots" content="noindex">',
+  ].join("");
+  const rewriter = new HTMLRewriter().on("*", {
+    element(el) {
+      // Copied first: the runtime stops an iteration whose element changes.
+      for (const [name, value] of [...el.attributes] as unknown as [string, string][])
+        if (value.startsWith("../")) el.setAttribute(name, value.slice("..".length));
+    },
+  });
+  for (const selector of REPLACED)
+    rewriter.on(selector, {
+      element(el) {
+        el.remove();
+      },
+    });
+  rewriter.on("head", {
+    element(el) {
+      el.append(tags, { html: true });
+    },
+  });
+  const headers = new Headers(shell.headers);
+  headers.set("cache-control", "private, no-store");
+  headers.delete("content-length");
+  headers.delete("etag");
+  return rewriter.transform(new Response(shell.body, { status: 200, headers }));
+};

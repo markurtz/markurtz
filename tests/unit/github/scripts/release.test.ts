@@ -155,25 +155,25 @@ describe("splitChangelog and section", { tags: ["sanity"] }, () => {
 });
 
 describe("held facts", { tags: ["sanity"] }, () => {
-  test("finds guesses, missing facts and held flags under content/ and src/, with lines", () => {
+  test("finds guesses, missing facts and held flags under src/, with lines", () => {
     repo({
-      "content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
+      "src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
       "src/b.ts": 'const s = "[confirm: when]";\n',
       "docs/c.md": "⟦not scanned⟧\n",
     });
     expect(heldFacts()).toEqual([
-      "content/a.yaml:2: ⟦2019⟧",
-      "content/a.yaml:3: tbd:",
-      "content/a.yaml:5: guessed: true",
       "src/b.ts:1: [confirm: when]",
+      "src/content/a.yaml:2: ⟦2019⟧",
+      "src/content/a.yaml:3: tbd:",
+      "src/content/a.yaml:5: guessed: true",
     ]);
     expect(() => held()).toThrow("4 held facts remain; fill or remove each before a release:\n");
   });
 
   test("skips templates, READMEs, ignored lines and files, binary files and files gone from disk", () => {
     repo({
-      "content/_example/a.mdx": "⟦a⟧\n",
-      "content/README.md": "| `⟦text⟧` | a guess |\n",
+      "src/content/_example/a.mdx": "⟦a⟧\n",
+      "src/content/README.md": "| `⟦text⟧` | a guess |\n",
       "src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
       "src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
       "src/bin.dat": "⟦x⟧\0",
@@ -228,9 +228,9 @@ describe("prepare", { tags: ["sanity"] }, () => {
   });
 
   test("needs a version, and stops while a held fact remains", () => {
-    repo({ "content/a.yaml": "year: ⟦2019⟧\n" });
+    repo({ "src/content/a.yaml": "year: ⟦2019⟧\n" });
     expect(() => prepare(undefined)).toThrow("prepare needs a version, such as 1.2.3");
-    expect(() => prepare("1.0.0")).toThrow("content/a.yaml:1: ⟦2019⟧");
+    expect(() => prepare("1.0.0")).toThrow("src/content/a.yaml:1: ⟦2019⟧");
   });
 });
 

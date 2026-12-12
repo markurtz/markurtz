@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Browser tests of the built client pages (web:build) against the client Worker in the Workers
+// runtime, which each Playwright worker starts for itself (tests/helpers/e2e.ts). live.spec.ts
+// opens the deployed dev site instead.
+import { defineConfig, devices } from "@playwright/test";
+
+/** The tests written for a phone-size window, which only the phone project runs. */
+const PHONE_ONLY = /phone\.spec\.ts$/;
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  forbidOnly: !!process.env["CI"],
+  retries: process.env["CI"] ? 1 : 0,
+  reporter: process.env["CI"] ? [["github"], ["html", { open: "never" }]] : "list",
+  use: { trace: "retain-on-failure" },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: PHONE_ONLY },
+    { name: "chromium-phone", use: { ...devices["Pixel 7"] }, testMatch: PHONE_ONLY },
+  ],
+});

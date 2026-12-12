@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// A gallery on its timeline: one section per part with photos, numbered tiles with their times,
+// the hero's line, selection, and the sticky line's stops.
+import { describe, expect, test } from "vitest";
+import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
+
+const pick = (id: string): HTMLButtonElement => q(`[data-photo="${id}"] .pick`);
+
+describe("a gallery", { tags: ["sanity"] }, () => {
+  test("is laid out by part, leaving out an empty one, with each photo numbered and timed", async () => {
+    await openPortal(fakeWorker());
+    expect(q("[data-title]").textContent).toBe("Alex and Sam");
+    expect(q("[data-meta]").textContent).toBe(
+      "Lakeside · Jun 14, 2026 · 4 photos · last added Jun 28, 2026",
+    );
+    expect([...document.querySelectorAll("[data-part]")].map((s) => s.id)).toEqual([
+      "part-a",
+      "part-b",
+    ]);
+    expect(q("#part-a h2").textContent).toBe("Getting ready2:01 PM to 2:02 PM2 photos");
+    expect(q("#part-b [data-sub]").textContent).toBe("2 photos · Garden");
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+    const tile = q('[data-photo="p3"]');
+    expect(tile.querySelector(".cg-num")?.textContent).toBe("03");
+    expect(tile.querySelector(".cg-time")?.textContent).toBe("4:03 PM");
+    expect(tile.querySelector("img")?.alt).toBe("Photo 3 of Alex and Sam");
+  });
+
+  test("names every place in a part, and one photo's time alone", async () => {
+    const places = ["Garden", "Porch", "Barn"];
+    const photos = GALLERY.photos.map((p, i) =>
+      i < places.length ? { ...p, part: "a", where: places[i] as string } : { ...p, part: "b" },
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    expect(q("#part-a [data-sub]").textContent).toBe("3 photos · Garden, Porch, Barn");
+    expect(q("#part-b h2 small").textContent).toBe("4:04 PM");
+    q('.cg-pop .chip[data-f="kind"][data-v="Candid"]').click();
+    expect(q("#part-a [data-sub]").textContent).toBe("2 photos · Garden and Barn");
+    expect(q('[data-jump="part-b"]').classList.contains("is-off")).toBe(true);
+  });
+
+  test("opening another link lays the gallery out afresh", async () => {
+    await openPortal(fakeWorker());
+    location.hash = "#another.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(document.querySelectorAll("[data-jump]")).toHaveLength(2);
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  test("a view-only link offers no downloads", async () => {
+    await openPortal(fakeWorker({ download: false }));
+    expect(q("[data-download-view]").hidden).toBe(true);
+    expect(document.querySelectorAll("[data-photo-dl]:not([hidden])")).toHaveLength(0);
+    pick("p2").click();
+    expect(q("[data-sel-download]").hidden).toBe(true);
+  });
+});
+
+describe("selecting", { tags: ["regression"] }, () => {
+  test("picks toggle, and a photo a filter hides leaves the selection", async () => {
+    await openPortal(fakeWorker());
+    pick("p2").click();
+    pick("p1").click();
+    pick("p1").click();
+    expect(q("[data-sel-count]").textContent).toBe("1 selected");
+    expect(pick("p2").getAttribute("aria-pressed")).toBe("true");
+    const candid = q('.cg-pop .chip[data-f="kind"][data-v="Candid"]');
+    candid.click();
+    expect(q("[data-selbar]").hidden).toBe(true);
+    candid.click();
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(q("[data-selbar]").hidden).toBe(true);
+    pick("p4").click();
+    q("[data-sel-clear]").click();
+    expect(q("[data-selbar]").hidden).toBe(true);
+  });
+});
+
+describe("the sticky line", { tags: ["regression"] }, () => {
+  test("a stop scrolls to its part, unless a filter hides it", async () => {
+    await openPortal(fakeWorker());
+    q('[data-jump="part-b"]').click();
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth" }));
+    const calls = (scrollTo as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    q("#part-b").hidden = true;
+    q('[data-jump="part-b"]').click();
+    expect(scrollTo).toHaveBeenCalledTimes(calls);
+  });
+
+  test("marks the part in view, and stops when another view is showing", async () => {
+    await openPortal(fakeWorker());
+    const head = document.createElement("header");
+    head.className = "site-head";
+    head.style.position = "sticky";
+    document.body.prepend(head);
+    q("#part-b").getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
+    dispatchEvent(new Event("resize"));
+    dispatchEvent(new Event("scroll"));
+    expect(q('[data-jump="part-a"]').getAttribute("aria-current")).toBe("true");
+    expect(q('[data-jump="part-b"]').hasAttribute("aria-current")).toBe(false);
+    q("[data-open-links]").click();
+    q("#part-b").getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    dispatchEvent(new Event("scroll"));
+    expect(q('[data-jump="part-b"]').hasAttribute("aria-current")).toBe(false);
+  });
+});

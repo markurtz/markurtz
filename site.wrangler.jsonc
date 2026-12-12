@@ -6,7 +6,7 @@
 // (infra/site.tf). Headers come from out/_headers, which the build writes.
 //
 // Deploy with the client Worker's wrangler, from the repository root:
-//   pnpm --dir api exec wrangler deploy --config ../site.wrangler.jsonc --env "" (or --env dev)
+//   pnpm --dir apps/api exec wrangler deploy --config ../../site.wrangler.jsonc --env "" (or --env dev)
 //
 // Production (the top level) is deployed from release tags; dev, from main, is built with
 // WEB_PREVIEW=1 so it is never indexed or counted. workers.dev stays on until the cut-over, for

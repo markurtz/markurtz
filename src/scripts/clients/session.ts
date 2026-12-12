@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What the client Worker answers when a link is opened, and where that link's photos live.
+ *
+ * @module
+ */
+
+import type { Gallery } from "@markurtz/media-contract/gallery";
+
+/** The Worker's answer to a link. */
+export interface Session {
+  readonly link: {
+    readonly id: string;
+    readonly kind: "client" | "share";
+    readonly download: boolean;
+    readonly whole: boolean;
+  };
+  readonly gallery: Gallery;
+  /** Where this link's photos and shares live: `/clients/api/t/<id>/`. */
+  readonly base: string;
+}
+
+/** Where the client Worker answers. */
+export const API = "/clients/api/";
+
+/** Whether an address's `#…` is a link's token, and not a place on the page such as `#main`. */
+export const isToken = (text: string): boolean => /^[\w-]+\.[\w-]+$/.test(text);
+
+/** A request with the link's cookie. Undefined when there was no answer at all, as when offline. */
+export const ask = async (url: string, init: RequestInit = {}): Promise<Response | undefined> => {
+  try {
+    return await fetch(url, { credentials: "same-origin", ...init });
+  } catch {
+    return undefined;
+  }
+};
+
+/** Asks the Worker about a token. Undefined when the link no longer works. */
+export const openSession = async (token: string): Promise<Session | undefined> => {
+  const res = await fetch(`${API}session`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    credentials: "same-origin",
+  });
+  if (res.status === 403 || res.status === 429) return undefined;
+  if (!res.ok) throw new Error(`session: ${res.status}`);
+  return (await res.json()) as Session;
+};
+
+/** A photo's address for the open link. */
+export const photoUrl = (s: Session, id: string, size: "thumb" | "web" | "original"): string =>
+  `${s.base}photo/${id}/${size}`;

@@ -20,6 +20,7 @@ describe("ClientPortal.astro", { tags: ["sanity"] }, () => {
     const views = [...doc.querySelectorAll<HTMLElement>("[data-view]")];
     expect(views.map((v) => v.dataset["view"])).toEqual([
       "loading",
+      "retry",
       "none",
       "list",
       "gallery",

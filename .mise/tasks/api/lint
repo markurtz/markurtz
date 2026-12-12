@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Lint and type-check the client Worker"
+#USAGE flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole Worker)"
+#USAGE arg "[paths]..." help="Limit the linter to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.mise/tasks/lib/task.sh
+source .mise/tasks/lib/task.sh
+
+select_files '^apps/api/.*\.[cm]?[jt]s$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
+fi
+# The Worker's code sees only what Workers have; its tests also drive a browser's page.
+step types pnpm exec tsc -p apps/api/tsconfig.json
+step "types (tests)" pnpm exec tsc -p apps/api/tests/tsconfig.json
+exit "$STATUS"

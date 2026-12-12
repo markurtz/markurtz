@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What the Worker remembers about links, in one KV namespace. Client links from Mark are stateless:
+ * only a revoked one leaves a mark. Each share link a client makes has a record, keyed under the
+ * client link it came from, so "Links you've made" is one prefix listing. Deleting a share marks its
+ * record deleted for an hour, after which KV drops it; with no live record a share never opens
+ * again. No record holds a working link: a share's token is signed again when it is listed.
+ *
+ * The free plan allows 1,000 KV writes a day for the whole account, so each client link may make
+ * and delete only so many shares an hour (SHARES_PER_HOUR).
+ *
+ * KV is eventually consistent: a revocation reaches every location within about a minute, which
+ * is also how long a location may keep a read (READ_TTL).
+ *
+ * @module
+ */
+
+import type { Claims } from "@markurtz/media-contract/token";
+
+/** How long, in seconds, a location may serve a cached KV read. KV's minimum. */
+export const READ_TTL = 60;
+/** How many photo ids a share's listing carries, for the thumbnails in "Links you've made". */
+export const LISTED_PHOTOS = 3;
+
+/** How many shares one client link may make and delete in an hour, together. Near enough: KV's
+ * listing lags, so a burst can pass it by what the rate limiter lets through in that minute. */
+export const SHARES_PER_HOUR = 30;
+/** How long a deleted share still counts toward the limit, in seconds. */
+const HOUR_S = 60 * 60;
+
+/** A share link's record. */
+export interface ShareRecord {
+  /** Its fixed set of photos, in gallery order; null for the whole gallery. */
+  readonly photos: readonly string[] | null;
+  readonly download: boolean;
+  /** When it was made, as an ISO time. */
+  readonly made: string;
+  /** When it was deleted, as an ISO time: it no longer opens. */
+  readonly deleted?: string;
+}
+
+/** What the listing of a client link's shares carries for each, as KV metadata (under 1 KB). */
+export interface ShareSummary {
+  /** How many photos it covers; null for the whole gallery. */
+  readonly n: number | null;
+  readonly d: boolean;
+  readonly m: string;
+  /** Its first few photos. */
+  readonly f: readonly string[];
+  /** When it was deleted; none while it is live. */
+  readonly x?: string;
+}
+
+/** A client link's shares, as one listing gives them. */
+export interface Shares {
+  /** The live ones, newest first. */
+  readonly live: readonly (ShareSummary & { readonly id: string })[];
+  /** How many were made or deleted in the last hour. */
+  readonly recent: number;
+}
+
+const revokedKey = (id: string): string => `revoked:${id}`;
+const shareKey = (parent: string, id: string): string => `share:${parent}:${id}`;
+const sharePrefix = (parent: string): string => `share:${parent}:`;
+
+/**
+ * Whether a checked token's link is still live: not revoked, and for a share, its record still
+ * there and its client link not revoked. Gives the share's record, or null for a client link.
+ */
+export const liveRecord = async (
+  kv: KVNamespace,
+  claims: Claims,
+): Promise<{ live: boolean; record: ShareRecord | null }> => {
+  const reads: Promise<unknown>[] = [kv.get(revokedKey(claims.id), { cacheTtl: READ_TTL })];
+  if (claims.kind === "share" && claims.parent !== undefined) {
+    reads.push(kv.get(revokedKey(claims.parent), { cacheTtl: READ_TTL }));
+    reads.push(
+      kv.get<ShareRecord>(shareKey(claims.parent, claims.id), { type: "json", cacheTtl: READ_TTL }),
+    );
+  }
+  const [self, parent, record] = await Promise.all(reads);
+  if (self !== null) return { live: false, record: null };
+  if (claims.kind === "client") return { live: true, record: null };
+  const share = record as ShareRecord | null | undefined;
+  if (parent !== null || !share || share.deleted !== undefined)
+    return { live: false, record: null };
+  return { live: true, record: share };
+};
+
+/** Puts a link on the revoked list, for good. */
+export const revoke = (kv: KVNamespace, id: string): Promise<void> => kv.put(revokedKey(id), "1");
+
+/** Stores a new share's record, with the summary its listing shows. */
+export const putShare = (
+  kv: KVNamespace,
+  parent: string,
+  id: string,
+  record: ShareRecord,
+  first: readonly string[],
+): Promise<void> => {
+  const summary: ShareSummary = {
+    n: record.photos === null ? null : record.photos.length,
+    d: record.download,
+    m: record.made,
+    f: first.slice(0, LISTED_PHOTOS),
+  };
+  return kv.put(shareKey(parent, id), JSON.stringify(record), { metadata: summary });
+};
+
+/** Every share made from a client link: the live ones, and how many changed in the last hour. */
+export const listShares = async (
+  kv: KVNamespace,
+  parent: string,
+  now = Date.now(),
+): Promise<Shares> => {
+  const live: (ShareSummary & { id: string })[] = [];
+  const since = new Date(now - HOUR_S * 1000).toISOString();
+  let recent = 0;
+  let cursor: string | undefined;
+  do {
+    // oxlint-disable-next-line no-await-in-loop -- each page needs the cursor of the one before
+    const page: KVNamespaceListResult<ShareSummary> = await kv.list<ShareSummary>({
+      prefix: sharePrefix(parent),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    for (const { name, metadata } of page.keys) {
+      if (!metadata) continue;
+      if (metadata.m > since) recent++;
+      if (metadata.x === undefined)
+        live.push({ ...metadata, id: name.slice(sharePrefix(parent).length) });
+      else if (metadata.x > since) recent++;
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor !== undefined);
+  return { live: live.toSorted((a, b) => b.m.localeCompare(a.m)), recent };
+};
+
+/**
+ * Deletes a share for good, in one write: its record is marked deleted and KV drops it an hour
+ * later. Only a share made from this client link is touched; false when there is none by that id.
+ */
+export const deleteShare = async (
+  kv: KVNamespace,
+  parent: string,
+  id: string,
+  now = Date.now(),
+): Promise<boolean> => {
+  const key = shareKey(parent, id);
+  const { value, metadata } = await kv.getWithMetadata<ShareRecord, ShareSummary>(key, "json");
+  if (!value || !metadata || value.deleted !== undefined) return false;
+  const deleted = new Date(now).toISOString();
+  await kv.put(key, JSON.stringify({ ...value, deleted }), {
+    metadata: { ...metadata, x: deleted },
+    expirationTtl: HOUR_S,
+  });
+  return true;
+};

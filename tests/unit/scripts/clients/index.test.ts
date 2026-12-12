@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// Opening the portal: from a link, from what this browser remembers, from a share link, and the
+// ways a link can fail.
+import { describe, expect, test, vi } from "vitest";
+import { initClients } from "../../../../src/scripts/clients";
+import { loadSaved, save } from "../../../../src/scripts/clients/store";
+import { fakeWorker, flush, openPortal, q, savedGallery, toast } from "../../../helpers/portal";
+
+const view = (name: string): boolean => !q(`[data-view='${name}']`).hidden;
+
+describe("a client link", { tags: ["smoke"] }, () => {
+  test("opens its gallery, leaves the address bar, and is saved on this browser", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker);
+    expect(worker.seen[0]).toBe("POST /clients/api/session");
+    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/clients/");
+    expect(view("gallery")).toBe(true);
+    expect(loadSaved()).toMatchObject([{ gallery: "alex-sam", token: "client.token", count: 4 }]);
+  });
+});
+
+describe("opening the portal", { tags: ["regression"] }, () => {
+  test("a page without the portal is left alone", () => {
+    expect(() => initClients()).not.toThrow();
+  });
+
+  test("with nothing saved, it says to open the link Mark sent", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    expect(view("none")).toBe(true);
+    expect(worker.seen).toEqual([]);
+    dispatchEvent(new Event("scroll"));
+  });
+
+  test("with one gallery saved, it opens straight away, with no note about saving it", async () => {
+    save({ ...savedGallery("alex-sam"), token: "tok-a" });
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    expect(worker.fetch.mock.calls[0]?.[1]?.headers).toEqual({ authorization: "Bearer tok-a" });
+    expect(view("gallery")).toBe(true);
+    expect(toast()).toBeUndefined();
+  });
+
+  test("a refused link goes to the link-expired page and is forgotten here", async () => {
+    save({ ...savedGallery("alex-sam"), token: "client.token" });
+    const { replace } = await openPortal(fakeWorker({ refuse: true }));
+    expect(replace).toHaveBeenCalledWith("/link-expired/");
+    expect(loadSaved()).toEqual([]);
+  });
+
+  test("a new link in the address opens it; a failed request offers to try again", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    dispatchEvent(new Event("hashchange"));
+    expect(worker.seen).toEqual([]);
+    const answer = worker.fetch.getMockImplementation();
+    worker.fail(500);
+    location.hash = "#fresh.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(view("retry")).toBe(true);
+    // The token is still there, so loading the page again works too.
+    expect(history.replaceState).not.toHaveBeenCalled();
+    if (answer) worker.fetch.mockImplementation(answer);
+    q("[data-retry]").click();
+    await flush();
+    expect(view("gallery")).toBe(true);
+    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/clients/");
+  });
+
+  test("a place on the page, such as the skip link's, is no link", async () => {
+    const worker = fakeWorker();
+    const { replace } = await openPortal(worker);
+    location.hash = "#main";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(view("gallery")).toBe(true);
+    expect(worker.seen.filter((x) => x.includes("session"))).toHaveLength(1);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  test("another gallery closes a share sheet left open on the last one", async () => {
+    await openPortal(fakeWorker());
+    const sheet = q<HTMLDialogElement>("[data-sheet]");
+    const close = vi.fn<() => void>(() => sheet.removeAttribute("open"));
+    sheet.close = close;
+    sheet.setAttribute("open", "");
+    location.hash = "#fresh.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a share link", { tags: ["sanity"] }, () => {
+  test("says whose photos they are, has no way to share, and saves nothing", async () => {
+    const worker = fakeWorker({ kind: "share", download: false });
+    await openPortal(worker, { share: true, hash: "" });
+    expect(worker.fetch.mock.calls[0]?.[1]?.headers).toEqual({
+      authorization: "Bearer share.token",
+    });
+    expect(q("[data-trail]").textContent).toBe(
+      "Shared from Alex and Sam's gallery · Only people with this link can see it",
+    );
+    expect(q("[data-share-view]")).toBeNull();
+    expect(q("[data-sheet]")).toBeNull();
+    expect(document.querySelectorAll("[data-photo-share]:not([hidden])")).toHaveLength(0);
+    expect(document.querySelectorAll(".pick:not([hidden])")).toHaveLength(0);
+    expect(worker.seen).toEqual(["POST /clients/api/session"]);
+    expect(loadSaved()).toEqual([]);
+  });
+
+  test("a refused one goes to the link-expired page, and a new address there is ignored", async () => {
+    const worker = fakeWorker({ refuse: true });
+    const { replace } = await openPortal(worker, { share: true, hash: "" });
+    expect(replace).toHaveBeenCalledWith("/link-expired/");
+    location.hash = "#x";
+    dispatchEvent(new Event("hashchange"));
+    expect(worker.seen).toHaveLength(1);
+  });
+});

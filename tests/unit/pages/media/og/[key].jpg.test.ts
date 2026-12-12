@@ -5,7 +5,7 @@
 // One link-preview image per photo or film page: a path per key with its folders as
 // dashes, and a JPEG for each. The deploy build checks the media host first.
 import { describe, expect, test, vi } from "vitest";
-import { flatKey } from "../../../../../src/lib/media-files";
+import { flatKey } from "@markurtz/media-contract/files";
 import { ogKeys } from "../../../../../src/lib/og";
 
 const page = async (deploy: boolean) => {

@@ -4,7 +4,7 @@
 
 // The client portal: one gallery page, the list of galleries saved on this browser, the page a
 // share link opens and "Links you've made". Everything comes from the client Worker once the
-// link is checked, so the page is a shell that src/scripts/clients.ts fills in. It needs
+// link is checked, so the page is a shell that src/scripts/clients/ fills in. It needs
 // JavaScript and says so. The toolbar is the Studio list's: search and one Filter menu on the
 // right, the count and "Jump to" line under it, and the photos on their timeline rail.
 // Only one view shows at a time. The gallery's title is the page's one h1; the other views,
@@ -50,6 +50,18 @@ const FACETS = [
     </p>
   </section>
 
+  <section class="frame cg-page" data-view="retry" hidden>
+    <div class="center-page stack-s">
+      <h2 class="h1">{str("headingRetry")}</h2>
+      <p class="lede">{str("ledeRetry")}</p>
+      <div class="actions">
+        <button class="btn btn--primary" type="button" data-retry>
+          {str("retry")}
+        </button>
+      </div>
+    </div>
+  </section>
+
   {!share && (
     <section class="frame cg-page" data-view="none" hidden>
       <div class="center-page stack-s">
@@ -76,11 +88,10 @@ const FACETS = [
   <article class="trip" data-view="gallery" hidden>
     <header class="media-hero">
       <div class="media-hero-text frame">
-        <nav class="ph-trail" aria-label={str("trailClient")}>
+        <nav class="ph-trail" aria-label={str("trailLabel")}>
           <ol role="list">
             <li>
-              <Icon name="lock" />
-              <span>{share ? str("trailShare") : str("trailClient")}</span>
+              <span data-trail>{share ? str("upShare") : str("trailClient")}</span>
             </li>
           </ol>
         </nav>
@@ -183,7 +194,7 @@ const FACETS = [
   {!share && (
     <section class="frame cg-page" data-view="links" hidden>
       <p class="eyebrow">
-        <a href="#" data-to-gallery>
+        <a class="cg-back" href="#" data-to-gallery>
           <Icon name="arrow-left" />
           <span data-back></span>
         </a>
@@ -217,7 +228,7 @@ const FACETS = [
         <h2 id="cg-sheet-h" data-sheet-title>
           {str("shareGallery")}
         </h2>
-        <p>{str("sheetBody")}</p>
+        <p data-sheet-body>{str("sheetGallery")}</p>
         <label data-sheet-dl hidden>
           <input type="checkbox" data-sheet-check />
           {str("sheetDownload")}
@@ -257,6 +268,7 @@ const FACETS = [
           <Icon name="download" />
         </a>
       </span>
+      <span class="cg-num" aria-hidden="true"></span>
       <span class="cg-time" aria-hidden="true"></span>
     </li>
   </template>

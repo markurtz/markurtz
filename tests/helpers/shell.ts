@@ -37,7 +37,7 @@ const fakeScript = (dir: string, name: string, fake: Fake): string =>
 /**
  * Runs `bash <task>` from a temp folder holding copies of the task and the files it sources.
  *
- * @param task The task's path in the repo, such as `.config/mise/tasks/repo/scan`.
+ * @param task The task's path in the repo, such as `.mise/tasks/repo/scan`.
  * @param fakes The commands to fake, by name.
  * @param options The task's environment (mise's usage_* values and the like), its arguments, the
  *   bash to run it with (`/bin/bash` for macOS's 3.2), and other files the folder holds.
@@ -58,7 +58,7 @@ export const runTask = (
   } = {},
 ): ShellRun => {
   const dir = tempDir(files);
-  for (const file of [task, ".config/mise/tasks/lib/task.sh"]) {
+  for (const file of [task, ".mise/tasks/lib/task.sh"]) {
     writeIn(dir, file, "");
     copyFileSync(file, join(dir, file));
   }

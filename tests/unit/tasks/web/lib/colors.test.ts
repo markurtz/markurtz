@@ -12,12 +12,12 @@ import {
   main as colorMain,
   SOURCE,
   tokenColors,
-} from "../../../../../.config/mise/tasks/web/lib/colors";
-import { dark, light, palette } from "../../../../../src/lib/tokens";
+} from "../../../../../.mise/tasks/web/lib/colors";
+import { dark, light, palette } from "@markurtz/tokens";
 import { captureConsole } from "../../../../helpers/console";
 import { repoFile, tempRepo } from "../../../../helpers/fs";
 
-const tokens = tokenColors(readFileSync("design/tokens.json", "utf8"));
+const tokens = tokenColors(readFileSync("packages/tokens/tokens.json", "utf8"));
 
 describe("the color check", { tags: ["sanity"] }, () => {
   test("a color literal in CSS fails, naming the file, line and value", () => {
@@ -59,11 +59,13 @@ describe("the color check", { tags: ["sanity"] }, () => {
   });
 
   test("prose such as a podcast number isn't read as a color", () => {
-    expect(checkFile("content/talks/x.yaml", 'venue: "podcast #221"', tokens)).toEqual([]);
+    expect(checkFile("src/content/talks/x.yaml", 'venue: "podcast #221"', tokens)).toEqual([]);
   });
 
   test("the generated token files hold their literals by design", () => {
-    expect(checkFile("src/styles/tokens.css", ":root { --x: #123456; }", tokens)).toEqual([]);
+    expect(checkFile("packages/tokens/src/tokens.css", ":root { --x: #123456; }", tokens)).toEqual(
+      [],
+    );
   });
 
   test.each([

@@ -42,7 +42,8 @@ runs:
         {
           echo "list<<HOSTS"
           if [ "$SITE" = "true" ]; then
-            printf '%s\n' media.markurtz.com markurtz.com www.markurtz.com markurtz.github.io scholar.google.com
+            printf '%s\n' media.markurtz.com markurtz.com www.markurtz.com markurtz.github.io scholar.google.com \
+              markjkurtz.com www.markjkurtz.com markkurtzjr.com www.markkurtzjr.com
           fi
           printf '%s\n' "$ALLOW" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
           echo "HOSTS"
@@ -110,8 +111,8 @@ runs:
       continue-on-error: true
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
       with:
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' }}
@@ -124,8 +125,8 @@ runs:
       if: steps.mise.outcome == 'failure'
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.config/mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
       with:
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' }}

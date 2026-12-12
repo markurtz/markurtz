@@ -17,7 +17,7 @@ import {
   imageFile,
   posterFile,
   versionOf,
-} from "../../src/lib/media-files";
+} from "@markurtz/media-contract/files";
 import { repoContent } from "../helpers/builders";
 import { builtSite, OFFLINE_MEDIA } from "../helpers/site";
 

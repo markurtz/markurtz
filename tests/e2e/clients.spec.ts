@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The client portal in a real browser. Against the built site, a stand-in for the client Worker
-// answers /clients/api/: a link opens its gallery, filters and selection work, a share is made,
-// and nothing breaks the CSP. Nightly, against dev.markurtz.com, a short-lived link the run mints
-// (CLIENT_LINK) opens the sample gallery from the real Worker and its photos load.
+// The client portal in every browser the site is tested in, with a stand-in for the client Worker
+// answering /clients/api/: a link opens its gallery, filters and selection work, a share is made,
+// and nothing breaks the CSP. The portal against the real Worker is tested in apps/api/tests/e2e.
 import type { Page, Route } from "@playwright/test";
 import sharp from "sharp";
 import { expect, test, watchCsp } from "../helpers/e2e";
@@ -89,7 +88,7 @@ test.describe("the client portal", () => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
       const csp = await watchCsp(page);
       const worker = await standIn(page);
-      await page.goto("./clients/#a-client-token");
+      await page.goto("./clients/#a-client.token");
       await expect(page.locator("[data-title]")).toHaveText("Sample wedding");
       await expect(page).toHaveURL(/\/clients\/$/);
       await expect(page.locator("li[data-photo]")).toHaveCount(12);
@@ -116,25 +115,3 @@ test.describe("the client portal", () => {
     },
   );
 });
-
-/** A link minted for this run against dev's sample gallery, or nothing outside the nightly run. */
-const CLIENT_LINK = process.env["CLIENT_LINK"] ?? "";
-
-test(
-  "dev.markurtz.com opens the sample gallery from a fresh link, from the real Worker",
-  { tag: ["@sanity", "@on_nightly", "@live"] },
-  async ({ page }) => {
-    test.skip(!CLIENT_LINK, "CLIENT_LINK is minted only by the nightly run");
-    // The whole page is on dev's own host, so let it through.
-    await page.unroute("**/*");
-    const csp = await watchCsp(page);
-    await page.goto(CLIENT_LINK);
-    await expect(page.locator("[data-title]")).not.toBeEmpty();
-    const img = page.locator("li[data-photo] img").first();
-    await expect
-      .poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))
-      .toBeGreaterThan(0);
-    expect(await page.locator("meta[name=robots]").getAttribute("content")).toContain("noindex");
-    expect(await csp()).toEqual([]);
-  },
-);
