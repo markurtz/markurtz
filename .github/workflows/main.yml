@@ -85,6 +85,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: ./.github/actions/setup
         with:
+          block: infra
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com
@@ -97,12 +98,12 @@ jobs:
       - name: Look for anything to apply
         id: plan
         run: |
-          apply=$(mise exec -- tofu -chdir=infra show -json dist/tfplan | node .mise/tasks/infra/lib/plan-check.ts --changes)
+          apply=$(mise exec -- tofu -chdir=infra show -json dist/tfplan | node infra/.mise/lib/plan-check.ts --changes)
           echo "apply=$apply" >> "$GITHUB_OUTPUT"
           echo "infra: the plan has something to apply: $apply" >> "$GITHUB_STEP_SUMMARY"
       - name: Apply
         if: ${{ steps.plan.outputs.apply == 'true' && !inputs.dry_run }}
-        run: mise run infra:apply
+        run: mise run //infra:apply
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
         if: ${{ always() }}

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # The paths that mark each block changed, for ci.yml's changes job
-# (dorny/paths-filter). .github/scripts/blocks.mjs then adds every app block
-# that uses a changed toolchain (web uses node), and every block when `all`
-# matches. repo checks every file (Markdown, YAML, spelling, links...) and runs the
+# (dorny/paths-filter). Each project's own .mise/ and tests/ are in its folder; packages/testing/
+# holds what every project's tests share. The joined tests (tests/) run when the site, the client
+# Worker or a package they build from changes. .github/scripts/blocks.mjs
+# then adds every block that uses a changed toolchain (each TypeScript project uses node), and
+# every block when `all` matches: the root's commands, templates and shared scripts. repo checks every file (Markdown, YAML, spelling, links...) and runs the
 # tests of the workflows and the mise tasks, so any change runs it.
 all:
   - ".mise/config.toml"
   - ".mise/conf.d/**"
-  - ".mise/tasks/lib/**"
+  - ".mise/lib/**"
+  - "mise.lock"
   - ".github/workflows/**"
   - ".github/actions/**"
   - ".github/scripts/**"
@@ -25,30 +28,33 @@ node:
 web:
   - "apps/web/**"
   - "packages/**"
-  - "tests/helpers/**"
   - "tsconfig.json"
   - ".config/coverage.toml"
-  - ".mise/tasks/web/**"
 api:
   - "apps/api/**"
   - "packages/media-contract/**"
-  - "apps/web/src/components/ClientPortal.astro"
-  - "apps/web/src/pages/clients/**"
-  - "apps/web/src/pages/s/**"
-  - "apps/web/src/scripts/clients/**"
-  - "apps/web/wrangler.jsonc"
-  - "apps/web/tests/helpers/**"
-  - "tests/helpers/**"
+  - "packages/testing/**"
+  - "tsconfig.json"
   - ".config/coverage.toml"
-  - ".mise/tasks/api/**"
+tests:
+  - "tests/**"
+  - "apps/web/**"
+  - "apps/api/**"
+  - "packages/**"
+  - "tsconfig.json"
 media:
   - "tools/media/**"
   - "packages/media-contract/**"
+  - "packages/testing/**"
   - "apps/web/src/lib/content/**"
-  - "tests/helpers/**"
+  - "tsconfig.json"
   - ".config/coverage.toml"
-  - ".mise/tasks/media/**"
+packages:
+  - "packages/**"
+  - "tsconfig.json"
+  - ".config/coverage.toml"
 infra:
   - "infra/**"
+  - "packages/testing/**"
   - ".config/tflint.hcl"
-  - ".mise/tasks/infra/**"
+  - ".config/coverage.toml"

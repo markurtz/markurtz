@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The job summary the workflow scripts share: lines go to $GITHUB_STEP_SUMMARY when there is one.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { addSummary } from "../../../scripts/summary.mjs";
+import { withEnv } from "@markurtz/testing/env";
+import { readIn, tempDir } from "@markurtz/testing/fs";
+
+describe("addSummary", { tags: ["sanity"] }, () => {
+  test("appends each line with a newline", () => {
+    const dir = tempDir();
+    withEnv({ GITHUB_STEP_SUMMARY: join(dir, "s.md") });
+    addSummary(["- one"]);
+    addSummary(["- two", "- three"]);
+    expect(readIn(dir, "s.md")).toBe("- one\n- two\n- three\n");
+  });
+
+  test("writes nothing without a summary file, or without lines", () => {
+    const dir = tempDir();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    expect(() => addSummary(["- one"])).not.toThrow();
+    withEnv({ GITHUB_STEP_SUMMARY: join(dir, "s.md") });
+    addSummary([]);
+    expect(existsSync(join(dir, "s.md"))).toBe(false);
+  });
+});

@@ -76,6 +76,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
+          block: infra
           cache: none
       - name: Run full-history and advisory security scans
         env:

@@ -4,7 +4,7 @@
 /**
  * Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts
  * against it. The setup action, the Network check (network.mjs), the local act proxy
- * (.mise/tasks/repo/lib/act.ts) and tests/unit/github/firewall.test.ts all read the list
+ * (.mise/tasks/repo/lib/act.ts) and .github/tests/unit/firewall.test.ts all read the list
  * through this module. No dependencies: it runs with the runner's own Node before mise does.
  *
  * Usage:

@@ -19,8 +19,8 @@ Most workflows use the built-in token only. The Cloudflare deploys and the infra
 | `INFRA` | variable | repository | no | pr.yml, main.yml, periodic.yml: `on` plans infra/ changes on pull requests, applies them on merge and checks for drift on Sundays | `on` once the state bucket and tokens are set up ([DEVELOPING.md](../DEVELOPING.md#set-up-the-state-and-tokens-once)) |
 | `CF_DEPLOY_TOKEN` | secret | environments `cloudflare-dev` and `cloudflare-production` | for Workers | workers.yml: wrangler's deploys | The *Deploy* token ([DEVELOPING.md](../DEVELOPING.md#set-up-the-state-and-tokens-once)) |
 | `CLIENT_SIGNING_SECRET_DEV` | secret | environment `cloudflare-dev` | for the nightly dev check | periodic.yml: mints a two-hour link to dev's sample gallery | The dev client Worker's signing secret, the same value as `wrangler secret put SIGNING_SECRET --env dev`. Never the production secret |
-| `CF_PLAN_TOKEN` | secret | environment `infra-plan` | for infra | pr.yml, periodic.yml: `infra:plan` | The read-only *Plan* token |
-| `CF_APPLY_TOKEN` | secret | environment `infra` | for infra | main.yml: `infra:apply` | The *Apply* token |
+| `CF_PLAN_TOKEN` | secret | environment `infra-plan` | for infra | pr.yml, periodic.yml: `//infra:plan` | The read-only *Plan* token |
+| `CF_APPLY_TOKEN` | secret | environment `infra` | for infra | main.yml: `//infra:apply` | The *Apply* token |
 | `TOFU_STATE_ACCESS_KEY_ID` | secret | environments `infra-plan` and `infra` | for infra | pr.yml, main.yml, periodic.yml: the OpenTofu state | The Access Key ID of the R2 token for `markurtz-tofu-state` only |
 | `TOFU_STATE_SECRET_ACCESS_KEY` | secret | environments `infra-plan` and `infra` | for infra | pr.yml, main.yml, periodic.yml: the OpenTofu state | That token's Secret Access Key |
 

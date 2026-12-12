@@ -11,7 +11,7 @@
 # - The setup action lets through github, github-files, mise and tools, plus site
 #   with its `site` input and any host its `allow` input names.
 # - The firewall steps in the workflows run before the checkout, so they list their
-#   hosts inline; tests/unit/github/firewall.test.ts keeps every one of them here.
+#   hosts inline; .github/tests/unit/firewall.test.ts keeps every one of them here.
 # - unneeded: hosts jobs contact that nothing needs. The firewall never lets them
 #   through; listing them keeps the Network check quiet about them.
 # - runner: GitHub's own runner services, whose hosts come and go (a new glb-<hash> or
@@ -55,7 +55,7 @@ storage.googleapis.com          Chrome for Testing, where cdn.playwright.dev red
 packages.microsoft.com          Microsoft's apt repository, already in the runner's sources
 nodejs.org                      Node.js downloads and its release index
 conda.anaconda.org              conda: tools (exiftool, ffmpeg)
-registry.opentofu.org           OpenTofu's registry: the Cloudflare provider infra:setup installs
+registry.opentofu.org           OpenTofu's registry: the Cloudflare provider infra's setup installs
 
 [site]
 media.markurtz.com              The live media the build checks and nightly browser tests load

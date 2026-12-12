@@ -231,6 +231,16 @@ color = "c2e0c6"
 description = "Changes the media block"
 
 [[labels]]
+name = "block:tests"
+color = "c2e0c6"
+description = "Changes the tests that join the site and the client Worker"
+
+[[labels]]
+name = "block:packages"
+color = "c2e0c6"
+description = "Changes the packages block"
+
+[[labels]]
 name = "block:infra"
 color = "c2e0c6"
 description = "Changes the infra block"

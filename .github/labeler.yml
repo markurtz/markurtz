@@ -17,36 +17,43 @@ block:web:
       - any-glob-to-any-file:
           - "apps/web/**"
           - "packages/**"
-          - "tests/helpers/**"
           - "tsconfig.json"
           - ".config/coverage.toml"
-          - ".mise/tasks/web/**"
 block:api:
   - changed-files:
       - any-glob-to-any-file:
           - "apps/api/**"
           - "packages/media-contract/**"
-          - "apps/web/src/components/ClientPortal.astro"
-          - "apps/web/src/pages/clients/**"
-          - "apps/web/src/pages/s/**"
-          - "apps/web/src/scripts/clients/**"
-          - "apps/web/wrangler.jsonc"
-          - "apps/web/tests/helpers/**"
-          - "tests/helpers/**"
+          - "packages/testing/**"
+          - "tsconfig.json"
           - ".config/coverage.toml"
-          - ".mise/tasks/api/**"
+block:tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "tests/**"
+          - "apps/web/**"
+          - "apps/api/**"
+          - "packages/**"
+          - "tsconfig.json"
 block:media:
   - changed-files:
       - any-glob-to-any-file:
           - "tools/media/**"
           - "packages/media-contract/**"
+          - "packages/testing/**"
           - "apps/web/src/lib/content/**"
-          - "tests/helpers/**"
+          - "tsconfig.json"
           - ".config/coverage.toml"
-          - ".mise/tasks/media/**"
+block:packages:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "packages/**"
+          - "tsconfig.json"
+          - ".config/coverage.toml"
 block:infra:
   - changed-files:
       - any-glob-to-any-file:
           - "infra/**"
+          - "packages/testing/**"
           - ".config/tflint.hcl"
-          - ".mise/tasks/infra/**"
+          - ".config/coverage.toml"
