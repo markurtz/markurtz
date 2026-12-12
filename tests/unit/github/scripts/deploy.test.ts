@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The Pages site's root: the newest release's build in its own worktree, or main's while there
-// is no release, copied into site/ beside main's /dev/ build.
+// The production site's build: the newest release's, in its own worktree, or main's while there
+// is no release, in out/ either way.
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -33,9 +33,9 @@ const runner = (tags: string) => {
   return { run, calls };
 };
 
-/** A checkout with main's build already in site/dev/, and a scratch folder. */
+/** A checkout, and a scratch folder. */
 const workspace = () => {
-  const cwd = tempDir({ "site/dev/index.html": "dev" });
+  const cwd = tempDir();
   const tmp = tempDir();
   withEnv({ GITHUB_STEP_SUMMARY: join(tmp, "summary.md") });
   return { cwd, tmp };
@@ -64,9 +64,8 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
       "release: mise run build",
       `${here}: git rev-parse --short HEAD`,
     ]);
-    expect(readIn(cwd, "site/index.html")).toBe(join(tmp, "release"));
-    expect(readIn(cwd, "site/dev/index.html")).toBe("dev");
-    expect(readIn(tmp, "summary.md")).toBe("- root: v1.0.0, /dev/: main (abc1234)\n");
+    expect(readIn(cwd, "out/index.html")).toBe(join(tmp, "release"));
+    expect(readIn(tmp, "summary.md")).toBe("- root: v1.0.0\n");
   });
 
   test("with no release yet, the root is main's own build", () => {
@@ -77,10 +76,10 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
     expect(calls.filter((c) => c.includes("mise"))).toEqual([
       `${cwd.split("/").pop()}: mise run build`,
     ]);
-    expect(readIn(cwd, "site/index.html")).toBe(cwd);
+    expect(readIn(cwd, "out/index.html")).toBe(cwd);
     expect(existsSync(join(tmp, "release"))).toBe(false);
     expect(printed.log.join("\n")).toContain("No release yet");
-    expect(readIn(tmp, "summary.md")).toBe("- root: main, /dev/: main (abc1234)\n");
+    expect(readIn(tmp, "summary.md")).toBe("- root: main (abc1234)\n");
   });
 });
 
@@ -103,7 +102,7 @@ describe("buildRoot's defaults", { tags: ["sanity"] }, () => {
     const { run, calls } = runner("v1.0.0\n");
     buildRoot({ run });
     expect(calls).toContain("release: mise run build");
-    expect(existsSync(join(realpathSync(cwd), "site", "index.html"))).toBe(true);
+    expect(existsSync(join(realpathSync(cwd), "out", "index.html"))).toBe(true);
   });
 });
 
@@ -112,7 +111,7 @@ describe("main", { tags: ["sanity"] }, () => {
     captureConsole();
     const { cwd, tmp } = workspace();
     expect(main(["root"], { run: runner("").run, cwd, tmp })).toBe(0);
-    expect(existsSync(join(cwd, "site", "index.html"))).toBe(true);
+    expect(existsSync(join(cwd, "out", "index.html"))).toBe(true);
   });
 
   test("anything but root prints the usage", () => {

@@ -38,12 +38,6 @@ import {
 }
 
 import {
-  for_each = local.pages_records
-  to       = cloudflare_dns_record.pages[each.key]
-  id       = "${local.zone_ids["markurtz.com"]}/${each.value.id}"
-}
-
-import {
   for_each = local.redirect_zones
   to       = cloudflare_ruleset.redirect[each.key]
   id       = "zones/${local.zone_ids[each.key]}/${each.value.ruleset}"

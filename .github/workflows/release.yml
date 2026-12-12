@@ -235,8 +235,6 @@ jobs:
       dry_run: ${{ inputs.dry_run == true }}
     permissions:
       contents: read
-      pages: write
-      id-token: write
 
   ci-failure:
     name: CI failure

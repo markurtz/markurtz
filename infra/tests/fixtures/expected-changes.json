@@ -1,4 +1,15 @@
 {
   "change": [],
-  "destroy": []
+  "destroy": [
+    "cloudflare_dns_record.pages[\"A 108\"]",
+    "cloudflare_dns_record.pages[\"A 109\"]",
+    "cloudflare_dns_record.pages[\"A 110\"]",
+    "cloudflare_dns_record.pages[\"A 111\"]",
+    "cloudflare_dns_record.pages[\"AAAA 8000\"]",
+    "cloudflare_dns_record.pages[\"AAAA 8001\"]",
+    "cloudflare_dns_record.pages[\"AAAA 8002\"]",
+    "cloudflare_dns_record.pages[\"AAAA 8003\"]",
+    "cloudflare_dns_record.pages[\"www\"]",
+    "cloudflare_dns_record.pages[\"challenge\"]"
+  ]
 }
