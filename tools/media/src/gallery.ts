@@ -17,7 +17,7 @@
  *
  * `--dev` works on the dev bucket, KV namespace and secret instead, which only ever hold sample
  * galleries. The revoked list and the share records are in KV, reached through wrangler, so these
- * commands need `wrangler login` once.
+ * commands need `wrangler login` once; they ignore the read-only CLOUDFLARE_API_TOKEN in .env.
  *
  * @module
  */
@@ -320,6 +320,14 @@ export interface Target {
   readonly kv: (args: readonly string[]) => string;
 }
 
+/**
+ * The environment wrangler's KV commands run with: this one without CLOUDFLARE_API_TOKEN, which
+ * mise loads from .env for the infra tasks. That token is read-only, and wrangler would use it
+ * over your `wrangler login`, so writes such as a revoke failed with an authentication error.
+ */
+export const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => name !== "CLOUDFLARE_API_TOKEN"));
+
 /** Runs wrangler's KV commands against the client Worker's namespace, production's or dev's. */
 /* v8 ignore next -- the real wrangler; tests give the target their own */
 const wranglerKv =
@@ -342,6 +350,7 @@ const wranglerKv =
       ],
       {
         encoding: "utf8",
+        env: wranglerEnv(process.env),
       },
     );
 

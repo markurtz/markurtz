@@ -172,9 +172,11 @@ A client gets one link, `https://markurtz.com/clients/#<token>`, that opens thei
 2. **Make a signing secret per environment**, at least 32 characters, such as `openssl rand -base64 48`. Give each to its Worker, then keep a copy in your `.env`, which mints links with it:
 
    ```bash
-   pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env ""
-   pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
+   env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env ""
+   env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
+
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The gallery tool drops it the same way.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>

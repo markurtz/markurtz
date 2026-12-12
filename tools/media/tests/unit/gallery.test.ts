@@ -26,6 +26,7 @@ import {
   slug,
   targetFromEnv,
   wallTime,
+  wranglerEnv,
   type Shot,
   type Target,
 } from "../../src/gallery";
@@ -434,5 +435,13 @@ describe("the command line", { tags: ["regression"] }, () => {
       .jpeg()
       .toFile(join(empty, "x.jpg"));
     await expect(run(["--make", empty])).rejects.toThrow(/x\.jpg has no capture time/);
+  });
+});
+
+describe("wranglerEnv", { tags: ["sanity"] }, () => {
+  test("drops .env's read-only token, so wrangler uses your login, and keeps the rest", () => {
+    expect(
+      wranglerEnv({ CLOUDFLARE_API_TOKEN: "read-only", CLOUDFLARE_ACCOUNT_ID: "a", PATH: "/bin" }),
+    ).toEqual({ CLOUDFLARE_ACCOUNT_ID: "a", PATH: "/bin" });
   });
 });

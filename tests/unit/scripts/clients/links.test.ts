@@ -68,6 +68,37 @@ describe("links you've made", { tags: ["sanity"] }, () => {
     expect(q("[data-open-links]").textContent).toBe("Links you've made · 0");
   });
 
+  test("shows a share made or deleted here before the Worker's lagging list does", async () => {
+    const worker = fakeWorker({ lag: true });
+    await openPortal(worker);
+    q('[data-photo-share][data-photo="p4"]').click();
+    await pressCopyLink();
+    await flush();
+    expect(q("[data-open-links]").textContent).toBe("Links you've made · 1");
+    q("[data-open-links]").click();
+    await flush();
+    expect(document.querySelectorAll("[data-link-id]")).toHaveLength(1);
+    // The list catches up: the share is shown once, not twice.
+    worker.catchUp();
+    q("[data-to-gallery]").click();
+    q("[data-open-links]").click();
+    await flush();
+    expect(document.querySelectorAll("[data-link-id]")).toHaveLength(1);
+    // Deleted here, it stays gone while the list still holds it, and after.
+    await press();
+    await press();
+    q("[data-to-gallery]").click();
+    q("[data-open-links]").click();
+    await flush();
+    expect(document.querySelectorAll("[data-link-id]")).toHaveLength(0);
+    expect(q("[data-open-links]").textContent).toBe("Links you've made · 0");
+    worker.catchUp();
+    q("[data-to-gallery]").click();
+    q("[data-open-links]").click();
+    await flush();
+    expect(document.querySelectorAll("[data-link-id]")).toHaveLength(0);
+  });
+
   test("Copy link copies that share's address, or shows it when it can't", async () => {
     const { writeText } = await withShares();
     q("[data-copy-link]").click();

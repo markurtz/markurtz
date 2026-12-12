@@ -33,10 +33,45 @@ export interface MadeLink {
 export const failure = (p: Portal, res: Response | undefined): string =>
   p.t(res?.status === TOO_MANY ? "tooMany" : res?.status === REFUSED ? "refused" : "failed");
 
+/**
+ * The shares made or deleted on this page that the Worker's list may not show yet: it lists them
+ * from KV, whose listings can lag its writes by up to a minute. Each is kept until the list agrees.
+ */
+const pending = new WeakMap<Session, { made: Map<string, MadeLink>; deleted: Set<string> }>();
+
+const pendingFor = (s: Session) => {
+  const known = pending.get(s) ?? { made: new Map<string, MadeLink>(), deleted: new Set<string>() };
+  pending.set(s, known);
+  return known;
+};
+
+/** Notes a share this page just made, so the list shows it at once. */
+export const noteMade = (s: Session, link: MadeLink): void => {
+  pendingFor(s).made.set(link.id, link);
+};
+
+/** Notes a share this page just deleted, so the list never shows it again. */
+const noteDeleted = (s: Session, id: string): void => {
+  const known = pendingFor(s);
+  known.made.delete(id);
+  known.deleted.add(id);
+};
+
+/** The Worker's list with this page's own changes the list doesn't show yet, newest first. */
+export const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[] => {
+  const known = pendingFor(s);
+  const ids = new Set(listed.map((link) => link.id));
+  for (const id of known.made.keys()) if (ids.has(id)) known.made.delete(id);
+  for (const id of known.deleted) if (!ids.has(id)) known.deleted.delete(id);
+  return [...listed.filter((link) => !known.deleted.has(link.id)), ...known.made.values()].toSorted(
+    (a, b) => b.made.localeCompare(a.made),
+  );
+};
+
 const fetchLinks = async (s: Session): Promise<MadeLink[]> => {
   const res = await fetch(`${s.base}shares`, { credentials: "same-origin" });
   if (!res.ok) throw new Error(`shares: ${res.status}`);
-  return ((await res.json()) as { shares: MadeLink[] }).shares;
+  return withPending(s, ((await res.json()) as { shares: MadeLink[] }).shares);
 };
 
 /** Brings the count on the "Links you've made" button up to date. */
@@ -105,6 +140,7 @@ export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Pr
     p.toast(failure(p, res));
     return;
   }
+  noteDeleted(s, li.dataset["linkId"] as string);
   li.remove();
   p.el("[data-no-links]").hidden = $$("[data-link-id]", p.root).length > 0;
   p.keepFocus();

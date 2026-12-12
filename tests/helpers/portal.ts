@@ -69,6 +69,7 @@ export const fakeWorker = ({
   gallery = GALLERY,
   refuse = false,
   zip = true,
+  lag = false,
 }: {
   download?: boolean;
   kind?: "client" | "share";
@@ -76,6 +77,8 @@ export const fakeWorker = ({
   refuse?: boolean;
   /** Whether the gallery has its ready-made zip. */
   zip?: boolean;
+  /** Whether its list of shares lags behind, as KV's listings do, until catchUp(). */
+  lag?: boolean;
 } = {}) => {
   const session: Session = {
     link: { id: LINK, kind, download, whole: true },
@@ -83,6 +86,8 @@ export const fakeWorker = ({
     base: BASE,
   };
   const shares: MadeLink[] = [];
+  /** What the list shows: every share, or with lag the ones at the last catchUp(). */
+  let listed: MadeLink[] | undefined = lag ? [] : undefined;
   const seen: string[] = [];
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     async (url, init = {}) => {
@@ -107,7 +112,7 @@ export const fakeWorker = ({
         shares.unshift(made);
         return Response.json(made, { status: 201 });
       }
-      if (url === `${BASE}shares`) return Response.json({ shares });
+      if (url === `${BASE}shares`) return Response.json({ shares: listed ?? shares });
       if (url.startsWith(`${BASE}shares/`) && method === "DELETE") {
         shares.splice(
           shares.findIndex((s) => url.endsWith(s.id)),
@@ -126,7 +131,11 @@ export const fakeWorker = ({
   const drop = (): void => {
     fetch.mockRejectedValue(new TypeError("Failed to fetch"));
   };
-  return { fetch, seen, shares, fail, drop };
+  /** Brings a lagging list up to date. */
+  const catchUp = (): void => {
+    listed = [...shares];
+  };
+  return { fetch, seen, shares, fail, drop, catchUp };
 };
 
 /** Lets the page's fetches and their follow-ups settle: each step waits on the one before. */
