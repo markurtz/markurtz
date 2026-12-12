@@ -102,6 +102,9 @@ branches = ["main", "release/*"]
 # everything after each merge. No code-owner review while there is one
 # maintainer, who can't approve their own PR: the required checks are the gate.
 # CODEOWNERS still decides who may cut or force a release.
+# require_extra_approval_for_unattributed_changes is GitHub's own setting, written here so the
+# scan doesn't report it as drift: changes no person made (a workflow's push, as on the release
+# pull request) wait for someone to approve their workflows.
 [rulesets.main]
 target = "branch"
 include = ["~DEFAULT_BRANCH"]
@@ -109,7 +112,7 @@ bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
 required_status_checks = ["CI result", "Title and template"]
 strict = false
-pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
+pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"], require_extra_approval_for_unattributed_changes = true }
 
 # release/<minor> branches, cut by release.yml, take the same checks.
 [rulesets.release-branches]
@@ -119,7 +122,7 @@ bypass = ["admin"]
 rules = ["deletion", "non_fast_forward", "required_linear_history"]
 required_status_checks = ["CI result", "Title and template"]
 strict = false
-pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"] }
+pull_request = { required_approving_review_count = 0, require_code_owner_review = false, allowed_merge_methods = ["squash"], require_extra_approval_for_unattributed_changes = true }
 
 # A v* tag, once made, never moves or goes. Creation stays open: release.yml
 # tags with the built-in token, which a repository ruleset cannot exempt, and
