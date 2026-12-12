@@ -21,7 +21,7 @@ rows:
     - [Dark page, "#0B1220"]
   build:
     - [Built with, Astro]
-    - [Hosted on, GitHub Pages]
+    - [Hosted on, Cloudflare Workers]
     - [Photos on, Cloudflare R2]
 strings:
   heading: How this site is made
