@@ -36,7 +36,7 @@ The PR title becomes the squash commit's subject: use a Conventional Commit (opt
 
 ## Use of AI
 
-<!-- Check the boxes that apply. Add an `Assisted-by: <Tool>:<model-id>` trailer to substantial AI-assisted commits, never `Co-authored-by:` for a tool. -->
+<!-- Check the boxes that apply. -->
 
 - [ ] No AI tools were used
 - [ ] Includes AI-assisted code completion
