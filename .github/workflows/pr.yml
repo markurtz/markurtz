@@ -131,13 +131,54 @@ jobs:
             pkg:npm/%40img/sharp-libvips-linuxmusl-arm64,
             pkg:npm/%40img/sharp-libvips-linuxmusl-x64
 
+  # What a change to infra/ would do to the Cloudflare account, read only, for the
+  # reviewer: merging it applies exactly this (main.yml). Off until the INFRA variable
+  # is "on" (DEVELOPING.md, Infrastructure); the plan token is in the infra-plan environment.
+  infra-plan:
+    name: Infra plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: infra-plan
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Detect a change to infra/
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            infra:
+              - "infra/**"
+      - uses: ./.github/actions/setup
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        with:
+          cache: read
+          allow: |-
+            api.cloudflare.com
+            *.r2.cloudflarestorage.com
+            registry.opentofu.org
+      - name: Plan
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PLAN_TOKEN }}
+          TOFU_STATE_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          TOFU_STATE_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+        run: mise run infra:plan
+
   # Required check alongside `Title and template`. alls-green fails on any failed or
   # cancelled job, and on a skip outside allowed-skips (dependency review skips
   # outside pull_request events, and on private repos without GHAS).
   ci-ok:
     name: CI result
     if: always()
-    needs: [labels, dependency-review, ci]
+    needs: [labels, dependency-review, ci, infra-plan]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}

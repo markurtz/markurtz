@@ -87,6 +87,21 @@ https_enforced = true
 [environments.github-pages]
 branches = ["main", "release/*"]
 
+# Cloudflare: each holds the secrets for one part of the account, and only the
+# branches named may use them (.github/SECRETS.md).
+[environments.cloudflare-dev]
+branches = ["main"]
+
+[environments.cloudflare-production]
+branches = ["main", "release/*"]
+
+# The apply token: only a merge to main changes the account.
+[environments.infra]
+branches = ["main"]
+
+# The read-only plan token, for every pull request's plan and the weekly drift check.
+[environments.infra-plan]
+
 # release.yml's publish job. Add reviewers (and prevent_self_review) to make a
 # release wait for a release manager; one person needs none.
 [environments.release]

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Secrets and Variables
 
-The workflows use the built-in token only, so no secrets are stored. Set the variables under **Settings > Secrets and variables > Actions > Variables**.
+Most workflows use the built-in token only. The Cloudflare deploys and the infra plan and apply use the secrets below, each kept in a GitHub environment that only the branches it names can use. Set variables under **Settings > Secrets and variables > Actions > Variables**, and each secret in its environment under **Settings > Environments**. Every Cloudflare job stays off until its variable is set, so the workflows run without them.
 
 | Name | Kind | Where | Required | Used by | How to create |
 | :--- | :--- | :---- | :------- | :------ | :------------ |
@@ -13,6 +13,16 @@ The workflows use the built-in token only, so no secrets are stored. Set the var
 | `MEDIA_BASE` | variable | repository | no | deploy.yml: where photos and films load from; unset, the build uses `siteConfig.media` (`https://media.markurtz.com/`) | The R2 bucket's public address with a trailing slash (its custom domain or `r2.dev` address), from the bucket's Settings in Cloudflare |
 | `DEPENDENCY_REVIEW_ENABLED` | variable | repository | no | pr.yml: runs dependency review on a private repo, which needs GitHub Advanced Security; public repos always run it | `true` once the repo has GitHub Advanced Security; leave it unset otherwise |
 | `CF_ANALYTICS_TOKEN` | variable | repository | no | deploy.yml: page counts in the root build only; unset, no beacon loads | In Cloudflare, Web Analytics → Add a site → "Sites not proxied through Cloudflare", then copy the token from the snippet. It ships in every page, so it isn't a secret |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | repository | for Cloudflare | workers.yml, pr.yml, main.yml, periodic.yml: the account the deploys and plans act on | The account id from the Cloudflare dashboard's overview. Not a secret |
+| `SITE_WORKERS` | variable | repository | no | workers.yml: which site Workers deploy, `dev` and or `production` | Add an environment once its first deploy is done ([DEVELOPING.md](../DEVELOPING.md#switch-on-domains-and-routes)) |
+| `CLIENT_WORKERS` | variable | repository | no | workers.yml, periodic.yml: which client Workers deploy, and whether the nightly run tests dev | As `SITE_WORKERS`, once the environment's bucket, KV namespace and secret exist |
+| `INFRA` | variable | repository | no | pr.yml, main.yml, periodic.yml: `on` plans infra/ changes on pull requests, applies them on merge and checks for drift on Sundays | `on` once the state bucket and tokens are set up ([DEVELOPING.md](../DEVELOPING.md#set-up-the-state-and-tokens-once)) |
+| `CF_DEPLOY_TOKEN` | secret | environments `cloudflare-dev` and `cloudflare-production` | for Workers | workers.yml: wrangler's deploys | The *Deploy* token ([DEVELOPING.md](../DEVELOPING.md#set-up-the-state-and-tokens-once)) |
+| `CLIENT_SIGNING_SECRET_DEV` | secret | environment `cloudflare-dev` | for the nightly dev check | periodic.yml: mints a two-hour link to dev's sample gallery | The dev client Worker's signing secret, the same value as `wrangler secret put SIGNING_SECRET --env dev`. Never the production secret |
+| `CF_PLAN_TOKEN` | secret | environment `infra-plan` | for infra | pr.yml, periodic.yml: `infra:plan` | The read-only *Plan* token |
+| `CF_APPLY_TOKEN` | secret | environment `infra` | for infra | main.yml: `infra:apply` | The *Apply* token |
+| `TOFU_STATE_ACCESS_KEY_ID` | secret | environments `infra-plan` and `infra` | for infra | pr.yml, main.yml, periodic.yml: the OpenTofu state | The Access Key ID of the R2 token for `markurtz-tofu-state` only |
+| `TOFU_STATE_SECRET_ACCESS_KEY` | secret | environments `infra-plan` and `infra` | for infra | pr.yml, main.yml, periodic.yml: the OpenTofu state | That token's Secret Access Key |
 
 ## Bootstrap Checklist
 
@@ -20,4 +30,4 @@ Once, when the repository is set up, and again whenever a maintainer joins:
 
 - [ ] `mise run setup --settings` applies .github/settings.toml (an admin `gh auth login` or `GH_TOKEN`).
 - [ ] Install Renovate from <https://github.com/apps/renovate> (choose All repositories); `mise run scan --settings` reports it until its dashboard issue or onboarding PR appears.
-- [ ] No secret is stored here: the workflows need none.
+- [ ] Cloudflare: the secrets above in their environments, then `INFRA`, `SITE_WORKERS` and `CLIENT_WORKERS` as each part is ready.

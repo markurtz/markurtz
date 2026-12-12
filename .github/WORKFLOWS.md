@@ -25,6 +25,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `CI result` |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
+| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers |
 
 <!-- /table -->
 
