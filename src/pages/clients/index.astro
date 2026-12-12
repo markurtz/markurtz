@@ -1,0 +1,22 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// /clients/: the galleries a client opened on this browser, or the one their link opens. Never
+// indexed. The page is a shell; the client Worker fills it once the link is checked.
+import ClientPortal from "../../components/ClientPortal.astro";
+import Base from "../../layouts/Base.astro";
+import { pageContext } from "../../lib/html";
+
+const ctx = pageContext("clients/");
+Astro.locals.ctx = ctx;
+---
+
+<Base>
+  <ClientPortal />
+</Base>
+
+<script>
+  import { initClients } from "../../scripts/clients";
+  initClients();
+</script>

@@ -93,7 +93,7 @@ const SOURCES: readonly string[] = ["src/pages", "src/layouts", "src/components"
 
 /**
  * A file read at build time: the file system module, or a `?raw` import. Pages and components take
- * what they show from modules (src/lib, the generated src/lib/tokens.ts), never by reading a source
+ * what they show from modules (src/lib, the generated @markurtz/tokens), never by reading a source
  * file and picking it apart with a pattern, which breaks silently when that file's format changes.
  */
 const FILE_READ =

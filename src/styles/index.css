@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Every stylesheet, in the mock's order: tokens, page art, then the site styles section by section. */
-@import "./tokens.css";
+@import "@markurtz/tokens/tokens.css";
 @import "./fonts.css";
 @import "./page-art.css";
 @import "./site/01-base.css";
@@ -22,4 +22,5 @@
 @import "./site/15-center.css";
 @import "./site/16-pager.css";
 @import "./site/17-footer.css";
+@import "./site/19-clients.css";
 @import "./site/18-print.css";

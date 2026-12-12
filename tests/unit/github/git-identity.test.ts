@@ -12,7 +12,7 @@ import { describe, expect, test } from "vitest";
 import { GIT_IDENTITY } from "../../helpers/git-identity";
 
 /** Where the scripts that run git live. */
-const SCRIPT_DIRS = [".github/scripts", ".config/mise/tasks"];
+const SCRIPT_DIRS = [".github/scripts", ".mise/tasks"];
 const SCRIPT = /\.(?:[cm]?[jt]s)$/;
 /** A git command that writes a commit or a reflog entry, as a script passes it (`tag --list` reads). */
 const MOVES_A_REF =
@@ -46,7 +46,7 @@ describe("git identity", { tags: ["smoke"] }, () => {
   test("the scripts that move refs are found, so the rule above checks something", () => {
     const moving = scripts().filter((file) => MOVES_A_REF.test(readFileSync(file, "utf8")));
     expect(moving).toEqual(
-      expect.arrayContaining([".github/scripts/release.mjs", ".config/mise/tasks/repo/lib/act.ts"]),
+      expect.arrayContaining([".github/scripts/release.mjs", ".mise/tasks/repo/lib/act.ts"]),
     );
   });
 

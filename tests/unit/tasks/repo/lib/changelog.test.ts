@@ -6,7 +6,7 @@
 // The CHANGELOG headings check: [Unreleased] first, then releases newest first, pre-releases
 // below their release.
 import { describe, expect, test } from "vitest";
-import { changelogProblems, main } from "../../../../../.config/mise/tasks/repo/lib/changelog";
+import { changelogProblems, main } from "../../../../../.mise/tasks/repo/lib/changelog";
 import { captureConsole } from "../../../../helpers/console";
 import { tempDir, writeIn } from "../../../../helpers/fs";
 

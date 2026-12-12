@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The photo viewer: always dark, a filmstrip, arrow keys and swipe; a work's film is in the set.
+ * The photo viewer: always dark, a filmstrip of the photos around the current one, arrow keys and swipe; a work's film is in the set.
  * Without JavaScript each photo links to its own page; the viewer shows the full-size file its link
  * names in `data-full`. A click the browser handles itself (a new tab) is left alone.
  *
@@ -24,6 +24,13 @@ interface ViewItem {
 
 const svg = (d: string, size = 20, fill = "none"): string =>
   `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+/** The most thumbnails the filmstrip shows at once, so it stays one row however long the gallery. */
+const STRIP = 11;
+
+/** The first of the thumbnails to show: the current photo in the middle, or as near as the ends allow. */
+export const stripStart = (at: number, total: number): number =>
+  Math.max(0, Math.min(at - Math.floor(STRIP / 2), total - STRIP));
 
 /** How far a finger moves sideways, in px, before a swipe steps the photos. */
 const SWIPE_PX = 40;
@@ -47,7 +54,14 @@ export const initViewer = (): void => {
     at = (i + frames.length) % frames.length;
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
     frames.forEach((f, j) => f.classList.toggle("on", j === at));
-    thumbs.forEach((f, j) => f.classList.toggle("on", j === at));
+    const first = stripStart(at, thumbs.length);
+    const onThumb = document.activeElement?.closest(".pv-strip li");
+    thumbs.forEach((f, j) => {
+      f.classList.toggle("on", j === at);
+      f.hidden = j < first || j >= first + STRIP;
+    });
+    // A thumbnail that had the keyboard may have left the strip: the current photo's takes over.
+    if (onThumb && (onThumb as HTMLElement).hidden) $("button", thumbs[at] as HTMLElement)?.focus();
     // A viewer opens only from a photo shown, so it always has a frame at `at`.
     const img = $<HTMLImageElement>("img[data-src]", frames[at] as HTMLElement);
     if (img?.dataset["src"]) {

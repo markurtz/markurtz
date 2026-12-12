@@ -75,8 +75,8 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 
 describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
-    ["software", "content/software/"],
-    ["media", "content/media.yaml"],
+    ["software", "src/content/software/"],
+    ["media", "src/content/media.yaml"],
   ] as const)("%s is at %s", (name, path) => {
     expect(collectionPath(name)).toBe(path);
   });
@@ -93,7 +93,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           images: [...media.images, media.images[0] as (typeof media.images)[number]],
         },
       },
-      "content/media.yaml",
+      "src/content/media.yaml",
       /^"site\/avatar" is used twice$/,
     ],
     [
@@ -104,8 +104,8 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           images: [...media.images, buildImage({ key: "x/1", tags: { subject: ["unicorn"] } })],
         },
       },
-      "content/media.yaml",
-      /^x\/1: unknown subject tag "unicorn"; add it to content\/labels\.yaml$/,
+      "src/content/media.yaml",
+      /^x\/1: unknown subject tag "unicorn"; add it to src\/content\/labels\.yaml$/,
     ],
     [
       "a role's highlight that doesn't exist",
@@ -114,7 +114,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           i === 0 ? { ...r, data: { ...r.data, built: [{ kind: "talk", id: "nowhere" }] } } : r,
         ),
       },
-      "content/roles/",
+      "src/content/roles/",
       /: no talk "nowhere"$/,
     ],
     [
@@ -124,7 +124,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           i === 0 ? { ...w, data: { ...w.data, img: "no/such" } } : w,
         ),
       },
-      "content/workshop/",
+      "src/content/workshop/",
       /: no image "no\/such" in media\.yaml$/,
     ],
     [
@@ -135,7 +135,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["no/photo"], order: 9001 })),
         ],
       },
-      "content/studio/",
+      "src/content/studio/",
       /^w: no image "no\/photo" in media\.yaml$/,
     ],
     [
@@ -153,7 +153,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           ),
         ],
       },
-      "content/studio/",
+      "src/content/studio/",
       /^w: no film "no\/film" in media\.yaml$/,
     ],
     [
@@ -164,7 +164,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["studio/antarctica/01"], order: 9001 })),
         ],
       },
-      "content/studio/",
+      "src/content/studio/",
       /^w: "studio\/antarctica\/01" belongs to another album$/,
     ],
     [
@@ -175,7 +175,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["site/coming-soon"], order: 9001 })),
         ],
       },
-      "content/studio/",
+      "src/content/studio/",
       /^w: "site\/coming-soon" has no uploaded file yet; leave it out until it does$/,
     ],
     [
@@ -183,7 +183,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       {
         talks: REAL.talks.map((k, i) => (i === 0 ? { ...k, data: { ...k.data, yt: "short" } } : k)),
       },
-      "content/talks/",
+      "src/content/talks/",
       /: "short" is not a YouTube video id$/,
     ],
     [
@@ -194,7 +194,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["yt-aaaaaaaaaaa"], yt: "short", order: 9001 })),
         ],
       },
-      "content/studio/",
+      "src/content/studio/",
       /^w: "short" is not a YouTube video id$/,
     ],
     [
@@ -207,13 +207,13 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           ),
         ],
       },
-      "content/workshop/",
+      "src/content/workshop/",
       /^p: "short" is not a YouTube video id$/,
     ],
     [
       "a post's missing image",
       { posts: [...REAL.posts, post("2026-01-pic", { img: "no/pic" })] },
-      "content/posts/",
+      "src/content/posts/",
       /^2026-01-pic: no image "no\/pic" in media\.yaml$/,
     ],
     [
@@ -225,7 +225,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           hostedPost("2026-01-launch", "launch"),
         ],
       },
-      "content/posts/",
+      "src/content/posts/",
       /^2025-01-launch and 2026-01-launch would both be blog\/launch\/$/,
     ],
     [
@@ -237,7 +237,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           post("2026-02-two", { title: "same title " }),
         ],
       },
-      "content/posts/",
+      "src/content/posts/",
       /^2026-01-one and 2026-02-two have the same title$/,
     ],
   ])("%s fails and names it", (_name, overrides, file, issue) => {

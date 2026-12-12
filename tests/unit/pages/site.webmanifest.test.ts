@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { GET, manifest } from "../../../src/pages/site.webmanifest";
-import { dark, palette } from "../../../src/lib/tokens";
+import { dark, palette } from "@markurtz/tokens";
 
 describe("manifest", { tags: ["sanity"] }, () => {
   test("takes its colors from the tokens and names icons that exist", () => {

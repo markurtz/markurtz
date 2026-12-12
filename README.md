@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Hi, I'm Mark Kurtz
 
-<!-- The blocks between site: markers come from content/ (.config/mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
+<!-- The blocks between site: markers come from src/content/ (.mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
 
 <!-- >>> site:intro -->
 I'm an AI researcher and engineer, and on the side a woodworker and travel photographer.
@@ -54,7 +54,7 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 
 ## About this repository
 
-This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`content/`](content/) and deployed to GitHub Pages. [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
+This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`src/content/`](src/content/) and deployed to GitHub Pages. [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
 
 The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)); my name and logo are not licensed. The site's [colophon](https://markurtz.com/colophon/#licenses) says the same.
 

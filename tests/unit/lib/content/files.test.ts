@@ -23,10 +23,10 @@ import { ContentError } from "../../../../src/lib/content/load";
 import { tempDir } from "../../../helpers/fs";
 import { buildHostedEntry } from "../../../helpers/builders";
 
-/** A copy of content/ to break. */
+/** A copy of src/content/ to break. */
 const copy = (): string => {
   const root = tempDir();
-  cpSync("content", root, { recursive: true });
+  cpSync("src/content", root, { recursive: true });
   return root;
 };
 

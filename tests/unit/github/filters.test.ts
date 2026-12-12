@@ -70,9 +70,12 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     ).toEqual([]);
   });
 
-  test.each(["node", "web"])("the %s label uses the filter's paths", (block) => {
-    expect(labelGlobs(readFileSync(".github/labeler.yml", "utf8"), block)).toEqual(
-      filters.filter(([b]) => b === block).map(([, p]) => p),
-    );
-  });
+  test.each(["node", "web", "api", "media", "infra"])(
+    "the %s label uses the filter's paths",
+    (block) => {
+      expect(labelGlobs(readFileSync(".github/labeler.yml", "utf8"), block)).toEqual(
+        filters.filter(([b]) => b === block).map(([, p]) => p),
+      );
+    },
+  );
 });

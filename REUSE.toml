@@ -18,8 +18,10 @@ SPDX-PackageDownloadLocation = "https://github.com/markurtz/markurtz"
 path = [
   "**/NOTICE",
   "**/*.lock",
+  # OpenTofu's provider checksums (infra:setup --lock).
+  "infra/.terraform.lock.hcl",
   # mise lock's per-tool dependency locks for the PyPI and npm tools.
-  ".config/mise/locks/**",
+  ".mise/locks/**",
   ".git-blame-ignore-revs",
   "**/*.json",
   "**/*.jsonc",
@@ -35,7 +37,7 @@ SPDX-License-Identifier = "Apache-2.0"
 # Tool caches and generated output (type-check caches and Astro's generated
 # types). All are gitignored, but on a fresh checkout the type checks write them
 # while `mise run check` runs reuse in parallel, after reuse has read the ignore list.
-path = ["**/*.tsbuildinfo", ".astro/**"]
+path = ["**/*.tsbuildinfo", ".astro/**", "infra/.terraform/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
 SPDX-License-Identifier = "Apache-2.0"
@@ -43,7 +45,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 # Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
 # the notice and the colophon say.
-path = ["content/**"]
+path = ["src/content/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"

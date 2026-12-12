@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // astro:content for the unit tests, which run outside Astro's content layer: the same collections,
-// read from content/ with the same parsers and schemas (src/lib/content/files.ts), and page prose
+// read from src/content/ with the same parsers and schemas (src/lib/content/files.ts), and page prose
 // rendered with the same Markdown processor and plugins (src/lib/markdown.ts).
 import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";

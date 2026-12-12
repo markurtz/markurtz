@@ -321,7 +321,7 @@ node_modules/
 /.next/
 /.astro/
 /next-env.d.ts
-/coverage/
+coverage/
 /test-results/
 /playwright-report/
 /.lighthouseci/
@@ -329,8 +329,17 @@ node_modules/
 # Patch files for protected paths, applied by a maintainer (never committed).
 patches/
 
-# Library builds (packages/*/dist) are never committed.
+# Package and Worker builds are never committed.
+apps/*/dist/
 packages/*/dist/
 
-# web:setup --media without MEDIA_DRIVER=r2 writes here, for trying it out locally.
+# media:studio without MEDIA_DRIVER=r2 writes here, for trying it out locally.
 public/media/
+
+# infra:plan's saved plan, applied by infra:apply (never committed).
+infra/tfplan
+
+# The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).
+.wrangler/
+# A client gallery's description, kept beside its photos and never committed.
+gallery.yaml

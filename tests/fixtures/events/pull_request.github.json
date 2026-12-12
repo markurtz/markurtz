@@ -2,11 +2,11 @@
   "act": {
     "touch": [".github/workflows/pr.yml"],
     "blocks": {
-      "quality": ["repo", "web"],
-      "security": ["repo", "web"],
-      "test": ["repo", "web"],
-      "build": ["web"],
-      "e2e": ["web"]
+      "quality": ["api", "infra", "media", "repo", "web"],
+      "security": ["api", "infra", "media", "repo", "web"],
+      "test": ["api", "infra", "media", "repo", "web"],
+      "build": ["api", "infra", "web"],
+      "e2e": ["api", "infra", "web"]
     }
   },
   "action": "synchronize",

@@ -17,7 +17,13 @@ import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
 import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
-import { filmFile, flatKey, imageFile, posterFile, versionOf } from "./media-files";
+import {
+  filmFile,
+  flatKey,
+  imageFile,
+  posterFile,
+  versionOf,
+} from "@markurtz/media-contract/files";
 import { routes } from "./routes";
 
 /** Preview size. */
@@ -52,7 +58,7 @@ const isPlaceholder = (key: string): boolean =>
 /** The film a `<film key>-poster` preview key belongs to. */
 const filmOfPoster = (key: string): (typeof content.media.films)[number] => {
   const film = posterFilm(key);
-  if (!film) throw new Error(`No film for the preview ${key} in content/media.yaml`);
+  if (!film) throw new Error(`No film for the preview ${key} in src/content/media.yaml`);
   return film;
 };
 

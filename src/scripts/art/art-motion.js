@@ -14,7 +14,7 @@
  * Only transforms and the link paths change per frame. prefers-reduced-motion = stills.
  */
 
-import { palette } from "../../lib/tokens";
+import { palette } from "@markurtz/tokens";
 
 /** The art's colors, from the brand tokens. */
 const ART = {

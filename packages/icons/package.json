@@ -15,10 +15,11 @@
     "./integration": "./src/astro/integration.ts"
   },
   "scripts": {
-    "build": "node scripts/build.ts",
+    "build": "node src/build.ts",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
     "vitest": "catalog:"
   },

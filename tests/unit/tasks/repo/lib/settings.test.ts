@@ -22,7 +22,7 @@ import {
   rulesetBody,
   type Settings,
   token,
-} from "../../../../../.config/mise/tasks/repo/lib/settings";
+} from "../../../../../.mise/tasks/repo/lib/settings";
 import { captureConsole } from "../../../../helpers/console";
 import { withEnv } from "../../../../helpers/env";
 import { repoFile, tempDir } from "../../../../helpers/fs";

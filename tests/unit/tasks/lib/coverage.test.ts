@@ -15,7 +15,7 @@ import {
   readPolicy,
   SUMMARY_FILE,
   withThresholds,
-} from "../../../../.config/mise/tasks/lib/coverage";
+} from "../../../../.mise/tasks/lib/coverage";
 import { captureConsole } from "../../../helpers/console";
 import { readIn, tempDir } from "../../../helpers/fs";
 

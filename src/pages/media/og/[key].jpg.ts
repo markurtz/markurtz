@@ -4,7 +4,7 @@
 // One link-preview image per photo or film page, cropped at build time.
 import type { APIRoute, GetStaticPaths } from "astro";
 import { DEPLOY_BUILD } from "../../../lib/config";
-import { flatKey } from "../../../lib/media-files";
+import { flatKey } from "@markurtz/media-contract/files";
 import { checkMedia, ogImage, ogKeys } from "../../../lib/og";
 
 // The deploy build checks every real photo and film is on the media host first.

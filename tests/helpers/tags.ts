@@ -8,6 +8,17 @@
  * @module
  */
 
+/** Every tag a Vitest config accepts (tests/README.md says when each runs). */
+export const TAGS = [
+  { name: "smoke", description: "Critical paths: every run, the commit hook included" },
+  { name: "sanity", description: "Main paths and expected edge cases: every pull request" },
+  { name: "regression", description: "Deep cases and bug guards: main and later" },
+  { name: "on_pr", description: "Runs on every pull request, whatever its intent" },
+  { name: "on_main", description: "Waits for main" },
+  { name: "on_nightly", description: "Waits for the nightly run" },
+  { name: "on_weekly", description: "Runs only weekly" },
+];
+
 /** What a test is. */
 export const INTENTS = ["smoke", "sanity", "regression"] as const;
 

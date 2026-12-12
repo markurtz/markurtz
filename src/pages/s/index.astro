@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// /s/<token>: what a share link opens. The client Worker answers every /s/ address with this
+// page, after checking the token, with the share's own preview tags in its head. The gallery
+// page with every way to share taken away. Never indexed.
+import ClientPortal from "../../components/ClientPortal.astro";
+import Base from "../../layouts/Base.astro";
+import { pageContext } from "../../lib/html";
+
+const ctx = pageContext("s/");
+Astro.locals.ctx = ctx;
+---
+
+<Base>
+  <ClientPortal share />
+</Base>
+
+<script>
+  import { initClients } from "../../scripts/clients";
+  initClients();
+</script>

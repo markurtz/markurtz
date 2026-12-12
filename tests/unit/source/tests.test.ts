@@ -15,7 +15,17 @@ import { tagProblem } from "../../helpers/tags";
 /** Every tracked or new file under a tests/ folder. */
 const TEST_FILES = execFileSync(
   "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "tests", "packages/*/tests"],
+  [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "tests",
+    "apps/*/tests",
+    "packages/*/tests",
+    "tools/*/tests",
+    "infra/tests",
+  ],
   { encoding: "utf8" },
 )
   .split("\n")
@@ -30,6 +40,10 @@ describe("layoutProblem", { tags: ["sanity"] }, () => {
     ["tests/helpers/builders.ts", undefined],
     ["tests/helpers/TEMPLATE.test.ts", undefined],
     ["packages/icons/tests/unit/render.test.ts", undefined],
+    ["apps/api/tests/integration/worker.test.ts", undefined],
+    ["tools/media/tests/unit/studio.test.ts", undefined],
+    ["infra/tests/unit/account.tftest.hcl", undefined],
+    ["tests/unit/account.tftest.hcl", "is not a .test.ts file"],
     ["tests/fixtures/events/push.json", undefined],
     ["tests/fixtures/a.ts", "is code in tests/fixtures/, which holds only recorded data"],
     [
@@ -57,11 +71,13 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
     ["tests/unit/lib/html.test.ts", "src/lib/html.ts"],
     ["tests/unit/components/Btn.test.ts", "src/components/Btn.astro"],
     ["tests/unit/scripts/art/art-page.browser.test.ts", "src/scripts/art/art-page.js"],
-    ["tests/unit/tasks/web/lib/media.test.ts", ".config/mise/tasks/web/lib/media.ts"],
+    ["tests/unit/tasks/web/lib/colors.test.ts", ".mise/tasks/web/lib/colors.ts"],
+    ["apps/api/tests/unit/links.test.ts", "apps/api/src/links.ts"],
+    ["tools/media/tests/unit/studio.test.ts", "tools/media/src/studio.ts"],
     ["packages/icons/tests/unit/render.test.ts", "packages/icons/src/render.ts"],
     ["tests/unit/github/scripts/release.test.ts", ".github/scripts/release.mjs"],
-    ["tests/unit/tasks/repo/scan.test.ts", ".config/mise/tasks/repo/scan"],
-    ["tests/unit/tasks/lib/verb.test.ts", ".config/mise/tasks/lib/verb.sh"],
+    ["tests/unit/tasks/repo/scan.test.ts", ".mise/tasks/repo/scan"],
+    ["tests/unit/tasks/lib/verb.test.ts", ".mise/tasks/lib/verb.sh"],
   ])("%s may mirror %s", (file, source) => {
     expect(mirrorsOf(file)).toContain(source);
   });

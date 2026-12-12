@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The media tools' tests (tests/README.md)"
+#USAGE flag "--unit" help="Unit tests, in memory"
+#USAGE flag "--int" help="Integration tests: the tools run as commands on a copy of the repo"
+#USAGE flag "--e2e" help="Nothing here: the tools have no end-to-end tests"
+#USAGE flag "--smoke" help="Only smoke tests"
+#USAGE flag "--sanity" help="Smoke, sanity and on_pr tests (the default; pull requests)"
+#USAGE flag "--regression" help="Every intent but on_nightly and on_weekly (main)"
+#USAGE flag "--nightly" help="All but on_weekly"
+#USAGE flag "--weekly" help="Every test"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
+#USAGE flag "--cov" help="Unit coverage over every unit test, failing below .config/coverage.toml's thresholds"
+set -euo pipefail
+# shellcheck source=.mise/tasks/lib/task.sh
+source .mise/tasks/lib/task.sh
+
+test_level
+test_types
+# Coverage counts every unit test, whatever the level (web:test says why).
+if [ "$UNIT" = "true" ]; then
+	if [ "${usage_cov:-false}" = "true" ]; then
+		step "unit (coverage)" vitest_run "" --config tools/media/vitest.config.ts --project unit --coverage
+	else
+		step "unit ($LEVEL)" vitest_run "$TAGS" --config tools/media/vitest.config.ts --project unit
+	fi
+fi
+if [ "$INT" = "true" ]; then
+	step "integration ($LEVEL)" vitest_run "$TAGS" --config tools/media/vitest.config.ts --project integration
+fi
+exit "$STATUS"

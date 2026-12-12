@@ -10,7 +10,7 @@ import { describe, expect, test } from "vitest";
 import { readIn } from "../../../helpers/fs";
 import { type Fake, runTask } from "../../../helpers/shell";
 
-const TASK = ".config/mise/tasks/repo/scan";
+const TASK = ".mise/tasks/repo/scan";
 const SARIF = JSON.stringify({
   version: "2.1.0",
   runs: [

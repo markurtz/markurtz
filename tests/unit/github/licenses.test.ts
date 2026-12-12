@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
-import { ALLOWED, EXCEPTIONS as SCAN_EXCEPTIONS } from "../../../.config/mise/tasks/node/scan.ts";
+import { ALLOWED, EXCEPTIONS as SCAN_EXCEPTIONS } from "../../../.mise/tasks/node/scan.ts";
 import { allSteps, where } from "../../helpers/workflows";
 
 const require = createRequire(import.meta.url);

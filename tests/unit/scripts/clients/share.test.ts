@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The share sheet, worded by how many photos it shares, the link it makes and copies, and
+// downloads: one by one for a selection or a filter, and the zip for all of a whole link.
+import { describe, expect, test, vi } from "vitest";
+import {
+  BASE,
+  fakeWorker,
+  flush,
+  openPortal,
+  pressCopyLink,
+  q,
+  toast,
+} from "../../../helpers/portal";
+
+const sheet = (): (string | null)[] => [
+  q("[data-sheet-title]").textContent,
+  q("[data-sheet-body]").textContent,
+];
+
+describe("the share sheet", { tags: ["sanity"] }, () => {
+  test("says what it shares: one photo, some photos or the whole gallery", async () => {
+    await openPortal(fakeWorker());
+    q('[data-photo-share][data-photo="p4"]').click();
+    expect(sheet()).toEqual([
+      "Share this photo",
+      "Anyone with the link can view this photo. They can't share it onward.",
+    ]);
+    q('.cg-pop .chip[data-f="kind"][data-v="Candid"]').click();
+    q("[data-share-view]").click();
+    expect(sheet()).toEqual([
+      "Share these 2 photos",
+      "Anyone with the link can view these 2 photos. They can't share them onward.",
+    ]);
+    q("[data-count] [data-clear]").click();
+    q("[data-share-view]").click();
+    expect(sheet()).toEqual([
+      "Share the whole gallery",
+      "Anyone with the link can view the whole gallery. They can't share it onward.",
+    ]);
+  });
+
+  test("makes a link to the selection that may download, and copies it", async () => {
+    const worker = fakeWorker();
+    const { writeText } = await openPortal(worker);
+    q('[data-photo="p1"] .pick').click();
+    q('[data-photo="p3"] .pick').click();
+    q("[data-sel-share]").click();
+    q<HTMLInputElement>("[data-sheet-check]").checked = true;
+    await pressCopyLink();
+    expect(worker.shares[0]).toMatchObject({ count: 2, download: true, photos: ["p1", "p3"] });
+    expect(writeText).toHaveBeenCalledWith("https://markurtz.com/s/share0");
+    expect(toast()).toBe("Link copied. Anyone with it can view and download these photos.");
+    expect(q("[data-open-links]").textContent).toBe("Links you've made · 1");
+  });
+
+  test("a view-only link's shares can't download, whatever the box says", async () => {
+    const worker = fakeWorker({ download: false });
+    await openPortal(worker);
+    q("[data-share-view]").click();
+    expect(q("[data-sheet-dl]").hidden).toBe(true);
+    q<HTMLInputElement>("[data-sheet-check]").checked = true;
+    await pressCopyLink();
+    expect(worker.shares[0]).toMatchObject({ count: null, download: false });
+    expect(toast()).toBe("Link copied. Anyone with it can view these photos.");
+  });
+
+  test("Cancel makes nothing, and a link that can't be copied is shown instead", async () => {
+    const worker = fakeWorker();
+    const { writeText } = await openPortal(worker);
+    q("[data-share-view]").click();
+    q("[data-sheet]").dispatchEvent(new Event("close"));
+    await flush();
+    expect(worker.shares).toEqual([]);
+    writeText.mockRejectedValue(new Error("denied"));
+    await pressCopyLink();
+    expect(toast()).toContain("https://markurtz.com/s/share0");
+  });
+
+  test("hands the clipboard a link still on its way, as Safari needs", async () => {
+    const { writeText } = await openPortal(fakeWorker());
+    const items: Record<string, Promise<Blob>>[] = [];
+    const Item = vi.fn<(data: Record<string, Promise<Blob>>) => void>(function (
+      data: Record<string, Promise<Blob>>,
+    ) {
+      items.push(data);
+    });
+    vi.stubGlobal("ClipboardItem", Item);
+    const write = vi.fn<() => Promise<void>>(async () => undefined);
+    Object.assign(navigator.clipboard, { write });
+    q("[data-share-view]").click();
+    await pressCopyLink();
+    expect(write).toHaveBeenCalledOnce();
+    expect(writeText).not.toHaveBeenCalled();
+    const blob = await items[0]?.["text/plain"];
+    expect(blob?.type).toBe("text/plain");
+    expect(blob?.size).toBe("https://markurtz.com/s/share0".length);
+    expect(toast()).toBe("Link copied. Anyone with it can view these photos.");
+  });
+
+  test("with no answer, as when offline, it says so", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker);
+    worker.drop();
+    q("[data-share-view]").click();
+    await pressCopyLink();
+    expect(toast()).toBe("Something went wrong. Try again in a moment.");
+  });
+
+  test.each([
+    [429, "That's a lot of links at once. Try again in an hour."],
+    [500, "Something went wrong. Try again in a moment."],
+  ])("a %i says what to do", async (status, text) => {
+    const worker = fakeWorker();
+    await openPortal(worker);
+    worker.fail(status);
+    q("[data-share-view]").click();
+    await pressCopyLink();
+    expect(toast()).toBe(text);
+  });
+});
+
+describe("downloads", { tags: ["sanity"] }, () => {
+  test("a whole gallery with no zip goes photo by photo, and a dead link stays on the page", async () => {
+    const worker = fakeWorker({ zip: false });
+    const { assign } = await openPortal(worker);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    q("[data-download-view]").click();
+    await flush();
+    expect(toast()).toBe("Starting 4 downloads. Your browser may ask once to allow them.");
+    worker.fail(403);
+    q("[data-download-view]").click();
+    await flush();
+    expect(toast()).toBe("This link isn't answering any more. Reload the page to open it again.");
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  test("go one by one for a selection or a filter, and as the zip for all of a whole link", async () => {
+    const { assign } = await openPortal(fakeWorker());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
+    });
+    q("[data-download-view]").click();
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(`${BASE}zip`));
+
+    q('[data-photo="p2"] .pick').click();
+    q("[data-sel-download]").click();
+    expect(toast()).toBe("Starting 1 download.");
+    vi.runAllTimers();
+    expect(clicked).toEqual([`${BASE}photo/p2/original p2.jpg`]);
+    q("[data-sel-clear]").click();
+
+    const search = q<HTMLInputElement>("#cg-q");
+    search.value = "garden";
+    search.dispatchEvent(new Event("input"));
+    q("[data-download-view]").click();
+    expect(toast()).toBe("Starting 2 downloads. Your browser may ask once to allow them.");
+    vi.runAllTimers();
+    expect(clicked.slice(1)).toEqual([
+      `${BASE}photo/p3/original p3.jpg`,
+      `${BASE}photo/p4/original p4.jpg`,
+    ]);
+    vi.useRealTimers();
+  });
+});
