@@ -103,3 +103,17 @@ describe("the setup action's mise install", { tags: ["smoke"] }, () => {
     expect(early.map(([id]) => id)).toEqual([]);
   });
 });
+
+describe("the run's tool cache", { tags: ["smoke"] }, () => {
+  test("a pull request's CI may save it, though the rest of pr.yml only reads caches", () => {
+    const pr = parse(readFileSync(".github/workflows/pr.yml", "utf8")) as {
+      "cache-mode": string;
+      jobs: Record<string, { uses?: string; "cache-mode"?: string }>;
+    };
+    expect(pr["cache-mode"]).toBe("read");
+    const writers = Object.entries(pr.jobs).filter(([, job]) => job["cache-mode"] === "write");
+    expect(writers.map(([id, job]) => [id, job.uses])).toEqual([
+      ["ci", "./.github/workflows/ci.yml"],
+    ]);
+  });
+});

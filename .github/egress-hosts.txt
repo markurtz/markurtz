@@ -76,3 +76,6 @@ dev.markurtz.com                The dev site: the nightly portal check
 ppa.launchpadcontent.net        An apt source in act's runner image (git's); apt goes on without it
 packagecloud.io                 An apt source in act's runner image (Git LFS's); apt goes on without it
 workers.cloudflare.com          Cloudflare's local Worker runtime asks it for sample request data, and falls back without it
+*.githubapp.com                 GitHub's own runner services report here; main's jobs pass without them
+api.snapcraft.io                The runner image's snapd looks for updates; no job uses a snap
+*.packages.microsoft.com        apt's service lookup for packages.microsoft.com; it uses the plain name without it

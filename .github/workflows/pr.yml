@@ -67,6 +67,9 @@ jobs:
       contents: read
       pull-requests: read
       security-events: write
+    # Lets ci.yml's first job save the mise tools for the jobs after it (save-tools). A pull
+    # request saves to its own scope, which main and other pull requests never read.
+    cache-mode: write
     with:
       full: ${{ needs.labels.outputs.full == 'true' }}
       level: ${{ needs.labels.outputs.level }}
