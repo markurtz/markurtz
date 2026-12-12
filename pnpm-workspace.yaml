@@ -91,6 +91,9 @@ overrides:
   # GHSA-37g9-w4hg-h9qr (unbounded pong replies exhaust memory). wrangler -> miniflare pins
   # ws 8.21.0; the fix is in 8.23.0, the same major.
   "ws@>=8.0.0 <8.23.0": ^8.23.0
+  # GHSA-c6wh-w8c3-cv3g (an absolute ignore pattern is skipped). @lhci/cli's chrome-launcher
+  # 0.13 -> rimraf 3 -> glob 7, which has no fix. Lighthouse's own 1.x needs neither.
+  "chrome-launcher@<1": ^1.2.1
 
 # Install scripts. strictDepBuilds fails on any dependency that has one and isn't
 # listed. wrangler's esbuild and workerd ship their binaries as optional

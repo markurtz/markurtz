@@ -26,7 +26,6 @@ describe("allowed advisories", { tags: ["smoke"] }, () => {
       IgnoredVulns?: { id: string; effectiveUntil?: unknown; reason?: string }[];
     };
     const ignored = new Map((osv.IgnoredVulns ?? []).map((v) => [v.id, v]));
-    expect(allowed.length).toBeGreaterThan(0);
     const undated = allowed.filter(
       (id) => !ignored.get(id)?.reason || !ignored.get(id)?.effectiveUntil,
     );

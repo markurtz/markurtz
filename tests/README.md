@@ -15,7 +15,7 @@ Tests sit beside what they test. The site's are here, in `tests/`; every app, pa
 | :------ | :-------------------------------------- | :--------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
 | `web`   | `tests/unit/`, `packages/*/tests/unit/` | The built site read with no browser, and the mise tasks and generators run as commands   | The built site in a browser, then Lighthouse                                 |
 | `api`   | Every route in memory                   | The Worker in the real Workers runtime, with KV, R2 and the rate limiter on this machine | The client pages in a browser against that Worker; nightly, dev.markurtz.com |
-| `media` | The tools in memory                     | The Studio tool as a command on a copy of the repo                                       | None                                                                         |
+| `media` | The tools in memory                     | The Studio tool as a command on a copy of the repo; gallery links through the real wrangler                                     | None                                                                         |
 | `infra` | The files with a fake provider          | A read-only plan against the real account                                                | What the live domains answer                                                 |
 | `repo`  | `tests/unit/github/`                    | The workflows in act, and the Markdown links                                             | None                                                                         |
 
