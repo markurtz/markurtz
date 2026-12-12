@@ -3,7 +3,7 @@
 # Deploys one environment to Cloudflare Workers: the built site to its Worker
 # (site.wrangler.jsonc) and the client Worker (apps/api/wrangler.jsonc). Dev builds main as a
 # preview at the root of dev.markurtz.com, never indexed or counted; production builds the
-# newest release, as the Pages deploy does. deploy.yml calls it for both. Each part runs only
+# newest release for markurtz.com. deploy.yml calls it for both. Each part runs only
 # once its environment is listed in the SITE_WORKERS or CLIENT_WORKERS variable, so nothing
 # deploys before its Cloudflare setup is done (DEVELOPING.md, Infrastructure). The deploy
 # token and the account id come from the cloudflare-<environment> GitHub environment.

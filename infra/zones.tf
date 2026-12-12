@@ -32,21 +32,6 @@ locals {
     "markkurtzjr.com spf"    = { zone = "markkurtzjr.com", id = "e271fa2ef2fb0b508454641c45d7b708", type = "TXT", name = "markkurtzjr.com", content = "\"v=spf1 -all\"", proxied = false }
     "markurtz.com google"    = { zone = "markurtz.com", id = "f0825c1d57d87aca511a9ef005a042f9", type = "CNAME", name = "uatwkpslavcr.markurtz.com", content = "gv-23gbonnewihb36.dv.googlehosted.com", proxied = false }
   }
-
-  # GitHub Pages' records for markurtz.com. They leave the state at the cut-over, in the same
-  # change that adds production to enable_site_domains, so they are not protected.
-  pages_records = {
-    "A 108"     = { id = "15eadd3f349a3ce740aa698845c01eca", type = "A", name = "markurtz.com", content = "185.199.108.153" }
-    "A 109"     = { id = "79f6028f025914a51f21e15889da75c1", type = "A", name = "markurtz.com", content = "185.199.109.153" }
-    "A 110"     = { id = "df430215c2dd6d19141e714eea835861", type = "A", name = "markurtz.com", content = "185.199.110.153" }
-    "A 111"     = { id = "2dffb809723228085c6ffa85864a5ad1", type = "A", name = "markurtz.com", content = "185.199.111.153" }
-    "AAAA 8000" = { id = "6b692ced864a1a868745c68b177af047", type = "AAAA", name = "markurtz.com", content = "2606:50c0:8000::153" }
-    "AAAA 8001" = { id = "42e15d47a2d471dd482077cb70be7212", type = "AAAA", name = "markurtz.com", content = "2606:50c0:8001::153" }
-    "AAAA 8002" = { id = "e3fe38c7b7b7c18d3e350264ca77a5cd", type = "AAAA", name = "markurtz.com", content = "2606:50c0:8002::153" }
-    "AAAA 8003" = { id = "a1ff83de7935d94d372f9f298b33867b", type = "AAAA", name = "markurtz.com", content = "2606:50c0:8003::153" }
-    "www"       = { id = "2e59966d456da9fc6ec50d07dbcdf502", type = "CNAME", name = "www.markurtz.com", content = "markurtz.github.io" }
-    "challenge" = { id = "670511b391d761a23b327c776de99ace", type = "TXT", name = "_github-pages-challenge-markurtz.markurtz.com", content = "\"31bc6584fd9dd69d87e24473e8f784\"" }
-  }
 }
 
 resource "cloudflare_zone" "zones" {
@@ -76,8 +61,13 @@ resource "cloudflare_dns_record" "records" {
   }
 }
 
+# GitHub Pages' records for markurtz.com, gone at the cut-over. The resource stays, empty, so
+# OpenTofu destroys the records before it makes the custom domains in site.tf and the www record
+# below, which wait on it: Cloudflare refuses a custom domain or a CNAME on a name that already
+# has records. Delete this block, and the depends_on that name it, in the change after the
+# cut-over is applied.
 resource "cloudflare_dns_record" "pages" {
-  for_each = local.pages_records
+  for_each = {}
 
   zone_id = local.site_zone_id
   type    = each.value.type
@@ -85,6 +75,59 @@ resource "cloudflare_dns_record" "pages" {
   content = each.value.content
   proxied = false
   ttl     = 1
+}
+
+# www.markurtz.com: a proxied placeholder, so the redirect rule below answers it.
+resource "cloudflare_dns_record" "www" {
+  zone_id = local.site_zone_id
+  type    = "CNAME"
+  name    = "www.markurtz.com"
+  content = "markurtz.com"
+  proxied = true
+  ttl     = 1
+
+  depends_on = [cloudflare_dns_record.pages]
+}
+
+# markurtz.com's own redirects: www to the bare domain, and the old /dev/ folder, where GitHub
+# Pages served main, to the same path on dev.markurtz.com. Both keep the query string.
+resource "cloudflare_ruleset" "site_redirects" {
+  zone_id = local.site_zone_id
+  kind    = "zone"
+  name    = "default"
+  phase   = "http_request_dynamic_redirect"
+  rules = [
+    {
+      action      = "redirect"
+      description = "www to markurtz.com"
+      enabled     = true
+      expression  = "(http.host eq \"www.markurtz.com\")"
+      action_parameters = {
+        from_value = {
+          preserve_query_string = true
+          status_code           = 301
+          target_url = {
+            expression = "concat(\"https://markurtz.com\", http.request.uri.path)"
+          }
+        }
+      }
+    },
+    {
+      action      = "redirect"
+      description = "/dev/ to dev.markurtz.com"
+      enabled     = true
+      expression  = "(http.host eq \"markurtz.com\" and (http.request.uri.path eq \"/dev\" or starts_with(http.request.uri.path, \"/dev/\")))"
+      action_parameters = {
+        from_value = {
+          preserve_query_string = true
+          status_code           = 301
+          target_url = {
+            expression = "wildcard_replace(http.request.uri.path, \"/dev*\", \"https://dev.markurtz.com$${1}\")"
+          }
+        }
+      }
+    },
+  ]
 }
 
 # Every path on a redirect domain goes to the same path on markurtz.com.

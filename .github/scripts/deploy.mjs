@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The root of the Pages site deploy.yml publishes: the newest release's build, or main's while
- * there is no release. main's own build is already in site/dev/.
+ * The production site's build, which workers.yml deploys to markurtz.com: the newest release's,
+ * built in its own worktree, or main's while there is no release. Either way it ends in out/.
  *
  * Usage: node .github/scripts/deploy.mjs root
  *
@@ -11,14 +11,13 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { cpSync, renameSync } from "node:fs";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { addSummary } from "./summary.mjs";
 
-/** The build output folder, and the folder the Pages artifact is made from. */
+/** The build output folder, which the site's Worker serves. */
 export const OUT = "out";
-export const SITE = "site";
 
 /**
  * The newest release tag, skipping prereleases (a `-` in the version), or undefined.
@@ -43,7 +42,7 @@ export const sh = (cmd, args, { cwd, capture = false }) =>
   capture ? execFileSync(cmd, args, { cwd, encoding: "utf8" }) : (execFileSync(cmd, args, { cwd, stdio: "inherit" }), "");
 
 /**
- * Builds the site's root into site/.
+ * Builds the site's root into out/.
  *
  * @param {{ run?: typeof sh, cwd?: string, tmp?: string }} [options] How commands run (a test
  *   passes a fake), the checkout, and a scratch folder for the release's worktree.
@@ -61,9 +60,8 @@ export const buildRoot = ({ run = sh, cwd = process.cwd(), tmp = process.env.RUN
     console.log("No release yet: the root holds main's build.");
     run("mise", ["run", "build"], { cwd });
   }
-  cpSync(join(cwd, OUT), join(cwd, SITE), { recursive: true });
   const head = run("git", ["rev-parse", "--short", "HEAD"], { cwd, capture: true }).trim();
-  addSummary([`- root: ${tag ?? "main"}, /dev/: main (${head})`]);
+  addSummary([`- root: ${tag ?? `main (${head})`}`]);
   return tag ?? "main";
 };
 

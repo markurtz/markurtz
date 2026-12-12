@@ -159,7 +159,7 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 
 1. **Dev's site.** Deploy main once (`WEB_PREVIEW=1 SITE_URL=https://dev.markurtz.com/ mise run web:build`, then `pnpm --dir apps/api exec wrangler deploy --config ../../site.wrangler.jsonc --env dev`), add `"dev"` to `enable_site_domains`, and plan and apply. dev.markurtz.com then serves main, never indexed or counted.
 2. **The client Worker**, per environment: deploy it (`pnpm --dir apps/api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
-3. **Production's site is the cut-over** from GitHub Pages, done once with the change that removes the Pages deploy: deploy the release with `--env ""`, compare its workers.dev address with markurtz.com, then add `"production"` to `enable_site_domains` in the same pull request that takes GitHub's records for markurtz.com out of `infra/`.
+3. **Production's site** is on, since the cut-over from GitHub Pages ([Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages)).
 
 ## Client galleries
 
@@ -320,33 +320,21 @@ To change tags on photos already uploaded without exporting again, update the ke
 
 ## Domain and page counts
 
-GitHub Pages serves the site at `markurtz.com`. The domain is a full zone on Cloudflare, and `.github/settings.toml` sets it as the Pages custom domain (`[pages] cname`, applied with `mise run setup --settings`). Once it's set, GitHub redirects `www.markurtz.com` and `markurtz.github.io/markurtz/` to it. markkurtzjr.com and markjkurtz.com redirect to it through Cloudflare Redirect Rules.
+Cloudflare Workers serves the site: the newest release at `markurtz.com` and main at `dev.markurtz.com`, each a Worker custom domain that OpenTofu makes (`infra/site.tf`), with its own DNS record and certificate. The client Worker answers `/clients/api/*` and `/s/*` on each host through routes (`infra/clients.tf`). markkurtzjr.com and markjkurtz.com redirect to markurtz.com through Cloudflare Redirect Rules, and so does `www.markurtz.com`. The old `/dev/` folder, where GitHub Pages served main, redirects to the same path on `dev.markurtz.com` (`infra/zones.tf`).
 
 ### DNS records
 
-These are the records in the markurtz.com zone. The Pages records stay DNS only (grey cloud), so GitHub can issue and renew the HTTPS certificate:
+Every record in the three zones is in `infra/zones.tf`, and OpenTofu changes them; don't edit them in the dashboard. The custom domains add their own records for `markurtz.com` and `dev.markurtz.com`, and R2 adds `media` when the bucket's custom domain is connected. `www` is a proxied placeholder, so its redirect rule answers.
 
-| Name | Type | Value | Proxy |
-| :--- | :--- | :---- | :---- |
-| `markurtz.com` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` | DNS only |
-| `markurtz.com` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` | DNS only |
-| `www` | CNAME | `markurtz.github.io` | DNS only |
-| `media` | Added by R2 when the bucket's custom domain is connected | | Proxied |
-| `_github-pages-challenge-markurtz` | TXT | From GitHub's domain verification (Settings, Pages, in your account) | |
-| `uatwkpslavcr` | CNAME | Google's existing verification record; leave it as it is | DNS only |
+### Moving the domain from GitHub Pages
 
-The Pages addresses are GitHub's published ones ([GitHub's docs](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)). Don't add other A, AAAA or wildcard records on the apex, which can block the certificate.
+Until 0.2.0, GitHub Pages served `markurtz.com`. The move to Workers went in this order, each step its own merge:
 
-### Moving the domain to the site
+1. **Connect dev:** the client Worker's KV namespace ids in `apps/api/wrangler.jsonc`, and secrets passed on to `workers.yml`, so that merge deployed both dev Workers. Then `dev` in `enable_site_domains` and `enable_client_routes`.
+2. **Release:** the release with those ids, deployed to the production Workers, and the site Worker's workers.dev address compared with `markurtz.com`.
+3. **Cut over:** `production` in both lists, in the change that removes GitHub's records for `markurtz.com` and the Pages deploy. OpenTofu destroys the records first, since the custom domain can't be made beside them, so the site is unreachable for the minute or so the domain and its certificate take.
 
-The domain served a placeholder Worker until launch. The move goes in this order, and every step can be undone until the merge in step 4:
-
-1. Verify `markurtz.com` for Pages in your GitHub account settings (the TXT record above), and connect `media.markurtz.com` to the bucket ([Set up the bucket](#set-up-the-bucket-once)).
-2. In Cloudflare, remove the placeholder Worker's two custom domains (`markurtz.com` and `www`, under the Worker's Settings, Domains & Routes), then add the Pages records above. Keep the Worker, so it can go back quickly.
-3. Wait until Settings, Pages shows the DNS check passing and the certificate issued, then turn on Enforce HTTPS.
-4. Set the `SITE_URL` variable to `https://markurtz.com/` ([.github/SECRETS.md](.github/SECRETS.md)), then push and merge to `main` and cut the release. Check the home page, a photo, a feed and the sitemap on the new domain.
-
-To go back before step 4, remove the Pages records and add the Worker's custom domains again.
+To go back, put the records and `deploy.yml`'s Pages jobs back from the history and take `production` out of both lists.
 
 ### Page counts
 
@@ -427,9 +415,9 @@ Once, for the first release (0.1.0), in this order:
 - [ ] **Media:** the bucket set up and `https://media.markurtz.com/` answering ([Set up the bucket](#set-up-the-bucket-once)); every photo in `src/content/media.yaml` that isn't a placeholder uploaded.
 - [ ] **Checks:** `mise run check` passes, the lockfiles are committed, and `mise run test --e2e --nightly` passes on your machine (Firefox and WebKit as well as Chromium).
 - [ ] **Held facts:** `node .github/scripts/release.mjs held` prints nothing.
-- [ ] **Domain:** the four steps in [Moving the domain to the site](#moving-the-domain-to-the-site), Enforce HTTPS included.
+- [ ] **Domain:** the steps in [Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages).
 - [ ] **Release:** merge the `release: v0.1.0` pull request, and wait for the deploy.
-- [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `markurtz.github.io/markurtz/` redirect; the certificate is valid; a visit shows up in Web Analytics.
+- [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `/dev/` redirect; the certificate is valid; a visit shows up in Web Analytics.
 
 ## Troubleshooting
 

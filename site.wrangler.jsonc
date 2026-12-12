@@ -9,13 +9,12 @@
 //   pnpm --dir apps/api exec wrangler deploy --config ../../site.wrangler.jsonc --env "" (or --env dev)
 //
 // Production (the top level) is deployed from release tags; dev, from main, is built with
-// WEB_PREVIEW=1 so it is never indexed or counted. workers.dev stays on until the cut-over, for
-// comparing the release build with the live site; out/_headers marks every workers.dev page
-// noindex.
+// WEB_PREVIEW=1 so it is never indexed or counted. Neither has a workers.dev address: markurtz.com
+// and dev.markurtz.com are their only ones.
 {
   "name": "markurtz-site",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "assets": {
     "directory": "./out",
