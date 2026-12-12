@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The expired-link page: kept out of search, with no canonical.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";

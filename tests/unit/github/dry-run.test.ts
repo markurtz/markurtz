@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A dry run stops before anything leaves the run. main,
 // release, deploy and periodic take a `dry_run` input, and in them every step that pushes,
 // tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped when it's

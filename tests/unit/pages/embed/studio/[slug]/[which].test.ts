@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Embed pages: every one is noindex and links back to its item.
 import { describe, expect, test } from "vitest";
 import { renderRoute, routesOf } from "../../../../../helpers/pages";

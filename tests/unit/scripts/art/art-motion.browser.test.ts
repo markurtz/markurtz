@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The art motion: toSvg strips metadata and inks a page picture
 // with currentColor; every subject rigs and poses through each of its loops in every mode without
 // throwing, and its working part moves; the page art drives it, so it has no driver of its own. In

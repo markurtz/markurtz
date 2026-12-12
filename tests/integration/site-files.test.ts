@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The built site's machine files, with no browser (5 and 6): the sitemap
 // lists exactly the indexable pages, and the dev build's lists none; the feeds parse and llms.txt
 // links only built pages; every link preview is a built 1200 × 630 image.

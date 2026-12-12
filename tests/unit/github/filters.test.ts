@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every path pattern in .github/filters.yml matches at least one tracked
 // file. A pattern that matches nothing never marks its block changed, so that block's jobs
 // silently stop running on pull requests. The site's block also covers every workspace package and

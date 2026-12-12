@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The live media host, nightly only: the one test that leaves the fixtures
 // and loads a real photo from media.markurtz.com.
 import { expect, test, watchCsp } from "../helpers/e2e";

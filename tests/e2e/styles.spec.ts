@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The stylesheets in a real browser: printing in dark mode prints dark text on white and leaves out
 // the timeline rows and jump bar; the More menu shows keyboard focus and a hover in both themes;
 // and an article's code blocks and tables stay inside the text column.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A hosted post: none is hosted yet, so the test adds one and renders its page
 // with its header, words and strip.
 import { describe, expect, test } from "vitest";

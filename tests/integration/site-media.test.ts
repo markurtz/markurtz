@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // What the built site says about media and held facts (8 and 12): the
 // launch build holds no held mark; every media address in a page is a file media.yaml lists, on
 // the media host; every photo sits over its blurred preview; the build made its link previews with

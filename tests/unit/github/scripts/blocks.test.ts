@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The stage lists ci.yml runs: which changed blocks each stage job fans out over, from the change
 // filters that matched and the tasks each block has.
 import { join, resolve } from "node:path";

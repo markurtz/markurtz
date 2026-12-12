@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Shared setup for the browser tests (browser map):
 // - `test` checks each test's intent and cadence tags and answers the media host
 //   and YouTube's thumbnails from local images, so every run is offline. A request to any

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The one host list CI jobs may reach: how it reads, how a host matches a `*.` entry, and the
 // job's hosts the setup action hands the firewall and the network report.
 import { join } from "node:path";

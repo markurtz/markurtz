@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The integration project's global setup: the built site whose share page the Worker rewrites.
 // INT_REUSE=1 reads the build already in place, for a quicker rerun.
 import { existsSync } from "node:fs";

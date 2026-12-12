@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The Network check: which hosts a job reached outside its allowed list, from the egress
 // firewall's log, and the merged check that fails a PR when main's firewall would block one.
 import { join, resolve } from "node:path";

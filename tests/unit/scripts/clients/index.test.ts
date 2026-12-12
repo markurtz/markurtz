@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Opening the portal: from a link, from what this browser remembers, from a share link, and the
 // ways a link can fail.
 import { describe, expect, test, vi } from "vitest";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The More menu on photos and films: it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";

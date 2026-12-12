@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // What the Worker keeps about links in KV: the revoked list, and shares as records that stop
 // opening once deleted and are listed over as many pages as KV gives.
 import { newLinkId } from "@markurtz/media-contract/token";

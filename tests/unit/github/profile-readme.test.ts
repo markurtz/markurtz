@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // GitHub shows .github/README.md, when there is one, in place of the root README.md: on the
 // repository's page, and on Mark's profile, which shows this repository's README. The root
 // README is the profile, so .github keeps its guide under another name.

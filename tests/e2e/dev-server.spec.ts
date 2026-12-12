@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The dev server (mise run serve) styles its pages. Vite serves styles there as inline style
 // elements, which the built pages' CSP would block, so a page from the dev server has no CSP
 // (src/lib/config.ts DEV_SERVER). The other browser tests read the built site.

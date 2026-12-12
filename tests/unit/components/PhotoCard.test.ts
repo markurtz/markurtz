@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A photo card: framed or with its title over the photo; one photo, a mosaic
 // with a +n, a film leading it (playing on hover only once uploaded), or the grid art.
 import { describe, expect, test } from "vitest";

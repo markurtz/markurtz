@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The theme script in every page's head (THEME_SCRIPT in src/lib/layout.ts), run by the browser
 // under the page's CSP: for each stored setting and each system preference, the page starts in the
 // right theme before its own scripts run, and blocked storage leaves the system preference in

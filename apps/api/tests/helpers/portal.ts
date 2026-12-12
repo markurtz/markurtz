@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The whole portal on this machine, as it runs on Cloudflare: the client Worker and the site's
 // Worker in the real Workers runtime, with the routes, bucket, KV namespace and rate limiter they
 // have there, all local and gone when it closes. The site is a build in a folder.

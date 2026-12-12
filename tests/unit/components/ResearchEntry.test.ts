@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A paper, patent or report: its badge, venue and citations, a Cite button on
 // papers only, and its title linked off-site, to a hosted file, or not at all.
 import { describe, expect, test } from "vitest";

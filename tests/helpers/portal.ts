@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The client portal for the portal scripts' tests: a small gallery, a stand-in for the client
 // Worker that keeps its shares in memory, and the page opened on a link against it.
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // src/content/README.md is written from the schema and labels.yaml: every
 // field of every record, its kind in words, and what it means from the schema's comments.

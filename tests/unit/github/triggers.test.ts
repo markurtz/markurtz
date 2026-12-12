@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every workflow, with every trigger it has, is in .github/WORKFLOWS.md's
 // workflows table. `mise run format` writes that column (repo/lib/readmes.ts); this checks the
 // table and the files agree, so a new trigger can't go unlisted.

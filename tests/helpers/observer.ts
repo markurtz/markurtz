@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A stand-in IntersectionObserver for one test (jsdom has none): the test says which elements
 // come into view and which leave.
 import { onTestFinished, vi } from "vitest";

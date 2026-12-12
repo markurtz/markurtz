@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The deployed dev site, nightly: a short-lived link the run mints (CLIENT_LINK) opens the sample
 // gallery from the Worker Cloudflare runs, and its photos load.
 import { expect, test, watchCsp } from "../../../../tests/helpers/e2e";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Art and photos kept in the repo.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";

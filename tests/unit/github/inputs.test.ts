@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every call to a reusable workflow or a local action passes the inputs it
 // requires and none it doesn't declare. A typo in `with:` is otherwise silently dropped.
 import { existsSync } from "node:fs";

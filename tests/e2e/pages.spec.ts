@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every page in the built sitemap, in light and dark: it answers 200,
 // has one h1 and the footer's Accessibility link, and shows no axe violation, console error or
 // CSP violation. Home is the smoke test; the rest run on every pull request.

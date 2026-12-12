@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A photo or film page: a photo page previews its own photo, and a film page
 // exists only once its film is uploaded.
 import { describe, expect, test } from "vitest";

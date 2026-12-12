@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every route of the client Worker, called directly in Node with in-memory bindings. Node has the
 // same Web Crypto the Worker uses, so links are signed and checked by the real code.
 import { keys } from "@markurtz/media-contract/gallery";

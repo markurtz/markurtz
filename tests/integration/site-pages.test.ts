@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every built page, with no browser: valid HTML; every internal link and anchor resolves, and so
 // does every srcset entry and video poster; the CSP meta tag holds every inline script's hash;
 // every page search engines may index has one canonical link, to its own address; and the Studio

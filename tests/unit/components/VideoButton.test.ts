@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A video that loads YouTube only when pressed: the real thumbnail, and a name that says so.
 // Without JavaScript it is a plain link to the video on YouTube.
 import { describe, expect, test } from "vitest";

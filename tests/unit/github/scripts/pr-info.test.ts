@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The facts pr-report.yml trusts about a finished pr.yml run, all from the API: the open PR whose
 // head is the run's commit on the run's repository, and whether the run built the site.
 import { describe, expect, test } from "vitest";
