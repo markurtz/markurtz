@@ -56,8 +56,25 @@ runs:
     - name: Wait one second, not five, for a DNS server that doesn't answer
       shell: bash
       run: echo "RES_OPTIONS=timeout:1" >> "$GITHUB_ENV"
-    - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+    # Two tries, 15 seconds apart: the firewall's agent comes from a GitHub release download, which
+    # can fail ("Couldn't download agent") before anything is installed, so a second try is safe.
+    - name: Start the egress firewall
+      id: firewall
       if: ${{ !env.ACT }}
+      continue-on-error: true
+      uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      with:
+        egress-policy: ${{ inputs.egress }}
+        dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
+        allowed-domains: |-
+          ${{ steps.hosts.outputs.list }}
+    - name: Wait before the firewall's second try
+      if: steps.firewall.outcome == 'failure'
+      shell: bash
+      run: sleep 15
+    - name: Start the egress firewall (second try)
+      if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
+      uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       with:
         egress-policy: ${{ inputs.egress }}
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
