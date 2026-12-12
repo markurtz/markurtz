@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+import { readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
@@ -8,6 +9,7 @@ import {
   atom,
   headers,
   HSTS,
+  TEXT_FILES,
   jsonFeed,
   llms,
   robots,
@@ -65,7 +67,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
 
   test("_headers sends HSTS and the page's CSP everywhere, and keeps previews and workers.dev unindexed", () => {
     const live = headers(false);
-    const [all = "", portal = "", workers = ""] = live.trimEnd().split("\n\n");
+    const blocks = live.trimEnd().split("\n\n");
+    const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
+    const [all = "", portal, workers] = ["/*", "/clients/*", "https://:sub.workers.dev/*"].map(block);
     expect(all.split("\n")[0]).toBe("/*");
     expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
@@ -75,6 +79,19 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
     expect(headers(true).split("\n\n")[0]).toContain("X-Robots-Tag: noindex");
     for (const line of live.split("\n")) expect(line.length).toBeLessThanOrEqual(2000);
+  });
+
+  test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {
+    const blocks = headers(false).trimEnd().split("\n\n");
+    // Every .txt page the build writes is named.
+    const written = readdirSync("src/pages", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".txt.ts"))
+      .map((f) => f.slice(0, -".ts".length));
+    expect(TEXT_FILES.toSorted()).toEqual(written.toSorted());
+    for (const file of TEXT_FILES)
+      expect(blocks).toContain(
+        `/${file}\n  ! Content-Type\n  Content-Type: text/plain; charset=utf-8`,
+      );
   });
 
   test("robots.txt names the sitemap and lets crawlers reach the embeds, which say noindex", () => {

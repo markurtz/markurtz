@@ -181,9 +181,13 @@ Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 /** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
 export const HSTS = "max-age=31536000; includeSubDomains";
 
+/** The plain-text files the build writes, by their path from the site's root. */
+export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];
+
 /**
  * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security
- * policy (the same one the page's meta tag carries), and the rest of the site's response headers.
+ * policy (the same one the page's meta tag carries), the rest of the site's response headers, and
+ * UTF-8 for the text files.
  * A preview build is never indexed, nor is any workers.dev address. The client portal sends no
  * referrer at all. Responses the client Worker makes set their own headers.
  */
@@ -197,6 +201,14 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     ...(preview ? ["  X-Robots-Tag: noindex"] : []),
     "",
+    // Cloudflare serves a .txt file as text/plain with no charset, so a browser may misread its
+    // accents; these say UTF-8.
+    ...TEXT_FILES.flatMap((file) => [
+      `/${file}`,
+      "  ! Content-Type",
+      "  Content-Type: text/plain; charset=utf-8",
+      "",
+    ]),
     "/clients/*",
     "  ! Referrer-Policy",
     "  Referrer-Policy: no-referrer",
