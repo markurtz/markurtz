@@ -55,6 +55,8 @@ jobs:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
+      # The commit CI tested, not main's tip, which may be a later merge still in CI.
+      ref: ${{ github.sha }}
 
   # Every merge plans the account against main's infra/, and applies the plan when it has
   # anything to apply, so a change whose own merge failed CI is still applied by the next merge.

@@ -20,6 +20,10 @@ on:
         description: Build, but don't deploy
         type: boolean
         default: false
+      ref:
+        description: The commit to build for dev (empty, main's tip); production builds the newest release
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -46,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: main
+          ref: ${{ inputs.ref || 'main' }}
           # The tags, to find the newest release.
           fetch-depth: 0
       - uses: ./.github/actions/setup
