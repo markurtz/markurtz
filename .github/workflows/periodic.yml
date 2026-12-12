@@ -142,6 +142,12 @@ jobs:
       - run: mise run scan --settings --block repo
         env:
           GH_TOKEN: ${{ github.token }}
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: settings
+          status: ${{ job.status }}
 
   deploy:
     name: Deploy
@@ -197,6 +203,12 @@ jobs:
           export CLIENT_LINK
           pnpm exec playwright install chromium
           pnpm exec playwright test --config apps/api/playwright.config.ts live.spec.ts --trace off
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: dev-check
+          status: ${{ job.status }}
 
   # Sunday: anything changed in Cloudflare by hand shows as a plan with changes and fails
   # the run, which opens the ci-failure issue. Read only. Off until INFRA is "on".
@@ -229,6 +241,12 @@ jobs:
           TOFU_STATE_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
           TOFU_STATE_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
         run: mise run infra:plan
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: drift
+          status: ${{ job.status }}
 
   ci-failure:
     name: CI failure

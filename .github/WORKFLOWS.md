@@ -38,12 +38,15 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | Path | What it does |
 | :--- | :--- |
 | `actions/ci-failure` | Opens, updates or closes one `ci-failure` issue per workflow |
+| `actions/network` | Report the hosts the job reached outside its list, and whether a failure was the network's |
 | `actions/pr-info` | Reads a PR's number, origin and labels from the API |
-| `actions/setup` | Egress firewall, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
+| `actions/setup` | Egress firewall with the job's hosts, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
 | `scripts/deploy.mjs` | Builds the Pages root: the newest release, or `main` before the first one |
+| `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
+| `scripts/network.mjs` | The Network check |
 | `scripts/periodic.mjs` | periodic.yml's level and nightly skip, and the Sunday issue for runs that failed to start |
 | `scripts/pr-hygiene.mjs` | The pull request body check pr-hygiene.yml runs through actions/github-script |
 | `scripts/pr-info.mjs` | The pr-info action's trusted facts about the PR behind a pr.yml run |
@@ -59,6 +62,17 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 `main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
 
 Dry runs happen locally, in act: `mise run test` runs the release dry run from the quick tier, and the full set at the regression level ([tests/README.md](../tests/README.md#testing-workflows)). Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `tests/unit/github/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
+
+## Network access
+
+Every job that runs code starts the egress firewall (bullfrogsec/bullfrog). The hosts jobs may reach live in one file, `egress-hosts.txt`, in groups, each host with the reason a job needs it.
+
+- **Pull requests only log.** Their jobs hold no secrets and a read-only token, so the firewall records connections instead of blocking them. The `Network` job in `ci.yml` then lists every host any job reached outside its list, with the line to add, and fails, since `main` would block those hosts. Every other job blocks: `main`, the deploys, the releases, the periodic runs and the `Infra plan` job, which holds the plan token.
+- **Each job ends with a network report** (`actions/network`). When a job fails, it says which kind of failure it was: a `Network failure` names the blocked host, or a download host that failed every retry, and a `Code failure` notice says the firewall blocked nothing.
+- **Adding a host:** paste the line the `Network` check or the failure gives into the right group of `egress-hosts.txt`, with a real reason. A host only some jobs need goes in its own group and in those jobs' setup `allow` input, or in `[site]` for the jobs with `site: true`. A host jobs touch but don't need goes in `[unneeded]`, which keeps the check quiet and the firewall shut. The firewall steps that run before a checkout list their hosts inline; `tests/unit/github/firewall.test.ts` fails any host there, or in an `allow` input, that the file doesn't hold.
+- **Locally:** `mise run test --int` runs the workflows in act behind a proxy that lets through the same hosts, so a missing one fails before you push, and prints the line to add. Tools that ignore `HTTPS_PROXY` go around it, so the `Network` check on the pull request stays the final word.
+
+Tools download once per run. The setup action installs them with a pinned mise, trying three times, and `ci.yml`'s first job, `Changes`, saves the mise tool cache in the run's own scope (on a pull request, only that pull request reads it), so the jobs after it restore the tools instead of downloading them again.
 
 ## Settings and policy files
 

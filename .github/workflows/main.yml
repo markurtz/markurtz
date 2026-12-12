@@ -100,6 +100,12 @@ jobs:
       - name: Apply
         if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && !inputs.dry_run }}
         run: mise run infra:apply
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        with:
+          job: infra
+          status: ${{ job.status }}
 
   ci-failure:
     name: CI failure

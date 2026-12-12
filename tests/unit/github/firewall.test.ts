@@ -2,32 +2,63 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// The egress firewall lets through what each job's code reaches: conda's channel for the conda
-// tools mise installs, and the site's own hosts for the jobs that check the live media, fetch
-// citations or load real photos (the deploy's build, and the browser tests from nightly on).
+// The egress firewall lets through only the hosts in .github/egress-hosts.txt, each with its
+// reason: the setup action reads its groups from the file, and the firewall steps that run before
+// a checkout list theirs inline, which these tests keep in the file. Pull request jobs, which hold
+// no secrets, only log, and every job that sets up ends with the network report.
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readAction, workflows } from "../../helpers/workflows";
+import {
+  covering,
+  groupHosts,
+  readHosts,
+  SETUP_GROUPS,
+  UNNEEDED,
+} from "../../../.github/scripts/egress.mjs";
+import { readAction, workflows, type Step } from "../../helpers/workflows";
 
 const SETUP = ".github/actions/setup/action.yml";
-const SITE_HOSTS = [
-  "media.markurtz.com",
-  "markurtz.com",
-  "www.markurtz.com",
-  "markurtz.github.io",
-  "scholar.google.com",
-];
+const BULLFROG = "bullfrogsec/bullfrog@";
+const SETUP_USES = "./.github/actions/setup";
+const NETWORK_USES = "./.github/actions/network";
 
-/** The setup action's firewall list, as written. */
-const allowed = (): string => {
-  const step = readAction(SETUP).steps.find((s) => s.uses?.startsWith("bullfrogsec/bullfrog@"));
-  return String(step?.with["allowed-domains"] ?? "");
-};
+const entries = readHosts();
+const listed = new Set(entries.map((e) => e.host));
 
-/** The step that lists a job's own hosts for the firewall. */
-const hostsStep = () => readAction(SETUP).steps.find((s) => s.name === "List the job's own hosts");
+/** The hosts the setup action always lets through, from the list. */
+const setupHosts = (): string[] => groupHosts(entries, SETUP_GROUPS);
+
+/** Every firewall step in the workflows, with its inline hosts. */
+const inlineSteps = (): { step: Step; hosts: string[] }[] =>
+  workflows().flatMap((w) =>
+    w.jobs.flatMap((j) =>
+      j.steps
+        .filter((s) => s.uses?.startsWith(BULLFROG))
+        .map((step) => ({
+          step,
+          hosts: String(step.with["allowed-domains"] ?? "")
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean),
+        })),
+    ),
+  );
+
+/** Every setup step in the workflows. */
+const setupSteps = (): Step[] =>
+  workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps.filter((s) => s.uses === SETUP_USES)));
+
+/** The hosts a setup step's `allow` input names. */
+const allowOf = (step: Step): string[] =>
+  String(step.with["allow"] ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** The setup action's step that lists the job's hosts. */
+const hostsStep = () => readAction(SETUP).steps.find((s) => s.name === "List the job's hosts");
 
 /**
  * The hosts `playwright install` downloads browsers from, read from the installed Playwright: its
@@ -61,53 +92,83 @@ const siteInput = (file: string, job: string): unknown =>
   workflows()
     .find((w) => w.file === file)
     ?.jobs.find((j) => j.id === job)
-    ?.steps.find((s) => s.uses === "./.github/actions/setup")?.with["site"];
+    ?.steps.find((s) => s.uses === SETUP_USES)?.with["site"];
+
+describe("the host list", { tags: ["smoke"] }, () => {
+  test("gives every host a reason, and the setup action's groups all exist", () => {
+    expect(entries.length).toBeGreaterThan(20);
+    expect(entries.filter((e) => e.reason.length < 10).map((e) => e.host)).toEqual([]);
+    const groups = new Set(entries.map((e) => e.group));
+    for (const group of [...SETUP_GROUPS, "site"]) expect(groups).toContain(group);
+  });
+
+  test("holds every host a firewall step in a workflow lets through", () => {
+    const steps = inlineSteps();
+    // One before each checkout that runs no setup: main, deploy, maintenance, pr-report,
+    // periodic, security (3) and release (3).
+    expect(steps.length).toBe(11);
+    for (const { step, hosts } of steps) {
+      const missing = hosts.filter((h) => !listed.has(h));
+      expect(missing, `${step.file}:${step.line}`).toEqual([]);
+    }
+  });
+
+  test("holds every host a setup step's `allow` input names", () => {
+    for (const step of setupSteps()) {
+      const missing = allowOf(step).filter((h) => !listed.has(h));
+      expect(missing, `${step.file}:${step.line}`).toEqual([]);
+    }
+  });
+
+  test("lists no host that nothing lets through", () => {
+    const used = new Set([
+      ...setupHosts(),
+      ...groupHosts(entries, ["site"]),
+      ...inlineSteps().flatMap((s) => s.hosts),
+      ...setupSteps().flatMap(allowOf),
+    ]);
+    const stale = entries
+      .filter((e) => e.group !== UNNEEDED && !used.has(e.host))
+      .map((e) => e.host);
+    expect(stale).toEqual([]);
+  });
+});
 
 describe("the egress firewall", { tags: ["smoke"] }, () => {
+  test("in the setup action lets through only the list's hosts for the job", () => {
+    const firewall = readAction(SETUP).steps.find((s) => s.uses?.startsWith(BULLFROG));
+    expect(String(firewall?.with["allowed-domains"]).trim()).toBe(
+      "${{ steps.hosts.outputs.list }}",
+    );
+    // egress.mjs job writes the hosts and mode where the network report reads them back.
+    const step = hostsStep();
+    expect(step?.run).toContain(
+      'node .github/scripts/egress.mjs job "$RUNNER_TEMP/egress" "$EGRESS" "$SITE" "$ALLOW"',
+    );
+    expect(step?.env).toEqual({
+      SITE: "${{ inputs.site }}",
+      ALLOW: "${{ inputs.allow }}",
+      EGRESS: "${{ inputs.egress }}",
+    });
+  });
+
   test("lets conda's channel through when mise installs a conda tool", () => {
     const conf = readdirSync(".mise/conf.d")
       .map((f) => readFileSync(`.mise/conf.d/${f}`, "utf8"))
       .join("\n");
     expect(conf).toMatch(/"conda:/);
-    expect(
-      allowed()
-        .split("\n")
-        .map((l) => l.trim()),
-    ).toContain("conda.anaconda.org");
+    expect(covering("conda.anaconda.org", setupHosts())).toBeDefined();
   });
 
   test("lets OpenTofu's registry through, since every job's setup installs the infra provider", () => {
     expect(readFileSync(".mise/tasks/infra/setup", "utf8")).toContain("tofu_offline_init");
-    expect(
-      allowed()
-        .split("\n")
-        .map((l) => l.trim()),
-    ).toContain("registry.opentofu.org");
+    expect(covering("registry.opentofu.org", setupHosts())).toBeDefined();
   });
 
   test("lets every host the Playwright browser download reaches through", () => {
-    const hosts = new Set(
-      allowed()
-        .split("\n")
-        .map((l) => l.trim()),
-    );
     const wanted = [...playwrightHosts(), CHROME_FOR_TESTING];
     expect(wanted.length).toBeGreaterThan(2);
-    expect(wanted.filter((host) => !hosts.has(host))).toEqual([]);
-  });
-
-  test("lets each site host through when `site` is on", () => {
-    const run = hostsStep()?.run ?? "";
-    expect(run).toContain('if [ "$SITE" = "true" ]; then');
-    for (const host of SITE_HOSTS) expect(run).toContain(` ${host}`);
-  });
-
-  test("never hands the firewall a blank entry: the job's own hosts come last, blank lines dropped", () => {
-    // The firewall refuses an empty line between hosts, and an unset input expands to one.
-    const lines = allowed().split("\n");
-    expect(lines.filter((l) => l.includes("${{"))).toEqual(["${{ steps.hosts.outputs.list }}"]);
-    expect(lines.at(-1)).toBe("${{ steps.hosts.outputs.list }}");
-    expect(hostsStep()?.run).toContain("-e '/^$/d'");
+    expect(wanted.filter((host) => !covering(host, setupHosts()))).toEqual([]);
   });
 
   test("the deploy's build and the nightly browser tests turn `site` on", () => {
@@ -115,6 +176,66 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
     expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
       "${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}",
     );
+  });
+
+  test("only logs in pull requests' CI jobs, which hold no secrets; the infra plan still blocks", () => {
+    const ci = workflows().find((w) => w.file === ".github/workflows/ci.yml");
+    const pr = workflows().find((w) => w.file === ".github/workflows/pr.yml");
+    expect(ci?.text).not.toMatch(/secrets\./);
+    expect(ci?.text).toContain(
+      "EGRESS: ${{ inputs.level == 'weekly' && 'audit' || inputs.egress }}",
+    );
+    const setups = ci?.jobs.flatMap((j) => j.steps).filter((s) => s.uses === SETUP_USES) ?? [];
+    expect(setups.length).toBeGreaterThan(5);
+    expect(
+      setups.filter((s) => s.with["egress"] !== "${{ env.EGRESS }}").map((s) => s.line),
+    ).toEqual([]);
+    expect(pr?.jobs.find((j) => j.id === "ci")?.with["egress"]).toBe("audit");
+    const plan = pr?.jobs.find((j) => j.id === "infra-plan");
+    expect(plan?.steps.find((s) => s.uses === SETUP_USES)?.with["egress"]).toBeUndefined();
+    // Every other caller of ci.yml blocks.
+    const callers = workflows().flatMap((w) =>
+      w.jobs
+        .filter((j) => j.uses === "./.github/workflows/ci.yml" && w.file !== pr?.file)
+        .map((j) => ({ at: `${w.file} ${j.id}`, egress: j.with["egress"] })),
+    );
+    expect(callers.length).toBeGreaterThan(1);
+    expect(callers.filter((c) => c.egress !== undefined)).toEqual([]);
+  });
+});
+
+describe("the network report", { tags: ["smoke"] }, () => {
+  test("ends every job that sets up, whatever happened before it", () => {
+    const problems = workflows().flatMap((w) =>
+      w.jobs.flatMap((j) => {
+        const setup = j.steps.find((s) => s.uses === SETUP_USES);
+        const last = j.steps.at(-1);
+        if (!setup) return [];
+        // A setup that runs only on a condition gets a report on the same condition.
+        const cond = setup.if?.replace(/^\$\{\{ | \}\}$/g, "");
+        const want = `\${{ always()${cond ? ` && ${cond}` : ""} }}`;
+        const ok =
+          last?.uses === NETWORK_USES &&
+          last.if === want &&
+          last.with["status"] === "${{ job.status }}";
+        return ok ? [] : [`${w.file} ${j.id}`];
+      }),
+    );
+    expect(problems).toEqual([]);
+  });
+
+  test("goes from every ci.yml job to its Network job, which waits for them all", () => {
+    const ci = workflows().find((w) => w.file === ".github/workflows/ci.yml");
+    const network = ci?.jobs.find((j) => j.id === "network");
+    const reporting = ci?.jobs.filter((j) => j.steps.some((s) => s.uses === NETWORK_USES)) ?? [];
+    expect(network?.needs.toSorted()).toEqual(reporting.map((j) => j.id).toSorted());
+    // Weekly checks external links on any host, so failing on an unlisted one would fail it always.
+    expect(network?.if).toBe("${{ !cancelled() && inputs.level != 'weekly' }}");
+    // Its result counts like a stage's: the last gate needs it.
+    expect(ci?.jobs.find((j) => j.id === "stage-e2e")?.needs).toContain("network");
+    const names = reporting.map((j) => String(j.steps.at(-1)?.with["upload"]));
+    expect(names.filter((n, i) => !n.startsWith(`network-${reporting[i]?.id}`))).toEqual([]);
+    expect(network?.steps.at(-1)?.run).toContain("network.mjs check");
   });
 });
 
