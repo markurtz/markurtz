@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Publishes the site to GitHub Pages as one Pages artifact: the newest v* tag at
-# the root (main's build before the first release) and main at /dev/. main.yml
-# calls it after CI passes, release.yml after a release, and periodic.yml on
-# Sundays so the site's GitHub numbers refresh. No schedule of its own; deploys
-# queue in one concurrency group. The github-pages environment lets only main
-# and release/* deploy. Needs the SITE_URL variable (.github/SECRETS.md).
-# With dry_run (pr.yml, on pull requests that change .github/), it builds the
-# pull request's own tree and uploads the Pages artifact, but doesn't deploy.
-# The workers job deploys the same two builds to Cloudflare Workers (workers.yml):
-# main to dev.markurtz.com and the newest release to the production Worker.
+# Deploys the site to Cloudflare Workers (workers.yml): main to dev.markurtz.com and the newest
+# v* release to markurtz.com, each with its client Worker. main.yml calls it after CI passes,
+# release.yml after a release, and periodic.yml on Sundays so the site's GitHub numbers refresh.
+# No schedule of its own; deploys queue in one concurrency group. Needs the SITE_URL variable
+# (.github/SECRETS.md). With dry_run (pr.yml, on pull requests that change .github/), GitHub
+# loads it and deploys nothing.
 name: Deploy
 
 on:
   workflow_call:
     inputs:
       dry_run:
-        description: Build and upload the Pages artifact, but don't deploy
+        description: Load the workflow, but don't deploy
         type: boolean
         default: false
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Build and upload the Pages artifact, but don't deploy
+        description: Load the workflow, but don't deploy
         type: boolean
         default: false
 
@@ -38,61 +34,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      SITE_URL: ${{ vars.SITE_URL }}
-      # Photos and films on Cloudflare R2, and page counts with Cloudflare Web Analytics;
-      # the beacon loads only in the root build, never in /dev/.
-      PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
-      PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
-      # GitHub stars and Scholar citations are fetched on every deploy, so the weekly deploy
-      # refreshes them; a failed fetch keeps the numbers stored in src/site.config.ts. Scholar
-      # often refuses cloud runners, so most weeks the citations keep their stored number.
-      FETCH_METRICS: "1"
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - name: Require SITE_URL
-        run: |
-          if [ -z "$SITE_URL" ]; then
-            echo "::error::Set the SITE_URL repository variable (.github/SECRETS.md)"
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # main, except in a dry run, which builds the pull request's own tree.
-          ref: ${{ !inputs.dry_run && 'main' || '' }}
-          # The tags, to find the newest release.
-          fetch-depth: 0
-      - uses: ./.github/actions/setup
-        with:
-          cache: none
-          # The build checks every photo and film on the media host and fetches citations.
-          site: true
-      - name: Build main for /dev/
-        run: |
-          mise run build --target dev
-          mkdir -p site
-          mv out site/dev
-      # The work is in .github/scripts/deploy.mjs, with its tests.
-      - name: Build the newest release for /
-        run: node .github/scripts/deploy.mjs root
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: ${{ !env.ACT }}
-        with:
-          path: site/
-      # The hosts the job reached outside its list, and whether a failure was the network's.
-      - uses: ./.github/actions/network
-        if: ${{ always() }}
-        with:
-          job: build
-          status: ${{ job.status }}
-
   workers:
     name: Workers
     if: ${{ !inputs.dry_run }}
@@ -110,39 +51,3 @@ jobs:
     with:
       environment: ${{ matrix.environment }}
       dry_run: ${{ inputs.dry_run == true }}
-
-  pages:
-    name: Pages
-    needs: [build]
-    if: ${{ !inputs.dry_run }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    permissions:
-      pages: write
-      id-token: write
-    steps:
-      # Only the deployed home page: markurtz.com once the domain moves, the
-      # github.io address before.
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        if: ${{ !env.ACT }}
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            *.actions.githubusercontent.com
-            markurtz.com
-            www.markurtz.com
-            markurtz.github.io
-      - id: deploy
-        if: ${{ !env.ACT }}
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-      - name: Check the home page answers
-        if: ${{ !env.ACT }}
-        env:
-          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$PAGE_URL" >/dev/null

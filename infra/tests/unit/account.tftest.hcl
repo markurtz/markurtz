@@ -29,11 +29,11 @@ run "zones" {
     error_message = "Every record names one of the zones."
   }
   assert {
-    condition     = alltrue([for r in values(merge(local.records, local.pages_records)) : can(regex("^[0-9a-f]{32}$", r.id))])
+    condition     = alltrue([for r in values(local.records) : can(regex("^[0-9a-f]{32}$", r.id))])
     error_message = "Every record is imported by the 32-character id Cloudflare gave it."
   }
   assert {
-    condition     = length(distinct([for r in values(merge(local.records, local.pages_records)) : r.id])) == length(local.records) + length(local.pages_records)
+    condition     = length(distinct([for r in values(local.records) : r.id])) == length(local.records)
     error_message = "No two records share an id."
   }
 }
@@ -76,10 +76,6 @@ run "nothing_is_switched_on_by_default" {
     condition     = length(cloudflare_workers_custom_domain.site) == 0 && length(cloudflare_workers_route.clients) == 0
     error_message = "No domain or route exists until its environment is switched on."
   }
-  assert {
-    condition     = length(cloudflare_dns_record.pages) == length(local.pages_records)
-    error_message = "GitHub Pages' records stay until the cut-over."
-  }
 }
 
 run "dev_on" {
@@ -97,6 +93,51 @@ run "dev_on" {
   assert {
     condition     = toset([for r in cloudflare_workers_route.clients : r.pattern]) == toset(["dev.markurtz.com/clients/api/*", "dev.markurtz.com/s/*"])
     error_message = "The client Worker answers its two paths on dev and nothing else."
+  }
+}
+
+run "production_on" {
+  command = plan
+
+  variables {
+    enable_site_domains  = ["dev", "production"]
+    enable_client_routes = ["dev", "production"]
+  }
+
+  assert {
+    condition     = toset([for d in cloudflare_workers_custom_domain.site : d.hostname]) == toset(["markurtz.com", "dev.markurtz.com"])
+    error_message = "Switching production on gives the site markurtz.com."
+  }
+  assert {
+    condition     = toset([for r in cloudflare_workers_route.clients : r.pattern if startswith(r.pattern, "markurtz.com/")]) == toset(["markurtz.com/clients/api/*", "markurtz.com/s/*"])
+    error_message = "The client Worker answers its two paths on markurtz.com."
+  }
+  assert {
+    condition     = length(cloudflare_dns_record.pages) == 0
+    error_message = "No GitHub Pages record is left to block the custom domain."
+  }
+}
+
+run "www_and_dev_folder_redirect" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_dns_record.www.proxied && cloudflare_dns_record.www.content == "markurtz.com"
+    error_message = "www.markurtz.com is a proxied placeholder, so its redirect rule answers."
+  }
+  assert {
+    condition = (
+      cloudflare_ruleset.site_redirects.rules[0].expression == "(http.host eq \"www.markurtz.com\")" &&
+      cloudflare_ruleset.site_redirects.rules[0].action_parameters.from_value.target_url.expression == "concat(\"https://markurtz.com\", http.request.uri.path)"
+    )
+    error_message = "www sends every path to the same path on markurtz.com."
+  }
+  assert {
+    condition = (
+      cloudflare_ruleset.site_redirects.rules[1].action_parameters.from_value.target_url.expression == "wildcard_replace(http.request.uri.path, \"/dev*\", \"https://dev.markurtz.com$${1}\")" &&
+      alltrue([for r in cloudflare_ruleset.site_redirects.rules : r.action_parameters.from_value.status_code == 301 && r.action_parameters.from_value.preserve_query_string])
+    )
+    error_message = "The old /dev/ folder sends each path, with its query, to dev.markurtz.com for good."
   }
 }
 
