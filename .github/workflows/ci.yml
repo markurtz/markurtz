@@ -77,9 +77,10 @@ jobs:
         id: blocks
         env:
           FULL: ${{ inputs.full }}
+          LEVEL: ${{ inputs.level }}
           CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
-          args=("$CHANGED")
+          args=("$CHANGED" "--level=$LEVEL")
           if [ "$FULL" = "true" ]; then args+=(--all); fi
           node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
           cat "$RUNNER_TEMP/blocks" >> "$GITHUB_OUTPUT"
