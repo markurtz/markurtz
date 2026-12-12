@@ -87,6 +87,12 @@ jobs:
         with:
           sarif_file: .reports/sarif
           category: scans
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: scans
+          status: ${{ job.status }}
 
   ci-failure-weekly:
     name: CI failure (weekly)

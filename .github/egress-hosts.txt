@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#
+# Every host a CI job may reach, with the reason it needs it. The egress firewall
+# (bullfrogsec/bullfrog) lets through only these hosts in the jobs that block, and the
+# Network check names any other host a job reached, with the line to add here.
+#
+# Format: `[group]` starts a group; each host line is `<host> <reason>`, the reason
+# required. `*.` covers every subdomain. `#` starts a comment line.
+#
+# - The setup action lets through github, github-files, mise and tools, plus site
+#   with its `site` input and any host its `allow` input names.
+# - The firewall steps in the workflows run before the checkout, so they list their
+#   hosts inline; tests/unit/github/firewall.test.ts keeps every one of them here.
+# - unneeded: hosts jobs contact that nothing needs. The firewall never lets them
+#   through; listing them keeps the Network check quiet about them.
+# - `mise run test --int` runs the workflows locally in act behind a proxy that lets
+#   through the same hosts, so a missing one fails there first.
+
+[github]
+github.com                      Checkout, the API and git over HTTPS
+api.github.com                  The REST API: releases, issues, artifacts, mise's GitHub tool lookups
+codeload.github.com             Source archives for actions and git downloads
+
+[github-files]
+uploads.github.com              Uploading release assets
+objects.githubusercontent.com   Release and repository downloads GitHub redirects to
+release-assets.githubusercontent.com Release asset downloads (mise's github: and aqua: tools)
+raw.githubusercontent.com       Raw files: aqua's registry and tool install scripts
+*.actions.githubusercontent.com Actions' own services: caches, artifacts, OIDC tokens, results
+*.blob.core.windows.net         The storage Actions' caches and artifacts live in
+ghcr.io                         Container images and OCI tool downloads
+pkg-containers.githubusercontent.com The blobs behind ghcr.io
+
+[mise]
+mise.jdx.dev                    mise's own install and registry
+mise-versions.jdx.dev           mise's version lists and checksums for the lockfile
+
+[tools]
+tuf-repo-cdn.sigstore.dev       Sigstore's trust root, for mise's attestation checks
+fulcio.sigstore.dev             Sigstore's certificate authority, for attestation checks
+rekor.sigstore.dev              Sigstore's transparency log, for attestation checks
+registry.npmjs.org              npm packages (pnpm install and npm: tools)
+pypi.org                        PyPI's index (pypi: tools through uv)
+files.pythonhosted.org          PyPI's package files
+api.osv.dev                     osv-scanner's vulnerability database
+api.deps.dev                    osv-scanner's dependency and license lookups
+cdn.playwright.dev              Playwright's browser downloads
+playwright.download.prss.microsoft.com Playwright's browser download mirror
+storage.googleapis.com          Chrome for Testing, where cdn.playwright.dev redirects Chromium
+*.ubuntu.com                    Ubuntu's package mirrors (Playwright's system libraries)
+packages.microsoft.com          Microsoft's apt repository, already in the runner's sources
+nodejs.org                      Node.js downloads and its release index
+conda.anaconda.org              conda: tools (exiftool, ffmpeg)
+registry.opentofu.org           OpenTofu's registry: the Cloudflare provider infra:setup installs
+
+[site]
+media.markurtz.com              The live media the build checks and nightly browser tests load
+markurtz.com                    The deployed site: the deploy's check and nightly tests
+www.markurtz.com                The deployed site's www name
+markurtz.github.io              The site's GitHub Pages address
+scholar.google.com              Citation counts the build fetches
+markjkurtz.com                  A domain that redirects to the site: the nightly infra tests check it
+www.markjkurtz.com              Its www name, checked the same way
+markkurtzjr.com                 A domain that redirects to the site: the nightly infra tests check it
+www.markkurtzjr.com             Its www name, checked the same way
+
+[cloudflare]
+api.cloudflare.com              Cloudflare's API: the infra plan and apply, Worker deploys
+*.r2.cloudflarestorage.com      R2, where OpenTofu keeps its state
+
+[dev]
+dev.markurtz.com                The dev site: the nightly portal check
+
+[unneeded]

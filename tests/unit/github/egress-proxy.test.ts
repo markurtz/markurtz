@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Written by an AI agent (Claude), reviewed by a person before merge.
+// The proxy act's job containers go through: it lets through the listed hosts, plain HTTP and
+// CONNECT tunnels alike, and refuses the rest with a 403 it logs. Each test runs it for real on
+// 127.0.0.1 against a local server; nothing reaches the internet.
+import { once } from "node:events";
+import { createServer as createHttpServer, request, type Server } from "node:http";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { readHosts } from "../../../.github/scripts/egress.mjs";
+import {
+  allowedHosts,
+  listen,
+  proxy,
+  refusal,
+  target,
+  unneededHosts,
+} from "../../../.mise/tasks/repo/lib/egress-proxy";
+
+/** Listens on 127.0.0.1 until the test ends; resolves to the port. */
+const serve = async (server: Server | ReturnType<typeof createServer>): Promise<number> => {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  return (server.address() as AddressInfo).port;
+};
+
+/** A proxy on 127.0.0.1 that lets through `allowed`; its port and the hosts it refused. */
+const start = async (allowed: string[]): Promise<{ port: number; refused: string[] }> => {
+  const refused: string[] = [];
+  const server = proxy({ allowed, refused: (host) => void refused.push(host) });
+  const port = await listen(server, "127.0.0.1");
+  onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return { port, refused };
+};
+
+/** A plain HTTP request through the proxy at `port`: its status and body. */
+const get = (port: number, url: string): Promise<{ status: number; body: string }> =>
+  new Promise((done, fail) => {
+    const req = request({
+      host: "127.0.0.1",
+      port,
+      path: url,
+      headers: { host: new URL(url).host },
+    });
+    req.on("response", (res) => {
+      let body = "";
+      res.setEncoding("utf8").on("data", (chunk: string) => (body += chunk));
+      res.on("end", () => done({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", fail).end();
+  });
+
+/** Opens a CONNECT tunnel through the proxy at `port`: the reply's head and the socket. */
+const tunnel = (port: number, authority: string): Promise<{ head: string; socket: Socket }> =>
+  new Promise((done, fail) => {
+    const socket = connect(port, "127.0.0.1", () =>
+      socket.write(`CONNECT ${authority} HTTP/1.1\r\nhost: ${authority}\r\n\r\n`),
+    );
+    let head = "";
+    const onData = (chunk: Buffer): void => {
+      head += chunk.toString("latin1");
+      if (!head.includes("\r\n\r\n")) return;
+      socket.off("data", onData);
+      done({ head, socket });
+    };
+    socket.on("data", onData).on("error", fail);
+  });
+
+describe("the allow list", { tags: ["sanity"] }, () => {
+  const entries = readHosts();
+
+  test("is every listed group but unneeded", () => {
+    const allowed = allowedHosts(entries);
+    expect(allowed).toContain("github.com");
+    expect(allowed).toContain("registry.npmjs.org");
+    expect(allowed).toContain("markurtz.com");
+    for (const host of unneededHosts(entries)) expect(allowed).not.toContain(host);
+    expect(allowed).toHaveLength(entries.length - unneededHosts(entries).length);
+  });
+});
+
+describe("target", { tags: ["sanity"] }, () => {
+  test.each([
+    ["github.com:443", "github.com", 443],
+    ["example.com", "example.com", 443],
+    ["[::1]:8080", "::1", 8080],
+  ])("%s", (authority, host, port) => {
+    expect(target(authority)).toEqual({ host, port });
+  });
+});
+
+describe("the proxy", { tags: ["sanity"] }, () => {
+  test("forwards a plain request to an allowed host", async () => {
+    const upstream = await serve(
+      createHttpServer((req, res) => res.end(`upstream saw ${req.method} ${req.url}`)),
+    );
+    const { port, refused } = await start(["localhost"]);
+    const reply = await get(port, `http://localhost:${upstream}/path?q=1`);
+    expect(reply).toEqual({ status: 200, body: "upstream saw GET /path?q=1" });
+    expect(refused).toEqual([]);
+  });
+
+  test("refuses and logs a plain request to an unlisted host", async () => {
+    const { port, refused } = await start(["localhost"]);
+    const reply = await get(port, "http://cdn.example.com/x");
+    expect(reply).toEqual({ status: 403, body: refusal("cdn.example.com") });
+    expect(reply.body).toContain(".github/egress-hosts.txt");
+    expect(refused).toEqual(["cdn.example.com"]);
+  });
+
+  test("tunnels bytes to an allowed host", async () => {
+    const echo = createServer((socket) => socket.pipe(socket));
+    const upstream = await serve(echo);
+    const { port, refused } = await start(["127.0.0.1"]);
+    const { head, socket } = await tunnel(port, `127.0.0.1:${upstream}`);
+    onTestFinished(() => void socket.destroy());
+    expect(head).toMatch(/^HTTP\/1\.1 200 /);
+    socket.write("ping");
+    const [echoed] = (await once(socket, "data")) as [Buffer];
+    expect(echoed.toString()).toBe("ping");
+    expect(refused).toEqual([]);
+  });
+
+  test("refuses and logs a tunnel to an unlisted host, without connecting", async () => {
+    const { port, refused } = await start(["127.0.0.1"]);
+    const { head, socket } = await tunnel(port, "evil.example.com:443");
+    onTestFinished(() => void socket.destroy());
+    expect(head).toMatch(/^HTTP\/1\.1 403 /);
+    expect(refused).toEqual(["evil.example.com"]);
+  });
+
+  test("lets a wildcard cover subdomains only, as the firewall does", async () => {
+    const { port, refused } = await start(["*.localhost"]);
+    expect((await get(port, "http://localhost/")).status).toBe(403);
+    expect(refused).toEqual(["localhost"]);
+  });
+});
