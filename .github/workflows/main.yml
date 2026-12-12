@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # After each merge to main: every block at the regression level, then the site
-# (deploy.yml). A failure opens or updates the ci-failure issue; the next green
+# (deploy.yml) built from the commit CI tested, and the Cloudflare account planned and,
+# when the plan has anything to apply, applied. A failure opens or updates the ci-failure issue; the next green
 # run closes it. With dry_run (pr.yml, on pull requests that change .github/),
 # GitHub loads the workflow and the ones it calls, and nothing runs.
 name: Main

@@ -6,7 +6,8 @@
 # newest release for markurtz.com. deploy.yml calls it for both. Each part runs only
 # once its environment is listed in the SITE_WORKERS or CLIENT_WORKERS variable, so nothing
 # deploys before its Cloudflare setup is done (DEVELOPING.md, Infrastructure). The deploy
-# token and the account id come from the cloudflare-<environment> GitHub environment.
+# token and the account id come from the cloudflare-<environment> GitHub environment. After
+# a deploy it checks the live pages answer (deploy.mjs check).
 name: Workers
 
 on:
