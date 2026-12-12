@@ -102,12 +102,17 @@ describe("target", { tags: ["sanity"] }, () => {
 
 describe("the proxy", { tags: ["sanity"] }, () => {
   test("forwards a plain request to an allowed host", async () => {
+    const seen: string[] = [];
     const upstream = await serve(
-      createHttpServer((req, res) => res.end(`upstream saw ${req.method} ${req.url}`)),
+      createHttpServer((req, res) => {
+        seen.push(`${req.method} ${req.url}`);
+        res.end("from upstream");
+      }),
     );
     const { port, refused } = await start(["localhost"]);
     const reply = await get(port, `http://localhost:${upstream}/path?q=1`);
-    expect(reply).toEqual({ status: 200, body: "upstream saw GET /path?q=1" });
+    expect(reply).toEqual({ status: 200, body: "from upstream" });
+    expect(seen).toEqual(["GET /path?q=1"]);
     expect(refused).toEqual([]);
   });
 
