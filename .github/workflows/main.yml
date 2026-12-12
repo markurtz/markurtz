@@ -54,10 +54,53 @@ jobs:
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
 
+  # A merge that changes infra/ applies it: a fresh plan, applied as planned. Off until
+  # the INFRA variable is "on"; the apply token is in the infra environment (main only).
+  infra:
+    name: Infra
+    needs: [ci]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: infra
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_APPLY_TOKEN }}
+      TOFU_STATE_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+      TOFU_STATE_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Detect a change to infra/
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ github.event.before }}
+          filters: |
+            infra:
+              - "infra/**"
+      - uses: ./.github/actions/setup
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        with:
+          allow: |-
+            api.cloudflare.com
+            *.r2.cloudflarestorage.com
+      - name: Plan
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        run: mise run infra:plan
+      - name: Apply
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && !inputs.dry_run }}
+        run: mise run infra:apply
+
   ci-failure:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
-    needs: [ci, deploy]
+    needs: [ci, deploy, infra]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One notice at a time per workflow, so two failed runs never open two issues.

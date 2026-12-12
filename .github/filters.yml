@@ -36,3 +36,10 @@ web:
   - "lighthouserc.json"
   - ".config/coverage.toml"
   - ".config/mise/tasks/web/**"
+api:
+  - "api/**"
+  - ".config/mise/tasks/api/**"
+infra:
+  - "infra/**"
+  - ".config/mise/conf.d/infra.toml"
+  - ".config/mise/tasks/infra/**"

@@ -364,7 +364,8 @@ A merge to `main` doesn't change the live site. It updates the preview at `/dev/
 
 1. A pull request runs CI. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which rebuilds `/dev/` from `main`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
-3. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
+3. Its checks wait for you: GitHub doesn't run workflows on a pull request a workflow opened until someone approves them. Open the `release: vX.Y.Z` pull request, choose **Approve workflows to run**, and wait for `CI result` and `Title and template`. Do this again after each push to `main` updates it.
+4. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
 
 So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `/dev/` in between. Before the first release, the root holds `main`'s build. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
 

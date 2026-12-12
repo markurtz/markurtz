@@ -26,6 +26,9 @@ const allowed = (): string => {
   return String(step?.with["allowed-domains"] ?? "");
 };
 
+/** The step that lists a job's own hosts for the firewall. */
+const hostsStep = () => readAction(SETUP).steps.find((s) => s.name === "List the job's own hosts");
+
 /**
  * The hosts `playwright install` downloads browsers from, read from the installed Playwright: its
  * download mirrors, and the Chrome for Testing mirror that Chromium comes from.
@@ -73,6 +76,15 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
     ).toContain("conda.anaconda.org");
   });
 
+  test("lets OpenTofu's registry through, since every job's setup installs the infra provider", () => {
+    expect(readFileSync(".config/mise/tasks/infra/setup", "utf8")).toContain("tofu_offline_init");
+    expect(
+      allowed()
+        .split("\n")
+        .map((l) => l.trim()),
+    ).toContain("registry.opentofu.org");
+  });
+
   test("lets every host the Playwright browser download reaches through", () => {
     const hosts = new Set(
       allowed()
@@ -85,8 +97,17 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
   });
 
   test("lets each site host through when `site` is on", () => {
-    for (const host of SITE_HOSTS)
-      expect(allowed()).toContain(`inputs.site == 'true' && '${host}'`);
+    const run = hostsStep()?.run ?? "";
+    expect(run).toContain('if [ "$SITE" = "true" ]; then');
+    for (const host of SITE_HOSTS) expect(run).toContain(` ${host}`);
+  });
+
+  test("never hands the firewall a blank entry: the job's own hosts come last, blank lines dropped", () => {
+    // The firewall refuses an empty line between hosts, and an unset input expands to one.
+    const lines = allowed().split("\n");
+    expect(lines.filter((l) => l.includes("${{"))).toEqual(["${{ steps.hosts.outputs.list }}"]);
+    expect(lines.at(-1)).toBe("${{ steps.hosts.outputs.list }}");
+    expect(hostsStep()?.run).toContain("-e '/^$/d'");
   });
 
   test("the deploy's build and the nightly browser tests turn `site` on", () => {
