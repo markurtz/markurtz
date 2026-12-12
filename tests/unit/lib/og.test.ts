@@ -186,7 +186,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
 
   test("a poster key with no film stops, naming it", () => {
     expect(() => ogSource("studio/nowhere/film-poster")).toThrow(
-      "No film for the preview studio/nowhere/film-poster in content/media.yaml",
+      "No film for the preview studio/nowhere/film-poster in src/content/media.yaml",
     );
   });
 

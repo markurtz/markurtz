@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * "Links you've made": every share made from the open client link, each with Copy link and Delete.
+ *
+ * @module
+ */
+
+import { $, $$ } from "../dom";
+import { day, image, LONG_TOAST_MS, type Portal } from "./page";
+import { ask, photoUrl, type Session } from "./session";
+
+/** How many photos a row shows. */
+const LINK_THUMBS = 3;
+/** The Worker's answer once a client link has made or deleted too many shares in an hour. */
+const TOO_MANY = 429;
+/** The answer once the link no longer works, or its cookie is gone. */
+const REFUSED = 403;
+
+/** A share, as the Worker lists it. */
+export interface MadeLink {
+  readonly id: string;
+  readonly url: string;
+  /** How many photos it shares; null for the whole gallery. */
+  readonly count: number | null;
+  readonly download: boolean;
+  readonly made: string;
+  readonly photos: readonly string[];
+}
+
+/** What to say when something the link asked for didn't work, or got no answer. */
+export const failure = (p: Portal, res: Response | undefined): string =>
+  p.t(res?.status === TOO_MANY ? "tooMany" : res?.status === REFUSED ? "refused" : "failed");
+
+const fetchLinks = async (s: Session): Promise<MadeLink[]> => {
+  const res = await fetch(`${s.base}shares`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`shares: ${res.status}`);
+  return ((await res.json()) as { shares: MadeLink[] }).shares;
+};
+
+/** Brings the count on the "Links you've made" button up to date. */
+export const countLinks = async (p: Portal, s: Session): Promise<void> => {
+  const button = $("[data-open-links]", p.root);
+  if (!button || s.link.kind !== "client") return;
+  try {
+    button.textContent = p.t("linksMade", { n: (await fetchLinks(s)).length });
+  } catch {
+    // The count is a nicety; the list itself says what went wrong.
+  }
+};
+
+/** One share's row. */
+const row = (p: Portal, s: Session, link: MadeLink): HTMLElement => {
+  const li = p.tpl("link");
+  li.dataset["linkId"] = link.id;
+  li.dataset["url"] = new URL(link.url, location.origin).href;
+  ($(".cg-lk-th", li) as HTMLElement).append(
+    ...link.photos.slice(0, LINK_THUMBS).map((id) => image(photoUrl(s, id, "thumb"), "")),
+  );
+  const main = $(".cg-lk-main", li) as HTMLElement;
+  ($("strong", main) as HTMLElement).textContent =
+    link.count === null
+      ? p.t("whole")
+      : link.count === 1
+        ? p.t("onePhoto")
+        : p.t("photos", { n: link.count });
+  ($("span", main) as HTMLElement).textContent = p.t("made", { date: day(link.made) });
+  ($(".cg-lk-url", li) as HTMLElement).textContent = `${location.host}/s/…`;
+  const status = $(".cg-lk-st", li) as HTMLElement;
+  status.textContent = link.download ? p.t("canDownload") : p.t("viewOnly");
+  status.classList.toggle("is-dl", link.download);
+  return li;
+};
+
+/** Shows the list. */
+export const showLinks = async (p: Portal, s: Session): Promise<void> => {
+  p.show("links");
+  p.el("[data-back]").textContent = p.t("back", { title: s.gallery.title });
+  const list = p.el("[data-links]");
+  list.replaceChildren();
+  let links: MadeLink[];
+  try {
+    links = await fetchLinks(s);
+  } catch {
+    p.toast(p.t("failed"));
+    return;
+  }
+  p.el("[data-no-links]").hidden = links.length > 0;
+  list.replaceChildren(...links.map((link) => row(p, s, link)));
+};
+
+/** Deletes a row's share. Delete is for good, so it asks once, on the button itself. */
+export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Promise<void> => {
+  const li = button.closest("[data-link-id]") as HTMLElement;
+  if (!button.dataset["sure"]) {
+    button.dataset["sure"] = "1";
+    button.textContent = p.t("deleteSure");
+    button.classList.remove("btn--quiet");
+    button.classList.add("btn--danger");
+    return;
+  }
+  const res = await ask(`${s.base}shares/${li.dataset["linkId"]}`, { method: "DELETE" });
+  if (!res?.ok) {
+    p.toast(failure(p, res));
+    return;
+  }
+  li.remove();
+  p.el("[data-no-links]").hidden = $$("[data-link-id]", p.root).length > 0;
+  p.keepFocus();
+  p.toast(p.t("deleted"));
+  void countLinks(p, s);
+};
+
+/** Copies a row's link. */
+export const copyLink = async (p: Portal, button: HTMLElement): Promise<void> => {
+  const url = (button.closest("[data-url]") as HTMLElement).dataset["url"] as string;
+  try {
+    await navigator.clipboard.writeText(url);
+    p.toast(p.t("copied"));
+  } catch {
+    p.toast(p.t("copyFailed", { url }), LONG_TOAST_MS);
+  }
+};

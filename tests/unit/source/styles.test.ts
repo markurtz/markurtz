@@ -30,7 +30,7 @@ const remClamps = (css: string): { name: string; min: number; max: number }[] =>
 
 describe("fluid sizes and motion", { tags: ["sanity"] }, () => {
   test("every fluid size in the tokens grows from its smallest bound to its largest", () => {
-    const sizes = remClamps(readFileSync("src/styles/tokens.css", "utf8"));
+    const sizes = remClamps(readFileSync("packages/tokens/src/tokens.css", "utf8"));
     expect(sizes.map((c) => c.name)).toContain("--text-small");
     expect(sizes.filter((c) => c.min > c.max).map((c) => c.name)).toEqual([]);
   });

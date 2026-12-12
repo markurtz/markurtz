@@ -65,8 +65,8 @@ const siteInput = (file: string, job: string): unknown =>
 
 describe("the egress firewall", { tags: ["smoke"] }, () => {
   test("lets conda's channel through when mise installs a conda tool", () => {
-    const conf = readdirSync(".config/mise/conf.d")
-      .map((f) => readFileSync(`.config/mise/conf.d/${f}`, "utf8"))
+    const conf = readdirSync(".mise/conf.d")
+      .map((f) => readFileSync(`.mise/conf.d/${f}`, "utf8"))
       .join("\n");
     expect(conf).toMatch(/"conda:/);
     expect(
@@ -77,7 +77,7 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
   });
 
   test("lets OpenTofu's registry through, since every job's setup installs the infra provider", () => {
-    expect(readFileSync(".config/mise/tasks/infra/setup", "utf8")).toContain("tofu_offline_init");
+    expect(readFileSync(".mise/tasks/infra/setup", "utf8")).toContain("tofu_offline_init");
     expect(
       allowed()
         .split("\n")
@@ -150,7 +150,7 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
     expect(rc.ci.collect.settings.chromeFlags).toBe(
       '--host-resolver-rules="MAP localhost 127.0.0.1, MAP * ~NOTFOUND"',
     );
-    const task = readFileSync(".config/mise/tasks/web/test", "utf8");
+    const task = readFileSync(".mise/tasks/web/test", "utf8");
     // A chromeFlags option on lhci's command line replaces the file's flags.
     expect(task).not.toContain("--collect.settings.chromeFlags");
     // GitHub's runner blocks Chrome's sandbox as act's root container does.

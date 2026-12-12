@@ -192,9 +192,11 @@ jobs:
         env:
           CLIENT_SIGNING_SECRET_DEV: ${{ secrets.CLIENT_SIGNING_SECRET_DEV }}
         run: |
-          CLIENT_LINK=$(node .config/mise/tasks/api/lib/nightly-link.ts)
+          CLIENT_LINK=$(node tools/media/src/nightly-link.ts)
+          echo "::add-mask::${CLIENT_LINK#*#}"
           export CLIENT_LINK
-          pnpm exec playwright test tests/e2e/clients.spec.ts --project chromium --grep "dev.markurtz.com" --trace off
+          pnpm exec playwright install chromium
+          pnpm exec playwright test --config apps/api/playwright.config.ts live.spec.ts --trace off
 
   # Sunday: anything changed in Cloudflare by hand shows as a plan with changes and fails
   # the run, which opens the ci-failure issue. Read only. Off until INFRA is "on".

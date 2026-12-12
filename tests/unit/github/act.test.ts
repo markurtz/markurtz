@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { JOBS } from "../../../.github/scripts/blocks.mjs";
-import { eventsOf, EVENTS, readFixture } from "../../../.config/mise/tasks/repo/lib/act";
+import { eventsOf, EVENTS, readFixture } from "../../../.mise/tasks/repo/lib/act";
 import { allSteps, readWorkflow, type Step, where, workflows } from "../../helpers/workflows";
 
 /** The kinds of step act skips, each with why it can't run there. */

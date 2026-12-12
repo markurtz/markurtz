@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The client portal (ClientPortal.astro). A client link is `/clients/#<token>`: the token stays
+ * after `#`, so it never reaches a server log, and is sent once to the client Worker, which checks
+ * it and answers with the gallery as that link sees it and a cookie that lets its photos load as
+ * plain images. A share link is `/s/<token>` and opens the same page with every way to share
+ * taken away.
+ *
+ * `/clients/` with no link says to open the one Mark sent; with one gallery saved on this browser,
+ * it opens that gallery; with several, it lists them. This file opens links and sends each click
+ * to the part that answers it: filter.ts, grid.ts, share.ts, links.ts and galleries.ts.
+ *
+ * @module
+ */
+
+import { $, $$, closest } from "../dom";
+import { anyOn, clearAll, noFilters, shown, toggle, type Facet } from "./filter";
+import { forgetCard, showList } from "./galleries";
+import { makeGrid, type Grid } from "./grid";
+import { copyLink, countLinks, deleteLink, showLinks } from "./links";
+import { findPortal, focusLost, type Portal } from "./page";
+import { isToken, openSession, type Session } from "./session";
+import { downloadEach, downloadShown, makeSheet, type Sheet } from "./share";
+import { forget, loadSaved, save, type Saved } from "./store";
+
+/** The page every refused link lands on. */
+const EXPIRED = "/link-expired/";
+
+/** Remembers an opened client link on this browser. Gives whether its gallery is new here. */
+const remember = (token: string, s: Session): boolean => {
+  const g = s.gallery;
+  return save({
+    token,
+    link: s.link.id,
+    gallery: g.id,
+    title: g.title,
+    ...(g.place ? { place: g.place } : {}),
+    date: g.date,
+    count: g.photos.length,
+    cover: g.cover,
+    ...(g.deliveries.length > 1 ? { last: g.deliveries.at(-1)?.date as string } : {}),
+  });
+};
+
+/** Opens a token's gallery. */
+const open = async (
+  p: Portal,
+  grid: Grid,
+  token: string,
+  { isNew = false }: { isNew?: boolean } = {},
+): Promise<void> => {
+  // A sheet or a viewer left open belongs to the gallery before.
+  for (const d of $$<HTMLDialogElement>("dialog[open]")) d.close();
+  p.show("loading");
+  let s: Session | undefined;
+  try {
+    s = await openSession(token);
+  } catch {
+    p.show("retry");
+    p.el("[data-retry]").addEventListener("click", () => void open(p, grid, token, { isNew }), {
+      once: true,
+    });
+    return;
+  }
+  if (!s) {
+    if (!p.isShare) forget(loadSaved().find((x) => x.token === token)?.gallery ?? "");
+    location.replace(EXPIRED);
+    return;
+  }
+  // The token leaves the address bar once its gallery is open, so it isn't left on screen or in
+  // history. Until then it stays, so a page that couldn't load can be loaded again.
+  if (location.hash.slice(1) === token) history.replaceState(null, "", location.pathname);
+  p.state.session = s;
+  p.state.selected.clear();
+  clearAll(p);
+  const first = !p.isShare && remember(token, s) && isNew;
+  p.show("gallery");
+  grid.layOut(s);
+  if (first) p.toast(p.t("stored"));
+  void countLinks(p, s);
+};
+
+/** The client page decides what to show from its address and what this browser remembers. */
+const route = async (p: Portal, grid: Grid): Promise<void> => {
+  const token = location.hash.slice(1);
+  if (isToken(token)) {
+    await open(p, grid, token, { isNew: true });
+    return;
+  }
+  const saved = loadSaved();
+  if (saved.length === 0) p.show("none");
+  else if (saved.length === 1) await open(p, grid, (saved[0] as Saved).token);
+  else showList(p, saved);
+};
+
+/** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
+const toFilter = (p: Portal): void => {
+  if (!focusLost()) return;
+  ($("[data-active] .chip", p.root) ?? p.el("[data-filter] summary")).focus({
+    preventScroll: true,
+  });
+};
+
+/** What each button and link does, by the selector it matches; the first match answers. */
+const actions = (
+  p: Portal,
+  grid: Grid,
+  sheet: Sheet | undefined,
+): [string, (b: HTMLElement, s: Session) => void][] => {
+  const { state } = p;
+  return [
+    [
+      "[data-clear]",
+      () => {
+        clearAll(p);
+        grid.render();
+        toFilter(p);
+      },
+    ],
+    [
+      ".chip",
+      (b) => {
+        toggle(p, b.dataset["f"] as Facet, b.dataset["v"] as string);
+        grid.render();
+        toFilter(p);
+      },
+    ],
+    [
+      ".pick",
+      (b) => {
+        const id = (b.closest("[data-photo]") as HTMLElement).dataset["photo"] as string;
+        if (!state.selected.delete(id)) state.selected.add(id);
+        grid.render();
+      },
+    ],
+    [
+      "[data-sel-clear]",
+      () => {
+        state.selected.clear();
+        grid.render();
+        p.keepFocus();
+      },
+    ],
+    ["[data-sel-share]", () => sheet?.open([...state.selected])],
+    ["[data-sel-download]", (_, s) => downloadEach(p, s, [...state.selected])],
+    ["[data-share-view]", () => sheet?.open(anyOn(p) ? shown(p).map((x) => x.id) : null)],
+    ["[data-download-view]", (_, s) => void downloadShown(p, s)],
+    ["[data-open-links]", (_, s) => void showLinks(p, s)],
+    [
+      "[data-to-gallery]",
+      () => {
+        p.show("gallery");
+        grid.render();
+        p.el("[data-open-links]").focus({ preventScroll: true });
+      },
+    ],
+    ["[data-copy-link]", (b) => void copyLink(p, b)],
+    ["[data-delete-link]", (b, s) => void deleteLink(p, s, b)],
+    ["[data-jump]", (b) => grid.jump(b.dataset["jump"] as string)],
+  ];
+};
+
+/** Wires the portal, if this page is it. */
+export const initClients = (): void => {
+  const p = findPortal(noFilters());
+  if (!p) return;
+  const { root, state, isShare } = p;
+  const grid = makeGrid(p);
+  const sheet = isShare ? undefined : makeSheet(p);
+  const inGallery = actions(p, grid, sheet);
+
+  p.el("[data-cg-search]").addEventListener("submit", (e) => e.preventDefault());
+  p.el<HTMLInputElement>("#cg-q").addEventListener("input", (e) => {
+    state.words = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    grid.render();
+  });
+  document.addEventListener("click", (e) => {
+    // A click outside the open Filter menu closes it.
+    const menu = $<HTMLDetailsElement>("[data-filter]", root);
+    if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
+    // A photo's share button is also copied into the photo viewer, outside the portal.
+    const share = closest(e, "[data-photo-share]");
+    if (share && state.session) sheet?.open([share.dataset["photo"] as string]);
+  });
+  root.addEventListener("click", (e) => {
+    const b = closest(e, "button, a");
+    if (!b) return;
+    if (b.matches("[data-forget]")) forgetCard(p, b);
+    else if (b.matches("[data-to-list]")) {
+      e.preventDefault();
+      const saved = loadSaved();
+      // With storage off there is no list, so the gallery stays open.
+      if (saved.length > 0) showList(p, saved);
+    } else if (b.matches(".gc-title a")) {
+      e.preventDefault();
+      void open(p, grid, (b as HTMLAnchorElement).hash.slice(1));
+    } else {
+      const act = inGallery.find(([selector]) => b.matches(selector))?.[1];
+      if (!act || !state.session) return;
+      if (b.matches("a")) e.preventDefault();
+      act(b, state.session);
+    }
+  });
+  root.addEventListener("keydown", (e) => {
+    const menu = p.el<HTMLDetailsElement>("[data-filter]");
+    if (e.key !== "Escape" || !menu.open) return;
+    menu.open = false;
+    $("summary", menu)?.focus();
+  });
+  addEventListener("hashchange", () => {
+    if (!isShare && isToken(location.hash.slice(1))) void route(p, grid);
+  });
+
+  if (isShare) void open(p, grid, location.pathname.split("/")[2] ?? "");
+  else void route(p, grid);
+};

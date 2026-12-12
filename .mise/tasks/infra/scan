@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Scan the OpenTofu files in infra/ for unsafe settings with trivy"
+#USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports into <dir>"
+#USAGE flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml"
+#
+# Settings are repo's. The checks are the ones built into trivy, so nothing is downloaded.
+set -euo pipefail
+# shellcheck source=.mise/tasks/lib/task.sh
+source .mise/tasks/lib/task.sh
+# shellcheck source=.mise/tasks/infra/lib/tofu.sh
+source .mise/tasks/infra/lib/tofu.sh
+
+if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+trivy=(trivy config --quiet --disable-telemetry --skip-version-check --skip-check-update --exit-code 1 --skip-files "**/tfplan")
+step "trivy" "${trivy[@]}" "$INFRA_DIR"
+if [ -n "${usage_sarif_dir:-}" ]; then
+	mkdir -p "$usage_sarif_dir"
+	step "trivy SARIF" "${trivy[@]}" --exit-code 0 --format sarif --output "$usage_sarif_dir/trivy.sarif" "$INFRA_DIR"
+fi
+exit "$STATUS"

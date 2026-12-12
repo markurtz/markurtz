@@ -5,7 +5,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { initViewer } from "../../../src/scripts/viewer";
+import { initViewer, stripStart } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
@@ -48,6 +48,38 @@ beforeAll(() => {
 beforeEach(() => {
   dlg.close();
   document.body.replaceChildren(gallery, filmed, dlg);
+});
+
+describe("stripStart", { tags: ["sanity"] }, () => {
+  test.each([
+    [0, 3, 0],
+    [2, 11, 0],
+    [0, 40, 0],
+    [20, 40, 15],
+    [39, 40, 29],
+  ])("photo %i of %i starts the strip at %i", (at, total, first) => {
+    expect(stripStart(at, total)).toBe(first);
+  });
+});
+
+describe("a long gallery's filmstrip", { tags: ["sanity"] }, () => {
+  test("shows the photos around the current one, and keeps the keyboard in the strip", () => {
+    const long = document.createElement("ul");
+    long.dataset["gallery"] = "";
+    long.dataset["caption"] = "Wedding";
+    long.innerHTML = Array.from({ length: 40 }, (_, i) => photo(i + 1)).join("");
+    document.body.append(long);
+    const strip = (): number[] =>
+      [...dlg.querySelectorAll<HTMLElement>(".pv-strip li")].flatMap((li, i) =>
+        li.hidden ? [] : [i + 1],
+      );
+    press(long.querySelector("a"));
+    expect(strip()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    dlg.querySelector<HTMLElement>('[data-go="0"]')?.focus();
+    key("ArrowLeft");
+    expect(strip()).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    expect((document.activeElement as HTMLElement).dataset["go"]).toBe("39");
+  });
 });
 
 describe("the photo viewer", { tags: ["sanity"] }, () => {

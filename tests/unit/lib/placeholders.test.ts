@@ -6,7 +6,7 @@
 // both themes.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { palette } from "../../../src/lib/tokens";
+import { palette } from "@markurtz/tokens";
 import {
   ALBUM_PLACEHOLDER_FILE,
   PLACEHOLDERS,

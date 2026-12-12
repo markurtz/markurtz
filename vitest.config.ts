@@ -15,23 +15,14 @@
 // without a handler, so no test reaches the network. Each test carries one intent tag and at most
 // one cadence tag; `web:test` selects by them. Coverage thresholds come from the policy in
 // .config/coverage.toml.
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
-import { readPolicy } from "./.config/mise/tasks/lib/coverage.ts";
+import { readPolicy } from "./.mise/tasks/lib/coverage.ts";
+import { TAGS } from "./tests/helpers/tags.ts";
 
 const policy = readPolicy();
-
-/** Intent and cadence tags (tests/README.md says when each runs). */
-const TAGS = [
-  { name: "smoke", description: "Critical paths: every run, the commit hook included" },
-  { name: "sanity", description: "Main paths and expected edge cases: every pull request" },
-  { name: "regression", description: "Deep cases and bug guards: main and later" },
-  { name: "on_pr", description: "Runs on every pull request, whatever its intent" },
-  { name: "on_main", description: "Waits for main" },
-  { name: "on_nightly", description: "Waits for the nightly run" },
-  { name: "on_weekly", description: "Runs only weekly" },
-];
 
 const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
 /**
@@ -52,7 +43,7 @@ const GITHUB_TESTS = "tests/unit/github/**/*.test.ts";
 
 export default getViteConfig({
   resolve: {
-    // The content collections, read straight from content/ (Astro is not running).
+    // The content collections, read straight from src/content/ (Astro is not running).
     alias: {
       "astro:content": fileURLToPath(new URL("tests/helpers/astro-content.ts", import.meta.url)),
     },
@@ -119,11 +110,17 @@ export default getViteConfig({
       provider: "v8",
       // All running code: the site, the art scripts, the mise helper libraries and the
       // packages. Astro components can't be measured; each has a render test instead.
-      include: ["src/**/*.{ts,js}", ".config/mise/tasks/**/*.ts", "packages/*/src/**/*.ts"],
+      include: ["src/**/*.{ts,js}", ".mise/tasks/**/*.ts", "packages/*/src/**/*.ts"],
       exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage",
-      thresholds: { ...policy.thresholds },
+      // Each package is held to the policy on its own too, so one can't hide behind the rest.
+      thresholds: {
+        ...policy.thresholds,
+        ...Object.fromEntries(
+          readdirSync("packages").map((name) => [`packages/${name}/src/**`, policy.thresholds]),
+        ),
+      },
     },
   },
 });

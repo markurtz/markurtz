@@ -106,7 +106,7 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   ...overrides,
 });
 
-/** A record in content/workshop/, as the file holds it (`buildProject` is the loaded shape). */
+/** A record in src/content/workshop/, as the file holds it (`buildProject` is the loaded shape). */
 export const buildWorkshopRecord = (overrides: Partial<ProjectRecord> = {}): ProjectRecord =>
   ({
     slug: "a-thing",
@@ -135,7 +135,7 @@ export const buildHostedEntry = (
   } as HostedPost,
 });
 
-/** A post published elsewhere, as content/posts/ holds it: its id (date and slug) and its data. */
+/** A post published elsewhere, as src/content/posts/ holds it: its id (date and slug) and its data. */
 export const buildPostEntry = (
   id = "2026-01-a-post",
   overrides: Partial<ExternalPost> = {},

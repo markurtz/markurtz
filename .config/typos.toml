@@ -15,7 +15,7 @@ extend-exclude = [
   "LICENSE",
   "LICENSES/**",
   "*.lock",
-  ".config/mise/locks/**",
+  ".mise/locks/**",
   "pnpm-lock.yaml",
   # NOTICE holds proper names and attributions.
   "**/NOTICE",

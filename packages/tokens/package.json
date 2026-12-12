@@ -1,0 +1,19 @@
+{
+  "name": "@markurtz/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The brand's design tokens: one JSON source, written out as CSS and TypeScript.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./tokens.json": "./tokens.json"
+  },
+  "scripts": {
+    "build": "node src/generate.ts"
+  },
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
+}

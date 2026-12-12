@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
-// A release stops while a held fact remains in content/ or src/, naming its file and line.
+// A release stops while a held fact remains in src/content/ or src/, naming its file and line.
 // Also: a backport copies a release's notes and its compare link from another branch.
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
@@ -39,7 +39,7 @@ const guard = (dir: string): { code: number | null; out: string } => {
 describe("the release guard for held facts", { tags: ["sanity"] }, () => {
   test("passes when no mark remains", () => {
     const { code, out } = guard(
-      repoWith({ "content/a.yaml": "title: Done\n", "src/a.ts": "x;\n" }),
+      repoWith({ "src/content/a.yaml": "title: Done\n", "src/a.ts": "x;\n" }),
     );
     expect(code).toBe(0);
     expect(out).toContain("No held facts remain");
@@ -48,21 +48,21 @@ describe("the release guard for held facts", { tags: ["sanity"] }, () => {
   test("stops on a guess, a missing fact and a held flag, naming each file and line", () => {
     const { code, out } = guard(
       repoWith({
-        "content/a.yaml": "title: A\nyear: ⟦2019⟧\n",
+        "src/content/a.yaml": "title: A\nyear: ⟦2019⟧\n",
         "src/ui.ts": 'export const s = "[confirm: when]";\n',
-        "content/workshop/b.yaml": "tbd:\n  - year\n",
+        "src/content/workshop/b.yaml": "tbd:\n  - year\n",
       }),
     );
     expect(code).toBe(1);
-    expect(out).toContain("content/a.yaml:2: ⟦2019⟧");
+    expect(out).toContain("src/content/a.yaml:2: ⟦2019⟧");
     expect(out).toContain("src/ui.ts:1: [confirm: when]");
-    expect(out).toContain("content/workshop/b.yaml:1: tbd:");
+    expect(out).toContain("src/content/workshop/b.yaml:1: tbd:");
   });
 
-  test("skips templates, code marked to skip, and files outside content/ and src/", () => {
+  test("skips templates, code marked to skip, and files outside src/content/ and src/", () => {
     const { code } = guard(
       repoWith({
-        "content/posts/_example/index.mdx": "⟦a guess⟧\n",
+        "src/content/posts/_example/index.mdx": "⟦a guess⟧\n",
         "src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
         "src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
         "tests/a.test.ts": "[confirm: fixture]\n",
@@ -73,7 +73,9 @@ describe("the release guard for held facts", { tags: ["sanity"] }, () => {
 
   test("skips the READMEs that explain the marks", () => {
     const { code } = guard(
-      repoWith({ "content/README.md": "| `⟦text⟧` | a guess |\n| `[confirm what]` | missing |\n" }),
+      repoWith({
+        "src/content/README.md": "| `⟦text⟧` | a guess |\n| `[confirm what]` | missing |\n",
+      }),
     );
     expect(code).toBe(0);
   });
@@ -85,13 +87,13 @@ describe("the release guard for held facts", { tags: ["sanity"] }, () => {
   });
 
   test("runs before a release is prepared", () => {
-    const dir = repoWith({ "content/a.yaml": "year: ⟦2019⟧\n" });
+    const dir = repoWith({ "src/content/a.yaml": "year: ⟦2019⟧\n" });
     const run = spawnSync(process.execPath, [SCRIPT, "prepare", "1.0.0"], {
       cwd: dir,
       encoding: "utf8",
     });
     expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain("content/a.yaml:1");
+    expect(run.stderr).toContain("src/content/a.yaml:1");
   });
 });
 

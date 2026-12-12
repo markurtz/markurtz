@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A page's prose: the Markdown body of its file in content/pages/<lang>/.
+// A page's prose: the Markdown body of its file in src/content/pages/<lang>/.
 import { getEntry, render } from "astro:content";
 import { defaultLang } from "../i18n/ui";
 
@@ -15,7 +15,7 @@ const { page } = Astro.props;
 const entry =
   (await getEntry("pages", `${Astro.currentLocale ?? defaultLang}/${page}`)) ??
   (await getEntry("pages", `${defaultLang}/${page}`));
-if (!entry) throw new Error(`No page copy: content/pages/${defaultLang}/${page}.md`);
+if (!entry) throw new Error(`No page copy: src/content/pages/${defaultLang}/${page}.md`);
 const { Content } = await render(entry);
 ---
 

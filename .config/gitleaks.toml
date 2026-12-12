@@ -20,8 +20,9 @@ paths = ['''(^|/)pnpm-lock\.yaml$''']
 description = "Media keys"
 targetRules = ["generic-api-key"]
 condition = "AND"
+# (src/)?: the file was at content/media.yaml until 0.2.0, and history still has it there.
 # (^|/), not ^: `scan` also checks uncommitted files from a copy in a temporary folder.
-paths = ['''(^|/)content/media\.yaml$''']
+paths = ['''(^|/)(src/)?content/media\.yaml$''']
 regexTarget = "match"
 regexes = ['''^key: "?[A-Za-z0-9_-]+"?$''']
 

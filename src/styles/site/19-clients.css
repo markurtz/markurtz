@@ -25,6 +25,19 @@
   width: 16px;
   height: 16px;
 }
+/* The gallery's title stays on one line where it fits. */
+.cg .media-hero .h1 {
+  max-width: none;
+}
+.cg-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cg-back .icon {
+  width: 14px;
+  height: 14px;
+}
 .cg-on-dark {
   color: color-mix(in srgb, var(--palette-white) 80%, transparent);
 }
@@ -35,6 +48,11 @@
 /* Search and the Filter menu on the right, where the Studio page keeps search and its year menu. */
 .cg-toolbar {
   justify-content: flex-end;
+}
+@media (width > 600px) {
+  .cg-toolbar > .tb-search:first-child {
+    flex: 0 1 260px;
+  }
 }
 .cg-filter {
   position: relative;
@@ -107,7 +125,6 @@
   margin-left: 4px;
   font: 500 0.72rem/1 var(--font-mono);
   font-style: normal;
-  opacity: 0.7;
 }
 .cg-active .chip b {
   margin-left: 6px;
@@ -173,15 +190,20 @@
   height: 100%;
   background: var(--color-mark);
 }
-.ptl-y small {
-  display: block;
+/* A part's heading sticks under that line, whose height the script measures. */
+.cg .ptl-y {
+  top: calc(var(--cg-stick, 0px) + var(--cg-line, 0px) + 12px);
+}
+.cg .ptl-m {
+  scroll-margin-top: calc(var(--cg-stick, 0px) + var(--cg-line, 0px) + 12px);
 }
 .cg-empty {
   padding: 48px 0;
   color: var(--color-ink-muted);
 }
 
-/* Each photo: select at top left, share and download at top right, the time it was taken. */
+/* Each photo: select at top left, share and download at top right, its number at bottom left and
+   the time it was taken at bottom right. */
 .cg .gallery li {
   position: relative;
 }
@@ -208,14 +230,20 @@
   height: 36px;
   cursor: pointer;
 }
+.cg-num,
 .cg-time {
   position: absolute;
-  right: 12px;
   bottom: 10px;
   color: color-mix(in srgb, var(--palette-white) 80%, transparent);
   font: 500 0.75rem/1 var(--font-mono);
   text-shadow: 0 1px 3px color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
   pointer-events: none;
+}
+.cg-num {
+  left: 12px;
+}
+.cg-time {
+  right: 12px;
 }
 @media (hover: none) {
   .cg .gallery li .pick,
@@ -256,9 +284,10 @@
 }
 .cg-toast {
   position: fixed;
-  bottom: 84px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
   left: 50%;
   z-index: 95;
+  width: max-content;
   max-width: min(560px, calc(100vw - 24px));
   padding: 10px 16px;
   border-radius: var(--radius-md);
@@ -268,6 +297,10 @@
   text-align: center;
   overflow-wrap: anywhere;
   transform: translateX(-50%);
+}
+/* Above the selection bar while there is one. */
+.cg.has-sel .cg-toast {
+  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 .cg-sheet {
   width: min(440px, calc(100vw - 32px));
@@ -311,8 +344,8 @@
     border-radius: 16px;
     transform: none;
   }
-  .cg-toast {
-    bottom: 120px;
+  .cg.has-sel .cg-toast {
+    bottom: calc(120px + env(safe-area-inset-bottom));
   }
   .cg-stick .tl-links {
     flex-wrap: nowrap;

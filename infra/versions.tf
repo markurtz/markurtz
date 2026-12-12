@@ -5,7 +5,7 @@
 #
 # The state is one file in the private R2 bucket markurtz-tofu-state, read through
 # the S3 backend. The bucket's address needs the account id, which a backend block
-# can't read from a variable, so infra/lib/tofu.sh passes it at init time.
+# can't read from a variable, so .mise/tasks/infra/lib/tofu.sh passes it at init time.
 terraform {
   required_version = "~> 1.13.0"
 

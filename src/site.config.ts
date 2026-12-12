@@ -6,7 +6,7 @@
  * in which order), the profiles and the headline numbers. Anything a visitor reads as words, such as
  * the description, the menu labels and the numbers' labels, is a key in `src/i18n/ui.ts`.
  *
- * Held facts use the two marks described in content/README.md, as in every content file.
+ * Held facts use the two marks described in src/content/README.md, as in every content file.
  *
  * @module
  */

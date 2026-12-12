@@ -9,7 +9,7 @@ include = ["**/*.toml"]
 exclude = [
   "node_modules/**",
   "site/**",
-  ".config/mise/locks/**",
+  ".mise/locks/**",
   "**/*.lock",
 ]
 
@@ -19,7 +19,7 @@ group-blank-lines-limit = 2
 trailing-comment-space-width = 1
 
 # Keep the hand-written order of keys and array values, such as the tool pins in
-# .config/mise/conf.d/ and the sections of .github/settings.toml.
+# .mise/conf.d/ and the sections of .github/settings.toml.
 [schema.format.rules.array-values-order]
 enabled = false
 

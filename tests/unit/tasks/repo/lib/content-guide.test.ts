@@ -3,7 +3,7 @@
 
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
-// content/README.md is written from the schema and labels.yaml: every
+// src/content/README.md is written from the schema and labels.yaml: every
 // field of every record, its kind in words, and what it means from the schema's comments.
 import { describe, expect, test } from "vitest";
 import {
@@ -16,7 +16,7 @@ import {
   repoGuide,
   SCHEMA_FILE,
   SHARED,
-} from "../../../../../.config/mise/tasks/repo/lib/content-guide";
+} from "../../../../../.mise/tasks/repo/lib/content-guide";
 import { readLabels } from "../../../../../src/lib/content/files";
 import { RECORDS } from "../../../../../src/lib/content/schema";
 import { repoFile } from "../../../../helpers/fs";
@@ -127,13 +127,13 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
 
 /** The guide's rows for the record folders. */
 const folderRows = (text: string): string[] =>
-  text.split("\n").filter((line) => /^\| `content\/[a-z]+\/` \|/.test(line));
+  text.split("\n").filter((line) => /^\| `src\/content\/[a-z]+\/` \|/.test(line));
 
 describe("contentGuide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(readLabels());
 
-  test("is the checked-in content/README.md", () => {
-    expect(guide).toBe(repoFile("content/README.md"));
+  test("is the checked-in src/content/README.md", () => {
+    expect(guide).toBe(repoFile("src/content/README.md"));
   });
 
   test("has a table for every record collection, the single files and the page files", () => {
@@ -177,7 +177,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
       "### Refresh the saved numbers",
     ])
       expect(guide).toContain(`\n${heading}\n`);
-    expect(guide).toContain("content/posts/_example/");
+    expect(guide).toContain("src/content/posts/_example/");
     expect(guide).toContain("src/site.config.ts");
   });
 });

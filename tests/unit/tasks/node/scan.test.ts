@@ -7,7 +7,7 @@
 // expression holds with only the allowed licenses true, or when it is a listed exception.
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { ALLOWED, main, problems, satisfies } from "../../../../.config/mise/tasks/node/scan";
+import { ALLOWED, filterOf, main, problems, satisfies } from "../../../../.mise/tasks/node/scan";
 import { captureConsole } from "../../../helpers/console";
 
 const allowed = fc.constantFrom("MIT", "Apache-2.0", "ISC", "BSD-3-Clause");
@@ -59,6 +59,17 @@ describe("problems", { tags: ["sanity"] }, () => {
         'node:scan: c@ uses "GPL-3.0", which is not on the allowlist',
       ],
     });
+  });
+});
+
+describe("filterOf", { tags: ["sanity"] }, () => {
+  test("limits the scan to one package when --filter names it", () => {
+    expect(filterOf({ usage_filter: "@markurtz/api..." })).toEqual([
+      "--filter",
+      "@markurtz/api...",
+    ]);
+    expect(filterOf({ usage_filter: "" })).toEqual([]);
+    expect(filterOf({})).toEqual([]);
   });
 });
 

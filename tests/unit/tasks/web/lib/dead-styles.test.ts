@@ -12,7 +12,7 @@ import {
   selectorClasses,
   shipped,
   source,
-} from "../../../../../.config/mise/tasks/web/lib/dead-styles";
+} from "../../../../../.mise/tasks/web/lib/dead-styles";
 import { captureConsole } from "../../../../helpers/console";
 import { tempDir } from "../../../../helpers/fs";
 

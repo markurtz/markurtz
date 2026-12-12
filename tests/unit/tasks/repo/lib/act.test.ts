@@ -27,7 +27,7 @@ import {
   shell,
   stage,
   WORKFLOWS,
-} from "../../../../../.config/mise/tasks/repo/lib/act";
+} from "../../../../../.mise/tasks/repo/lib/act";
 import { captureConsole } from "../../../../helpers/console";
 import { tempDir } from "../../../../helpers/fs";
 

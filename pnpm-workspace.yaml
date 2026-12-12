@@ -6,13 +6,15 @@
 # so a version changes here only; Renovate bumps the catalog (npm manager).
 packages:
   - "."
-  # Libraries, each in its own folder: packages/icons.
+  # Apps that deploy on their own: the client Worker.
+  - "apps/*"
+  # Libraries other code imports.
   - "packages/*"
-  # The client Worker (api/).
-  - "api"
+  # Programs run on one machine or in CI, never deployed or imported.
+  - "tools/*"
 
 catalog:
-  # The client Worker (api/): its router, the Workers runtime types, and wrangler,
+  # The client Worker (apps/api/): its router, the Workers runtime types, and wrangler,
   # which runs it locally and deploys it.
   hono: 4.13.23
   "@cloudflare/workers-types": 5.20261201.1
@@ -22,7 +24,7 @@ catalog:
   "@vitest/coverage-v8": 5.1.0
   # The web app (.).
   astro: 7.4.12
-  # Hosted posts are MDX (content/posts/<yyyy-mm>-<slug>/index.mdx).
+  # Hosted posts are MDX (src/content/posts/<yyyy-mm>-<slug>/index.mdx).
   "@astrojs/mdx": 8.1.6
   "@astrojs/check": 0.9.12
   # Astro's Markdown processor, named so the config can add the held-mark and link plugins.
