@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Validate the OpenTofu files in infra/, with no credentials"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
+#
+# Validation always covers the whole folder: OpenTofu reads it as one module.
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+# shellcheck source=.config/mise/tasks/infra/lib/tofu.sh
+source .config/mise/tasks/infra/lib/tofu.sh
+
+step "provider" tofu_offline_init
+step "validate" tofu -chdir="$INFRA_DIR" validate -no-color
+exit "$STATUS"

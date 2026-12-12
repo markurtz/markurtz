@@ -42,6 +42,8 @@ fi
 # --lines prints one line per problem, and nothing when the repo is compliant.
 step licensing reuse lint --lines
 step settings node .config/mise/tasks/repo/lib/settings.ts check
+# Client galleries live only in the private bucket: a gallery.yaml in the repo is a mistake.
+step "no client galleries" bash -c '! git ls-files --cached --others --exclude-standard | grep -E "(^|/)gallery\.ya?ml$"'
 step changelog node .config/mise/tasks/repo/lib/changelog.ts
 step "README tables" node .config/mise/tasks/repo/lib/readmes.ts --todo
 if [ -n "${markdown[*]:-}" ]; then

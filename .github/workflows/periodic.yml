@@ -5,6 +5,9 @@
 # browsers. The nightly run skips when main has not changed since the last green
 # run; the weekly run never skips. Sunday also compares GitHub's settings with
 # .github/settings.toml and redeploys the site, so its GitHub numbers refresh.
+# Each night with changes it also rebuilds dev.markurtz.com from main and runs the
+# portal's browser test against it, site and client Worker together, with a link
+# minted for the run.
 # Dispatch with a level to run one now. With dry_run (pr.yml, on pull requests
 # that change .github/), only the plan and, at weekly, the read-only settings
 # check run.
@@ -154,10 +157,81 @@ jobs:
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
 
+  dev:
+    name: Dev
+    needs: [plan]
+    if: ${{ needs.plan.outputs.level == 'nightly' && needs.plan.outputs.run == 'true' && !inputs.dry_run }}
+    uses: ./.github/workflows/workers.yml
+    permissions:
+      contents: read
+    with:
+      environment: dev
+      dry_run: ${{ inputs.dry_run == true }}
+
+  dev-check:
+    name: Dev check
+    needs: [plan, dev]
+    if: ${{ needs.dev.result == 'success' && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: cloudflare-dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: read
+          allow: |-
+            dev.markurtz.com
+      # The link is view only, to dev's sample gallery, and stops working in two hours.
+      - name: Test the portal on dev.markurtz.com
+        env:
+          CLIENT_SIGNING_SECRET_DEV: ${{ secrets.CLIENT_SIGNING_SECRET_DEV }}
+        run: |
+          CLIENT_LINK=$(node .config/mise/tasks/api/lib/nightly-link.ts)
+          export CLIENT_LINK
+          pnpm exec playwright test tests/e2e/clients.spec.ts --project chromium --grep "dev.markurtz.com" --trace off
+
+  # Sunday: anything changed in Cloudflare by hand shows as a plan with changes and fails
+  # the run, which opens the ci-failure issue. Read only. Off until INFRA is "on".
+  drift:
+    name: Infra drift
+    needs: [plan]
+    if: ${{ needs.plan.outputs.level == 'weekly' && vars.INFRA == 'on' && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: infra-plan
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: read
+          allow: |-
+            api.cloudflare.com
+            *.r2.cloudflarestorage.com
+      - name: Check for drift
+        env:
+          INFRA_DRIFT: "1"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PLAN_TOKEN }}
+          TOFU_STATE_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          TOFU_STATE_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+        run: mise run infra:plan
+
   ci-failure:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
-    needs: [plan, ci, settings, deploy, startup-failures]
+    needs: [plan, ci, settings, deploy, dev, dev-check, drift, startup-failures]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One notice at a time per workflow, so two failed runs never open two issues.

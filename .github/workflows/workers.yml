@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Deploys one environment to Cloudflare Workers: the built site to its Worker
+# (site.wrangler.jsonc) and the client Worker (api/wrangler.jsonc). Dev builds main as a
+# preview at the root of dev.markurtz.com, never indexed or counted; production builds the
+# newest release, as the Pages deploy does. deploy.yml calls it for both. Each part runs only
+# once its environment is listed in the SITE_WORKERS or CLIENT_WORKERS variable, so nothing
+# deploys before its Cloudflare setup is done (DEVELOPING.md, Infrastructure). The deploy
+# token and the account id come from the cloudflare-<environment> GitHub environment.
+name: Workers
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: dev or production
+        type: string
+        required: true
+      dry_run:
+        description: Build, but don't deploy
+        type: boolean
+        default: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Deploy
+    if: ${{ contains(vars.SITE_WORKERS, inputs.environment) || contains(vars.CLIENT_WORKERS, inputs.environment) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: cloudflare-${{ inputs.environment }}
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # wrangler's name for production is the top level, "".
+      WRANGLER_ENV: ${{ inputs.environment == 'dev' && 'dev' || '' }}
+      PUBLIC_MEDIA_BASE: ${{ vars.MEDIA_BASE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          # The tags, to find the newest release.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache: none
+          site: true
+          allow: |-
+            api.cloudflare.com
+      - name: Build main for dev.markurtz.com
+        if: ${{ inputs.environment == 'dev' }}
+        env:
+          WEB_PREVIEW: "1"
+          SITE_URL: https://dev.markurtz.com/
+        run: mise run web:build
+      # The work is in .github/scripts/deploy.mjs, with its tests.
+      - name: Build the newest release
+        if: ${{ inputs.environment == 'production' }}
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
+          FETCH_METRICS: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/deploy.mjs root
+      - name: Deploy the site
+        if: ${{ contains(vars.SITE_WORKERS, inputs.environment) && !inputs.dry_run }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
+        run: pnpm --dir api exec wrangler deploy --config ../site.wrangler.jsonc --env "$WRANGLER_ENV"
+      - name: Deploy the client Worker
+        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
+        # Production's code is the release's own, in the worktree deploy.mjs built it in.
+        run: |-
+          dir=api
+          if [ -z "$WRANGLER_ENV" ]; then dir="$RUNNER_TEMP/release/api"; fi
+          if [ ! -f "$dir/wrangler.jsonc" ]; then
+            echo "::notice::This release has no client Worker; nothing to deploy"
+            exit 0
+          fi
+          pnpm --dir "$dir" exec wrangler deploy --env "$WRANGLER_ENV"

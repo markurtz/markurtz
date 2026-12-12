@@ -8,6 +8,8 @@
 # and release/* deploy. Needs the SITE_URL variable (.github/SECRETS.md).
 # With dry_run (pr.yml, on pull requests that change .github/), it builds the
 # pull request's own tree and uploads the Pages artifact, but doesn't deploy.
+# The workers job deploys the same two builds to Cloudflare Workers (workers.yml):
+# main to dev.markurtz.com and the newest release to the production Worker.
 name: Deploy
 
 on:
@@ -84,6 +86,20 @@ jobs:
         if: ${{ !env.ACT }}
         with:
           path: site/
+
+  workers:
+    name: Workers
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, production]
+    uses: ./.github/workflows/workers.yml
+    permissions:
+      contents: read
+    with:
+      environment: ${{ matrix.environment }}
+      dry_run: ${{ inputs.dry_run == true }}
 
   pages:
     name: Pages

@@ -1,0 +1,307 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The client portal: one gallery page, the list of galleries saved on this browser, the page a
+// share link opens and "Links you've made". Everything comes from the client Worker once the
+// link is checked, so the page is a shell that src/scripts/clients.ts fills in. It needs
+// JavaScript and says so. The toolbar is the Studio list's: search and one Filter menu on the
+// right, the count and "Jump to" line under it, and the photos on their timeline rail.
+// Only one view shows at a time. The gallery's title is the page's one h1; the other views,
+// which have no gallery open, head themselves with an h2 styled the same.
+// `share` is the page a share link opens: the same gallery with every way to share taken away.
+import Icon from "@markurtz/icons/Icon.astro";
+import { pageCopy } from "../lib/content";
+
+interface Props {
+  share?: boolean;
+}
+
+const { share = false } = Astro.props;
+const { ctx } = Astro.locals;
+const copy = pageCopy("clients");
+const s = copy.strings ?? {};
+const str = (key: string): string => s[key] ?? key;
+const FACETS = [
+  ["part", "facetPart"],
+  ["who", "facetWho"],
+  ["where", "facetWhere"],
+  ["kind", "facetKind"],
+  ["delivery", "facetDelivery"],
+] as const;
+---
+
+<div class="cg" data-portal={share ? "share" : "client"} data-studio={ctx.href("studio/")}>
+  <script
+    type="application/json"
+    id="cg-strings"
+    set:html={JSON.stringify(s).replace(/</g, "\\u003c")}
+  />
+  <noscript>
+    <section class="frame cg-page">
+      <h2 class="h1">{str("headingNone")}</h2>
+      <p class="lede">{str("needsJs")}</p>
+    </section>
+  </noscript>
+
+  <section class="frame cg-page" data-view="loading" hidden>
+    <p class="lede" role="status">
+      {str("loading")}
+    </p>
+  </section>
+
+  {!share && (
+    <section class="frame cg-page" data-view="none" hidden>
+      <div class="center-page stack-s">
+        <h2 class="h1">{str("headingNone")}</h2>
+        <p class="lede">{str("ledeNone")}</p>
+        <div class="actions">
+          <a class="btn btn--primary" href={ctx.href("studio/")}>
+            {copy.action}
+          </a>
+        </div>
+      </div>
+    </section>
+  )}
+
+  {!share && (
+    <section class="frame cg-page" data-view="list" hidden>
+      <p class="eyebrow">{str("eyebrowList")}</p>
+      <h2 class="h1">{str("headingList")}</h2>
+      <p class="lede">{copy.lede}</p>
+      <ul class="view view--feature cg-gals" role="list" data-gals></ul>
+    </section>
+  )}
+
+  <article class="trip" data-view="gallery" hidden>
+    <header class="media-hero">
+      <div class="media-hero-text frame">
+        <nav class="ph-trail" aria-label={str("trailClient")}>
+          <ol role="list">
+            <li>
+              <Icon name="lock" />
+              <span>{share ? str("trailShare") : str("trailClient")}</span>
+            </li>
+          </ol>
+        </nav>
+        <h1 class="h1">
+          {share ? (
+            <span class="ph-up">{str("upShare")}</span>
+          ) : (
+            <a class="ph-up" href="./" data-to-list>
+              {str("upClient")}
+            </a>
+          )}
+          <span class="ph-sep" aria-hidden="true">
+            /
+          </span>
+          <span class="ph-here" data-title></span>
+        </h1>
+        <p class="media-hero-meta" data-meta></p>
+        <div class="cg-acts">
+          {!share && (
+            <button class="btn btn--sm" type="button" data-share-view>
+              {str("share")}
+            </button>
+          )}
+          <button class="btn btn--sm btn--primary" type="button" data-download-view hidden>
+            <Icon name="download" />
+            <span data-download-label>{str("downloadAll")}</span>
+          </button>
+          {!share && (
+            <button class="btn btn--sm btn--quiet cg-on-dark" type="button" data-open-links>
+              {str("linksMade").replace("{n}", "0")}
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+
+    <div class="frame cg-top">
+      <div class="list">
+        <div class="toolbar cg-toolbar">
+          <form class="search-box tb-search" role="search" data-cg-search>
+            <label class="vh" for="cg-q">
+              {str("search")}
+            </label>
+            <Icon name="search" />
+            <input
+              id="cg-q"
+              type="search"
+              placeholder={str("search")}
+              autocomplete="off"
+              list="cg-tags"
+            />
+            <datalist id="cg-tags" data-tags></datalist>
+          </form>
+          <details class="cg-filter" data-filter>
+            <summary>
+              <Icon name="filter" />
+              <span>{str("filter")}</span>
+              <span class="cg-badge" data-badge hidden></span>
+            </summary>
+            <div class="cg-pop" role="group" aria-label={str("filterLabel")}>
+              {FACETS.map(([facet, label]) => (
+                <div data-facet={facet} hidden>
+                  <h3>{str(label)}</h3>
+                  <div class="cg-chips" data-chips></div>
+                </div>
+              ))}
+              <p class="cg-pop-foot">
+                <span data-pop-count></span>
+                <button class="link-btn" type="button" data-clear>
+                  {str("clearAll")}
+                </button>
+              </p>
+            </div>
+          </details>
+        </div>
+        <p class="cg-active" data-active hidden></p>
+        <div class="cg-stick" data-stick>
+          <div class="tl-row">
+            <p class="count" data-count role="status"></p>
+            <nav class="jump tl-links" aria-label={str("jumpLabel")} data-jumps hidden>
+              <span class="tl-links-l">{str("jump")}</span>
+            </nav>
+          </div>
+          <div class="cg-prog" aria-hidden="true">
+            <span data-prog></span>
+          </div>
+        </div>
+        <div class="ptl" data-gallery data-timeline data-ptl></div>
+        <p class="cg-empty" data-empty hidden>
+          {str("noMatch")}
+          <button class="link-btn" type="button" data-clear>
+            {str("clearFilters")}
+          </button>
+        </p>
+      </div>
+    </div>
+    <p class="frame note-line">{share ? str("noteShare") : str("noteClient")}</p>
+  </article>
+
+  {!share && (
+    <section class="frame cg-page" data-view="links" hidden>
+      <p class="eyebrow">
+        <a href="#" data-to-gallery>
+          <Icon name="arrow-left" />
+          <span data-back></span>
+        </a>
+      </p>
+      <h2 class="h1">{str("headingLinks")}</h2>
+      <p class="lede">{str("ledeLinks")}</p>
+      <ul class="ways cg-links" role="list" data-links></ul>
+      <p class="cg-empty" data-no-links hidden>
+        {str("noLinks")}
+      </p>
+      <p class="note-line">{str("noteLinks")}</p>
+    </section>
+  )}
+
+  <div class="cg-selbar" data-selbar hidden>
+    <span data-sel-count></span>
+    <button class="cg-selclear" type="button" data-sel-clear>
+      {str("clear")}
+    </button>
+    {!share && (
+      <button class="btn btn--sm" type="button" data-sel-share>
+        {str("shareSelected")}
+      </button>
+    )}
+    <button class="btn btn--sm btn--primary" type="button" data-sel-download hidden></button>
+  </div>
+
+  {!share && (
+    <dialog class="cg-sheet" data-sheet aria-labelledby="cg-sheet-h">
+      <form method="dialog" class="stack-s">
+        <h2 id="cg-sheet-h" data-sheet-title>
+          {str("shareGallery")}
+        </h2>
+        <p>{str("sheetBody")}</p>
+        <label data-sheet-dl hidden>
+          <input type="checkbox" data-sheet-check />
+          {str("sheetDownload")}
+        </label>
+        <div class="cg-sheet-row">
+          <button class="btn btn--sm" type="submit" value="cancel">
+            {str("cancel")}
+          </button>
+          <button class="btn btn--sm btn--primary" type="submit" value="go" data-sheet-go>
+            <Icon name="link" />
+            {str("copyLink")}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  )}
+
+  <div class="cg-toast" role="status" data-toast hidden></div>
+
+  <template data-tpl="tile">
+    <li>
+      <a data-lightbox></a>
+      <button class="pick" type="button" aria-pressed="false" hidden>
+        <Icon name="check" />
+      </button>
+      <span class="tile-acts cg-tile-acts">
+        <button
+          class="tile-link cg-tile-share"
+          type="button"
+          data-photo-share
+          hidden
+          aria-label={str("sharePhoto")}
+        >
+          <Icon name="link" />
+        </button>
+        <a class="tile-link cg-tile-dl" data-photo-dl hidden>
+          <Icon name="download" />
+        </a>
+      </span>
+      <span class="cg-time" aria-hidden="true"></span>
+    </li>
+  </template>
+  <template data-tpl="link">
+    <li class="way">
+      <span class="cg-lk-th"></span>
+      <div class="cg-lk-main">
+        <strong></strong>
+        <span></span>
+      </div>
+      <span class="cg-lk-url"></span>
+      <span class="status cg-lk-st"></span>
+      <span class="cg-lk-act">
+        <button class="btn btn--sm" type="button" data-copy-link>
+          <Icon name="link" />
+          {str("copyLink")}
+        </button>
+        <button class="btn btn--sm btn--quiet" type="button" data-delete-link>
+          {str("delete")}
+        </button>
+      </span>
+    </li>
+  </template>
+  <template data-tpl="card">
+    <li>
+      <article class="card gc gc--over">
+        <div class="gc-media">
+          <div class="gc-main">
+            <div class="gc-over">
+              <p class="gc-eye"></p>
+              <h3 class="gc-title">
+                <a class="stretch" href="./">
+                  {str("upClient")}
+                </a>
+              </h3>
+            </div>
+          </div>
+          <span class="shot-count"></span>
+        </div>
+      </article>
+      <p class="cg-gal-foot">
+        <button class="btn btn--sm btn--quiet" type="button" data-forget>
+          {str("forget")}
+        </button>
+      </p>
+    </li>
+  </template>
+</div>

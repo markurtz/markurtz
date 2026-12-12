@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Remove OpenTofu's provider cache and any saved plan"
+#USAGE flag "--all" help="Also remove node_modules"
+set -euo pipefail
+rm -rf infra/.terraform infra/tfplan

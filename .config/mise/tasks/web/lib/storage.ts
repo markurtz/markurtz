@@ -13,7 +13,7 @@
 
 import { createHash, createHmac } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
 
@@ -37,6 +37,8 @@ export interface Storage {
   put(key: string, body: Body, type: string): Promise<void>;
   /** Whether a file exists. */
   has(key: string): Promise<boolean>;
+  /** A text file's contents; undefined when it doesn't exist. */
+  read(key: string): Promise<string | undefined>;
   /** Every key that starts with a prefix, sorted. */
   list(prefix?: string): Promise<string[]>;
   /** Removes one file; a file that is already gone is not an error. */
@@ -66,6 +68,13 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
       return (await stat(join(dir, checkKey(key)))).isFile();
     } catch {
       return false;
+    }
+  },
+  async read(key) {
+    try {
+      return await readFile(join(dir, checkKey(key)), "utf8");
+    } catch {
+      return undefined;
     }
   },
   async list(prefix = "") {
@@ -271,6 +280,12 @@ export const r2Storage = (o: R2Options): Storage => {
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`R2 head ${key} failed: ${res.status}`);
       return true;
+    },
+    async read(key) {
+      const res = await call("GET", `/${checkKey(key)}`);
+      if (res.status === 404) return undefined;
+      if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
+      return res.text();
     },
     async list(prefix = "") {
       // One page after another: each page names the token for the next.

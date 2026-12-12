@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The client Worker's tests: every route against an in-memory bucket and KV namespace"
+#USAGE flag "--unit" help="Unit, component and in-browser script tests"
+#USAGE flag "--int" help="Integration tests"
+#USAGE flag "--e2e" help="Browser tests"
+#USAGE flag "--smoke" help="Only smoke tests"
+#USAGE flag "--sanity" help="The default level"
+#USAGE flag "--regression" help="Every intent but on_nightly and on_weekly"
+#USAGE flag "--nightly" help="All but on_weekly"
+#USAGE flag "--weekly" help="Every test"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
+#USAGE flag "--cov" help="Unit coverage"
+#
+# The Worker's tests are all unit tests and all fast, so every level runs all
+# of them; --int and --e2e alone have nothing to run here. The end-to-end tests
+# of the deployed Worker run with the site's (web:test --e2e) against dev.
+set -euo pipefail
+unit=${usage_unit:-false} int=${usage_int:-false} e2e=${usage_e2e:-false}
+if [ "$unit" != "true" ] && { [ "$int" = "true" ] || [ "$e2e" = "true" ]; }; then exit 0; fi
+args=(run)
+if [ "${usage_changed:-false}" = "true" ]; then args+=(--changed HEAD); fi
+if [ "${usage_cov:-false}" = "true" ]; then args+=(--coverage); fi
+exec pnpm --dir api exec vitest "${args[@]}"

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Bundle the client Worker with wrangler into out/api, as a deploy would, without deploying"
+#USAGE flag "--target <target>" help="dev bundles the dev environment; none bundles production"
+set -euo pipefail
+env=()
+case "${usage_target:-}" in
+	"") env=(--env "") ;;
+	dev) env=(--env dev) ;;
+	*) exit 0 ;; # a pull request's preview is the site's alone
+esac
+# Into out/ like every block's build, which CI keeps as the build's artifact. The site's build
+# empties out/, so after a full local build only the site is left there.
+exec pnpm --dir api exec wrangler deploy --dry-run --outdir ../out/api "${env[@]}"

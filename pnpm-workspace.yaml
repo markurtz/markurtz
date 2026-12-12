@@ -8,8 +8,15 @@ packages:
   - "."
   # Libraries, each in its own folder: packages/icons.
   - "packages/*"
+  # The client Worker (api/).
+  - "api"
 
 catalog:
+  # The client Worker (api/): its router, the Workers runtime types, and wrangler,
+  # which runs it locally and deploys it.
+  hono: 4.13.23
+  "@cloudflare/workers-types": 5.20261201.1
+  wrangler: 4.170.0
   # Tests: Vitest.
   vitest: 5.1.0
   "@vitest/coverage-v8": 5.1.0
@@ -79,3 +86,13 @@ overrides:
   # GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff (deeply nested
   # selectors overflow the parser). astro -> svgo 4 -> css-select 6 asks for ^7.
   "css-what@<8.1.0": 8.1.0
+  # GHSA-37g9-w4hg-h9qr (unbounded pong replies exhaust memory). wrangler -> miniflare pins
+  # ws 8.21.0; the fix is in 8.23.0, the same major.
+  "ws@>=8.0.0 <8.23.0": ^8.23.0
+
+# Install scripts. strictDepBuilds fails on any dependency that has one and isn't
+# listed. wrangler's esbuild and workerd ship their binaries as optional
+# per-platform packages, so their scripts (which only check those) can be skipped.
+allowBuilds:
+  esbuild: false
+  workerd: false

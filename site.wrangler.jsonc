@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+//
+// The site's Workers: the built site in out/ as static files, with no code, so nothing in the
+// client portal can break a public page. wrangler uploads the files; the domains are OpenTofu's
+// (infra/site.tf). Headers come from out/_headers, which the build writes.
+//
+// Deploy with the client Worker's wrangler, from the repository root:
+//   pnpm --dir api exec wrangler deploy --config ../site.wrangler.jsonc --env "" (or --env dev)
+//
+// Production (the top level) is deployed from release tags; dev, from main, is built with
+// WEB_PREVIEW=1 so it is never indexed or counted. workers.dev stays on until the cut-over, for
+// comparing the release build with the live site; out/_headers marks every workers.dev page
+// noindex.
+{
+  "name": "markurtz-site",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+  "env": {
+    "dev": {
+      "name": "markurtz-site-dev",
+      "workers_dev": false,
+    },
+  },
+}

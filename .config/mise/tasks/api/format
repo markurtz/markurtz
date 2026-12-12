@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format the client Worker's TypeScript (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+check=()
+if [ "${usage_check:-false}" = "true" ]; then check=(--check); fi
+select_files '^api/.*\.[cm]?[jt]s$'
+if [ -n "${FILES[*]:-}" ]; then
+	mise run --quiet node:format ${check[@]+"${check[@]}"} -- "${FILES[@]}"
+fi

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Format the OpenTofu files in infra/ (--check only reports)"
+#USAGE flag "--check" help="Only report files that would change"
+#USAGE flag "--changed" help="Only files that differ from HEAD"
+#USAGE arg "[paths]..." help="Limit to these files or folders" var=#true
+set -euo pipefail
+# shellcheck source=.config/mise/tasks/lib/task.sh
+source .config/mise/tasks/lib/task.sh
+
+select_files '^infra/.*\.(tf|tfvars)$'
+if [ -n "${FILES[*]:-}" ]; then
+	if [ "${usage_check:-false}" = "true" ]; then
+		step opentofu tofu fmt -check -diff "${FILES[@]}"
+	else
+		step opentofu tofu fmt "${FILES[@]}"
+	fi
+fi
+exit "$STATUS"

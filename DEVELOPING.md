@@ -55,6 +55,8 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | :---- | :--- | :------------ | :---- |
 | `repo` | The root's own block | Every file no app owns: the top-level Markdown, the workflows and `.config/` | `setup`, `format`, `clean`, `lint`, `test`, `scan` |
 | `web` | App | The Astro site: `src/`, `content/`, `tests/`, and the icon library in `packages/icons/` ([its README](packages/icons/README.md)) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan` |
+| `api` | App | The client Worker in `api/` ([its README](api/README.md)) and the gallery task ([Client galleries](#client-galleries)) | `setup`, `format`, `clean`, `lint`, `test`, `build` |
+| `infra` | App | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure)) | `setup`, `format`, `clean`, `lint`, and the block-only `plan` and `apply` |
 | `node` | Toolchain, hidden | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist | `setup`, `format`, `clean`, `lint`, `scan` |
 
 Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
@@ -65,14 +67,14 @@ Key locations:
 - `.config/mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
 - `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on). For `repo:format`, `tasks/repo/lib/tokens.ts` writes `tokens.css` and `src/lib/tokens.ts`, `readme.ts` the README's site blocks and, through `content-guide.ts`, `content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
 - `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
-- `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`).
+- `.config/mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`, `infra.toml`).
 - `.config/`: each tool's configuration.
 
 Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.config/mise](.config/mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/WORKFLOWS.md) (the workflows, actions and settings; named WORKFLOWS.md, because GitHub would show a README there in place of the repository's own) and [.devcontainer](.devcontainer/README.md).
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --media` reads its own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. `web:setup --media`, `api:setup` and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable | What it does |
 | :------- | :----------- |
@@ -84,8 +86,121 @@ mise loads a local `.env` (ignored by git) if you keep one. Only `web:setup --me
 | `FETCH_METRICS` | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN` | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit. |
 | `MEDIA_DRIVER`, `R2_*` | Where `web:setup --media` uploads: see [Photos and films](#photos-and-films). |
+| `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `api:setup` signs links with and uploads to: see [Client galleries](#client-galleries). |
+| `CLOUDFLARE_*`, `TOFU_STATE_*` | What `infra:plan` and `infra:apply` read: see [Infrastructure](#infrastructure). |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
+
+## Infrastructure
+
+Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, buckets, KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
+
+| Task | What it does | Needs |
+| :--- | :----------- | :---- |
+| `mise run infra:lint` | Validates the files. Part of `mise run lint` | Nothing |
+| `mise run infra:plan` | Shows what would change in the account and saves the plan to `infra/tfplan`. `--drift` exits 2 when anything would | The read-only token and the state token |
+| `mise run infra:apply` | Applies `infra/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on | The write token and the state token |
+
+Resources that hold data (the zones, the apex and `www` records, and the buckets) are marked so OpenTofu refuses to destroy them. A resource that already exists in the account gets an `import` block beside its definition, and its first plan must show it as an import with nothing to add, change or destroy.
+
+### Set up the state and tokens (once)
+
+1. **Create the state bucket.** In R2, create a bucket named `markurtz-tofu-state` (Standard storage, automatic location) with no public address. `infra/storage.tf` imports it on the first apply.
+
+2. **Make a token for the state bucket.** In R2, Manage API tokens, create an API token with **Object Read & Write** on **`markurtz-tofu-state` only**. Copy its Access Key ID and Secret Access Key.
+
+3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
+   - *Plan* (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
+   - *Apply*: the same permissions with Edit in place of Read (the API names some of them Write, such as DNS Write).
+   - *Deploy*: Account, Workers Scripts, Edit, and nothing else. Only wrangler uses it.
+
+4. **Put them in your `.env`** to plan from your machine:
+
+   ```bash
+   CLOUDFLARE_ACCOUNT_ID=<account id>
+   CLOUDFLARE_API_TOKEN=<the plan token>
+   TOFU_STATE_ACCESS_KEY_ID=<state access key id>
+   TOFU_STATE_SECRET_ACCESS_KEY=<state secret access key>
+   ```
+
+   The apply and deploy tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
+
+### Switch on domains and routes
+
+A Worker's domain or routes can only be made once wrangler has deployed it, so `infra/settings.auto.tfvars` switches each environment on separately:
+
+1. **Dev's site.** Deploy main once (`WEB_PREVIEW=1 SITE_URL=https://dev.markurtz.com/ mise run web:build`, then `pnpm --dir api exec wrangler deploy --config ../site.wrangler.jsonc --env dev`), add `"dev"` to `enable_site_domains`, and plan and apply. dev.markurtz.com then serves main, never indexed or counted.
+2. **The client Worker**, per environment: deploy it (`pnpm --dir api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
+3. **Production's site is the cut-over** from GitHub Pages, done once with the change that removes the Pages deploy: deploy the release with `--env ""`, compare its workers.dev address with markurtz.com, then add `"production"` to `enable_site_domains` in the same pull request that takes GitHub's records for markurtz.com out of `infra/`.
+
+## Client galleries
+
+A client gets one link, `https://markurtz.com/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `api:setup`, which refuses to run in CI.
+
+### Set up (once)
+
+1. **Make the dev bucket and widen the token.** Create `markurtz-clients-dev` like `markurtz-clients` ([Set up the bucket](#set-up-the-bucket-once)), and add it to the R2 token's buckets. `infra/clients.tf` imports or creates both.
+
+2. **Make a signing secret per environment**, at least 32 characters, such as `openssl rand -base64 48`. Give each to its Worker, then keep a copy in your `.env`, which mints links with it:
+
+   ```bash
+   pnpm --dir api exec wrangler secret put SIGNING_SECRET --env ""
+   pnpm --dir api exec wrangler secret put SIGNING_SECRET --env dev
+   ```
+
+   ```bash
+   CLIENT_SIGNING_SECRET=<production secret>
+   CLIENT_SIGNING_SECRET_DEV=<dev secret>
+   R2_CLIENT_BUCKET_DEV=markurtz-clients-dev
+   ```
+
+3. **Log wrangler in** with `pnpm --dir api exec wrangler login`: listing and revoking links read and write the Worker's KV namespace through it.
+
+### Deliver a gallery
+
+Put the photos in a folder with a `gallery.yaml` beside them (git ignores the name everywhere):
+
+```yaml
+title: Alex and Sam
+place: Lakeside Inn
+date: 2026-06-14
+cover: DSC_0412.jpg          # optional; the first photo otherwise
+parts:                       # the timeline's headings, each from its first photo
+  - title: Getting ready
+    from: DSC_0001.jpg
+    where: Suite             # optional tags for the whole part
+  - title: Ceremony
+    from: DSC_0100.jpg
+    where: Garden
+photos:                      # optional: a range or one photo overrides its part
+  DSC_0100.jpg..DSC_0160.jpg: { kind: Candid }
+  DSC_0142.jpg: { who: [Alex, Sam], kind: Portrait }
+```
+
+Tags (`who`, `where`, `kind`) are never required: a gallery with none works, and a facet with no tags is left out of the Filter menu. Then:
+
+```bash
+mise run api:setup --gallery ~/Pictures/smith-wedding      # upload; run again to add a delivery
+mise run api:setup --mint smith-wedding --download          # print the client link
+```
+
+Running `--gallery` again on the same folder with more photos adds them as a new dated delivery; photos already there keep theirs. A part whose first photo isn't there yet waits for the delivery that has it. The gallery's id is the folder's name unless `gallery.yaml` sets `id`.
+
+| Command | What it does |
+| :------ | :----------- |
+| `--gallery <folder>` | Sizes every new photo (grid, viewer and a small preview crop), uploads them with the originals, zips the whole gallery for "Download all" and writes `gallery.json` |
+| `--mint <gallery>` | Prints a new client link. `--download` lets it download originals and the zip; `--expires <days>` ends it |
+| `--links <gallery>` | Every client link minted for it, live or not, and the shares each has made |
+| `--revoke <id>` | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too |
+| `--remove-gallery <gallery>` | Deletes its files and revokes its links, after asking (`--yes` skips the question) |
+
+Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
+
+A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo.
+
+### Rotate the signing secret
+
+If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then mint each live gallery's client links again (`--links` lists them) and send them out. Old links, and the shares made from them, stop at once.
 
 ## Photos and films
 
@@ -110,8 +225,6 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
    PUBLIC_MEDIA_BASE=https://media.markurtz.com/
    R2_CLIENT_BUCKET=markurtz-clients
    ```
-
-   Nothing reads `R2_CLIENT_BUCKET` until 0.2.
 
 5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
 
@@ -251,7 +364,8 @@ A merge to `main` doesn't change the live site. It updates the preview at `/dev/
 
 1. A pull request runs CI. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which rebuilds `/dev/` from `main`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
-3. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
+3. Its checks wait for you: GitHub doesn't run workflows on a pull request a workflow opened until someone approves them. Open the `release: vX.Y.Z` pull request, choose **Approve workflows to run**, and wait for `CI result` and `Title and template`. Do this again after each push to `main` updates it.
+4. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
 
 So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `/dev/` in between. Before the first release, the root holds `main`'s build. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
 
