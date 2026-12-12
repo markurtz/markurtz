@@ -278,15 +278,13 @@ jobs:
       - run: mise run build --block "$BLOCK"
         env:
           BLOCK: ${{ matrix.block }}
-      # The build, downloadable from the run's page, and e2e's input: the site's in out/, the
-      # client Worker's in apps/api/dist/. infra's build is a plan, which is never uploaded.
+      # The build, downloadable from the run's page as web-out or api-out, and e2e's input: each
+      # block's own dist/ in its folder. infra's build is a plan, which is never uploaded.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !env.ACT && matrix.block != 'infra' }}
         with:
           name: ${{ matrix.block }}-out
-          path: |-
-            out/
-            apps/api/dist/
+          path: apps/${{ matrix.block }}/dist/
           retention-days: 14
           if-no-files-found: error
       # The hosts the job reached outside its list, and whether a failure was the network's.
@@ -333,11 +331,12 @@ jobs:
           egress: ${{ env.EGRESS }}
           # From nightly on, the browser tests load the real photos (Lighthouse stays offline).
           site: ${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}
-      # What the build stage made, tested as is: no rebuild.
+      # What the build stage made, back in the block's dist/ and tested as is: no rebuild.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ !env.ACT && matrix.block != 'infra' }}
         with:
           name: ${{ matrix.block }}-out
+          path: apps/${{ matrix.block }}/dist/
       # act can't pass the build between jobs, so there e2e builds it itself.
       - name: Build in act
         if: ${{ env.ACT }}
@@ -352,9 +351,7 @@ jobs:
         if: ${{ !env.ACT && failure() }}
         with:
           name: ${{ matrix.block }}-playwright-report
-          path: |-
-            playwright-report/
-            apps/api/playwright-report/
+          path: apps/${{ matrix.block }}/playwright-report/
           retention-days: 14
           if-no-files-found: ignore
       - name: Summarize

@@ -15,27 +15,23 @@ block:node:
 block:web:
   - changed-files:
       - any-glob-to-any-file:
-          - "src/**"
+          - "apps/web/**"
           - "packages/**"
-          - "public/**"
-          - "tests/**"
-          - "astro.config.mjs"
+          - "tests/helpers/**"
           - "tsconfig.json"
-          - "vitest.config.ts"
-          - "playwright.config.ts"
-          - "lighthouserc.json"
           - ".config/coverage.toml"
-          - ".mise/tasks/**"
+          - ".mise/tasks/web/**"
 block:api:
   - changed-files:
       - any-glob-to-any-file:
           - "apps/api/**"
           - "packages/media-contract/**"
-          - "src/components/ClientPortal.astro"
-          - "src/pages/clients/**"
-          - "src/pages/s/**"
-          - "src/scripts/clients/**"
-          - "site.wrangler.jsonc"
+          - "apps/web/src/components/ClientPortal.astro"
+          - "apps/web/src/pages/clients/**"
+          - "apps/web/src/pages/s/**"
+          - "apps/web/src/scripts/clients/**"
+          - "apps/web/wrangler.jsonc"
+          - "apps/web/tests/helpers/**"
           - "tests/helpers/**"
           - ".config/coverage.toml"
           - ".mise/tasks/api/**"
@@ -44,7 +40,7 @@ block:media:
       - any-glob-to-any-file:
           - "tools/media/**"
           - "packages/media-contract/**"
-          - "src/lib/content/**"
+          - "apps/web/src/lib/content/**"
           - "tests/helpers/**"
           - ".config/coverage.toml"
           - ".mise/tasks/media/**"

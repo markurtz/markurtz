@@ -20,7 +20,7 @@
  * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
  *   branch's CHANGELOG section back to main, and starts its required checks.
  * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
- * - `held`: lists every held fact still in src/, each with its file and
+ * - `held`: lists every held fact still in apps/web/src/, each with its file and
  *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
  *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
  *
@@ -45,7 +45,7 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 const SECTIONS = { feat: "Added", fix: "Fixed", perf: "Changed", refactor: "Changed", revert: "Changed" };
 
 /** Where held facts can be: the words and the code that writes words. */
-const HELD_ROOTS = ["src"];
+const HELD_ROOTS = ["apps/web/src"];
 /** A guess, a missing fact, and the data flags that render as held (a `tbd:` list, `guessed: true`). */
 const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/g;
 /**

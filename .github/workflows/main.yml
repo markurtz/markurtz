@@ -97,7 +97,7 @@ jobs:
       - name: Look for anything to apply
         id: plan
         run: |
-          apply=$(mise exec -- tofu -chdir=infra show -json tfplan | node .mise/tasks/infra/lib/plan-check.ts --changes)
+          apply=$(mise exec -- tofu -chdir=infra show -json dist/tfplan | node .mise/tasks/infra/lib/plan-check.ts --changes)
           echo "apply=$apply" >> "$GITHUB_OUTPUT"
           echo "infra: the plan has something to apply: $apply" >> "$GITHUB_STEP_SUMMARY"
       - name: Apply

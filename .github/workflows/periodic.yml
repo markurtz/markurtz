@@ -208,8 +208,8 @@ jobs:
           CLIENT_LINK=$(node tools/media/src/nightly-link.ts)
           echo "::add-mask::${CLIENT_LINK#*#}"
           export CLIENT_LINK
-          pnpm exec playwright install --with-deps chromium firefox webkit
-          pnpm exec playwright test --config apps/api/playwright.config.ts live.spec.ts --trace off \
+          pnpm --dir apps/api exec playwright install --with-deps chromium firefox webkit
+          pnpm --dir apps/api exec playwright test live.spec.ts --trace off \
             --project=chromium --project=firefox --project=webkit --project=webkit-phone
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
