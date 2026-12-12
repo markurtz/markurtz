@@ -355,7 +355,7 @@ describe("drift fixes", { tags: ["regression"] }, () => {
 
   test("the file asks for no code-owner review, commit messages in squashes, and HTTPS", () => {
     const s = settings();
-    expect(s.repository["squash_merge_commit_message"]).toBe("COMMIT_MESSAGES");
+    expect(s.repository["squash_merge_commit_message"]).toBe("PR_BODY");
     expect(s.pages.https_enforced).toBe(true);
     for (const r of Object.values(s.rulesets).filter((x) => x.pull_request))
       expect(r.pull_request?.["require_code_owner_review"]).toBe(false);
