@@ -88,3 +88,9 @@ jobs:
             exit 0
           fi
           pnpm --dir "$dir" exec wrangler deploy --env "$WRANGLER_ENV"
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: deploy
+          status: ${{ job.status }}

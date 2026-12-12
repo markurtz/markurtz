@@ -30,7 +30,7 @@ test_level
 test_types
 
 if is "$UNIT"; then
-	select_files '^(\.github/|tests/unit/github/|tests/helpers/workflows\.ts$|tests/fixtures/events/|\.mise/tasks/repo/lib/act\.ts$)'
+	select_files '^(\.github/|tests/unit/github/|tests/helpers/workflows\.ts$|tests/fixtures/events/|\.mise/tasks/repo/lib/(act|egress-proxy)\.ts$)'
 	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
 		cmd=(vitest run --project github --passWithNoTests)
 		# Coverage counts every test, whatever the level, as web:test's does.
@@ -44,7 +44,7 @@ if is "$UNIT"; then
 fi
 
 if is "$INT" && ! is "${usage_smoke:-false}" && [ "${CI:-}" != "true" ]; then
-	select_files '^(\.github/|\.config/act/|tests/fixtures/events/|\.mise/tasks/repo/lib/act\.ts$)'
+	select_files '^(\.github/|\.config/act/|tests/fixtures/events/|\.mise/tasks/repo/lib/(act|egress-proxy)\.ts$)'
 	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
 		act=()
 		if is "${usage_regression:-false}" || is "${usage_nightly:-false}" || is "${usage_weekly:-false}"; then act+=(--full); fi

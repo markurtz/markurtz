@@ -19,12 +19,20 @@
  * Steps that can't run outside GitHub carry `if: ${{ !env.ACT }}`; tests/unit/github/act.test.ts
  * keeps that list. Each run's output goes to .cache/act/, and only a failure prints its path.
  *
+ * The egress firewall is one of those steps, so the job containers go through a proxy instead
+ * (egress-proxy.ts, a child process for the whole run): it lets through every host in
+ * .github/egress-hosts.txt but the unneeded group, and refuses the rest. A run that reached a
+ * host the list lacks fails, and the end of the output names each such host with the line to
+ * add. act's cache server listens on every interface, and the containers reach it and the
+ * proxy as host.docker.internal, which NO_PROXY keeps off the proxy. Tools that ignore
+ * HTTPS_PROXY get past the proxy.
+ *
  * Usage: `node .mise/tasks/repo/lib/act.ts [--full]`
  *
  * @module
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   closeSync,
@@ -38,10 +46,13 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
+import { unneededHosts } from "./egress-proxy.ts";
 
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
@@ -73,6 +84,13 @@ const OUTPUT = /::set-output:: (\w+)=(\[.*\])\s*$/gm;
 /** What `docker info` needs, said once when it fails. */
 export const NO_DOCKER =
   "act needs a running Docker (OrbStack or Docker Desktop): start it and rerun";
+
+/** The proxy's log of refused hosts, in LOGS. */
+export const REFUSED = "egress-refused.log";
+/** The proxy, run with node. */
+const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
+/** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
+export const HOST_ALIAS = "host.docker.internal";
 
 /** A command's exit status and output. */
 export type Result = { readonly status: number; readonly stdout: string };
@@ -118,6 +136,87 @@ export const imagesOf = (flags: readonly string[]): string[] => [
     }),
   ),
 ];
+
+/** The proxy act's containers go through: its port, and how to stop it. */
+export type Proxy = { readonly port: number; readonly stop: () => void };
+/** Starts the proxy with the host list `hosts`, logging refused hosts to `log`. */
+export type StartProxy = (hosts: string, log: string) => Promise<Proxy>;
+
+/** Starts egress-proxy.ts as a child process; it exits when its stdin closes, so with act.ts. */
+export const startProxy: StartProxy = (hosts, log) =>
+  new Promise((done, fail) => {
+    const child = spawn(process.execPath, [PROXY, hosts, log], {
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    let out = "";
+    child.once("error", fail);
+    child.once("exit", (code) => fail(new Error(`egress proxy exited ${code} before it listened`)));
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      out += chunk;
+      const port = /^(\d+)\n/.exec(out)?.[1];
+      if (port) {
+        child.removeAllListeners("exit");
+        child.stdout.destroy();
+        done({ port: Number(port), stop: () => child.kill() });
+      }
+    });
+  });
+
+/** A port free on every interface now, for act's cache server. */
+export const freePort = (): Promise<number> =>
+  new Promise((done, fail) => {
+    const server = createServer().once("error", fail);
+    server.listen(0, "0.0.0.0", () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => done(port));
+    });
+  });
+
+/**
+ * act's flags that send a job container's traffic through the proxy on `port`, and serve act's
+ * cache on `cachePort` at an address the containers reach without it. Plans start no
+ * container, so they get none.
+ */
+export const networkFlags = (port: number, cachePort: number): string[] => {
+  const proxy = `http://${HOST_ALIAS}:${port}`;
+  // .test names are reserved for tests and never resolve; the tests' mock servers answer them.
+  const direct = ["localhost", "127.0.0.1", "::1", HOST_ALIAS, ".test"].join(",");
+  const env = {
+    HTTPS_PROXY: proxy,
+    HTTP_PROXY: proxy,
+    https_proxy: proxy,
+    http_proxy: proxy,
+    NO_PROXY: direct,
+    no_proxy: direct,
+    // Node's fetch reads the variables above only with this.
+    NODE_USE_ENV_PROXY: "1",
+  };
+  return [
+    ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
+    "--container-options",
+    `--add-host=${HOST_ALIAS}:host-gateway`,
+    "--cache-server-addr",
+    "0.0.0.0",
+    "--cache-server-port",
+    String(cachePort),
+    "--cache-server-external-url",
+    `http://${HOST_ALIAS}:${cachePort}`,
+  ];
+};
+
+/** The hosts in a proxy log, once each in first-seen order, less the `unneeded` patterns. */
+export const refusedHosts = (log: string, unneeded: readonly string[]): string[] => [
+  ...new Set(
+    log
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((host) => host && covering(host, [...unneeded]) === undefined),
+  ),
+];
+
+/** What to say about a refused host. */
+export const refusalLine = (host: string): string =>
+  `✗ network: ${host} was refused (not in ${HOSTS_FILE}). Add: ${lineFor(host)}`;
 
 /** A recorded event and what act does with it. */
 export type Fixture = {
@@ -250,13 +349,14 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   return event;
 };
 
-/** Runs every act job for the repo at `root`; returns the exit status. */
-export const main = (
+/** Runs every act job for the repo at `root`; resolves to the exit status. */
+export const main = async (
   args: readonly string[],
   root = ".",
   run: Run = shell,
   env = process.env,
-): number => {
+  start: StartProxy = startProxy,
+): Promise<number> => {
   if (run("docker", ["info"]).status !== 0) {
     console.error(NO_DOCKER);
     return 1;
@@ -285,10 +385,19 @@ export const main = (
   const fixtures = read(EVENTS).map(({ file, text }) => readFixture(file, text));
   const jobs = plan(read(WORKFLOWS), fixtures, args.includes("--full"));
 
-  const temp = mkdtempSync(join(tmpdir(), "act-"));
-  const dir = join(temp, "repo");
+  const hostsFile = resolve(root, HOSTS_FILE);
+  const unneeded = unneededHosts(readHosts(hostsFile));
   const logs = resolve(root, LOGS);
   mkdirSync(logs, { recursive: true });
+  const refusedLog = join(logs, REFUSED);
+  writeFileSync(refusedLog, "");
+  const cachePort = await freePort();
+  const proxy = await start(hostsFile, refusedLog);
+  const network = networkFlags(proxy.port, cachePort);
+  const temp = mkdtempSync(join(tmpdir(), "act-"));
+  const dir = join(temp, "repo");
+  const refused: string[] = [];
+  let logged = 0;
   let failed = 0;
   try {
     stage(root, dir, run);
@@ -298,19 +407,33 @@ export const main = (
       const log = join(logs, `${job.name.replaceAll(/[^\w.-]+/g, "-")}.log`);
       const result = run(
         "act",
-        [...job.args, "-e", event, ...flags, "--cache-server-path", resolve(root, CACHES)],
+        [
+          ...job.args,
+          "-e",
+          event,
+          ...flags,
+          "--cache-server-path",
+          resolve(root, CACHES),
+          ...(job.args.includes("-n") ? [] : network),
+        ],
         {
           cwd: dir,
           env: { ...env, DOCKER_HOST: host },
           log,
         },
       );
-      const problems =
-        result.status === 0
+      const seen = readFileSync(refusedLog, "utf8");
+      const blocked = refusedHosts(seen.slice(logged), unneeded);
+      logged = seen.length;
+      refused.push(...blocked.filter((name) => !refused.includes(name)));
+      const problems = [
+        ...(result.status === 0
           ? job.blocks
             ? blockProblems(readFileSync(log, "utf8"), job.blocks)
             : []
-          : [`act exited ${result.status}`];
+          : [`act exited ${result.status}`]),
+        ...blocked.map((name) => `the proxy refused ${name}`),
+      ];
       const seconds = Math.round((Date.now() - started) / 100) / 10;
       console.log(`${problems.length > 0 ? "✗" : "✓"} ${job.name} (${seconds}s)`);
       for (const problem of problems) console.log(`    ${problem}`);
@@ -320,12 +443,14 @@ export const main = (
       }
     }
   } finally {
+    proxy.stop();
     rmSync(temp, { recursive: true, force: true });
   }
   console.log(`act: ${jobs.length - failed} of ${jobs.length} passed`);
+  for (const name of refused) console.log(refusalLine(name));
   return failed > 0 ? 1 : 0;
 };
 
 /* v8 ignore if -- runs only as a command; repo:test --int runs it that way */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));

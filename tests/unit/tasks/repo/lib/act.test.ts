@@ -4,11 +4,13 @@
 // Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The act runner: what it plans from the workflows and fixtures, the repo copy it runs them in,
-// and how it reports. Docker and act are stood in for; git runs for real in temp folders.
+// and how it reports. The job containers go through the egress proxy, and a host it refuses
+// fails the run. Docker and act are stood in for; git runs for real in temp folders.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { get } from "node:http";
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   ACTRC,
   blockProblems,
@@ -17,15 +19,21 @@ import {
   imagesOf,
   LOGS,
   main,
+  networkFlags,
   NO_DOCKER,
   plan,
   prepare,
   readActrc,
   readFixture,
+  REFUSED,
+  refusalLine,
+  refusedHosts,
   type Result,
   type Run,
   shell,
   stage,
+  startProxy,
+  type StartProxy,
   WORKFLOWS,
 } from "../../../../../.mise/tasks/repo/lib/act";
 import { captureConsole } from "../../../../helpers/console";
@@ -49,10 +57,14 @@ const repo = (): string => {
     [`${EVENTS}/workflow_dispatch.json`]: event(),
     [`${EVENTS}/README.txt`]: "not a fixture",
     "src/a.ts": "export {};\n",
+    ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n",
   });
   execFileSync("git", ["init", "-q"], { cwd: dir });
   return dir;
 };
+
+/** Stands in for the egress proxy where a test isn't about it. */
+const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 
 /** A Run that stands in for docker and act and runs git for real; records every call. */
 const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: string[] } => {
@@ -223,28 +235,28 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
 });
 
 describe("main", { tags: ["sanity"] }, () => {
-  test("fails at once without Docker", () => {
+  test("fails at once without Docker", async () => {
     const printed = captureConsole();
-    expect(main([], repo(), fake({ "docker info": { status: 1, stdout: "" } }))).toBe(1);
+    expect(await main([], repo(), fake({ "docker info": { status: 1, stdout: "" } }))).toBe(1);
     expect(printed.error).toEqual([NO_DOCKER]);
   });
 
-  test("pulls a missing image, and fails when it can't", () => {
+  test("pulls a missing image, and fails when it can't", async () => {
     captureConsole();
     const missing = { "docker image inspect": { status: 1, stdout: "" } };
     const pulled = fake(missing);
-    main([], repo(), pulled, { DOCKER_HOST: "unix:///d.sock" });
+    await main([], repo(), pulled, { DOCKER_HOST: "unix:///d.sock" }, start);
     expect(pulled.calls).toContain("docker pull -q img:1");
     expect(pulled.calls.some((call) => call.startsWith("docker context"))).toBe(false);
 
     const printed = captureConsole();
     expect(
-      main([], repo(), fake({ ...missing, "docker pull": { status: 1, stdout: "" } }), {}),
+      await main([], repo(), fake({ ...missing, "docker pull": { status: 1, stdout: "" } }), {}),
     ).toBe(1);
     expect(printed.error).toEqual(["could not pull img:1"]);
   });
 
-  test("runs every job in a copy with the actrc's flags, and passes when each does", () => {
+  test("runs every job in a copy with the actrc's flags, and passes when each does", async () => {
     const printed = captureConsole();
     const root = repo();
     const run = fake({
@@ -254,7 +266,7 @@ describe("main", { tags: ["sanity"] }, () => {
         stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
       },
     });
-    expect(main([], root, run, {})).toBe(0);
+    expect(await main([], root, run, {}, start)).toBe(0);
     const acts = run.calls.filter((call) => call.startsWith("act "));
     expect(acts).toHaveLength(3);
     expect(acts[0]).toMatch(
@@ -264,16 +276,138 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(existsSync(join(root, LOGS))).toBe(true);
   });
 
-  test("reports a failing run and a wrong stage list with their logs", () => {
+  test("reports a failing run and a wrong stage list with their logs", async () => {
     const printed = captureConsole();
     const run = fake({
       "act pull_request": { status: 2, stdout: "" },
       "act workflow_call": { status: 0, stdout: '::set-output:: quality=["web"]\n' },
     });
-    expect(main(["--full"], repo(), run, {})).toBe(1);
+    expect(await main(["--full"], repo(), run, {}, start)).toBe(1);
     expect(printed.log.filter((line) => line.startsWith("✗"))).toHaveLength(2);
     expect(printed.log).toContain("    act exited 2");
     expect(printed.log.filter((line) => line.startsWith("    log: "))).toHaveLength(2);
     expect(printed.log.at(-1)).toBe("act: 2 of 4 passed");
+  });
+});
+
+describe("networkFlags", { tags: ["sanity"] }, () => {
+  const flags = networkFlags(8123, 9456);
+  /** The `--env` values, by name. */
+  const env = Object.fromEntries(
+    flags.flatMap((flag, i) =>
+      flag === "--env" ? [(flags[i + 1] ?? "").split(/=(.*)/s).slice(0, 2)] : [],
+    ),
+  );
+
+  test("sends every proxy variable to the proxy on the host", () => {
+    for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"])
+      expect(env[name]).toBe("http://host.docker.internal:8123");
+  });
+
+  test("keeps local addresses and the host's own servers off the proxy", () => {
+    for (const name of ["NO_PROXY", "no_proxy"])
+      expect(env[name]).toBe("localhost,127.0.0.1,::1,host.docker.internal,.test");
+  });
+
+  test("names the host on Linux too, and serves act's cache where the containers reach it", () => {
+    expect(flags.join(" ")).toContain(
+      "--container-options --add-host=host.docker.internal:host-gateway",
+    );
+    expect(flags.join(" ")).toContain(
+      "--cache-server-addr 0.0.0.0 --cache-server-port 9456 " +
+        "--cache-server-external-url http://host.docker.internal:9456",
+    );
+  });
+});
+
+describe("refusedHosts", { tags: ["sanity"] }, () => {
+  test("lists each host once, in order, less the unneeded ones", () => {
+    const log = "b.example.com\na.example.com\n\nb.example.com\nx.noise.net\n";
+    expect(refusedHosts(log, ["*.noise.net"])).toEqual(["b.example.com", "a.example.com"]);
+  });
+
+  test("says which line to add", () => {
+    expect(refusalLine("cdn.example.com")).toBe(
+      "✗ network: cdn.example.com was refused (not in .github/egress-hosts.txt). " +
+        "Add: cdn.example.com                 <why the job needs it>",
+    );
+  });
+});
+
+/** A repo with one workflow, a plan fixture and a changes-job fixture. */
+const hostsRepo = (): string =>
+  tempDir({
+    ".config/act/actrc": "--pull=false\n",
+    ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n[unneeded]\n*.noise.net  Noise\n",
+    ".github/workflows/ci.yml": "on: workflow_dispatch\njobs: {}\n",
+    "tests/fixtures/events/workflow_dispatch.json": JSON.stringify({ act: { blocks: {} } }),
+  });
+
+/** A fake shell whose act runs make the proxy refuse `hosts`; it keeps each act call's args. */
+const refusing = (root: string, hosts: readonly string[], acts: string[][]): Run => {
+  return (cmd, args, opts) => {
+    if (cmd === "act") {
+      acts.push([...args]);
+      if (opts?.log) writeFileSync(opts.log, "");
+      for (const host of hosts) appendFileSync(join(root, LOGS, REFUSED), `${host}\n`);
+    }
+    return { status: 0, stdout: "" };
+  };
+};
+
+/** A proxy that never listens, and records that it was stopped. */
+const stoppable =
+  (stops: string[]): StartProxy =>
+  (hosts) => {
+    expect(readFileSync(hosts, "utf8")).toContain("[github]");
+    return Promise.resolve({ port: 8123, stop: () => void stops.push("stopped") });
+  };
+
+describe("main and the proxy", { tags: ["sanity"] }, () => {
+  test("passes when the proxy refused nothing, and gives only the container runs the proxy", async () => {
+    const root = hostsRepo();
+    const acts: string[][] = [];
+    const stops: string[] = [];
+    const printed = captureConsole();
+    expect(await main([], root, refusing(root, [], acts), {}, stoppable(stops))).toBe(0);
+    expect(stops).toEqual(["stopped"]);
+    const [planRun, changesRun] = acts;
+    expect(planRun).toContain("-n");
+    expect(planRun).not.toContain("--container-options");
+    expect(changesRun).toContain("HTTPS_PROXY=http://host.docker.internal:8123");
+    expect(printed.log.at(-1)).toBe("act: 2 of 2 passed");
+  });
+
+  test("fails on a refused host, even when act passed, and names the line to add", async () => {
+    const root = hostsRepo();
+    const stops: string[] = [];
+    const printed = captureConsole();
+    const run = refusing(root, ["cdn.example.com", "x.noise.net"], []);
+    expect(await main([], root, run, {}, stoppable(stops))).toBe(1);
+    expect(stops).toEqual(["stopped"]);
+    expect(printed.log).toContain("    the proxy refused cdn.example.com");
+    expect(printed.log).toContain(refusalLine("cdn.example.com"));
+    expect(printed.log.join("\n")).not.toContain("noise.net");
+  });
+});
+
+describe("startProxy", { tags: ["sanity"] }, () => {
+  test("starts the real proxy, which refuses and logs an unlisted host until it is stopped", async () => {
+    const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
+    const { port, stop } = await startProxy(join(dir, "hosts"), join(dir, "log"));
+    onTestFinished(stop);
+    const status = await new Promise((done, fail) => {
+      get({ host: "127.0.0.1", port, path: "http://cdn.example.com/" }, (reply) => {
+        reply.resume();
+        done(reply.statusCode);
+      }).on("error", fail);
+    });
+    expect(status).toBe(403);
+    expect(readFileSync(join(dir, "log"), "utf8")).toBe("cdn.example.com\n");
+  });
+
+  test("fails when the proxy exits before it listens", async () => {
+    // No log path, so the proxy prints its usage and exits.
+    await expect(startProxy("hosts", "")).rejects.toThrow("egress proxy exited 2");
   });
 });

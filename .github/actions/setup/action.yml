@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Every job's first step after checkout. It starts the egress firewall, installs
+# Every job's first step after checkout. It starts the egress firewall with the
+# hosts .github/egress-hosts.txt lists for it, installs
 # the pinned tools with mise (from mise.lock once it exists), restores the pnpm
 # and Playwright caches, and runs plain `mise run setup`. `cache` sets the trust
 # level: `write` on main and the periodic runs, `read` for pull requests, `none`
@@ -15,39 +16,39 @@ inputs:
     required: false
     default: ""
   egress:
-    description: "Egress firewall: block (only the hosts below) or audit (log only, for runs that check external links)"
+    description: "Egress firewall: block (only the listed hosts) or audit (log only: pull requests, whose jobs hold no secrets, and runs that check external links)"
     required: false
     default: block
   allow:
-    description: "More hosts the firewall lets through, one per line, for a job that needs them"
+    description: "More hosts the firewall lets through, one per line, for a job that needs them; each must be in .github/egress-hosts.txt"
     required: false
     default: ""
   site:
-    description: "Whether the firewall lets the site's own hosts through: the media host, the site, its github.io address and Google Scholar (the deploy and the nightly browser runs)"
+    description: "Whether the firewall lets the list's [site] hosts through (the deploy and the nightly browser runs)"
+    required: false
+    default: "false"
+  save-tools:
+    description: "Save the mise tool cache even when `cache` is read: ci.yml's first job installs the tools once, in the run's own cache scope, for the jobs after it"
     required: false
     default: "false"
 
 runs:
   using: composite
   steps:
-    # The job's own hosts: the site's with `site`, then `allow`'s, with no blank lines between,
-    # since the firewall refuses an empty entry. An empty list may only ever end its input.
-    - name: List the job's own hosts
+    # The job's hosts, from .github/egress-hosts.txt: its github, github-files, mise and tools
+    # groups, site's with `site`, then `allow`'s, blank lines dropped (the firewall refuses an
+    # empty entry). They and the mode go to $RUNNER_TEMP/egress/ too, where the network report
+    # (.github/actions/network) reads them at the end of the job.
+    - name: List the job's hosts
       id: hosts
       shell: bash
       env:
         SITE: ${{ inputs.site }}
         ALLOW: ${{ inputs.allow }}
+        EGRESS: ${{ inputs.egress }}
       run: |
-        {
-          echo "list<<HOSTS"
-          if [ "$SITE" = "true" ]; then
-            printf '%s\n' media.markurtz.com markurtz.com www.markurtz.com markurtz.github.io scholar.google.com \
-              markjkurtz.com www.markjkurtz.com markkurtzjr.com www.markkurtzjr.com
-          fi
-          printf '%s\n' "$ALLOW" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
-          echo "HOSTS"
-        } >>"$GITHUB_OUTPUT"
+        node .github/scripts/egress.mjs job "$RUNNER_TEMP/egress" "$EGRESS" "$SITE" "$ALLOW" >"$RUNNER_TEMP/egress-hosts"
+        { echo "list<<HOSTS"; cat "$RUNNER_TEMP/egress-hosts"; echo "HOSTS"; } >>"$GITHUB_OUTPUT"
     # GitHub's runners list their own DNS proxy (127.0.0.100) first, which the firewall refuses, so
     # every lookup waited the resolver's five seconds before trying the next server. A run of
     # lookups then outlasted Sigstore's metadata refresh and failed the install. One second is
@@ -55,47 +56,12 @@ runs:
     - name: Wait one second, not five, for a DNS server that doesn't answer
       shell: bash
       run: echo "RES_OPTIONS=timeout:1" >> "$GITHUB_ENV"
-    # GitHub, the tool and package registries (conda's for exiftool and ffmpeg, OpenTofu's for
-    # the Cloudflare provider that `mise run setup` installs into infra/),
-    # Sigstore (mise's attestation checks), the Playwright downloads (Chromium's
-    # come from Chrome for Testing, which cdn.playwright.dev redirects to Google's
-    # storage host) and Ubuntu's mirrors (their libraries). With `site`, also the hosts a build that checks
-    # the live media, fetches citations or loads the deployed site reaches.
     - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       if: ${{ !env.ACT }}
       with:
         egress-policy: ${{ inputs.egress }}
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
         allowed-domains: |-
-          github.com
-          api.github.com
-          codeload.github.com
-          uploads.github.com
-          objects.githubusercontent.com
-          release-assets.githubusercontent.com
-          raw.githubusercontent.com
-          *.actions.githubusercontent.com
-          *.blob.core.windows.net
-          ghcr.io
-          pkg-containers.githubusercontent.com
-          mise.jdx.dev
-          mise-versions.jdx.dev
-          tuf-repo-cdn.sigstore.dev
-          fulcio.sigstore.dev
-          rekor.sigstore.dev
-          registry.npmjs.org
-          pypi.org
-          files.pythonhosted.org
-          api.osv.dev
-          api.deps.dev
-          cdn.playwright.dev
-          playwright.download.prss.microsoft.com
-          storage.googleapis.com
-          *.ubuntu.com
-          packages.microsoft.com
-          nodejs.org
-          conda.anaconda.org
-          registry.opentofu.org
           ${{ steps.hosts.outputs.list }}
     - name: Pick the cache mode
       id: cache
@@ -110,9 +76,11 @@ runs:
           *) echo "::error::cache must be none, read or write, not $MODE"; exit 1 ;;
         esac
         echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-    # The install checks mise's signature against Sigstore, whose metadata refresh can time
-    # out when a run's jobs all start at once; it failed in two jobs of one run while the others
-    # passed. One retry, after a pause, with the same inputs; a second failure fails the job.
+    # Three tries, 20 and then 60 seconds apart, with the same inputs: a download host or
+    # Sigstore's metadata refresh can fail when a run's jobs all start at once. mise's own version
+    # is pinned, so a new mise release never changes a run. The tool cache is saved at the end of
+    # the job on main, and in ci.yml's first job (`save-tools`) in the run's own cache scope,
+    # which on a pull request only that pull request reads.
     - name: Install tools with mise
       id: mise
       continue-on-error: true
@@ -121,30 +89,51 @@ runs:
         MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
         MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
       with:
+        version: 2026.12.6
         cache: ${{ steps.cache.outputs.mode != 'none' }}
-        cache_save: ${{ steps.cache.outputs.mode == 'write' }}
+        cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
         cache_save_post: true
-    - name: Wait before retrying the install
+    - name: Wait before the second try
       if: steps.mise.outcome == 'failure'
       shell: bash
-      run: sleep 30
-    - name: Install tools with mise (retry)
+      run: sleep 20
+    - name: Install tools with mise (second try)
+      id: mise-2
       if: steps.mise.outcome == 'failure'
+      continue-on-error: true
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
         MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
         MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
       with:
+        version: 2026.12.6
         cache: ${{ steps.cache.outputs.mode != 'none' }}
-        cache_save: ${{ steps.cache.outputs.mode == 'write' }}
+        cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
         cache_save_post: true
-    # When the retry fails too, the firewall's own log says what it saw around the install: each
-    # DNS query and connection, with its time and decision. Printed so the next such failure
-    # names its cause; command lines are left out.
+    - name: Wait before the last try
+      if: steps.mise-2.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - name: Install tools with mise (last try)
+      id: mise-3
+      if: steps.mise-2.outcome == 'failure'
+      uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      env:
+        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+      with:
+        version: 2026.12.6
+        cache: ${{ steps.cache.outputs.mode != 'none' }}
+        cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
+        cache_save_post: true
+    # Every try failed: the network report says whether the firewall blocked a host or a
+    # download host failed, and the firewall's own log, printed here without command lines, shows
+    # each DNS query and connection around the install.
     - name: Show what the firewall saw
-      if: failure() && steps.mise.outcome == 'failure'
+      if: failure() && steps.mise-3.outcome == 'failure'
       shell: bash
       run: |
+        touch "$RUNNER_TEMP/egress/install-failed"
         cat /etc/resolv.conf
         log=/var/log/gha-agent/connections.log
         if [ -r "$log" ]; then

@@ -71,6 +71,9 @@ jobs:
       full: ${{ needs.labels.outputs.full == 'true' }}
       level: ${{ needs.labels.outputs.level }}
       cache: read
+      # No secrets in these jobs: the firewall logs, and ci.yml's Network check fails on a host
+      # main's firewall would block. infra-plan, which holds the plan token, still blocks.
+      egress: audit
 
   dependency-review:
     name: Dependency review
@@ -168,6 +171,12 @@ jobs:
           TOFU_STATE_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
           TOFU_STATE_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
         run: mise run test --int --block infra
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        with:
+          job: infra-plan
+          status: ${{ job.status }}
 
   # Required check alongside `Title and template`. alls-green fails on any failed or
   # cancelled job, and on a skip outside allowed-skips (dependency review skips
