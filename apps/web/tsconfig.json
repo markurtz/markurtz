@@ -1,0 +1,11 @@
+{
+  "extends": "astro/tsconfigs/strictest",
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "erasableSyntaxOnly": true,
+    "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [".astro/types.d.ts", "src", "tests", "*.ts", "*.mjs"],
+  "exclude": ["node_modules", "dist"]
+}

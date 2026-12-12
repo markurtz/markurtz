@@ -18,7 +18,12 @@ import {
   README,
   readOr,
 } from "../../../../../.mise/tasks/repo/lib/readme";
-import { buildContent, buildPost, buildRepo, buildTalk } from "../../../../helpers/builders";
+import {
+  buildContent,
+  buildPost,
+  buildRepo,
+  buildTalk,
+} from "../../../../../apps/web/tests/helpers/builders";
 import { captureConsole } from "../../../../helpers/console";
 import { readIn, repoFile, tempDir, writeIn } from "../../../../helpers/fs";
 
@@ -116,14 +121,16 @@ describe("main", { tags: ["regression"] }, () => {
 
   test("--check names each stale file; a write fixes them", () => {
     const printed = captureConsole();
-    const dir = tempDir({ "src/lib/content/schema.ts": repoFile("src/lib/content/schema.ts") });
-    cpSync("src/content", join(dir, "src/content"), { recursive: true });
+    const dir = tempDir({
+      "apps/web/src/lib/content/schema.ts": repoFile("apps/web/src/lib/content/schema.ts"),
+    });
+    cpSync("apps/web/src/content", join(dir, "apps/web/src/content"), { recursive: true });
     writeIn(dir, README, repoFile(README).replace(/(site:talks -->\n)[^<]*/, "$1stale\n"));
     writeIn(dir, GUIDE, "stale");
     expect(main(true, dir)).toBe(1);
     expect(printed.error).toEqual([
-      `${README} is out of date with src/content/: run \`mise run format\`.`,
-      `${GUIDE} is out of date with src/content/: run \`mise run format\`.`,
+      `${README} is out of date with apps/web/src/content/: run \`mise run format\`.`,
+      `${GUIDE} is out of date with apps/web/src/content/: run \`mise run format\`.`,
     ]);
     expect(main(false, dir)).toBe(0);
     expect(readIn(dir, README)).toBe(repoFile(README));

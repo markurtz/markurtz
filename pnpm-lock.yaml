@@ -287,6 +287,82 @@ overrides:
 importers:
 
   .:
+    devDependencies:
+      '@astrojs/compiler-rs':
+        specifier: 'catalog:'
+        version: 0.4.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
+      '@markurtz/tokens':
+        specifier: workspace:*
+        version: link:packages/tokens
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.0(@vitest/browser@5.1.0)(vitest@5.1.0)
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
+      msw:
+        specifier: 'catalog:'
+        version: 3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
+      oxfmt:
+        specifier: 'catalog:'
+        version: 0.80.0(@astrojs/compiler-rs@0.4.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
+      spdx-exceptions:
+        specifier: 'catalog:'
+        version: 2.5.0
+      spdx-license-ids:
+        specifier: 'catalog:'
+        version: 3.0.24
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(msw@3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
+  apps/api:
+    dependencies:
+      '@markurtz/media-contract':
+        specifier: workspace:*
+        version: link:../../packages/media-contract
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.23
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261201.1
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.1
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.6(@types/node@26.6.6)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(msw@3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.170.0(@cloudflare/workers-types@5.20261201.1)(@types/node@26.6.6)(vitest@5.1.0)
+
+  apps/web:
     dependencies:
       '@astrojs/mdx':
         specifier: 'catalog:'
@@ -302,13 +378,13 @@ importers:
         version: 5.3.1
       '@markurtz/icons':
         specifier: workspace:*
-        version: link:packages/icons
+        version: link:../../packages/icons
       '@markurtz/media-contract':
         specifier: workspace:*
-        version: link:packages/media-contract
+        version: link:../../packages/media-contract
       '@markurtz/tokens':
         specifier: workspace:*
-        version: link:packages/tokens
+        version: link:../../packages/tokens
       astro:
         specifier: 'catalog:'
         version: 7.4.12(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)
@@ -322,9 +398,6 @@ importers:
       '@astrojs/check':
         specifier: 'catalog:'
         version: 0.9.12(prettier@3.10.1)(typescript@6.0.3)
-      '@astrojs/compiler-rs':
-        specifier: 'catalog:'
-        version: 0.4.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)
       '@astrojs/markdown-satteri':
         specifier: 'catalog:'
         version: 0.4.10
@@ -370,49 +443,18 @@ importers:
       msw:
         specifier: 'catalog:'
         version: 3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
-      oxfmt:
-        specifier: 'catalog:'
-        version: 0.80.0(@astrojs/compiler-rs@0.4.1(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@26.6.6)
       size-limit:
         specifier: 'catalog:'
         version: 14.3.0
-      smol-toml:
-        specifier: 'catalog:'
-        version: 1.9.1
-      spdx-exceptions:
-        specifier: 'catalog:'
-        version: 2.5.0
-      spdx-license-ids:
-        specifier: 'catalog:'
-        version: 3.0.24
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(msw@3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
-
-  apps/api:
-    dependencies:
-      '@markurtz/media-contract':
-        specifier: workspace:*
-        version: link:../../packages/media-contract
-      hono:
-        specifier: 'catalog:'
-        version: 4.13.23
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261201.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(msw@3.0.5(@types/node@26.6.6)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.170.0(@cloudflare/workers-types@5.20261201.1)(@types/node@26.6.6)(vitest@5.1.0)
 
   packages/icons:
     devDependencies:
@@ -5944,7 +5986,7 @@ snapshots:
 
   '@types/node-fetch@2.6.13':
     dependencies:
-      '@types/node': 18.19.130
+      '@types/node': 26.6.6
       form-data: 4.0.6
 
   '@types/node@18.19.130':

@@ -316,7 +316,6 @@ sbom*.json
 # node
 node_modules/
 # web
-/out/
 /dist/
 /.next/
 /.astro/
@@ -324,20 +323,20 @@ node_modules/
 coverage/
 /test-results/
 /playwright-report/
-/.lighthouseci/
+.lighthouseci/
 
 # Patch files for protected paths, applied by a maintainer (never committed).
 patches/
 
-# Package and Worker builds are never committed.
+# Each project's build is in its own dist/, and is never committed.
 apps/*/dist/
+apps/*/test-results/
 packages/*/dist/
+infra/dist/
 
 # media:studio without MEDIA_DRIVER=r2 writes here, for trying it out locally.
-public/media/
+apps/web/public/media/
 
-# infra:plan's saved plan, applied by infra:apply (never committed).
-infra/tfplan
 
 # The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).
 .wrangler/

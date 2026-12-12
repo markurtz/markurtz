@@ -30,7 +30,10 @@ if [ "$INT" = "true" ]; then
 	step "integration ($LEVEL)" vitest_run "$TAGS" --config apps/api/vitest.config.ts --project integration
 fi
 if [ "$E2E" = "true" ]; then
-	if [ ! -f out/clients/index.html ]; then mise run --quiet web:build; fi
+	# The client pages come from the site's build, made here when there is none: the e2e job
+	# downloads only the client Worker's own build.
+	if [ ! -f apps/web/dist/clients/index.html ]; then mise run --quiet web:build; fi
+
 	# Chromium, desktop and phone, at every level; Firefox and WebKit, with WebKit at phone size,
 	# from the nightly run (apps/api/playwright.config.ts).
 	case "$LEVEL" in
@@ -39,11 +42,11 @@ if [ "$E2E" = "true" ]; then
 	esac
 	install=(playwright install "${browsers[@]}")
 	if [ "${CI:-}" = "true" ]; then install+=(--with-deps); fi
-	pnpm exec "${install[@]}"
-	playwright=(playwright test --config apps/api/playwright.config.ts --pass-with-no-tests)
+	pnpm --dir apps/api exec "${install[@]}"
+	playwright=(playwright test --pass-with-no-tests)
 	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi
 	if [ -n "$INVERT" ]; then playwright+=(--grep-invert "$INVERT"); fi
 	for project in "${projects[@]}"; do playwright+=("--project=$project"); done
-	step "e2e ($LEVEL: ${browsers[*]})" pnpm exec "${playwright[@]}"
+	step "e2e ($LEVEL: ${browsers[*]})" pnpm --dir apps/api exec "${playwright[@]}"
 fi
 exit "$STATUS"

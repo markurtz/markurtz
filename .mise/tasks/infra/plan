@@ -13,6 +13,7 @@ source .mise/tasks/infra/lib/tofu.sh
 
 tofu_require CLOUDFLARE_API_TOKEN
 tofu_backend_init
+mkdir -p "$INFRA_DIR/dist"
 args=(plan -input=false -lock-timeout=5m -out="$INFRA_PLAN")
 if [ "${usage_drift:-false}" = "true" ] || [ "${INFRA_DRIFT:-}" = "1" ]; then args+=(-detailed-exitcode); fi
 tofu_state "${args[@]}"

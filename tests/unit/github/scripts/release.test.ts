@@ -156,29 +156,29 @@ describe("splitChangelog and section", { tags: ["sanity"] }, () => {
 describe("held facts", { tags: ["sanity"] }, () => {
   test("finds guesses, missing facts and held flags under src/, with lines", () => {
     repo({
-      "src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
-      "src/b.ts": 'const s = "[confirm: when]";\n',
+      "apps/web/src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
+      "apps/web/src/b.ts": 'const s = "[confirm: when]";\n',
       "docs/c.md": "⟦not scanned⟧\n",
     });
     expect(heldFacts()).toEqual([
-      "src/b.ts:1: [confirm: when]",
-      "src/content/a.yaml:2: ⟦2019⟧",
-      "src/content/a.yaml:3: tbd:",
-      "src/content/a.yaml:5: guessed: true",
+      "apps/web/src/b.ts:1: [confirm: when]",
+      "apps/web/src/content/a.yaml:2: ⟦2019⟧",
+      "apps/web/src/content/a.yaml:3: tbd:",
+      "apps/web/src/content/a.yaml:5: guessed: true",
     ]);
     expect(() => held()).toThrow("4 held facts remain; fill or remove each before a release:\n");
   });
 
   test("skips templates, READMEs, ignored lines and files, binary files and files gone from disk", () => {
     repo({
-      "src/content/_example/a.mdx": "⟦a⟧\n",
-      "src/content/README.md": "| `⟦text⟧` | a guess |\n",
-      "src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
-      "src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
-      "src/bin.dat": "⟦x⟧\0",
-      "src/gone.ts": "⟦x⟧\n",
+      "apps/web/src/content/_example/a.mdx": "⟦a⟧\n",
+      "apps/web/src/content/README.md": "| `⟦text⟧` | a guess |\n",
+      "apps/web/src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
+      "apps/web/src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
+      "apps/web/src/bin.dat": "⟦x⟧\0",
+      "apps/web/src/gone.ts": "⟦x⟧\n",
     });
-    execFileSync("rm", ["src/gone.ts"]);
+    execFileSync("rm", ["apps/web/src/gone.ts"]);
     expect(heldFacts()).toEqual([]);
     expect(() => held()).not.toThrow();
   });
@@ -227,9 +227,9 @@ describe("prepare", { tags: ["sanity"] }, () => {
   });
 
   test("needs a version, and stops while a held fact remains", () => {
-    repo({ "src/content/a.yaml": "year: ⟦2019⟧\n" });
+    repo({ "apps/web/src/content/a.yaml": "year: ⟦2019⟧\n" });
     expect(() => prepare(undefined)).toThrow("prepare needs a version, such as 1.2.3");
-    expect(() => prepare("1.0.0")).toThrow("src/content/a.yaml:1: ⟦2019⟧");
+    expect(() => prepare("1.0.0")).toThrow("apps/web/src/content/a.yaml:1: ⟦2019⟧");
   });
 });
 
@@ -298,7 +298,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
   });
 
   test("held fails with the list, and an unknown command shows the usage", () => {
-    repo({ "src/a.ts": "⟦x⟧\n" });
+    repo({ "apps/web/src/a.ts": "⟦x⟧\n" });
     const printed = captureConsole();
     const before = process.exitCode;
     main(["held"]);
@@ -306,7 +306,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
     main(["unknown"]);
     expect(process.exitCode).toBe(2);
     process.exitCode = before;
-    expect(printed.error[0]).toContain("src/a.ts:1: ⟦x⟧");
+    expect(printed.error[0]).toContain("apps/web/src/a.ts:1: ⟦x⟧");
     expect(printed.error[1]).toMatch(/^usage: node \.github\/scripts\/release\.mjs next/);
   });
   test("runs its command line when node runs it as a script", async () => {

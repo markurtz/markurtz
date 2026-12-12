@@ -16,8 +16,8 @@ import {
   homeStats,
 } from "../../../src/lib/metrics";
 import { siteConfig } from "../../../src/site.config";
-import { captureConsole } from "../../helpers/console";
-import { withEnv } from "../../helpers/env";
+import { captureConsole } from "../../../../../tests/helpers/console";
+import { withEnv } from "../../../../../tests/helpers/env";
 import { server } from "../../helpers/setup";
 
 describe("metrics", { tags: ["smoke"] }, () => {

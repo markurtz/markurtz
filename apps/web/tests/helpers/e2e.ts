@@ -14,7 +14,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 import { siteConfig } from "../../src/site.config";
-import { tagProblem } from "./tags";
+import { tagProblem } from "../../../../tests/helpers/tags";
 
 export { expect };
 
@@ -115,13 +115,13 @@ export const axeViolations = async (page: Page): Promise<string[]> => {
 };
 
 /** Every page the built sitemap lists, by path under the base (`""` is home). */
-export const sitemapPages = (dir = "out"): string[] =>
+export const sitemapPages = (dir = "dist"): string[] =>
   [...readFileSync(`${dir}/sitemap.xml`, "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) =>
     new URL(m[1] as string).pathname.replace(/^\//, ""),
   );
 
 /** Every sitemap page in both themes. */
-export const pageTable = (dir = "out"): [string, (typeof THEMES)[number]][] =>
+export const pageTable = (dir = "dist"): [string, (typeof THEMES)[number]][] =>
   sitemapPages(dir).flatMap((path) =>
     THEMES.map((theme) => [path, theme] as [string, (typeof THEMES)[number]]),
   );

@@ -49,8 +49,11 @@ step "README tables" node .mise/tasks/repo/lib/readmes.ts --todo
 if [ -n "${markdown[*]:-}" ]; then
 	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"
 fi
-select_files '^\.mise/tasks/.*\.[cm]?[jt]s$'
+select_files '^(\.mise/tasks|tests)/.*\.[cm]?[jt]s$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi
+# The repo's own TypeScript: tests/, the task helpers, the packages and infra's checks. The site
+# type-checks its own in web:lint.
+step types pnpm exec tsc -p tsconfig.json
 exit "$STATUS"

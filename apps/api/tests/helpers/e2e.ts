@@ -3,11 +3,12 @@
 
 // Shared setup for the portal's browser tests: the site's own `test`, with the portal running on
 // this machine, a wedding of 36 real pictures in its bucket, and links minted for each test.
-import { resolve } from "node:path";
+import { join } from "node:path";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import type { Page } from "@playwright/test";
 import sharp from "sharp";
-import { test as base } from "../../../../tests/helpers/e2e";
+import { test as base } from "../../../web/tests/helpers/e2e";
+import { WEB_DIR } from "../../../web/tests/helpers/site";
 import { startPortal, type Portal } from "./portal";
 
 const PARTS = [
@@ -84,7 +85,7 @@ export const test = base.extend<{ open: Open }, { portal: Portal }>({
     // Playwright reads a fixture's needs from its first argument, so it must be a pattern.
     // oxlint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      const portal = await startPortal(resolve("out"));
+      const portal = await startPortal(join(WEB_DIR, "dist"));
       await seed(portal);
       await use(portal);
       await portal.harness.close();

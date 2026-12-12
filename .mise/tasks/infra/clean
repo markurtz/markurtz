@@ -4,4 +4,4 @@
 #MISE description="Remove OpenTofu's provider cache and any saved plan"
 #USAGE flag "--all" help="Also remove node_modules"
 set -euo pipefail
-rm -rf infra/.terraform infra/tfplan
+rm -rf infra/.terraform infra/dist

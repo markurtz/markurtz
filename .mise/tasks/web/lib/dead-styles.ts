@@ -3,10 +3,10 @@
 
 /**
  * The dead-style check: after the build, every class selector in
- * `src/styles` must match something: a class in the built pages or scripts, or one the source can
+ * `apps/web/src/styles` must match something: a class in the built pages or scripts, or one the source can
  * render (a component's markup shows a class even when no content uses it yet, such as the photo
  * timeline before an album has two photos). `web:build` runs it:
- * `node .mise/tasks/web/lib/dead-styles.ts [out]`.
+ * `node ../../.mise/tasks/web/lib/dead-styles.ts [dist]`, from apps/web/.
  *
  * A class made from a template (`dot--${language}`, `r-${ratio}`) counts through its prefix. The
  * few that nothing can show are in `ALLOWED`, each with its reason.
@@ -29,8 +29,8 @@ const SKIP = new Set(["tokens.css", "fonts.css"]);
  */
 export const ALLOWED: Readonly<Record<string, string>> = {};
 
-/** Where the source that renders classes lives. */
-const SOURCE_DIRS = ["src", "packages"];
+/** Where the source that renders classes lives, from the site's folder (web:build runs in apps/web/). */
+const SOURCE_DIRS = ["src", "../../packages"];
 /** Source files that can hold a class name (stylesheets don't count: they're what's checked). */
 const SOURCE_FILE = /\.(astro|[cm]?[jt]sx?|mdx?)$/;
 
@@ -140,4 +140,4 @@ export const main = (out: string, root = "."): number => {
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2] ?? "out");
+  process.exitCode = main(process.argv[2] ?? "dist");

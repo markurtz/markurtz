@@ -181,7 +181,7 @@ describe("api", { tags: ["sanity"] }, () => {
     const gh = fakeGitHub();
     gh.forbidden.add("/repos/o/r/secret");
     await expect(api("GET", "/repos/o/r/secret")).rejects.toBeInstanceOf(Forbidden);
-    const { server } = await import("../../../../helpers/setup");
+    const { server } = await import("../../../../helpers/setup-node");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/boom", () => new HttpResponse("down", { status: 500 })),
@@ -242,7 +242,7 @@ describe("main", { tags: ["regression"] }, () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("../../../../helpers/setup");
+    const { server } = await import("../../../../helpers/setup-node");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
@@ -257,7 +257,7 @@ describe("main", { tags: ["regression"] }, () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("../../../../helpers/setup");
+    const { server } = await import("../../../../helpers/setup-node");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
@@ -296,7 +296,7 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
     expect(await main("apply")).toBe(0);
-    const { server } = await import("../../../../helpers/setup");
+    const { server } = await import("../../../../helpers/setup-node");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/repos/markurtz/markurtz", () =>
@@ -373,7 +373,7 @@ describe("cli", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     expect(await cli("check")).toBe(0);
     withEnv({ GH_TOKEN: "t" });
-    const { server } = await import("../../../../helpers/setup");
+    const { server } = await import("../../../../helpers/setup-node");
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.all("https://api.github.com/*", () => new HttpResponse("down", { status: 500 })),

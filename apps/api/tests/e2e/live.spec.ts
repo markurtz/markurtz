@@ -3,7 +3,7 @@
 
 // The deployed dev site, nightly: a short-lived link the run mints (CLIENT_LINK) opens the sample
 // gallery from the Worker Cloudflare runs, and its photos load.
-import { expect, test, watchCsp } from "../../../../tests/helpers/e2e";
+import { expect, test, watchCsp } from "../../../web/tests/helpers/e2e";
 
 /** A link minted for this run against dev's sample gallery, or nothing outside the nightly run. */
 const CLIENT_LINK = process.env["CLIENT_LINK"] ?? "";

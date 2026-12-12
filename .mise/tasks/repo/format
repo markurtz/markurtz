@@ -42,7 +42,7 @@ select_shell
 if [ -n "${FILES[*]:-}" ]; then
 	step shell shfmt "${shfmt[@]}" "${FILES[@]}"
 fi
-select_files '(\.json[c5]?|^\.mise/tasks/.*\.[cm]?[jt]s)$'
+select_files '(\.json[c5]?|^(\.mise/tasks|tests)/.*\.[cm]?[jt]s)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi

@@ -4,15 +4,18 @@
 // The whole portal on this machine, as it runs on Cloudflare: the client Worker and the site's
 // Worker in the real Workers runtime, with the routes, bucket, KV namespace and rate limiter they
 // have there, all local and gone when it closes. The site is a build in a folder.
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
 import { createTestHarness, experimental_readRawConfig, type TestHarness } from "wrangler";
 import type { Env } from "../../src/index";
 
 /** The local signing secret: for tests only. */
 const SECRET = "test-secret-test-secret-test-secret-0123";
+/** The client Worker's folder, apps/api/, wherever the tests run from. */
+const API_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The date both Workers run as of, from the client Worker's config. */
-const CONFIG = resolve("apps/api/wrangler.jsonc");
+const CONFIG = resolve(API_DIR, "wrangler.jsonc");
 
 export interface Portal {
   /** Where it answers, with no path. */
@@ -47,7 +50,7 @@ export const startPortal = async (site: string): Promise<Portal> => {
       {
         config: {
           ...api,
-          main: resolve("apps/api", api.main as string),
+          main: resolve(API_DIR, api.main as string),
           vars: { SIGNING_SECRET: SECRET },
           routes: ["localhost/clients/api/*", "localhost/s/*"].flatMap((pattern) => [
             pattern,

@@ -9,26 +9,26 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 ## Where tests live
 
-Tests sit beside what they test. The site's are here, in `tests/`; every app, package and tool has its own `tests/` with the same folders; `infra/tests/` has them too. The tests of `.github/` and `.mise/` are here as well, since those folders hold nothing but what GitHub and mise read.
+Tests sit beside what they test. The site's are in `apps/web/tests/`; every app, package and tool has its own `tests/` with the same folders; `infra/tests/` has them too. The tests of `.github/`, `.mise/` and the repo as a whole are here, in `tests/`, since those folders hold nothing but what GitHub and mise read.
 
-| Block   | Unit                                    | Integration                                                                              | End to end                                                                   |
-| :------ | :-------------------------------------- | :--------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| `web`   | `tests/unit/`, `packages/*/tests/unit/` | The built site read with no browser, and the mise tasks and generators run as commands   | The built site in a browser, then Lighthouse                                 |
-| `api`   | Every route in memory                   | The Worker in the real Workers runtime, with KV, R2 and the rate limiter on this machine | The client pages in a browser against that Worker; nightly, dev.markurtz.com |
-| `media` | The tools in memory                     | The Studio tool as a command on a copy of the repo; gallery links through the real wrangler                                     | By hand only (`MEDIA_E2E=1`): a sample gallery on the dev bucket, its link opened on dev.markurtz.com, then revoked and removed |
-| `infra` | The files with a fake provider          | A read-only plan against the real account                                                | What the live domains answer                                                 |
-| `repo`  | `tests/unit/github/`                    | The workflows in act, and the Markdown links                                             | None                                                                         |
+| Block   | Unit                                             | Integration                                                                                 | End to end                                                                                                                      |
+| :------ | :----------------------------------------------- | :------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------ |
+| `web`   | `apps/web/tests/unit/`, `packages/*/tests/unit/` | The built site read with no browser                                                         | The built site in a browser, then Lighthouse                                                                                    |
+| `api`   | Every route in memory                            | The Worker in the real Workers runtime, with KV, R2 and the rate limiter on this machine    | The client pages in a browser against that Worker; nightly, dev.markurtz.com                                                    |
+| `media` | The tools in memory                              | The Studio tool as a command on a copy of the repo; gallery links through the real wrangler | By hand only (`MEDIA_E2E=1`): a sample gallery on the dev bucket, its link opened on dev.markurtz.com, then revoked and removed |
+| `infra` | The files with a fake provider                   | A read-only plan against the real account                                                   | What the live domains answer                                                                                                    |
+| `repo`  | `tests/unit/`                                    | The mise tasks and generators run as commands, the workflows in act, and the Markdown links | None                                                                                                                            |
 
 ## Tiers
 
-The site's tiers in full. Each has its own folder, and the other blocks use the same names.
+The site's tiers in full, in `apps/web/tests/`. Each has its own folder, and the other blocks and the repo's own `tests/` use the same names.
 
-| Tier            | Folder               | Runs with     | What it covers                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| :-------------- | :------------------- | :------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Unit**        | `tests/unit/`        | `test --unit` | One test file per source file (`src/lib/html.ts` → `tests/unit/lib/html.test.ts`; `.mise/tasks/repo/lib/act.ts` → `tests/unit/tasks/repo/lib/act.test.ts`). Runs in jsdom with Astro's server build, so components and pages render. `*.browser.test.ts` files run in Chromium instead (Vitest browser mode), for the art scripts, which measure SVG. `tests/unit/source/` holds the rules tests that read the whole source: every component, every page, every test file |
-| **Integration** | `tests/integration/` | `test --int`  | The built site read with no browser: valid HTML, links and anchors, the CSP, the sitemap, feeds, link previews, held marks and media addresses. The mise helpers run as real commands in a temp copy of the repo. The launch and `/dev/` builds are made once per run, with the media host on a closed port                                                                                                                                                                 |
-| **Browser**     | `tests/e2e/`         | `test --e2e`  | Playwright on `out/` served by `astro preview`: every sitemap page in light and dark with axe, and the site's behaviors. Then Lighthouse with `lighthouserc.json`'s budgets                                                                                                                                                                                                                                                                                                 |
-| **Helpers**     | `tests/helpers/`     |               | Shared setup. No test file builds its own                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Tier            | Folder               | Runs with     | What it covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| :-------------- | :------------------- | :------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Unit**        | `tests/unit/`        | `test --unit` | One test file per source file (`apps/web/src/lib/html.ts` → `apps/web/tests/unit/lib/html.test.ts`; `.mise/tasks/repo/lib/act.ts` → `tests/unit/tasks/repo/lib/act.test.ts`). Runs in jsdom with Astro's server build, so components and pages render. `*.browser.test.ts` files run in Chromium instead (Vitest browser mode), for the art scripts, which measure SVG. `tests/unit/source/` holds the rules tests that read the whole source: every component and page in the site's, every test file in the repo's |
+| **Integration** | `tests/integration/` | `test --int`  | The built site read with no browser: valid HTML, links and anchors, the CSP, the sitemap, feeds, link previews, held marks and media addresses. In the repo's `tests/`, the mise helpers run as real commands in a temp copy of the repo. The launch and `/dev/` builds are made once per run, with the media host on a closed port                                                                                                                                                                                  |
+| **Browser**     | `tests/e2e/`         | `test --e2e`  | Playwright on `dist/` served by `astro preview`: every sitemap page in light and dark with axe, and the site's behaviors. Then Lighthouse with `apps/web/lighthouserc.json`'s budgets                                                                                                                                                                                                                                                                                                                                |
+| **Helpers**     | `tests/helpers/`     |               | Shared setup: the site's own, and the repo's for files, git, workflows and tags. No test file builds its own                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Intent and cadence
 
@@ -54,8 +54,8 @@ mise run test --unit --smoke      # what the commit hook runs
 mise run test --unit --cov        # unit tests with coverage
 mise run test --int --regression  # integration tests, as on main
 mise run test --e2e --nightly     # browser tests in all three browsers
-pnpm exec vitest run tests/unit/lib/html.test.ts   # one file
-INT_REUSE=1 pnpm exec vitest run --project integration   # reuse the last integration builds
+pnpm --dir apps/web exec vitest run tests/unit/lib/html.test.ts   # one file
+INT_REUSE=1 pnpm --dir apps/web exec vitest run --project integration   # reuse the last integration builds
 ```
 
 `--changed` limits any run to the tests related to files that differ from `HEAD`.
@@ -79,7 +79,7 @@ What act can't prove: it is looser than GitHub about a run's shape. It accepted 
 
 ## Coverage
 
-`.config/coverage.toml` holds the policy: fixed at 100% of lines, statements and functions and 95% of branches, over `src/`, the art scripts, the mise helper libraries, `packages/`, `apps/` and `tools/`. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
+`.config/coverage.toml` holds the policy: fixed at 100% of lines, statements and functions and 95% of branches, over the site's `apps/web/src/`, the art scripts, the mise helper libraries, `packages/`, `apps/` and `tools/`. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
 
 ## Helpers
 
@@ -100,6 +100,6 @@ What act can't prove: it is looser than GitHub about a run's shape. It accepted 
 
 ## Adding Tests
 
-Start from [`helpers/TEMPLATE.test.ts`](helpers/TEMPLATE.test.ts): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior, arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots. Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys.
+Start from [`apps/web/tests/helpers/TEMPLATE.test.ts`](../apps/web/tests/helpers/TEMPLATE.test.ts): copy it to the mirror of the file it tests. Each file has one `describe` per export or component, titles that state the behavior, arrange-act-assert, and `test.each` where only the data differs. No network, shared state or whole-page snapshots. Property tests with fast-check suit inputs that vary widely: escaping, slugs, dates and media keys.
 
 `tests/unit/source/tests.test.ts` is the layout lint: it fails on a file outside the tiers, a unit test with no source file to mirror, a test file without the SPDX header, or content built by hand instead of by a builder.

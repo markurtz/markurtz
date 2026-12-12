@@ -6,8 +6,13 @@
 // rendered with the same Markdown processor and plugins (src/lib/markdown.ts).
 import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { readCollections, readHosted, readPages } from "../../src/lib/content/files";
 import { MARKDOWN } from "../../src/lib/markdown";
+
+/** The site's content, wherever the tests run from (the repo's README tests run from the root). */
+const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/content");
 
 /**
  * What every fresh import of this module shares: the repo's collections, read once, and the ones a
@@ -15,8 +20,8 @@ import { MARKDOWN } from "../../src/lib/markdown";
  * tests that re-import modules re-import this one too.
  */
 const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {
-  collections: readCollections(),
-  pages: readPages(),
+  collections: readCollections(CONTENT),
+  pages: readPages(CONTENT),
   overrides: {},
 });
 interface Shared {
@@ -40,7 +45,7 @@ export const getCollection = async (name: Name) => {
 
 const realCollection = (name: Name) => {
   if (name === "pages") return pages;
-  if (name === "hosted") return readHosted();
+  if (name === "hosted") return readHosted(CONTENT);
   const value = collections[name];
   return Array.isArray(value) ? value : [{ id: name, data: value }];
 };

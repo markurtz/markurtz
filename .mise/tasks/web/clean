@@ -4,5 +4,5 @@
 #MISE description="Remove the site's output (--all also removes node_modules)"
 #USAGE flag "--all" help="Also remove node_modules"
 set -euo pipefail
-rm -rf out .astro coverage test-results playwright-report
+rm -rf apps/web/{dist,.astro,coverage,test-results,playwright-report,.lighthouseci}
 if [ "${usage_all:-false}" = "true" ]; then mise run --quiet node:clean; fi

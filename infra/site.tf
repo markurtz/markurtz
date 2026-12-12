@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # The site's Workers on their own domains: production on markurtz.com, dev on dev.markurtz.com.
-# Their files are wrangler's (site.wrangler.jsonc); a custom domain makes its own DNS record and
+# Their files are wrangler's (apps/web/wrangler.jsonc); a custom domain makes its own DNS record and
 # certificate. Each waits for its Worker to be deployed once with wrangler; enable_site_domains
 # turns them on per environment.
 

@@ -6,8 +6,10 @@
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -15,7 +17,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
+
+/** The repo's root, found from this file so a test runs the same from any project folder. */
+export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /**
  * A temp folder holding the files given, by path inside it.
@@ -39,8 +45,8 @@ export const writeIn = (dir: string, path: string, body: string | Uint8Array): v
 /** Reads one file inside a folder. */
 export const readIn = (dir: string, path: string): string => readFileSync(join(dir, path), "utf8");
 
-/** A repo file's text, for copying into a temp folder. */
-export const repoFile = (path: string): string => readFileSync(path, "utf8");
+/** A repo file's text, by its path from the repo's root, for copying into a temp folder. */
+export const repoFile = (path: string): string => readFileSync(resolve(REPO, path), "utf8");
 
 /**
  * Runs the rest of a test inside a folder, for code that reads paths relative to the working
@@ -64,8 +70,17 @@ export const tempRepo = (files: Readonly<Record<string, string | Uint8Array>> = 
   return dir;
 };
 
+/** The workspace's folders that have installed packages: the root and each app, package and tool. */
+const workspaceDirs = (): string[] =>
+  [
+    ".",
+    ...["apps", "packages", "tools"].flatMap((group) =>
+      readdirSync(join(REPO, group)).map((name) => join(group, name)),
+    ),
+  ].filter((project) => existsSync(join(REPO, project, "node_modules")));
+
 /**
- * A temp copy of this repo's tracked files, with its node_modules linked in, for running the
+ * A temp copy of this repo's tracked files, with each project's node_modules linked in, for running the
  * mise helpers as real commands. Removed when the test finishes.
  *
  * @returns The copy's absolute path.
@@ -79,7 +94,8 @@ export const repoCopy = (): string => {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     copyFileSync(file, join(dir, file));
   }
-  symlinkSync(resolve("node_modules"), join(dir, "node_modules"));
+  for (const project of workspaceDirs())
+    symlinkSync(join(REPO, project, "node_modules"), join(dir, project, "node_modules"));
   execFileSync("git", ["init", "-q"], { cwd: dir });
   execFileSync("git", ["add", "-A"], { cwd: dir });
   return dir;

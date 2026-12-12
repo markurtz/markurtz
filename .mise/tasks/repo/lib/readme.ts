@@ -14,10 +14,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readContent, readLabels } from "../../../../src/lib/content/files.ts";
-import type { Content } from "../../../../src/lib/content/load.ts";
-import { unmark } from "../../../../src/lib/held.ts";
+import { readContent, readLabels } from "../../../../apps/web/src/lib/content/files.ts";
+import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
+import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
+
+/** The site's content, which the README's blocks and the content guide are written from. */
+const CONTENT = "apps/web/src/content";
 
 /** The README, relative to the repo. */
 export const README = "README.md";
@@ -85,21 +88,21 @@ export const fill = (readme: string, bodies: Record<string, string>): string =>
   }, readme);
 
 /**
- * Writes or checks the README's blocks and the content guide (`src/content/README.md`). Returns the
+ * Writes or checks the README's blocks and the content guide (`apps/web/src/content/README.md`). Returns the
  * exit code.
  */
 export const main = (check: boolean, root = "."): number => {
-  const content = readContent(join(root, "src/content"));
+  const content = readContent(join(root, CONTENT));
   const current = readFileSync(join(root, README), "utf8");
   const outputs: [string, string, string][] = [
     [README, current, fill(current, blocks(content))],
-    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readLabels(join(root, "src/content")), root)],
+    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readLabels(join(root, CONTENT)), root)],
   ];
   let status = 0;
   for (const [file, before, next] of outputs) {
     if (check) {
       if (next === before) continue;
-      console.error(`${file} is out of date with src/content/: run \`mise run format\`.`);
+      console.error(`${file} is out of date with ${CONTENT}/: run \`mise run format\`.`);
       status = 1;
     } else {
       if (next !== before) writeFileSync(join(root, file), next);

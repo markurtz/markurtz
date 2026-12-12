@@ -5,7 +5,7 @@
 // filter, share, download, forget; then open a share as the person it was sent to.
 import { keys } from "@markurtz/media-contract/gallery";
 import type { Page } from "@playwright/test";
-import { axeViolations, expect, THEMES, watchCsp } from "../../../../tests/helpers/e2e";
+import { axeViolations, expect, THEMES, watchCsp } from "../../../web/tests/helpers/e2e";
 import { PER_PART, PHOTOS, shareFrom, test } from "../helpers/e2e";
 
 const photos = "li[data-photo]:visible";

@@ -3,4 +3,5 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Run the site's dev server with live reload, at /"
 set -euo pipefail
+cd apps/web
 exec pnpm exec astro dev

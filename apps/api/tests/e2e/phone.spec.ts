@@ -3,7 +3,7 @@
 
 // The portal on a phone, in the phone project only (playwright.config.ts): nothing scrolls
 // sideways, search takes the whole line, and a photo can be picked and shared by touch.
-import { axeViolations, expect } from "../../../../tests/helpers/e2e";
+import { axeViolations, expect } from "../../../web/tests/helpers/e2e";
 import { shareFrom, test } from "../helpers/e2e";
 
 const sideways = (): number =>
