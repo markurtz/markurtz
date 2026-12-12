@@ -7,7 +7,7 @@
 # (api/wrangler.jsonc), so the secret never enters this state.
 
 locals {
-  # Production first: its bucket was made by hand (DEVELOPING.md, Photos and films) and is imported.
+  # Both buckets were made by hand (DEVELOPING.md, Photos and films, and Client galleries) and are imported.
   client_envs = {
     production = { bucket = "markurtz-clients", worker = "markurtz-clients", host = "markurtz.com" }
     dev        = { bucket = "markurtz-clients-dev", worker = "markurtz-clients-dev", host = "dev.markurtz.com" }
@@ -19,6 +19,11 @@ locals {
 import {
   to = cloudflare_r2_bucket.clients["production"]
   id = "${var.account_id}/markurtz-clients/default"
+}
+
+import {
+  to = cloudflare_r2_bucket.clients["dev"]
+  id = "${var.account_id}/markurtz-clients-dev/default"
 }
 
 resource "cloudflare_r2_bucket" "clients" {
@@ -59,7 +64,7 @@ resource "cloudflare_workers_route" "clients" {
     if contains(var.enable_client_routes, pair[0])
   }
 
-  zone_id = data.cloudflare_zone.site.zone_id
+  zone_id = local.site_zone_id
   pattern = "${local.client_envs[each.value.env].host}/${each.value.path}"
   script  = local.client_envs[each.value.env].worker
 }
