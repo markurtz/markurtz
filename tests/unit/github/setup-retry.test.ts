@@ -16,6 +16,7 @@ interface RawStep {
   readonly name?: string;
   readonly uses?: string;
   readonly if?: string;
+  readonly run?: string;
   readonly "continue-on-error"?: boolean;
   readonly with?: unknown;
   readonly env?: unknown;
@@ -39,14 +40,20 @@ describe("the setup action's mise install", { tags: ["smoke"] }, () => {
 
   test("when the retry fails too, prints the firewall's log without command lines", () => {
     const all = steps();
-    const show = all.find((step) => step.name === "Show what the firewall saw") as
-      | (RawStep & { run?: string })
-      | undefined;
+    const show = all.find((step) => step.name === "Show what the firewall saw");
     const first = all.find((step) => step.uses?.startsWith(MISE));
     expect(show?.if).toBe(`failure() && steps.${first?.id}.outcome == 'failure'`);
     expect(show?.run).toContain("/var/log/gha-agent/connections.log");
     expect(show?.run).not.toMatch(/commandLine|executablePath/);
     const lastInstall = all.findLastIndex((step) => step.uses?.startsWith(MISE));
     expect(all.indexOf(show as RawStep)).toBeGreaterThan(lastInstall);
+  });
+
+  test("comes after the shorter DNS wait, which every later step gets", () => {
+    const all = steps();
+    const wait = all.findIndex((step) => step.run?.includes("RES_OPTIONS=timeout:1"));
+    expect(wait).toBeGreaterThanOrEqual(0);
+    expect(all[wait]?.run).toContain('>> "$GITHUB_ENV"');
+    expect(wait).toBeLessThan(all.findIndex((step) => step.uses?.startsWith(MISE)));
   });
 });

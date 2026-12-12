@@ -48,6 +48,13 @@ runs:
           printf '%s\n' "$ALLOW" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
           echo "HOSTS"
         } >>"$GITHUB_OUTPUT"
+    # GitHub's runners list their own DNS proxy (127.0.0.100) first, which the firewall refuses, so
+    # every lookup waited the resolver's five seconds before trying the next server. A run of
+    # lookups then outlasted Sigstore's metadata refresh and failed the install. One second is
+    # enough for a server on the machine itself.
+    - name: Wait one second, not five, for a DNS server that doesn't answer
+      shell: bash
+      run: echo "RES_OPTIONS=timeout:1" >> "$GITHUB_ENV"
     # GitHub, the tool and package registries (conda's for exiftool and ffmpeg, OpenTofu's for
     # the Cloudflare provider that `mise run setup` installs into infra/),
     # Sigstore (mise's attestation checks), the Playwright downloads (Chromium's
