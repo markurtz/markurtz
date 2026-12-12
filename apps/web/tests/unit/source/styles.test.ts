@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
-import { repoFile } from "../../../../../tests/helpers/fs";
+import { repoFile } from "@markurtz/testing/fs";
 
 describe("the stylesheets", { tags: ["sanity"] }, () => {
   test("there is no refinements layer, and index.css imports only files that exist", () => {

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The integration builds' setup: a failed build says why, with the build's own output.
+// The integration builds' setup: a failed build says why, with the build's own output, and a
+// build's base path comes from its target alone.
 // @vitest-environment node
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { withEnv } from "@markurtz/testing/env";
 import { buildTarget, type Runner } from "../helpers/build-site";
 
 /** A folder of its own, so the test never clears the builds the other tests read. */
@@ -39,5 +41,18 @@ describe("buildTarget", { tags: ["regression"] }, () => {
     buildTarget("dev", (...args) => void calls.push(args), root);
     expect(calls[0]?.[1]).toEqual(["exec", "astro", "build", "--outDir", join(root, "dev")]);
     expect(calls[0]?.[2]).toEqual(expect.objectContaining({ stdio: "pipe", encoding: "utf8" }));
+  });
+
+  test("a build takes its base path from its target, never Vite's variables in the test run", () => {
+    withEnv({ BASE_URL: "/", MODE: "test", SITE_URL: "https://example.test/" });
+    const calls: Parameters<Runner>[] = [];
+    buildTarget("dev", (...args) => void calls.push(args), scratch());
+    const env = calls[0]?.[2].env ?? {};
+    expect(env["WEB_BASE_PATH"]).toBe("/dev/");
+    expect([env["BASE_URL"], env["MODE"], env["SITE_URL"]]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

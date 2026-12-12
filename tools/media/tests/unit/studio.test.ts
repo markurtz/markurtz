@@ -68,9 +68,9 @@ import {
   TAG_GROUPS as SITE_TAG_GROUPS,
 } from "../../../../apps/web/src/lib/content/schema";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
-import { captureConsole } from "../../../../tests/helpers/console";
-import { withEnv } from "../../../../tests/helpers/env";
-import { tempDir } from "../../../../tests/helpers/fs";
+import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
+import { tempDir } from "@markurtz/testing/fs";
 import { exif, photo } from "../helpers/photos";
 
 /** A bucket in memory. */
@@ -665,7 +665,7 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
       // A later run says when retired files are due for --clean.
       await sync({ now: () => new Date("2027-01-15T00:00:00Z") });
       expect(lines).toContain(
-        "note     4 retired file(s) are past 30 days: mise run media:studio --clean deletes them",
+        "note     4 retired file(s) are past 30 days: mise run //tools/media:studio --clean deletes them",
       );
     });
 

@@ -15,8 +15,9 @@ trim_trailing_whitespace = true
 [*.md]
 trim_trailing_whitespace = false
 
-# Shell: tabs, as shfmt writes them by default. File tasks have no extension.
-[{*.sh,*.bash,.mise/tasks/**}]
+# Shell: tabs, as shfmt writes them by default. File tasks, in any project's .mise/tasks/, have no
+# extension. A pattern with a slash is read from this folder, so each part says where it may sit.
+[{**.sh,**.bash,.mise/tasks/**,**/.mise/tasks/**}]
 indent_style = tab
 indent_size = 4
 shell_variant = bash
@@ -24,7 +25,7 @@ binary_next_line = true
 switch_case_indent = true
 
 # TypeScript task helpers sit under the tasks folder but take oxfmt's two spaces.
-[.mise/tasks/**.ts]
+[{.mise/tasks/**.ts,**/.mise/tasks/**.ts}]
 indent_style = space
 indent_size = 2
 

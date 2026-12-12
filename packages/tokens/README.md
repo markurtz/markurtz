@@ -17,7 +17,7 @@ import { dark, light, palette } from "@markurtz/tokens";
 
 ## Development
 
-Edit `tokens.json`, then run `mise run format`, which writes the other two. `mise run format --check` fails when they are out of step. The tests run with the site's, in `mise run web:test`.
+Edit `tokens.json`, then run `mise run format`, which writes the other two. `mise run format --check` fails when they are out of step. Its tests run in `mise run test --block packages`.
 
 ## Files
 

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The Cloudflare account's commands, run in infra/, where OpenTofu looks for its files. format and
+# lint are the shared TypeScript ones, for the helpers and their tests, then OpenTofu's own; the
+# rest are scripts in tasks/.
+
+[tools]
+opentofu = "1.13.11"
+tflint = "0.66.0"
+trivy = "0.76.2"
+
+[tasks.format]
+extends = "ts:format"
+run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/format.sh"', "bash .mise/lib/format.sh"]
+
+[tasks.lint]
+extends = "ts:lint"
+run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "bash .mise/lib/lint.sh"]
+
+[tasks.clean]
+extends = "ts:clean"
+run = "rm -rf .terraform dist coverage test-results playwright-report"

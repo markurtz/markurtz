@@ -3,8 +3,8 @@
 
 /**
  * Runs the workflows locally with act (https://nektosact.com), in Docker, against the recorded
- * events in tests/fixtures/events/. `repo:test --int` runs it everywhere but CI, which runs the
- * workflows themselves.
+ * events in .github/tests/fixtures/events/. `repo:test --int` runs it everywhere but CI, which
+ * runs the workflows themselves.
  *
  * act runs a copy of the work tree with a history of its own: a base commit, then one that
  * changes each fixture's `act.touch` files, so the change filters see what that event changed.
@@ -16,7 +16,7 @@
  *   for each fixture with `act.blocks`, checking the stage lists it prints against them.
  * - With `--full`: then every ci.yml stage at regression on every block.
  *
- * Steps that can't run outside GitHub carry `if: ${{ !env.ACT }}`; tests/unit/github/act.test.ts
+ * Steps that can't run outside GitHub carry `if: ${{ !env.ACT }}`; .github/tests/unit/act.test.ts
  * keeps that list. Each run's output goes to .cache/act/, and only a failure prints its path.
  *
  * The egress firewall is one of those steps, so the job containers go through a proxy instead
@@ -57,7 +57,7 @@ import { unneededHosts } from "./egress-proxy.ts";
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
 /** The recorded events, `<event>[.<case>].json`. */
-export const EVENTS = "tests/fixtures/events";
+export const EVENTS = ".github/tests/fixtures/events";
 /** Where each run's output goes. */
 export const LOGS = ".cache/act";
 /** The repo's own store for act's cache server, apart from any other act use on the machine. */

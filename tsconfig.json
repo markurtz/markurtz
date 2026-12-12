@@ -26,15 +26,14 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "types": ["node", "vitest/globals"],
-    // The repo's tests read the site's content code, whose astro:content the tests stand in for.
+    // The mise tests read the site's content code, whose astro:content the tests stand in for.
     "paths": { "astro:content": ["./apps/web/tests/helpers/astro-content.ts"] }
   },
   "include": [
-    "tests",
-    "packages/*/src",
-    "packages/*/tests",
-    "infra",
+    ".github/tests",
+    ".mise/tests",
     ".mise/tasks/**/*.ts",
+    ".mise/lib/*.ts",
     "*.ts",
     "*.mjs"
   ],

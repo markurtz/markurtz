@@ -73,39 +73,90 @@ export const headerSentence = (file: string, comment: string): string => {
   return sentence.replace(/[.:]$/, "").replace(/\|/g, "\\|") || TODO;
 };
 
-/**
- * The block task a task file or lib helper belongs to: `repo:lint`, or the tasks that run a helper.
- * tasks/lib/ holds helpers shared by every block, never a task of its own.
- */
-export const owners = (all: string[], file: string): string[] => {
-  const task = /^\.mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
-  if (task && task[1] !== "lib") return [`${task[1]}:${task[2]}`];
-  const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
-  if (!helper) return [];
-  return all
-    .filter(
-      (f) =>
-        /^\.mise\/tasks\/[^/]+\/[^/]+$/.test(f) &&
-        !f.startsWith(".mise/tasks/lib/") &&
-        read(f).includes(helper),
-    )
-    .flatMap((f) => owners(all, f));
+/** A project's mise folder, and the project's short name in task names: web for apps/web. */
+const PROJECT_MISE = /^(.+)\/\.mise\//;
+
+/** The shared Vitest config every TypeScript project's tests call, and so its test task. */
+const PACKAGE_CONFIG = "packages/testing/src/package-config.ts";
+
+/** The task a task file is: `repo:lint` for .mise/tasks/repo/lint, `infra:plan` for infra's. */
+const taskOf = (file: string): string | undefined => {
+  const root = /^\.mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
+  if (root) return `${root[1]}:${root[2]}`;
+  const nested = /^(.+)\/\.mise\/tasks\/([^/.]+)$/.exec(file);
+  return nested ? `${basename(nested[1] as string)}:${nested[2]}` : undefined;
 };
+
+/** The tasks a project's .mise/config.toml defines whose own lines name `needle`. */
+const configTasks = (file: string, needle: string): string[] => {
+  const project = basename(dirname(dirname(file)));
+  return read(file)
+    .split(/^(?=\[tasks\.)/m)
+    .flatMap((section) => {
+      const name = /^\[tasks\.([\w-]+)\]/.exec(section)?.[1];
+      return name && section.includes(needle) ? [`${project}:${name}`] : [];
+    });
+};
+
+/**
+ * The tasks a mise file belongs to: a task file is its own task, a project's config gives the
+ * tasks it defines, and a helper (in a lib/ folder) belongs to the tasks that run it. A helper in a
+ * project's .mise/lib/ is looked for in that project's .mise/ only; the root's, everywhere. The
+ * shared Vitest config belongs to every project's test task, `*:test`.
+ */
+export const owners = (all: string[], file: string, seen = new Set<string>()): string[] => {
+  const task = taskOf(file);
+  if (task) return [task];
+  if (file === PACKAGE_CONFIG) return ["*:test"];
+  const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
+  if (!helper || seen.has(file)) return [];
+  seen.add(file);
+  const scope = PROJECT_MISE.exec(file)?.[0] ?? "";
+  return all
+    .filter((f) => f !== file && f.startsWith(scope) && isMise(f))
+    .flatMap((f) =>
+      f.endsWith("/.mise/config.toml")
+        ? configTasks(f, helper)
+        : read(f).includes(helper)
+          ? owners(all, f, seen)
+          : [],
+    );
+};
+
+/** A file mise runs or a task reads: tasks, helpers, project configs and the shared test config. */
+const isMise = (f: string): boolean =>
+  /^\.mise\/(tasks|lib)\//.test(f) ||
+  /^.+\/\.mise\/(tasks\/|lib\/|config\.toml$)/.test(f) ||
+  f === PACKAGE_CONFIG;
+
+/** How a task reads in a table: `repo:lint`, or every project's `test`. */
+const shown = (task: string): string =>
+  task.startsWith("*:") ? `every project's \`${task.slice(2)}\`` : `\`${task}\``;
 
 /**
  * The tasks (and the commit hook) whose files name `file`, or undefined when none does: a tool
  * that finds its own configuration then keeps the hand-written cell.
  */
 export const readers = (all: string[], file: string): string | undefined => {
-  const found = new Set<string>();
-  for (const path of all.filter(
-    (f) => f.startsWith(".mise/tasks/") || f === ".pre-commit-config.yaml",
-  )) {
+  const tasks = new Set<string>();
+  let hook = false;
+  for (const path of all.filter((f) => isMise(f) || f === ".pre-commit-config.yaml")) {
+    if (path.endsWith("/.mise/config.toml")) {
+      for (const task of configTasks(path, file)) tasks.add(task);
+      continue;
+    }
     if (!read(path).includes(file)) continue;
-    if (path === ".pre-commit-config.yaml") found.add("the commit hook");
-    for (const owner of owners(all, path)) found.add(`\`${owner}\``);
+    if (path === ".pre-commit-config.yaml") hook = true;
+    for (const owner of owners(all, path)) tasks.add(owner);
   }
-  return found.size > 0 ? [...found].toSorted().join(", ") : undefined;
+  // Every project's task names the rest of that verb's already.
+  const every = new Set([...tasks].filter((t) => t.startsWith("*:")).map((t) => t.slice(1)));
+  const found = [...tasks]
+    .filter((t) => t.startsWith("*:") || ![...every].some((verb) => t.endsWith(verb)))
+    .map(shown)
+    .toSorted();
+  if (hook) found.push("the commit hook");
+  return found.length > 0 ? found.join(", ") : undefined;
 };
 
 /** A workflow's triggers, from its `on:` block. */

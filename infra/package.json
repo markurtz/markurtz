@@ -1,0 +1,13 @@
+{
+  "name": "@markurtz/infra",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Cloudflare account in OpenTofu, with the TypeScript tests of its helpers and of the live domains.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@markurtz/testing": "workspace:*",
+    "@playwright/test": "catalog:",
+    "vitest": "catalog:"
+  }
+}

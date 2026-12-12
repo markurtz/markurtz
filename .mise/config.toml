@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Settings, env and the nine root verbs. Tool pins live in .mise/conf.d/
-# (repo.toml, node.toml, media.toml, infra.toml), and every block task is a file in .mise/tasks/.
+# Settings, env, the nine root verbs and the shared TypeScript task templates. The root's tool
+# pins live in .mise/conf.d/ (repo.toml, node.toml), and the repo's own tasks are files in
+# .mise/tasks/.
 #
-# Three tiers: a root verb runs the same-named task of repo, each app (web, api, infra) and
-# each tool (media), and such a task calls the hidden toolchain tasks (node:*) its files need. A root
-# verb only forwards its flags and paths.
+# Every project (each app, package and tool, infra and the joined tests) has a .mise/ of its own,
+# with its tools and its tasks. A root verb runs the same-named task of the repo and of every
+# project, each in its own folder, and such a task calls the hidden node tasks (node:*) its files
+# need. A root verb only forwards its flags and paths.
 min_version = "2026.11.0"
+# The repo's root: every app, package and tool, infra and the joined tests has a .mise/ of its own.
+monorepo_root = true
 
-# .mise/mise.lock pins every tool's exact version, URL and checksum for
-# these platforms: CI, the dev container on an ARM Mac, and the Mac itself.
+[monorepo]
+config_roots = ["apps/*", "packages/*", "tools/*", "infra", "tests"]
+lockfile = true
+
+# mise.lock, at the root, pins every project's tools: each one's exact version, URL and
+# checksum for these platforms: CI, the dev container on an ARM Mac, and the Mac itself.
 # `mise run setup --lock` writes it.
 [settings]
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
@@ -23,9 +31,9 @@ ASTRO_TELEMETRY_DISABLED = "1"
 WRANGLER_SEND_METRICS = "false"
 
 # ================================================================== root verbs
-# Each verb runs its block tasks through lib/verb.sh, which forwards the verb's
-# flags and paths to every block (or only the --block ones) and reports every
-# block's failures before failing. check is the one verb with its own steps.
+# Each verb runs the projects' tasks through lib/verb.sh, which forwards the verb's
+# flags and paths to every project (or only the --block ones) and reports every
+# project's failures before failing. check is the one verb with its own steps.
 
 # ------------------------------------------------------------------ workspace
 
@@ -35,27 +43,27 @@ usage = '''
 flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
 flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh setup"
+run = "bash .mise/lib/verb.sh setup"
 
 [tasks.format]
 description = "Rewrite files into their format (--check only reports)"
 usage = '''
 flag "--check" help="Only report files that would change"
 flag "--changed" help="Only files that differ from HEAD"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 arg "[paths]..." help="Limit to these files or folders" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh format"
+run = "bash .mise/lib/verb.sh format"
 
 [tasks.clean]
 description = "Remove build output and tool caches (--all also removes node_modules). Never a tracked file or .env"
 usage = '''
 flag "--all" help="Also remove node_modules"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh clean"
+run = "bash .mise/lib/verb.sh clean"
 
 # ------------------------------------------------------------------ verify
 
@@ -63,10 +71,10 @@ run = "bash .mise/tasks/lib/verb.sh clean"
 description = "Static checks, the site's type check and the settings file included"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh lint"
+run = "bash .mise/lib/verb.sh lint"
 
 [tasks.test]
 description = "Tests by type (--unit, --int, --e2e; none: all three) and level (--smoke, sanity by default, --regression, --nightly, --weekly); tests/README.md"
@@ -81,18 +89,18 @@ flag "--nightly" help="All but on_weekly tests, browser tests in Chromium, Firef
 flag "--weekly" help="Every test, external links included"
 flag "--changed" help="Only the tests related to files that differ from HEAD"
 flag "--cov" help="Unit coverage, failing below the thresholds"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh test"
+run = "bash .mise/lib/verb.sh test"
 
 [tasks.scan]
 description = "Secret, tool, dependency, workflow and license scans (--settings: GitHub settings drift)"
 usage = '''
 flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
 flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh scan"
+run = "bash .mise/lib/verb.sh scan"
 
 # ------------------------------------------------------------------ build
 
@@ -100,20 +108,20 @@ run = "bash .mise/tasks/lib/verb.sh scan"
 description = "Build the site into apps/web/dist/: for / by default, or --target dev or pr-<n>"
 usage = '''
 flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 '''
-run = "bash .mise/tasks/lib/verb.sh build"
+run = "bash .mise/lib/verb.sh build"
 
 [tasks.serve]
 description = "Run the site's dev server with live reload"
-usage = 'flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true'
-run = "bash .mise/tasks/lib/verb.sh serve"
+usage = 'flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true'
+run = "bash .mise/lib/verb.sh serve"
 
 [tasks.check]
 description = "The quick check: format --check, lint and unit smoke tests. The commit hook runs check --changed"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD, and the tests related to them"
-flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
 arg "[paths]..." help="Limit format and lint to these files or folders" var=#true
 '''
 run = """
@@ -130,3 +138,65 @@ mise run --quiet lint ${args[@]+"${args[@]}"} -- ${paths[@]+"${paths[@]}"} || st
 mise run --quiet test --unit --smoke ${args[@]+"${args[@]}"} || status=1
 exit "$status"
 """
+
+# ================================================================== templates
+# What a TypeScript project's own commands do: a project's .mise/config.toml lists each command
+# it has with `extends = "ts:<verb>"`, and adds its own `run` for anything more. Each runs in the
+# project's folder; the scripts are in lib/ts/.
+
+[task_templates."ts:setup"]
+description = "Install this project's packages (--lock: rewrite pnpm-lock.yaml)"
+usage = '''
+flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
+flag "--hooks" help="Also install the commit hook; run once after cloning"
+flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
+'''
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/setup.sh"'
+
+[task_templates."ts:format"]
+description = "Format this project's scripts, styles and Astro files (--check only reports)"
+usage = '''
+flag "--check" help="Only report files that would change"
+flag "--changed" help="Only files that differ from HEAD"
+arg "[paths]..." help="Limit to these files or folders" var=#true
+'''
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/format.sh"'
+
+[task_templates."ts:lint"]
+description = "Lint and type-check this project"
+usage = '''
+flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole project)"
+arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
+'''
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"'
+
+[task_templates."ts:test"]
+description = "This project's tests by type and level (tests/README.md)"
+usage = '''
+flag "--unit" help="Unit, component and in-browser script tests"
+flag "--int" help="Integration tests: the built site, the helpers as commands, and the links in every Markdown file"
+flag "--e2e" help="Browser tests and Lighthouse on the built site"
+flag "--smoke" help="Only smoke tests"
+flag "--sanity" help="Smoke, sanity and on_pr tests, browser tests in Chromium (the default)"
+flag "--regression" help="All but on_nightly and on_weekly tests, browser tests in Chromium"
+flag "--nightly" help="All but on_weekly tests, browser tests in Chromium, Firefox and WebKit"
+flag "--weekly" help="Every test, external links included"
+flag "--changed" help="Only the tests related to files that differ from HEAD"
+flag "--cov" help="Unit coverage, failing below the thresholds"
+'''
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/test.sh"'
+
+[task_templates."ts:scan"]
+description = "Check this project's runtime licenses"
+usage = '''
+flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
+flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"
+'''
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/scan.sh"'
+
+[task_templates."ts:clean"]
+description = "Remove this project's build and reports (--all: the repo's clean also removes node_modules)"
+usage = '''
+flag "--all" help="Also remove node_modules"
+'''
+run = "rm -rf dist coverage"

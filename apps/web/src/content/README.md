@@ -303,7 +303,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 
 ## Media and tags
 
-`media.yaml` lists every photo and film by key, a folder on the media host such as `studio/antarctica/01`. A placeholder has no file yet and shows the placeholder image. The media helper (`mise run media:studio <folder>`) adds real photos: it sizes them, uploads them and writes their entries, with each photo's capture time and its tags from Lightroom keywords. Tags come from `labels.yaml`'s `media` lists. DEVELOPING.md has the steps.
+`media.yaml` lists every photo and film by key, a folder on the media host such as `studio/antarctica/01`. A placeholder has no file yet and shows the placeholder image. The media helper (`mise run //tools/media:studio <folder>`) adds real photos: it sizes them, uploads them and writes their entries, with each photo's capture time and its tags from Lightroom keywords. Tags come from `labels.yaml`'s `media` lists. DEVELOPING.md has the steps.
 
 ## Walkthroughs
 

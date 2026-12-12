@@ -160,8 +160,10 @@ export const main = (
     console.error(`error: ${message}`);
     if (env["CI"] === "true") console.log(`::error::${message}`);
   }
+  // The heading names the project whose packages these are, as every task's heading does.
+  const block = env["TASK_BLOCK"] ?? "node";
   console.log(
-    `-- node: checked ${checked} runtime packages (${messages.length} outside the allowlist)`,
+    `-- ${block}: checked ${checked} runtime packages (${messages.length} outside the allowlist)`,
   );
   return messages.length > 0 ? 1 : 0;
 };

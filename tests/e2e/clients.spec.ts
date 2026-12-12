@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The client portal as a client uses it, in a browser against the real Worker: open a link, look,
+// filter, share, download, forget; then open a share as the person it was sent to.
+import { keys } from "@markurtz/media-contract/gallery";
+import type { Page } from "@playwright/test";
+import { axeViolations, expect, THEMES, watchCsp } from "../../apps/web/tests/helpers/e2e";
+import { PER_PART, PHOTOS, shareFrom, test } from "../helpers/e2e";
+
+const photos = "li[data-photo]:visible";
+
+test.describe("a client link", () => {
+  test(
+    "opens its gallery from the Worker, with its pictures loaded and no CSP violation",
+    { tag: ["@smoke"] },
+    async ({ page, open }) => {
+      const csp = await watchCsp(page);
+      await open();
+      await expect(page.locator("[data-title]")).toHaveText("Alex and Sam");
+      await expect(page).toHaveURL(/\/clients\/$/);
+      await expect(page.locator(photos)).toHaveCount(PHOTOS);
+      const img = page.locator("li[data-photo] img").first();
+      await expect
+        .poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))
+        .toBeGreaterThan(0);
+      await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", /noindex/);
+      expect(await csp()).toEqual([]);
+    },
+  );
+
+  for (const theme of THEMES)
+    test(`the ${theme} gallery passes axe`, { tag: ["@sanity"] }, async ({ page, open }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await open();
+      expect(await axeViolations(page)).toEqual([]);
+    });
+
+  test("filters and searches", { tag: ["@sanity"] }, async ({ page, open }) => {
+    await open();
+    await page.locator("[data-filter] summary").click();
+    await page.locator('.cg-pop .chip[data-v="Candid"]').click();
+    await expect(page.locator(photos)).toHaveCount(PHOTOS / 2);
+    await expect(page.locator("[data-share-view]")).toHaveText(`Share these ${PHOTOS / 2}`);
+    await page.locator("#cg-q").fill("ceremony");
+    await expect(page.locator(photos)).toHaveCount(PER_PART / 2);
+    await page.locator("#cg-q").fill("nothing like this");
+    await page.locator("[data-empty] [data-clear]").click();
+    await expect(page.locator(photos)).toHaveCount(PHOTOS);
+  });
+
+  test(
+    "downloads a photo under its own name, and the whole gallery as one zip",
+    { tag: ["@sanity"] },
+    async ({ page, open }) => {
+      await open();
+      const tile = page.locator('li[data-photo="p2"]');
+      await tile.hover();
+      const one = page.waitForEvent("download");
+      await tile.locator("[data-photo-dl]").click();
+      expect((await one).suggestedFilename()).toBe("IMG_2.jpg");
+      const all = page.waitForEvent("download");
+      await page.locator("[data-download-view]").click();
+      expect((await all).suggestedFilename()).toMatch(/\.zip$/);
+    },
+  );
+
+  test("a view-only link offers no download", { tag: ["@sanity"] }, async ({ page, open }) => {
+    await open("wedding", { download: false });
+    await expect(page.locator("[data-download-view]")).toBeHidden();
+    await expect(page.locator("[data-photo-dl]:visible")).toHaveCount(0);
+    await page.locator("[data-share-view]").click();
+    await expect(page.locator("[data-sheet]")).toBeVisible();
+    await expect(page.locator("[data-sheet-dl]")).toBeHidden();
+  });
+
+  test(
+    "a link that doesn't work lands on one page",
+    { tag: ["@sanity"] },
+    async ({ page, portal }) => {
+      await page.goto(new URL("/clients/#not.a-link", portal.url).href);
+      await expect(page).toHaveURL(/\/link-expired\/$/);
+      await page.goto(new URL("/s/not-a-link", portal.url).href);
+      await expect(page).toHaveURL(/\/link-expired\/$/);
+    },
+  );
+});
+
+test.describe("when something is wrong", { tag: ["@sanity"] }, () => {
+  test("the skip link stays in the gallery", async ({ page, open }) => {
+    await open();
+    await page.goto(new URL("#main", page.url()).href);
+    await expect(page.locator(photos)).toHaveCount(PHOTOS);
+    await expect(page).toHaveURL(/\/clients\/#main$/);
+  });
+
+  test("a link opened with no connection can be tried again", async ({ page, portal }) => {
+    await page.route("**/clients/api/session", (route) => route.abort());
+    await page.goto((await portal.link("wedding", true)).href);
+    await expect(page.locator("[data-view='retry']")).toBeVisible();
+    await page.unroute("**/clients/api/session");
+    await page.locator("[data-retry]").click();
+    await expect(page.locator(photos)).toHaveCount(PHOTOS);
+    await expect(page).toHaveURL(/\/clients\/$/);
+  });
+
+  test("a gallery with no zip downloads photo by photo, without leaving the page", async ({
+    page,
+    open,
+    portal,
+  }) => {
+    const zip = keys.zip("engagement");
+    await portal.env.PHOTOS.delete(zip);
+    await open("engagement");
+    const one = page.waitForEvent("download");
+    await page.locator("[data-download-view]").click();
+    expect((await one).suggestedFilename()).toBe("IMG_1.jpg");
+    await expect(page.locator("[data-title]")).toBeVisible();
+    await portal.env.PHOTOS.put(zip, "a zip");
+  });
+
+  for (const theme of THEMES)
+    test(`"Delete for good?" can be read in ${theme}`, async ({ page, open }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await open();
+      await shareFrom(page, "[data-share-view]");
+      await page.locator("[data-open-links]").click();
+      await page.locator("[data-delete-link]").click();
+      expect(await axeViolations(page)).toEqual([]);
+    });
+});
+
+test.describe("your photos", { tag: ["@sanity"] }, () => {
+  test("lists the galleries opened here, and forgets them", async ({ page, open, portal }) => {
+    await open();
+    await expect(page.locator("[data-toast]")).toHaveText(
+      "Saved on this browser. Forget it from Your photos.",
+    );
+    await open("engagement");
+    await page.goto(new URL("/clients/", portal.url).href);
+    const cards = page.locator("[data-gals] [data-gallery]");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.locator("img").first()).toBeVisible();
+    await page.locator('[data-gallery="engagement"] [data-forget]').click();
+    await expect(cards).toHaveCount(1);
+    // One left: the page opens straight on it.
+    await page.reload();
+    await expect(page.locator("[data-title]")).toHaveText("Alex and Sam");
+    await page.locator("[data-to-list]").click();
+    await page.locator("[data-forget]").click();
+    await expect(page.locator("[data-view='none']")).toBeVisible();
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false });
+    test("says the page needs it", async ({ page, portal }) => {
+      await page.goto(new URL("/clients/", portal.url).href);
+      // By its place, since Playwright finds no text inside a noscript element.
+      await expect(page.locator(".cg noscript .lede")).toBeVisible();
+    });
+  });
+});
+
+/** Selects a photo by its tile's button. */
+const pick = async (page: Page, id: string): Promise<void> => {
+  const tile = page.locator(`li[data-photo="${id}"]`);
+  await tile.hover();
+  await tile.locator(".pick").click();
+};
+
+test.describe("sharing", { tag: ["@sanity"] }, () => {
+  test("a share opens only its photos, for anyone, until it is deleted", async ({
+    page,
+    open,
+    browser,
+  }) => {
+    await open();
+    await pick(page, "p1");
+    await pick(page, "p2");
+    const url = await shareFrom(page, "[data-sel-share]");
+    await expect(page.locator("[data-open-links]")).toHaveText("Links you've made · 1");
+
+    const other = await (await browser.newContext()).newPage();
+    const csp = await watchCsp(other);
+    await other.goto(url);
+    await expect(other.locator("li[data-photo]")).toHaveCount(2);
+    await expect(other.locator("[data-trail]")).toHaveText(
+      "Shared from Alex and Sam's gallery · Only people with this link can see it",
+    );
+    await expect(other.locator("[data-share-view], [data-photo-share]:visible")).toHaveCount(0);
+    await expect(other.locator("[data-download-view]")).toBeHidden();
+    expect(await csp()).toEqual([]);
+
+    await page.locator("[data-open-links]").click();
+    await page.locator("[data-delete-link]").click();
+    await page.locator("[data-delete-link]").click();
+    await expect(page.locator("[data-no-links]")).toBeVisible();
+    await expect(page.locator("[data-toast]")).toContainText("Deleted.");
+    // The Worker may keep a share it just read for a few seconds, so ask until it says no.
+    await expect(async () => {
+      await other.goto(url);
+      await expect(other).toHaveURL(/\/link-expired\/$/, { timeout: 1000 });
+    }).toPass();
+    await other.context().close();
+  });
+
+  test("a share that may download says so to the person it was sent to", async ({
+    page,
+    open,
+    browser,
+  }) => {
+    await open();
+    const url = await shareFrom(page, "[data-share-view]", { download: true });
+    const other = await (await browser.newContext()).newPage();
+    await other.goto(url);
+    await expect(other.locator("[data-download-view]")).toBeVisible();
+    await other.context().close();
+  });
+});

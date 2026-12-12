@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { mediaSchema } from "../../../../apps/web/src/lib/content/schema";
-import { repoCopy, writeIn } from "../../../../tests/helpers/fs";
+import { repoCopy, writeIn } from "@markurtz/testing/fs";
 import { photo } from "../helpers/photos";
 
 /** Runs the tool inside a folder, with the local driver. */

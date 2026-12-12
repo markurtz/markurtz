@@ -1,0 +1,15 @@
+{
+  "name": "@markurtz/testing",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What every project's tests share: tags, the fake network, a git identity, temp folders, captured output and the Vitest config.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "devDependencies": {
+    "msw": "catalog:",
+    "vitest": "catalog:"
+  }
+}

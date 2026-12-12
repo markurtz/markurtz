@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="Run the client Worker locally with wrangler dev, with the dev bindings on this machine"
+#
+# Its bucket and KV namespace are local copies under .wrangler/, never the real ones. The
+# signing secret is CLIENT_SIGNING_SECRET_DEV from .env, or a throwaway one, so links minted for
+# dev open here too. Asks for nothing from Cloudflare.
+set -euo pipefail
+secret=${CLIENT_SIGNING_SECRET_DEV:-local-only-secret-local-only-secret-0000}
+exec pnpm exec wrangler dev --env dev --var "SIGNING_SECRET:$secret"

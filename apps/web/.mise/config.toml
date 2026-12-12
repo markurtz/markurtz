@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The site's commands. setup, format and scan are the shared TypeScript ones (the root's
+# .mise/config.toml); lint adds the site's own checks; build and test are scripts in tasks/.
+
+[tasks.setup]
+extends = "ts:setup"
+
+[tasks.format]
+extends = "ts:format"
+
+[tasks.scan]
+extends = "ts:scan"
+
+# The shared lint, then every color from the brand tokens.
+[tasks.lint]
+extends = "ts:lint"
+run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "node .mise/lib/colors.ts"]
+
+[tasks.clean]
+extends = "ts:clean"
+run = "rm -rf dist .astro coverage test-results playwright-report .lighthouseci"
+
+[tasks.serve]
+description = "Run the site's dev server with live reload, at /"
+run = "pnpm exec astro dev"

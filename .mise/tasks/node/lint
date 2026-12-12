@@ -6,8 +6,8 @@
 #USAGE flag "--changed" help="With no paths: only the files of its types that differ from HEAD"
 #USAGE arg "[paths]..." help="Files or folders (default: all)" var=#true
 set -euo pipefail
-# shellcheck source=.mise/tasks/lib/task.sh
-source .mise/tasks/lib/task.sh
+# shellcheck source=.mise/lib/task.sh
+source .mise/lib/task.sh
 
 if [ -z "${PATHS[*]:-}" ] && [ "$CHANGED" = "true" ]; then
 	select_files '\.([cm]?[jt]sx?|astro)$'

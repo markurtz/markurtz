@@ -5,7 +5,7 @@
 // variables.
 import { describe, expect, test, vi } from "vitest";
 import { siteConfig } from "../../../src/site.config";
-import { withEnv } from "../../../../../tests/helpers/env";
+import { withEnv } from "@markurtz/testing/env";
 
 type Config = typeof import("../../../src/lib/config");
 

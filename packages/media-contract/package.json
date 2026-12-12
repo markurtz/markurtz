@@ -11,6 +11,7 @@
     "./token": "./src/token.ts"
   },
   "devDependencies": {
+    "@markurtz/testing": "workspace:*",
     "vitest": "catalog:"
   }
 }

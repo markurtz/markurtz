@@ -9,8 +9,21 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { BUILD_ROOT, OFFLINE_MEDIA, TARGETS, WEB_DIR, type Target } from "./site";
 
-/** The variables that change a build, which a test build never takes from the shell. */
-const BUILD_VARS = new Set(["SITE_URL", "PUBLIC_CF_ANALYTICS_TOKEN", "FETCH_METRICS"]);
+/**
+ * The variables that change a build, which a test build never takes from the shell: the site's
+ * own, and the ones Vitest sets in its own process for Vite (BASE_URL and the like), which would
+ * override a build's base path where a page reads it.
+ */
+const BUILD_VARS = new Set([
+  "SITE_URL",
+  "PUBLIC_CF_ANALYTICS_TOKEN",
+  "FETCH_METRICS",
+  "BASE_URL",
+  "MODE",
+  "DEV",
+  "PROD",
+  "SSR",
+]);
 
 /** This shell's environment without the build's own variables. */
 const ownEnv = (): NodeJS.ProcessEnv =>

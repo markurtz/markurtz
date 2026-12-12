@@ -4,13 +4,13 @@
 // The gallery tool end to end, against the dev bucket, KV namespace and client Worker only: make a
 // sample gallery, open its link on dev.markurtz.com, revoke the link, see the Worker refuse it, then
 // remove the gallery. Run by hand before a release, with MEDIA_E2E=1 and the dev keys in .env
-// (`mise run media:test --e2e`). It never runs in CI or on the production bucket: the gallery tool
+// (`mise run test --block media --e2e`). It never runs in CI or on the production bucket: the gallery tool
 // refuses CI, and this only builds the dev target.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { importSecret, verifyToken } from "@markurtz/media-contract/token";
-import { tempDir } from "../../../../tests/helpers/fs";
+import { tempDir } from "@markurtz/testing/fs";
 import { makeGallery, mint, removeGallery, revokeLink, targetFromEnv } from "../../src/gallery";
 import { photo } from "../helpers/photos";
 

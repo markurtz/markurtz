@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The repo's own Vitest setup, run by `repo:test` from the root: the workflow tests, and the tests
-// of the mise tasks and the whole-repo rules. The site's tests have their own config in apps/web/,
-// and each app, tool and package has its own beside its code.
+// The repo's own Vitest setup, run by `repo:test` from the root: the tests of what GitHub and mise
+// read. Every app, tool and package has its own config beside its code, and the tests that join
+// the site and the client Worker have theirs in tests/.
 //
-// - github: tests/unit/github/, the workflow rules and the .github/scripts tests.
-// - unit: tests/unit/ but github/, the task helpers and the whole-repo rules.
-// - integration: tests/integration/, the tasks, generators and release script run as commands.
+// - github: .github/tests/unit/, the workflow rules and the .github/scripts tests.
+// - mise: .mise/tests/unit/, the task helpers and the whole-repo rules.
+// - integration: both integration/ folders, the release script, tasks and generators run as
+//   commands.
 //
 // MSW answers every request and fails a test on any request without a handler. Each test carries
 // one intent tag and at most one cadence tag. Coverage thresholds come from .config/coverage.toml.
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { readPolicy } from "./.mise/tasks/lib/coverage.ts";
-import { TAGS } from "./tests/helpers/tags.ts";
+import { readPolicy } from "./.mise/lib/coverage.ts";
+import { TAGS } from "@markurtz/testing/tags";
 
-/** The workflow tests: contract rules and the scripts' tests. */
-const GITHUB_TESTS = "tests/unit/github/**/*.test.ts";
-const SETUP = ["./tests/helpers/setup-node.ts"];
+const SETUP = ["@markurtz/testing/setup-node"];
 
 export default defineConfig({
   resolve: {
@@ -37,15 +36,19 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "github", environment: "node", include: [GITHUB_TESTS], setupFiles: SETUP },
+        test: {
+          name: "github",
+          environment: "node",
+          include: [".github/tests/unit/**/*.test.ts"],
+          setupFiles: SETUP,
+        },
       },
       {
         extends: true,
         test: {
-          name: "unit",
+          name: "mise",
           environment: "node",
-          include: ["tests/unit/**/*.test.ts"],
-          exclude: [GITHUB_TESTS],
+          include: [".mise/tests/unit/**/*.test.ts"],
           setupFiles: SETUP,
         },
       },
@@ -54,7 +57,7 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
-          include: ["tests/integration/**/*.test.ts"],
+          include: [".github/tests/integration/**/*.test.ts", ".mise/tests/integration/**/*.test.ts"],
           setupFiles: SETUP,
           testTimeout: 60_000,
           hookTimeout: 600_000,
@@ -63,7 +66,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: [".github/scripts/**", ".mise/tasks/**/*.ts"],
+      include: [".github/scripts/**", ".mise/lib/*.ts", ".mise/tasks/**/*.ts"],
       exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage/repo",

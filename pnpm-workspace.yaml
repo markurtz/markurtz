@@ -12,6 +12,10 @@ packages:
   - "packages/*"
   # Programs run on one machine or in CI, never deployed or imported.
   - "tools/*"
+  # The Cloudflare account, for the TypeScript tests of its helpers and its live domains.
+  - "infra"
+  # The tests that join the site and the client Worker.
+  - "tests"
 
 catalog:
   # The client Worker (apps/api/): its router, the Workers runtime types, and wrangler,

@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@markurtz/testing": "workspace:*",
     "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
     "vitest": "catalog:"
