@@ -51,11 +51,3 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 <!-- >>> site:profiles -->
 [markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
 <!-- <<< site:profiles -->
-
-## About this repository
-
-This repository is the source of [markurtz.com](https://markurtz.com/): an [Astro](https://astro.build) static site built from the YAML in [`src/content/`](src/content/) and deployed to GitHub Pages. [DEVELOPING.md](DEVELOPING.md) covers the tools and tasks.
-
-The code is open source under the [Apache License 2.0](LICENSE). My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and my writing, art and brand are all rights reserved ([notice](LICENSES/LicenseRef-AllRightsReserved.txt)); my name and logo are not licensed. The site's [colophon](https://markurtz.com/colophon/#licenses) says the same.
-
-Found a problem with the site, or have a question or request? [Open an issue](https://github.com/markurtz/markurtz/issues/new/choose): issues are welcome. This is a personal site, so pull requests from outside aren't accepted. Security issues go through the [security policy](.github/SECURITY.md).
