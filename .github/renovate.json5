@@ -7,6 +7,11 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
   enabledManagers: ["mise", "github-actions", "npm", "pre-commit"],
+  // The mise manager reads mise.toml and .mise/config.toml on its own, but not the tool pins in
+  // .mise/conf.d/, so without this no tool update, a security one included, would ever come.
+  mise: {
+    managerFilePatterns: ["/(^|/)\\.mise/conf\\.d/[^/]+\\.toml$/"],
+  },
   timezone: "UTC",
   schedule: ["before 6am on monday"],
   labels: ["deps"],
