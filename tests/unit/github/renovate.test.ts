@@ -26,11 +26,7 @@ describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
       .split("\n")
       .filter((f) => f.endsWith(".toml"));
     expect(pins.length).toBeGreaterThan(0);
-    for (const file of pins)
-      expect(
-        patterns.some((p) => p.test(file)),
-        file,
-      ).toBe(true);
+    expect(pins.filter((file) => !patterns.some((p) => p.test(file)))).toEqual([]);
     expect(patterns.some((p) => p.test("tools/media/.mise/conf.d/media.toml"))).toBe(true);
     expect(patterns.some((p) => p.test(".mise/config.toml"))).toBe(false);
   });
