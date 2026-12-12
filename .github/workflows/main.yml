@@ -56,12 +56,13 @@ jobs:
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
 
-  # A merge that changes infra/ applies it: a fresh plan, applied as planned. Off until
-  # the INFRA variable is "on"; the apply token is in the infra environment (main only).
+  # Every merge plans the account against main's infra/, and applies the plan when it has
+  # anything to apply, so a change whose own merge failed CI is still applied by the next merge.
+  # Off until the INFRA variable is "on"; the apply token is in the infra environment (main only).
   infra:
     name: Infra
     needs: [ci]
-    if: ${{ !inputs.dry_run }}
+    if: ${{ !inputs.dry_run && vars.INFRA == 'on' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -77,17 +78,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Detect a change to infra/
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          base: ${{ github.event.before }}
-          filters: |
-            infra:
-              - "infra/**"
+          # The commit CI tested, not main's tip, which may be a later merge still in CI.
+          ref: ${{ github.sha }}
       - uses: ./.github/actions/setup
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
         with:
           allow: |-
             api.cloudflare.com
@@ -95,16 +88,21 @@ jobs:
       # Stops before the apply on a change or destroy that
       # infra/tests/fixtures/expected-changes.json doesn't name.
       - name: Plan
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
         env:
           INFRA_REQUIRED: "1"
         run: mise run test --int --block infra
+      - name: Look for anything to apply
+        id: plan
+        run: |
+          apply=$(mise exec -- tofu -chdir=infra show -json tfplan | node .mise/tasks/infra/lib/plan-check.ts --changes)
+          echo "apply=$apply" >> "$GITHUB_OUTPUT"
+          echo "infra: the plan has something to apply: $apply" >> "$GITHUB_STEP_SUMMARY"
       - name: Apply
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && !inputs.dry_run }}
+        if: ${{ steps.plan.outputs.apply == 'true' && !inputs.dry_run }}
         run: mise run infra:apply
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
-        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        if: ${{ always() }}
         with:
           job: infra
           status: ${{ job.status }}
