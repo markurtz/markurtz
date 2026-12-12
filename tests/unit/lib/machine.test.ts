@@ -69,7 +69,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
     const live = headers(false);
     const blocks = live.trimEnd().split("\n\n");
     const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
-    const [all = "", portal, workers] = ["/*", "/clients/*", "https://:sub.workers.dev/*"].map(block);
+    const [all = "", portal, workers] = ["/*", "/clients/*", "https://:sub.workers.dev/*"].map(
+      block,
+    );
     expect(all.split("\n")[0]).toBe("/*");
     expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
