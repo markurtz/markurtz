@@ -17,5 +17,5 @@ order: 12
 places:
   - name: Paris
     country: France
-    pin: [ 48.8535, 2.3487 ]
+    pin: [48.8535, 2.3487]
     photos: []

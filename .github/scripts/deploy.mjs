@@ -9,7 +9,7 @@
  * its own layout puts it, and the release's lands where main's own layout puts it.
  *
  * `check` opens what workers.yml just deployed: the home page, and with --client the client
- * page and the Worker's refusal of a made-up link.
+ * page (wherever the deployed build puts it) and the Worker's refusal of a made-up link.
  *
  * Usage: node .github/scripts/deploy.mjs root
  *        node .github/scripts/deploy.mjs check <origin> [--site[=true|false]] [--client[=true|false]]
@@ -124,12 +124,26 @@ const tryPage = async (url, init, ok, { get = fetch, wait = WAIT_MS } = {}) => {
 };
 
 /**
+ * The client page's address in the build just deployed: under Studio from 0.3.0, at the root
+ * before. Production deploys the newest release, so it keeps the old address until a release has
+ * the new one.
+ *
+ * @param {string} cwd The checkout, whose site build folder holds what was deployed.
+ * @returns {string}
+ */
+export const clientPage = (cwd) =>
+  existsSync(join(cwd, siteBuild(cwd), "studio", "clients", "index.html"))
+    ? "/studio/clients/"
+    : "/clients/";
+
+/**
  * Checks what was deployed: the home page answers, and with `client` the client page loads and the
  * Worker refuses a made-up link with 403. Gives one line per problem.
  *
  * @param {string} origin Such as https://dev.markurtz.com.
  * @param {{ site?: boolean, client?: boolean }} parts What was deployed.
- * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use (a test's fake) and the wait.
+ * @param {{ get?: typeof fetch, wait?: number, cwd?: string }} [options] The fetch to use (a
+ *   test's fake), the wait, and the checkout holding the build that was deployed.
  * @returns {Promise<string[]>}
  */
 export const checkLive = async (origin, { site = false, client = false }, options = {}) => {
@@ -140,7 +154,7 @@ export const checkLive = async (origin, { site = false, client = false }, option
   };
   if (site) await page("/");
   if (client) {
-    await page("/clients/");
+    await page(clientPage(options.cwd ?? process.cwd()));
     const init = { method: "POST", headers: { authorization: "Bearer not-a-real-link" } };
     const status = await tryPage(`${origin}/clients/api/session`, init, (s) => s === 403, options);
     if (status !== 403)

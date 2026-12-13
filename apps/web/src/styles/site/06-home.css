@@ -314,25 +314,31 @@
 .hm-c:hover .hm-m .art.page-art {
   transform: scale(1.03);
 }
-/* A project's logo in the middle of the software drawing, over the code window, with the moving
-   lines still around it */
-.hm-logo {
+/* A project with a logo: the software picture's field and marker line, with the logo drawn as its
+   subject in the art's ink, about 40% of the picture's height; it takes the marker's teal on hover */
+.hm-field {
+  position: relative;
+}
+.hm-field .hm-logo {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 40%;
+  aspect-ratio: 1;
+  color: var(--plate-ink);
+  transform: translate(-50%, -50%);
+  transition: color var(--duration-base);
   pointer-events: none;
 }
-.hm-logo .logo {
-  padding: 14px 18px;
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: 0 0 0 1px var(--color-line);
+.hm-c:hover .hm-field .hm-logo,
+.hm-c:focus-within .hm-field .hm-logo {
+  color: var(--mk);
 }
-.hm-logo .logo img {
-  max-width: 160px;
-  max-height: 56px;
-  width: auto;
+@media (prefers-reduced-motion: reduce) {
+  .hm-field .hm-logo {
+    transition: none;
+  }
 }
 .hm-play {
   position: absolute;

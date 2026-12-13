@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Studio work's page: its film or first photo large, the trip, every photo by day (the cover
-// photo first among them, as photo 1), and more work.
+// One Studio work's page: its film or first photo large, the trip and where it was taken, its
+// Photos and Map switch, every photo by day (the cover photo first among them, as photo 1), and
+// more work.
 import type { GetStaticPaths } from "astro";
 import Facts from "../../../../components/Facts.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
@@ -17,11 +18,13 @@ import Section from "../../../../components/Section.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
 import StudioUp from "../../../../components/StudioUp.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
+import ViewSwitch from "../../../../components/ViewSwitch.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
 import { coverKey, fill, stLine, stPlace } from "../../../../lib/cards";
 import { content, type Work } from "../../../../lib/content";
 import { dims, pageContext } from "../../../../lib/html";
+import { albumMapPath, placeHref, placesOf } from "../../../../lib/places";
 import {
   comingSoon,
   itemLinks,
@@ -47,6 +50,9 @@ const [w, h] = dims(first);
 const link1 = links(1);
 const film = s.film ? ctx.film(s.film.key) : null;
 const filmLink = links("film");
+// Where it was taken, each place linking its page, and the album's map when it has a place on it.
+const places = placesOf(s);
+const [takenBefore = "", takenAfter = ""] = t("map.takenIn").split("{places}");
 const more3 = content.studio
   .filter((o) => o !== s)
   .toSorted((a, b) => b.year - a.year)
@@ -121,6 +127,23 @@ const more3 = content.studio
         <p class="story">
           <Held text={s.story} />
         </p>
+        {places.length > 0 && (
+          <p class="taken-in">
+            <Icon name="pin" />
+            <span>
+              {takenBefore}
+              {places.map(({ country, place }, i) => (
+                <>
+                  {i > 0 && ", "}
+                  <a href={ctx.href(placeHref(country, place))}>
+                    {country.split ? `${place.name}, ${country.name}` : country.name}
+                  </a>
+                </>
+              ))}
+              {takenAfter}
+            </span>
+          </p>
+        )}
       </div>
       <Facts
         rows={[
@@ -133,6 +156,17 @@ const more3 = content.studio
       />
     </div>
     <div class="frame">
+      {places.length > 0 && (
+        <div class="album-views">
+          <ViewSwitch
+            label={s.title}
+            views={[
+              [t("map.photos"), ctx.href(workPath(s)), true],
+              [t("map.map"), ctx.href(albumMapPath(s)), false],
+            ]}
+          />
+        </div>
+      )}
       {s.yt ? (
         <div class="detail-video">
           <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />

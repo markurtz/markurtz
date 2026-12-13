@@ -20,5 +20,5 @@ order: 10
 places:
   - name: Antarctic Peninsula
     country: Antarctica
-    pin: [ -64.8, -62.9 ]
+    pin: [-64.8, -62.9]
     photos: []

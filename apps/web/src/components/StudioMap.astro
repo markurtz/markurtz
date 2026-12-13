@@ -33,9 +33,8 @@ interface Props {
 
 const PX = 1200;
 const R = 10;
-/** The marker: how wide its nib is and how thick each of its lines, in screen pixels. */
+/** The marker: how wide its nib is, in screen pixels. */
 const NIB = 6;
-const LINE = 1.8;
 const COPIES = 9;
 /** Where each copy sits along the nib, in screen pixels (src/scripts/map.ts scales them on zoom). */
 const nib = Array.from({ length: COPIES }, (_, i) => (i / (COPIES - 1) - 0.5) * NIB);
@@ -47,8 +46,8 @@ const on = paths
   .filter((p) => p.visited)
   .map((p) => p.d)
   .join("");
-const shift = (t: number): string =>
-  `translate(${(t * 0.7 * k).toFixed(3)} ${(-t * 0.7 * k).toFixed(3)})`;
+const shift = (at: number): string =>
+  `translate(${(at * 0.7 * k).toFixed(3)} ${(-at * 0.7 * k).toFixed(3)})`;
 ---
 
 <figure class="smap" data-map data-view={view.map((v) => v.toFixed(2)).join(" ")}>
@@ -71,8 +70,8 @@ const shift = (t: number): string =>
         <defs>
           <path id="smap-on" d={on} vector-effect="non-scaling-stroke" />
         </defs>
-        {nib.map((t) => (
-          <use href="#smap-on" data-t={t.toFixed(2)} {...{ transform: shift(t) }} />
+        {nib.map((at) => (
+          <use href="#smap-on" data-t={at.toFixed(2)} {...{ transform: shift(at) }} />
         ))}
       </g>
     )}

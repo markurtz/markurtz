@@ -18,9 +18,9 @@ order: 4
 places:
   - name: Cairo
     country: Egypt
-    pin: [ 30.0444, 31.2357 ]
+    pin: [30.0444, 31.2357]
     photos: []
   - name: Luxor
     country: Egypt
-    pin: [ 25.6989, 32.6421 ]
+    pin: [25.6989, 32.6421]
     photos: []

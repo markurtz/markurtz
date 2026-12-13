@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A compact card for the highlights at the top of a list: a thumbnail or an icon tile, then
-// eyebrow and title.
+// A compact card for the highlights at the top of a list: a thumbnail, a project's logo tile or an
+// icon tile, then eyebrow and title.
 import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
-import Logo from "./Logo.astro";
+import LogoTile from "./LogoTile.astro";
 import type { CompactCard } from "../lib/cards";
 
 interface Props {
@@ -27,15 +27,13 @@ const {
 ---
 
 <article class="card cp">
-  <span class={`cp-media${thumb ? "" : " cp-media--icon"}`}>
-    {thumb ? (
-      <Img key={thumb} sizes="64px" />
-    ) : logo ? (
-      <Logo name={logo} height={36} cls="cp-logo" />
-    ) : (
-      <Icon name={iconName} />
-    )}
-  </span>
+  {logo && !thumb ? (
+    <LogoTile logo={logo} size="lg" cls="cp-tile" />
+  ) : (
+    <span class={`cp-media${thumb ? "" : " cp-media--icon"}`}>
+      {thumb ? <Img key={thumb} sizes="64px" /> : <Icon name={iconName} />}
+    </span>
+  )}
   <div class="cp-body">
     <p class="eyebrow">
       <Held text={eye} />

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The site's own world map: pins projected onto it, views fitted around pins, and each country's
+// outline drawn for a view, simplified to its scale, with the visited parts apart.
+import { describe, expect, test } from "vitest";
+import { countryPaths, fit, project, WORLD, WORLD_H, WORLD_W } from "../../../src/lib/map";
+
+describe("the world map", { tags: ["sanity"] }, () => {
+  test("projects the date line to the edges and the north above the south", () => {
+    expect(project([0, -180])[0]).toBe(0);
+    expect(project([0, 180])[0]).toBe(WORLD_W);
+    expect(project([60, 0])[1]).toBeLessThan(project([-60, 0])[1]);
+    expect(project([90, 0])[1]).toBe(project([84, 0])[1]);
+    expect(WORLD).toEqual([0, 0, WORLD_W, WORLD_H]);
+  });
+
+  test("fits a view around pins, wide pins or tall ones, at least its smallest size", () => {
+    const [, , w, h] = fit([[41.9, 12.5]]);
+    expect([w, h]).toEqual([40, 20]);
+    const wide = fit([
+      [0, -60],
+      [0, 60],
+    ]);
+    expect(wide[2] / wide[3]).toBeCloseTo(2);
+    const tall = fit([
+      [60, 0],
+      [-60, 0],
+    ]);
+    expect(tall[2] / tall[3]).toBeCloseTo(2);
+    expect(tall[3]).toBeGreaterThan(wide[3]);
+  });
+
+  test("draws every country on the world, marking the visited one", () => {
+    const paths = countryPaths(WORLD, 1200, new Map([["United States", [[40, -100]]]]));
+    expect(paths.length).toBeGreaterThan(150);
+    expect(paths.filter((p) => p.visited).map((p) => p.name)).toEqual(["United States of America"]);
+    expect(paths[0]?.d).toMatch(/^M[\d.]+ [\d.]+L.*Z$/);
+  });
+
+  test("a close view leaves out what it can't see and keeps more detail", () => {
+    const italy = fit([[41.9, 12.5]], 2, 100);
+    const close = countryPaths(italy, 1200, new Map());
+    expect(close.length).toBeLessThan(100);
+    expect(close.find((p) => p.name === "Italy")?.d).toMatch(/\.\d{2} /);
+    const tiny = countryPaths([500, 200, 3, 1.5], 1200, new Map());
+    expect(tiny.length).toBeGreaterThan(0);
+    expect(tiny.every((p) => /\.\d{3} /.test(p.d))).toBe(true);
+  });
+});

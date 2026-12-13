@@ -17,21 +17,21 @@ order: 15
 places:
   - name: Naples
     country: Italy
-    pin: [ 40.8521, 14.2682 ]
+    pin: [40.8521, 14.2682]
     photos: []
   - name: Rome
     country: Italy
-    pin: [ 41.8919, 12.5114 ]
+    pin: [41.8919, 12.5114]
     photos: []
   - name: Florence
     country: Italy
-    pin: [ 43.7793, 11.2462 ]
+    pin: [43.7793, 11.2462]
     photos: []
   - name: Milan
     country: Italy
-    pin: [ 45.4643, 9.1894 ]
+    pin: [45.4643, 9.1894]
     photos: []
   - name: Como
     country: Italy
-    pin: [ 45.8081, 9.0852 ]
+    pin: [45.8081, 9.0852]
     photos: []

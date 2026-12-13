@@ -1320,3 +1320,25 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* An album's places: one line under its story, each place a link */
+.taken-in {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--color-ink-muted);
+  font-size: 0.95rem;
+}
+.taken-in .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-self: center;
+}
+/* An album's Photos and Map switch, above its photos */
+.album-views {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}

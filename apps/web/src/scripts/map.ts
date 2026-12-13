@@ -21,6 +21,13 @@ type View = [number, number, number, number];
 
 const parse = (s: string | undefined): View => (s ?? "0 0 1 1").split(" ").map(Number) as View;
 
+/** Where a pin sits on the map. */
+const at = (el: SVGElement): [number, number] => [Number(el.dataset["x"]), Number(el.dataset["y"])];
+
+/** Puts a pin in place, at the map's scale. */
+const place = (el: SVGElement, x: number, y: number, k: number): void =>
+  el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
+
 /** Wires one map. */
 const initOne = (fig: HTMLElement): void => {
   const svg = $<SVGSVGElement>("svg", fig) as SVGSVGElement;
@@ -29,14 +36,6 @@ const initOne = (fig: HTMLElement): void => {
   const out = $<HTMLButtonElement>("[data-map-out]", fig);
   const home = parse(fig.dataset["view"]);
   let view: View = [...home];
-  const at = (el: SVGElement): [number, number] => [
-    Number(el.dataset["x"]),
-    Number(el.dataset["y"]),
-  ];
-
-  const place = (el: SVGElement, x: number, y: number, k: number): void =>
-    el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
-
   const uses = $$<SVGUseElement>("[data-map-marker] use", svg);
   // The marker's copies sit a set number of screen pixels apart along its nib, at any zoom.
   const nib = (k: number): void => {

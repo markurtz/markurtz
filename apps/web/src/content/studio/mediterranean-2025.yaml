@@ -17,21 +17,21 @@ order: 5
 places:
   - name: Rome
     country: Italy
-    pin: [ 41.8919, 12.5114 ]
+    pin: [41.8919, 12.5114]
     photos: []
   - name: Pompei
     country: Italy
-    pin: [ 40.7457, 14.4971 ]
+    pin: [40.7457, 14.4971]
     photos: []
   - name: Amalfi
     country: Italy
-    pin: [ 40.634, 14.6027 ]
+    pin: [40.634, 14.6027]
     photos: []
   - name: Mykonos
     country: Greece
-    pin: [ 37.4454, 25.3286 ]
+    pin: [37.4454, 25.3286]
     photos: []
   - name: "Selçuk"
     country: Turkey
-    pin: [ 37.9514, 27.3687 ]
+    pin: [37.9514, 27.3687]
     photos: []

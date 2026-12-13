@@ -12,7 +12,8 @@
 import { fill } from "./cards";
 import { content, pageCopy, recipes, type PageCopy } from "./content";
 import { labProjects } from "./items";
-import { countriesOf, placePath } from "./places";
+import { albumMapPath, countriesOf, placePath, placesOf } from "./places";
+import { useTranslations } from "../i18n/utils";
 import {
   itemAlt,
   itemDescription,
@@ -94,22 +95,24 @@ export const routes: readonly PageMeta[] = [
   fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
-  ...countriesOf().flatMap((c): PageMeta[] => [
-    {
+  ...countriesOf().flatMap((c): PageMeta[] => {
+    const country: PageMeta = {
       path: placePath(c),
       title: c.name,
       description: fill("map.description", { place: c.name }),
       current: "studio/",
-    },
-    ...(c.split
-      ? c.places.map((p): PageMeta => ({
-          path: placePath(c, p),
-          title: p.name,
-          description: fill("map.description", { place: `${p.name}, ${c.name}` }),
-          current: "studio/",
-        }))
-      : []),
-  ]),
+    };
+    return [country].concat(
+      c.split
+        ? c.places.map((p): PageMeta => ({
+            path: placePath(c, p),
+            title: p.name,
+            description: fill("map.description", { place: `${p.name}, ${c.name}` }),
+            current: "studio/",
+          }))
+        : [],
+    );
+  }),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),
     title: s.title,
@@ -117,6 +120,15 @@ export const routes: readonly PageMeta[] = [
     current: "studio/",
     image: s.photos[0] ?? "",
   })),
+  ...content.studio
+    .filter((s) => placesOf(s).length > 0)
+    .map((s): PageMeta => ({
+      path: albumMapPath(s),
+      title: `${s.title}: ${useTranslations()("map.map")}`,
+      description: workDescription(s),
+      current: "studio/",
+      image: s.photos[0] ?? "",
+    })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({
       path: itemPath(s, which),

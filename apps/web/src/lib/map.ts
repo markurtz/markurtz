@@ -5,7 +5,7 @@
  * Studio's map, drawn by the site: Natural Earth's public domain country outlines
  * (src/assets/map/countries.json, cut down from the 1:50m set), in Miller's projection, as SVG paths
  * simplified for each view. Only the parts of a country with a pin are tinted, so a week in Paris
- * doesn't colour French Guiana. Nothing is fetched from another site, at build or in the browser.
+ * doesn't color French Guiana. Nothing is fetched from another site, at build or in the browser.
  *
  * @module
  */
@@ -135,20 +135,20 @@ export const countryPaths = (
       const ys = pts.map((p) => p[1]);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       if (!inView(x0, x1, y0, y1) || Math.max(x1 - x0, y1 - y0) < tol * 1.5) continue;
+      // Each half keeps its two ends, so a ring (four points at least) keeps three or more.
       const half = Math.floor(pts.length / 2);
       const line = [
         ...simplify(pts.slice(0, half + 1), tol).slice(0, -1),
         ...simplify(pts.slice(half), tol),
       ];
-      if (line.length < 3) continue;
       const d = `M${line.map(([x, y]) => `${x.toFixed(digits)} ${y.toFixed(digits)}`).join("L")}Z`;
       // Only the rings with a pin are tinted, so a visited country's far-off parts stay plain.
       const has = pins.some(([x, y]) => x >= x0 - 2 && x <= x1 + 2 && y >= y0 - 2 && y <= y1 + 2);
       (has ? on : off).push(d);
     }
-    return [
-      ...(off.length > 0 ? [{ name: c.n, d: off.join(""), visited: false }] : []),
-      ...(on.length > 0 ? [{ name: c.n, d: on.join(""), visited: true }] : []),
-    ];
+    const drawn: CountryPath[] = [];
+    if (off.length > 0) drawn.push({ name: c.n, d: off.join(""), visited: false });
+    if (on.length > 0) drawn.push({ name: c.n, d: on.join(""), visited: true });
+    return drawn;
   });
 };

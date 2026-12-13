@@ -26,4 +26,14 @@ describe("CompactCard", { tags: ["sanity"] }, () => {
     expect(card.querySelector("a")?.getAttribute("rel")).toBe("noopener");
     expect(card.querySelector(".ext")).not.toBeNull();
   });
+
+  test("a project's logo sits in the large logo tile in place of the media", async () => {
+    const card = (
+      await mountSample("CompactCard.astro", {
+        card: { href: "x/", eye: "E", title: "T", logo: "guidellm" },
+      })
+    ).querySelector(".cp") as HTMLElement;
+    expect(card.querySelector(".cp-media")).toBeNull();
+    expect(card.querySelector(".ltile")?.className).toBe("ltile ltile--lg cp-tile");
+  });
 });

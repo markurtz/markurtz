@@ -157,8 +157,10 @@ describe("the built Studio", { tags: ["regression"] }, () => {
       expect(site.has(`studio/albums/burning-man-2026/${which}/`)).toBe(false);
       expect(site.has(`embed/studio/albums/burning-man-2026/${which}/`)).toBe(false);
     }
+    // Its page and its map: its places come from its place line until its photos are up.
     expect(listed.filter((p) => p.startsWith("studio/albums/burning-man-2026/"))).toEqual([
       "studio/albums/burning-man-2026/",
+      "studio/albums/burning-man-2026/map/",
     ]);
     expect(site.has("studio/albums/antarctica/01/")).toBe(true);
     expect(listed).toContain("studio/albums/antarctica/01/");
