@@ -130,6 +130,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
   "Logo.astro": { props: { name: "speculators", height: 24 } },
+  "LogoInk.astro": { props: { logo: "speculators" } },
+  "LogoTile.astro": { props: { logo: "speculators" } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },
   "PageHeader.astro": {
     props: {

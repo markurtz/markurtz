@@ -35,4 +35,23 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     expect(card.querySelector(".hm-tag") !== null).toBe(external);
     expect(card.querySelector("a")?.getAttribute("rel")).toBe(external ? "noopener" : null);
   });
+
+  test("a project with a logo draws it as the subject of the software field, in the art's ink", async () => {
+    const card = (
+      await mountSample("HomeCard.astro", {
+        card: {
+          href: "x/",
+          media: { cover: "software-1", logo: "guidellm" },
+          eye: "E",
+          title: "T",
+        },
+      })
+    ).querySelector(".hm-c") as HTMLElement;
+    const field = card.querySelector(".hm-field") as HTMLElement;
+    // A still, not a picture the art runtime redraws: the logo takes the subject's place.
+    expect(field.hasAttribute("data-page-art")).toBe(false);
+    expect(field.querySelector("img")?.getAttribute("src")).toContain("software-field");
+    expect(field.querySelector("svg.hm-logo rect")?.getAttribute("fill")).toBe("currentColor");
+    expect(card.querySelectorAll(".page-art[data-page-art]")).toHaveLength(0);
+  });
 });

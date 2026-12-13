@@ -1,0 +1,37 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A project's mark in a small square tile: the logo's own shape in one ink, the page's text
+// color, which crossfades to the logo's real colors while its card is hovered or focused. A
+// project with no logo, or one that isn't public, shows a site icon in the same tile. Decoration
+// beside the project's name, so it says nothing to a screen reader.
+import Icon from "@markurtz/icons/Icon.astro";
+import Logo from "./Logo.astro";
+import LogoInk from "./LogoInk.astro";
+import { logoImage } from "../lib/assets";
+
+interface Props {
+  /** The project record's `logo`, or `none`. */
+  logo: string;
+  /** The site icon for a project with no logo to show. */
+  icon?: string;
+  /** The tile's size: `md` (44px, 36px on a phone) or `lg` (56px, for compact cards). */
+  size?: "md" | "lg";
+  cls?: string;
+}
+
+const { logo, icon = "book", size = "md", cls = "" } = Astro.props;
+const image = logoImage(logo);
+---
+
+<span class={`ltile ltile--${size}${image ? "" : " ltile--icon"}${cls ? ` ${cls}` : ""}`}>
+  {image ? (
+    <>
+      <LogoInk logo={logo} />
+      <Logo name={logo} height={32} cls="ltile-col" />
+    </>
+  ) : (
+    <Icon name={icon} />
+  )}
+</span>
