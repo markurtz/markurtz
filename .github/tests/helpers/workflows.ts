@@ -24,10 +24,15 @@ export interface Step {
   readonly index: number;
   /** The step's line in the file. */
   readonly line: number;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly uses?: string | undefined;
   readonly run?: string | undefined;
   readonly if?: string | undefined;
+  /** The step's `timeout-minutes:`, as written. */
+  readonly timeoutMinutes?: unknown;
+  /** The step's `continue-on-error:`, as written. */
+  readonly continueOnError?: unknown;
   /** The step's `working-directory:`, where its `run` starts. */
   readonly workingDirectory?: string | undefined;
   readonly with: Data;
@@ -126,10 +131,13 @@ const stepsOf = (
       job,
       index,
       line: lineOf(stepNode, lines),
+      id: asString(s["id"]),
       name: asString(s["name"]),
       uses: asString(s["uses"]),
       run: asString(s["run"]),
       if: asString(s["if"]),
+      timeoutMinutes: s["timeout-minutes"],
+      continueOnError: s["continue-on-error"],
       workingDirectory: asString(s["working-directory"]),
       with: w,
       env: asData(s["env"]),

@@ -87,8 +87,35 @@ jobs:
       actions: read
       issues: write
     steps:
-      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      # A firewall start that hangs or fails gets 2 minutes, then one more try.
+      - name: Start the egress firewall
+        id: firewall
         if: ${{ !env.ACT && (runner.os == 'Linux') }}
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          enable-sudo: false
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+            uploads.github.com
+            objects.githubusercontent.com
+            release-assets.githubusercontent.com
+            raw.githubusercontent.com
+            *.actions.githubusercontent.com
+            *.blob.core.windows.net
+            ghcr.io
+            pkg-containers.githubusercontent.com
+            mise.jdx.dev
+            mise-versions.jdx.dev
+      - name: Start the egress firewall (second try)
+        if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
+        timeout-minutes: 2
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
           egress-policy: block
           dns-policy: allowed-domains-only
