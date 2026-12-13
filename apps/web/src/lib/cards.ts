@@ -103,7 +103,7 @@ export const venueOf = (p: { kind: string; venue: string }): string =>
 /** A Lab project's field as text. */
 export const projectField = (
   w: Project,
-  key: "title" | "year" | "desc",
+  key: "title" | "year" | "desc" | "files",
   value: string | number | undefined = w[key],
 ): string => (value === undefined || value === "" ? "" : String(value));
 

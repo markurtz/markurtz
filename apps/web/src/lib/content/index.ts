@@ -47,7 +47,11 @@ export const content = assemble({
   software: await entries("software"),
   research: await entries("research"),
   talks: await entries("talks"),
-  projects: await entries("projects"),
+  // A project's slug is its file's name, and its body holds its words.
+  projects: (await getCollection("projects")).map(({ id, data, body }) => ({
+    id,
+    data: { ...data, slug: id, body },
+  })),
   studio: await entries("studio"),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],

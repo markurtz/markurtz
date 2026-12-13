@@ -144,11 +144,12 @@ describe("Studio and Lab lines", { tags: ["sanity"] }, () => {
 describe("projectField", { tags: ["sanity"] }, () => {
   test("an empty or missing field reads as nothing", () => {
     const w = { title: "A", year: 2020, desc: "" } as unknown as Project;
-    expect([projectField(w, "title"), projectField(w, "year"), projectField(w, "desc")]).toEqual([
-      "A",
-      "2020",
-      "",
-    ]);
+    expect([
+      projectField(w, "title"),
+      projectField(w, "year"),
+      projectField(w, "desc"),
+      projectField(w, "files"),
+    ]).toEqual(["A", "2020", "", ""]);
   });
 });
 
@@ -234,7 +235,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           buildProjectRecord({
             slug: "no-photo",
             title: "No photo",
-            build: { text: "Built.", status: "Soon" },
+            build: { status: "Soon" },
+            body: "Built.",
             order: 9001,
           }),
         ],

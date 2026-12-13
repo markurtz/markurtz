@@ -13,7 +13,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/software/` | One YAML file per record. An open-source project I lead or work on, on the Software page. |
 | `src/content/research/` | One YAML file per record. A paper or patent, on the Research page. |
 | `src/content/talks/` | One YAML file per record. A talk: its recording (`yt`), its event page (`event`), or both. |
-| `src/content/projects/` | One YAML file per record. One Lab project, written as `<slug>.build`: YAML facts between `---` lines, then the steps in Cooklang. |
+| `src/content/projects/` | One YAML file per record. One Lab project, written as `<slug>.md` for the page lab/projects/<slug>/: these facts as front matter between `---` lines, then its words in Markdown, with a further part's words under `## The plans` or `## The code`. |
 | `src/content/studio/` | One YAML file per record. A photo album: one trip or place, its story, its photos and its film. |
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
 | `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
@@ -124,28 +124,14 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `title` | yes | text | Its title, as shown. |
 | `desc` | yes | text | One or two lines on what it is, shown on its card. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
-| `img` | yes | text or nothing (`null`) | Its picture's key in media.yaml. |
+| `img` | yes | text or nothing (`null`) | Its cover picture's key in media.yaml, or null for the grid drawing. |
 | `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
 | `yt` | no | text | Its YouTube video's id. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
-| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums. |
-| `build` | no | fields: `text`, `status`, `link` | How I built it. |
-| `design` | no | fields: `text`, `status`, `plans`, `link` | Its plans or models. |
-| `code` | no | fields: `text`, `status`, `link` | Its code. |
-| `sample` | no | `true` | A made-up project that shows the page's parts: its files need not exist. Never a real one. |
-| `craft` | no | `woodworking`, `3d-print`, `metal`, `electronics`, `mixed` | The craft: woodworking, 3d-print, metal, electronics or mixed. |
-| `difficulty` | no | `beginner`, `intermediate`, `advanced` | How hard it is to make: beginner, intermediate or advanced. |
-| `makes` | no | text | What one build makes, such as "1 bench" or "1 set (12 holders)"; building N scales it. |
-| `units` | no | `imperial`, `metric` | The units its amounts and lengths are written in, which the page starts from. |
-| `build time` | no | text |  |
-| `cost` | no | fields: `amount`, `currency` | What one build costs (HowTo estimatedCost). |
-| `dims` | no | fields: `length`, `width`, `depth`, `height` | Its outside size (OKH outer-dimensions): any of length, width, depth and height. |
-| `license` | no | text matching `^[A-Za-z0-9.+-]+(?: (?:AND\|OR\|WITH) [A-Za-z0-9.+-]+)*$` or fields: `hardware`, `software`, `docs` | Its licenses (OKH license), split as OSHWA does: hardware for its models and print files, software for its firmware, docs for its plans. One SPDX id sets all three; each left out keeps the site's default (`lab.license` in src/site.config.ts). |
-| `materials` | no | a list of text | Materials named without amounts, for a project whose steps aren't written yet. |
-| `tools` | no | a list of text | Tools named outside the steps, for a project whose steps aren't written yet. |
-| `print` | no | fields: `printer`, `material`, `nozzle`, `layer`, `infill`, `walls`, `supports`, `plates`, `time`, `filament` | A 3D print's settings, as Printables and MakerWorld list them. |
-| `cuts` | no | a list of a list of values | The cut list, one part a row: part, count, length, width, thickness, material and an optional note, such as `[leg, 4, 17 in, 2-1/2 in, 2-1/2 in, white oak]`. |
-| `files` | no | a list of fields: `role`, `file`, `label`, `app`, `note`, `license` | Its downloads, in `public/lab/projects/<slug>/`: each file's role (plans, model, print, source, cutlist, template, bom, firmware or other), its name there, and optionally a label, the app it's for, a note and a license of its own. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
+| `build` | no | fields: `status`, `materials`, `time`, `tools`, `dims`, `cost`, `link` | How I built it, its words in the body: `status` (a project status label; Done when left out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
+| `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
+| `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
 
 ### studio
 

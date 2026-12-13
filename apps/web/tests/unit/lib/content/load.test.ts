@@ -205,7 +205,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
         projects: [
           ...REAL.projects,
           entry(
-            buildProjectRecord({ slug: "p", yt: "short", build: { text: "Built." }, order: 9001 }),
+            buildProjectRecord({ slug: "p", yt: "short", build: {}, body: "Built.", order: 9001 }),
           ),
         ],
       },

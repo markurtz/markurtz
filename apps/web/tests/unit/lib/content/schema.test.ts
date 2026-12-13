@@ -154,9 +154,9 @@ const copyOf = (): string => {
 describe("adding content needs no code", { tags: ["sanity"] }, () => {
   test("a new record file joins its collection in order", () => {
     const root = copyOf();
-    const bench = readFileSync(join(root, "projects/entryway-bench.build"), "utf8");
+    const bench = readFileSync(join(root, "projects/entryway-bench.md"), "utf8");
     writeFileSync(
-      join(root, "projects/test-stool.build"),
+      join(root, "projects/test-stool.md"),
       bench.replace(/^title: .*$/m, "title: Test stool").replace(/^order: .*$/m, "order: 999"),
     );
     const read = readContent(root);
@@ -328,15 +328,9 @@ describe("images and public/", { tags: ["sanity"] }, () => {
 
   test("a Lab project needs a build, a design or code", () => {
     const root = copyOf();
-    const file = join(root, "projects/pet-shelf.build");
-    const [, facts = "", body = ""] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(
-      readFileSync(file, "utf8"),
-    ) as RegExpExecArray;
-    const { build: _, ...rest } = parse(facts) as Record<string, unknown>;
-    writeFileSync(file, `---\n${stringify(rest)}---\n${body}`);
-    expect(() => readContent(root)).toThrow(
-      /pet-shelf\.build[\s\S]*needs a build, a design or code/,
-    );
+    const file = join(root, "projects/pet-shelf.md");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^build: .*\n/m, ""));
+    expect(() => readContent(root)).toThrow(/pet-shelf\.md[\s\S]*needs a build, a design or code/);
   });
 });
 

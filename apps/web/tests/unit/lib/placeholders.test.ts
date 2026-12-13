@@ -36,10 +36,10 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
           buildProjectRecord({
             slug: "plans-only",
             build: undefined,
-            design: { text: "Drawn." },
+            design: {},
             order: 9001,
           } as never),
-          buildProjectRecord({ slug: "made", design: { text: "Drawn." }, order: 9002 } as never),
+          buildProjectRecord({ slug: "made", design: {}, order: 9002 } as never),
         ],
       },
       () => import("../../../src/lib/placeholders"),

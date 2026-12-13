@@ -1,4 +1,5 @@
 ---
+order: 11
 title: Homemade pyro board
 desc: "A two-dimensional Rubens' tube: flames that dance to music."
 year: 2017
@@ -8,6 +9,5 @@ tags:
   - rig
   - video
 priority: 2
-order: 11
 build: {}
 ---
