@@ -1342,18 +1342,27 @@ a.tag-chip:hover {
   list-style: none;
 }
 .item-tags-l {
+  margin: 0;
   color: var(--color-ink-muted);
   font: 500 0.78rem/1 var(--font-mono);
 }
 .list.is-tagged [data-ptl],
 .list.is-tagged [data-pinned],
-.list.is-tagged .tl-links,
-.list.is-tagged [data-empty] {
+.list.is-tagged .tl-links {
   display: none;
 }
-.tag-results [data-tag]:not([hidden]) {
-  display: grid;
+/* A tag's photos show once chosen; without JavaScript the menu is out of sight, and a photo's tag
+   link opens its tag's photos by fragment. */
+.tag-results [data-tag] {
+  display: none;
   gap: 24px;
+}
+.tag-results [data-tag].is-on,
+.list:not([data-enhanced]) .tag-results [data-tag]:target {
+  display: grid;
+}
+.list:not([data-enhanced]) .tag-pick {
+  display: none;
 }
 .tag-results .group-h a {
   color: inherit;

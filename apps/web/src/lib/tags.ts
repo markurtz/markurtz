@@ -10,6 +10,7 @@
  */
 
 import { content, labels, type Work } from "./content";
+import { slug } from "./html";
 import { TAG_GROUPS, type Media, type TagGroup } from "./content/schema";
 
 /** How many photos must carry a tag before the filter offers it. */
@@ -26,13 +27,17 @@ export interface TaggedPhoto {
 export interface PhotoTag {
   readonly name: string;
   readonly group: TagGroup;
-  /** The tag in an address: lower case, spaces as hyphens. */
+  /** The tag in an address, from {@link tagValue}. */
   readonly value: string;
   readonly photos: readonly TaggedPhoto[];
 }
 
-/** A tag as it sits in an address. */
-export const tagValue = (name: string): string => name.toLowerCase().replace(/\s+/g, "-");
+/**
+ * A tag as it sits in an address and an element id: lower case, accents dropped, every run of
+ * other characters a single hyphen, as the list's own filters write theirs.
+ */
+export const tagValue = (name: string): string =>
+  slug(name.normalize("NFKD").replace(/\p{M}/gu, ""));
 
 /**
  * Every tag on a public album photo, with its photos.
@@ -52,10 +57,11 @@ export const photoTags = (
       const tags = byKey.get(key)?.tags;
       for (const group of TAG_GROUPS)
         for (const name of tags?.[group] ?? []) {
-          const id = `${group}:${name}`;
-          const tag = found.get(id) ?? { name, group, value: tagValue(name), photos: [] };
-          tag.photos.push({ album, n: i + 1, key });
-          found.set(id, tag);
+          // A name in two groups is one tag in the address, so it is one tag here, under its first.
+          const value = tagValue(name);
+          const tag = found.get(value) ?? { name, group, value, photos: [] };
+          if (!tag.photos.some((p) => p.key === key)) tag.photos.push({ album, n: i + 1, key });
+          found.set(value, tag);
         }
     });
   const order = (t: PhotoTag): number =>

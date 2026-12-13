@@ -450,8 +450,9 @@ const mediaFacts = {
     .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
     .optional(),
   /**
-   * What it shows, who is in it and what it belongs to, each from its
-   * list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet.
+   * What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A
+   * photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it
+   * (src/lib/tags.ts).
    */
   tags: z
     .strictObject({

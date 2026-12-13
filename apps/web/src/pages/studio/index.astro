@@ -13,9 +13,10 @@ import Section from "../../components/Section.astro";
 import ViewSwitch from "../../components/ViewSwitch.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
-import { content, pageCopy } from "../../lib/content";
+import { content, pageCopy, type Work } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { studioItems } from "../../lib/items";
+import { itemAttrs, type ListItem } from "../../lib/list";
 import { photoAlt } from "../../lib/studio";
 import { byAlbum, filterTags } from "../../lib/tags";
 import Img from "../../components/Img.astro";
@@ -29,6 +30,12 @@ const s = copy.strings ?? {};
 const t = useTranslations();
 // The tags on three photos or more; below that a tag shows only on its photo.
 const tags = filterTags();
+// An album's group under a tag carries the album's own list attributes (year, words, region), so
+// the list's other filters narrow the tag's photos as they narrow the albums.
+const albumAttrs = (w: Work): Record<string, string> => {
+  const { "data-item": _, ...attrs } = itemAttrs(studioItems(ctx, [w])[0] as ListItem);
+  return { ...attrs, "data-album": w.slug };
+};
 ---
 
 <Base>
@@ -48,7 +55,7 @@ const tags = filterTags();
       ]}
     />
     {tags.length > 0 && (
-      <div class="select" slot="tools">
+      <div class="select tag-pick" slot="tools">
         <label class="vh" for="tag">
           {t("tags.label")}
         </label>
@@ -63,14 +70,23 @@ const tags = filterTags();
       </div>
     )}
     {tags.length > 0 && (
-      <div class="tag-results" slot="results" data-tag-results data-tag-heading={t("search.tag")}>
+      <div class="tag-results" slot="results" data-tag-results>
         {tags.map((tag) => (
-          <div data-tag={tag.value} data-name={tag.name} hidden>
+          <section
+            class="tag-set"
+            id={`tag-${tag.value}`}
+            aria-labelledby={`tag-${tag.value}-h`}
+            data-tag={tag.value}
+            data-name={tag.name}
+          >
+            <h2 class="vh" id={`tag-${tag.value}-h`}>
+              {fill("search.tag", { tag: tag.name })}
+            </h2>
             {byAlbum(tag).map(({ album, photos }) => (
-              <section class="group" data-region={album.region} aria-label={album.title}>
-                <h2 class="group-h">
+              <section class="group" aria-label={album.title} {...albumAttrs(album)}>
+                <h3 class="group-h">
                   <a href={ctx.href(`studio/${album.slug}/`)}>{album.title}</a>
-                </h2>
+                </h3>
                 <ul class="tag-photos" role="list">
                   {photos.map((p) => (
                     <li>
@@ -86,7 +102,7 @@ const tags = filterTags();
                 </ul>
               </section>
             ))}
-          </div>
+          </section>
         ))}
       </div>
     )}
