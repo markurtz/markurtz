@@ -241,11 +241,12 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
         return [];
       }
       const parts = c.value.items.map((it): StepPart => {
-        if (it.type === "ingredient") return { kind: "ingredient", index: it.index ?? 0 };
-        if (it.type === "cookware")
-          return { kind: "tool", name: r.cookware[it.index ?? 0]?.name ?? "" };
+        // The parser gives every marked item its index; plain words have none.
+        const at = it.index ?? 0;
+        if (it.type === "ingredient") return { kind: "ingredient", index: at };
+        if (it.type === "cookware") return { kind: "tool", name: r.cookware[at]?.name ?? "" };
         if (it.type === "timer") {
-          const tm = r.timers[it.index ?? 0];
+          const tm = r.timers[at];
           const a = amountOf(tm?.quantity ?? null).amount;
           return a
             ? { kind: "timer", amount: a, name: tm?.name ?? undefined }
@@ -253,7 +254,7 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
         }
         if (it.type === "inlineQuantity") {
           // A number in the words, such as an oven's 425°F: written back as it was.
-          const q = r.inline_quantities?.[it.index ?? 0];
+          const q = r.inline_quantities?.[at];
           const a = amountOf(q ?? null).amount;
           return { kind: "text", text: a ? `${a.from}${q?.unit ?? ""}` : "" };
         }

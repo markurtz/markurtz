@@ -27,6 +27,9 @@ const FACTS = "title: Toast\nyear: 2024\ncourse: breakfast\nservings: 2";
 const read = (body: string, facts = FACTS): Recipe =>
   readRecipe("recipes/toast.cook", "toast", file(facts, body), labels);
 
+/** The parts of a recipe's first step. */
+const firstParts = (body: string) => read(body).sections[0]?.steps[0]?.parts;
+
 /** What reading a file throws, as its issues. */
 const issuesOf = (body: string, facts = FACTS): readonly string[] => {
   try {
@@ -116,6 +119,19 @@ describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
     expect(r.notes).toEqual(["Any oven works."]);
   });
 
+  test("a number in the words is written back as it was, a timer without a number drops out, and one without a unit keeps none", () => {
+    expect(firstParts("Heat the oven to 425°F, rub with @oil{}.")).toContainEqual({
+      kind: "text",
+      text: "425°F",
+    });
+    expect(firstParts("Wait ~{a while} with @oil{}.")).toContainEqual({ kind: "text", text: "" });
+    expect(firstParts("Rest ~{20}, add @oil{}.")).toContainEqual({
+      kind: "timer",
+      amount: { from: 20, unit: "", fixed: true },
+      name: undefined,
+    });
+  });
+
   test("a recipe with one part has one unnamed section", () => {
     const one = read("Spread @butter{1%tbsp}.\n\nEat it.");
     expect(one.sections).toHaveLength(1);
@@ -135,6 +151,15 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     const made = read("Toast @bread{2%slices}.", `${FACTS}\nyield: Four slices`);
     expect(made.total).toBeUndefined();
     expect(made.line).toBe("Toast. Makes four slices.");
+  });
+
+  test("one time alone is the total", () => {
+    expect(read("Toast @bread{2}.", `${FACTS}\nprep time: 5 minutes`).total).toBe(5);
+    expect(read("Toast @bread{2}.", `${FACTS}\ncook time: 2 hours`).total).toBe(120);
+  });
+
+  test("facts that aren't a list of facts fail as a whole", () => {
+    expect(issuesOf("@bread{2}", "just words")[0]).toMatch(/^facts: /);
   });
 
   test("a time with no unit, an unknown course and a file with no facts fail with their file", () => {
@@ -205,5 +230,8 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
     const root = tempDir();
     writeFileSync(join(root, "weights.yaml"), "flour: lots\n");
     expect(() => readWeights(root)).toThrow(/weights\.yaml[\s\S]*flour/);
+    const empty = tempDir();
+    writeFileSync(join(empty, "weights.yaml"), "");
+    expect(readWeights(empty)).toEqual({});
   });
 });
