@@ -12,6 +12,18 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Changed
+
+- give every project its own .mise and tests (#27)
+- move the site to apps/web, each project building to its own dist/ (#24)
+
+### Fixed
+
+- close the issues the bots opened after #27 (#29)
+- close the post-0.2.0 CI/CD gaps and remove the AI comment (#22)
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
@@ -82,6 +94,7 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/markurtz/markurtz/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/markurtz/markurtz/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0
