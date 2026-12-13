@@ -256,7 +256,11 @@ export const homePicks = (kind: HomeKind, n = 3): string[] => {
     case "paper":
       return top(content.research, (r) => r.id);
     case "project":
-      return top(content.workshop, (r) => r.slug);
+      // A project has an entry per part; its first part stands for it.
+      return top(
+        content.projects.filter((p) => p.sub === p.views[0]),
+        (r) => r.slug,
+      );
     case "studio":
       return top(content.studio, (r) => r.slug);
     case "post":

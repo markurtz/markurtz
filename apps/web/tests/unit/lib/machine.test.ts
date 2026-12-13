@@ -100,7 +100,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
   });
 
   test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
-    expect(redirects()).toBe("/studio/albums/ /studio/ 301\n");
+    expect(redirects()).toBe(
+      "/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n/lab/ /lab/projects/ 301\n",
+    );
     const built = new Set(routes.map((r) => `/${r.path}`));
     for (const [from, to] of REDIRECTS) {
       expect(built.has(from)).toBe(false);

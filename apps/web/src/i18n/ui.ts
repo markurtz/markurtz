@@ -157,8 +157,6 @@ export const ui = {
     "recipe.prep": "Prep",
     "recipe.cook": "Cook",
     "recipe.total": "Total",
-    "recipe.course": "Course",
-    "recipe.cuisine": "Cuisine",
     "recipe.servings": "Serves",
     "recipe.ingredients": "Ingredients",
     "recipe.steps": "Steps",

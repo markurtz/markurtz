@@ -368,12 +368,18 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
     expect(homeLevel({})).toBe(1);
   });
 
+  test("Home's project row leads with the projects at level 3", () => {
+    const top = data.projects.filter((p) => p.sub === p.views[0] && p.priority === 3);
+    expect(top.length).toBeGreaterThan(0);
+    expect(homePicks("project").slice(0, top.length)).toEqual(top.map((p) => p.slug));
+  });
+
   test("each row takes the highest level first, newest first within it, then the next level down", () => {
     const rows = {
       software: [data.software, (r: { id: string }) => r.id],
       talk: [data.talks, (r: { id: string }) => r.id],
       paper: [data.research, (r: { id: string }) => r.id],
-      project: [data.workshop, (r: { slug: string }) => r.slug],
+      project: [data.projects.filter((p) => p.sub === p.views[0]), (r: { slug: string }) => r.slug],
       studio: [data.studio, (r: { slug: string }) => r.slug],
       post: [data.posts, (r: { slug?: string; title: string }) => r.slug ?? r.title],
     } as const;
