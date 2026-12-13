@@ -99,7 +99,7 @@ export const routes: readonly PageMeta[] = [
       image: p.img ?? "",
     })),
   fromCopy("about/", pageCopy("about")),
-  fromCopy("uses/", pageCopy("uses")),
+  fromCopy("toolkit/", pageCopy("toolkit")),
   fromCopy("colophon/", pageCopy("colophon")),
   fromCopy("privacy/", pageCopy("privacy")),
   fromCopy("accessibility/", pageCopy("accessibility"), {

@@ -31,7 +31,7 @@ const kit = copy.sections?.["kit"];
   >
     <Btn
       slot="actions"
-      href={ctx.href("uses/#uses-cameras-and-editing")}
+      href={ctx.href("toolkit/#studio")}
       label={copy.action ?? ""}
       lead="camera"
     />
@@ -39,7 +39,7 @@ const kit = copy.sections?.["kit"];
       id="kit-h"
       title={kit?.title ?? ""}
       cls="section--tint"
-      more={[ctx.href("uses/"), kit?.more ?? ""]}
+      more={[ctx.href("toolkit/#studio"), kit?.more ?? ""]}
     >
       <p class="lede">
         <Held text={kit?.intro} />

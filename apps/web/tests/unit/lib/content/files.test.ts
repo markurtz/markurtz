@@ -31,8 +31,8 @@ const copy = (): string => {
 
 describe("documentEntry", { tags: ["sanity"] }, () => {
   test("a single document is one entry named after its file", () => {
-    expect(documentEntry("uses")("a: 1\n")).toEqual({ uses: { a: 1 } });
-    expect(Object.keys(DOCUMENT_SCHEMAS)).toEqual(["labels", "uses", "accessibility", "media"]);
+    expect(documentEntry("toolkit")("a: 1\n")).toEqual({ toolkit: { a: 1 } });
+    expect(Object.keys(DOCUMENT_SCHEMAS)).toEqual(["labels", "toolkit", "accessibility", "media"]);
   });
 });
 
@@ -46,8 +46,8 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
 
   test("a document that is wrong as a whole names the file itself", () => {
     const root = copy();
-    writeFileSync(join(root, "uses.yaml"), "just text\n");
-    expect(() => readCollections(root)).toThrow(/uses\.yaml is not valid:\n {2}- the file: /);
+    writeFileSync(join(root, "toolkit.yaml"), "just text\n");
+    expect(() => readCollections(root)).toThrow(/toolkit\.yaml is not valid:\n {2}- the file: /);
   });
 
   test("the labels are read and checked", () => {

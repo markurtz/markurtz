@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A GitHub-style repository card.
+// A GitHub-style repository card, with the project's own logo where it has one.
 import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import Logo from "./Logo.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, repoUrl } from "../lib/cards";
 import type { Repo } from "../lib/content";
@@ -22,10 +23,13 @@ const t = useTranslations();
 ---
 
 <article class={r.closed ? "card repo repo--closed" : "card repo"} id={withId ? r.id : undefined}>
+  {r.logo !== "none" && !r.closed && <Logo name={r.logo} height={28} cls="repo-logo" />}
   <div class="repo-top">
-    <span class="repo-icon">
-      <Icon name={r.closed ? "lock" : "book"} />
-    </span>
+    {(r.logo === "none" || r.closed) && (
+      <span class="repo-icon">
+        <Icon name={r.closed ? "lock" : "book"} />
+      </span>
+    )}
     <h3 class="repo-name">
       <a class="stretch" href={repoUrl(r)} rel="noopener">
         <span class="repo-owner">{r.owner}/</span>

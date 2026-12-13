@@ -84,6 +84,55 @@
   gap: 10px;
   min-width: 0;
 }
+/* A project's own logo: the theme picks its light or dark version */
+.logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.logo img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.logo-dark {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-light:has(+ .logo-dark) {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .logo-dark {
+    display: block !important;
+  }
+  :root:not([data-theme="light"]) .logo--invert img {
+    filter: invert(1);
+  }
+}
+:root[data-theme="dark"] .logo-light:has(+ .logo-dark) {
+  display: none;
+}
+:root[data-theme="dark"] .logo-dark {
+  display: block !important;
+}
+:root[data-theme="dark"] .logo--invert img {
+  filter: invert(1);
+}
+.repo-logo {
+  margin-bottom: 12px;
+}
+.repo-logo img {
+  max-width: 160px;
+  max-height: 28px;
+  width: auto;
+}
+.cp-media .cp-logo img {
+  max-width: 52px;
+  max-height: 36px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
 .repo-icon {
   color: var(--color-ink-muted);
   display: flex;
@@ -737,11 +786,6 @@
 @media (min-width: 640px) {
   .sc-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (min-width: 960px) {
-  .section .sc-grid:has(> li:nth-child(4)) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 .sc-grid > li {

@@ -15,7 +15,7 @@ const { kind, keys } = Astro.props;
 const { ctx } = Astro.locals;
 ---
 
-<ul class="view hm-row hm-row4" role="list">
+<ul class="view hm-row" role="list">
   {keys.map((key, i) => (
     <li>
       <HomeCard card={homeCard(ctx, kind, key, i)} />

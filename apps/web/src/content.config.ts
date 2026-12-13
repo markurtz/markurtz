@@ -56,7 +56,7 @@ export const collections = {
   studio: records("studio"),
   posts: records("posts"),
   labels: document("labels"),
-  uses: document("uses"),
+  toolkit: document("toolkit"),
   accessibility: document("accessibility"),
   media: document("media"),
   /** Hosted posts, one MDX file in a folder each; a folder starting with `_` is a template. */

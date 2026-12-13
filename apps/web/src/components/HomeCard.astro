@@ -7,6 +7,7 @@ import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
+import Logo from "./Logo.astro";
 import TagLabel from "./TagLabel.astro";
 import type { HomeCard } from "../lib/cards";
 
@@ -14,7 +15,7 @@ interface Props {
   card: HomeCard;
 }
 
-const ROW = "(min-width: 960px) 25vw, (min-width: 640px) 50vw, 100vw";
+const ROW = "(min-width: 900px) 33vw, 100vw";
 const { href, media, eye, title, tag, play = false, external = false } = Astro.props.card;
 ---
 
@@ -22,6 +23,11 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
   <div class="hm-m">
     {media.img && <Img key={media.img} sizes={ROW} />}
     {media.cover && <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />}
+    {media.logo && (
+      <span class="hm-logo">
+        <Logo name={media.logo} height={56} />
+      </span>
+    )}
     {play && (
       <span class="hm-play">
         <Icon name="play" />

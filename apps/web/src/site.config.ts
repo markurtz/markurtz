@@ -17,6 +17,10 @@ import type { UiKey } from "./i18n/ui.ts";
 export interface MenuEntry {
   readonly label: UiKey;
   readonly path: string;
+  /** The pages under it, listed from a small arrow beside its name. */
+  readonly pages?: readonly MenuEntry[];
+  /** Part of the second, quieter group: what's around the work rather than the work itself. */
+  readonly around?: true;
 }
 
 /** A profile elsewhere. `name` is the service's own name, which no language changes. */
@@ -47,7 +51,7 @@ export interface SiteConfig {
   readonly url: string;
   /** Where photos and films are served from: the R2 bucket's public address. */
   readonly media: string;
-  /** The header menu. */
+  /** The header menu: the work, then, after a line, what's around it. */
   readonly menu: readonly MenuEntry[];
   /** The footer's other pages. */
   readonly more: readonly MenuEntry[];
@@ -68,14 +72,22 @@ export const siteConfig: SiteConfig = {
   logotype: ["mar", "k", "urtz"],
   job: { title: "Member of Technical Staff", org: "Red Hat" },
   menu: [
-    { label: "nav.professional", path: "professional/" },
+    {
+      label: "nav.professional",
+      path: "professional/",
+      pages: [
+        { label: "nav.software", path: "professional/software/" },
+        { label: "nav.research", path: "professional/research/" },
+        { label: "nav.speaking", path: "professional/speaking/" },
+      ],
+    },
     { label: "nav.workshop", path: "workshop/" },
     { label: "nav.studio", path: "studio/" },
-    { label: "nav.blog", path: "blog/" },
-    { label: "nav.about", path: "about/" },
+    { label: "nav.blog", path: "blog/", around: true },
+    { label: "nav.toolkit", path: "toolkit/", around: true },
+    { label: "nav.about", path: "about/", around: true },
   ],
   more: [
-    { label: "nav.uses", path: "uses/" },
     { label: "nav.colophon", path: "colophon/" },
     { label: "nav.privacy", path: "privacy/" },
     { label: "nav.accessibility", path: "accessibility/" },
@@ -101,6 +113,12 @@ export const siteConfig: SiteConfig = {
       handle: "@markjkurtz",
       url: "https://www.instagram.com/markjkurtz/",
       icon: "camera",
+    },
+    {
+      name: "Facebook",
+      handle: "markjkurtz",
+      url: "https://www.facebook.com/markjkurtz",
+      icon: "user",
     },
     {
       name: "Reddit",

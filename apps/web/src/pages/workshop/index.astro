@@ -30,12 +30,7 @@ const counts = Object.fromEntries(
 
 <Base>
   <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
-    <Btn
-      slot="actions"
-      href={ctx.href("uses/#uses-woodshop-and-metal")}
-      label={copy.action ?? ""}
-      lead="hammer"
-    />
+    <Btn slot="actions" href={ctx.href("toolkit/#lab")} label={copy.action ?? ""} lead="hammer" />
   </PageHeader>
   <SubnavCards cards={copy.cards ?? []} counts={counts} />
   <Section id="feat-h" title={sections["feat"]?.title ?? ""}>
