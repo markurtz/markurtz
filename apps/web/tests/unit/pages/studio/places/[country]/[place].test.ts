@@ -3,20 +3,21 @@
 
 // A place's page: only inside a country with two or more places.
 import { describe, expect, test } from "vitest";
-import { countriesOf } from "../../../../../../src/lib/places";
-import { renderRoute, routesOf } from "../../../../../helpers/pages";
+import { render, routesOf, type Route } from "../../../../../helpers/pages";
+import { withPlaces } from "../../../../../helpers/places";
 
 const FILE = "studio/places/[country]/[place].astro";
 
 describe("studio/places/[country]/[place].astro", { tags: ["sanity"] }, () => {
   test("only places in a country with several get pages", async () => {
-    const want = countriesOf()
-      .filter((c) => c.split)
-      .flatMap((c) => c.places.map((p) => `${c.slug}/${p.slug}`));
-    const got = (await routesOf(FILE)).map((r) => `${r.params["country"]}/${r.params["place"]}`);
-    expect(got).toEqual(want);
-    const [country, place] = (want[0] ?? "").split("/");
-    const { doc } = await renderRoute(FILE, { country: country ?? "", place: place ?? "" });
+    withPlaces();
+    const routes = await routesOf(FILE);
+    expect(routes.map((r) => `${r.params["country"]}/${r.params["place"]}`)).toEqual([
+      "italy/naples",
+      "italy/rome",
+    ]);
+    const { doc } = await render(routes[1] as Route);
     expect(doc.querySelectorAll(".smap-pin")).toHaveLength(1);
+    expect(doc.querySelector(".ph-up")?.textContent?.trim()).toBe("Italy");
   });
 });

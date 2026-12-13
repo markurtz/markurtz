@@ -19,7 +19,9 @@ interface Props {
 
 const ROW = "(min-width: 900px) 33vw, 100vw";
 // A project with a logo: the software drawing's field and marker line, with the logo as its subject.
+// Two stills, one in each theme's colors (a picture can't take the page's), shown by the theme.
 const FIELD = artImage("covers", "software-field");
+const FIELD_LIGHT = artImage("covers", "software-field-light");
 const { href, media, eye, title, tag, play = false, external = false } = Astro.props.card;
 ---
 
@@ -31,7 +33,8 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
     )}
     {media.logo && (
       <div class="art page-art hm-field">
-        <img src={FIELD.src} width={640} height={384} alt="" loading="lazy" />
+        <img class="hm-fl" src={FIELD_LIGHT.src} width={640} height={384} alt="" loading="lazy" />
+        <img class="hm-fd" src={FIELD.src} width={640} height={384} alt="" loading="lazy" />
         <LogoInk logo={media.logo} cls="hm-logo" />
       </div>
     )}

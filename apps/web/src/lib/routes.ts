@@ -63,6 +63,40 @@ const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): 
   ...extra,
 });
 
+/**
+ * Studio's place pages and album maps, from the albums' places as they are now: the places come
+ * from uploaded photos, so they're worked out each time rather than kept.
+ */
+const placeRoutes = (): PageMeta[] => [
+  ...countriesOf().flatMap((c): PageMeta[] => {
+    const country: PageMeta = {
+      path: placePath(c),
+      title: c.name,
+      description: fill("map.description", { place: c.name }),
+      current: "studio/",
+    };
+    return [country].concat(
+      c.split
+        ? c.places.map((p): PageMeta => ({
+            path: placePath(c, p),
+            title: p.name,
+            description: fill("map.description", { place: `${p.name}, ${c.name}` }),
+            current: "studio/",
+          }))
+        : [],
+    );
+  }),
+  ...content.studio
+    .filter((s) => placesOf(s).length > 0)
+    .map((s): PageMeta => ({
+      path: albumMapPath(s),
+      title: `${s.title}: ${useTranslations()("map.map")}`,
+      description: workDescription(s),
+      current: "studio/",
+      image: s.photos[0] ?? "",
+    })),
+];
+
 /** Every page built with the site's layout, in site-map order. */
 export const routes: readonly PageMeta[] = [
   fromCopy("", pageCopy("home"), { home: true, description: undefined }),
@@ -95,24 +129,7 @@ export const routes: readonly PageMeta[] = [
   fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
-  ...countriesOf().flatMap((c): PageMeta[] => {
-    const country: PageMeta = {
-      path: placePath(c),
-      title: c.name,
-      description: fill("map.description", { place: c.name }),
-      current: "studio/",
-    };
-    return [country].concat(
-      c.split
-        ? c.places.map((p): PageMeta => ({
-            path: placePath(c, p),
-            title: p.name,
-            description: fill("map.description", { place: `${p.name}, ${c.name}` }),
-            current: "studio/",
-          }))
-        : [],
-    );
-  }),
+  ...placeRoutes(),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),
     title: s.title,
@@ -185,7 +202,7 @@ const BY_PATH = new Map(routes.map((r) => [r.path, r]));
  * @returns What its head shows.
  */
 export const routeMeta = (path: string): PageMeta => {
-  const meta = BY_PATH.get(path);
+  const meta = BY_PATH.get(path) ?? placeRoutes().find((r) => r.path === path);
   if (!meta) throw new Error(`No route for "${path}": add it to src/lib/routes.ts`);
   return meta;
 };

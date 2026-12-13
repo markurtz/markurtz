@@ -12,7 +12,7 @@ import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
 import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
 import { WORLD } from "../../src/lib/map";
-import { countriesOf } from "../../src/lib/places";
+import { PLACE_COUNTRIES } from "./places";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -135,11 +135,11 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "Logo.astro": { props: { name: "speculators", height: 24 } },
   "PlaceList.astro": {
-    props: { id: "places-h", title: "Every place", countries: countriesOf() },
+    props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
     path: "studio/map/",
   },
   "PlacePage.astro": {
-    props: { country: first(countriesOf(), (c) => c.split, "country with two places") },
+    props: { country: PLACE_COUNTRIES[0] },
     path: "studio/places/italy/",
   },
   "StudioMap.astro": {

@@ -156,7 +156,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
 | `photos` | no | a list of text | Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. |
 | `retired` | no | a list of a whole number | Photo numbers --prune removed, which media:studio never gives out again, so an address never comes back for a different photo. |
-| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. An album with no photos up yet has its place line looked up the same way, with no photos listed. |
+| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. Only the upload writes it, so an album with no photos up yet has none. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
 

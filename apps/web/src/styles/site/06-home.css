@@ -266,6 +266,48 @@
 .door--art .door-icon {
   display: none;
 }
+/* In light mode the section doors are light cards: surface, hairline border, ink title, muted text
+   and a link-colored Explore. Dark mode keeps the navy panel. */
+:root[data-theme="light"] .door.door--art {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-ink);
+}
+:root[data-theme="light"] .door.door--art:hover,
+:root[data-theme="light"] .door.door--art:focus-within {
+  box-shadow: 0 0 0 2px var(--color-mark);
+}
+:root[data-theme="light"] .door--art .door-title,
+:root[data-theme="light"] .door--art .door-title a {
+  color: var(--color-ink);
+}
+:root[data-theme="light"] .door--art p {
+  color: var(--color-ink-muted);
+}
+:root[data-theme="light"] .door--art .door-go {
+  color: var(--color-link);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .door.door--art {
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    color: var(--color-ink);
+  }
+  :root:not([data-theme="dark"]) .door.door--art:hover,
+  :root:not([data-theme="dark"]) .door.door--art:focus-within {
+    box-shadow: 0 0 0 2px var(--color-mark);
+  }
+  :root:not([data-theme="dark"]) .door--art .door-title,
+  :root:not([data-theme="dark"]) .door--art .door-title a {
+    color: var(--color-ink);
+  }
+  :root:not([data-theme="dark"]) .door--art p {
+    color: var(--color-ink-muted);
+  }
+  :root:not([data-theme="dark"]) .door--art .door-go {
+    color: var(--color-link);
+  }
+}
 
 /* Home: one shared card for all six showcase rows (16:9 media, type pill, eyebrow, two-line title).
    Three across at the doors' width and gap, so every row lines up with the section cards above;
@@ -318,6 +360,24 @@
    subject in the art's ink, about 40% of the picture's height; it takes the marker's teal on hover */
 .hm-field {
   position: relative;
+}
+/* The field still in the light theme's colors, or the dark theme's. */
+.hm-field .hm-fd {
+  display: none;
+}
+:root[data-theme="dark"] .hm-field .hm-fl {
+  display: none;
+}
+:root[data-theme="dark"] .hm-field .hm-fd {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hm-field .hm-fl {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .hm-field .hm-fd {
+    display: block;
+  }
 }
 .hm-field .hm-logo {
   position: absolute;

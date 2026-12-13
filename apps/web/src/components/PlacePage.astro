@@ -12,7 +12,6 @@ import StudioCard from "./StudioCard.astro";
 import StudioMap from "./StudioMap.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, stLine } from "../lib/cards";
-import { content } from "../lib/content";
 import { fit } from "../lib/map";
 import { placePath, type Country, type Place } from "../lib/places";
 import { itemPath, studioItemsOf, workPath } from "../lib/studio";
@@ -26,7 +25,7 @@ const { country, place } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const places = place ? [place] : country.places;
-const albums = content.studio.filter((w) => places.some((p) => p.albums.includes(w)));
+const albums = [...new Set(places.flatMap((p) => p.albums))];
 const photosOf = (slug: string): string[] => places.flatMap((p) => p.photos[slug] ?? []);
 const title = place ? place.name : country.name;
 const pins = places.map((p) => ({
