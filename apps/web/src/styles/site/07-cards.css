@@ -101,11 +101,11 @@
   color: var(--color-ink);
   font-weight: 650;
 }
+/* A long name wraps: clipping it would leave its link's hidden "opens in a new tab" words outside the
+   row, and the page would scroll sideways on a phone. */
 .repo-name {
-  overflow: hidden;
   min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: 1.15rem;
   font-weight: 650;
   letter-spacing: -0.01em;
