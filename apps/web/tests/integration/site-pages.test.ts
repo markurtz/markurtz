@@ -15,6 +15,10 @@ import { builtSite, localPath, OFFLINE_MEDIA, sitemapPaths, type BuiltPage } fro
 const site = builtSite();
 const PAGES: readonly BuiltPage[] = [...site.pages.values()];
 
+/** The original a post brought over from elsewhere links to, if the page is one. */
+const firstRan = (page: BuiltPage): string | undefined =>
+  page.doc.querySelector(".first-ran a")?.getAttribute("href") ?? undefined;
+
 /** html-validate's recommended rules, less the ones this site's markup answers otherwise. */
 const validator = new HtmlValidate({
   extends: ["html-validate:recommended"],
@@ -84,10 +88,11 @@ describe("the built pages", { tags: ["sanity"] }, () => {
     },
   );
 
-  test("every canonical starts with the site address", () => {
-    const wrong = PAGES.map(
-      (p) => p.doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "",
-    ).filter((href) => href && !href.startsWith(siteConfig.url));
+  test("every canonical starts with the site address, or names the original a moved post links", () => {
+    const wrong = PAGES.map((p) => [
+      p.doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "",
+      firstRan(p),
+    ]).filter(([href, original]) => href && !href.startsWith(siteConfig.url) && href !== original);
     expect(wrong).toEqual([]);
     expect(siteConfig.url).toBe("https://markurtz.com/");
   });
@@ -141,11 +146,13 @@ describe("the built pages' images and canonical links", { tags: ["regression"] }
   });
 
   test.each(PAGES.filter((p) => !noindex(p)).map((p) => [p.path || "/", p] as const))(
-    "%s has one canonical link, to its own address",
+    "%s has one canonical link, to its own address or a moved post's original",
     (_, page) => {
       const links = page.doc.querySelectorAll('link[rel="canonical"]');
       expect(links).toHaveLength(1);
-      expect(links[0]?.getAttribute("href")).toBe(`${siteConfig.url}${page.path}`);
+      expect(links[0]?.getAttribute("href")).toBe(
+        firstRan(page) ?? `${siteConfig.url}${page.path}`,
+      );
     },
   );
 });

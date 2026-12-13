@@ -29,8 +29,11 @@ export default defineConfig({
   // MDX for hosted posts; it uses the Markdown processor and plugins below.
   integrations: [mdx(), iconGallery()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
+  // Code blocks stay plain, styled by the site's CSS: the highlighter's colors are inline
+  // style attributes, which the Content-Security-Policy (style-src 'self') refuses.
   markdown: {
     processor: satteri(MARKDOWN),
+    syntaxHighlight: false,
   },
   vite: {
     build: {
