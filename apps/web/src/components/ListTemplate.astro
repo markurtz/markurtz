@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The shared list template: a toolbar with the filters as one segmented switch (each
-// option with its count), search and a year menu, all kept in the address. Pinned work sits at the
+// option with its count; a section's topics open in a row under it), search and a year menu, all kept in the address. Pinned work sits at the
 // top as small highlight cards; then every item appears at full size in the timeline, each year a
 // large numeral in a left rail beside its cards. A list with nothing in it yet says so in one line,
 // with no toolbar, count or "no matches" message, since there is nothing to search or filter.
@@ -66,6 +66,16 @@ const years = yearsOf(items);
 const pinned = noPins ? [] : items.filter((i) => i.pinned);
 const grouped = groups ?? yearGroups(items);
 const seg = filterCounts(items, filters);
+// The sections go in the switch; a section's own topics open in a row under it when it is chosen,
+// so the switch itself never changes.
+const top = seg.filter((f) => !f.parent);
+const subRows = top
+  .map(({ value, label }) => ({
+    parent: value,
+    label,
+    subs: seg.filter((f) => f.parent === value),
+  }))
+  .filter((r) => r.subs.length > 0);
 const marks = groupMarks(items, grouped);
 const [hintBefore, hintAfter = ""] = empty[1].split("{clear}");
 const count = fill(countPlain ? "list.countPlain" : "list.count", {
@@ -108,15 +118,8 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
             {t("list.all")}
             <i>{items.length}</i>
           </a>
-          {seg.map(({ param, value, label, n, parent }) => (
-            <a
-              href={`?${parent ? `section=${parent}&` : ""}${param}=${value}`}
-              data-param={param}
-              data-value={value}
-              data-parent={parent}
-              class={parent ? "seg-sub" : undefined}
-              hidden={Boolean(parent)}
-            >
+          {top.map(({ param, value, label, n }) => (
+            <a href={`?${param}=${value}`} data-param={param} data-value={value}>
               <Held text={label} />
               <i>{n}</i>
             </a>
@@ -148,6 +151,30 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
         </select>
       </div>
     </div>
+    {subRows.map(({ parent, label, subs }) => (
+      <div class="seg-row" data-for={parent} inert>
+        <div
+          class="seg-row-in"
+          role="group"
+          aria-label={fill("list.within", { name: unmark(label) })}
+        >
+          <span class="seg-row-h" aria-hidden="true">
+            <Held text={label} />
+          </span>
+          {subs.map(({ param, value, label: sub, n }) => (
+            <a
+              href={`?section=${parent}&${param}=${value}`}
+              data-param={param}
+              data-value={value}
+              data-parent={parent}
+            >
+              <Held text={sub} />
+              <i>{n}</i>
+            </a>
+          ))}
+        </div>
+      </div>
+    ))}
     {marks.length >= 3 ? (
       <div class="tl-row">
         <p class={`count${noCount ? " vh" : ""}`} data-count role="status">

@@ -51,7 +51,7 @@ export const content = assemble({
     (await getCollection("hosted")).map(({ id, data }) => ({ id, data })),
   ),
   labels: await document("labels"),
-  uses: await document("uses"),
+  toolkit: await document("toolkit"),
   accessibility: await document("accessibility"),
   media: await document("media"),
 } as Collections);

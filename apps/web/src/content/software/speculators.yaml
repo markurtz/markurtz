@@ -13,3 +13,7 @@ org: red-hat
 size: f
 pin: true
 order: 3
+logo: speculators
+logoFrom:
+  light: https://docs.vllm.ai/projects/speculators/en/latest/assets/branding/speculators-icon-black.svg
+  dark: https://docs.vllm.ai/projects/speculators/en/latest/assets/branding/speculators-icon-white.svg

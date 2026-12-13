@@ -121,6 +121,23 @@ export const schemasFor = (labels: Labels) => {
       /** Not open source: the card says "Not public" and links to `url` instead of GitHub. */
       closed: z.boolean().optional(),
       url: url.optional(),
+      /**
+       * Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one,
+       * `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one.
+       */
+      logo: text,
+      /**
+       * Where `mise run //apps/web:logos` copies the logo from: the address of the version for
+       * light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the
+       * left part, that many pixels wide, for a logo whose mark sits beside its name.
+       */
+      logoFrom: z
+        .strictObject({
+          light: url,
+          dark: url.optional(),
+          keep: z.number().int().positive().optional(),
+        })
+        .optional(),
     })
     .refine((r) => !r.closed || Boolean(r.url), {
       error: "a closed-source project needs a url to link to",
@@ -328,28 +345,55 @@ export const schemasFor = (labels: Labels) => {
   };
 };
 
-/** `uses.yaml`: the kit page's groups. */
-export const usesSchema = z.strictObject({
+/** A link name inside a page: lower case, words joined by hyphens. */
+const anchor = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+/** One thing in a toolkit group: its name, and what it is or why I use it. */
+const toolkitItem = z.strictObject({ name: text, why: text.optional() });
+
+/**
+ * `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show
+ * their groups. The page is built from this file alone, so new gear is a line in a group.
+ */
+export const toolkitSchema = z.strictObject({
   updated: text,
-  /** The kit, in groups, each with its own heading. */
-  groups: z.array(
-    z.strictObject({
-      name: text,
-      /** A line under the group's heading. */
-      intro: text.optional(),
-      /** Each thing in the group: its icon, name, model and why I use it. */
-      items: z
-        .array(
-          z.strictObject({
-            icon: text,
-            name: text,
-            model: text.optional(),
-            why: text.optional(),
-          }),
-        )
-        .min(1),
-    }),
-  ),
+  sections: z
+    .array(
+      z.strictObject({
+        /** The section's link, such as `lab` for `toolkit/#lab`. It never follows the name. */
+        id: anchor,
+        name: text,
+        /** The site section whose drawing its cards borrow until they have their own. */
+        art: text,
+        cards: z
+          .array(
+            z.strictObject({
+              /** The card's link, such as `lenses` for `toolkit/#lenses`; a link to it opens it. */
+              id: anchor,
+              name: text,
+              /** One line on what's inside, shown on the closed card. */
+              summary: text,
+              /** The card's own drawing, once it has one; until then it shows its section's. */
+              art: text.optional(),
+              /** Hidden cards stay in the file but not on the page; the others share the row. */
+              hidden: z.literal(true).optional(),
+              /** Up to five groups, each a heading over its list. */
+              groups: z
+                .array(
+                  z.strictObject({
+                    name: text,
+                    /** Gear I no longer use: the card's last group, in a quieter style. */
+                    past: z.literal(true).optional(),
+                    items: z.array(toolkitItem).min(1),
+                  }),
+                )
+                .max(5),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
 });
 
 /** `accessibility.yaml`: the accessibility statement's words. */
@@ -641,7 +685,7 @@ export type Post = Omit<ExternalPost, "source" | "url"> & {
 /** A hosted post's front matter. */
 export type HostedPost = z.infer<Schemas["hosted"]>;
 /** The kit page. */
-export type Uses = z.infer<typeof usesSchema>;
+export type Toolkit = z.infer<typeof toolkitSchema>;
 /** The accessibility statement. */
 export type Accessibility = z.infer<typeof accessibilitySchema>;
 /** The media list. */
@@ -667,7 +711,7 @@ export const RECORDS = [
 export type RecordCollection = (typeof RECORDS)[number];
 
 /** The single-document collections: one YAML file each. */
-export const DOCUMENTS = ["labels", "uses", "accessibility", "media"] as const;
+export const DOCUMENTS = ["labels", "toolkit", "accessibility", "media"] as const;
 
 /** One single-document collection's name. */
 export type DocumentCollection = (typeof DOCUMENTS)[number];

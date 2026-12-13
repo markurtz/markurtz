@@ -31,6 +31,8 @@ const GENERATED = new Set([
 ]);
 /** Where the site's own colors live. */
 const SCOPE = /^(apps\/web\/(src|public)|packages\/[^/]+\/src)\//;
+/** Other projects' logos, which keep their owners' colors. */
+const THEIRS = /^apps\/web\/src\/assets\/logos\//;
 /** The kinds of file that can hold a color. */
 const KINDS = /\.(css|astro|[cm]?[jt]s|svg|webmanifest|ya?ml)$/;
 /** Hex colors. Three- and four-digit forms only count in CSS and SVG, where `#221` isn't prose. */
@@ -183,7 +185,7 @@ export const files = (root = "."): string[] =>
     encoding: "utf8",
   })
     .split("\n")
-    .filter((f) => SCOPE.test(f) && KINDS.test(f) && existsSync(join(root, f)));
+    .filter((f) => SCOPE.test(f) && !THEIRS.test(f) && KINDS.test(f) && existsSync(join(root, f)));
 
 /** Runs the check over the repo. Returns the exit code. */
 export const main = (root = "."): number => {

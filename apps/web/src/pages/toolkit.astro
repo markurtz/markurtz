@@ -1,0 +1,101 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Toolkit: the gear I use, in sections named after the site's own (src/content/toolkit.yaml). Each
+// card opens to show its lists across the full width under its row, so the other cards keep their
+// height; on a phone a list opens right under its card. Without JavaScript every list is open.
+import ArtPic from "../components/ArtPic.astro";
+import Held from "../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import PageHeader from "../components/PageHeader.astro";
+import Section from "../components/Section.astro";
+import Base from "../layouts/Base.astro";
+import { useTranslations } from "../i18n/utils";
+import { content, pageCopy } from "../lib/content";
+import { toolkitSections } from "../lib/toolkit";
+import { pageContext } from "../lib/html";
+
+Astro.locals.ctx = pageContext("toolkit/");
+const copy = pageCopy("toolkit");
+const t = useTranslations();
+---
+
+<Base>
+  <PageHeader
+    kicker={copy.kicker}
+    title={copy.title}
+    lede={copy.lede}
+    meta={copy.meta?.replace("{updated}", content.toolkit.updated)}
+  >
+    <div slot="actions" class="tk-all" data-toolkit-all hidden>
+      <button class="btn" type="button" data-open-all>
+        <Icon name="plus" />
+        {t("toolkit.openAll")}
+      </button>
+      <button class="btn" type="button" data-close-all>
+        <Icon name="x" />
+        {t("toolkit.closeAll")}
+      </button>
+    </div>
+  </PageHeader>
+  {toolkitSections(content.toolkit).map(({ id, name, art, cards }, i) => (
+    <Section id={id} title={name} cls={i % 2 ? "section--tint" : ""}>
+      <div class="tk-grid" data-toolkit>
+        {cards.map((card) => (
+          <>
+            <article class="card tk-card" id={card.id}>
+              <div class="tk-art">
+                <ArtPic kind="covers" name={card.art ?? art} width={640} height={384} lazy />
+              </div>
+              <div class="tk-b">
+                <h3 class="tk-t">
+                  <button
+                    class="stretch tk-toggle"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls={`${card.id}-list`}
+                  >
+                    <Held text={card.name} />
+                    <Icon name="chevron-down" />
+                  </button>
+                </h3>
+                <p class="tk-sum">
+                  <Held text={card.summary} />
+                </p>
+              </div>
+            </article>
+            <section
+              class="tk-panel"
+              id={`${card.id}-list`}
+              aria-label={card.name}
+              data-card={card.id}
+            >
+              {card.groups.map((g) => (
+                <div class={g.past ? "tk-group tk-group--past" : "tk-group"}>
+                  <h4 class="tk-gh">
+                    <Held text={g.name} />
+                  </h4>
+                  <ul class="tk-items" role="list">
+                    {g.items.map((it) => (
+                      <li>
+                        <b>
+                          <Held text={it.name} />
+                        </b>
+                        {it.why && (
+                          <small>
+                            <Held text={it.why} />
+                          </small>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </section>
+          </>
+        ))}
+      </div>
+    </Section>
+  ))}
+</Base>

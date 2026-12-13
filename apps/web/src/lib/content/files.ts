@@ -25,7 +25,7 @@ import {
   mediaSchema,
   RECORDS,
   schemasFor,
-  usesSchema,
+  toolkitSchema,
   type DocumentCollection,
   type Labels,
   type RecordCollection,
@@ -43,7 +43,7 @@ import {
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
 
-/** The parser for a single-document file, such as `uses.yaml`: one entry, named after the file. */
+/** The parser for a single-document file, such as `toolkit.yaml`: one entry, named after the file. */
 export const documentEntry =
   (name: DocumentCollection) =>
   (text: string): Record<string, Record<string, unknown>> => ({
@@ -53,7 +53,7 @@ export const documentEntry =
 /** The schema of each single-document collection. */
 export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
-  uses: usesSchema,
+  toolkit: toolkitSchema,
   accessibility: accessibilitySchema,
   media: mediaSchema,
 } as const satisfies Record<DocumentCollection, z.ZodType>;

@@ -73,4 +73,17 @@ test.describe("the theme script", { tag: "@sanity" }, () => {
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(lightness(bg)).toBeLessThan(MIDDLE);
   });
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const)
+    test(`with motion ${reducedMotion}, the page-top still ${reducedMotion === "reduce" ? "shows" : "waits for the drawing"}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      // Keep the art runtime away, so the still is what the head script and CSS leave.
+      await page.route(/\/scripts\/art|art-page|page-art/, (route) => route.abort());
+      await page.goto("./about/");
+      const still = page.locator(".ph-art > img");
+      if (reducedMotion === "reduce") await expect(still).toBeVisible();
+      else await expect(still).toBeHidden();
+    });
 });

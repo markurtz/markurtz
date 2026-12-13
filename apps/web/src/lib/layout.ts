@@ -22,10 +22,11 @@ import { siteConfig } from "../site.config";
 
 /**
  * Applies the saved theme before first paint, so a dark-theme visitor never sees a light flash.
- * "system" (the default) sets nothing and lets prefers-color-scheme decide.
+ * "system" (the default) sets nothing and lets prefers-color-scheme decide. It also marks a visitor
+ * who allows motion (`data-art="live"`), so a page top that will draw itself starts blank.
  */
 export const THEME_SCRIPT =
-  '(()=>{try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}})();';
+  '(()=>{const d=document.documentElement;try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")d.dataset.theme=t}catch{}if(!matchMedia("(prefers-reduced-motion: reduce)").matches)d.dataset.art="live"})();';
 
 /** The CSP source for one inline script. */
 export const scriptHash = (script: string): string =>

@@ -167,6 +167,8 @@ export interface CompactCard {
   readonly title: string;
   readonly thumb?: string;
   readonly iconName?: string;
+  /** A project's own logo, shown in place of the icon. */
+  readonly logo?: string | undefined;
   readonly external?: boolean;
 }
 
@@ -198,8 +200,11 @@ export const firstLine = (text: string): string => {
 /** What a home card shows: 16:9 media with a type pill, a one-line eyebrow and a two-line title. */
 export interface HomeCard {
   readonly href: string;
-  /** A photo by key, or a generated cover by name. */
-  readonly media: { readonly img?: string; readonly cover?: string };
+  /**
+   * A photo by key, or a generated cover by name; a project's cover shows its own logo in place of
+   * the drawing's center.
+   */
+  readonly media: { readonly img?: string; readonly cover?: string; readonly logo?: string };
   readonly eye: string;
   readonly title: string;
   readonly tag?: Tag | undefined;
@@ -225,7 +230,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const r = repoById(key);
       return {
         href: ctx.href(`professional/software/#${r.id}`),
-        media: cover("software"),
+        media: r.logo === "none" ? cover("software") : { ...cover("software"), logo: r.logo },
         tag: { text: r.lang },
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
@@ -300,7 +305,7 @@ export const stripPosts = (section: string, sub = ""): string[] => {
     ...mine.filter((p) => sub && p.sub !== sub),
     ...newest(content.posts.filter((p) => p.section !== section)),
   ]
-    .slice(0, 4)
+    .slice(0, 3)
     .map(postKey);
 };
 
@@ -317,6 +322,7 @@ export const builtCards = (
         eye: t("role.software"),
         title: r.name,
         iconName: "code",
+        logo: r.logo === "none" ? undefined : r.logo,
       };
     }
     if (kind === "research") {

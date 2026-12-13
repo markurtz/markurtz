@@ -12,3 +12,6 @@ tags:
 org: neural-magic
 size: s
 order: 6
+logo: sparseml
+logoFrom:
+  light: https://neuralmagic.com/wp-content/uploads/2024/03/icon_SparseML-002.svg

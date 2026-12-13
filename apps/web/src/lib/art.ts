@@ -19,7 +19,10 @@ const HERO_ART: Record<string, string> = {
   "workshop/code/": "code",
   "studio/": "studio",
   "blog/": "blog",
+  "blog/explainers/": "blog",
+  "blog/notes/": "blog",
   "about/": "about",
+  "toolkit/": "toolkit",
 };
 
 /** The art key every other page uses. */

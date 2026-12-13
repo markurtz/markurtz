@@ -14,3 +14,4 @@ org: neural-magic
 size: f
 pin: true
 order: 1
+logo: llm-compressor

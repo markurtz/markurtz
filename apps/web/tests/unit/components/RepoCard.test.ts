@@ -27,6 +27,12 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".status")?.className).toBe("status status--active");
     expect(c.textContent).toContain(fill("repo.since", { year: 2024 }));
     expect(c.querySelector(".repo-gh")).not.toBeNull();
+    // The name stands alone on its line; the owner sits in the foot, beside GitHub's mark.
+    expect(c.querySelector(".repo-name a")?.textContent?.replace(/\s+/g, "")).toBe(
+      "someone/a-repo(goestoanothersite)",
+    );
+    expect(c.querySelector(".repo-name .vh")?.textContent).toBe("someone/");
+    expect(c.querySelector(".repo-org")?.textContent?.trim()).toBe("someone");
     expect(c.querySelector(".ext")).not.toBeNull();
   });
 

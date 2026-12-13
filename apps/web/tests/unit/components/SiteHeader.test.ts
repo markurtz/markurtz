@@ -10,13 +10,18 @@ import { useTranslations } from "../../../src/i18n/utils";
 const t = useTranslations();
 
 describe("SiteHeader", { tags: ["sanity"] }, () => {
-  test("marks the current section in both lists", async () => {
+  test("marks the current section and page in both lists", async () => {
     const h = (await mountSample("SiteHeader.astro", {}, "professional/software/")).querySelector(
       "header",
     ) as HTMLElement;
     const here = [...h.querySelectorAll('[aria-current="page"]')] as HTMLElement[];
-    expect(here).toHaveLength(2);
-    expect(here.every((a) => a.getAttribute("href") === "../../professional/")).toBe(true);
+    // The section's link, and the page under its arrow, in the bar and in the menu.
+    expect(here.map((a) => a.getAttribute("href"))).toEqual([
+      "../../professional/",
+      "../../professional/software/",
+      "../../professional/",
+      "../../professional/software/",
+    ]);
     expect(h.querySelector("[data-theme-toggle]")?.getAttribute("aria-label")).toBe(
       t("theme.system"),
     );

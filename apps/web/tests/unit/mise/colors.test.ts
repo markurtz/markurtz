@@ -92,12 +92,13 @@ describe("the color check", { tags: ["sanity"] }, () => {
     expect(printed.error).toEqual([]);
   });
 
-  test("a repo with a stray color fails, naming its file, line and reason", () => {
+  test("a repo with a stray color fails, naming its file, line and reason; other projects' logos keep theirs", () => {
     const printed = captureConsole();
     tempRepo({
       [SOURCE]: repoFile(SOURCE),
       "apps/web/src/styles/a.css": "\n.a { color: #123456; }\n",
       "notes/b.css": ".b { color: #123456; }\n",
+      "apps/web/src/assets/logos/vllm.svg": '<svg><path fill="#30A2FF"/></svg>\n',
     });
     expect(colorMain()).toBe(1);
     expect(printed.error).toEqual([

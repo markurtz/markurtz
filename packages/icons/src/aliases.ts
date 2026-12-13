@@ -13,6 +13,7 @@ export const ALIASES = {
   designs: "nozzle",
   blog: "pen",
   about: "user",
+  toolkit: "belt",
   contact: "mail",
   clients: "lock",
   external: "arrow-up-right",

@@ -317,15 +317,15 @@ describe("homeCard", { tags: ["sanity"] }, () => {
 });
 
 describe("stripPosts and builtCards", { tags: ["sanity"] }, () => {
-  test("a sub-section's posts come first, then the section's, then the newest elsewhere: four in all", async () => {
+  test("a sub-section's posts come first, then the section's, then the newest elsewhere: three in all", async () => {
     const cards = await import("../../../src/lib/cards");
     const { content } = await import("../../../src/lib/content");
     const builds = content.posts.find((p) => p.section === "workshop");
     const keys = cards.stripPosts("workshop", "designs");
-    expect(keys).toHaveLength(4);
+    expect(keys).toHaveLength(3);
     expect(keys[0]).toBe(builds && (builds.slug ?? builds.title));
     expect(cards.stripPosts("workshop")).toEqual(keys);
-    expect(cards.stripPosts("professional", "research").length).toBe(4);
+    expect(cards.stripPosts("professional", "research").length).toBe(3);
   });
 
   test("a role with no highlights has no cards, and a paper with no venue shows its kind", async () => {

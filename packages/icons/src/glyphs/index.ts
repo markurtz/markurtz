@@ -7,6 +7,7 @@ export { default as "arrow-left" } from "./arrow-left.ts";
 export { default as "arrow-right" } from "./arrow-right.ts";
 export { default as "arrow-up-right" } from "./arrow-up-right.ts";
 export { default as at } from "./at.ts";
+export { default as belt } from "./belt.ts";
 export { default as bench } from "./bench.ts";
 export { default as book } from "./book.ts";
 export { default as box } from "./box.ts";

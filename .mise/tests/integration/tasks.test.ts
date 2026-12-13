@@ -21,7 +21,7 @@ const PACKAGE = ["clean", "format", "lint", "scan", "setup", "test"];
 const PROJECTS: Record<string, string[]> = {
   "": VERBS,
   "apps/api": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
-  "apps/web": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
+  "apps/web": ["build", "clean", "format", "lint", "logos", "scan", "serve", "setup", "test"],
   infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,

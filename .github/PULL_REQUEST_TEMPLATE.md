@@ -1,17 +1,8 @@
-<!--
-Pull requests here come from Mark and from Renovate. Outside pull requests aren't accepted: open an issue instead.
-The PR title becomes the squash commit's subject: use a Conventional Commit (optional known scope), e.g. `feat(web): add the talks page`.
--->
-
 ## Description
-
-<!-- What changed and why. For a visible change, the pages it touches. -->
 
 -
 
 ## Type of Change
-
-<!-- Check the box(es) that apply. -->
 
 - [ ] Fix (something on the site or in the tooling was wrong)
 - [ ] New page, section or feature
@@ -22,21 +13,13 @@ The PR title becomes the squash commit's subject: use a Conventional Commit (opt
 
 ## Test Plan
 
-<!-- The commands you ran and their results, or the steps to check this by hand. -->
-
 - [ ] `mise run check`
 
 ## Related Issues
 
-<!-- Use `Fixes #123` or `Closes #123` to close the issue on merge. -->
-
 ## Screenshots
 
-<!-- For visible changes: the page in both themes, or a recording. Delete this section otherwise. -->
-
 ## Use of AI
-
-<!-- Check the boxes that apply. -->
 
 - [ ] No AI tools were used
 - [ ] Includes AI-assisted code completion
@@ -45,14 +28,10 @@ The PR title becomes the squash commit's subject: use a Conventional Commit (opt
 
 ## Agent Work
 
-<!--
-Review notes for work an AI tool did. Delete this section if none was involved.
--->
-
-- **Task:** <!-- link to the issue or agent task -->
-- **Commands run:** <!-- each command and its result -->
-- **Files touched:** <!-- paths -->
-- **Open questions:** <!-- anything to decide before merging -->
+- **Task:**
+- **Commands run:**
+- **Files touched:**
+- **Open questions:**
 
 ## Checklist
 

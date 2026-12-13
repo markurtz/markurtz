@@ -126,6 +126,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "blog/",
   },
   "Lockup.astro": { props: {} },
+  "EmptyState.astro": {
+    props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
+  },
+  "Logo.astro": { props: { name: "speculators", height: 24 } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },
   "PageHeader.astro": {
     props: {

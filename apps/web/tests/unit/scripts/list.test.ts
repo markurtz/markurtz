@@ -78,7 +78,11 @@ describe("the list on a page", { tags: ["sanity"] }, () => {
 });
 
 const pill = (value: string): HTMLElement =>
-  document.querySelector(`.seg a[data-value="${value}"]`) as HTMLElement;
+  document.querySelector(`:is(.seg, .seg-row) a[data-value="${value}"]`) as HTMLElement;
+
+/** The row of a section's topics. */
+const row = (section: string): HTMLElement =>
+  document.querySelector(`.seg-row[data-for="${section}"]`) as HTMLElement;
 
 const shown = (): string[] =>
   [...document.querySelectorAll<HTMLElement>("[data-item]")]
@@ -118,7 +122,7 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     pill("workshop").click();
     expect(location.search).toBe("?section=workshop");
     expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for section workshop");
+    expect(count()).toBe("1 post for Workshop");
     expect(pill("workshop").getAttribute("aria-current")).toBe("true");
     pill("workshop").click();
     expect(location.search).toBe("");
@@ -148,19 +152,46 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     );
     await open("?section=workshop&gclid=aaaaaaaaaaa");
     expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for section workshop");
+    expect(count()).toBe("1 post for Workshop");
   });
 
-  test("a sub-label shows under its section, and keeps the section chosen", async () => {
-    await open("?section=professional");
-    expect(pill("research").hidden).toBe(false);
+  test("a section's topics open in their own row under the switch, which never changes", async () => {
+    await open();
+    expect([...document.querySelectorAll(".seg a")].map((a) => a.textContent?.trim())).toEqual([
+      "All3",
+      "Professional2",
+      "Workshop1",
+    ]);
+    expect(row("professional").hasAttribute("data-open")).toBe(false);
+    expect(row("professional").inert).toBe(true);
+    pill("professional").click();
+    expect(row("professional").hasAttribute("data-open")).toBe(true);
+    expect(row("professional").inert).toBe(false);
     pill("research").click();
     expect(new URLSearchParams(location.search).get("section")).toBe("professional");
     expect(new URLSearchParams(location.search).get("sub")).toBe("research");
     expect(shown()).toEqual(["2024"]);
+    expect(count()).toBe("1 post for Professional, Research");
+    expect(document.querySelectorAll(".seg a")).toHaveLength(3);
     pill("workshop").click();
     expect(location.search).toBe("?section=workshop");
-    expect(pill("research").hidden).toBe(true);
+    expect(row("professional").hasAttribute("data-open")).toBe(false);
+  });
+
+  test("a filter leaves Featured above it in place", async () => {
+    const pinned = [buildPost({ ...posts[0], pin: true }), ...posts.slice(1)];
+    history.replaceState(null, "", "/blog/");
+    await mount(
+      ListTemplate,
+      { noun: "posts", items: postItems(ctx, pinned), filters: FILTERS },
+      "blog/",
+    );
+    initList();
+    pill("workshop").click();
+    const band = document.querySelector<HTMLElement>("[data-pinned]");
+    expect(band).not.toBeNull();
+    expect(band?.hidden).toBe(false);
+    expect(document.querySelector("[data-list]")?.classList.contains("is-narrowed")).toBe(true);
   });
 
   test("All and the clear button reset the list", async () => {

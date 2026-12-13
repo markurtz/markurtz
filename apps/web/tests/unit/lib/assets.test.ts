@@ -4,13 +4,25 @@
 // Art and photos kept in the repo.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { artImage, localPhoto, localPhotoFile } from "../../../src/lib/assets";
+import { artImage, localPhoto, localPhotoFile, logoImage } from "../../../src/lib/assets";
 
 describe("artImage", { tags: ["sanity"] }, () => {
   test("art is its imported file, and missing art stops the build, naming the file", () => {
     expect(artImage("heroes", "home").format).toBe("svg");
     expect(() => artImage("heroes", "no-such-art")).toThrow(
       "No art at src/assets/art/heroes/no-such-art.svg",
+    );
+  });
+});
+
+describe("logoImage", { tags: ["sanity"] }, () => {
+  test("a logo is its light file and its dark one if it has one; none is none; a missing one stops the build", () => {
+    expect(logoImage("none")).toBeUndefined();
+    const both = logoImage("guidellm");
+    expect([both?.light.format, both?.dark?.format]).toEqual(["png", "png"]);
+    expect(logoImage("deepsparse")?.dark).toBeUndefined();
+    expect(() => logoImage("no-such-logo")).toThrow(
+      "No logo at src/assets/logos/no-such-logo-light.svg or .png",
     );
   });
 });

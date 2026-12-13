@@ -8,18 +8,33 @@ import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
+import Logo from "./Logo.astro";
 import type { CompactCard } from "../lib/cards";
 
 interface Props {
   card: CompactCard;
 }
 
-const { href, eye, title, thumb = "", iconName = "file", external = false } = Astro.props.card;
+const {
+  href,
+  eye,
+  title,
+  thumb = "",
+  iconName = "file",
+  logo,
+  external = false,
+} = Astro.props.card;
 ---
 
 <article class="card cp">
   <span class={`cp-media${thumb ? "" : " cp-media--icon"}`}>
-    {thumb ? <Img key={thumb} sizes="64px" /> : <Icon name={iconName} />}
+    {thumb ? (
+      <Img key={thumb} sizes="64px" />
+    ) : logo ? (
+      <Logo name={logo} height={36} cls="cp-logo" />
+    ) : (
+      <Icon name={iconName} />
+    )}
   </span>
   <div class="cp-body">
     <p class="eyebrow">
