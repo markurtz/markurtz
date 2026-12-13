@@ -28,7 +28,7 @@ import type {
   Role,
   School,
   Talk,
-  Uses,
+  Toolkit,
   Work,
 } from "./schema.ts";
 import { TAG_GROUPS, WORKSHOP_VIEWS } from "./schema.ts";
@@ -51,7 +51,7 @@ export interface Collections {
   readonly studio: readonly Entry<Work>[];
   readonly posts: readonly Entry<Post>[];
   readonly labels: Labels;
-  readonly uses: Uses;
+  readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
   readonly media: Media;
 }
@@ -77,7 +77,7 @@ export interface Content {
   readonly workshop: readonly Project[];
   readonly studio: readonly Work[];
   readonly posts: readonly Post[];
-  readonly uses: Uses;
+  readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
   readonly media: Media;
 }
@@ -199,7 +199,7 @@ export const assemble = (c: Collections): Content => {
     workshop: ordered("workshop", c.workshop, (r) => r.slug).flatMap(projectViews),
     studio: ordered("studio", c.studio, (r) => r.slug),
     posts: ordered("posts", c.posts),
-    uses: c.uses,
+    toolkit: c.toolkit,
     accessibility: c.accessibility,
     media: c.media,
   };

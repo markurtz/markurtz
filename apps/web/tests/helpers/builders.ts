@@ -76,6 +76,7 @@ export const buildRepo = (overrides: Partial<Repo> = {}): Repo => ({
   tags: [],
   org: "red-hat",
   size: "s",
+  logo: "none",
   ...overrides,
 });
 

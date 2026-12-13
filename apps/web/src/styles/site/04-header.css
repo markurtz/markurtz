@@ -47,14 +47,30 @@
   color: var(--color-mark);
 }
 .primary {
+  display: flex;
+  align-items: center;
   margin-left: auto;
 }
 .nav-links {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* What's around the work: after a thin line, in a quieter style */
+.nav-links--around {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--color-line);
+}
+.nav-links--around > li > a {
+  font-weight: 400;
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
 }
 .nav-links a {
   display: inline-flex;
@@ -75,6 +91,77 @@
   color: var(--color-ink);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--color-mark);
+}
+.nav-item:has(.nav-arrow) > a {
+  padding-right: 2px;
+}
+/* The arrow that lists a section's pages: it opens on a click, tap or key, never on hover alone */
+.nav-arrow {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+.nav-arrow:hover {
+  color: var(--color-ink);
+}
+.nav-arrow:focus-visible {
+  outline: var(--focus-ring);
+}
+.nav-arrow .icon {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-fast);
+}
+.nav-arrow[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
+}
+.nav-pages:not([hidden]) {
+  position: absolute;
+  top: calc(100% - 8px);
+  left: -6px;
+  z-index: 2;
+  display: grid;
+  min-width: 190px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  list-style: none;
+}
+.nav-links .nav-pages a {
+  display: block;
+  min-height: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-weight: 500;
+  box-shadow: none;
+}
+.nav-links .nav-pages a:hover {
+  background: var(--color-surface-sunken);
+}
+.nav-links .nav-pages a[aria-current="page"] {
+  color: var(--color-link);
+  font-weight: 600;
+}
+@media (max-width: 1023.98px) {
+  .nav-links a {
+    padding: 0 7px;
+  }
+  .nav-links--around {
+    margin-left: 6px;
+    padding-left: 6px;
+  }
 }
 .menu-top {
   display: none;
@@ -112,12 +199,20 @@
   height: 68px;
 }
 .menu ul {
-  margin: 16px 0 24px;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
-.menu li {
+.menu-list > li {
   border-bottom: 1px solid var(--color-line);
+}
+/* The second group sits after a heavier line, in a quieter style */
+.menu-list--around {
+  border-top: 2px solid var(--color-line);
+}
+.menu-list--around > li > a {
+  font-size: 1.3rem;
+  font-weight: 500;
 }
 .menu li a {
   display: block;
@@ -130,6 +225,20 @@
 }
 .menu li a[aria-current="page"] {
   color: var(--color-link);
+}
+.menu .menu-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: -6px 0 0;
+  padding: 0 0 14px;
+}
+.menu .menu-pages a {
+  padding: 4px 0;
+  color: var(--color-ink-muted);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 @media (min-width: 760px) {
   .menu-btn,

@@ -277,7 +277,9 @@
   display: none;
 }
 
-/* Home: one shared card for all six showcase rows (16:9 media, type pill, eyebrow, two-line title) */
+/* Home: one shared card for all six showcase rows (16:9 media, type pill, eyebrow, two-line title).
+   Three across at the doors' width and gap, so every row lines up with the section cards above;
+   below that they stack, since two across would leave the third alone. */
 .hm-row {
   display: grid;
   gap: 20px;
@@ -286,14 +288,9 @@
   list-style: none;
   grid-template-columns: minmax(0, 1fr);
 }
-@media (min-width: 640px) {
+@media (min-width: 900px) {
   .hm-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 960px) {
-  .hm-row4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .hm-row > li {
@@ -326,6 +323,26 @@
 .hm-c:hover .hm-m span:where(.pic),
 .hm-c:hover .hm-m .art.page-art {
   transform: scale(1.03);
+}
+/* A project's logo in the middle of the software drawing, over the code window, with the moving
+   lines still around it */
+.hm-logo {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.hm-logo .logo {
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.hm-logo .logo img {
+  max-width: 160px;
+  max-height: 56px;
+  width: auto;
 }
 .hm-play {
   position: absolute;

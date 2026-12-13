@@ -39,6 +39,7 @@ export const softwareItems = (): ListItem[] =>
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
         iconName: "code",
+        logo: r.logo === "none" ? undefined : r.logo,
         external: true,
       },
     },

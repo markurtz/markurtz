@@ -76,3 +76,29 @@ export const localPhotoFile = (key: string): string | undefined => {
   const file = photoFile(key);
   return file ? `${ASSETS_DIR}/photos/${file.replace(/^.*\//, "")}` : undefined;
 };
+
+const LOGOS = import.meta.glob<ImageModule>("../assets/logos/*.{svg,png}", { eager: true });
+
+/** A project's logo, for light and dark backgrounds. */
+export interface Logo {
+  readonly light: ImageMetadata;
+  /** The version for dark backgrounds, when the project has one; otherwise the light one inverts. */
+  readonly dark?: ImageMetadata | undefined;
+}
+
+/**
+ * A project's logo, by the name its record gives.
+ *
+ * @param name The `logo` field: its files' name, or `none`.
+ * @returns The files, or undefined for `none`.
+ * @throws When the record names a logo with no file, so a missing one fails the build.
+ */
+export const logoImage = (name: string): Logo | undefined => {
+  if (name === "none") return undefined;
+  const find = (mode: string) =>
+    Object.entries(LOGOS).find(([p]) => p.replace(/^.*\/|\.\w+$/g, "") === `${name}-${mode}`)?.[1]
+      .default;
+  const light = find("light");
+  if (!light) throw new Error(`No logo at src/assets/logos/${name}-light.svg or .png`);
+  return { light, dark: find("dark") };
+};
