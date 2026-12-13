@@ -131,6 +131,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "EmptyState.astro": {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
+  "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
+  "BlogSwitch.astro": { props: { here: "explainers" }, path: "blog/explainers/" },
   "Logo.astro": { props: { name: "speculators", height: 24 } },
   "PlaceList.astro": {
     props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },

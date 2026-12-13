@@ -75,7 +75,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     {p.noindex || PREVIEW_BUILD ? (
       <meta name="robots" content="noindex" />
     ) : (
-      <link rel="canonical" href={url} />
+      <link rel="canonical" href={p.canonical ?? url} />
     )}
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={shortTitle} />

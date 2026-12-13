@@ -66,15 +66,17 @@ describe("fitGroup", { tags: ["sanity"] }, () => {
     for (const seed of [1, 2, 3]) expect(check(seeded(n, seed))).toBe(true);
   });
 
-  test("a group of 60 fits in under 100 ms", () => {
+  test("a group of 60 fits in under half a second", () => {
     const ps = seeded(60, 7);
-    // The fastest of five runs, so a busy test machine doesn't decide it.
+    // The fastest of five runs, so a busy test machine doesn't decide it. A fit takes a few
+    // milliseconds, but over 100 under coverage on a shared CI runner; a search that blows up with
+    // group size never finishes at all, so half a second still catches it.
     const times = [0, 1, 2, 3, 4].map(() => {
       const start = performance.now();
       fitGroup(ps);
       return performance.now() - start;
     });
-    expect(Math.min(...times)).toBeLessThan(100);
+    expect(Math.min(...times)).toBeLessThan(500);
   });
 
   test("equal priorities in a row keep their date order", () => {

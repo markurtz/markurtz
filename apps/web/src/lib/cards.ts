@@ -257,6 +257,15 @@ export const homePicks = (kind: HomeKind, n = 3): string[] => {
 };
 
 /**
+ * The drawing a post without a photo shows: a code editor for a software post, a page with a photo
+ * for a build, and a written page for everything else.
+ *
+ * @param p The post.
+ */
+export const postCover = (p: Pick<Post, "sub">): string =>
+  p.sub === "software" ? "post-code" : p.sub === "builds" ? "post-photo" : "post-text";
+
+/**
  * The home card for one record.
  *
  * @param ctx The page's link helpers.
@@ -325,7 +334,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       return {
         href: postUrl(ctx, p),
         external: postExternal(p),
-        media: p.img ? { img: p.img } : cover("blog"),
+        media: p.img ? { img: p.img } : { cover: postCover(p) },
         // An external post always names its source (the schema needs one).
         tag: p.hosted ? undefined : { text: p.source as string, trail: "arrow-up-right" },
         eye: `${sectionName(p.section)} · ${month(p.date)}`,

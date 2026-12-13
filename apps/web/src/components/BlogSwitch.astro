@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The switch between Blog's three lists, Posts, Explainers and Notes, each at its own address.
+import ViewSwitch from "./ViewSwitch.astro";
+import { useTranslations } from "../i18n/utils";
+import { BLOG_LISTS, blogListPath, type BlogList } from "../lib/items";
+
+interface Props {
+  /** The list showing. */
+  here: BlogList;
+}
+
+const { here } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<ViewSwitch
+  label={t("nav.blog")}
+  views={BLOG_LISTS.map((l) => [t(`nav.${l}`), ctx.href(blogListPath(l)), l === here] as const)}
+/>
