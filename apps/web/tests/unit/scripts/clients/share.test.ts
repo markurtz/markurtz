@@ -3,7 +3,7 @@
 
 // The share sheet, worded by how many photos it shares, the link it makes and copies, and
 // downloads: one by one for a selection or a filter, and the zip for all of a whole link.
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   BASE,
   fakeWorker,
@@ -122,13 +122,23 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
 });
 
 describe("downloads", { tags: ["sanity"] }, () => {
+  // Each photo's download starts on a timer: every test lets them run before it ends, so none
+  // fires after the page is gone.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("a whole gallery with no zip goes photo by photo, and a dead link stays on the page", async () => {
     const worker = fakeWorker({ zip: false });
     const { assign } = await openPortal(worker);
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
     q("[data-download-view]").click();
     await flush();
     expect(toast()).toBe("Starting 4 downloads. Your browser may ask once to allow them.");
+    // The four start a little apart; the test waits for the last, so none starts after it ends.
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(4), { timeout: 3000 });
     worker.fail(403);
     q("[data-download-view]").click();
     await flush();
