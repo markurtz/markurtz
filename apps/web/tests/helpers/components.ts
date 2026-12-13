@@ -38,10 +38,10 @@ export const PHOTO = "studio/antarctica/01";
 export const filmed: Work = buildWork({
   slug: "antarctica",
   title: "Antarctica",
-  photos: [PHOTO, "workshop/coffee-table/01", "workshop/pet-shelf/01"],
+  photos: [PHOTO, "lab/projects/coffee-table/01", "lab/projects/pet-shelf/01"],
   film: { key: "studio/antarctica/film", dur: "1:00" },
 });
-export const photos: Work = buildWork({ photos: [PHOTO, "workshop/coffee-table/01"] });
+export const photos: Work = buildWork({ photos: [PHOTO, "lab/projects/coffee-table/01"] });
 
 /** A real YouTube id. */
 export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt as string;

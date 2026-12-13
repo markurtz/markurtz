@@ -30,12 +30,12 @@ export const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {
 const DIR = "src/assets/placeholders";
 
 /**
- * Which drawing a key shows. A film or its poster shows the film; a workshop photo shows the build,
+ * Which drawing a key shows. A film or its poster shows the film; a Lab project's photo shows the build,
  * or the design for a project with only a design; anything else is an album photo.
  */
 export const placeholderKind = (key: string): PlaceholderKind => {
   if (/\/film(?:-poster)?$/.test(key)) return "film";
-  const project = /^workshop\/([^/]+)\//.exec(key)?.[1];
+  const project = /^lab\/projects\/([^/]+)\//.exec(key)?.[1];
   if (project === undefined) return "album";
   const views = new Set(content.workshop.filter((w) => w.slug === project).map((w) => w.sub));
   return views.has("designs") && !views.has("builds") ? "design" : "build";

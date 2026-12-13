@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 import { beforeAll, describe, expect, test } from "vitest";
 import { parse, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
@@ -53,6 +53,23 @@ import {
   putEntry,
   dropEntry,
   run,
+  HOME_FIELDS,
+  cameraName,
+  dropPlace,
+  lookupAt,
+  placeLabel,
+  placeOf,
+  publicFilm,
+  putPlace,
+  releaseFiles,
+  shutterOf,
+  details,
+  parseLookup,
+  targetOf,
+  type Lookup,
+  type Place,
+  madeOf,
+  versionFor,
   sequenceOf,
   sidecarOf,
   trackPositions,
@@ -193,10 +210,14 @@ describe("repair rules", { tags: ["sanity"] }, () => {
     expect(photos[0]?.time).toBe("2026:01:11 00:30:00");
   });
 
-  test("a photo lists the fields still missing, and --strip-gps lets location go", () => {
+  test("an album photo lists every field still missing, and a photo taken at home only its camera and time", () => {
     const p = rec("/a/1.jpg", { lens: undefined, time: "2026:01:10 12:00:00" });
     expect(gaps(p)).toEqual(["lens", "offset", "location"]);
-    expect(gaps(p, { stripGps: true })).toEqual(["lens", "offset"]);
+    expect(gaps(p, HOME_FIELDS)).toEqual([]);
+    expect(gaps({ ...p, camera: undefined, time: undefined }, HOME_FIELDS)).toEqual([
+      "camera",
+      "time",
+    ]);
   });
 
   test("sizes never go wider than the original", () => {
@@ -516,11 +537,22 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
         expect.objectContaining({
           width: 2600,
           widths: [480, 960, 1600, 2400],
-          version: one?.source?.sha256.slice(0, 8),
+          version: versionFor(one?.source?.sha256 as string, madeOf(false)),
           alt: "A ship",
           license: "CC BY-NC 4.0",
+          camera: "Sony ILCE-7M4",
+          lens: "FE 24-70mm F2.8 GM II",
+          exposure: { focal: 35, aperture: 4, shutter: "1/500", iso: 200 },
         }),
       );
+      expect(one?.exactLocation).toBeUndefined();
+      // Far from any town, each photo takes the album's own place, with no pin, in the album file.
+      expect(parse(readFileSync(box.albumFile, "utf8")).places).toEqual([
+        {
+          name: "The Antarctic Peninsula",
+          photos: images.filter((i) => i.source).map((i) => i.key),
+        },
+      ]);
       expect(one?.placeholder).toBeUndefined();
       // Each photo gets its blurred preview.
       expect(images.filter((i) => i.version).every((i) => i.preview)).toBe(true);
@@ -537,7 +569,8 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
       expect(listed.filter((k) => keys.includes(k)).toSorted()).toEqual(keys.toSorted());
       expect(new Set(listed).size).toBe(listed.length);
 
-      // Every size keeps the camera, lens, time with offset and place, repairs included.
+      // Every size keeps the camera, lens, settings and time with offset, repairs included, but
+      // never the location.
       const out = mkdtempSync(join(tmpdir(), "sizes-"));
       for (const w of [480, 2400]) {
         const file = join(out, `${w}.webp`);
@@ -554,22 +587,21 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
             "-LensModel",
             "-DateTimeOriginal",
             "-OffsetTimeOriginal",
-            "-GPSLatitude",
-            "-GPSLongitude",
+            "-FNumber",
+            "-GPS:all",
+            "-XMP:all",
             file,
           ]),
         ) as Record<string, unknown>[];
-        expect(tags).toEqual(
-          expect.objectContaining({
-            Make: "Sony",
-            Model: "ILCE-7M4",
-            LensModel: "FE 24-70mm F2.8 GM II",
-            DateTimeOriginal: "2026:01:10 14:10:00",
-            OffsetTimeOriginal: "-03:00",
-            GPSLatitude: -64.805,
-            GPSLongitude: -63.505,
-          }),
-        );
+        expect(tags).toEqual({
+          SourceFile: file,
+          Make: "Sony",
+          Model: "ILCE-7M4",
+          LensModel: "FE 24-70mm F2.8 GM II",
+          DateTimeOriginal: "2026:01:10 14:10:00",
+          OffsetTimeOriginal: "-03:00",
+          FNumber: 4,
+        });
       }
     });
 
@@ -625,6 +657,7 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
       // --clean deletes them only once they have waited 30 days.
       const cleanAt = (day: string): Promise<string[]> =>
         clean({
+          release: () => undefined,
           mediaYaml: box.media,
           storage: bucket,
           yes: true,
@@ -795,10 +828,10 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
     const entry = entries(box.media).find((i) => i.key.startsWith("studio/gaps/"));
     expect([...bucket.objects.keys()]).toEqual([`studio/gaps/01/480-${entry?.version}.webp`]);
     // An album with no placeholders gets the next number, appended to its photos.
-    expect(parse(readFileSync(box.albumFile, "utf8"))).toEqual({ photos: ["studio/gaps/01"] });
+    expect(parse(readFileSync(box.albumFile, "utf8")).photos).toEqual(["studio/gaps/01"]);
   });
 
-  test("--strip-gps leaves the location out of every size", async () => {
+  test("every size loses the location, unless --keep-gps names the photo", async () => {
     const folder = mkdtempSync(join(tmpdir(), "private-"));
     await photo(
       folder,
@@ -821,11 +854,32 @@ describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
       storage: bucket,
       log: () => undefined,
       zoneAt: noZone,
-      stripGps: true,
+      lookupAt: () => undefined,
     });
-    const file = join(folder, "out.webp");
+    const file = join(mkdtempSync(join(tmpdir(), "private-out-")), "out.webp");
     writeFileSync(file, [...bucket.objects.values()][0] as Uint8Array);
     expect(exif(["-s3", "-GPSLatitude", "-Make", file]).trim()).toBe("Sony");
+
+    // Kept on request: new files under a new version, the entry says so, and the old ones retire.
+    const kept = await run({
+      folder,
+      album: "private",
+      yes: true,
+      altFile: alts,
+      mediaYaml: box.media,
+      studioDir: box.studioDir,
+      labelsYaml: box.labelsYaml,
+      storage: bucket,
+      log: () => undefined,
+      zoneAt: noZone,
+      lookupAt: () => undefined,
+      keepGps: ["IMG_1.jpg"],
+    });
+    expect(kept.steps.map((s) => s.do)).toEqual(["replace"]);
+    const entry = entries(box.media).find((i) => i.source?.name === "IMG_1.jpg");
+    expect(entry?.exactLocation).toBe(true);
+    writeFileSync(file, bucket.objects.get(kept.uploaded[0] as string) as Uint8Array);
+    expect(exif(["-s3", "-n", "-GPSLatitude", file]).trim()).toBe("40.7");
   });
 });
 
@@ -982,7 +1036,7 @@ describe("the plan's printout", { tags: ["sanity"] }, () => {
     [
       { do: "replace", file: "/f/IMG_1.jpg", entry },
       false,
-      "replace  IMG_1.jpg  → studio/a/01  (changed since 0123abcd)",
+      "replace  IMG_1.jpg  → studio/a/01  (changed or made a new way since 0123abcd)",
     ],
     [
       { do: "missing", file: "/f/IMG_1.jpg", entry, absent: ["studio/a/01/480-0123abcd.webp"] },
@@ -1153,10 +1207,19 @@ describe("the command line", { tags: ["sanity"] }, () => {
     [["pics", "--track", "t.gpx", "--shift=-01:00"], { track: "t.gpx", shift: "-01:00" }],
     [["pics", "--near-minutes", "10", "--near-km=0.5"], { nearMinutes: 10, nearKm: 0.5 }],
     [
-      ["pics", "--allow-missing", "--strip-gps", "--prune", "--tags-only", "--yes"],
+      [
+        "pics",
+        "--allow-missing",
+        "--keep-gps",
+        "A.jpg",
+        "--keep-gps=B.jpg",
+        "--prune",
+        "--tags-only",
+        "--yes",
+      ],
       {
         allowMissing: true,
-        stripGps: true,
+        keepGps: ["A.jpg", "B.jpg"],
         prune: true,
         tagsOnly: true,
         yes: true,
@@ -1171,6 +1234,10 @@ describe("the command line", { tags: ["sanity"] }, () => {
       },
     ],
     [["pics", "--album"], { album: undefined }],
+    [
+      ["pics", "--project", "desk", "--recipe=chili", "--post", "p", "--place", "Antarctica"],
+      { project: "desk", recipe: "chili", post: "p", place: "Antarctica" },
+    ],
   ])("%j", (argv, want) => {
     expect(parseArgs(argv)).toMatchObject(want);
   });
@@ -1338,7 +1405,7 @@ describe("with exiftool and ffmpeg", { tags: ["regression"], timeout: TOOL_TIMEO
         altFile: join(tempDir({ "a.yaml": "IMG_1.jpg: A\n" }), "a.yaml"),
         log: () => undefined,
       });
-      expect(parse(readFileSync(box.albumFile, "utf8"))).toEqual({
+      expect(parse(readFileSync(box.albumFile, "utf8"))).toMatchObject({
         retired: [4],
         photos: ["studio/retired-only/05"],
       });
@@ -1504,6 +1571,16 @@ describe("with exiftool and ffmpeg", { tags: ["regression"], timeout: TOOL_TIMEO
     bucket.objects.delete(keys[0] as string);
     const again = await run(base);
     expect(again.uploaded).toEqual([keys[0]]);
+    // A film made the old way is made again: its location comes out, under a new version.
+    const doc = parseDocument(readFileSync(box.media, "utf8"));
+    const filmNode = (doc.get("films") as YAMLSeq<YAMLMap>).items.find(
+      (i) => i.get("key") === "studio/film-album/film",
+    ) as YAMLMap;
+    filmNode.set("version", "0123abcd");
+    writeFileSync(box.media, doc.toString({ lineWidth: 0 }));
+    const remade = await run(base);
+    expect(remade.steps.map((s) => s.do)).toEqual(["replace"]);
+    expect(remade.uploaded).toHaveLength(2);
   });
 });
 
@@ -1536,6 +1613,7 @@ const retiredBox = (
   const lines: string[] = [];
   const go = (more: Partial<Parameters<typeof clean>[0]> = {}) =>
     clean({
+      release: () => undefined,
       mediaYaml: join(dir, "media.yaml"),
       storage: bucket,
       log: (l) => lines.push(l),
@@ -1686,6 +1764,7 @@ describe("media tool robustness", { tags: ["regression"] }, () => {
       });
       expect(
         await clean({
+          release: () => undefined,
           mediaYaml: join(dir, "media.yaml"),
           storage: memory(),
           log: () => undefined,
@@ -1703,3 +1782,545 @@ describe("media tool robustness", { tags: ["regression"] }, () => {
     });
   });
 });
+
+const antarctica: Place = { name: "Antarctica" };
+/** What the lookup finds, some km away. */
+const near = (km: number, more: Partial<Lookup> = {}): Lookup => ({
+  town: "Ísafjörður",
+  region: "Westfjords",
+  country: "Iceland",
+  pin: [66.0747, -23.1351],
+  km,
+  ...more,
+});
+
+describe("places", { tags: ["sanity"] }, () => {
+  test("a town within 50 km names the place, its region within 250 km, else the album's own", () => {
+    expect(placeOf(near(12), antarctica)).toEqual({
+      name: "Ísafjörður",
+      country: "Iceland",
+      pin: [66.0747, -23.1351],
+    });
+    expect(placeOf(near(50.1), antarctica)).toEqual(
+      expect.objectContaining({ name: "Westfjords" }),
+    );
+    expect(placeOf(near(120, { region: undefined }), antarctica).name).toBe("Iceland");
+    expect(placeOf(near(250.1), antarctica)).toBe(antarctica);
+    expect(placeOf(undefined, antarctica)).toBe(antarctica);
+    expect(placeOf(near(10, { town: undefined }), antarctica)).toBe(antarctica);
+    expect(placeLabel({ name: "Seltjarnarnes", country: "Iceland" })).toBe(
+      "Seltjarnarnes, Iceland",
+    );
+  });
+
+  test("exiftool's answer reads as a town, its country and pin, or as nothing found", () => {
+    expect(
+      parseLookup({
+        GeolocationCity: "Paris",
+        GeolocationRegion: "",
+        GeolocationCountry: "France",
+        GeolocationPosition: "48.8535 2.3487",
+        GeolocationDistance: 3.2,
+      }),
+    ).toEqual({ town: "Paris", country: "France", pin: [48.8535, 2.3487], km: 3.2 });
+    expect(parseLookup({ GeolocationDistance: 9 })).toEqual({ km: 9 });
+    expect(parseLookup({ SourceFile: "/dev/null" })).toBeUndefined();
+  });
+
+  test("a photo is filed under one place, and a place with no photos left goes", () => {
+    const doc = parseDocument("photos: []\n");
+    putPlace(doc, "studio/a/01", { name: "Paris", country: "France", pin: [48.85, 2.35] });
+    putPlace(doc, "studio/a/02", { name: "Paris", country: "France", pin: [48.85, 2.35] });
+    putPlace(doc, "studio/a/03", { name: "Antarctica" });
+    putPlace(doc, "studio/a/01", { name: "Nice", country: "France" });
+    expect(doc.toJS().places).toEqual([
+      { name: "Paris", country: "France", pin: [48.85, 2.35], photos: ["studio/a/02"] },
+      { name: "Antarctica", photos: ["studio/a/03"] },
+      { name: "Nice", country: "France", photos: ["studio/a/01"] },
+    ]);
+    putPlace(doc, "studio/a/03", undefined);
+    dropPlace(doc, "studio/a/02");
+    dropPlace(doc, "studio/a/01");
+    expect(doc.toJS()).toEqual({ photos: [] });
+  });
+});
+
+describe("camera details", { tags: ["sanity"] }, () => {
+  test.each([
+    ["Canon", "Canon EOS R8", "Canon EOS R8"],
+    ["Sony", "ILCE-7M4", "Sony ILCE-7M4"],
+    [undefined, "iPhone 16 Pro", "iPhone 16 Pro"],
+    ["Apple", undefined, "Apple"],
+    [undefined, undefined, undefined],
+  ])("%s and %s make %s", (make, model, want) => {
+    expect(cameraName(make, model)).toBe(want);
+  });
+
+  test.each([
+    [0.002, "1/500"],
+    [1 / 3, "0.33s"],
+    [0.25, "1/4"],
+    [2, "2s"],
+    [30, "30s"],
+  ])("%s seconds is %s", (seconds, want) => {
+    expect(shutterOf(seconds)).toBe(want);
+  });
+
+  test("a photo whose camera recorded no settings has none", async () => {
+    const file = await photo(tempDir(), "IMG_1.jpg", { exposure: false }, 32);
+    expect(readPhotos([file])[0]?.exposure).toBeUndefined();
+    expect(details(readPhotos([file])[0])).toEqual({
+      taken: undefined,
+      camera: "Sony ILCE-7M4",
+      lens: "FE 24-70mm F2.8 GM II",
+      exposure: undefined,
+    });
+  });
+
+  test("the site's schema takes the details and an album's places, and refuses a bad shutter", () => {
+    const image = {
+      key: "lab/projects/desk/01",
+      width: 10,
+      height: 10,
+      widths: [10],
+      version: "0123abcd",
+      alt: "A desk",
+      license: "CC BY-NC 4.0",
+      preview: "data:image/webp;base64,AAAA",
+      camera: "Canon EOS R8",
+      lens: "RF24-240mm F4-6.3 IS USM",
+      exposure: { focal: 35, aperture: 4, shutter: "1/500", iso: 200 },
+    };
+    expect(mediaSchema.safeParse({ images: [image], films: [] }).success).toBe(true);
+    expect(
+      mediaSchema.safeParse({
+        images: [{ ...image, exposure: { shutter: "fast" } }],
+        films: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      mediaSchema.safeParse({ images: [{ ...image, key: "workshop/desk/01" }], films: [] }).success,
+    ).toBe(false);
+  });
+});
+
+/** The version a photo made today has. */
+const madeToday = (_e: Entry, hash: string): string => versionFor(hash, madeOf(false));
+
+describe("versions", { tags: ["sanity"] }, () => {
+  test("the way a file is made is part of its version", () => {
+    const source = "a".repeat(64);
+    const versions = [
+      versionFor(source, madeOf(false)),
+      versionFor(source, madeOf(false, true)),
+      versionFor(source, madeOf(true)),
+      versionFor("b".repeat(64), madeOf(false)),
+    ];
+    expect(new Set(versions).size).toBe(4);
+    expect(versions.every((v) => /^[0-9a-f]{8}$/.test(v))).toBe(true);
+    expect(versionFor(source, madeOf(false))).toBe(versions[0]);
+  });
+
+  test("an entry made the old way is replaced, though its source is the same", () => {
+    const doc = parseDocument(`images:
+  - { key: studio/a/01, width: 1, height: 1, widths: [480], version: aaaaaaaa, source: { name: A.jpg, sha256: ${sha("a")} }, alt: A, license: L }
+films: []
+`);
+    const steps = plan(
+      "a",
+      { films: [], photos: ["/f/A.jpg"] },
+      doc,
+      [],
+      new Set(),
+      () => sha("a"),
+      [],
+      madeToday,
+    );
+    expect(steps.map((s) => s.do)).toEqual(["replace"]);
+    // Without a check of the version, only the source counts.
+    expect(
+      plan("a", { films: [], photos: ["/f/A.jpg"] }, doc, [], new Set(), () => sha("a")).map(
+        (s) => s.do,
+      ),
+    ).toEqual(["missing"]);
+  });
+});
+
+const releaseMedia = `images:
+- { key: studio/a/01, width: 1, height: 1, widths: [480, 960], version: 0123abcd }
+films:
+- { key: studio/a/film, width: 1, height: 1, version: 89abcdef }
+`;
+/** A git that knows some tags and files. */
+const git =
+  (tags: string, files: Record<string, string>) =>
+  (args: readonly string[]): string => {
+    if (args[0] === "tag") return tags;
+    const text = files[String(args[1])];
+    if (text === undefined) throw new Error("no such path");
+    return text;
+  };
+
+describe("the newest release's files", { tags: ["sanity"] }, () => {
+  test("are read from its media.yaml, in the old place for an older release", () => {
+    const now = releaseFiles(
+      git("v0.3.0\nv0.2.1\n", { "v0.3.0:apps/web/src/content/media.yaml": releaseMedia }),
+    );
+    expect(now?.tag).toBe("v0.3.0");
+    expect([...(now?.files ?? [])].toSorted()).toEqual([
+      "studio/a/01/480-0123abcd.webp",
+      "studio/a/01/960-0123abcd.webp",
+      "studio/a/film/poster-89abcdef.jpg",
+      "studio/a/film/video-89abcdef.mp4",
+    ]);
+    expect(
+      releaseFiles(git("v0.1.0\n", { "v0.1.0:src/content/media.yaml": releaseMedia }))?.tag,
+    ).toBe("v0.1.0");
+  });
+
+  test("are none with no release tag, and a release with no media.yaml stops the clean", () => {
+    expect(releaseFiles(git("", {}))).toBeUndefined();
+    expect(() => releaseFiles(git("v9.9.9\n", {}))).toThrow(
+      "v9.9.9 has no media.yaml: can't tell which files the live site uses",
+    );
+  });
+
+  test("--clean keeps a file the newest release names, however long ago it was retired", async () => {
+    const dir = tempDir({
+      "media.yaml": "images: []\nfilms: []\n",
+      "media-retired.yaml": `files:
+  - { file: studio/a/01/480-0123abcd.webp, since: "2026-01-01" }
+  - { file: studio/b/01/480-00000000.webp, since: "2026-01-01" }
+`,
+    });
+    const bucket = memory();
+    await bucket.put("studio/a/01/480-0123abcd.webp", new Uint8Array([1]), "image/webp");
+    await bucket.put("studio/b/01/480-00000000.webp", new Uint8Array([1]), "image/webp");
+    const lines: string[] = [];
+    const deleted = await clean({
+      release: () => ({ tag: "v0.2.1", files: new Set(["studio/a/01/480-0123abcd.webp"]) }),
+      mediaYaml: join(dir, "media.yaml"),
+      storage: bucket,
+      yes: true,
+      log: (l) => lines.push(l),
+      now: () => new Date("2027-06-01T00:00:00Z"),
+    });
+    expect(deleted).toEqual(["studio/b/01/480-00000000.webp"]);
+    expect(bucket.objects.has("studio/a/01/480-0123abcd.webp")).toBe(true);
+    expect(lines).toContain(
+      "wait     studio/a/01/480-0123abcd.webp  (v0.2.1, the newest release, still uses it)",
+    );
+    // It stays on the list, for a later clean once a newer release has dropped it.
+    expect(parse(readFileSync(join(dir, "media-retired.yaml"), "utf8"))).toEqual({
+      files: [{ file: "studio/a/01/480-0123abcd.webp", since: "2026-01-01" }],
+    });
+  });
+
+  test("--clean with no release tag says how to fetch them", async () => {
+    const dir = tempDir({ "media.yaml": "images: []\nfilms: []\n" });
+    const lines: string[] = [];
+    await clean({
+      release: () => undefined,
+      mediaYaml: join(dir, "media.yaml"),
+      storage: memory(),
+      log: (l) => lines.push(l),
+    });
+    expect(lines[0]).toMatch(/^note +no release tag here: fetch the tags/);
+  });
+});
+
+/** A content folder with one of each kind. */
+const content = (): string =>
+  tempDir({
+    "studio/antarctica.yaml": "photos: []\n",
+    "workshop/desk.yaml": "img: lab/projects/desk/01\n",
+    "recipes/chili.yaml": "photos: []\n",
+    "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
+    "posts/an-old-post.yaml": "title: An old post\n",
+  });
+
+describe("what a folder is for", { tags: ["sanity"] }, () => {
+  test("an album by default, or a project, recipe or post by name", () => {
+    const dir = content();
+    expect(targetOf({}, "/pics/antarctica", dir)).toEqual({
+      kind: "album",
+      slug: "antarctica",
+      prefix: "studio/antarctica/",
+      file: join(dir, "studio/antarctica.yaml"),
+    });
+    expect(targetOf({ project: "desk" }, "/pics/x", dir)).toMatchObject({
+      prefix: "lab/projects/desk/",
+      file: join(dir, "workshop/desk.yaml"),
+    });
+    expect(targetOf({ recipe: "chili" }, "/pics/x", dir).prefix).toBe("lab/recipes/chili/");
+    expect(targetOf({ post: "2026-12-a-post" }, "/pics/x", dir)).toMatchObject({
+      prefix: "blog/2026-12-a-post/",
+      file: join(dir, "posts/2026-12-a-post"),
+    });
+    expect(targetOf({ post: "an-old-post" }, "/pics/x", dir).file).toBe(
+      join(dir, "posts/an-old-post.yaml"),
+    );
+  });
+
+  test("two names, a missing file or a bad slug stop, naming it", () => {
+    const dir = content();
+    expect(() => targetOf({ album: "antarctica", project: "desk" }, "/p", dir)).toThrow(
+      "Name one of --album, --project, --recipe and --post",
+    );
+    expect(() => targetOf({ recipe: "soup" }, "/p", dir)).toThrow(/^No recipe "soup"/);
+    expect(() => targetOf({ project: "../desk" }, "/p", dir)).toThrow(/^No project/);
+    expect(() => targetOf({}, "/pics/holiday", dir)).toThrow(
+      '"holiday" is not a Studio album\'s slug',
+    );
+  });
+});
+
+/** A copy of the content with one Lab project, a recipe and a post, and its media.yaml. */
+const home = async (): Promise<{
+  folder: string;
+  root: string;
+  base: Parameters<typeof run>[0];
+  bucket: ReturnType<typeof memory>;
+  lines: string[];
+}> => {
+  const root = tempDir({
+    "media.yaml": `images:
+  - { key: lab/projects/desk/01, width: 800, height: 534, widths: [800], placeholder: true }
+films: []
+`,
+    "labels.yaml": "media:\n  subject: []\n  people: []\n  theme: []\n",
+    "studio/antarctica.yaml": "photos: []\n",
+    "workshop/desk.yaml": "slug: desk\nimg: lab/projects/desk/01\n",
+    "recipes/chili.yaml": "slug: chili\n",
+    "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
+  });
+  const folder = join(tempDir(), "covers");
+  mkdirSync(folder);
+  // Taken at home: no lens or location, which doesn't stop the run.
+  await photo(folder, "IMG_1.jpg", { time: "2026:01:10 14:00:00", lens: false }, 600);
+  await photo(folder, "IMG_2.jpg", { time: "2026:01:10 14:05:00", lat: 40.7, lon: -74 }, 600);
+  const bucket = memory();
+  const lines: string[] = [];
+  return {
+    folder,
+    root,
+    bucket,
+    lines,
+    base: {
+      folder,
+      yes: true,
+      altFile: join(
+        tempDir({ "a.yaml": "IMG_1.jpg: The desk\nIMG_2.jpg: Its drawer\n" }),
+        "a.yaml",
+      ),
+      mediaYaml: join(root, "media.yaml"),
+      studioDir: join(root, "studio"),
+      labelsYaml: join(root, "labels.yaml"),
+      storage: bucket,
+      log: (l: string) => lines.push(l),
+      zoneAt: noZone,
+      lookupAt: () => {
+        throw new Error("photos taken at home are never looked up");
+      },
+    },
+  };
+};
+
+describe(
+  "with exiftool: places and photos taken at home",
+  {
+    tags: ["sanity"],
+    timeout: TOOL_TIMEOUT,
+  },
+  () => {
+    test("the lookup names a town, a region, or nothing far out at sea and in Antarctica", async () => {
+      const probe = await photo(tempDir(), "probe.jpg", {}, 32);
+      const look = lookupAt(probe);
+      const album: Place = { name: "The album" };
+      // Petra: the town beside it.
+      expect(placeOf(look(30.3285, 35.4444), album)).toEqual(
+        expect.objectContaining({ name: "Wādī Mūsá", country: "Jordan" }),
+      );
+      // In the Westfjords, 53 km from the nearest town: its region.
+      expect(placeOf(look(65.6, -23.2), album)).toEqual(
+        expect.objectContaining({ name: "Westfjords", country: "Iceland" }),
+      );
+      // The Antarctic coast, over 1,100 km from a town in Chile, and the mid-Atlantic.
+      expect(placeOf(look(-65.17, -64.14), album)).toBe(album);
+      expect(placeOf(look(37, -40), album)).toBe(album);
+      // About 200 km from any town: never a town's name.
+      const remote = look(-75, 0);
+      expect(placeOf(remote, album)).toBe(album);
+    });
+
+    test("an album photo's place is asked about once, kept for later photos, and never its spot", async () => {
+      const folder = join(tempDir(), "iceland-2025");
+      mkdirSync(folder);
+      const at = { time: "2026:01:10 14:00:00", offset: "+00:00", lat: 64.15, lon: -21.94 };
+      await photo(folder, "IMG_1.jpg", at, 600);
+      const box = sandbox("iceland-2025");
+      const bucket = memory();
+      const questions: string[] = [];
+      const base = {
+        folder,
+        altFile: join(tempDir({ "a.yaml": "IMG_1.jpg: One\nIMG_2.jpg: Two\n" }), "a.yaml"),
+        mediaYaml: box.media,
+        studioDir: box.studioDir,
+        labelsYaml: box.labelsYaml,
+        storage: bucket,
+        log: () => undefined,
+        zoneAt: noZone,
+        ask: async (q: string) => {
+          questions.push(q);
+          return q.startsWith("Name for") ? "Reykjavík" : "y";
+        },
+      };
+      writeFileSync(join(dirname(box.media), "place-names.yaml"), "names:\n");
+      await run(base);
+      expect(questions[0]).toBe('Name for Seltjarnarnes, Iceland (Enter keeps "Seltjarnarnes"): ');
+      expect(parse(readFileSync(join(dirname(box.media), "place-names.yaml"), "utf8"))).toEqual({
+        names: { "Seltjarnarnes, Iceland": "Reykjavík" },
+      });
+      await photo(folder, "IMG_2.jpg", { ...at, time: "2026:01:10 15:00:00" }, 600);
+      questions.length = 0;
+      await run(base);
+      expect(questions).toEqual(["Go ahead with 1 change(s)? [y/N] "]);
+      // Enter keeps the name found, and that's remembered too.
+      await photo(
+        folder,
+        "IMG_3.jpg",
+        { ...at, time: "2026:01:11 09:00:00", lat: 66.07, lon: -23.13 },
+        600,
+      );
+      writeFileSync(base.altFile, "IMG_1.jpg: One\nIMG_2.jpg: Two\nIMG_3.jpg: Three\n");
+      await run({ ...base, ask: async (q) => (q.startsWith("Name for") ? "" : "y") });
+      expect(
+        parse(readFileSync(join(dirname(box.media), "place-names.yaml"), "utf8")).names,
+      ).toEqual({ "Seltjarnarnes, Iceland": "Reykjavík", "Ísafjörður, Iceland": "Ísafjörður" });
+      const places = parse(readFileSync(box.albumFile, "utf8")).places as {
+        name: string;
+        pin: number[];
+        photos: string[];
+      }[];
+      expect(places).toHaveLength(2);
+      expect(places[0]).toMatchObject({ name: "Reykjavík", country: "Iceland" });
+      expect(places[0]?.photos).toHaveLength(2);
+      // The pin is the town's, not where the photo was taken.
+      expect(places[0]?.pin).not.toEqual([64.15, -21.94]);
+    });
+
+    test("--place names the place of every photo in the run", async () => {
+      const { base, box } = await setup("drifting");
+      await run({
+        ...base,
+        yes: true,
+        place: "The Drake Passage",
+        altFile: join(tempDir({ "a.yaml": "IMG_1.jpg: Sea\n" }), "a.yaml"),
+        log: () => undefined,
+      });
+      expect(parse(readFileSync(box.albumFile, "utf8")).places).toEqual([
+        { name: "The Drake Passage", photos: ["studio/drifting/01"] },
+      ]);
+    });
+
+    test("a Lab project's cover fills its placeholder, the rest follow it, and none keeps a location", async () => {
+      const { root, base, bucket } = await home();
+      const result = await run({ ...base, project: "desk" });
+      expect(result.steps.map((s) => ("key" in s ? s.key : ""))).toEqual([
+        "lab/projects/desk/01",
+        "lab/projects/desk/02",
+      ]);
+      expect(parse(readFileSync(join(root, "workshop/desk.yaml"), "utf8"))).toEqual({
+        slug: "desk",
+        img: "lab/projects/desk/01",
+        photos: ["lab/projects/desk/02"],
+      });
+      const images = entries(join(root, "media.yaml"));
+      expect(images.map((i) => i.key)).toEqual(["lab/projects/desk/01", "lab/projects/desk/02"]);
+      expect(images[0]).toMatchObject({ camera: "Sony ILCE-7M4", alt: "The desk" });
+      expect(images[0]?.lens).toBeUndefined();
+      const out = join(tempDir(), "out.webp");
+      for (const bytes of bucket.objects.values()) {
+        writeFileSync(out, bytes);
+        expect(exif(["-s3", "-GPS:all", out]).trim()).toBe("");
+      }
+    });
+
+    test("a recipe's photos go in its list, and a post's keys are printed with its file untouched", async () => {
+      const { root, base, lines } = await home();
+      await run({ ...base, recipe: "chili" });
+      expect(parse(readFileSync(join(root, "recipes/chili.yaml"), "utf8"))).toEqual({
+        slug: "chili",
+        photos: ["lab/recipes/chili/01", "lab/recipes/chili/02"],
+      });
+      lines.length = 0;
+      await run({ ...base, post: "2026-12-a-post" });
+      expect(lines.filter((l) => l.startsWith("key "))).toEqual([
+        "key      IMG_1.jpg  blog/2026-12-a-post/01",
+        "key      IMG_2.jpg  blog/2026-12-a-post/02",
+      ]);
+      expect(readFileSync(join(root, "posts/2026-12-a-post/index.mdx"), "utf8")).toBe(
+        "---\ntitle: A post\n---\n",
+      );
+      // A post's photo gone from the folder is pruned from media.yaml alone.
+      rmSync(join(base.folder, "IMG_2.jpg"));
+      await run({ ...base, post: "2026-12-a-post", prune: true });
+      expect(entries(join(root, "media.yaml")).map((i) => i.key)).not.toContain(
+        "blog/2026-12-a-post/02",
+      );
+    });
+
+    test("a film, --keep-gps or --place outside an album stops before anything changes", async () => {
+      const { folder, base, bucket } = await home();
+      await expect(run({ ...base, project: "desk", keepGps: ["IMG_2.jpg"] })).rejects.toThrow(
+        /^--keep-gps and --place are for Studio albums/,
+      );
+      await expect(run({ ...base, recipe: "chili", place: "Home" })).rejects.toThrow(
+        /^--keep-gps and --place are for Studio albums/,
+      );
+      writeFileSync(join(folder, "clip.mp4"), "a film");
+      await expect(run({ ...base, project: "desk" })).rejects.toThrow(
+        "Only a Studio album has a film: take clip.mp4 out",
+      );
+      expect(bucket.objects.size).toBe(0);
+    });
+
+    test("--keep-gps must name a photo in the folder", async () => {
+      const { base } = await setup("keep-what");
+      await expect(run({ ...base, yes: true, keepGps: ["NOPE.jpg"] })).rejects.toThrow(
+        /^--keep-gps NOPE\.jpg: no such photo/,
+      );
+    });
+  },
+);
+
+describe(
+  "with exiftool and ffmpeg: a film's location",
+  {
+    tags: ["regression"],
+    timeout: TOOL_TIMEOUT,
+  },
+  () => {
+    test("a published film loses the location its camera recorded, unless kept", () => {
+      const dir = tempDir();
+      const film = join(dir, "clip.mp4");
+      execFileSync("ffmpeg", [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=teal:s=64x36:d=1",
+        "-pix_fmt",
+        "yuv420p",
+        film,
+      ]);
+      exif(["-q", "-overwrite_original", "-Keys:GPSCoordinates=40.7, -74, 10", film]);
+      expect(exif(["-s3", "-n", "-GPSCoordinates", film]).trim()).not.toBe("");
+      const out = publicFilm(film, join(dir, "public.mp4"));
+      expect(out).toBe(join(dir, "public.mp4"));
+      expect(exif(["-s3", "-GPSCoordinates", "-GPSLatitude", out]).trim()).toBe("");
+      expect(publicFilm(film, join(dir, "kept.mp4"), true)).toBe(film);
+    });
+  },
+);

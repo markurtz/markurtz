@@ -209,6 +209,8 @@ export const schemasFor = (labels: Labels) => {
       desc: text,
       year,
       img: text.nullable(),
+      /** Photos after its cover, in media.yaml; media:studio --project adds them. */
+      photos: z.array(text).optional(),
       yt: text.optional(),
       tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
       pin: z.boolean().optional(),
@@ -258,6 +260,20 @@ export const schemasFor = (labels: Labels) => {
      * never comes back for a different photo.
      */
     retired: z.array(z.number().int().positive()).optional(),
+    /**
+     * Where its photos were taken, from media:studio: each place's name, country and the pin of
+     * its town (never a photo's own spot), with the keys of the photos taken there.
+     */
+    places: z
+      .array(
+        z.strictObject({
+          name: text,
+          country: text.optional(),
+          pin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).optional(),
+          photos: z.array(text).min(1),
+        }),
+      )
+      .optional(),
     /** Its film: the key in media.yaml and its length. */
     film: z
       .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
@@ -403,6 +419,24 @@ const mediaFacts = {
   license: text.optional(),
   /** A line shown under it where a page shows captions. */
   caption: text.optional(),
+  /** The camera it was taken with, from its EXIF. */
+  camera: text.optional(),
+  /** The lens it was taken with, from its EXIF. */
+  lens: text.optional(),
+  /** The settings it was taken with: focal length in mm, f-number, shutter and ISO. */
+  exposure: z
+    .strictObject({
+      focal: z.number().positive().optional(),
+      aperture: z.number().positive().optional(),
+      shutter: z
+        .string()
+        .regex(/^(?:1\/\d+|\d+(?:\.\d+)?s)$/, "a shutter time, such as 1/500 or 2s")
+        .optional(),
+      iso: z.number().int().positive().optional(),
+    })
+    .optional(),
+  /** Its files keep their exact location (media:studio --keep-gps); every other one has none. */
+  exactLocation: z.literal(true).optional(),
 };
 
 /** The bytes a base64 string decodes to. */

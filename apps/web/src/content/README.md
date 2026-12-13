@@ -123,6 +123,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `desc` | yes | text | One or two lines on what it is, shown on its card. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `img` | yes | text or nothing (`null`) | Its picture's key in media.yaml. |
+| `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
 | `yt` | no | text | Its YouTube video's id. |
 | `tags` | yes | a list of one of the workshop tag labels | What it's about: its filters on the site. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
@@ -152,6 +153,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
 | `photos` | no | a list of text | Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. |
 | `retired` | no | a list of a whole number | Photo numbers --prune removed, which media:studio never gives out again, so an address never comes back for a different photo. |
+| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
@@ -222,14 +224,14 @@ Each of `groups`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption` | Every photo and picture. |
-| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption` | Every film. |
+| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation` | Every photo and picture. |
+| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation` | Every film. |
 
 Each of `images`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `key` | yes | text matching `^(site\|studio\|workshop\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
+| `key` | yes | text matching `^(site\|studio\|lab\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
 | `width` | yes | a whole number | Its width in pixels. |
 | `height` | yes | a whole number | Its height in pixels. |
 | `widths` | yes | a list of a whole number | The widths it's stored at on the media host. |
@@ -243,12 +245,16 @@ Each of `images`:
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
 | `caption` | no | text | A line shown under it where a page shows captions. |
+| `camera` | no | text | The camera it was taken with, from its EXIF. |
+| `lens` | no | text | The lens it was taken with, from its EXIF. |
+| `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
+| `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
 
 Each of `films`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `key` | yes | text matching `^(site\|studio\|workshop\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
+| `key` | yes | text matching `^(site\|studio\|lab\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
 | `width` | yes | a whole number | Its width in pixels. |
 | `height` | yes | a whole number | Its height in pixels. |
 | `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
@@ -260,6 +266,10 @@ Each of `films`:
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
 | `caption` | no | text | A line shown under it where a page shows captions. |
+| `camera` | no | text | The camera it was taken with, from its EXIF. |
+| `lens` | no | text | The lens it was taken with, from its EXIF. |
+| `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
+| `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
 
 ### Page files
 

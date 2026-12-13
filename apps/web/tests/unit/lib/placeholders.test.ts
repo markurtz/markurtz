@@ -24,7 +24,7 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
     ["studio/an-album/02", "album"],
     ["studio/antarctica/film", "film"],
     ["studio/antarctica/film-poster", "film"],
-    ["workshop/no-such-project/01", "build"],
+    ["lab/projects/no-such-project/01", "build"],
   ])("%s shows the %s drawing", (key, kind) => {
     expect(placeholderKind(key)).toBe(kind);
   });
@@ -44,8 +44,8 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/placeholders"),
     );
-    expect(fresh.placeholderKind("workshop/plans-only/01")).toBe("design");
-    expect(fresh.placeholderKind("workshop/made/01")).toBe("build");
+    expect(fresh.placeholderKind("lab/projects/plans-only/01")).toBe("design");
+    expect(fresh.placeholderKind("lab/projects/made/01")).toBe("build");
   });
 
   test("the image and the file name the same drawing", () => {

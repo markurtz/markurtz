@@ -27,73 +27,73 @@ images:
     credit: Mark Kurtz
     license: CC BY-NC 4.0
     preview: data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoQAAsAAsBMJZQCdAEPEJk26wbzAAD+8ldg+un8w7Py2ZeHBXxCJ10zP2gW7jeAwkO6fUziIo6NJ0jAAAA=
-  - key: workshop/coffee-table/01
+  - key: lab/projects/coffee-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/pet-shelf/01
+  - key: lab/projects/pet-shelf/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/kitchen-table/01
+  - key: lab/projects/kitchen-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/queen-bed/01
+  - key: lab/projects/queen-bed/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/curved-bar-and-shelving/01
+  - key: lab/projects/curved-bar-and-shelving/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/couches/01
+  - key: lab/projects/couches/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/entryway-bench/01
+  - key: lab/projects/entryway-bench/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/dining-table/01
+  - key: lab/projects/dining-table/01
     width: 800
     height: 534
     widths:
       - 800
     placeholder: true
-  - key: workshop/entertainment-center/01
+  - key: lab/projects/entertainment-center/01
     width: 800
     height: 522
     widths:
       - 800
     placeholder: true
-  - key: workshop/roof-deck-sectional/01
+  - key: lab/projects/roof-deck-sectional/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: workshop/fj-cruiser-bass-lights/01
+  - key: lab/projects/fj-cruiser-bass-lights/01
     width: 800
     height: 533
     widths:
       - 800
     placeholder: true
-  - key: workshop/first-robotics-robot/01
+  - key: lab/projects/first-robotics-robot/01
     width: 800
     height: 533
     widths:

@@ -18,6 +18,8 @@ export interface Fixture {
   readonly lat?: number;
   readonly lon?: number;
   readonly lens?: boolean;
+  /** Whether the camera recorded its settings (default yes). */
+  readonly exposure?: boolean;
   /** Lightroom keywords, as lr:hierarchicalSubject paths. */
   readonly keywords?: readonly string[];
 }
@@ -36,6 +38,8 @@ export const photo = async (
     .jpeg()
     .toFile(file);
   const args = ["-q", "-overwrite_original", "-Make=Sony", "-Model=ILCE-7M4"];
+  if (f.exposure !== false)
+    args.push("-FocalLength=35", "-FNumber=4", "-ExposureTime=0.002", "-ISO=200");
   if (f.lens !== false) args.push("-LensModel=FE 24-70mm F2.8 GM II");
   if (f.time) args.push(`-DateTimeOriginal=${f.time}`);
   if (f.offset) args.push(`-OffsetTimeOriginal=${f.offset}`);
