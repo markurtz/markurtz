@@ -650,10 +650,6 @@
   grid-template-columns: repeat(6, 1fr);
 }
 
-/* Post rows */
-@media (min-width: 720px) {
-}
-
 /* Blog: posts as full-width cards like the papers, the cover on the right */
 .bc {
   display: grid;
@@ -722,13 +718,6 @@
   .bc-thumb {
     order: -1;
   }
-}
-.say {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px 40px;
 }
 
 /* In a mosaic the title stays over the large photo */

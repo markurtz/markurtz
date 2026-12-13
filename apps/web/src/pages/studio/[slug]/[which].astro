@@ -22,6 +22,7 @@ import {
   itemLinks,
   itemName,
   itemPath,
+  photoDetails,
   studioItemsOf,
   workKick,
   workWhen,
@@ -57,6 +58,7 @@ const near = (d: number): [string, string] | null => {
       ];
 };
 const [w, h] = key ? dims(key) : [16, 9];
+const details = photoDetails(content.media.images.find((i) => i.key === key));
 const workHref = ctx.href(`studio/${s.slug}/`);
 ---
 
@@ -78,6 +80,12 @@ const workHref = ctx.href(`studio/${s.slug}/`);
         <Icon name="pin" />
         <Held text={`${stPlace(s, false)} · ${workWhen(s)}`} />
       </p>
+      {details.length > 0 && (
+        <p class="muted item-meta item-details">
+          <Icon name="camera" />
+          <span>{details.join(" · ")}</span>
+        </p>
+      )}
     </div>
     <div class="frame">
       <figure class="item-fig">

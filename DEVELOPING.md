@@ -104,6 +104,7 @@ mise loads a local `.env` (ignored by git) if you keep one. `studio`, `gallery` 
 | `MEDIA_DRIVER`, `R2_*`                                                       | Where `media:studio` uploads: see [Photos and films](#photos-and-films).                                                                                                                                                                           |
 | `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `media:gallery` signs links with and uploads to: see [Client galleries](#client-galleries).                                                                                                                                                   |
 | `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                                   |
+| `WEB_PREVIEW_PORT`, `WEB_DEV_PORT` | The ports the site's browser tests serve the build on (4173) and start the dev server on for the one test that opens it (4322), so two runs on one machine can keep apart. |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 

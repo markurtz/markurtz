@@ -4,9 +4,23 @@
 // The dev server (mise run serve) styles its pages. Vite serves styles there as inline style
 // elements, which the built pages' CSP would block, so a page from the dev server has no CSP
 // (src/lib/config.ts DEV_SERVER). The other browser tests read the built site.
-import { DEV_PORT, expect, test } from "../helpers/e2e";
+import { DEV_PORT, devServer, expect, test } from "../helpers/e2e";
+
+// Until the server starts there is nothing to stop.
+const nothing = (): void => undefined;
 
 test.describe("the dev server", { tag: ["@sanity"] }, () => {
+  // It's the same server for every browser, so one browser checks it, and only this file starts it.
+  test.skip(({ browserName }) => browserName !== "chromium", "one browser is enough");
+  test.describe.configure({ timeout: 120_000 });
+  let stop = nothing;
+  test.beforeAll(async () => {
+    stop = await devServer();
+  });
+  test.afterAll(() => {
+    stop();
+  });
+
   test("a page is styled, with no CSP to block Vite's inline styles", async ({ page }) => {
     const blocked: string[] = [];
     page.on("console", (m) => {

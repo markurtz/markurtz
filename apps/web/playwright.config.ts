@@ -5,9 +5,8 @@
 // which answers a missing path with 404.html and status 404, as GitHub Pages does.
 import { defineConfig, devices } from "@playwright/test";
 
-import { DEV_PORT } from "./tests/helpers/e2e";
+import { PREVIEW_PORT as port } from "./tests/helpers/e2e";
 
-const port = 4173;
 /** The tests written for a phone-size window, which only the phone project runs. */
 const PHONE_ONLY = /phone\.spec\.ts$/;
 const base = `/${(process.env["WEB_BASE_PATH"] ?? "").replace(/^\/+|\/+$/g, "")}/`.replace(
@@ -42,12 +41,6 @@ export default defineConfig({
       url: `http://127.0.0.1:${port}${base}`,
       reuseExistingServer: !process.env.CI,
     },
-    {
-      // The dev server (mise run serve), for the one test that checks it styles its pages.
-      command: `pnpm exec astro dev --ignore-lock --host 127.0.0.1 --port ${DEV_PORT}`,
-      url: `http://127.0.0.1:${DEV_PORT}/`,
-      reuseExistingServer: !process.env.CI,
-      env: { WEB_BASE_PATH: "" },
-    },
+    // The dev server starts only for the one test that opens it (tests/helpers/e2e.ts devServer).
   ],
 });

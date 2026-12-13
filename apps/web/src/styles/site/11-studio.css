@@ -806,6 +806,16 @@
   width: 16px;
   height: 16px;
 }
+/* How a photo was taken, under its place: it wraps on a phone, the icon staying on its first line. */
+.item-details {
+  align-items: flex-start;
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+.item-details .icon {
+  flex: none;
+  margin-top: 3px;
+}
 .item-fig {
   margin: 0 0 clamp(24px, 4vw, 48px);
 }

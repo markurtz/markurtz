@@ -8,6 +8,11 @@
  * timeline before an album has two photos). `web:build` runs it:
  * `node .mise/lib/dead-styles.ts [dist]`, from apps/web/.
  *
+ * Only the places code can name a class count as a use: the strings in scripts and source files,
+ * and a component's class expressions. A word in a comment, in a page's prose or in a variable's
+ * name is not a use, so a class named like an ordinary word (`.note`, `.open`) still has to be
+ * shown somewhere.
+ *
  * A class made from a template (`dot--${language}`, `r-${ratio}`) counts through its prefix. The
  * few that nothing can show are in `ALLOWED`, each with its reason.
  *
@@ -72,7 +77,10 @@ const walk = (dir: string): string[] =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   );
 
-/** What the build ships that can carry a class: the class attributes of its pages, and its scripts. */
+/**
+ * What the build ships that can carry a class: the class attributes of its pages, and the strings
+ * in its scripts.
+ */
 export const shipped = (out: string): { classes: Set<string>; scripts: string } => {
   const classes = new Set<string>();
   let scripts = "";
@@ -81,7 +89,7 @@ export const shipped = (out: string): { classes: Set<string>; scripts: string } 
       const html = readFileSync(file, "utf8");
       for (const m of html.matchAll(/\bclass="([^"]*)"/g))
         for (const name of (m[1] as string).split(/\s+/)) if (name) classes.add(name);
-    } else if (/\.m?js$/.test(file)) scripts += `${readFileSync(file, "utf8")}\n`;
+    } else if (/\.m?js$/.test(file)) scripts += `${namingText(readFileSync(file, "utf8"))}\n`;
   }
   return { classes, scripts };
 };
@@ -94,14 +102,67 @@ export const source = (
   dirs: readonly string[] = SOURCE_DIRS,
 ): { text: string; prefixes: string[] } => {
   let text = "";
+  let raw = "";
   for (const dir of dirs)
     for (const file of walk(dir))
-      if (SOURCE_FILE.test(file) && !file.includes("node_modules"))
-        text += `${readFileSync(file, "utf8")}\n`;
+      if (SOURCE_FILE.test(file) && !file.includes("node_modules")) {
+        const code = readFileSync(file, "utf8");
+        raw += `${code}\n`;
+        text += `${namingText(code)}\n`;
+      }
   const prefixes = [
-    ...new Set([...text.matchAll(/([a-z][\w-]*-)\$\{/g)].map((m) => m[1] as string)),
+    ...new Set([...raw.matchAll(/([a-z][\w-]*-)\$\{/g)].map((m) => m[1] as string)),
   ];
   return { text, prefixes };
+};
+
+/** What comes before a `/` that starts a regular expression rather than dividing. */
+const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof)\s*$/;
+
+/**
+ * The text code can name a class in: every string and template literal, and every Astro class
+ * expression (`class={…}`, `class:list={…}`), with comments and everything else left out.
+ */
+export const namingText = (code: string): string => {
+  const out: string[] = [];
+  // A component's class expressions name classes as object keys too: `{ open: isOpen }`.
+  for (const m of code.matchAll(/\bclass(?::list)?=\{/g)) {
+    let depth = 1;
+    let i = (m.index as number) + m[0].length;
+    const start = i;
+    for (; i < code.length && depth > 0; i++)
+      if (code[i] === "{") depth++;
+      else if (code[i] === "}") depth--;
+    out.push(code.slice(start, i - 1));
+  }
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    const next = code[i + 1];
+    if (c === "/" && next === "/")
+      i = code.indexOf("\n", i) < 0 ? code.length : code.indexOf("\n", i);
+    else if (c === "/" && next === "*")
+      i = code.indexOf("*/", i + 2) < 0 ? code.length : code.indexOf("*/", i + 2) + 1;
+    else if (c === "/" && REGEX_BEFORE.test(code.slice(Math.max(0, i - 8), i))) {
+      // A regular expression: skipped whole, so a quote inside it doesn't start a string.
+      let inClass = false;
+      let j = i + 1;
+      for (; j < code.length && code[j] !== "\n"; j++) {
+        if (code[j] === "\\") j++;
+        else if (code[j] === "[") inClass = true;
+        else if (code[j] === "]") inClass = false;
+        else if (code[j] === "/" && !inClass) break;
+      }
+      i = j;
+    } else if (c === "<" && code.startsWith("!--", i + 1))
+      i = code.indexOf("-->", i) < 0 ? code.length : code.indexOf("-->", i) + 2;
+    else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < code.length && code[j] !== c) j += code[j] === "\\" ? 2 : 1;
+      out.push(code.slice(i + 1, j));
+      i = j;
+    }
+  }
+  return out.join("\n");
 };
 
 /** Whether a script mentions a class name as a whole word. */

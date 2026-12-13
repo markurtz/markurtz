@@ -5,6 +5,7 @@
 // Repository settings as code: `check` reads the file's shape offline,
 // `drift` names each difference from GitHub, and `apply` writes the file, safe to rerun. GitHub
 // is a fake on MSW.
+import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
@@ -155,7 +156,7 @@ describe("token", { tags: ["sanity"] }, () => {
   test("with neither, uses gh's token", () => {
     const bin = tempDir({ gh: "#!/bin/sh\necho from-gh\n" });
     // A script needs its execute bit.
-    require("node:fs").chmodSync(join(bin, "gh"), 0o755);
+    chmodSync(join(bin, "gh"), 0o755);
     withEnv({
       GH_TOKEN: undefined,
       GITHUB_TOKEN: undefined,

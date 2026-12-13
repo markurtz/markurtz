@@ -26,11 +26,6 @@
   background: color-mix(in srgb, var(--color-mark) 14%, transparent);
   color: var(--color-link);
 }
-.timeline {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .tl-titles {
   margin: 10px 0 0;
   padding: 0;
@@ -63,8 +58,6 @@
 }
 .tl-bullets li::marker {
   color: var(--color-mark);
-}
-@media (min-width: 820px) {
 }
 .built {
   margin-top: 22px;

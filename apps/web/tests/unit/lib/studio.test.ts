@@ -25,6 +25,7 @@ import {
   workKick,
   workMeta,
   workWhen,
+  photoDetails,
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
 import { withEnv } from "@markurtz/testing/env";
@@ -250,5 +251,35 @@ describe("a trip's days", { tags: ["sanity"] }, () => {
     const timed = content.media.images.find((i) => i.taken);
     expect(timed).toBeDefined();
     expect(storyDays([timed?.key ?? ""], 1)[0]?.label).toBe("Day 1");
+  });
+});
+
+describe("how a photo was taken", { tags: ["sanity"] }, () => {
+  test("the day where it was taken, then the camera, lens and settings", () => {
+    expect(
+      photoDetails({
+        taken: "2024-12-28T23:25:01-03:00",
+        camera: "Canon EOS R8",
+        lens: "RF24-240mm F4-6.3 IS USM",
+        exposure: { focal: 240, aperture: 6.3, shutter: "1/500", iso: 400 },
+      }),
+    ).toEqual([
+      "Dec 28, 2024",
+      "Canon EOS R8",
+      "RF24-240mm F4-6.3 IS USM",
+      "240 mm",
+      "f/6.3",
+      "1/500 s",
+      "ISO 400",
+    ]);
+  });
+
+  test("a long exposure reads in seconds, and what's unknown is left out", () => {
+    expect(photoDetails({ camera: "Canon EOS R8", exposure: { shutter: "2s" } })).toEqual([
+      "Canon EOS R8",
+      "2 s",
+    ]);
+    expect(photoDetails({})).toEqual([]);
+    expect(photoDetails(undefined)).toEqual([]);
   });
 });
