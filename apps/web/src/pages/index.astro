@@ -11,7 +11,7 @@ import Img from "../components/Img.astro";
 import Section from "../components/Section.astro";
 import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
-import { fill, type HomeKind } from "../lib/cards";
+import { fill, homePicks, type HomeKind } from "../lib/cards";
 import { pageCopy, workBySlug } from "../lib/content";
 import { pageContext } from "../lib/html";
 import { homeStats } from "../lib/metrics";
@@ -109,11 +109,7 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
     >
       <HomeRow
         kind={kind}
-        keys={
-          kind === "studio"
-            ? photosFirst(copy.picks?.[key] ?? [], workBySlug)
-            : (copy.picks?.[key] ?? [])
-        }
+        keys={kind === "studio" ? photosFirst(homePicks(kind), workBySlug) : homePicks(kind)}
       />
     </Section>
   ))}

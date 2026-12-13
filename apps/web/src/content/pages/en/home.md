@@ -41,14 +41,4 @@ sections:
   bench:
     title: Written between projects
     more: See all posts
-picks:
-  built: [llm-compressor, guidellm, speculators]
-  stage: [genai-at-scale, speculators-talk, state-of-compression]
-  pub: [fp4-iclr-2026, bf16-acl-2025, activation-sparsity-icml-2020]
-  made: [roof-deck-sectional, kitchen-table, entryway-bench]
-  road: [antarctica, burning-man-2026, eclipse-cruise-2026]
-  bench:
-    - "Speculators: Standardized, production-ready speculative decoding"
-    - "Fly Eagle(3) fly: Faster inference with vLLM & speculative decoding"
-    - The hidden cost of large language models
 ---

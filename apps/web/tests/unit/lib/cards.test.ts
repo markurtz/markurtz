@@ -26,8 +26,11 @@ import {
   talkKind,
   wf,
   profileOf,
+  homeLevel,
+  homePicks,
+  type HomeKind,
 } from "../../../src/lib/cards";
-import type { Project } from "../../../src/lib/content";
+import { content as data, type Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
   buildFilm,
@@ -356,5 +359,52 @@ describe("profileOf", { tags: ["sanity"] }, () => {
   test("finds a profile by its service's name, and stops the build for one not listed", () => {
     expect(profileOf("GitHub").url).toBe(siteConfig.profiles.find((p) => p.name === "GitHub")?.url);
     expect(() => profileOf("Nowhere")).toThrow("No Nowhere profile in src/site.config.ts");
+  });
+});
+
+describe("Home's picks", { tags: ["sanity"] }, () => {
+  test("a record's level is its priority, or 3 when pinned on a list with none, else 1", () => {
+    expect(homeLevel({ priority: 2, pin: true })).toBe(2);
+    expect(homeLevel({ pin: true })).toBe(3);
+    expect(homeLevel({})).toBe(1);
+  });
+
+  test("each row takes the highest level first, newest first within it, then the next level down", () => {
+    const rows = {
+      software: [data.software, (r: { id: string }) => r.id],
+      talk: [data.talks, (r: { id: string }) => r.id],
+      paper: [data.research, (r: { id: string }) => r.id],
+      project: [data.workshop, (r: { slug: string }) => r.slug],
+      studio: [data.studio, (r: { slug: string }) => r.slug],
+      post: [data.posts, (r: { slug?: string; title: string }) => r.slug ?? r.title],
+    } as const;
+    for (const [kind, [list, key]] of Object.entries(rows)) {
+      const picks = homePicks(kind as HomeKind);
+      expect(picks).toHaveLength(3);
+      const records = picks.map((k) =>
+        (list as readonly Parameters<typeof homeLevel>[0][]).find(
+          (r) => (key as (r: unknown) => string)(r) === k,
+        ),
+      ) as Parameters<typeof homeLevel>[0][];
+      const levels = records.map(homeLevel);
+      // Never a lower level before a higher one, and nothing left out ranks above the last pick.
+      expect(levels).toEqual(levels.toSorted((a, b) => b - a));
+      const left = (list as readonly Parameters<typeof homeLevel>[0][]).filter(
+        (r) => !records.includes(r),
+      );
+      expect(Math.max(...left.map(homeLevel))).toBeLessThanOrEqual(levels.at(-1) as number);
+      // Within a level, in the list's own order: newest first.
+      const at = records.map((r) => (list as readonly unknown[]).indexOf(r));
+      const sameLevelOutOfOrder = at.filter(
+        (n, i) => i > 0 && levels[i] === levels[i - 1] && n < (at[i - 1] as number),
+      );
+      expect(sameLevelOutOfOrder).toEqual([]);
+    }
+    expect(homePicks("talk")).toEqual([
+      "what-survives-compression",
+      "genai-at-scale",
+      "cerebras-ai-day",
+    ]);
+    expect(homePicks("talk", 1)).toEqual(["what-survives-compression"]);
   });
 });

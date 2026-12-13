@@ -23,11 +23,11 @@ describe("index.astro", { tags: ["sanity"] }, () => {
     expect(doors.every((d) => d === "Explore")).toBe(true);
   });
 
-  test("the Studio row leads with an album that has photos", async () => {
+  test("the Studio row leads with the newest of the highest-priority albums", async () => {
     const { doc } = await renderRoute(FILE);
     const row = doc.querySelector("#road-h")?.closest("section") as HTMLElement;
     expect(row.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/albums/antarctica/",
+      "studio/albums/eclipse-cruise-2026/",
     );
   });
 });

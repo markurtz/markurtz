@@ -164,7 +164,7 @@ describe("the built Studio", { tags: ["regression"] }, () => {
     expect(listed).toContain("studio/albums/antarctica/01/");
   });
 
-  test("Antarctica, the album with photos, leads its year on Studio and the home row", () => {
+  test("Antarctica, the album with photos, leads its year on Studio; Home leads with the newest top-priority album", () => {
     const studio = site.pages.get("studio/") as BuiltPage;
     expect(studio.doc.querySelector("#y-2024 article.gc a")?.getAttribute("href")).toBe(
       "../studio/albums/antarctica/",
@@ -172,7 +172,7 @@ describe("the built Studio", { tags: ["regression"] }, () => {
     const home = site.pages.get("") as BuiltPage;
     const row = home.doc.querySelector("#road-h")?.closest("section");
     expect(row?.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/albums/antarctica/",
+      "studio/albums/eclipse-cruise-2026/",
     );
   });
 });
