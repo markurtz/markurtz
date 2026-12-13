@@ -4,7 +4,7 @@
 
 // A place page: its name and a way back to the map, the map zoomed to it, the smaller places inside
 // it, then its photos grouped by album, newest first. Each group links to its whole album; an album
-// with no photos up from here yet shows as its card. Photos keep their album's address.
+// with no photos up from here yet shows as its card. Photos keep their album's address; an album on YouTube has no photo pages, so its photos open the album.
 import Img from "./Img.astro";
 import PageHeader from "./PageHeader.astro";
 import PlaceList from "./PlaceList.astro";
@@ -15,6 +15,7 @@ import { fill, stLine } from "../lib/cards";
 import { content } from "../lib/content";
 import { fit } from "../lib/map";
 import { placePath, type Country, type Place } from "../lib/places";
+import { itemPath, studioItemsOf, workPath } from "../lib/studio";
 
 interface Props {
   country: Country;
@@ -76,7 +77,7 @@ const trail: [string, string][] = [
         <section class="place-album" aria-label={w.title}>
           <div class="place-album-h">
             <h3 class="h3">
-              <a href={ctx.href(`studio/${w.slug}/`)}>{w.title}</a>
+              <a href={ctx.href(workPath(w))}>{w.title}</a>
             </h3>
             <p class="muted">{stLine(w)}</p>
           </div>
@@ -84,7 +85,12 @@ const trail: [string, string][] = [
             <ul class="place-photos" role="list">
               {keys.map((key) => (
                 <li>
-                  <a href={ctx.href(`studio/${w.slug}/${w.photos.indexOf(key) + 1}/`)}>
+                  <a
+                    href={ctx.href(
+                      studioItemsOf(w).length > 0 ? itemPath(w, w.photos.indexOf(key) + 1) : workPath(w),
+                    )}
+                    aria-label={fill("studio.photoTitle", { title: w.title, n: w.photos.indexOf(key) + 1 })}
+                  >
                     <Img key={key} sizes="(min-width: 900px) 33vw, 100vw" />
                   </a>
                 </li>
