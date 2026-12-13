@@ -6,7 +6,9 @@
 // option with its count; a section's topics open in a row under it), search and a year menu, all kept in the address. Pinned work sits at the
 // top as small highlight cards; then every item appears at full size in the timeline, each year a
 // large numeral in a left rail beside its cards. A list with nothing in it yet says so in one line,
-// with no toolbar, count or "no matches" message, since there is nothing to search or filter.
+// with no toolbar, count or "no matches" message, since there is nothing to search or filter. A
+// group whose items carry sub-groups (Recipes' Mains) gives each its own rows under a smaller
+// heading on the rail; the jump bar still links only the groups.
 import EmptyState from "./EmptyState.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -205,18 +207,36 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
     )}
     {view === "priority" && (
       <div class="ptl-groups" data-ptl data-names={names && JSON.stringify(names)}>
-        {fitted.map((g) => (
-          <section class="rail" id={`y-${g.year}`} data-group aria-label={g.label}>
-            <h2 class="rail-y">{g.label}</h2>
-            <ul class="view view--priority" role="list">
-              {g.items.map(({ item, width, order }) => (
-                <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
-                  <ItemCard card={item.card} />
-                </li>
+        {fitted.map((g) =>
+          g.parts ? (
+            <section class="rail rail--subs" id={`y-${g.year}`} data-group aria-label={g.label}>
+              <h2 class="rail-y">{g.label}</h2>
+              {g.parts.map((p) => (
+                <div class="rail-sub" data-part>
+                  {p.label && <h3 class="rail-s">{p.label}</h3>}
+                  <ul class="view view--priority" role="list">
+                    {p.items.map(({ item, width, order }) => (
+                      <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
+                        <ItemCard card={item.card} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
-          </section>
-        ))}
+            </section>
+          ) : (
+            <section class="rail" id={`y-${g.year}`} data-group aria-label={g.label}>
+              <h2 class="rail-y">{g.label}</h2>
+              <ul class="view view--priority" role="list">
+                {g.items.map(({ item, width, order }) => (
+                  <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
+                    <ItemCard card={item.card} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+        )}
       </div>
     )}
     {view !== "priority" &&

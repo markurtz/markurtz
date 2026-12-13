@@ -13,7 +13,10 @@ import { fill } from "../../../src/lib/cards";
 import type { Filter, Group, ListItem } from "../../../src/lib/list";
 
 const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
-  card: { kind: "post", post: buildPost({ title: `Post ${year}`, date: `${year}-01-01` }) },
+  card: {
+    kind: "post",
+    post: buildPost({ title: `Post ${year}`, date: `${year}-01-01` }),
+  },
   year,
   text: `post ${year}`,
   facets: { section: ["lab"], sub: ["projects"] },
@@ -23,7 +26,10 @@ const four = [2024, 2023, 2022, 2021].map((y) => item(y));
 
 describe("ListTemplate", { tags: ["sanity"] }, () => {
   test("lists every item under its year, with a jump bar and the count", async () => {
-    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: four });
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      items: four,
+    });
     expect([...body.querySelectorAll("section.rail")].map((s) => s.id)).toEqual([
       "y-2024",
       "y-2023",
@@ -170,5 +176,51 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(
       body.querySelector("[data-list], .toolbar, [data-count], [data-empty], .seg"),
     ).toBeNull();
+  });
+
+  test("a priority timeline gives a group's sub-groups their own headings and rows; the jump bar keeps to the groups", async () => {
+    const sub = (year: number, label: string, rank: number): ListItem =>
+      item(year, { text: `${label} ${year}`, sub: { label, rank } });
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      view: "priority",
+      items: [
+        sub(2024, "Beef", 1),
+        sub(2024, "Chicken", 0),
+        ...[2023, 2023, 2022, 2022, 2021, 2021].map((y) => item(y)),
+      ],
+    });
+    const top = body.querySelector("#y-2024") as HTMLElement;
+    expect(top.className).toBe("rail rail--subs");
+    expect(top.querySelector(":scope > h2.rail-y")?.textContent).toBe("2024");
+    const parts = [...top.querySelectorAll(":scope > .rail-sub[data-part]")];
+    expect(parts.map((p) => p.querySelector("h3.rail-s")?.textContent)).toEqual([
+      "Chicken",
+      "Beef",
+    ]);
+    expect(parts.map((p) => p.querySelector("li")?.getAttribute("data-sr"))).toEqual(["0", "1"]);
+    expect(body.querySelectorAll("[data-part]")).toHaveLength(2);
+    expect(
+      body.querySelectorAll("section.rail:not(.rail--subs) > ul.view--priority"),
+    ).not.toHaveLength(0);
+    expect(
+      [...body.querySelectorAll(".jump [data-jump]")].map((a) => a.getAttribute("data-jump")),
+    ).toEqual(expect.arrayContaining(["y-2024"]));
+    expect(body.querySelectorAll(".jump [data-jump]")).toHaveLength(
+      body.querySelectorAll("[data-ptl] > section").length,
+    );
+  });
+
+  test("a sub-group's items without a label sit first, under the group's heading alone", async () => {
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      view: "priority",
+      items: [item(2024, { sub: { label: "Beef", rank: 0 } }), item(2024)],
+    });
+    const parts = [...body.querySelectorAll("#y-2024 > [data-part]")];
+    expect(parts.map((p) => p.querySelector(".rail-s")?.textContent ?? null)).toEqual([
+      null,
+      "Beef",
+    ]);
   });
 });

@@ -28,9 +28,13 @@ export const labelsSchema = z.strictObject({
     badge: z.array(z.string()),
   }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
-  /** Recipes: the courses the list groups by, in order, then methods and occasions, then diets. */
+  /**
+   * Recipes: the courses the list groups by, in order; the groups within a course (what a recipe is
+   * made of), in order; then methods and occasions, then diets.
+   */
   recipes: z.strictObject({
     course: z.array(z.string()).min(1),
+    group: z.array(z.string()).default([]),
     tag: z.array(z.string()),
     diet: z.array(z.string()),
   }),

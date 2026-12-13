@@ -309,6 +309,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
 | `studio.kind` | photo, travel, video |
 | `recipes.course` | main, side, dessert, breakfast, drink, sauce |
+| `recipes.group` | chicken, beef |
 | `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan |
 | `recipes.diet` | vegetarian, vegan, gluten-free |
 | `posts.section` | professional, lab, studio |
@@ -340,6 +341,12 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 2. Give it a `build:` block: how you built it (`text`), and as much of `materials`, `time`, `tools`, `dims` and `cost` as you like. Its `status` takes a `workshop.badge` label. A `design:` or `code:` block gives the project a page under Designs or Code too.
 3. `img` is its picture's key in `media.yaml`. Until the photo is uploaded, add a placeholder entry for the key, or set `img: null`.
 4. `order` places it in the list. Run `mise run serve`, check `/workshop/builds/<slug>/`, then run `mise run check` and commit.
+
+### Add a recipe
+
+1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The checks are in `src/lib/content/recipes.ts`.
+2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.
+3. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit.
 
 ### Refresh the saved numbers
 

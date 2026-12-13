@@ -336,6 +336,51 @@
     padding-top: 10px;
   }
 }
+/* Sub-groups within a group (Recipes' Mains): each a smaller heading on the rail over its own rows.
+   On a wide screen the first sits under the group's heading, and each sticks just below it while its
+   rows scroll by. */
+.rail--subs {
+  --rail-h: 3.4rem;
+}
+.rail-sub {
+  display: grid;
+  gap: 10px 32px;
+}
+.rail-sub + .rail-sub {
+  margin-top: 20px;
+}
+.rail-s {
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@media (min-width: 900px) {
+  .rail--subs > .rail-y {
+    grid-area: 1 / 1;
+    z-index: 1;
+  }
+  .rail-sub {
+    grid-column: 1 / -1;
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .rail-sub:first-of-type {
+    grid-row: 1;
+  }
+  .rail-s {
+    position: sticky;
+    top: calc(90px + var(--rail-h));
+    align-self: start;
+    padding-top: 16px;
+  }
+  .rail-sub:first-of-type > .rail-s {
+    margin-top: var(--rail-h);
+  }
+  .rail-sub + .rail-sub {
+    margin-top: 12px;
+  }
+}
 .empty {
   margin-top: 24px;
   padding: 48px 24px;

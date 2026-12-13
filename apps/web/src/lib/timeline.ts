@@ -11,6 +11,10 @@
  * the top on a tie. Neighboring years share a heading only when one has a single item and together
  * they fill one row exactly.
  *
+ * A group may also hold sub-groups (Recipes' Mains, by what they're made of): its items then come
+ * in sub-group order, each sub-group is fitted in rows of its own under a smaller heading, and the
+ * group never shares its heading with a neighbor.
+ *
  * The same code runs at build and in the browser, where filtering fits what's left again.
  *
  * @module
@@ -176,10 +180,18 @@ export const fitGroup = (ps: readonly Priority[]): Row[] => {
   return rows;
 };
 
-/** An item to lay out: its year and priority. */
+/** An item to lay out: its year and priority, and its sub-group's place when it has one. */
 export interface Placed {
   readonly year: number;
   readonly priority?: Priority | undefined;
+  /** Its sub-group's place in its year: a year's items come in this order, and each run of one sub-group is fitted on its own. */
+  readonly sub?: number | undefined;
+}
+
+/** One sub-group of a group: its place (none for the items without one) and its rows. */
+export interface Part {
+  readonly sub?: number | undefined;
+  readonly rows: readonly Row[];
 }
 
 /** A group of years under one heading, its items' places in the input, and its rows. */
@@ -188,12 +200,28 @@ export interface Group {
   readonly from: number;
   readonly to: number;
   readonly rows: readonly Row[];
+  /** Its sub-groups, in order, when its items have them; `rows` then holds theirs in turn. */
+  readonly parts?: readonly Part[];
 }
+
+/** The runs of items under one sub-group, in order. */
+const runs = (ids: readonly number[], subOf: (i: number) => number | undefined): number[][] => {
+  const out: number[][] = [];
+  let last: number | undefined;
+  for (const i of ids) {
+    const run = out.at(-1);
+    if (run && subOf(i) === last) run.push(i);
+    else out.push([i]);
+    last = subOf(i);
+  }
+  return out;
+};
 
 /**
  * Lays out a list, newest year first.
  *
- * @param items Every item, newest first; `ids` in the result are places in this list.
+ * @param items Every item, newest first, a year's items in sub-group order when they have them;
+ *   `ids` in the result are places in this list.
  * @returns The groups, each with its rows.
  */
 export const fitTimeline = (items: readonly Placed[]): Group[] => {
@@ -204,6 +232,20 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
     else years.push({ y: it.year, ids: [i] });
   });
   const pOf = (i: number): Priority => items[i]?.priority ?? 1;
+  const subOf = (i: number): number | undefined => items[i]?.sub;
+  const subbed = (x: { ids: readonly number[] }): boolean =>
+    x.ids.some((i) => subOf(i) !== undefined);
+  /** The rows for some items, as places in the input, and their cost when fitted exactly. */
+  const fit = (ids: readonly number[]): { cost: number; rows: Row[] } => {
+    const ps = ids.map(pOf);
+    return {
+      cost: ps.length <= EXACT ? fitExact(ps).cost : 0,
+      rows: fitGroup(ps).map((r) => ({
+        ids: r.ids.map((k) => ids[k] as number),
+        widths: r.widths,
+      })),
+    };
+  };
   type Best = { cost: number; groups: Group[] };
   const best: Best[] = [];
   best[years.length] = { cost: 0, groups: [] };
@@ -214,15 +256,26 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
       const ids = g.flatMap((x) => x.ids);
       if (
         j > i + 1 &&
-        (ids.length > 3 || g.some((x) => x.ids.length > 2) || !g.some((x) => x.ids.length === 1))
+        (ids.length > 3 ||
+          g.some((x) => x.ids.length > 2) ||
+          !g.some((x) => x.ids.length === 1) ||
+          g.some(subbed))
       )
         break;
-      const ps = ids.map(pOf);
-      const exact = ps.length <= EXACT;
-      const rows = fitGroup(ps);
+      // A year with sub-groups fits each on its own, in order.
+      const parts = subbed(g[0] as { ids: number[] })
+        ? runs(ids, subOf).map((run) => ({ sub: subOf(run[0] as number), ...fit(run) }))
+        : undefined;
+      const whole = parts
+        ? {
+            cost: parts.reduce((a, p) => a + p.cost, 0),
+            rows: parts.flatMap((p) => p.rows),
+          }
+        : fit(ids);
+      const rows = whole.rows;
       if (j > i + 1 && (rows.length > 1 || rows[0]?.widths.reduce((a, w) => a + w, 0) !== 6))
         continue;
-      const cost = (exact ? fitExact(ps).cost : 0) + JOIN * (j - i - 1) + (best[j] as Best).cost;
+      const cost = whole.cost + JOIN * (j - i - 1) + (best[j] as Best).cost;
       if (cost < b.cost)
         b = {
           cost,
@@ -230,10 +283,13 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
             {
               from: (g.at(-1) as { y: number }).y,
               to: (g[0] as { y: number }).y,
-              rows: rows.map((r) => ({
-                ids: r.ids.map((k) => ids[k] as number),
-                widths: r.widths,
-              })),
+              rows,
+              ...(parts && {
+                parts: parts.map((p) => ({
+                  ...(p.sub !== undefined && { sub: p.sub }),
+                  rows: p.rows,
+                })),
+              }),
             },
             ...(best[j] as Best).groups,
           ],

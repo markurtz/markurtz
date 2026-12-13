@@ -13,6 +13,8 @@ strings:
   breakfast: Breakfast
   drink: Drinks
   sauce: Sauces
+  chicken: Chicken
+  beef: Beef
 rows:
   filters:
     - [course, main, Mains]

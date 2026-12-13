@@ -18,6 +18,7 @@ studio:
   kind: [photo, travel, video]
 recipes:
   course: [main, side, dessert, breakfast, drink, sauce]
+  group: [chicken, beef]
   tag: [weeknight, make-ahead, grill, smoker, one-pan]
   diet: [vegetarian, vegan, gluten-free]
 posts:

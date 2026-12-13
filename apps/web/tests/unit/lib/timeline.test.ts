@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The priority timeline's fitter: rows, widths, order, empty space and joined years.
+// The priority timeline's fitter: rows, widths, order, empty space, joined years and sub-groups.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import {
@@ -87,7 +87,10 @@ describe("fitTimeline", { tags: ["sanity"] }, () => {
     for (let n = 2; n <= 6; n++)
       for (const ps of mixes(n))
         for (const split of [1, 2]) {
-          const items = ps.map((priority, i) => ({ year: i < split ? 2020 : 2019, priority }));
+          const items = ps.map((priority, i) => ({
+            year: i < split ? 2020 : 2019,
+            priority,
+          }));
           for (const g of fitTimeline(items)) {
             if (g.from === g.to) continue;
             const years = new Map<number, number>();
@@ -111,6 +114,42 @@ describe("fitTimeline", { tags: ["sanity"] }, () => {
     expect(groups[0]?.rows.flatMap((r) => r.ids).toSorted((a, b) => a - b)).toEqual(
       items.map((_, i) => i),
     );
+  });
+
+  test("a year with sub-groups fits each on its own, in order, and never joins a neighbor", () => {
+    const items = [
+      { year: 2020, priority: 1 as const },
+      { year: 2020, priority: 2 as const, sub: 0 },
+      { year: 2020, priority: 1 as const, sub: 0 },
+      { year: 2020, priority: 3 as const, sub: 1 },
+      { year: 2019, priority: 1 as const },
+    ];
+    const groups = fitTimeline(items);
+    expect(groups.map((g) => [g.from, g.to])).toEqual([
+      [2020, 2020],
+      [2019, 2019],
+    ]);
+    const [subbed, plain] = groups;
+    expect(subbed?.parts?.map((p) => [p.sub, p.rows.flatMap((r) => r.ids)])).toEqual([
+      [undefined, [0]],
+      [0, [1, 2]],
+      [1, [3]],
+    ]);
+    expect(subbed?.rows).toEqual(subbed?.parts?.flatMap((p) => p.rows));
+    expect(plain).not.toHaveProperty("parts");
+    // Without sub-groups the lone 2019 item would join 2020's lone item.
+    expect(
+      fitTimeline([
+        { year: 2020, priority: 1 },
+        { year: 2019, priority: 1 },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      fitTimeline([
+        { year: 2020, priority: 1 },
+        { year: 2019, priority: 1, sub: 0 },
+      ]),
+    ).toHaveLength(2);
   });
 
   test("Mark's priorities make the rows he chose", () => {
@@ -138,7 +177,10 @@ describe("fitTimeline", { tags: ["sanity"] }, () => {
         label: "2024",
         rows: [["antarctica"], ["france-2024", "argentina-2024"], ["cancun-tulum-2024"]],
       },
-      { label: "2023", rows: [["italy-2023", "nordics-2023"], ["slovenia-2023"]] },
+      {
+        label: "2023",
+        rows: [["italy-2023", "nordics-2023"], ["slovenia-2023"]],
+      },
       {
         label: "2017 to 2022",
         rows: [["hawaii-2022", "cancun-2018", "kennebec-rafting"]],

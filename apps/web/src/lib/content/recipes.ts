@@ -47,6 +47,8 @@ export const recipeFacts = (labels: Labels) => {
     title: text,
     year: z.number().int().min(1990).max(2100),
     course: one(labels.recipes.course, "recipe course"),
+    /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
+    group: one(labels.recipes.group, "recipe group").optional(),
     servings: z.number().int().positive(),
     /** What it makes when it isn't servings, such as "12 cookies". */
     yield: text.optional(),

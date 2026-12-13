@@ -102,6 +102,29 @@ for (const list of ["blog", "studio", "lab/projects", "lab/recipes"])
     },
   );
 
+test(
+  "Recipes groups by course, with Mains' groups as sub-headings a filter keeps in step",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./lab/recipes/");
+    await expect(page.locator("[data-list][data-enhanced]")).toBeAttached();
+    await expect(page.locator("[data-ptl] .rail-y")).toHaveText([
+      "Mains",
+      "Sides · Desserts",
+      "Breakfast · Sauces",
+    ]);
+    await expect(page.locator("#y-100 .rail-s")).toHaveText(["Chicken", "Beef"]);
+    await page.locator("#q").fill("chili");
+    await expect(page.locator("[data-ptl] .rail-y:visible")).toHaveText(["Mains"]);
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Beef"]);
+    await page.locator("#q").fill("");
+    await page.locator('.seg a[data-value="side"]').click();
+    await expect(page.locator("[data-ptl] .rail-s:visible")).toHaveCount(0);
+    await page.locator('.seg a[data-value="main"]').click();
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Chicken", "Beef"]);
+  },
+);
+
 test("an uncaught error in the page fails the test", { tag: "@sanity" }, async ({ page }) => {
   test.fail();
   await page.goto("./");
