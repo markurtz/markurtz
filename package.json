@@ -1,6 +1,6 @@
 {
   "name": "markurtz",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "The repo behind markurtz.com: the root of its pnpm workspace, with the tools the repo's own checks and tests use",
   "license": "Apache-2.0",
