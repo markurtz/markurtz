@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The build's settings follow its environment. Each case imports the module fresh under its own
 // variables.
 import { describe, expect, test, vi } from "vitest";

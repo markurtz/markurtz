@@ -26,6 +26,6 @@ mise run media:test                                     # in memory, then as com
 | `src/gallery.ts` | `media:gallery`: client galleries, and their links |
 | `src/storage.ts` | Where files go: the R2 buckets, or a local folder |
 | `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens |
-| `tests/` | Unit tests, and the Studio tool run as a command |
+| `tests/` | Unit tests, the Studio tool run as a command, and a by-hand end-to-end run on the dev bucket |
 
 The site and the apps never import from here; what they share with these tools is in [`packages/media-contract`](../../packages/media-contract/README.md).

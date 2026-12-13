@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The stylesheets: no refinements layer, and index.css imports only files that
 // exist; every fluid size has its smallest bound below its largest; and page transitions run only
 // for visitors who have not asked for less motion.

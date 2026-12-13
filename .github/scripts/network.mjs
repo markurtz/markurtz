@@ -19,7 +19,9 @@
  *
  *   node .github/scripts/network.mjs check --dir <dir>
  *   Merges every network.json under <dir> into a "### Network check" summary. Exits 1 when an
- *   audit-mode job reached an unlisted host, which main's firewall would block.
+ *   audit-mode job reached an unlisted host, which main's firewall would block. A host the list
+ *   keeps under [runner] (GitHub's own runner services, which come and go) gets a warning instead:
+ *   main's firewall blocks it too, and main's jobs pass without it.
  *
  * @module
  */
@@ -35,7 +37,7 @@ import {
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { HOSTS_FILE, lineFor, lookup, matches, readHosts, UNNEEDED } from "./egress.mjs";
+import { HOSTS_FILE, lineFor, lookup, matches, readHosts, RUNNER, UNNEEDED } from "./egress.mjs";
 
 /** The command lines this script takes. */
 export const USAGE = [
@@ -158,6 +160,8 @@ export const findUnlisted = (connections, allowed, entries) => {
 
 /** What to do about a host: the setup input for one the list has, else the line to add. */
 export const advice = (host, known) => {
+  if (known === RUNNER)
+    return "it is one of GitHub's own runner services ([runner]): main's firewall blocks it and jobs pass without it, so add it nowhere unless a job on main fails for it";
   if (known === "site") return "it is in [site]: set the setup action's `site: true`";
   if (known) return `it is in [${known}]: add it to the setup action's \`allow\` input`;
   return `add this line to ${HOSTS_FILE}: ${lineFor(host)}`;
@@ -364,13 +368,13 @@ export const checkSummary = (hosts) => {
   return lines;
 };
 
-/** One error per host an audit-mode job reached. */
+/** One error per host an audit-mode job reached; a warning for one under [runner]. */
 export const checkAnnotations = (hosts) =>
   hosts
     .filter((h) => h.modes.includes("audit"))
     .map((h) =>
       command(
-        "error",
+        h.known === RUNNER ? "warning" : "error",
         "Network",
         `${h.host} (${h.processes.join(", ")}), reached by ${h.jobs.join(", ")}: main's firewall would block it. ${sentence(h.host, h.known)}`,
       ),
@@ -415,9 +419,9 @@ const check = ({ dir }, env) => {
   const lines = checkSummary(hosts);
   summarize(env, lines);
   console.log(lines.join("\n"));
-  const errors = checkAnnotations(hosts);
-  for (const line of errors) console.log(line);
-  return errors.length ? 1 : 0;
+  const annotations = checkAnnotations(hosts);
+  for (const line of annotations) console.log(line);
+  return annotations.some((line) => line.startsWith("::error")) ? 1 : 0;
 };
 
 /** The flags each subcommand needs. */

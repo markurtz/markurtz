@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// @vitest-environment node
+// The shared task helpers under macOS's Bash 3.2: a path that is a mistyped flag or doesn't exist
+// stops the task before it checks nothing, and --changed run from a project's folder lists that
+// project's own changes, by their path from there, and nothing outside it.
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { tempDir, writeIn } from "../../../helpers/fs";
+
+const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
+/** A task that sources the helpers, then prints the files it would work on. */
+const PROBE = [
+  "set -euo pipefail",
+  'source "$HELPERS"',
+  "select_files '\\.md$'",
+  'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
+].join("\n");
+
+/** A git repo with a project folder, both holding a README.md, everything committed. */
+const projectRepo = () => {
+  const dir = tempDir({
+    "README.md": "root\n",
+    "packages/tokens/README.md": "tokens\n",
+    "packages/tokens/notes.md": "notes\n",
+    "probe.sh": PROBE,
+  });
+  copyFileSync(".mise/tasks/lib/task.sh", join(dir, "task.sh"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  /** Runs the probe from a folder inside the repo, with mise's usage values. */
+  const probe = (cwd: string, env: Record<string, string> = {}) => {
+    const run = spawnSync(BASH, [join(dir, "probe.sh")], {
+      cwd: join(dir, cwd),
+      encoding: "utf8",
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        HOME: dir,
+        MISE_TASK_NAME: "tokens:lint",
+        HELPERS: join(dir, "task.sh"),
+        ...env,
+      },
+    });
+    return { code: run.status, out: run.stdout, err: run.stderr };
+  };
+  return { dir, probe };
+};
+
+describe("task.sh paths", { tags: ["sanity"] }, () => {
+  test("refuses a path that starts with a dash, as a mistyped flag", () => {
+    const { probe } = projectRepo();
+    const run = probe(".", { usage_paths: "'--nope'" });
+    expect(run.code).toBe(2);
+    expect(run.err).toContain("tokens: unknown flag --nope");
+  });
+
+  test("refuses a path that doesn't exist", () => {
+    const { probe } = projectRepo();
+    const run = probe(".", { usage_paths: "'missing.md'" });
+    expect(run.code).toBe(2);
+    expect(run.err).toContain("tokens: no such file or folder: missing.md");
+  });
+
+  test("takes paths that exist", () => {
+    const { probe } = projectRepo();
+    const run = probe(".", { usage_paths: "'packages/tokens'" });
+    expect(run.code).toBe(0);
+    expect(run.out).toBe("packages/tokens/README.md\npackages/tokens/notes.md\n");
+  });
+});
+
+describe("task.sh --changed", { tags: ["sanity"] }, () => {
+  test("from a project's folder, lists its own change and not one outside it", () => {
+    const { dir, probe } = projectRepo();
+    writeIn(dir, "README.md", "root, changed\n");
+    writeIn(dir, "packages/tokens/notes.md", "notes, changed\n");
+    const run = probe("packages/tokens", { usage_changed: "true" });
+    expect(run.code).toBe(0);
+    expect(run.out).toBe("notes.md\n");
+  });
+
+  test("from the root, lists every change by its path from the root", () => {
+    const { dir, probe } = projectRepo();
+    writeIn(dir, "README.md", "root, changed\n");
+    writeIn(dir, "packages/tokens/notes.md", "notes, changed\n");
+    const run = probe(".", { usage_changed: "true" });
+    expect(run.code).toBe(0);
+    expect(run.out).toBe("README.md\npackages/tokens/notes.md\n");
+  });
+});

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The studio tool as a real command in a temp copy of the repo: a sync with the local driver
 // uploads every size and writes a valid entry, and a second sync uploads nothing.
 import { spawnSync } from "node:child_process";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every workflow and job has a name that reads well where GitHub shows it: "Workflow / Job
 // (target)". GitHub adds the slash between a workflow and its job, or a calling job and a called
 // one, and adds a matrix job's values in parentheses, so a name starts with a capital, holds no

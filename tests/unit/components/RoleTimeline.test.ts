@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Roles or schools as a timeline: a jump bar by start year, a current role
 // marked Now, titles with their own dates, bullets, and a role's highlights as compact cards.
 import { describe, expect, test } from "vitest";

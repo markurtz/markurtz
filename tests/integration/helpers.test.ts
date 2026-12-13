@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The generators run as real commands in a temp copy of the repo: the token and README
 // generators' --check pass on the repo and fail once their output is edited by hand.
 // @vitest-environment node

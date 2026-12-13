@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The egress firewall lets through only the hosts in .github/egress-hosts.txt, each with its
 // reason: the setup action reads its groups from the file, and the firewall steps that run before
 // a checkout list theirs inline, which these tests keep in the file. Pull request jobs, which hold
@@ -15,6 +14,7 @@ import {
   groupHosts,
   readHosts,
   SETUP_GROUPS,
+  RUNNER,
   UNNEEDED,
 } from "../../../.github/scripts/egress.mjs";
 import { readAction, workflows, type Step } from "../../helpers/workflows";
@@ -128,7 +128,7 @@ describe("the host list", { tags: ["smoke"] }, () => {
       ...setupSteps().flatMap(allowOf),
     ]);
     const stale = entries
-      .filter((e) => e.group !== UNNEEDED && !used.has(e.host))
+      .filter((e) => e.group !== UNNEEDED && e.group !== RUNNER && !used.has(e.host))
       .map((e) => e.host);
     expect(stale).toEqual([]);
   });

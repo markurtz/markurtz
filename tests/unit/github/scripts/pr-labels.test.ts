@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // pr.yml's gate: a merge queue entry or a run by hand is full; a PR is full at the weekly level
 // with the ci:full label.
 import { describe, expect, test } from "vitest";

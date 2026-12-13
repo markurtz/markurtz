@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The security scan with fake scanners: the SARIF format flag comes before the scanned folder and
 // the report file is SARIF, a failed scan prints its results, and a tool audit that can't run

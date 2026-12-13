@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A compact highlight card: a thumbnail or an icon tile, and an external
 // mark only for links elsewhere.
 import { describe, expect, test } from "vitest";

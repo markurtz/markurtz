@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The storage drivers media:studio uploads through, restored with their
 // tests from the scripts/media tool.
 // @vitest-environment node

@@ -14,8 +14,8 @@ repo = "markurtz/markurtz"
 
 # ------------------------------------------------------------------ general
 # PATCH /repos/{repo}. Squash merges only: the PR title becomes the commit's
-# subject and the PR's commit messages its body (the filled-in template stays on
-# the PR).
+# subject and the whole PR body its message, so main never gathers stray lines
+# from a branch's own commits.
 [repository]
 description = "Mark Kurtz's personal website, markurtz.com, and his GitHub profile README"
 homepage = "https://markurtz.com"
@@ -25,7 +25,7 @@ allow_squash_merge = true
 allow_merge_commit = false
 allow_rebase_merge = false
 squash_merge_commit_title = "PR_TITLE"
-squash_merge_commit_message = "COMMIT_MESSAGES"
+squash_merge_commit_message = "PR_BODY"
 delete_branch_on_merge = true
 allow_auto_merge = true
 allow_update_branch = true

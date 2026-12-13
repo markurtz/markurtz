@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The integration project's global setup: builds the launch and dev sites once per run, one after
 // the other (they share Astro's cache), with the media host on a closed port.
 // INT_REUSE=1 reads the builds already in place, for a quicker rerun.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // The gallery tool (media:gallery and its link commands). Fixture photos are made here with
 // sharp and exiftool; the bucket is the local storage driver in a temporary folder, and KV is
@@ -27,6 +26,7 @@ import {
   slug,
   targetFromEnv,
   wallTime,
+  wranglerEnv,
   type Shot,
   type Target,
 } from "../../src/gallery";
@@ -435,5 +435,13 @@ describe("the command line", { tags: ["regression"] }, () => {
       .jpeg()
       .toFile(join(empty, "x.jpg"));
     await expect(run(["--make", empty])).rejects.toThrow(/x\.jpg has no capture time/);
+  });
+});
+
+describe("wranglerEnv", { tags: ["sanity"] }, () => {
+  test("drops .env's read-only token, so wrangler uses your login, and keeps the rest", () => {
+    expect(
+      wranglerEnv({ CLOUDFLARE_API_TOKEN: "read-only", CLOUDFLARE_ACCOUNT_ID: "a", PATH: "/bin" }),
+    ).toEqual({ CLOUDFLARE_ACCOUNT_ID: "a", PATH: "/bin" });
   });
 });

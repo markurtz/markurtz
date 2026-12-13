@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The files written at build time under names Astro would skip: _headers.
 import { describe, expect, test } from "vitest";
 import { GET, getStaticPaths } from "../../../src/pages/[file]";

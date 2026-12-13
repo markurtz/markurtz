@@ -4,7 +4,7 @@
 #MISE description="The client Worker's tests (tests/README.md): every route in memory, then in the Workers runtime, then the client pages against it in a browser"
 #USAGE flag "--unit" help="Unit tests, in memory"
 #USAGE flag "--int" help="Integration tests: the bundled Worker in the Workers runtime, with real KV and R2 on this machine"
-#USAGE flag "--e2e" help="Browser tests of the built client pages against the Worker, at desktop and phone size"
+#USAGE flag "--e2e" help="Browser tests of the built client pages against the Worker, at desktop and phone size; Firefox and WebKit from --nightly"
 #USAGE flag "--smoke" help="Only smoke tests"
 #USAGE flag "--sanity" help="Smoke, sanity and on_pr tests (the default; pull requests)"
 #USAGE flag "--regression" help="Every intent but on_nightly and on_weekly (main)"
@@ -31,12 +31,19 @@ if [ "$INT" = "true" ]; then
 fi
 if [ "$E2E" = "true" ]; then
 	if [ ! -f out/clients/index.html ]; then mise run --quiet web:build; fi
-	install=(playwright install chromium)
+	# Chromium, desktop and phone, at every level; Firefox and WebKit, with WebKit at phone size,
+	# from the nightly run (apps/api/playwright.config.ts).
+	case "$LEVEL" in
+		nightly | weekly) browsers=(chromium firefox webkit) projects=(chromium chromium-phone firefox webkit webkit-phone) ;;
+		*) browsers=(chromium) projects=(chromium chromium-phone) ;;
+	esac
+	install=(playwright install "${browsers[@]}")
 	if [ "${CI:-}" = "true" ]; then install+=(--with-deps); fi
 	pnpm exec "${install[@]}"
 	playwright=(playwright test --config apps/api/playwright.config.ts --pass-with-no-tests)
 	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi
 	if [ -n "$INVERT" ]; then playwright+=(--grep-invert "$INVERT"); fi
-	step "e2e ($LEVEL)" pnpm exec "${playwright[@]}"
+	for project in "${projects[@]}"; do playwright+=("--project=$project"); done
+	step "e2e ($LEVEL: ${browsers[*]})" pnpm exec "${playwright[@]}"
 fi
 exit "$STATUS"

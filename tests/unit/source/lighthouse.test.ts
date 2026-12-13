@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Lighthouse checks a named set of pages, one of each kind (home, a list, prose, an album and
 // the professional hub), and each is a page the site builds: a route under src/pages, and for an
 // album, its content file.

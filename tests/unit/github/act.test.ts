@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // What act (`repo:test --int`) can and can't run. A step that only works on GitHub carries
 // `if: ${{ !env.ACT }}`, and the steps that do are exactly the kinds SKIPPED lists, so the skip
 // list is never longer or shorter than it says. Every event a workflow runs on has a recorded

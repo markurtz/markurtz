@@ -9,7 +9,7 @@
  */
 
 import { anyOn, shown } from "./filter";
-import { countLinks, failure } from "./links";
+import { countLinks, failure, noteMade, type MadeLink } from "./links";
 import { LONG_TOAST_MS, type Portal } from "./page";
 import { ask, photoUrl, type Session } from "./session";
 
@@ -54,7 +54,8 @@ const makeShare = async (
       body: JSON.stringify({ photos, download }),
     });
     if (!res?.ok) throw new Error("no share was made");
-    const made = (await res.json()) as { url: string; download: boolean };
+    const made = (await res.json()) as MadeLink;
+    noteMade(s, made);
     return { url: new URL(made.url, location.origin).href, download: made.download };
   })();
   const copying = copyLater(asked.then((made) => made.url)).then(

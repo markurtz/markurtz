@@ -129,6 +129,8 @@ One thing is managed in the dashboard: the media bucket's domain, media.markurtz
 
 Resources that hold data (the zones and the buckets) are marked so OpenTofu refuses to destroy them. A resource that already exists in the account gets an `import` block in `infra/imports.tf`, and its first plan must show it as an import with nothing to add, change or destroy.
 
+Every merge to `main` plans the account against `main`'s `infra/` and applies the plan when it has anything to apply (`plan-check.ts --changes`), so a change whose own merge failed CI goes out with the next merge that passes.
+
 ### Set up the state and tokens (once)
 
 1. **Create the state bucket.** In R2, create a bucket named `markurtz-tofu-state` (Standard storage, automatic location) with no public address. `infra/storage.tf` imports it on the first apply.
@@ -170,9 +172,11 @@ A client gets one link, `https://markurtz.com/clients/#<token>`, that opens thei
 2. **Make a signing secret per environment**, at least 32 characters, such as `openssl rand -base64 48`. Give each to its Worker, then keep a copy in your `.env`, which mints links with it:
 
    ```bash
-   pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env ""
-   pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
+   env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env ""
+   env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
+
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The gallery tool drops it the same way.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>
@@ -223,6 +227,10 @@ Running `--make` again on the same folder with more photos adds them as a new da
 Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
 
 A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo.
+
+### Check the whole flow on dev
+
+Before a release, `MEDIA_E2E=1 mise run media:test --e2e` makes a sample gallery on the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
 
 ### Limits
 

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The share sheet, worded by how many photos it shares, the link it makes and copies, and
 // downloads: one by one for a selection or a filter, and the zip for all of a whole link.
 import { describe, expect, test, vi } from "vitest";

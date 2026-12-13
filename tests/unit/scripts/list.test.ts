@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 import { beforeEach, describe, expect, test } from "vitest";
 import ListTemplate from "../../../src/components/ListTemplate.astro";
 import { pageContext } from "../../../src/lib/html";

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // repo:lint's lockfile checks: mise.lock is always checked, so a missing or stale one fails, and an
 // actions.lock fails outright, since the workflows pin actions by SHA and its tool rewrites pins.
 import { describe, expect, test } from "vitest";

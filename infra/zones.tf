@@ -61,22 +61,6 @@ resource "cloudflare_dns_record" "records" {
   }
 }
 
-# GitHub Pages' records for markurtz.com, gone at the cut-over. The resource stays, empty, so
-# OpenTofu destroys the records before it makes the custom domains in site.tf and the www record
-# below, which wait on it: Cloudflare refuses a custom domain or a CNAME on a name that already
-# has records. Delete this block, and the depends_on that name it, in the change after the
-# cut-over is applied.
-resource "cloudflare_dns_record" "pages" {
-  for_each = {}
-
-  zone_id = local.site_zone_id
-  type    = each.value.type
-  name    = each.value.name
-  content = each.value.content
-  proxied = false
-  ttl     = 1
-}
-
 # www.markurtz.com: a proxied placeholder, so the redirect rule below answers it.
 resource "cloudflare_dns_record" "www" {
   zone_id = local.site_zone_id
@@ -85,8 +69,6 @@ resource "cloudflare_dns_record" "www" {
   content = "markurtz.com"
   proxied = true
   ttl     = 1
-
-  depends_on = [cloudflare_dns_record.pages]
 }
 
 # markurtz.com's own redirects: www to the bare domain, and the old /dev/ folder, where GitHub

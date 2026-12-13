@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // .github/security-insights.yml is a public statement of which scanners run. Every tool it lists
 // must appear in a workflow, an action or a mise task, so a removed scanner can't stay claimed.
 import { readdirSync, readFileSync } from "node:fs";

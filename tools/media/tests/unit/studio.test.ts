@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // @vitest-environment node
 // media:studio, from checking a folder to the uploads and media.yaml. Fixture photos
 // are made here with sharp and exiftool; the bucket is a map in memory, and media.yaml and the

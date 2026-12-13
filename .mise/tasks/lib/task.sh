@@ -21,7 +21,8 @@
 #       ignored) files under PATHS, or only the tracked files that differ from
 #       HEAD when CHANGED (what the commit hook checks); then the names the
 #       extended regex matches, that exist, and that .gitattributes does not
-#       mark skip-checks.
+#       mark skip-checks. Names are relative to the folder the task runs in,
+#       and --changed lists only the changes inside it.
 #   select_shell
 #       Sets FILES to the shell scripts among them: *.sh, *.bash and the
 #       extensionless tasks with a sh or bash shebang.
@@ -42,6 +43,22 @@ FILES=()
 # The block in the heading: "repo" for repo:lint.
 BLOCK=${MISE_TASK_NAME%%:*}
 
+# A path that starts with a dash is a mistyped flag, and a path that doesn't exist checks nothing:
+# both would let the task pass without looking at anything, so both stop it here.
+for path in ${PATHS[@]+"${PATHS[@]}"}; do
+	case "$path" in
+		-*)
+			echo "$BLOCK: unknown flag $path" >&2
+			exit 2
+			;;
+	esac
+	if [ ! -e "$path" ]; then
+		echo "$BLOCK: no such file or folder: $path" >&2
+		exit 2
+	fi
+done
+unset path
+
 step() {
 	local label=$1
 	shift
@@ -54,7 +71,7 @@ select_files() {
 	FILES=()
 	while IFS= read -r file; do FILES+=("$file"); done < <(
 		if [ "$CHANGED" = "true" ]; then
-			git -c core.quotepath=off diff --name-only --diff-filter=d HEAD -- ${PATHS[@]+"${PATHS[@]}"}
+			git -c core.quotepath=off diff --relative --name-only --diff-filter=d HEAD -- ${PATHS[@]+"${PATHS[@]}"}
 		else
 			git -c core.quotepath=off ls-files --cached --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
 		fi | { grep -E "$pattern" || true; } | sort -u | while IFS= read -r file; do

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The text helpers (escaping and slugs as properties), image and film addresses,
 // and each page's relative links.
 import * as fc from "fast-check";

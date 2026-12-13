@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A workflow grants nothing at the top (`permissions: {}`), and each job
 // names the scopes it needs, so a new job starts with none.
 import { describe, expect, test } from "vitest";

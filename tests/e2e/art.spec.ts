@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The art in a real page: every page that shows art
 // draws it with no console error, a hub page's top art stays as it is while its sub-page cards are
 // pointed at or focused, a card's own art plays when it is hovered, and with reduced motion it shows

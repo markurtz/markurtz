@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Rules over the repo's tracked files: no agent instruction files, nothing
 // that invites outside contributions, no citation of the build plans, no React package, and the
 // Sunday link check covers the site's own address.

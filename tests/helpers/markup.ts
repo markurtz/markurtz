@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Removes whole elements, such as scripts and styles, from markup a test reads as text. It scans
 // rather than using a regular expression, so a nested or broken tag can't leave part of one behind.
 

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The site at phone size, in the phone project only (playwright.config.ts): the menu opens and
 // closes, no page scrolls sideways, the skip link moves focus to the content, and with the keyboard
 // alone Escape closes the More menu, then the photo viewer, each time returning focus to where it

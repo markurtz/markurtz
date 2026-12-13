@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every `mise run <task>` a workflow or action runs is a task `mise tasks ls`
 // knows, and every flag it passes is one the task declares. Workflows only call mise verbs, so a
 // renamed task or flag would otherwise first fail on GitHub.

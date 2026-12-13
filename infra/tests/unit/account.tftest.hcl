@@ -112,10 +112,6 @@ run "production_on" {
     condition     = toset([for r in cloudflare_workers_route.clients : r.pattern if startswith(r.pattern, "markurtz.com/")]) == toset(["markurtz.com/clients/api/*", "markurtz.com/s/*"])
     error_message = "The client Worker answers its two paths on markurtz.com."
   }
-  assert {
-    condition     = length(cloudflare_dns_record.pages) == 0
-    error_message = "No GitHub Pages record is left to block the custom domain."
-  }
 }
 
 run "www_and_dev_folder_redirect" {

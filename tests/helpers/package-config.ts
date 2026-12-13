@@ -19,8 +19,13 @@ const INTEGRATION_TIMEOUT = 60_000;
 /**
  * @param dir The package's folder, such as `apps/api`.
  * @param globalSetup The integration project's global setup files, if any.
+ * @param options e2e adds an `e2e` project over its tests/e2e/, for end-to-end tests in Vitest.
  */
-export const packageConfig = (dir: string, globalSetup: string[] = []): ViteUserConfig => {
+export const packageConfig = (
+  dir: string,
+  globalSetup: string[] = [],
+  { e2e = false }: { e2e?: boolean } = {},
+): ViteUserConfig => {
   const setupFiles = ["./tests/helpers/setup-node.ts"];
   return defineConfig({
     test: {
@@ -49,6 +54,19 @@ export const packageConfig = (dir: string, globalSetup: string[] = []): ViteUser
             hookTimeout: INTEGRATION_TIMEOUT,
           },
         },
+        ...(e2e
+          ? [
+              {
+                extends: true,
+                test: {
+                  name: "e2e",
+                  environment: "node",
+                  include: [`${dir}/tests/e2e/**/*.test.ts`],
+                  setupFiles,
+                },
+              },
+            ]
+          : []),
       ],
       coverage: {
         provider: "v8",

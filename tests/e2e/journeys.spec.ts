@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // What a visitor does, start to finish, on the built site: search a list; filter it and pick a
 // year; clear a search that found nothing; open a list from an address with odd parameters; cycle
 // the theme; play a video under the page's CSP; read the 404, link-expired and embed pages with

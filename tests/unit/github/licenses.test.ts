@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every entry of a dependency review's `allow-licenses` is an SPDX license id
 // or expression, checked against the SPDX lists. The action rejects anything else at run time,
 // as it did with a bare `LLVM-exception`. Its license exceptions name every platform package of

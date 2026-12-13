@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The stage lists ci.yml runs: which changed blocks each stage job fans out over, from the change
 // filters that matched and the tasks each block has.
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { JOBS, main, readBlocks, stageLines } from "../../../../.github/scripts/blocks.mjs";
+import { JOBS, SKIPS, main, readBlocks, stageLines } from "../../../../.github/scripts/blocks.mjs";
 import { captureConsole } from "../../../helpers/console";
 import { tempDir } from "../../../helpers/fs";
 
@@ -21,6 +20,9 @@ const TASKS = [
   { name: "web:build", hide: false, source: "web/build" },
   { name: "node:lint", hide: true, source: "node/lint" },
   { name: "docs:lint", hide: false, source: "docs/lint" },
+  { name: "infra:lint", hide: false, source: "infra/lint" },
+  { name: "infra:test", hide: false, source: "infra/test" },
+  { name: "infra:build", hide: false, source: "infra/build" },
 ];
 
 /** Task files: web's lint calls the node toolchain; docs' doesn't. */
@@ -46,7 +48,7 @@ const lines = (args: string[]): Record<string, string[]> =>
 describe("readBlocks", { tags: ["sanity"] }, () => {
   test("groups tasks by block, keeping hidden verbs out and every task file in", () => {
     const blocks = readBlocks(TASKS);
-    expect([...blocks.keys()]).toEqual(["repo", "web", "node", "docs"]);
+    expect([...blocks.keys()]).toEqual(["repo", "web", "node", "docs", "infra"]);
     expect(blocks.get("node")).toEqual({ verbs: new Set(), files: ["node/lint"] });
     expect(blocks.get("web")?.verbs).toEqual(new Set(["lint", "scan", "test", "build"]));
   });
@@ -75,7 +77,11 @@ describe("stageLines", { tags: ["sanity"] }, () => {
   });
 
   test("all, or --all, marks every app block changed, sorted", () => {
-    const every = { quality: ["docs", "repo", "web"], security: ["web"], test: ["repo", "web"] };
+    const every = {
+      quality: ["docs", "infra", "repo", "web"],
+      security: ["web"],
+      test: ["infra", "repo", "web"],
+    };
     expect(lines(['["all"]'])).toMatchObject(every);
     expect(lines(["--all", "[]"])).toMatchObject(every);
     expect(lines(["--all"])).toMatchObject(every);
@@ -84,6 +90,24 @@ describe("stageLines", { tags: ["sanity"] }, () => {
   test("a toolchain change marks the blocks whose tasks call it, and never runs alone", () => {
     expect(lines(['["node"]']).quality).toEqual(["web"]);
     expect(lines(["[]"]).quality).toEqual([]);
+  });
+
+  test("infra skips the build stage, and end to end until the nightly run", () => {
+    for (const level of ["sanity", "regression"])
+      expect(lines([`--level=${level}`, '["infra"]'])).toEqual({
+        quality: ["infra"],
+        security: [],
+        test: ["infra"],
+        build: [],
+        e2e: [],
+      });
+    for (const level of ["nightly", "weekly"])
+      expect(lines([`--level=${level}`, '["infra"]'])).toMatchObject({ build: [], e2e: ["infra"] });
+    expect(lines(['["infra"]']).e2e).toEqual([]);
+  });
+
+  test("every skip names a stage job", () => {
+    for (const job of Object.keys(SKIPS)) expect(Object.keys(JOBS)).toContain(job);
   });
 
   test("reads task files from disk by default", () => {

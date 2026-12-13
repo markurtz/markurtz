@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // How a time and a day read, and the toast: it goes with the view it was about, and shows over an
 // open photo viewer.
 import { describe, expect, test } from "vitest";

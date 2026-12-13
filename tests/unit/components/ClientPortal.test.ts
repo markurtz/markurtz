@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The client portal's shell: every view starts hidden for the script to choose, the page says it
 // needs JavaScript, and a share page has no way to share or see links made.
 import { describe, expect, test } from "vitest";

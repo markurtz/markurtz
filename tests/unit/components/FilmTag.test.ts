@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A film player, or its poster while the film has no file.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";

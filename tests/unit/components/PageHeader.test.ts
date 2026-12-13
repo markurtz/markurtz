@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The page header: its art for the page, set up once and hidden from screen
 // readers, the one-part line as plain text, the parent as a link before the title, and the lede,
 // meta and actions it has.

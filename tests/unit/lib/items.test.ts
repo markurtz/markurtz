@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";

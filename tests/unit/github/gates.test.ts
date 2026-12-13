@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The jobs that sum up a run see every job they cover. An all-green job (the
 // required check) and the ci-failure reporters need every other job of their workflow; each stage
 // gate needs the gate before it, and every job sits under some gate. A job left out of `needs`

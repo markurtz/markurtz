@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every `uses:` is `./` to a path that exists, or a third-party action pinned
 // to a 40-character commit SHA with its version in a comment. `$/` fails on pull requests,
 // and act and GitHub Enterprise Server can't read it.

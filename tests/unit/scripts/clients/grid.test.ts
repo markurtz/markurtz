@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A gallery on its timeline: one section per part with photos, numbered tiles with their times,
 // the hero's line, selection, and the sticky line's stops.
 import { describe, expect, test } from "vitest";

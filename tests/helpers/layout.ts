@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The test layout's rules, as functions over file paths
 // and text, so the lint in tests/unit/source/tests.test.ts can check every test file and its own
 // tests can check the rules.

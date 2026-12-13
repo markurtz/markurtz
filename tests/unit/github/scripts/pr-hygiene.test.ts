@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The pull request body check against a fake GitHub API: the template's sections, the test
 // reminder, bot pull requests, and dispatched runs, which
 // check only the release workflow's own pull requests.
@@ -31,7 +30,7 @@ const GOOD = [
   "",
   "## Agent Work",
   "",
-  "- **Agent:** Claude",
+  "- **Task:** the issue it fixes",
 ].join("\n");
 
 /** A fake github-script API holding one pull request, and what the check reported. */
@@ -79,7 +78,7 @@ describe("bodyErrors and section", { tags: ["sanity"] }, () => {
   });
 
   test("agent work must be filled in when AI-generated code is checked", () => {
-    const noWork = GOOD.replace("- **Agent:** Claude", "- **Agent:**");
+    const noWork = GOOD.replace("- **Task:** the issue it fixes", "- **Agent:**");
     expect(bodyErrors({ body: noWork })).toEqual([
       "Fill in `## Agent Work` when AI-agent-generated code is checked.",
     ]);

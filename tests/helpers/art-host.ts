@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The art runtime in a real browser (art-scripts map, artHost): its scripts loaded in the order
 // the site loads them, its pictures as text, and a host on the page for a picture to draw in.
 

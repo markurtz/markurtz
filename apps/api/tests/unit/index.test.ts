@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Every route of the client Worker, called directly in Node with in-memory bindings. Node has the
 // same Web Crypto the Worker uses, so links are signed and checked by the real code.
 import { keys } from "@markurtz/media-contract/gallery";
@@ -195,6 +194,22 @@ describe("shares", { tags: ["sanity"] }, () => {
     expect(del.status).toBe(204);
     expect(await refusal(call(env, ...photo(a.id, "p1", "web", a.token)))).toEqual(REFUSAL);
     expect((await call(env, ...photo(b.id, "p1", "web", b.token))).status).toBe(200);
+  });
+
+  it("are answered as the list shows them, so a page can show one before KV lists it", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const res = await call(env, `/clients/api/t/${owner.id}/shares`, {
+      method: "POST",
+      token: owner.token,
+      body: JSON.stringify({ photos: ["p4", "p1"], download: true }),
+    });
+    const made = (await res.json()) as Record<string, unknown>;
+    const list = (await (
+      await call(env, `/clients/api/t/${owner.id}/shares`, { token: owner.token })
+    ).json()) as { shares: Record<string, unknown>[] };
+    expect(list.shares).toEqual([made]);
+    expect(made).toMatchObject({ count: 2, download: true, photos: ["p1", "p4"] });
   });
 
   it("stop when their client link is revoked", async () => {

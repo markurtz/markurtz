@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The one report comment pr-report.yml keeps on a PR: found by its marker among the bot's
 // comments, rewritten after each run, and added when it isn't there.
 import { describe, expect, test } from "vitest";

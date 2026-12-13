@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The web app manifest: its colors come from the tokens, and every icon it names is in public/.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";

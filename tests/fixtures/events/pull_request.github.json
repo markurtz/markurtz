@@ -5,8 +5,8 @@
       "quality": ["api", "infra", "media", "repo", "web"],
       "security": ["api", "infra", "media", "repo", "web"],
       "test": ["api", "infra", "media", "repo", "web"],
-      "build": ["api", "infra", "web"],
-      "e2e": ["api", "infra", "web"]
+      "build": ["api", "web"],
+      "e2e": ["api", "web"]
     }
   },
   "action": "synchronize",

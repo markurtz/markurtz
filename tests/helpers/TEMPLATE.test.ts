@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The template for a new test file (tests/README.md). Copy it to the
 // mirror of the source file it tests, such as tests/unit/lib/html.test.ts for src/lib/html.ts,
 // then replace the import and the examples. This copy is never run.

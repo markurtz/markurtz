@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The live domains, nightly only: markurtz.com answers, and the two redirect domains send every
 // path to the same path on markurtz.com for good, as infra/zones.tf says.
 import { expect, test } from "@playwright/test";

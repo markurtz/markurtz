@@ -34,6 +34,7 @@ import {
   deleteShare,
   liveRecord,
   listShares,
+  LISTED_PHOTOS,
   putShare,
   SHARES_PER_HOUR,
   type ShareRecord,
@@ -306,8 +307,16 @@ app.post(`${API}/t/:id/shares`, async (c) => {
   const record: ShareRecord = { photos, download, made: new Date().toISOString() };
   const first = photos ?? link.gallery.photos.map((p) => p.id);
   await putShare(c.env.LINKS, link.claims.id, id, record, first);
+  // As the list shows it, so the page can show the share before KV's list does.
   return c.json(
-    { id, url: `${SHARE}/${token}`, count: photos?.length ?? null, download, made: record.made },
+    {
+      id,
+      url: `${SHARE}/${token}`,
+      count: photos?.length ?? null,
+      download,
+      made: record.made,
+      photos: first.slice(0, LISTED_PHOTOS),
+    },
     201,
   );
 });

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // An advisory the pull request's dependency review lets through is one the local scan also
 // ignores, so each has a written reason and an expiry, and both checks agree.
 import { readFileSync } from "node:fs";

@@ -16,8 +16,8 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | Workflow | Trigger | What it runs |
 | :--- | :--- | :--- |
 | `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `stage \| *` gates |
-| `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag to `markurtz.com`, `main` to `dev.markurtz.com` |
-| `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` |
+| `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag to `markurtz.com`, `main` to `dev.markurtz.com`, each checked live after it deploys |
+| `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit, and an infra plan applied when it has anything to apply |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
 | `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `pr \| hygiene` |
@@ -25,7 +25,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `CI result` |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
-| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers |
+| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers, then checks its live pages |
 
 <!-- /table -->
 
@@ -43,7 +43,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `actions/setup` | Egress firewall with the job's hosts, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
-| `scripts/deploy.mjs` | Builds the production site: the newest release, or `main` before the first one |
+| `scripts/deploy.mjs` | Builds the production site: the newest release, or `main` before the first one, from either site layout; checks what a Workers deploy put live |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
 | `scripts/network.mjs` | The Network check |
@@ -69,7 +69,7 @@ Every job that runs code starts the egress firewall (bullfrogsec/bullfrog). The 
 
 - **Pull requests only log.** Their jobs hold no secrets and a read-only token, so the firewall records connections instead of blocking them. The `Network` job in `ci.yml` then lists every host any job reached outside its list, with the line to add, and fails, since `main` would block those hosts. Every other job blocks: `main`, the deploys, the releases, the periodic runs and the `Infra plan` job, which holds the plan token.
 - **Each job ends with a network report** (`actions/network`). When a job fails, it says which kind of failure it was: a `Network failure` names the blocked host, or a download host that failed every retry, and a `Code failure` notice says the firewall blocked nothing.
-- **Adding a host:** paste the line the `Network` check or the failure gives into the right group of `egress-hosts.txt`, with a real reason. A host only some jobs need goes in its own group and in those jobs' setup `allow` input, or in `[site]` for the jobs with `site: true`. A host jobs touch but don't need goes in `[unneeded]`, which keeps the check quiet and the firewall shut. The firewall steps that run before a checkout list their hosts inline; `tests/unit/github/firewall.test.ts` fails any host there, or in an `allow` input, that the file doesn't hold.
+- **Adding a host:** paste the line the `Network` check or the failure gives into the right group of `egress-hosts.txt`, with a real reason. A host only some jobs need goes in its own group and in those jobs' setup `allow` input, or in `[site]` for the jobs with `site: true`. A host jobs touch but don't need goes in `[unneeded]`, which keeps the check quiet and the firewall shut. GitHub's own runner services, which turn up under new `github.com` names, fall under `[runner]`: the firewall stays shut to them too, and the check warns about one instead of failing; add one elsewhere only if a job on main fails for it. The firewall steps that run before a checkout list their hosts inline; `tests/unit/github/firewall.test.ts` fails any host there, or in an `allow` input, that the file doesn't hold.
 - **Locally:** `mise run test --int` runs the workflows in act behind a proxy that lets through the same hosts, so a missing one fails before you push, and prints the line to add. Tools that ignore `HTTPS_PROXY` go around it, so the `Network` check on the pull request stays the final word.
 
 Tools download once per run. The setup action installs them with a pinned mise, trying three times, and `ci.yml`'s first job, `Changes`, saves the mise tool cache in the run's own scope (on a pull request, only that pull request reads it), so the jobs after it restore the tools instead of downloading them again.

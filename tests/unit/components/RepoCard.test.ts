@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // A repository card: a closed repo says Not public, links its own page with
 // an external mark, and shows no GitHub mark.
 import { describe, expect, test } from "vitest";

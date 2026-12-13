@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The mise tasks run as a person runs them, in a temp copy of the repo with one commit: the list
 // of tasks is the agreed one, a verb reaches its blocks with its flags and paths, --changed takes
 // only the files that differ, and a block's failure fails the verb.

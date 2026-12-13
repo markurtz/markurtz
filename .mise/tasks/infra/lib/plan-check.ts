@@ -7,6 +7,10 @@
  * the real state. A change that is meant, such as the cut-over, is first named by its address in
  * infra/tests/fixtures/expected-changes.json, in the same pull request.
  *
+ * With `--changes` it only prints `true` when the plan would do anything at all (create, change,
+ * destroy or import a resource, or change an output) and `false` when applying it would do
+ * nothing: main.yml plans on every merge and applies only on `true`.
+ *
  * @module
  */
 
@@ -27,9 +31,26 @@ export interface Expected {
 export interface Plan {
   readonly resource_changes?: readonly {
     readonly address: string;
-    readonly change: { readonly actions: readonly string[] };
+    readonly change: { readonly actions: readonly string[]; readonly importing?: unknown };
   }[];
+  readonly output_changes?: Readonly<Record<string, { readonly actions: readonly string[] }>>;
 }
+
+/** Actions that leave the account as it is. */
+const IDLE = new Set(["no-op", "read"]);
+
+/** Whether applying the plan would do anything: a resource created, changed, destroyed or imported, or an output changed. */
+export const hasChanges = (plan: Plan): boolean =>
+  (plan.resource_changes ?? []).some(
+    ({ change }) => change.importing != null || change.actions.some((a) => !IDLE.has(a)),
+  ) ||
+  Object.values(plan.output_changes ?? {}).some(({ actions }) => actions.some((a) => !IDLE.has(a)));
+
+/** Prints `true` when the plan would do anything, else `false`. Returns the exit code. */
+export const changesMain = (text: string = readFileSync(0, "utf8")): number => {
+  console.log(String(hasChanges(JSON.parse(text) as Plan)));
+  return 0;
+};
 
 /** One line for each change or destroy in the plan that isn't expected. */
 export const surprises = (plan: Plan, expected: Expected): string[] => {
@@ -57,4 +78,4 @@ export const main = (
 
 /* v8 ignore if -- runs only as a command, on a real plan */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main();
+  process.exitCode = process.argv.includes("--changes") ? changesMain() : main();

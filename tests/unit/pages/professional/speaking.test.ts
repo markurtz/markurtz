@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Speaking: talk cards show kind and month, name their links, and link the event
 // page for a talk with no recording.
 import { describe, expect, test } from "vitest";

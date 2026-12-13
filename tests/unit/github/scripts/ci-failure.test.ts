@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The failure notice against a fake GitHub API: a failed run opens or comments on the issue, and
 // a passing run closes it only when every job it reported ran and passed.
 import { describe, expect, test } from "vitest";

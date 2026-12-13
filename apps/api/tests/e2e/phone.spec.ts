@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The portal on a phone, in the phone project only (playwright.config.ts): nothing scrolls
 // sideways, search takes the whole line, and a photo can be picked and shared by touch.
 import { axeViolations, expect } from "../../../../tests/helpers/e2e";

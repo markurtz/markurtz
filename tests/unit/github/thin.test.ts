@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Workflows stay thin. A `run:` step, or an inline github-script,
 // is at most ten lines of glue (blank lines and comments aside) around one `mise run` task or one
 // script in .github/scripts/, where its logic gets unit tests. Logic in YAML can only be tested by

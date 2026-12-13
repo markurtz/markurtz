@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // The proxy act's job containers go through: it lets through the listed hosts, plain HTTP and
 // CONNECT tunnels alike, and refuses the rest with a 403 it logs. Each test runs it for real on
 // 127.0.0.1 against a local server; nothing reaches the internet.
@@ -9,7 +8,7 @@ import { once } from "node:events";
 import { createServer as createHttpServer, request, type Server } from "node:http";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { readHosts } from "../../../../../.github/scripts/egress.mjs";
+import { covering, readHosts } from "../../../../../.github/scripts/egress.mjs";
 import {
   allowedHosts,
   listen,
@@ -80,13 +79,20 @@ const tunnel = (port: number, authority: string): Promise<{ head: string; socket
 describe("the allow list", { tags: ["sanity"] }, () => {
   const entries = readHosts();
 
-  test("is every listed group but unneeded", () => {
+  test("is every listed group but unneeded and runner", () => {
     const allowed = allowedHosts(entries);
     expect(allowed).toContain("github.com");
     expect(allowed).toContain("registry.npmjs.org");
     expect(allowed).toContain("markurtz.com");
     for (const host of unneededHosts(entries)) expect(allowed).not.toContain(host);
     expect(allowed).toHaveLength(entries.length - unneededHosts(entries).length);
+  });
+
+  test("lets no GitHub runner host through, though [runner] covers every github.com subdomain", () => {
+    const allowed = allowedHosts(entries);
+    expect(covering("actions-proxy.github.com", allowed)).toBeUndefined();
+    expect(covering("glb-1a2b.github.com", allowed)).toBeUndefined();
+    expect(covering("api.github.com", allowed)).toBe("api.github.com");
   });
 });
 

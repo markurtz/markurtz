@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Written by an AI agent (Claude), reviewed by a person before merge.
 // Putting the collections together: each cross-check fails and names its record (content map row
 // 13), albums with nothing uploaded (row 14), and posts merged by date (row 16).
 // @vitest-environment node
