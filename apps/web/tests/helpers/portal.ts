@@ -193,7 +193,7 @@ export const openPortal = async (
   vi.stubGlobal("scrollTo", vi.fn<() => void>());
   vi.stubGlobal("location", {
     hash,
-    pathname: share ? "/s/share.token" : "/clients/",
+    pathname: share ? "/s/share.token" : "/studio/clients/",
     origin: "https://markurtz.com",
     host: "markurtz.com",
     replace,
@@ -211,7 +211,7 @@ export const openPortal = async (
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
-  await mount(ClientPortal, share ? { share } : {}, share ? "s/" : "clients/");
+  await mount(ClientPortal, share ? { share } : {}, share ? "s/" : "studio/clients/");
   initClients();
   await flush();
   return { replace, assign, writeText };

@@ -27,7 +27,7 @@ describe("index.astro", { tags: ["sanity"] }, () => {
     const { doc } = await renderRoute(FILE);
     const row = doc.querySelector("#road-h")?.closest("section") as HTMLElement;
     expect(row.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/antarctica/",
+      "studio/albums/antarctica/",
     );
   });
 });

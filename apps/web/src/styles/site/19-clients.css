@@ -354,24 +354,6 @@
   }
 }
 
-/* Galleries saved on this browser: Studio's album cards, each with "Forget on this browser". */
-.cg-gals {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 28px 24px;
-}
-.cg-gals > li {
-  display: block;
-  min-width: 0;
-}
-.cg-card-img {
-  aspect-ratio: 3 / 2;
-}
-.cg-gal-foot {
-  margin: 8px 0 0;
-  text-align: right;
-}
-
 /* "Links you've made": the "Your sets" rows, each with a few of its photos. */
 .cg-links .way {
   grid-template-columns: auto minmax(0, 1fr) auto;

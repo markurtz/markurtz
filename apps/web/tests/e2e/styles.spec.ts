@@ -40,7 +40,7 @@ test.describe("the More menu", { tag: "@sanity" }, () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto("./studio/antarctica/");
+      await page.goto("./studio/albums/antarctica/");
       const more = page.locator("[data-more]").first();
       await more.focus();
       await page.keyboard.press("Enter");

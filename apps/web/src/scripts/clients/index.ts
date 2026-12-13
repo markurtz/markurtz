@@ -2,22 +2,22 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The client portal (ClientPortal.astro). A client link is `/clients/#<token>`: the token stays
+ * The client portal (ClientPortal.astro). A client link is `/studio/clients/#<token>`: the token stays
  * after `#`, so it never reaches a server log, and is sent once to the client Worker, which checks
  * it and answers with the gallery as that link sees it and a cookie that lets its photos load as
  * plain images. A share link is `/s/<token>` and opens the same page with every way to share
  * taken away.
  *
- * `/clients/` with no link says to open the one Mark sent; with one gallery saved on this browser,
- * it opens that gallery; with several, it lists them. This file opens links and sends each click
- * to the part that answers it: filter.ts, grid.ts, share.ts, links.ts and galleries.ts.
+ * `/studio/clients/` with no link says to open the one I sent; with one gallery saved on this
+ * browser, it opens that gallery; with several, it goes to Studio, which lists them under Your
+ * galleries. This file opens links and sends each click to the part that answers it: filter.ts,
+ * grid.ts, share.ts and links.ts.
  *
  * @module
  */
 
 import { $, $$, closest } from "../dom";
 import { anyOn, clearAll, noFilters, shown, toggle, type Facet } from "./filter";
-import { forgetCard, showList } from "./galleries";
 import { makeGrid, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
@@ -92,7 +92,7 @@ const route = async (p: Portal, grid: Grid): Promise<void> => {
   const saved = loadSaved();
   if (saved.length === 0) p.show("none");
   else if (saved.length === 1) await open(p, grid, (saved[0] as Saved).token);
-  else showList(p, saved);
+  else location.replace(p.root.dataset["studio"] ?? "/studio/");
 };
 
 /** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
@@ -187,21 +187,10 @@ export const initClients = (): void => {
   root.addEventListener("click", (e) => {
     const b = closest(e, "button, a");
     if (!b) return;
-    if (b.matches("[data-forget]")) forgetCard(p, b);
-    else if (b.matches("[data-to-list]")) {
-      e.preventDefault();
-      const saved = loadSaved();
-      // With storage off there is no list, so the gallery stays open.
-      if (saved.length > 0) showList(p, saved);
-    } else if (b.matches(".gc-title a")) {
-      e.preventDefault();
-      void open(p, grid, (b as HTMLAnchorElement).hash.slice(1));
-    } else {
-      const act = inGallery.find(([selector]) => b.matches(selector))?.[1];
-      if (!act || !state.session) return;
-      if (b.matches("a")) e.preventDefault();
-      act(b, state.session);
-    }
+    const act = inGallery.find(([selector]) => b.matches(selector))?.[1];
+    if (!act || !state.session) return;
+    if (b.matches("a")) e.preventDefault();
+    act(b, state.session);
   });
   root.addEventListener("keydown", (e) => {
     const menu = p.el<HTMLDetailsElement>("[data-filter]");

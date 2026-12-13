@@ -14,6 +14,7 @@ import {
   itemAlt,
   itemDescription,
   itemPath,
+  workPath,
   itemTitle,
   studioItemsOf,
   workDescription,
@@ -71,7 +72,7 @@ export const routes: readonly PageMeta[] = [
   })),
   fromCopy("studio/", pageCopy("studio")),
   ...content.studio.map((s): PageMeta => ({
-    path: `studio/${s.slug}/`,
+    path: workPath(s),
     title: s.title,
     description: workDescription(s),
     current: "studio/",
@@ -110,7 +111,7 @@ export const routes: readonly PageMeta[] = [
   }),
   fromCopy("link-expired/", pageCopy("link-expired"), { noindex: true, description: undefined }),
   // The client portal: a client's own galleries, and the page every share link opens. Private.
-  fromCopy("clients/", pageCopy("clients"), { noindex: true }),
+  fromCopy("studio/clients/", pageCopy("clients"), { noindex: true }),
   fromCopy("s/", pageCopy("clients"), {
     noindex: true,
     title: pageCopy("clients").strings?.["upShare"] ?? "",
@@ -144,7 +145,7 @@ export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
 );
 
 /** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/|clients\/|s\/)/;
+const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
 
 /** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>

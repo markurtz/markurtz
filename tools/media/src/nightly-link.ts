@@ -39,7 +39,7 @@ export const nightlyLink = async (
     },
     await importSecret(secret),
   );
-  return `${DEV_ORIGIN}/clients/#${token}`;
+  return `${DEV_ORIGIN}/studio/clients/#${token}`;
 };
 
 /* v8 ignore if -- runs only as a command; the nightly workflow runs it that way */

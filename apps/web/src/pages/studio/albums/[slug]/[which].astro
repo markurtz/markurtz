@@ -4,35 +4,37 @@
 
 // One photo's or film's own page: what a copied link opens, with its own preview.
 import type { GetStaticPaths } from "astro";
-import FilmTag from "../../../components/FilmTag.astro";
-import Held from "../../../components/Held.astro";
+import FilmTag from "../../../../components/FilmTag.astro";
+import Held from "../../../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
-import Img from "../../../components/Img.astro";
-import KickLine from "../../../components/KickLine.astro";
-import LinkBtn from "../../../components/LinkBtn.astro";
-import Pager from "../../../components/Pager.astro";
-import StudioUp from "../../../components/StudioUp.astro";
-import { useTranslations } from "../../../i18n/utils";
-import Base from "../../../layouts/Base.astro";
-import { fill, stPlace } from "../../../lib/cards";
-import { content, type Work } from "../../../lib/content";
-import { dims, pageContext, unmark } from "../../../lib/html";
+import Img from "../../../../components/Img.astro";
+import KickLine from "../../../../components/KickLine.astro";
+import LinkBtn from "../../../../components/LinkBtn.astro";
+import Pager from "../../../../components/Pager.astro";
+import StudioUp from "../../../../components/StudioUp.astro";
+import { useTranslations } from "../../../../i18n/utils";
+import Base from "../../../../layouts/Base.astro";
+import { fill, stPlace } from "../../../../lib/cards";
+import { content, type Work } from "../../../../lib/content";
+import { dims, pageContext, unmark } from "../../../../lib/html";
 import {
   itemAlt,
   itemLinks,
   itemName,
   itemPath,
+  itemSlug,
   photoDetails,
   studioItemsOf,
   workKick,
+  workPath,
   workWhen,
   type Which,
-} from "../../../lib/studio";
+} from "../../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.flatMap((s) =>
     studioItemsOf(s).map((which) => ({
-      params: { slug: s.slug, which: String(which) },
+      params: { slug: s.slug, which: itemSlug(s, which) },
       props: { s, which },
     })),
   )) satisfies GetStaticPaths;
@@ -59,7 +61,7 @@ const near = (d: number): [string, string] | null => {
 };
 const [w, h] = key ? dims(key) : [16, 9];
 const details = photoDetails(content.media.images.find((i) => i.key === key));
-const workHref = ctx.href(`studio/${s.slug}/`);
+const workHref = ctx.href(workPath(s));
 ---
 
 <Base>

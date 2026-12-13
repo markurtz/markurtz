@@ -39,7 +39,6 @@ export const buildContent = (overrides: Partial<Content> = {}): Content => ({
 export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
   order: 1,
   id: "a-talk",
-  tier: 2,
   title: "A talk",
   venue: "A venue",
   year: 2024,

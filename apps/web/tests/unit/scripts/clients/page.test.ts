@@ -33,7 +33,7 @@ describe("findPortal", { tags: ["sanity"] }, () => {
 describe("the toast", { tags: ["sanity"] }, () => {
   test("goes when the view changes", async () => {
     await openPortal(fakeWorker());
-    expect(toast()).toBe("Saved on this browser. Forget it from Your photos.");
+    expect(toast()).toBe("Saved on this browser. Forget it from Studio.");
     q("[data-open-links]").click();
     expect(toast()).toBeUndefined();
   });

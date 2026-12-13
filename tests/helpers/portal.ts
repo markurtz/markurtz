@@ -70,7 +70,7 @@ export const startPortal = async (site: string): Promise<Portal> => {
     async link(gallery, download) {
       const id = newLinkId();
       const token = await signToken({ id, gallery, kind: "client", download }, key);
-      return { id, token, href: new URL(`/clients/#${token}`, url).href };
+      return { id, token, href: new URL(`/studio/clients/#${token}`, url).href };
     },
   };
 };

@@ -9,28 +9,29 @@
 // letterboxed photo. Images and films come only from this site, the media host and YouTube's
 // thumbnails.
 import type { GetStaticPaths } from "astro";
-import FilmTag from "../../../../components/FilmTag.astro";
-import Img from "../../../../components/Img.astro";
-import { fill } from "../../../../lib/cards";
-import { content, type Work } from "../../../../lib/content";
-import { pageContext, plain, unmark } from "../../../../lib/html";
+import FilmTag from "../../../../../components/FilmTag.astro";
+import Img from "../../../../../components/Img.astro";
+import { fill } from "../../../../../lib/cards";
+import { content, type Work } from "../../../../../lib/content";
+import { pageContext, plain, unmark } from "../../../../../lib/html";
 import {
   itemLinks,
   itemPath,
+  itemSlug,
   itemTitle,
   photoAlt,
   studioItemsOf,
   type Which,
-} from "../../../../lib/studio";
-import { MEDIA_BASE } from "../../../../lib/config";
-import { YT_THUMBS, originOf, styleHash } from "../../../../lib/layout";
+} from "../../../../../lib/studio";
+import { MEDIA_BASE } from "../../../../../lib/config";
+import { YT_THUMBS, originOf, styleHash } from "../../../../../lib/layout";
 import { palette } from "@markurtz/tokens";
-import { siteConfig } from "../../../../site.config";
+import { siteConfig } from "../../../../../site.config";
 
 export const getStaticPaths = (() =>
   content.studio.flatMap((s) =>
     studioItemsOf(s).map((which) => ({
-      params: { slug: s.slug, which: String(which) },
+      params: { slug: s.slug, which: itemSlug(s, which) },
       props: { s, which },
     })),
   )) satisfies GetStaticPaths;

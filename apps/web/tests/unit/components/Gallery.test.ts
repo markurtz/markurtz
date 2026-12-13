@@ -33,7 +33,7 @@ describe("Gallery", { tags: ["sanity"] }, () => {
 
   test("without JavaScript a photo links to its own page; the viewer reads the file from data-full", async () => {
     const a = (await list()).querySelector("a") as HTMLAnchorElement;
-    expect(a.getAttribute("href")).toMatch(/^(\.\.\/)*studio\/[^/]+\/\d+\/$/);
+    expect(a.getAttribute("href")).toMatch(/^(\.\.\/)*studio\/albums\/[^/]+\/\d+\/$/);
     expect(a.dataset["full"]).toMatch(/antarctica/);
     const bare = (await list({ links: undefined })).querySelector("a") as HTMLAnchorElement;
     expect(bare.getAttribute("href")).toBe(bare.dataset["full"]);

@@ -98,7 +98,7 @@ describe("the client Worker in the Workers runtime", { tags: ["sanity"] }, () =>
   });
 
   test("the site's own pages still answer beside it", async () => {
-    expect((await ask("/clients/")).status).toBe(200);
+    expect((await ask("/studio/clients/")).status).toBe(200);
     expect((await ask("/nope/")).status).toBe(404);
   });
 });

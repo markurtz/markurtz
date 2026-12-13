@@ -2,6 +2,14 @@
 # caption is optional). A placeholder has no file yet: it shows
 # a drawing from src/assets/placeholders/ until the real photo or film is uploaded.
 images:
+  - key: site/talk-what-survives-compression
+    width: 1100
+    height: 619
+    widths:
+      - 1100
+    alt: "Title slide: What Survives Compression, MIT 6.S979 guest lecture, October 28, 2026"
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAkAA4BaJQBOgCHe1SoAAP7xGwfmxmUfplpyv/rQa61NQhN9EDqgAAA=
   - key: site/avatar
     width: 400
     height: 400

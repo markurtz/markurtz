@@ -11,6 +11,7 @@
 import type { CompactCard, SmallCard } from "./cards";
 import type { Paper, Post, Project, Repo, Talk, Work } from "./content";
 import { slug, unmark } from "./html";
+import { fitTimeline, spanLabel, type Priority, type Width } from "./timeline";
 
 /** The card an item shows, by kind. */
 export type Card =
@@ -41,6 +42,8 @@ export interface ListItem {
   readonly small?: boolean;
   /** An item outside the year groups (Software that isn't open source). */
   readonly closed?: boolean | undefined;
+  /** Its priority in a priority timeline; 1 when left out. */
+  readonly priority?: Priority | undefined;
 }
 
 /** One filter switch option: query parameter, value, label, and the parent section for sub-labels. */
@@ -91,6 +94,7 @@ export const itemAttrs = (i: ListItem): Record<string, string> => ({
   "data-item": "",
   "data-year": String(i.year),
   "data-text": unmark(i.text.toLowerCase()),
+  ...(i.priority ? { "data-p": String(i.priority) } : {}),
   ...Object.fromEntries(
     Object.entries(i.facets).map(([k, v]) => [`data-f-${k}`, v.map(slug).join(" ")]),
   ),
@@ -125,3 +129,45 @@ export const groupMarks = (items: readonly ListItem[], groups: readonly Group[])
         n: items.filter(test).length,
       })),
   );
+
+/** One item placed in a priority timeline: its width, and its place by date within its group. */
+export interface PlacedItem {
+  readonly item: ListItem;
+  readonly width: Width;
+  /** Its place in date order, newest first, for the one-column layout on a phone. */
+  readonly order: number;
+}
+
+/** A group of years in a priority timeline, with its items in row order. */
+export interface TimelineGroup {
+  /** "2024", or "2017 to 2022" for joined years. */
+  readonly label: string;
+  /** The newest year, for its jump mark and link. */
+  readonly year: number;
+  readonly items: readonly PlacedItem[];
+}
+
+/**
+ * A list as a priority timeline: each year in rows its items' priorities fit, newest first.
+ *
+ * @param items The list's items in any order; they're sorted newest year first, keeping their order within a year.
+ * @param joined The heading for joined years, with `{from}` and `{to}`.
+ */
+export const timelineGroups = (items: readonly ListItem[], joined: string): TimelineGroup[] => {
+  const sorted = items.filter((i) => i.year).toSorted((a, b) => b.year - a.year);
+  return fitTimeline(sorted).map((g) => {
+    const ids = g.rows.flatMap((r) => r.ids);
+    const byDate = ids.toSorted((a, b) => a - b);
+    return {
+      label: spanLabel(g.from, g.to, joined),
+      year: g.to,
+      items: g.rows.flatMap((r) =>
+        r.ids.map((id, k) => ({
+          item: sorted[id] as ListItem,
+          width: r.widths[k] as Width,
+          order: byDate.indexOf(id),
+        })),
+      ),
+    };
+  });
+};

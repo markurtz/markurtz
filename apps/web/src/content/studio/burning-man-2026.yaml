@@ -2,6 +2,7 @@ slug: burning-man-2026
 region: Americas
 title: The Man Must Burn
 place: "Black Rock City, Nevada"
+priority: 2
 year: 2026
 dates: "Aug 31–Sep 7, 2026"
 camera: Canon EOS R8
@@ -12,5 +13,4 @@ story: "My first Burn was a week of jaw-dropping artistic engineering, from the 
 kinds:
   - photo
   - travel
-pin: true
 order: 1

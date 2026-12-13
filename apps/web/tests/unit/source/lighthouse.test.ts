@@ -16,8 +16,8 @@ export const sourcesOf = (path: string): string[] => {
     .split("/")
     .filter(Boolean);
   if (parts.length === 0) return ["src/pages/index.astro"];
-  if (parts[0] === "studio" && parts.length === 2)
-    return ["src/pages/studio/[slug]/index.astro", `src/content/studio/${parts[1]}.yaml`];
+  if (parts[0] === "studio" && parts[1] === "albums" && parts.length === 3)
+    return ["src/pages/studio/albums/[slug]/index.astro", `src/content/studio/${parts[2]}.yaml`];
   const base = `src/pages/${parts.join("/")}`;
   return [existsSync(`${base}/index.astro`) ? `${base}/index.astro` : `${base}.astro`];
 };
@@ -41,8 +41,8 @@ describe("sourcesOf", { tags: ["sanity"] }, () => {
     expect(sourcesOf("/")).toEqual(["src/pages/index.astro"]);
     expect(sourcesOf("/blog/")).toEqual(["src/pages/blog/index.astro"]);
     expect(sourcesOf("/about/")).toEqual(["src/pages/about.astro"]);
-    expect(sourcesOf("/studio/x/")).toEqual([
-      "src/pages/studio/[slug]/index.astro",
+    expect(sourcesOf("/studio/albums/x/")).toEqual([
+      "src/pages/studio/albums/[slug]/index.astro",
       "src/content/studio/x.yaml",
     ]);
   });

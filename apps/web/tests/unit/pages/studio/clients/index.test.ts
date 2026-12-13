@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Your photos: the client portal page, kept out of search and the site map.
+// A client's gallery: the client portal page, kept out of search and the site map.
 import { describe, expect, test } from "vitest";
-import { renderRoute } from "../../../helpers/pages";
+import { renderRoute } from "../../../../helpers/pages";
 
-const FILE = "clients/index.astro";
+const FILE = "studio/clients/index.astro";
 
-describe("clients/index.astro", { tags: ["sanity"] }, () => {
+describe("studio/clients/index.astro", { tags: ["sanity"] }, () => {
   test("is noindex with no canonical, and holds the client portal", async () => {
     const { head, body } = await renderRoute(FILE);
     expect(head).toContain('<meta name="robots" content="noindex">');

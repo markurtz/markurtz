@@ -1,5 +1,5 @@
 id: economics-optimized-models
-tier: 2
+priority: 2
 title: The economics of optimized AI models
 venue: Red Hat Explains
 year: 2025
@@ -8,4 +8,4 @@ yt: q6BotP57Dnc
 tags:
   - talk
 org: red-hat
-order: 3
+order: 4

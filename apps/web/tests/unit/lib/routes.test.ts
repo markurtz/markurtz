@@ -73,8 +73,8 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
     );
     expect(metaOf("workshop/builds/bare/").image).toBe("");
     // A video-only album stands for itself with its thumbnail, which no preview crops.
-    expect(metaOf("studio/video-only/").image).toBe("yt-aaaaaaaaaaa");
-    expect(metaOf("studio/filmed/film/")).toMatchObject({
+    expect(metaOf("studio/albums/video-only/").image).toBe("yt-aaaaaaaaaaa");
+    expect(metaOf("studio/albums/filmed/film/")).toMatchObject({
       image: "",
       film: { key: "studio/filmed/film" },
     });

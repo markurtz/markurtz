@@ -89,7 +89,10 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       {
         media: {
           ...media,
-          images: [...media.images, media.images[0] as (typeof media.images)[number]],
+          images: [
+            ...media.images,
+            media.images.find((i) => i.key === "site/avatar") as (typeof media.images)[number],
+          ],
         },
       },
       "src/content/media.yaml",

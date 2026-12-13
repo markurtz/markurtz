@@ -12,11 +12,14 @@ import {
   TEXT_FILES,
   jsonFeed,
   llms,
+  redirects,
+  REDIRECTS,
   robots,
   rss,
   securityTxt,
   sitemap,
 } from "../../../src/lib/machine";
+import { routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
@@ -69,18 +72,40 @@ describe("machine files", { tags: ["sanity"] }, () => {
     const live = headers(false);
     const blocks = live.trimEnd().split("\n\n");
     const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
-    const [all = "", portal, workers] = ["/*", "/clients/*", "https://:sub.workers.dev/*"].map(
-      block,
-    );
+    const [all = "", portal, share, workers] = [
+      "/*",
+      "/studio/clients/*",
+      "/s/*",
+      "https://:sub.workers.dev/*",
+    ].map(block);
     expect(all.split("\n")[0]).toBe("/*");
     expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
     expect(all).toMatch(/Content-Security-Policy: default-src 'self'; .*style-src 'self';/);
     expect(all).not.toContain("X-Robots-Tag");
-    expect(portal).toBe("/clients/*\n  ! Referrer-Policy\n  Referrer-Policy: no-referrer");
+    for (const [path, b] of [
+      ["/studio/clients/*", portal],
+      ["/s/*", share],
+    ])
+      expect(b).toBe(`${path}\n  ! Referrer-Policy\n  Referrer-Policy: no-referrer`);
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
     expect(headers(true).split("\n\n")[0]).toContain("X-Robots-Tag: noindex");
     for (const line of live.split("\n")) expect(line.length).toBeLessThanOrEqual(2000);
+  });
+
+  test("the client pages are in neither the sitemap nor llms.txt", () => {
+    const listed = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");
+    for (const text of [listed.join("\n"), llms()])
+      for (const path of ["/studio/clients/", "/s/"]) expect(text).not.toContain(path);
+  });
+
+  test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
+    expect(redirects()).toBe("/studio/albums/ /studio/ 301\n");
+    const built = new Set(routes.map((r) => `/${r.path}`));
+    for (const [from, to] of REDIRECTS) {
+      expect(built.has(from)).toBe(false);
+      expect(built.has(to)).toBe(true);
+    }
   });
 
   test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {

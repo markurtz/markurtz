@@ -4,9 +4,6 @@
 // Studio: an album card for every album.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
-import { useTranslations } from "../../../../src/i18n/utils";
-
-const t = useTranslations();
 
 const FILE = "studio/index.astro";
 
@@ -16,22 +13,16 @@ describe("studio/index.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelectorAll("article.gc").length).toBeGreaterThan(10);
   });
 
-  test("lists the albums with photos before those still to come, Antarctica leading", async () => {
+  test("fits each year to its albums' priorities, Antarctica leading 2024", async () => {
     const { doc } = await renderRoute(FILE);
-    expect(doc.querySelector("[data-pinned] a")?.getAttribute("href")).toBe(
-      "../studio/antarctica/",
-    );
-    for (const rail of doc.querySelectorAll("section.rail")) {
-      const soon = [...rail.querySelectorAll("article.gc")].map((a) =>
-        (a.textContent ?? "").includes(t("studio.photosSoon")),
-      );
-      expect(soon.slice(soon.indexOf(true) < 0 ? soon.length : soon.indexOf(true))).not.toContain(
-        false,
-      );
-    }
     const y2024 = [...doc.querySelectorAll("#y-2024 article.gc a")].map((a) =>
       a.getAttribute("href"),
     );
-    expect(y2024[0]).toBe("../studio/antarctica/");
+    expect(y2024[0]).toBe("../studio/albums/antarctica/");
+    // A featured album with photos takes the widest place in its year.
+    const widths = [...doc.querySelectorAll("#y-2024 li[data-w]")].map((li) =>
+      Number(li.getAttribute("data-w")),
+    );
+    expect(widths[0]).toBe(Math.max(...widths));
   });
 });

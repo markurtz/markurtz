@@ -90,7 +90,11 @@ test.describe("the art", { tag: "@sanity" }, () => {
     await page.goto("./professional/speaking/");
     const top = page.locator(".ph .ph-art svg");
     const topDone = await finished(top);
-    const card = page.locator("article.talk").first();
+    // The first talk with drawn art: a talk with a picture of its own has none.
+    const card = page
+      .locator("article.talk")
+      .filter({ has: page.locator('[data-page-art-mode="hover"]') })
+      .first();
     const art = card.locator('[data-page-art-mode="hover"] svg');
     await card.scrollIntoViewIfNeeded();
     const still = await finished(art);

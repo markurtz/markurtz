@@ -4,10 +4,10 @@
 // An album's page: its moment, story, dates and gear, its description, and every
 // photo on its timeline, the cover photo included.
 import { describe, expect, test } from "vitest";
-import { render, renderRoute, routesOf, type Route } from "../../../../helpers/pages";
-import type { Work } from "../../../../../src/lib/content";
+import { render, renderRoute, routesOf, type Route } from "../../../../../helpers/pages";
+import type { Work } from "../../../../../../src/lib/content";
 
-const FILE = "studio/[slug]/index.astro";
+const FILE = "studio/albums/[slug]/index.astro";
 
 /** The Antarctica route, with its album changed. */
 const antarctica = async (change: Partial<Work> = {}): Promise<Route> => {
@@ -27,7 +27,7 @@ const timeline = async (route: Route): Promise<{ links: string[]; film: boolean 
   };
 };
 
-describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
+describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
   test("an album shows its gear and its description", async () => {
     const album = await renderRoute(FILE, { slug: "antarctica" });
     expect(album.body).toContain("Canon EOS R8");
@@ -44,19 +44,19 @@ describe("studio/[slug]/index.astro", { tags: ["sanity"] }, () => {
     const route = await antarctica();
     expect((route.props as { s: Work }).s.photos).toEqual(["studio/antarctica/01"]);
     expect((route.props as { s: Work }).s.film).toBeUndefined();
-    expect(await timeline(route)).toEqual({ links: ["1/"], film: false });
+    expect(await timeline(route)).toEqual({ links: ["01/"], film: false });
   });
 
   test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
     const photos = ["studio/antarctica/01", "site/avatar", "lab/projects/coffee-table/01"];
     expect(await timeline(await antarctica({ photos }))).toEqual({
-      links: ["1/", "2/", "3/"],
+      links: ["01/", "2/", "3/"],
       film: false,
     });
     const filmed = await timeline(
       await antarctica({ photos, film: { key: "studio/antarctica/film" } as Work["film"] }),
     );
-    expect(filmed.links).toEqual(["1/", "2/", "3/"]);
+    expect(filmed.links).toEqual(["01/", "2/", "3/"]);
   });
 
   test.each([

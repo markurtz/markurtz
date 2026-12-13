@@ -19,6 +19,7 @@ import {
   projectBySlug,
   repoById,
   talkById,
+  workPath,
   workBySlug,
   type Paper,
   type Post,
@@ -272,7 +273,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "studio": {
       const s = workBySlug(key);
       return {
-        href: ctx.href(`studio/${s.slug}/`),
+        href: ctx.href(workPath(s)),
         media: { img: coverKey(s) },
         tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
         eye: stLine(s),

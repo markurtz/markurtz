@@ -76,15 +76,6 @@ const FACETS = [
     </section>
   )}
 
-  {!share && (
-    <section class="frame cg-page" data-view="list" hidden>
-      <p class="eyebrow">{str("eyebrowList")}</p>
-      <h2 class="h1">{str("headingList")}</h2>
-      <p class="lede">{copy.lede}</p>
-      <ul class="view view--feature cg-gals" role="list" data-gals></ul>
-    </section>
-  )}
-
   <article class="trip" data-view="gallery" hidden>
     <header class="media-hero">
       <div class="media-hero-text frame">
@@ -99,7 +90,7 @@ const FACETS = [
           {share ? (
             <span class="ph-up">{str("upShare")}</span>
           ) : (
-            <a class="ph-up" href="./" data-to-list>
+            <a class="ph-up" href={ctx.href("studio/")}>
               {str("upClient")}
             </a>
           )}
@@ -290,30 +281,6 @@ const FACETS = [
           {str("delete")}
         </button>
       </span>
-    </li>
-  </template>
-  <template data-tpl="card">
-    <li>
-      <article class="card gc gc--over">
-        <div class="gc-media">
-          <div class="gc-main">
-            <div class="gc-over">
-              <p class="gc-eye"></p>
-              <h3 class="gc-title">
-                <a class="stretch" href="./">
-                  {str("upClient")}
-                </a>
-              </h3>
-            </div>
-          </div>
-          <span class="shot-count"></span>
-        </div>
-      </article>
-      <p class="cg-gal-foot">
-        <button class="btn btn--sm btn--quiet" type="button" data-forget>
-          {str("forget")}
-        </button>
-      </p>
     </li>
   </template>
 </div>

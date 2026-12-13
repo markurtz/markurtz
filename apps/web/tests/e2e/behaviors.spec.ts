@@ -12,7 +12,7 @@ test(
   { tag: "@sanity" },
   async ({ page }) => {
     const violations = await watchCsp(page);
-    const response = await page.goto("./embed/studio/antarctica/1/");
+    const response = await page.goto("./embed/studio/albums/antarctica/01/");
     expect(response?.status()).toBe(200);
     await expect(page.locator("a.cr")).toBeVisible();
     expect(await violations()).toEqual([]);
@@ -114,9 +114,9 @@ test("an uncaught error in the page fails the test", { tag: "@sanity" }, async (
 });
 
 /** A page with an uploaded photo: Antarctica's first, live since 10 December 2026. */
-const PHOTO_PAGE = "./studio/antarctica/1/";
+const PHOTO_PAGE = "./studio/albums/antarctica/01/";
 /** An album with an uploaded photo, which the stepping test grows to three. */
-const ALBUM = "./studio/antarctica/";
+const ALBUM = "./studio/albums/antarctica/";
 /** The photos in the stepping test's album. */
 const ALBUM_SIZE = 3;
 
@@ -186,7 +186,7 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
   }) => {
     await page.goto(ALBUM);
     const tile = page.locator("[data-gallery] [data-lightbox]").first();
-    await expect(tile).toHaveAttribute("href", /studio\/antarctica\/1\/$/);
+    await expect(tile).toHaveAttribute("href", /studio\/albums\/antarctica\/01\/$/);
     await page.goto(PHOTO_PAGE);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
     await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
@@ -216,10 +216,13 @@ test(
   "embed pages fill the frame, credit the photo and stay out of search",
   { tag: "@smoke" },
   async ({ page }) => {
-    await page.goto("./embed/studio/antarctica/1/");
+    await page.goto("./embed/studio/albums/antarctica/01/");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
     await expect(page.getByRole("img", { name: /photo 1 of 1$/ })).toBeVisible();
-    await expect(page.locator("a.cr")).toHaveAttribute("href", /\/studio\/antarctica\/1\/$/);
+    await expect(page.locator("a.cr")).toHaveAttribute(
+      "href",
+      /\/studio\/albums\/antarctica\/01\/$/,
+    );
   },
 );
 
@@ -227,7 +230,7 @@ test(
   "photo pages carry their own link-preview image",
   { tag: "@sanity" },
   async ({ page, request, baseURL }) => {
-    await page.goto("./studio/antarctica/1/");
+    await page.goto("./studio/albums/antarctica/01/");
     const og = (await page.locator('meta[property="og:image"]').getAttribute("content")) ?? "";
     const key = /\/media\/og\/([a-z0-9-]+)\.jpg$/.exec(og)?.[1];
     expect(key, og).toBeTruthy();

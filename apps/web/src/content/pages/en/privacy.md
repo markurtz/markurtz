@@ -10,7 +10,7 @@ rows:
     - ["Server logs, kept by Cloudflare", Keep the site secure and running, "[Set by Cloudflare](https://www.cloudflare.com/privacypolicy/)"]
     - [Page counts, See what people read, "Kept by Cloudflare, with no cookies, for six months"]
     - ["Your light or dark theme choice, in your browser's storage", Show the theme you picked on your next visit, Until you clear your browser's data. It never leaves your browser]
-    - ["A private gallery link you open, in your browser's storage", Open your gallery again from Your photos, "Until you use Forget on this browser or clear your browser's data"]
+    - ["A private gallery link you open, in your browser's storage", Open your gallery again from Studio, "Until you use Forget on this browser or clear your browser's data"]
 strings:
   fonts: The fonts are served from this site, not from a font service.
 ---

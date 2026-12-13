@@ -78,7 +78,7 @@ test.describe("a client link", () => {
     "a link that doesn't work lands on one page",
     { tag: ["@sanity"] },
     async ({ page, portal }) => {
-      await page.goto(new URL("/clients/#not.a-link", portal.url).href);
+      await page.goto(new URL("/studio/clients/#not.a-link", portal.url).href);
       await expect(page).toHaveURL(/\/link-expired\/$/);
       await page.goto(new URL("/s/not-a-link", portal.url).href);
       await expect(page).toHaveURL(/\/link-expired\/$/);
@@ -130,31 +130,37 @@ test.describe("when something is wrong", { tag: ["@sanity"] }, () => {
     });
 });
 
-test.describe("your photos", { tag: ["@sanity"] }, () => {
-  test("lists the galleries opened here, and forgets them", async ({ page, open, portal }) => {
+test.describe("your galleries", { tag: ["@sanity"] }, () => {
+  test("Studio lists the galleries opened here, and forgets them", async ({
+    page,
+    open,
+    portal,
+  }) => {
     await open();
     await expect(page.locator("[data-toast]")).toHaveText(
-      "Saved on this browser. Forget it from Your photos.",
+      "Saved on this browser. Forget it from Studio.",
     );
     await open("engagement");
-    await page.goto(new URL("/clients/", portal.url).href);
-    const cards = page.locator("[data-gals] [data-gallery]");
+    // With several saved, the client page goes to Studio, which lists them.
+    await page.goto(new URL("/studio/clients/", portal.url).href);
+    await expect(page).toHaveURL(/\/studio\/$/);
+    const cards = page.locator("[data-saved-list] [data-gallery]");
     await expect(cards).toHaveCount(2);
-    await expect(cards.locator("img").first()).toBeVisible();
     await page.locator('[data-gallery="engagement"] [data-forget]').click();
     await expect(cards).toHaveCount(1);
-    // One left: the page opens straight on it.
-    await page.reload();
+    // One left: the client page opens straight on it, and its way back leads to Studio.
+    await page.goto(new URL("/studio/clients/", portal.url).href);
     await expect(page.locator("[data-title]")).toHaveText("Alex and Sam");
-    await page.locator("[data-to-list]").click();
-    await page.locator("[data-forget]").click();
-    await expect(page.locator("[data-view='none']")).toBeVisible();
+    await page.locator("a.ph-up").click();
+    await expect(page).toHaveURL(/\/studio\/$/);
+    await page.locator("[data-saved-list] [data-forget]").click();
+    await expect(cards).toHaveCount(0);
   });
 
   test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
     test("says the page needs it", async ({ page, portal }) => {
-      await page.goto(new URL("/clients/", portal.url).href);
+      await page.goto(new URL("/studio/clients/", portal.url).href);
       // By its place, since Playwright finds no text inside a noscript element.
       await expect(page.locator(".cg noscript .lede")).toBeVisible();
     });

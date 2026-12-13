@@ -103,13 +103,14 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 |---|---|---|---|
 | `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
 | `id` | yes | text | The record's id, which other records and page picks use to point at it. |
-| `featured` | no | `true` or `false` | Shown first, with a pin, on its page. |
-| `tier` | yes | `1` or `2` or `3` | How large its card is: 1 for the largest, 3 for the smallest. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. |
 | `title` | yes | text | Its title, as shown. |
 | `venue` | yes | text | Where it was published or given. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `month` | no | a whole number | The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". |
 | `yt` | no | text | Its YouTube video's id. |
+| `img` | no | text | Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). |
+| `slides` | no | text matching `^papers\/[a-z0-9-]+\.pdf$` | Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. |
 | `event` | no | an https address | Its event page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is, for its label: an event page (the default), a session page, an episode page or an event post. |
 | `tags` | yes | a list of one of the talk kind labels | What it's about: its filters on the site. |
@@ -139,6 +140,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 |---|---|---|---|
 | `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
 | `slug` | yes | text | The last part of the record's address on the site. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. |
 | `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `title` | yes | text | Its title, as shown. |
 | `place` | yes | text | Where it was, in full. |
@@ -158,7 +160,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
-| `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 
 ### posts
 

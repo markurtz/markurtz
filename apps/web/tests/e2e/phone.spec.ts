@@ -52,7 +52,7 @@ test.describe("at phone size", { tag: ["@sanity", "@phone"] }, () => {
   test("Escape closes the More menu, then the viewer, and focus returns each time", async ({
     page,
   }) => {
-    await page.goto("./studio/antarctica/");
+    await page.goto("./studio/albums/antarctica/");
     const photo = page.locator("[data-lightbox]").first();
     await photo.focus();
     await page.keyboard.press("Enter");
