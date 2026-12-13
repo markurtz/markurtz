@@ -930,7 +930,8 @@ export const lookupPlaces = async (o: PlacesOptions = {}): Promise<string[]> => 
   }
   if (!o.yes && !/^y/i.test((await ask(`Save places for ${done.length} album(s)? [y/N] `)).trim()))
     throw new Error("Stopped before changing anything");
-  for (const [file, doc] of done) writeFileSync(file, doc.toString({ lineWidth: 0 }));
+  for (const [file, doc] of done)
+    writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
   log(`done     ${done.length} album(s); review and commit ${dir}`);
   return done.map(([, doc]) => String(doc.get("slug")));
 };
@@ -1550,7 +1551,8 @@ const due = (since: string, now: Date): boolean =>
  * one is written are they renamed into place, so a failed write leaves them all as they were.
  */
 const writeTogether = (files: readonly (readonly [string, Document])[]): void => {
-  for (const [path, doc] of files) writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0 }));
+  for (const [path, doc] of files)
+    writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
   for (const [path] of files) renameSync(`${path}.tmp`, path);
 };
 

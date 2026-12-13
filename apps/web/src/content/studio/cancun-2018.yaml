@@ -15,5 +15,5 @@ order: 18
 places:
   - name: "Cancún"
     country: Mexico
-    pin: [ 21.1743, -86.8466 ]
+    pin: [21.1743, -86.8466]
     photos: []

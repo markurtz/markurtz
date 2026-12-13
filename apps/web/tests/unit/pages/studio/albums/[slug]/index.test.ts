@@ -81,6 +81,30 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".story .tbd")?.textContent).toBe("two");
   });
 
+  test("an album taken in several places names each, linked to its page, and switches to its map", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "italy-2023" });
+    const line = doc.querySelector(".taken-in") as HTMLElement;
+    expect(line.textContent?.replace(/\s+/g, " ").trim()).toMatch(
+      /^Taken in Naples, Italy, .*Rome, Italy/,
+    );
+    expect(line.querySelector("a")?.getAttribute("href")).toMatch(
+      /studio\/places\/italy\/naples\/$/,
+    );
+    const views = [...doc.querySelectorAll(".view-switch a")];
+    expect(views.map((a) => [a.textContent?.trim(), a.getAttribute("aria-current")])).toEqual([
+      ["Photos", "page"],
+      ["Map", null],
+    ]);
+  });
+
+  test("an album in one country names the country, and one with no places has no line or switch", async () => {
+    const one = await renderRoute(FILE, { slug: "france-2024" });
+    expect(one.doc.querySelector(".taken-in a")?.textContent?.trim()).toBe("France");
+    const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
+    expect(none.doc.querySelector(".taken-in")).toBeNull();
+    expect(none.doc.querySelector(".view-switch")).toBeNull();
+  });
+
   test("every album renders", async () => {
     expect((await routesOf(FILE)).length).toBeGreaterThan(10);
   });

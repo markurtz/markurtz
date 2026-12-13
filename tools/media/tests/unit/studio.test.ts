@@ -2482,7 +2482,7 @@ describe("--places", { tags: ["sanity"] }, () => {
       { name: "Rome", country: "Italy", pin: [41.89, 12.51], photos: [] },
       { name: "Kahului", country: "United States", pin: [20.89, -156.47], photos: [] },
     ]);
-    expect(readFileSync(join(dir, "a.yaml"), "utf8")).toContain("pin: [ 41.89, 12.51 ]");
+    expect(readFileSync(join(dir, "a.yaml"), "utf8")).toContain("pin: [41.89, 12.51]");
     expect(lines).toContain("skip     \"Narnia\" isn't in exiftool's list either");
     expect(parse(readFileSync(join(dir, "c.yaml"), "utf8")).places).toEqual([
       { name: "Italy", country: "Italy", pin: [42, 13], photos: [] },

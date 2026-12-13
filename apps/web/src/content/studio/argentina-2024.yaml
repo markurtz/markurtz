@@ -16,9 +16,9 @@ order: 11
 places:
   - name: Buenos Aires
     country: Argentina
-    pin: [ -34.6131, -58.3772 ]
+    pin: [-34.6131, -58.3772]
     photos: []
   - name: Ushuaia
     country: Argentina
-    pin: [ -54.8108, -68.3161 ]
+    pin: [-54.8108, -68.3161]
     photos: []

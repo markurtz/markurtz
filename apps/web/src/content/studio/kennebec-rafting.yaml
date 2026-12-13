@@ -17,5 +17,5 @@ order: 19
 places:
   - name: The Forks
     country: United States
-    pin: [ 45.34, -69.97 ]
+    pin: [45.34, -69.97]
     photos: []

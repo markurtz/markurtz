@@ -10,7 +10,7 @@
  * @module
  */
 
-import { content, type Work } from "./content";
+import { content, workPath, type Work } from "./content";
 import { slug } from "./html";
 
 /** A pin: latitude, longitude. */
@@ -83,3 +83,21 @@ export const placePath = (country: Country | Place, place?: Place): string =>
   "places" in country
     ? `studio/places/${country.slug}/${place ? `${place.slug}/` : ""}`
     : `studio/places/${country.countrySlug}/${country.slug}/`;
+
+/** An album's places on the map, each with its country, in the order they're listed. */
+export const placesOf = (
+  w: Work,
+  countries: readonly Country[] = countriesOf(),
+): { country: Country; place: Place }[] =>
+  (w.places ?? []).flatMap((listed) => {
+    const country = countries.find((c) => c.name === listed.country);
+    const place = country?.places.find((p) => p.name === listed.name && p.albums.includes(w));
+    return country && place ? [{ country, place }] : [];
+  });
+
+/** The page a place opens: its own when its country is split, else its country's. */
+export const placeHref = (country: Country, place: Place): string =>
+  country.split ? placePath(country, place) : placePath(country);
+
+/** The path of an album's map. */
+export const albumMapPath = (w: Pick<Work, "slug">): string => `${workPath(w)}map/`;
