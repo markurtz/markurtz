@@ -64,6 +64,26 @@ html:root .art.page-art {
   --plate-line: var(--palette-teal-400);
   --mk: var(--palette-art-glow);
 }
+/* In light mode the cards take the page tops' colors: the card's own surface, navy ink, the light
+   field line and the light marker, with a hairline under the art. Dark mode keeps the navy plate. */
+:root[data-theme="light"] .art.page-art {
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--palette-navy-900);
+  --plate-ink: var(--palette-navy-900);
+  --plate-line: var(--palette-art-line-light);
+  --mk: var(--palette-art-mark-light);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .art.page-art {
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-surface);
+    color: var(--palette-navy-900);
+    --plate-ink: var(--palette-navy-900);
+    --plate-line: var(--palette-art-line-light);
+    --mk: var(--palette-art-mark-light);
+  }
+}
 .page-art > img {
   display: block;
   width: 100%;

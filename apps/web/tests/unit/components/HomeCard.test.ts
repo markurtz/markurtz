@@ -50,7 +50,8 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     const field = card.querySelector(".hm-field") as HTMLElement;
     // A still, not a picture the art runtime redraws: the logo takes the subject's place.
     expect(field.hasAttribute("data-page-art")).toBe(false);
-    expect(field.querySelector("img")?.getAttribute("src")).toContain("software-field");
+    expect([...field.querySelectorAll("img")].map((i) => i.className)).toEqual(["hm-fl", "hm-fd"]);
+    expect(field.querySelector(".hm-fl")?.getAttribute("src")).toContain("software-field-light");
     expect(field.querySelector("svg.hm-logo rect")?.getAttribute("fill")).toBe("currentColor");
     expect(card.querySelectorAll(".page-art[data-page-art]")).toHaveLength(0);
   });
