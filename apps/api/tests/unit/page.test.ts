@@ -44,6 +44,18 @@ describe("sharePage", { tags: ["sanity"] }, () => {
     expect(html).toContain("A &quot;B&quot;");
   });
 
+  test("keeps the site's strict CSP for shared links as it was sent, adding none of its own", async () => {
+    useFakeRewriter();
+    const strict = "default-src 'self'; script-src 'self' 'sha256-x'; object-src 'none'";
+    const res = sharePage(new Response(SHELL, { headers: { "content-security-policy": strict } }), {
+      title: "Alex and Sam",
+      description: "2 photos",
+      image: "https://markurtz.com/s/t/preview.jpg",
+    });
+    expect(res.headers.get("content-security-policy")).toBe(strict);
+    expect(await res.text()).not.toContain("wasm-unsafe-eval");
+  });
+
   test("is never stored, and drops headers that describe the site's own page", async () => {
     const { res } = await page();
     expect(res.headers.get("cache-control")).toBe("private, no-store");

@@ -15,9 +15,11 @@ import { siteConfig } from "../site.config";
 interface Props {
   /** The menu entry to mark as current, such as `professional/`. */
   current: string;
+  /** Whether the page offers site search; the client portal and shared links don't. */
+  search?: boolean;
 }
 
-const { current } = Astro.props;
+const { current, search = true } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const links = siteConfig.menu.map(({ label, path, pages = [], around = false }) => ({
@@ -33,6 +35,8 @@ const links = siteConfig.menu.map(({ label, path, pages = [], around = false }) 
   })),
 }));
 const groups = [links.filter((l) => !l.around), links.filter((l) => l.around)];
+// The sections a search with no results suggests.
+const browse = links.filter((l) => !l.around || l.id === "blog");
 ---
 
 <header class="site-head">
@@ -73,6 +77,19 @@ const groups = [links.filter((l) => !l.around), links.filter((l) => l.around)];
         </ul>
       ))}
     </nav>
+    {search && (
+      <button
+        class="icon-btn search-btn"
+        type="button"
+        data-search-open
+        aria-label={t("search.open")}
+        aria-keyshortcuts="Control+K Meta+K"
+        aria-haspopup="dialog"
+        hidden
+      >
+        <Icon name="search" />
+      </button>
+    )}
     <button
       class="icon-btn theme-btn"
       type="button"
@@ -128,4 +145,48 @@ const groups = [links.filter((l) => !l.around), links.filter((l) => l.around)];
       ))}
     </div>
   </div>
+  {search && (
+    <dialog class="search-dlg" data-search-dialog aria-label={t("search.label")}>
+      <div class="search-top">
+        <form class="search-field" role="search" data-search-form>
+          <label class="vh" for="site-q">
+            {t("search.label")}
+          </label>
+          <Icon name="search" />
+          <input
+            id="site-q"
+            type="search"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="search-results"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={t("search.placeholder")}
+          />
+        </form>
+        <button class="icon-btn" type="button" data-search-close aria-label={t("search.close")}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <p class="search-status" role="status" data-search-status>
+        {t("search.hint")}
+      </p>
+      {/* The script makes it a listbox, the combobox's popup: a native select can't hold links. */}
+      <div class="search-results" id="search-results" data-search-results></div>
+      <ul class="search-none" role="list" data-search-none hidden>
+        {browse.map(({ label, href, id }) => (
+          <li>
+            <a class="tag-chip" href={href}>
+              <Icon name={id.split("-")[0] ?? id} />
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="search-keys" aria-hidden="true">
+        {t("search.keys")}
+      </p>
+    </dialog>
+  )}
 </header>

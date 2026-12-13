@@ -52,6 +52,8 @@ interface Props {
   countPlain?: boolean | undefined;
   /** The icon an empty list shows. */
   icon?: string | undefined;
+  /** Whether every item has its own page, which search finds instead of the list. */
+  ownPages?: boolean | undefined;
   /** What shows when nothing matches: a heading and a hint with `{clear}` for the clear button. */
   empty?: readonly [string, string] | undefined;
 }
@@ -71,6 +73,7 @@ const {
   noCount = false,
   countPlain = false,
   icon,
+  ownPages = false,
   empty = [t("list.empty"), t("list.emptyHint")],
 } = Astro.props;
 const years = yearsOf(items);
@@ -111,6 +114,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
 ) : (
   <div
     class="list"
+    data-pagefind-ignore={ownPages ? "all" : undefined}
     data-list
     data-noun={noun}
     data-one={one}
@@ -157,6 +161,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
           autocomplete="off"
         />
       </form>
+      <slot name="tools" />
       <div class="select" hidden={Boolean(names)}>
         <label class="vh" for="year">
           {t("list.year")}
@@ -265,6 +270,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
           )
         );
       })}
+    <slot name="results" />
     <div class="empty" data-empty hidden>
       <p class="empty-h">{empty[0]}</p>
       <p>

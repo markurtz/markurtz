@@ -49,7 +49,7 @@ describe("interface strings", { tags: ["smoke"] }, () => {
 
   test("every string is used: named in the source, or built from one of the known prefixes", () => {
     /** Keys the source builds from a value: `theme.mode.${mode}` and the like. */
-    const BUILT = /^(nav|sub|talk|theme\.mode|lab\.about)\./;
+    const BUILT = /^(nav|sub|talk|theme\.mode|lab\.about|search\.group)\./;
     const source = (readdirSync("src", { recursive: true, encoding: "utf8" }) as string[])
       .filter((f) => /\.(ts|astro|js)$/.test(f) && f !== join("i18n", "ui.ts"))
       .map((f) => readFileSync(join("src", f), "utf8"))

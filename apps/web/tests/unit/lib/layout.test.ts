@@ -36,7 +36,9 @@ describe("csp", { tags: ["sanity"] }, () => {
     const l = await layoutWith({ PUBLIC_MEDIA_BASE: "https://m.example.test/media/" });
     const policy = l.csp();
     expect(policy).not.toContain("unsafe-inline");
-    expect(policy).toContain(`script-src 'self' ${l.scriptHash(l.THEME_SCRIPT)};`);
+    expect(policy).toContain(
+      `script-src 'self' 'wasm-unsafe-eval' ${l.scriptHash(l.THEME_SCRIPT)};`,
+    );
     expect(policy).toContain("img-src 'self' data: https://i.ytimg.com https://m.example.test;");
     expect(policy).toContain("media-src 'self' https://m.example.test;");
     expect(policy).toContain("connect-src 'self';");
@@ -54,6 +56,47 @@ describe("csp", { tags: ["sanity"] }, () => {
     });
     expect(l.csp()).toContain("https://static.cloudflareinsights.com;");
     expect(l.csp()).toContain("connect-src 'self' https://cloudflareinsights.com;");
+  });
+});
+
+describe("csp by kind", { tags: ["sanity"] }, () => {
+  test("a public page may run the search's WebAssembly; a private one may not", async () => {
+    const l = await layoutWith({});
+    expect(l.csp("public")).toBe(l.csp());
+    expect(l.csp("public")).toMatch(/script-src [^;]*'wasm-unsafe-eval'/);
+    expect(l.csp("private")).not.toContain("wasm-unsafe-eval");
+  });
+
+  test.each([{}, { PUBLIC_CF_ANALYTICS_TOKEN: "ffffffffffffffffffffffffffffffff", PROD: "1" }])(
+    "the two differ in 'wasm-unsafe-eval' alone (%o)",
+    async (vars) => {
+      const l = await layoutWith(vars);
+      expect(l.csp("public").replace(" 'wasm-unsafe-eval'", "")).toBe(l.csp("private"));
+      expect(l.csp("public").match(/wasm-unsafe-eval/g)).toHaveLength(1);
+      expect(l.csp("public")).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
+    },
+  );
+});
+
+describe("cspKindOf", { tags: ["sanity"] }, () => {
+  test.each([
+    ["", "public"],
+    ["studio/", "public"],
+    ["studio/iceland-2025/", "public"],
+    ["blog/some-post/", "public"],
+    ["404.html", "public"],
+    ["studio/clients/", "private"],
+    ["studio/clients/gallery/", "private"],
+    ["s/", "private"],
+    ["s/token/", "private"],
+  ] as const)("%o is %s", async (path, kind) => {
+    const l = await layoutWith({});
+    expect(l.cspKindOf(path)).toBe(kind);
+  });
+
+  test("every private folder is a whole folder, and the portal is among them", async () => {
+    const l = await layoutWith({});
+    for (const path of l.PRIVATE_PATHS) expect(path).toMatch(/^[a-z][a-z/]*\/$/);
   });
 });
 

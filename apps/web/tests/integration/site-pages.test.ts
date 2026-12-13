@@ -4,7 +4,8 @@
 // Every built page, with no browser: valid HTML; every internal link and anchor resolves, and so
 // does every srcset entry and video poster; the CSP meta tag holds every inline script's hash;
 // every page search engines may index has one canonical link, to its own address; and the Studio
-// builds no page for a photo that isn't uploaded.
+// builds no page for a photo that isn't uploaded, and shows nothing about tags while no photo has
+// one.
 // @vitest-environment jsdom
 import { createHash } from "node:crypto";
 import { HtmlValidate } from "html-validate";
@@ -169,6 +170,16 @@ describe("the built Studio", { tags: ["regression"] }, () => {
     ]);
     expect(site.has("studio/albums/antarctica/01/")).toBe(true);
     expect(listed).toContain("studio/albums/antarctica/01/");
+  });
+
+  test("with no photo tagged yet, no Studio page shows anything about tags", () => {
+    const studio = site.pages.get("studio/") as BuiltPage;
+    expect(studio.doc.querySelector("select[name=tag], [data-tag-results]")).toBeNull();
+    const photos = [...site.pages.entries()].filter(([p]) =>
+      /^studio\/albums\/[^/]+\/\d+\/$/.test(p),
+    );
+    expect(photos.length).toBeGreaterThan(0);
+    for (const [, page] of photos) expect(page.doc.querySelector(".item-tags")).toBeNull();
   });
 
   test("Antarctica, the album with photos, leads its year on Studio; Home leads with the newest top-priority album", () => {

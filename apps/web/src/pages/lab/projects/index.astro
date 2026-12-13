@@ -21,7 +21,7 @@ const s = copy.strings ?? {};
 ---
 
 <Base>
-  <ListPage copy={copy} items={projectItems(ctx)} view="priority">
+  <ListPage copy={copy} items={projectItems(ctx)} view="priority" ownPages>
     <LabSwitch slot="before" />
     <Section id="soon-h" title={s["soon"] ?? ""}>
       <ul class="view sc-grid" role="list">

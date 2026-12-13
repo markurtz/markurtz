@@ -24,6 +24,7 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
 
 <Base>
   <ListPage
+    ownPages
     copy={copy}
     items={recipeItems(ctx, recipes, courses, labels.recipes.group, s)}
     view="priority"

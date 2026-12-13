@@ -21,6 +21,7 @@ import { projectField, projectSmall } from "../../../lib/cards";
 import { pageCopy, type Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
+import { searchWords } from "../../../lib/search";
 
 export const getStaticPaths = (() =>
   labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
@@ -43,7 +44,7 @@ const related = labProjects()
 ---
 
 <Base>
-  <article class="detail">
+  <article class="detail" {...searchWords(w.tags)}>
     <PageHeader
       trail={[
         [t("nav.lab"), "lab/projects/"],
@@ -134,6 +135,7 @@ const related = labProjects()
   </article>
   <Section
     id="more-h"
+    noSearch
     title={t("lab.relatedTitle")}
     cls="section--tint"
     more={[ctx.href("lab/projects/"), t("lab.seeAll")]}
