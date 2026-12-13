@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A recipe: its photo (or the recipe drawing), title, total time and servings.
+// A recipe: its photo (or the recipe drawing), title, total time and servings, and its Add to cook
+// button over the photo.
+import CookToggle from "./CookToggle.astro";
 import PhotoCard from "./PhotoCard.astro";
 import { recipeFactsLine } from "../lib/cards";
 import type { Recipe } from "../lib/content";
@@ -22,4 +24,6 @@ const { ctx } = Astro.locals;
   eye={recipeFactsLine(r)}
   title={r.title}
   photos={r.image ? [r.image] : []}
-/>
+>
+  <CookToggle slot="action" slug={r.slug} title={r.title} round />
+</PhotoCard>

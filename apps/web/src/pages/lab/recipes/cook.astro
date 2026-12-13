@@ -1,0 +1,154 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Cooking several recipes at once. Every recipe's ingredients and steps are on the page as data;
+// src/scripts/cook.ts shows the ones picked in this browser, each at the scale, units and swaps its
+// own page saved: a panel each (side by side on wide screens, one at a time behind buttons on a
+// phone) with its own current step, one strip for every timer and one shopping list. Without
+// scripts the page says so and points back to the recipes.
+import Icon from "@markurtz/icons/Icon.astro";
+import PageHeader from "../../../components/PageHeader.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { recipes, weights } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+import type { CookRecipe } from "../../../scripts/cook";
+
+const ctx = pageContext("lab/recipes/cook/");
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+
+const data: CookRecipe[] = recipes.map((r) => {
+  const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
+  // Grams in a cup, for each ingredient and for each swap's ingredient: the recipe's own, then the
+  // shared table.
+  const names = [...r.ingredients.map((i) => i.name), ...swaps.flat().map((sw) => sw.use)];
+  return {
+    slug: r.slug,
+    title: r.title,
+    href: ctx.href(`lab/recipes/${r.slug}/`),
+    weights: Object.fromEntries(
+      names.flatMap((n) => {
+        const g = r.weights[n] ?? weights[n];
+        return g ? [[n, g]] : [];
+      }),
+    ),
+    swaps: swaps.map((list) =>
+      list.map((sw) => ({ use: sw.use, ratio: sw.ratio, unit: sw.unit, note: sw.note })),
+    ),
+    ingredients: r.ingredients.map((i) => ({ name: i.name, amount: i.amount, words: i.words })),
+    steps: r.sections.flatMap((sec) =>
+      sec.steps.map((st) => ({
+        n: st.n,
+        uses: st.uses,
+        parts: st.parts.map((p) => (p.kind === "timer" ? { kind: p.kind, amount: p.amount } : p)),
+      })),
+    ),
+  };
+});
+---
+
+<Base>
+  <PageHeader
+    trail={[
+      [t("nav.lab"), "lab/projects/"],
+      [t("nav.recipes"), "lab/recipes/"],
+    ]}
+    title={t("recipe.cookTitle")}
+    lede={t("recipe.cookLede")}
+    art="recipes"
+    cls="ph--detail"
+  />
+  <div class="frame ck-together" data-ck-together>
+    <p class="ck-note" data-ck-nojs>
+      {t("recipe.cookNoScript")}
+      <a href={ctx.href("lab/recipes/")}>{t("nav.recipes")}</a>
+    </p>
+    <div class="ck-note" data-ck-empty hidden>
+      <p>{t("recipe.cookEmpty")}</p>
+      <a class="btn btn--primary" href={ctx.href("lab/recipes/")}>
+        {t("recipe.cookPick")}
+      </a>
+    </div>
+    <div class="ck-multi" data-ck-multi hidden>
+      <div class="ck-bar">
+        <div class="seg ck-tabs" role="group" aria-label={t("nav.recipes")} data-ck-tabs></div>
+        <label class="rc-awake" data-ck-awake-row hidden>
+          <input type="checkbox" data-ck-awake />
+          {t("recipe.awake")}
+        </label>
+      </div>
+      <div class="ck-panels" data-ck-panels></div>
+      <div
+        class="ck-timers ck-timers--page"
+        role="group"
+        aria-label={t("recipe.timers")}
+        data-ck-timers
+        hidden
+      >
+        <ul class="ck-runs" role="list" data-ck-runs></ul>
+      </div>
+      <section class="ck-shop" aria-labelledby="ck-shop-h">
+        <div class="ck-shop-top">
+          <h2 class="h3" id="ck-shop-h">
+            {t("recipe.cookShop")}
+          </h2>
+          <button class="btn btn--sm" type="button" data-ck-copy>
+            <Icon name="copy" />
+            {t("recipe.copyList")}
+          </button>
+        </div>
+        <ul class="ck-shop-list" role="list" data-ck-shop></ul>
+      </section>
+    </div>
+    <span class="vh" aria-live="polite" data-ck-live></span>
+    <template data-ck-panel-tpl>
+      <section class="ck-panel" data-ck-panel>
+        <div class="ck-panel-top">
+          <div class="ck-head">
+            <p class="eyebrow" data-ck-count></p>
+            <h2 class="ck-title">
+              <a data-ck-title></a>
+            </h2>
+          </div>
+          <button class="btn btn--sm ck-remove" type="button" data-ck-remove>
+            <Icon name="x" />
+          </button>
+        </div>
+        <details class="ck-ov-more">
+          <summary>{t("recipe.steps")}</summary>
+          <ol class="ck-ov-list" role="list" data-ck-ov></ol>
+        </details>
+        <div data-ck-step></div>
+        <h3 class="ck-sub" data-ck-ings-h>
+          {t("recipe.stepIngs")}
+        </h3>
+        <ul class="ck-ings" role="list" data-ck-ings></ul>
+        <div class="ck-nav">
+          <button class="btn ck-go" type="button" data-ck-prev>
+            <Icon name="arrow-left" />
+            {t("recipe.prev")}
+          </button>
+          <button class="btn btn--primary ck-go" type="button" data-ck-next>
+            {t("recipe.next")}
+            <Icon name="arrow-right" />
+          </button>
+        </div>
+      </section>
+    </template>
+    <template data-ck-clock-tpl>
+      <Icon name="clock" />
+    </template>
+  </div>
+  <script
+    type="application/json"
+    data-ck-data
+    set:html={JSON.stringify(data).replace(/</g, "\\u003c")}
+  />
+</Base>
+
+<script>
+  import { initCookTogether } from "../../../scripts/cook";
+  initCookTogether();
+</script>

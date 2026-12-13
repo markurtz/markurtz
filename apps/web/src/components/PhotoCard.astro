@@ -4,7 +4,7 @@
 
 // A photo card: framed (photo, then a panel with eyebrow, title and one line) or, with `over`, the
 // title on the photo. Three or more photos make a mosaic; a film leads it. With `gridArt`, a
-// pattern stands in for a photo.
+// pattern stands in for a photo. The `action` slot puts a control over the photo, above the card's link.
 import GridArt from "./GridArt.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -120,6 +120,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
     </div>
     {shown < 3 && count && <span class="shot-count">{count}</span>}
     {badge && <span class="tile-badge">{badge}</span>}
+    <slot name="action" />
   </div>
   <div class="gc-body" hidden={over}>
     <p class="eyebrow">

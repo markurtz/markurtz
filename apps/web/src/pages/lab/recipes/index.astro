@@ -3,7 +3,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Lab's Recipes: the switch to Lab's other lists, then the recipes in the priority timeline,
-// grouped by course rather than year.
+// grouped by course rather than year. Each card can add its recipe to the cooking set, which the
+// tray at the foot of the window opens at /lab/recipes/cook/.
+import CookTray from "../../../components/CookTray.astro";
 import LabSwitch from "../../../components/LabSwitch.astro";
 import ListPage from "../../../components/ListPage.astro";
 import Base from "../../../layouts/Base.astro";
@@ -28,5 +30,11 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
     countPlain
   >
     <LabSwitch slot="before" />
+    <CookTray />
   </ListPage>
 </Base>
+
+<script>
+  import { initCookSet } from "../../../scripts/cook";
+  initCookSet();
+</script>

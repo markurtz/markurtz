@@ -3,9 +3,9 @@
 
 // The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
-// fading in over their blurred previews; and the shared fixture that fails a test on an uncaught
-// page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
-import { expect, test, watchCsp } from "../helpers/e2e";
+// fading in over their blurred previews, cook mode and cooking several recipes at once; and the
+// shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
 test(
   "a photo's embed page loads over its blurred preview with no CSP violation",
@@ -195,6 +195,14 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     );
   });
 
+  test("cooking several recipes at once says it needs scripts, and points to the recipes", async ({
+    page,
+  }) => {
+    await page.goto("./lab/recipes/cook/");
+    await expect(page.getByText(/needs JavaScript/)).toBeVisible();
+    await expect(page.locator(".ck-together").getByRole("link", { name: "Recipes" })).toBeVisible();
+  });
+
   for (const path of [
     "professional/research/",
     "professional/software/",
@@ -352,3 +360,90 @@ test(
     await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
   },
 );
+test.describe("cooking", { tag: "@sanity" }, () => {
+  test("cook mode fills the window, scrolls a long step and keeps its timers running from step to step", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 400 });
+    await page.goto("./lab/recipes/weeknight-chili/");
+    await page.getByRole("button", { name: "Cook mode" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 400 });
+    await expect(dialog.getByText("Step 1 of 5")).toBeVisible();
+
+    // A timer keeps running in the strip after moving on with the arrow key.
+    await dialog.getByRole("button", { name: /^Start 8.10 minutes timer$/ }).click();
+    const strip = dialog.getByRole("group", { name: "Running timers" });
+    await expect(strip).toContainText("Step 1");
+    await expect(strip).toContainText(/9:\d\d|10:00/);
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog.getByText("Step 2 of 5")).toBeVisible();
+    const before = await strip.textContent();
+    await expect.poll(() => strip.textContent()).not.toBe(before);
+    await expect(strip).toContainText("Step 1");
+
+    // The step list jumps to any step; a long one scrolls inside the window.
+    await dialog.getByRole("button", { name: "Steps" }).click();
+    await dialog.getByRole("button", { name: /^3 / }).click();
+    await expect(dialog.getByText("Step 3 of 5")).toBeVisible();
+    await expect(dialog.locator("[data-ck-ings] li")).toHaveCount(3);
+    expect(await axeViolations(page)).toEqual([]);
+    const main = dialog.locator("[data-ck-main]");
+    expect(
+      await main.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return [el.scrollHeight > el.clientHeight, el.scrollTop > 0];
+      }),
+    ).toEqual([true, true]);
+    await expect(dialog.getByRole("button", { name: "Next" })).toBeInViewport();
+
+    // Esc leaves; the timer is still running on the page.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".rc-timer--on")).toHaveCount(1);
+  });
+
+  test("two recipes cook side by side, each at its own step, with one timer strip and one shopping list", async ({
+    page,
+  }) => {
+    await page.goto("./lab/recipes/");
+    await page.getByRole("button", { name: "Add Weeknight chili to cook" }).click();
+    await page.getByRole("button", { name: "Add Blistered green beans to cook" }).click();
+    const tray = page.getByRole("region", { name: "Cooking together" });
+    await expect(tray.getByRole("listitem")).toHaveCount(2);
+    await tray.getByRole("link", { name: "Start cooking" }).click();
+    await expect(page).toHaveURL(/lab\/recipes\/cook\/$/);
+
+    const panels = page.locator("[data-ck-panel]");
+    await expect(panels).toHaveCount(2);
+    const [chili, beans] = [panels.nth(0), panels.nth(1)];
+    await expect(chili).toBeVisible();
+    await expect(beans).toBeVisible();
+    await chili.getByRole("button", { name: "Next" }).click();
+    await expect(chili.getByText("Step 2 of 5")).toBeVisible();
+    await expect(beans.getByText(/^Step 1 of \d+$/)).toBeVisible();
+
+    await chili.getByRole("button", { name: /^Start 5 minutes timer$/ }).click();
+    await beans.getByRole("button", { name: "Next" }).click();
+    await beans
+      .getByRole("button", { name: /^Start \d+ minutes timer$/ })
+      .first()
+      .click();
+    const strip = page.getByRole("group", { name: "Running timers" });
+    await expect(strip.getByRole("listitem")).toHaveCount(2);
+    await expect(strip).toContainText("Weeknight chili, step 2");
+    await expect(strip).toContainText("Blistered green beans");
+    await expect(page.locator("[data-ck-shop] li").filter({ hasText: "garlic" })).toHaveCount(1);
+    // At the top, where the sticky site header covers nothing.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect(await axeViolations(page)).toEqual([]);
+
+    // On a phone, one recipe at a time behind its button.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(beans).toBeHidden();
+    await page.getByRole("button", { name: "Blistered green beans", exact: true }).click();
+    await expect(beans).toBeVisible();
+    await expect(chili).toBeHidden();
+  });
+});

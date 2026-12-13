@@ -11,6 +11,7 @@
  */
 
 import { $, $$ } from "./dom";
+import { initRecipeCook } from "./cook";
 import { uiText } from "./strings";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 import { clampScale, parseScale, plain, scaleCount, scaleForServings } from "../lib/recipe-scale";
@@ -36,26 +37,6 @@ const amountOf = (el: HTMLElement): Amount => ({
   unit: el.dataset["unit"] ?? "",
   fixed: "fixed" in el.dataset,
 });
-
-/** Minutes in a timer's amount, from the end of its range. */
-const minutesOf = (a: Amount): number => {
-  const n = a.to ?? a.from;
-  return /^h/i.test(a.unit) ? n * 60 : /^s/i.test(a.unit) ? n / 60 : n;
-};
-
-/** A short beep for a timer that's done, where the browser allows sound. */
-const beep = (): void => {
-  try {
-    const ac = new AudioContext();
-    const o = ac.createOscillator();
-    o.frequency.value = 880;
-    o.connect(ac.destination);
-    o.start();
-    o.stop(ac.currentTime + 0.6);
-  } catch {
-    // No sound; the announcement and the button still say it.
-  }
-};
 
 /** Wires one recipe page. */
 const initOne = (root: HTMLElement): void => {
@@ -209,46 +190,6 @@ const initOne = (root: HTMLElement): void => {
     });
   }
 
-  // Timers count to an end time, so a hidden tab doesn't slow them.
-  for (const b of $$<HTMLButtonElement>(".rc-timer", root)) {
-    const a = amountOf(b);
-    const label = $<HTMLElement>("span", b);
-    b.setAttribute("aria-label", uiText("recipe.timer", { time: amountText(a) }));
-    let tick = 0;
-    b.addEventListener("click", () => {
-      if (tick) {
-        clearInterval(tick);
-        tick = 0;
-        if (label) label.textContent = amountText(a);
-        b.classList.remove("rc-timer--on");
-        return;
-      }
-      const end = Date.now() + minutesOf(a) * 60_000;
-      b.classList.add("rc-timer--on");
-      const step = (): void => {
-        const left = Math.max(0, end - Date.now());
-        const m = Math.floor(left / 60_000);
-        const s = Math.floor((left % 60_000) / 1000);
-        if (label)
-          label.textContent = uiText("recipe.timerLeft", {
-            time: `${m}:${String(s).padStart(2, "0")}`,
-          });
-        if (left === 0) {
-          clearInterval(tick);
-          tick = 0;
-          b.classList.remove("rc-timer--on");
-          b.classList.add("rc-timer--done");
-          if (label) label.textContent = amountText(a);
-          beep();
-          navigator.vibrate?.([200, 100, 200]);
-          say(uiText("recipe.timeUp", { step: b.dataset["step"] ?? "" }));
-        }
-      };
-      step();
-      tick = window.setInterval(step, 1000);
-    });
-  }
-
   // Crossing off a step: a tap on it.
   for (const li of $$<HTMLElement>(".rc-step", root))
     li.addEventListener("click", (e) => {
@@ -284,58 +225,8 @@ const initOne = (root: HTMLElement): void => {
     });
   }
 
-  // Cook mode: one large step at a time, with its own ingredients.
-  const dialog = $<HTMLDialogElement>("[data-rc-dialog]", root);
-  const steps = $$<HTMLElement>(".rc-step", root);
-  let at = 0;
-  const show = (): void => {
-    if (!dialog) return;
-    const st = steps[at];
-    const count = $<HTMLElement>("[data-rc-count]", dialog);
-    if (count) count.textContent = uiText("recipe.step", { n: at + 1, total: steps.length });
-    const body = $<HTMLElement>("[data-rc-cook-step]", dialog);
-    if (body && st)
-      body.innerHTML = ($<HTMLElement>("p", st)?.outerHTML ?? "").replace(
-        "<p",
-        '<p class="rc-big"',
-      );
-    const ings = $<HTMLElement>("[data-rc-cook-ings]", dialog);
-    if (ings && st)
-      ings.replaceChildren(
-        ...(st.dataset["uses"] ?? "")
-          .split(" ")
-          .filter(Boolean)
-          .map((i) => {
-            const li = document.createElement("li");
-            const amt = $<HTMLElement>(`[data-rc-ing="${i}"] .amt`, root)?.textContent ?? "";
-            li.textContent = `${amt} ${swapOf(i)?.use ?? names.get(i) ?? ""}`.trim();
-            return li;
-          }),
-      );
-    $<HTMLButtonElement>("[data-rc-prev]", dialog)?.toggleAttribute("disabled", at === 0);
-    $<HTMLButtonElement>("[data-rc-next]", dialog)?.toggleAttribute(
-      "disabled",
-      at === steps.length - 1,
-    );
-  };
-  $<HTMLButtonElement>("[data-rc-cook]", root)?.addEventListener("click", () => {
-    at = 0;
-    show();
-    dialog?.showModal();
-  });
-  if (dialog) {
-    $<HTMLButtonElement>("[data-rc-prev]", dialog)?.addEventListener("click", () => {
-      at = Math.max(0, at - 1);
-      show();
-    });
-    $<HTMLButtonElement>("[data-rc-next]", dialog)?.addEventListener("click", () => {
-      at = Math.min(steps.length - 1, at + 1);
-      show();
-    });
-    $<HTMLButtonElement>("[data-rc-close]", dialog)?.addEventListener("click", () =>
-      dialog.close(),
-    );
-  }
+  // Timers, cook mode and the Add to cook button (src/scripts/cook.ts).
+  initRecipeCook(root, say);
 
   const print = $<HTMLButtonElement>("[data-rc-print]", root);
   if (print) {

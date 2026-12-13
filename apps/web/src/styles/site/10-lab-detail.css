@@ -368,52 +368,11 @@
 .rc-source {
   margin: 8px 0 0;
 }
-.rc-cook {
-  width: min(720px, calc(100vw - 32px));
-  padding: 0;
-  border: 1px solid var(--color-line);
-  border-radius: calc(var(--radius-md) + 4px);
-  background: var(--color-surface);
-  color: var(--color-ink);
-}
-.rc-cook::backdrop {
-  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
-}
-.rc-cook-in {
-  display: grid;
-  gap: 20px;
-  padding: 28px;
-}
-.rc-big {
-  margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.5;
-}
-.rc-cook-ings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.rc-cook-ings li {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--color-surface-sunken);
-  font-size: 0.9rem;
-}
-.rc-cook-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 @media print {
   .rc-aids,
   .rc-print,
   .rc-swap,
-  .rc-tick,
-  .rc-cook {
+  .rc-tick {
     display: none !important;
   }
   .rc-grid {
