@@ -64,6 +64,15 @@ const SHARE = "/s";
 const cookieName = (id: string): string => `l_${id}`;
 /** How long the cookie lives when the link has no expiry, in seconds: the page renews it on every visit. */
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+/**
+ * Whether the link cookie is marked Secure: always, except over plain http to this machine
+ * itself, where WebKit drops a Secure cookie that Chromium and Firefox keep. On Cloudflare the
+ * Worker only answers markurtz.com's names, so the cookie there is always Secure.
+ */
+const secureCookie = (url: string): boolean => {
+  const { protocol, hostname } = new URL(url);
+  return protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+};
 /** How long a browser may keep a photo, in seconds. Private: no shared cache ever stores one. */
 const PHOTO_MAX_AGE = 60 * 60;
 /** How long an isolate keeps a gallery.json it read, in ms. */
@@ -215,7 +224,7 @@ app.post(`${API}/session`, async (c) => {
   setCookie(c, cookieName(link.claims.id), token, {
     path: `${API}/t/${link.claims.id}/`,
     httpOnly: true,
-    secure: true,
+    secure: secureCookie(c.req.url),
     sameSite: "Strict",
     maxAge: Math.max(0, Math.min(remaining, COOKIE_MAX_AGE)),
   });
