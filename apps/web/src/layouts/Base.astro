@@ -84,7 +84,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <title>{title}</title>
     <meta name="description" content={description} />
     {searchable(ctx.path, p.noindex) && (
-      <meta data-pagefind-meta="title[content]" content={shortTitle} />
+      <meta name="pagefind-title" data-pagefind-meta="title[content]" content={shortTitle} />
     )}
     {p.noindex || PREVIEW_BUILD ? (
       <meta name="robots" content="noindex" />

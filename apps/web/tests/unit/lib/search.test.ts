@@ -9,6 +9,7 @@ import {
   searchWords,
   searchable,
 } from "../../../src/lib/search";
+import { cspKindOf } from "../../../src/lib/layout";
 
 describe("searchable", { tags: ["sanity"] }, () => {
   test.each([
@@ -110,5 +111,24 @@ describe("searchWords", { tags: ["sanity"] }, () => {
 
   test.each([[[]], [[""]], [["  "]]])("adds nothing for no words: %j", (words) => {
     expect(searchWords(words)).toEqual({});
+  });
+});
+
+describe("hasSearch and the page's policy", { tags: ["sanity"] }, () => {
+  // The search script can't load the policy's module, so the two keep their own lists of private
+  // pages: a page with the search button must be sent the policy that lets it run.
+  test.each([
+    "",
+    "about/",
+    "studio/",
+    "studio/antarctica/",
+    "clients/",
+    "clients/sample/",
+    "studio/clients/",
+    "studio/clients/sample/",
+    "s/",
+    "s/abc/",
+  ])("agree on %s", (path) => {
+    expect(hasSearch(path)).toBe(cspKindOf(path) === "public");
   });
 });
