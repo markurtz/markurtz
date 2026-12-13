@@ -13,12 +13,3 @@ kinds:
   - photo
   - travel
 order: 16
-places:
-  - name: Slovenia
-    country: Slovenia
-    pin: [46.15, 14.95]
-    photos: []
-  - name: Croatia
-    country: Croatia
-    pin: [44.73, 16.46]
-    photos: []

@@ -119,6 +119,8 @@ export const ui = {
     "map.line":
       "{albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
     "map.takenIn": "Taken in {places}",
+    "map.none": "No places on the map yet. Each album's places show up once its photos are up.",
+    "map.noneLink": "See the timeline",
     "map.back": "Map",
     "studio.album": "{n} album",
     "studio.albums": "{n} albums",

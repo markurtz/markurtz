@@ -14,8 +14,3 @@ kinds:
   - photo
   - travel
 order: 8
-places:
-  - name: Iceland
-    country: Iceland
-    pin: [64.97, -19.02]
-    photos: []

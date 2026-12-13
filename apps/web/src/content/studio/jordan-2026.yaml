@@ -14,8 +14,3 @@ kinds:
   - photo
   - travel
 order: 3
-places:
-  - name: Petra
-    country: Jordan
-    pin: [30.3285, 35.4444]
-    photos: []

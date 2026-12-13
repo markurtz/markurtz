@@ -14,12 +14,3 @@ kinds:
   - photo
   - travel
 order: 2
-places:
-  - name: "Ísafjörður"
-    country: Iceland
-    pin: [66.0747, -23.1351]
-    photos: []
-  - name: Greenland
-    country: Greenland
-    pin: [71.71, -42.11]
-    photos: []

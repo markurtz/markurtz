@@ -59,22 +59,11 @@ const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): 
   ...extra,
 });
 
-/** Every page built with the site's layout, in site-map order. */
-export const routes: readonly PageMeta[] = [
-  fromCopy("", pageCopy("home"), { home: true, description: undefined }),
-  fromCopy("professional/", pageCopy("professional")),
-  ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
-  fromCopy("workshop/", pageCopy("workshop")),
-  ...labels.workshop.sub.map((sub) => fromCopy(`workshop/${sub}/`, pageCopy(sub))),
-  ...content.workshop.map((w): PageMeta => ({
-    path: `workshop/${w.sub}/${w.slug}/`,
-    title: w.title,
-    description: w.desc,
-    current: "workshop/",
-    image: w.img ?? "",
-  })),
-  fromCopy("studio/", pageCopy("studio")),
-  fromCopy("studio/map/", pageCopy("studio")),
+/**
+ * Studio's place pages and album maps, from the albums' places as they are now: the places come
+ * from uploaded photos, so they're worked out each time rather than kept.
+ */
+const placeRoutes = (): PageMeta[] => [
   ...countriesOf().flatMap((c): PageMeta[] => {
     const country: PageMeta = {
       path: placePath(c),
@@ -93,13 +82,6 @@ export const routes: readonly PageMeta[] = [
         : [],
     );
   }),
-  ...content.studio.map((s): PageMeta => ({
-    path: workPath(s),
-    title: s.title,
-    description: workDescription(s),
-    current: "studio/",
-    image: s.photos[0] ?? "",
-  })),
   ...content.studio
     .filter((s) => placesOf(s).length > 0)
     .map((s): PageMeta => ({
@@ -109,6 +91,32 @@ export const routes: readonly PageMeta[] = [
       current: "studio/",
       image: s.photos[0] ?? "",
     })),
+];
+
+/** Every page built with the site's layout, in site-map order. */
+export const routes: readonly PageMeta[] = [
+  fromCopy("", pageCopy("home"), { home: true, description: undefined }),
+  fromCopy("professional/", pageCopy("professional")),
+  ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
+  fromCopy("workshop/", pageCopy("workshop")),
+  ...labels.workshop.sub.map((sub) => fromCopy(`workshop/${sub}/`, pageCopy(sub))),
+  ...content.workshop.map((w): PageMeta => ({
+    path: `workshop/${w.sub}/${w.slug}/`,
+    title: w.title,
+    description: w.desc,
+    current: "workshop/",
+    image: w.img ?? "",
+  })),
+  fromCopy("studio/", pageCopy("studio")),
+  fromCopy("studio/map/", pageCopy("studio")),
+  ...placeRoutes(),
+  ...content.studio.map((s): PageMeta => ({
+    path: workPath(s),
+    title: s.title,
+    description: workDescription(s),
+    current: "studio/",
+    image: s.photos[0] ?? "",
+  })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({
       path: itemPath(s, which),
@@ -165,7 +173,7 @@ const BY_PATH = new Map(routes.map((r) => [r.path, r]));
  * @returns What its head shows.
  */
 export const routeMeta = (path: string): PageMeta => {
-  const meta = BY_PATH.get(path);
+  const meta = BY_PATH.get(path) ?? placeRoutes().find((r) => r.path === path);
   if (!meta) throw new Error(`No route for "${path}": add it to src/lib/routes.ts`);
   return meta;
 };
