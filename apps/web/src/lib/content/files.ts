@@ -39,6 +39,7 @@ import {
   type Content,
   type Entry,
 } from "./load.ts";
+import { readProjects } from "./projects.ts";
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
@@ -120,7 +121,8 @@ export { POSTS_DIR };
  * @returns Every collection, each record checked against its schema.
  */
 export const readCollections = (root = CONTENT_DIR): Collections => {
-  const schemas = schemasFor(readLabels(root));
+  const labels = readLabels(root);
+  const schemas = schemasFor(labels);
   const records = (name: RecordCollection): Entry<unknown>[] => {
     return readdirSync(join(root, name))
       .filter((f) => f.endsWith(".yaml"))
@@ -136,7 +138,10 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
     ]),
   );
-  const collections = Object.fromEntries(RECORDS.map((name) => [name, records(name)]));
+  // Projects are `.build` files, read with their steps (projects.ts).
+  const collections = Object.fromEntries(
+    RECORDS.map((name) => [name, name === "projects" ? readProjects(root, labels) : records(name)]),
+  );
   collections["posts"] = mergePosts(
     collections["posts"] as Entry<ExternalPost>[],
     readHosted(root, schemas.hosted),

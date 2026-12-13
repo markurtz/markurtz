@@ -17,6 +17,7 @@ import type {
   Paper,
   Post,
   Project,
+  ProjectMake,
   ProjectRecord,
   Repo,
   Talk,
@@ -94,6 +95,19 @@ export const buildPaper = (overrides: Partial<Paper> = {}): Paper => ({
   ...overrides,
 });
 
+/** How to make a Lab project: nothing written yet, with the site's licenses. */
+export const buildMake = (overrides: Partial<ProjectMake> = {}): ProjectMake => ({
+  sample: false,
+  units: "imperial",
+  license: { hardware: "CERN-OHL-P-2.0", software: "Apache-2.0", docs: "CC-BY-4.0" },
+  cuts: [],
+  files: [],
+  materials: [],
+  tools: [],
+  sections: [],
+  ...overrides,
+});
+
 /** A Lab project, as one of its parts shows it. */
 export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   order: 1,
@@ -105,6 +119,7 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   tags: [],
   sub: "builds",
   views: ["builds"],
+  make: buildMake(),
   ...overrides,
 });
 

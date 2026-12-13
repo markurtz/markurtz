@@ -61,6 +61,18 @@ export interface SiteConfig {
   readonly logotype: readonly [before: string, mark: string, after: string];
   /** Mark's job, for the Person data on Home. */
   readonly job: { readonly title: string; readonly org: string };
+  /** Lab's defaults for every project. */
+  readonly lab: {
+    /**
+     * The licenses a project's files carry unless its `.build` file sets its own, as SPDX ids:
+     * hardware for models and print files, software for firmware, docs for plans and templates.
+     */
+    readonly license: {
+      readonly hardware: string;
+      readonly software: string;
+      readonly docs: string;
+    };
+  };
 }
 
 /** The site's identity. */
@@ -71,6 +83,9 @@ export const siteConfig: SiteConfig = {
   media: "https://media.markurtz.com/",
   logotype: ["mar", "k", "urtz"],
   job: { title: "Member of Technical Staff", org: "Red Hat" },
+  // Open hardware's permissive license, the site's own code license, and Creative Commons for the
+  // words and drawings. A project's own `license` overrides any of them.
+  lab: { license: { hardware: "CERN-OHL-P-2.0", software: "Apache-2.0", docs: "CC-BY-4.0" } },
   menu: [
     {
       label: "nav.professional",

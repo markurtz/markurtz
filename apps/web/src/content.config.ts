@@ -3,7 +3,8 @@
 
 /**
  * The content collections. Records are one YAML file each in `src/content/<collection>/`, except the
- * posts, which stay one list; the labels, kit, accessibility statement and media list are single
+ * posts, which stay one list, and Lab's projects, one `.build` file each (YAML facts, then Cooklang
+ * steps); the labels, kit, accessibility statement and media list are single
  * documents; each page's words are a Markdown file in `src/content/pages/<lang>/`. A file that breaks
  * its schema fails the build with its name and key.
  *
@@ -13,7 +14,8 @@
 /* v8 ignore file -- Astro's loader wiring, run by every build; the parsers it uses are tested through files.ts */
 
 import { defineCollection } from "astro:content";
-import { file, glob } from "astro/loaders";
+import { file, glob, type Loader } from "astro/loaders";
+import { join } from "node:path";
 
 import {
   CONTENT_DIR,
@@ -23,6 +25,7 @@ import {
   POSTS_DIR,
   readLabels,
 } from "./lib/content/files";
+import { PROJECTS_DIR, readProjects } from "./lib/content/projects";
 import {
   pageSchema,
   schemasFor,
@@ -39,6 +42,27 @@ const records = (name: RecordCollection) =>
     schema: schemas[name],
   });
 
+/**
+ * Lab's projects: every `.build` file, read and checked by projects.ts (facts, steps and that each
+ * download is in public/), and read again when one changes under the dev server.
+ */
+const projectFiles: Loader = {
+  name: "build-files",
+  load: async ({ store, watcher }) => {
+    const sync = (): void => {
+      store.clear();
+      for (const { id, data } of readProjects(CONTENT_DIR, readLabels()))
+        store.set({ id, data: data as unknown as Record<string, unknown> });
+    };
+    sync();
+    const dir = join(CONTENT_DIR, PROJECTS_DIR);
+    watcher?.add(dir);
+    watcher?.on("all", (_event, path) => {
+      if (path.includes(dir) && path.endsWith(".build")) sync();
+    });
+  },
+};
+
 /** A collection holding one document, named after its file. */
 const document = (name: DocumentCollection) =>
   defineCollection({
@@ -52,7 +76,7 @@ export const collections = {
   software: records("software"),
   research: records("research"),
   talks: records("talks"),
-  projects: records("projects"),
+  projects: defineCollection({ loader: projectFiles }),
   studio: records("studio"),
   posts: records("posts"),
   labels: document("labels"),

@@ -22,6 +22,7 @@ import type {
   HostedPost,
   Post,
   Project,
+  ProjectMake,
   ProjectRecord,
   RecordCollection,
   Repo,
@@ -323,9 +324,21 @@ const postIssues = (
 /** The block for each project part, by part. */
 const VIEW_BLOCK = { builds: "build", designs: "design", code: "code" } as const;
 
+/** How to make a project whose record carries none, as a test's own records may not. */
+const NO_MAKE: ProjectMake = {
+  sample: false,
+  units: "imperial",
+  license: siteConfig.lab.license,
+  cuts: [],
+  files: [],
+  materials: [],
+  tools: [],
+  sections: [],
+};
+
 /** A project's pages: one for each of its build, design and code, in that order. */
 const projectViews = (r: ProjectRecord): Project[] => {
-  const { build, design, code, ...shared } = r;
+  const { build, design, code, make = NO_MAKE, ...shared } = r;
   const views = PROJECT_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
   return views.map((sub): Project => {
     // A project has a view only for a block it has.
@@ -336,7 +349,7 @@ const projectViews = (r: ProjectRecord): Project[] => {
       link?: Project["ext"];
       status?: string;
     };
-    return Object.assign({}, shared, rest, { sub, views, badge: status, ext: link });
+    return Object.assign({}, shared, rest, { sub, views, badge: status, ext: link, make });
   });
 };
 

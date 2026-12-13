@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Lab project's page: its photo or video, the build, its plans and code when it has them, its
-// facts and more projects.
+// One Lab project's page: its photo or video, the facts strip, the build, its plans and code when it
+// has them, then, for a project whose `.build` file says how to make it, the Make it block: the aids
+// (build N, imperial or metric), materials, tools, print settings, steps, the cut list and the files.
+// A project with only a story stays as calm as before. Without scripts the page is the project as
+// written, one build in its own units; the aids appear once src/scripts/project.ts runs.
 import type { GetStaticPaths } from "astro";
+import Icon from "@markurtz/icons/Icon.astro";
 import Ext from "../../../components/Ext.astro";
 import Facts from "../../../components/Facts.astro";
 import GridArt from "../../../components/GridArt.astro";
@@ -18,8 +22,23 @@ import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { projectField, projectSmall } from "../../../lib/cards";
 import { pageCopy, type Project } from "../../../lib/content";
+import { LICENSE_OF } from "../../../lib/content/projects";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
+import { projectLd, spdxUrl } from "../../../lib/project-ld";
+import {
+  CRAFT_KEY,
+  LEVEL_KEY,
+  LICENSE_KEY,
+  ROLE_KEY,
+  dimsOf,
+  filesByRole,
+  hasAids,
+  hasMake,
+  listText,
+  sizeText,
+} from "../../../lib/project-page";
+import { materialText, money, waitText } from "../../../lib/project-units";
 
 export const getStaticPaths = (() =>
   labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
@@ -35,10 +54,20 @@ const plans = [w, ...parts].find((p) => p.sub === "designs");
 const related = labProjects()
   .filter((o) => o.slug !== w.slug)
   .slice(0, 3);
+const m = w.make;
+const make = hasMake(m);
+const aids = hasAids(m);
+const named = m.materials.filter((x) => !x.amount && !x.words).map((x) => x.name);
+const dims = dimsOf(m);
+const notes = m.cuts.some((c) => c.note);
+const csvFile = m.files.find((f) => f.role === "cutlist");
+// A sample's files aren't there to download, so they are named, not linked.
+const ld = projectLd(w, ctx);
+const print = m.print;
 ---
 
 <Base>
-  <article class="detail">
+  <article class="detail" data-project={w.slug} data-units={m.units}>
     <PageHeader
       trail={[
         [t("nav.lab"), "lab/projects/"],
@@ -70,6 +99,57 @@ const related = labProjects()
         </figure>
       )}
     </div>
+    {(m.craft || m.difficulty || m.makes || m.time || m.cost || dims.length > 0) && (
+      <div class="frame pj-facts">
+        <dl class="facts facts--row">
+          {m.craft && (
+            <div>
+              <dt>{t("project.craft")}</dt>
+              <dd>{t(CRAFT_KEY[m.craft])}</dd>
+            </div>
+          )}
+          {m.difficulty && (
+            <div>
+              <dt>{t("project.difficulty")}</dt>
+              <dd>{t(LEVEL_KEY[m.difficulty])}</dd>
+            </div>
+          )}
+          {m.makes && (
+            <div>
+              <dt>{t("project.makes")}</dt>
+              <dd data-pj-makes={m.makes}>{m.makes}</dd>
+            </div>
+          )}
+          {m.time && (
+            <div>
+              <dt>{t("project.time")}</dt>
+              <dd>{m.time}</dd>
+            </div>
+          )}
+          {m.cost && (
+            <div>
+              <dt>{t("project.cost")}</dt>
+              <dd data-pj-cost={m.cost.amount} data-currency={m.cost.currency}>
+                {money(m.cost.amount, m.cost.currency)}
+              </dd>
+            </div>
+          )}
+          {dims.length > 0 && (
+            <div>
+              <dt>{t("project.size")}</dt>
+              <dd>
+                {dims.map((d, i) => (
+                  <>
+                    {i > 0 && " × "}
+                    <span data-pj-len={d}>{d}</span>
+                  </>
+                ))}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    )}
     <div class="frame detail-grid">
       <div class="prose">
         {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
@@ -120,22 +200,314 @@ const related = labProjects()
           rows={[
             [t("fact.year"), projectField(w, "year")],
             [t("fact.status"), w.badge ?? t("lab.finished")],
-            ...(plans?.files ? ([[t("fact.files"), projectField(plans, "files")]] as const) : []),
             ...(plans?.plans === "soon" ? ([[t("fact.plans"), t("lab.plansSoon")]] as const) : []),
-            ...(
-              [
-                [t("fact.materials"), w.materials],
-                [t("fact.time"), w.time],
-                [t("fact.tools"), w.tools],
-                [t("fact.dimensions"), w.dims],
-                [t("fact.cost"), w.cost],
-              ] as const
-            ).filter((r): r is readonly [string, string] => Boolean(r[1])),
+            ...(make
+              ? []
+              : ([
+                  [t("fact.materials"), listText(named)],
+                  [t("fact.tools"), listText(m.tools)],
+                ] as const)),
           ]}
         />
       </aside>
     </div>
+    {make && (
+      <section class="frame pj-make" aria-labelledby="make-h">
+        <h2 class="h3" id="make-h">
+          {t("project.make")}
+        </h2>
+        {aids && (
+          <div class="rc-aids pj-aids" data-pj-aids hidden>
+            <div class="seg rc-num pj-count" role="group" aria-label={t("project.build")}>
+              <span aria-hidden="true">{t("project.build")}</span>
+              <button type="button" data-pj-step="-1" aria-label={t("project.fewer")}>
+                {"−"}
+              </button>
+              <input
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                spellcheck="false"
+                size="2"
+                value="1"
+                aria-label={t("project.build")}
+                data-pj-builds
+              />
+              <button type="button" data-pj-step="1" aria-label={t("project.more")}>
+                <Icon name="plus" />
+              </button>
+            </div>
+            <div class="seg" role="group" aria-label={t("project.units")}>
+              <button
+                type="button"
+                data-pj-units="imperial"
+                aria-pressed={m.units === "imperial" ? "true" : "false"}
+              >
+                {t("project.imperial")}
+              </button>
+              <button
+                type="button"
+                data-pj-units="metric"
+                aria-pressed={m.units === "metric" ? "true" : "false"}
+              >
+                {t("project.metric")}
+              </button>
+            </div>
+            <span class="vh" aria-live="polite" data-pj-live></span>
+          </div>
+        )}
+        {(m.materials.length > 0 || m.tools.length > 0 || print || m.sections.length > 0) && (
+          <div class="rc-grid pj-grid">
+            <div class="pj-side">
+              {m.materials.length > 0 && (
+                <section aria-labelledby="mat-h">
+                  <h3 class="rc-sub" id="mat-h">
+                    {t("project.materials")}
+                  </h3>
+                  <ul class="rc-list" role="list">
+                    {m.materials.map((x) => (
+                      <li>
+                        <label>
+                          <input type="checkbox" class="rc-tick" />
+                          <span>
+                            {x.amount && (
+                              <span
+                                class="amt pj-amt"
+                                data-from={x.amount.from}
+                                data-to={x.amount.to}
+                                data-unit={x.amount.unit}
+                                data-fixed={x.amount.fixed ? "" : undefined}
+                              >
+                                {materialText(x.amount, 1, m.units)}
+                              </span>
+                            )}
+                            {x.words && <span class="amt-words">{x.words}</span>}{" "}
+                            <b class="ing-name">{x.name}</b>
+                            {x.note && <span class="muted">, {x.note}</span>}
+                            {x.optional && <span class="muted"> ({t("recipe.optional")})</span>}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {m.tools.length > 0 && (
+                <>
+                  <h3 class="rc-sub">{t("project.tools")}</h3>
+                  <p class="muted pj-tools">{m.tools.join(" · ")}</p>
+                </>
+              )}
+              {print && (
+                <>
+                  <h3 class="rc-sub">{t("project.print")}</h3>
+                  <dl class="facts pj-print">
+                    {(
+                      [
+                        [t("project.printer"), print.printer],
+                        [t("project.material"), print.material],
+                        [t("project.nozzle"), print.nozzle],
+                        [t("project.layer"), print.layer],
+                        [t("project.infill"), print.infill],
+                        [t("project.walls"), print.walls],
+                        [t("project.supports"), print.supports],
+                        [t("project.plates"), print.plates],
+                        [t("project.printTime"), print.time],
+                      ] as const
+                    )
+                      .filter(([, v]) => v !== undefined)
+                      .map(([k, v]) => (
+                        <div>
+                          <dt>{k}</dt>
+                          <dd>{v}</dd>
+                        </div>
+                      ))}
+                    {print.filament && (
+                      <div>
+                        <dt>{t("project.filament")}</dt>
+                        <dd data-pj-filament={print.filament}>{print.filament}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </>
+              )}
+            </div>
+            {m.sections.length > 0 && (
+              <section class="rc-steps" aria-labelledby="steps-h">
+                <h3 class="rc-sub" id="steps-h">
+                  {t("project.steps")}
+                </h3>
+                {m.sections.map((sec) => (
+                  <>
+                    {sec.name && <h4 class="rc-sub rc-part">{sec.name}</h4>}
+                    <ol class="rc-ol" role="list">
+                      {sec.items.map((it) =>
+                        it.kind === "tip" ? (
+                          <li class="pj-tip">
+                            <p>
+                              <b>{t("project.tip")}:</b> {it.text}
+                            </p>
+                          </li>
+                        ) : (
+                          <li class="rc-step" data-pj-step-n={it.n}>
+                            <span class="rc-n" aria-hidden="true">
+                              {it.n}
+                            </span>
+                            <p>
+                              {it.parts.map((p) =>
+                                p.kind === "text" ? (
+                                  p.text
+                                ) : p.kind === "tool" ? (
+                                  p.name
+                                ) : p.kind === "timer" ? (
+                                  <button
+                                    class="rc-timer pj-timer"
+                                    type="button"
+                                    data-from={p.amount.from}
+                                    data-to={p.amount.to}
+                                    data-unit={p.amount.unit}
+                                  >
+                                    <Icon name="clock" />
+                                    <span>{waitText(p.amount)}</span>
+                                  </button>
+                                ) : (
+                                  <span class="ing">
+                                    <b class="ing-name">{m.materials[p.index]?.name}</b>
+                                    {m.materials[p.index]?.amount && (
+                                      <span
+                                        class="amt amt--step pj-amt"
+                                        data-from={m.materials[p.index]?.amount?.from}
+                                        data-to={m.materials[p.index]?.amount?.to}
+                                        data-unit={m.materials[p.index]?.amount?.unit}
+                                        data-fixed={
+                                          m.materials[p.index]?.amount?.fixed ? "" : undefined
+                                        }
+                                      >
+                                        {materialText(
+                                          m.materials[p.index]?.amount ?? { from: 0, unit: "" },
+                                          1,
+                                          m.units,
+                                        )}
+                                      </span>
+                                    )}
+                                  </span>
+                                ),
+                              )}
+                            </p>
+                          </li>
+                        ),
+                      )}
+                    </ol>
+                  </>
+                ))}
+              </section>
+            )}
+          </div>
+        )}
+        {m.cuts.length > 0 && (
+          <section class="pj-cuts" aria-labelledby="cuts-h">
+            <div class="pj-head">
+              <h3 class="rc-sub" id="cuts-h">
+                {t("project.cuts")}
+              </h3>
+              <button class="btn btn--sm" type="button" data-pj-copy hidden>
+                <Icon name="copy" />
+                {t("project.copyCsv")}
+              </button>
+              {csvFile && !m.sample && (
+                <a class="btn btn--sm" href={ctx.asset(csvFile.path)} download>
+                  <Icon name="download" />
+                  {csvFile.format}
+                </a>
+              )}
+            </div>
+            <div class="pj-scroll">
+              <table class="pj-table" data-pj-cuts>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("project.part")}</th>
+                    <th scope="col">{t("project.count")}</th>
+                    <th scope="col">{t("project.length")}</th>
+                    <th scope="col">{t("project.width")}</th>
+                    <th scope="col">{t("project.thickness")}</th>
+                    <th scope="col">{t("project.material")}</th>
+                    {notes && <th scope="col">{t("project.note")}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.cuts.map((c) => (
+                    <tr>
+                      <th scope="row">
+                        <label>
+                          <input type="checkbox" class="rc-tick" />
+                          <span>{c.part}</span>
+                        </label>
+                      </th>
+                      <td data-pj-count={c.count}>{c.count}</td>
+                      <td data-pj-len={c.length}>{c.length}</td>
+                      <td data-pj-len={c.width}>{c.width}</td>
+                      <td data-pj-len={c.thickness}>{c.thickness}</td>
+                      <td>{c.material}</td>
+                      {notes && <td class="muted">{c.note}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+        {m.files.length > 0 && (
+          <section class="pj-files" aria-labelledby="files-h">
+            <h3 class="rc-sub" id="files-h">
+              {t("project.files")}
+            </h3>
+            {filesByRole(m.files).map((g) => (
+              <div class="pj-role">
+                <h4 class="pj-role-h">
+                  {t(ROLE_KEY[g.role])}
+                  <span class="muted">
+                    {t(LICENSE_KEY[LICENSE_OF[g.role]])} {t("project.license").toLowerCase()}:{" "}
+                    <a href={spdxUrl(m.license[LICENSE_OF[g.role]])} rel="noopener">
+                      {m.license[LICENSE_OF[g.role]]}
+                    </a>
+                  </span>
+                </h4>
+                <ul class="pj-list" role="list">
+                  {g.files.map((f) => (
+                    <li>
+                      {m.sample ? (
+                        <span class="pj-name">{f.label ?? f.file}</span>
+                      ) : (
+                        <a href={ctx.asset(f.path)} download>
+                          <Icon name="download" />
+                          {f.label ?? f.file}
+                        </a>
+                      )}
+                      <span class="pj-chip">{f.format}</span>
+                      <span class="muted">
+                        {[
+                          f.app,
+                          f.note,
+                          f.bytes !== undefined && sizeText(f.bytes),
+                          f.license !== m.license[LICENSE_OF[g.role]] &&
+                            `${t("project.license")}: ${f.license}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        )}
+      </section>
+    )}
   </article>
+  {ld && (
+    <script type="application/ld+json" set:html={JSON.stringify(ld).replace(/</g, "\\u003c")} />
+  )}
   <Section
     id="more-h"
     title={t("lab.relatedTitle")}
@@ -151,3 +523,8 @@ const related = labProjects()
     </ul>
   </Section>
 </Base>
+
+<script>
+  import { initProject } from "../../../scripts/project";
+  initProject();
+</script>

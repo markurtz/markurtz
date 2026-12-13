@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 import { MEDIA_KEY, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
+import { parseLength } from "../project-units.ts";
+import type { Amount } from "../recipe-units.ts";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -82,6 +84,23 @@ const order = z.number().int().positive();
 
 /** One title, with its own dates when the role had more than one. */
 const titleSchema = z.strictObject({ title: text, when: text.optional() });
+
+/** A Lab project's crafts. */
+export const PROJECT_CRAFTS = ["woodworking", "3d-print", "metal", "electronics", "mixed"] as const;
+/** How hard a Lab project is to make. */
+export const PROJECT_LEVELS = ["beginner", "intermediate", "advanced"] as const;
+/** What a Lab project's file is for, in the order its page lists them. */
+export const PROJECT_FILE_ROLES = [
+  "plans",
+  "model",
+  "print",
+  "source",
+  "cutlist",
+  "template",
+  "bom",
+  "firmware",
+  "other",
+] as const;
 
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
@@ -207,11 +226,6 @@ export const schemasFor = (labels: Labels) => {
     /** How I built it, in my words. */
     text: text.optional(),
     status,
-    materials: text.optional(),
-    time: text.optional(),
-    tools: text.optional(),
-    dims: text.optional(),
-    cost: text.optional(),
     /** A result elsewhere, such as a video or a report. */
     link,
   });
@@ -222,20 +236,29 @@ export const schemasFor = (labels: Labels) => {
     status,
     /** The plans: "soon" until the files are hosted, then where they are. */
     plans: z.union([z.literal("soon"), url]).optional(),
-    /** What the files are, such as "PDF · 14 pages". */
-    files: text.optional(),
     link,
   });
   /** A project's code. */
   const codeView = z.strictObject({ text: text.optional(), status, link });
+  /** A length the site can switch between inches and millimetres, such as 17-1/2 in or 450 mm. */
+  const length = text.refine((v) => parseLength(v) !== undefined, {
+    error: (i) => `"${String(i.input)}" isn't a length such as 48 in, 17-1/2 in or 450 mm`,
+  });
+  /** A license as its SPDX identifier or expression, such as CC-BY-4.0 or MIT OR Apache-2.0. */
+  const spdx = z
+    .string()
+    .regex(
+      /^[A-Za-z0-9.+-]+(?: (?:AND|OR|WITH) [A-Za-z0-9.+-]+)*$/,
+      "an SPDX license, such as CC-BY-4.0 or CERN-OHL-P-2.0",
+    );
   /**
-   * One Lab project. Its build, design and code are its parts: its page leads with the first it
-   * has, in that order, and shows the others below.
+   * One Lab project, written as `<slug>.build`: YAML facts between `---` lines, then the steps in
+   * Cooklang. The facts below; the steps mark materials with `@name{qty%unit}`, tools with
+   * `#name{}`, waits with `~name{qty%unit}`, sections with `== Name ==` and tips with `>`.
    */
   const project = z
     .strictObject({
       order,
-      slug: text,
       title: text,
       desc: text,
       year,
@@ -252,6 +275,116 @@ export const schemasFor = (labels: Labels) => {
       design: designView.optional(),
       /** Its code. */
       code: codeView.optional(),
+      /** A made-up project that shows the page's parts: its files need not exist. Never a real one. */
+      sample: z.literal(true).optional(),
+      /** The craft: woodworking, 3d-print, metal, electronics or mixed. */
+      craft: z.enum(PROJECT_CRAFTS).optional(),
+      /** How hard it is to make: beginner, intermediate or advanced. */
+      difficulty: z.enum(PROJECT_LEVELS).optional(),
+      /** What one build makes, such as "1 bench" or "1 set (12 holders)"; building N scales it. */
+      makes: text.optional(),
+      /** The units its amounts and lengths are written in, which the page starts from. */
+      units: z.enum(["imperial", "metric"]).optional(),
+      /** How long one build takes, such as "2 days" or "5 h 40 min" (HowTo totalTime). */
+      "build time": text.optional(),
+      /** What one build costs (HowTo estimatedCost). */
+      cost: z
+        .strictObject({
+          amount: z.number().nonnegative(),
+          /** Its ISO 4217 code; USD by default. */
+          currency: z
+            .string()
+            .regex(/^[A-Z]{3}$/, "a currency code such as USD")
+            .default("USD"),
+        })
+        .optional(),
+      /** Its outside size (OKH outer-dimensions): any of length, width, depth and height. */
+      dims: z
+        .strictObject({
+          length: length.optional(),
+          width: length.optional(),
+          depth: length.optional(),
+          height: length.optional(),
+        })
+        .refine((d) => Object.keys(d).length > 0, { error: "give at least one of its sizes" })
+        .optional(),
+      /**
+       * Its licenses (OKH license), split as OSHWA does: hardware for its models and print files,
+       * software for its firmware, docs for its plans. One SPDX id sets all three; each left out
+       * keeps the site's default (`lab.license` in src/site.config.ts).
+       */
+      license: z
+        .union([
+          spdx,
+          z.strictObject({
+            hardware: spdx.optional(),
+            software: spdx.optional(),
+            docs: spdx.optional(),
+          }),
+        ])
+        .optional(),
+      /** Materials named without amounts, for a project whose steps aren't written yet. */
+      materials: z.array(text).optional(),
+      /** Tools named outside the steps, for a project whose steps aren't written yet. */
+      tools: z.array(text).optional(),
+      /** A 3D print's settings, as Printables and MakerWorld list them. */
+      print: z
+        .strictObject({
+          printer: text.optional(),
+          material: text.optional(),
+          nozzle: text.optional(),
+          layer: text.optional(),
+          infill: text.optional(),
+          walls: z.number().int().positive().optional(),
+          supports: text.optional(),
+          plates: z.number().int().positive().optional(),
+          /** The slicer's estimate for every plate. */
+          time: text.optional(),
+          /** Filament for one build, such as "180 g"; building N scales it. */
+          filament: text
+            .regex(/^\d+(?:\.\d+)?\s*(?:g|kg)$/, "filament by weight, such as 180 g")
+            .optional(),
+        })
+        .optional(),
+      /**
+       * The cut list, one part a row: part, count, length, width, thickness, material and an
+       * optional note, such as `[leg, 4, 17 in, 2-1/2 in, 2-1/2 in, white oak]`.
+       */
+      cuts: z
+        .array(
+          z.tuple([
+            text,
+            z.number().int().positive(),
+            length,
+            length,
+            length,
+            text,
+            text.optional(),
+          ]),
+        )
+        .optional(),
+      /**
+       * Its downloads, in `public/lab/projects/<slug>/`: each file's role (plans, model, print,
+       * source, cutlist, template, bom, firmware or other), its name there, and optionally a label,
+       * the app it's for, a note and a license of its own.
+       */
+      files: z
+        .array(
+          z.strictObject({
+            role: z.enum(PROJECT_FILE_ROLES),
+            file: z
+              .string()
+              .regex(/^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/, "a file name in the project's folder")
+              .refine((f) => !/\.(?:gcode|gco|bgcode)$/i.test(f), {
+                error: "G-code fits one printer; attach the 3MF project and a STEP instead",
+              }),
+            label: text.optional(),
+            app: text.optional(),
+            note: text.optional(),
+            license: spdx.optional(),
+          }),
+        )
+        .optional(),
     })
     .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
       error: "a project needs a build, a design or code",
@@ -645,8 +778,137 @@ export type Repo = z.infer<Schemas["software"]>;
 export type Paper = z.infer<Schemas["research"]>;
 /** One recorded talk. */
 export type Talk = z.infer<Schemas["talks"]>;
-/** One Lab project. */
-export type ProjectRecord = z.infer<Schemas["projects"]>;
+/** A Lab project file's facts, as written at the top of its `.build` file. */
+export type ProjectFacts = z.input<Schemas["projects"]>;
+/** A Lab project's facts, checked. */
+export type CheckedProjectFacts = z.output<Schemas["projects"]>;
+/** A Lab project's craft. */
+export type ProjectCraft = (typeof PROJECT_CRAFTS)[number];
+/** How hard a Lab project is. */
+export type ProjectLevel = (typeof PROJECT_LEVELS)[number];
+/** What a Lab project's file is for. */
+export type ProjectFileRole = (typeof PROJECT_FILE_ROLES)[number];
+
+/** A project's three licenses, as SPDX ids. */
+export interface ProjectLicense {
+  readonly hardware: string;
+  readonly software: string;
+  readonly docs: string;
+}
+
+/** One download. */
+export interface ProjectFile {
+  readonly role: ProjectFileRole;
+  /** Its name in the project's folder. */
+  readonly file: string;
+  /** Its path on the site, such as `lab/projects/<slug>/<file>`. */
+  readonly path: string;
+  /** Its format's short name, such as STEP, 3MF or PDF. */
+  readonly format: string;
+  /** Its MIME type, for structured data. */
+  readonly mime: string;
+  readonly label?: string | undefined;
+  readonly app?: string | undefined;
+  readonly note?: string | undefined;
+  /** Its license: its own, or the project's for its role. */
+  readonly license: string;
+  /** Its size in bytes, when the file is there. */
+  readonly bytes?: number | undefined;
+}
+
+/** One row of a cut list. Lengths are as written, in the project's units. */
+export interface ProjectCut {
+  readonly part: string;
+  readonly count: number;
+  readonly length: string;
+  readonly width: string;
+  readonly thickness: string;
+  readonly material: string;
+  readonly note?: string | undefined;
+}
+
+/** One material: from an `@` mark with its amount, or named in the facts without one. */
+export interface ProjectMaterial {
+  readonly name: string;
+  readonly amount?: Amount | undefined;
+  readonly words?: string | undefined;
+  readonly note?: string | undefined;
+  readonly optional: boolean;
+}
+
+/** One piece of a step's words: text, a material by its number, a tool or a wait. */
+export type ProjectStepPart =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "material"; readonly index: number }
+  | { readonly kind: "tool"; readonly name: string }
+  | {
+      readonly kind: "timer";
+      readonly amount: Amount;
+      readonly name?: string | undefined;
+    };
+
+/** A step, numbered through the project, or a tip between steps. */
+export type ProjectItem =
+  | { readonly kind: "step"; readonly n: number; readonly parts: readonly ProjectStepPart[] }
+  | { readonly kind: "tip"; readonly text: string };
+
+/** A named part of the steps, or all of them when there's one. */
+export interface ProjectSection {
+  readonly name?: string | undefined;
+  readonly items: readonly ProjectItem[];
+}
+
+/** How to make a project: everything its `.build` file adds to the record. */
+export interface ProjectMake {
+  readonly sample: boolean;
+  readonly craft?: ProjectCraft | undefined;
+  readonly difficulty?: ProjectLevel | undefined;
+  readonly makes?: string | undefined;
+  readonly units: "imperial" | "metric";
+  /** One build's time as written. */
+  readonly time?: string | undefined;
+  readonly cost?: { readonly amount: number; readonly currency: string } | undefined;
+  readonly dims?:
+    | {
+        readonly length?: string | undefined;
+        readonly width?: string | undefined;
+        readonly depth?: string | undefined;
+        readonly height?: string | undefined;
+      }
+    | undefined;
+  readonly license: ProjectLicense;
+  readonly print?: CheckedProjectFacts["print"];
+  readonly cuts: readonly ProjectCut[];
+  readonly files: readonly ProjectFile[];
+  /** The steps' `@` materials in order, then the facts' named ones. */
+  readonly materials: readonly ProjectMaterial[];
+  /** The steps' `#` tools, then the facts' named ones, each once. */
+  readonly tools: readonly string[];
+  readonly sections: readonly ProjectSection[];
+}
+
+/** One Lab project as its file gives it: the shared facts, its parts, and how to make it. */
+export type ProjectRecord = Omit<
+  CheckedProjectFacts,
+  | "sample"
+  | "craft"
+  | "difficulty"
+  | "makes"
+  | "units"
+  | "build time"
+  | "cost"
+  | "dims"
+  | "license"
+  | "materials"
+  | "tools"
+  | "print"
+  | "cuts"
+  | "files"
+> & {
+  readonly slug: string;
+  /** Left out by a test's own records; the loader always gives one. */
+  readonly make?: ProjectMake | undefined;
+};
 
 /** A project's parts, in the order its page shows them. */
 export const PROJECT_VIEWS = ["builds", "designs", "code"] as const;
@@ -655,7 +917,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number];
 
 /**
  * One Lab project as one of its parts shows it: the project's shared fields, then that part's own
- * text, status and facts. `views` names every part the project has.
+ * text, status and link. `views` names every part the project has; `make` is how to make it.
  */
 export interface Project {
   readonly order: number;
@@ -664,6 +926,7 @@ export interface Project {
   readonly desc: string;
   readonly year: number;
   readonly img: string | null;
+  readonly photos?: readonly string[] | undefined;
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
@@ -671,14 +934,9 @@ export interface Project {
   readonly views: readonly ProjectView[];
   readonly text?: string | undefined;
   readonly badge?: string | undefined;
-  readonly materials?: string | undefined;
-  readonly time?: string | undefined;
-  readonly tools?: string | undefined;
-  readonly dims?: string | undefined;
-  readonly cost?: string | undefined;
   readonly ext?: { readonly label: string; readonly url: string } | undefined;
   readonly plans?: string | undefined;
-  readonly files?: string | undefined;
+  readonly make: ProjectMake;
 }
 /** One Studio work. */
 export type Work = z.infer<Schemas["studio"]>;
