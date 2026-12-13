@@ -471,8 +471,8 @@ const synced = async (): Promise<{
   return { folder, box, bucket, lines, first, sync };
 };
 
-/** Tests that run exiftool, sharp or ffmpeg for real, which take seconds on a busy machine. */
-const TOOL_TIMEOUT = 30_000;
+/** Tests that run exiftool, sharp or ffmpeg for real: up to 10 s here, and a slow runner takes three times longer. */
+const TOOL_TIMEOUT = 60_000;
 
 describe("with exiftool", { tags: ["sanity"], timeout: TOOL_TIMEOUT }, () => {
   let dir: string;
@@ -1683,7 +1683,8 @@ describe("media tool robustness", { tags: ["regression"] }, () => {
     );
   });
 
-  describe("a sync of several new photos", () => {
+  // Three photos go through every size: on a slow runner that takes longer than the default.
+  describe("a sync of several new photos", { timeout: TOOL_TIMEOUT }, () => {
     test("an album with no photo list keeps every uploaded photo", async () => {
       const { box, base } = await three("no-list");
       await run({
