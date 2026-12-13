@@ -28,23 +28,28 @@ export const searchIndex = (): AstroIntegration => ({
       // page lists them (src/pages/studio/index.astro), so the index reads them from there.
       const studio = await readFile(`${out}studio/index.html`, "utf8");
       const heading = /data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}";
-      for (const [, value = "", name = ""] of studio.matchAll(
-        /data-tag="([^"]+)" data-name="([^"]+)"/g,
-      )) {
-        const title = heading.replace("{tag}", name);
-        await index.addCustomRecord({
-          url: `/studio/?tag=${value}`,
-          content: `${title}. ${name}`,
-          language: "en",
-          meta: { title, section: "studio" },
-        });
-      }
+      await Promise.all(
+        [...studio.matchAll(/data-tag="([^"]+)" data-name="([^"]+)"/g)].map(
+          ([, value = "", name = ""]) => {
+            const title = heading.replace("{tag}", name);
+            return index.addCustomRecord({
+              url: `/studio/?tag=${value}`,
+              content: `${title}. ${name}`,
+              language: "en",
+              meta: { title, section: "studio" },
+            });
+          },
+        ),
+      );
       await index.writeFiles({ outputPath: `${out}pagefind` });
       await pagefind.close();
       // The pop-up is the site's own, so Pagefind's ready-made ones are not shipped.
-      for (const file of await readdir(`${out}pagefind`))
-        if (/-ui\.(?:css|js)$|^pagefind-highlight\.js$/.test(file))
-          await rm(`${out}pagefind/${file}`);
+      const files = await readdir(`${out}pagefind`);
+      await Promise.all(
+        files
+          .filter((file) => /-ui\.(?:css|js)$|^pagefind-highlight\.js$/.test(file))
+          .map((file) => rm(`${out}pagefind/${file}`)),
+      );
       logger.info(`search index: ${String(pages)} pages`);
     },
   },

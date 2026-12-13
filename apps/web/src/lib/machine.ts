@@ -214,15 +214,17 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     // Cloudflare gives a path the headers of every rule that matches it, in file order, and joins
     // two values of one header with a comma: two policies, both enforced. So each of these rules
     // comes after "/*" and first detaches the public policy, leaving only the strict one.
-    ...PRIVATE_PATHS.flatMap((path) => [
-      `/${path}*`,
-      "  ! Content-Security-Policy",
-      `  Content-Security-Policy: ${csp("private")}`,
-      ...((PORTAL_PATHS as readonly string[]).includes(path)
-        ? ["  ! Referrer-Policy", "  Referrer-Policy: no-referrer"]
-        : []),
-      "",
-    ]),
+    ...PRIVATE_PATHS.flatMap((path) => {
+      const rule = [
+        `/${path}*`,
+        "  ! Content-Security-Policy",
+        `  Content-Security-Policy: ${csp("private")}`,
+      ];
+      if ((PORTAL_PATHS as readonly string[]).includes(path))
+        rule.push("  ! Referrer-Policy", "  Referrer-Policy: no-referrer");
+      rule.push("");
+      return rule;
+    }),
     "https://:sub.workers.dev/*",
     "  X-Robots-Tag: noindex",
     "",
