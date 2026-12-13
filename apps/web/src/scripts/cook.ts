@@ -135,8 +135,11 @@ interface Run {
 /** Every timer started on this page, by id. They count to an end time, so a hidden tab can't slow them. */
 const runs = new Map<string, Run>();
 let ticking = 0;
-/** Where the page announces a finished timer. */
-let announce: (text: string) => void = () => {};
+/** Nothing to do, or nothing to undo. */
+const noop = (): void => {};
+
+/** Where the page announces a finished timer: set by whichever view starts the timers. */
+let announce: (text: string) => void = noop;
 /** The strips that show the timers. */
 const strips = new Set<HTMLElement>();
 
@@ -256,9 +259,6 @@ const wireTimers = (scope: HTMLElement, what: (b: HTMLButtonElement) => string):
 };
 
 /* ---------- keeping the screen on ---------- */
-
-/** Nothing to undo. */
-const noop = (): void => {};
 
 /**
  * Keeps the screen on where the browser can, asking again whenever the page comes back into view
