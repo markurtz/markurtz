@@ -21,7 +21,14 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
 ---
 
 <Base>
-  <ListPage copy={copy} items={recipeItems(ctx, recipes, courses)} view="priority" names={names} countPlain>
+  <ListPage
+    ownPages
+    copy={copy}
+    items={recipeItems(ctx, recipes, courses)}
+    view="priority"
+    names={names}
+    countPlain
+  >
     <Btn slot="actions" href={ctx.href("toolkit/#lab")} label={copy.action ?? ""} lead="hammer" />
     <LabSwitch slot="before" />
   </ListPage>

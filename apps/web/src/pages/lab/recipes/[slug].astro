@@ -303,6 +303,7 @@ const total = r.sections.reduce((n, sec) => n + sec.steps.length, 0);
   )}
   <Section
     id="more-h"
+    noSearch
     title={t("recipe.more")}
     cls="section--tint"
     more={[ctx.href("lab/recipes/"), copy.title]}

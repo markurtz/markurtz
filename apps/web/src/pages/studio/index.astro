@@ -16,6 +16,10 @@ import Base from "../../layouts/Base.astro";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { studioItems } from "../../lib/items";
+import { photoAlt } from "../../lib/studio";
+import { byAlbum, filterTags } from "../../lib/tags";
+import Img from "../../components/Img.astro";
+import { fill } from "../../lib/cards";
 
 const ctx = pageContext("studio/");
 Astro.locals.ctx = ctx;
@@ -23,10 +27,13 @@ const copy = pageCopy("studio");
 const kit = copy.sections?.["kit"];
 const s = copy.strings ?? {};
 const t = useTranslations();
+// The tags on three photos or more; below that a tag shows only on its photo.
+const tags = filterTags();
 ---
 
 <Base>
   <ListPage
+    ownPages
     copy={copy}
     items={studioItems(ctx, content.studio)}
     view="priority"
@@ -40,6 +47,49 @@ const t = useTranslations();
         [t("map.map"), ctx.href("studio/map/"), false],
       ]}
     />
+    {tags.length > 0 && (
+      <div class="select" slot="tools">
+        <label class="vh" for="tag">
+          {t("tags.label")}
+        </label>
+        <select id="tag" name="tag" data-extra>
+          <option value="">{t("tags.all")}</option>
+          {tags.map((tag) => (
+            <option value={tag.value}>
+              {fill("tags.option", { tag: tag.name, n: tag.photos.length })}
+            </option>
+          ))}
+        </select>
+      </div>
+    )}
+    {tags.length > 0 && (
+      <div class="tag-results" slot="results" data-tag-results data-tag-heading={t("search.tag")}>
+        {tags.map((tag) => (
+          <div data-tag={tag.value} data-name={tag.name} hidden>
+            {byAlbum(tag).map(({ album, photos }) => (
+              <section class="group" data-region={album.region} aria-label={album.title}>
+                <h2 class="group-h">
+                  <a href={ctx.href(`studio/${album.slug}/`)}>{album.title}</a>
+                </h2>
+                <ul class="tag-photos" role="list">
+                  {photos.map((p) => (
+                    <li>
+                      <a href={ctx.href(`studio/${album.slug}/${p.n}/`)}>
+                        <Img
+                          key={p.key}
+                          alt={photoAlt(album, p.n)}
+                          sizes="(min-width: 900px) 25vw, 50vw"
+                        />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        ))}
+      </div>
+    )}
     <Btn
       slot="actions"
       href={ctx.href("toolkit/#studio")}
@@ -118,5 +168,7 @@ const t = useTranslations();
 
 <script>
   import { initSavedGalleries } from "../../scripts/saved-galleries";
+  import { initTagFilter } from "../../scripts/tags";
   initSavedGalleries();
+  initTagFilter();
 </script>

@@ -43,17 +43,39 @@ export const originOf = (url: string): string[] =>
 export const YT_THUMBS = "https://i.ytimg.com";
 
 /**
- * The Content Security Policy every page carries in a meta element. Pages on GitHub Pages
- * cannot send headers, so frame-ancestors and reporting wait for a host that can.
+ * Which rule a page gets: public pages run the site search, which needs WebAssembly; the client
+ * portal and shared links have no search and keep the strict rule.
  */
-export const csp = (): string => {
+export type CspKind = "public" | "private";
+
+/** The pages that keep the strict rule, by address: the client portal and shared links. */
+export const PRIVATE_PATHS = ["clients/", "s/"] as const;
+
+/** The rule for a page's path. */
+export const cspKindOf = (path: string): CspKind =>
+  PRIVATE_PATHS.some((p) => path.startsWith(p)) ? "private" : "public";
+
+/**
+ * The Content Security Policy every page carries in a meta element and in `_headers`. Public
+ * pages add only 'wasm-unsafe-eval', which lets the search run WebAssembly but never script
+ * made from text.
+ */
+export const csp = (kind: CspKind = "public"): string => {
   const media = originOf(MEDIA_BASE);
   // Page counts: Cloudflare's beacon, in the production build only.
   const beacon = ANALYTICS_TOKEN ? [new URL(ANALYTICS_SCRIPT).origin] : [];
   const report = ANALYTICS_TOKEN ? [ANALYTICS_REPORT] : [];
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", scriptHash(THEME_SCRIPT), ...beacon]],
+    [
+      "script-src",
+      [
+        "'self'",
+        ...(kind === "public" ? ["'wasm-unsafe-eval'"] : []),
+        scriptHash(THEME_SCRIPT),
+        ...beacon,
+      ],
+    ],
     // No inline styles: a photo's aspect ratio is a class.
     ["style-src", ["'self'"]],
     ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],

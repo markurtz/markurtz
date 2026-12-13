@@ -12,7 +12,7 @@
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { csp } from "./layout";
+import { PRIVATE_PATHS, csp } from "./layout";
 import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
@@ -209,10 +209,14 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
       "  Content-Type: text/plain; charset=utf-8",
       "",
     ]),
-    "/clients/*",
-    "  ! Referrer-Policy",
-    "  Referrer-Policy: no-referrer",
-    "",
+    // The client portal and shared links have no search, so they keep the strict policy.
+    ...PRIVATE_PATHS.flatMap((path) => [
+      `/${path}*`,
+      "  ! Content-Security-Policy",
+      `  Content-Security-Policy: ${csp("private")}`,
+      ...(path === "clients/" ? ["  ! Referrer-Policy", "  Referrer-Policy: no-referrer"] : []),
+      "",
+    ]),
     "https://:sub.workers.dev/*",
     "  X-Robots-Tag: noindex",
     "",

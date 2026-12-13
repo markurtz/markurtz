@@ -13,12 +13,18 @@ interface Props {
   cls?: string;
   /** The "see all" link: where it goes and its words. */
   more?: readonly [href: string, label: string] | undefined;
+  /** Leaves the section out of the search index, as for links to other pages. */
+  noSearch?: boolean;
 }
 
-const { id, title, intro, cls = "", more } = Astro.props;
+const { id, title, intro, cls = "", more, noSearch = false } = Astro.props;
 ---
 
-<section class={`section ${cls}`} aria-labelledby={id}>
+<section
+  class={`section ${cls}`}
+  aria-labelledby={id}
+  data-pagefind-ignore={noSearch ? "all" : undefined}
+>
   <div class="frame">
     <div class="section-h">
       <div>

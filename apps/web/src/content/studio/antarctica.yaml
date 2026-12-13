@@ -16,6 +16,9 @@ kinds:
   - travel
 photos:
   - studio/antarctica/01
+  # SAMPLE placeholders for the tag filter mock.
+  - studio/antarctica/02
+  - studio/antarctica/03
 order: 10
 # Sample places for the map mock, until the one-time lookup fills them in.
 places:

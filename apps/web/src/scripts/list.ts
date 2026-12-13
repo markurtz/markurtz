@@ -122,6 +122,8 @@ export const initList = (): void => {
   const empty = $("[data-empty]", list);
   // Every filter pill has its param (ListTemplate writes it).
   const keys = new Set($$(".seg a[data-param]", list).map((a) => a.dataset["param"] as string));
+  // A page's own menus in the toolbar, such as Studio's tags, each kept in the address by its name.
+  const extra = $$<HTMLSelectElement>("select[data-extra]", list);
 
   const apply = (): void => {
     const params = new URLSearchParams(location.search);
@@ -160,6 +162,9 @@ export const initList = (): void => {
       if (on) a.setAttribute("aria-current", "true");
       else a.removeAttribute("aria-current");
     }
+    for (const sel of extra) sel.value = params.get(sel.name) ?? "";
+    // A page's own views (Studio's tag filter) follow the same address.
+    list.dispatchEvent(new CustomEvent("list:apply", { detail: { params, shown } }));
   };
 
   const go = (params: URLSearchParams): void => {
@@ -200,5 +205,6 @@ export const initList = (): void => {
   };
   input?.addEventListener("input", () => set("q", input.value.trim()));
   year?.addEventListener("change", () => set("year", year.value));
+  for (const sel of extra) sel.addEventListener("change", () => set(sel.name, sel.value));
   apply();
 };

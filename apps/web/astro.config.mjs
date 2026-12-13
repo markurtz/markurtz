@@ -9,6 +9,7 @@ import { iconGallery } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
 import { satteri } from "@astrojs/markdown-satteri";
 import { MARKDOWN } from "./src/lib/markdown.ts";
+import { searchIndex } from "./src/integrations/search.ts";
 import { siteConfig } from "./src/site.config.ts";
 
 export default defineConfig({
@@ -27,7 +28,7 @@ export default defineConfig({
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
   // MDX for hosted posts; it uses the Markdown processor and plugins below.
-  integrations: [mdx(), iconGallery()],
+  integrations: [mdx(), iconGallery(), searchIndex()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
   markdown: {
     processor: satteri(MARKDOWN),

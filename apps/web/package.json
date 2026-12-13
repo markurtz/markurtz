@@ -42,6 +42,7 @@
     "html-validate": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
+    "pagefind": "catalog:",
     "sharp": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",

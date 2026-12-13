@@ -16,6 +16,7 @@ import { initMedia } from "./media";
 import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
+import { initSearch } from "./search";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer } from "./viewer";
@@ -32,4 +33,5 @@ export const initSite = (): void => {
   initJumps();
   initPics();
   initToolkit();
+  initSearch();
 };

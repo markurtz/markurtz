@@ -41,7 +41,7 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
   <div class="frame">
     <div class="ph-text">
       {kicker && (
-        <div class="ph-trail">
+        <div class="ph-trail" data-pagefind-ignore>
           <ol role="list">
             <li>
               <span>
@@ -54,7 +54,7 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
       <h1 class="ph-title">
         {up ? (
           <>
-            <a class="ph-up" href={ctx.href(up[1])}>
+            <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
               <Held text={up[0]} />
             </a>
             <span class="ph-sep" aria-hidden="true">

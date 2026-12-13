@@ -13,6 +13,9 @@ story: "We flew to Iceland in February for one reason: the Northern Lights at so
 kinds:
   - photo
   - travel
+# SAMPLE placeholder for the tag filter mock.
+photos:
+  - studio/iceland-2025/01
 order: 8
 # Sample places for the map mock, until the one-time lookup fills them in.
 places:
