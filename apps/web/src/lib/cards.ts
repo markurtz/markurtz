@@ -202,7 +202,7 @@ export interface HomeCard {
   readonly href: string;
   /**
    * A photo by key, or a generated cover by name; a project's cover shows its own logo in place of
-   * the drawing's centre.
+   * the drawing's center.
    */
   readonly media: { readonly img?: string; readonly cover?: string; readonly logo?: string };
   readonly eye: string;

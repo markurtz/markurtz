@@ -69,6 +69,14 @@ SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
+# Each project's own logo, copied from its repository by //apps/web:logos: the logo
+# and its marks belong to the project's owners, and the site shows it to name the project.
+path = ["apps/web/src/assets/logos/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright the owners of each project"
+SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
 # Papers and reports the site hosts, as their authors wrote them.
 path = ["apps/web/public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
 precedence = "override"
