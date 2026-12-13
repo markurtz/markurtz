@@ -138,7 +138,7 @@ describe("scaling", { tags: ["sanity"] }, () => {
 });
 
 describe("units", { tags: ["sanity"] }, () => {
-  test("metric turns weights, volumes and cups with a known weight into grams and millilitres", () => {
+  test("metric turns weights, volumes and cups with a known weight into grams and milliliters", () => {
     open("brown-butter-cookies");
     el<HTMLButtonElement>('[data-rc-units="metric"]').click();
     expect(el('[data-rc-units="metric"]').getAttribute("aria-pressed")).toBe("true");

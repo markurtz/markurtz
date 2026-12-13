@@ -1,6 +1,6 @@
 # Grams in one US cup of an ingredient, for the metric switch on recipe pages. A recipe can give its
 # own weight in its facts, which wins. An ingredient in neither stays in cups or turns into
-# millilitres, never a guessed weight. Flour and sugars follow King Arthur's chart.
+# milliliters, never a guessed weight. Flour and sugars follow King Arthur's chart.
 all-purpose flour: 120
 bread flour: 120
 whole wheat flour: 113

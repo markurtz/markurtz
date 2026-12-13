@@ -49,7 +49,7 @@ const SPELL: Readonly<Record<string, string>> = {
   in: "inch",
 };
 
-/** Millilitres in each US volume. */
+/** Milliliters in each US volume. */
 const ML: Readonly<Record<string, number>> = {
   cup: 236.6,
   "fl oz": 29.57,
@@ -111,8 +111,8 @@ const unitWord = (unit: string, n: number): string => {
  * @param a The amount as the recipe gives it, at 1×.
  * @param scale How many times the recipe.
  * @param system US units or metric.
- * @param perCup Grams in a cup of this ingredient, when known; without it a cup turns into millilitres.
- * @returns The amount, and whether it's in grams or millilitres.
+ * @param perCup Grams in a cup of this ingredient, when known; without it a cup turns into milliliters.
+ * @returns The amount, and whether it's in grams or milliliters.
  */
 export const convert = (
   a: Amount,

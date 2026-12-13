@@ -610,7 +610,7 @@ interface Tally {
 
 /**
  * The shopping list for several recipes: one line an ingredient, amounts in the same unit added
- * together (grams with kilograms, millilitres with litres), others joined with a plus.
+ * together (grams with kilograms, milliliters with liters), others joined with a plus.
  */
 export const shoppingList = (
   items: readonly {

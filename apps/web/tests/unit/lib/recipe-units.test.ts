@@ -74,7 +74,7 @@ describe("convert", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("turns a cup into grams when its weight is known, and millilitres when not", () => {
+  test("turns a cup into grams when its weight is known, and milliliters when not", () => {
     expect(convert({ from: 1, unit: "cup" }, 2, "metric", 120)).toMatchObject({
       from: 240,
       unit: "g",
@@ -86,7 +86,7 @@ describe("convert", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("turns weights into grams and lengths into centimetres, ranges included", () => {
+  test("turns weights into grams and lengths into centimeters, ranges included", () => {
     const oz = convert({ from: 2, to: 4, unit: "ounces" }, 1, "metric");
     expect(oz.unit).toBe("g");
     expect(oz.from).toBeCloseTo(56.7);
@@ -97,7 +97,7 @@ describe("convert", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("moves to kilograms and litres from a thousand up", () => {
+  test("moves to kilograms and liters from a thousand up", () => {
     const lb = convert({ from: 4, unit: "lb" }, 1, "metric");
     expect(lb.unit).toBe("kg");
     expect(lb.from).toBeCloseTo(1.8144);
