@@ -10,6 +10,7 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   buildRoot,
   checkLive,
+  clientPage,
   main,
   newestRelease,
   sh,
@@ -151,6 +152,15 @@ const fakeFetch = (answers: Record<string, number[]>) => {
 };
 const ORIGIN = "https://dev.markurtz.com";
 
+/** A checkout in apps/web/ whose build has the client page under Studio. */
+const studioBuild = (): string => {
+  const cwd = tempDir();
+  mkdirSync(join(cwd, "apps", "web", "dist", "studio", "clients"), { recursive: true });
+  writeFileSync(join(cwd, "apps", "web", "package.json"), "{}");
+  writeFileSync(join(cwd, "apps", "web", "dist", "studio", "clients", "index.html"), "");
+  return cwd;
+};
+
 describe("checkLive", { tags: ["sanity"] }, () => {
   test("passes when the home page, the client page and the Worker's refusal answer", async () => {
     const { get, asked } = fakeFetch({
@@ -158,13 +168,38 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       [`GET ${ORIGIN}/clients/`]: [200],
       [`POST ${ORIGIN}/clients/api/session`]: [403],
     });
-    expect(await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0 })).toEqual([]);
+    expect(
+      await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0, cwd: tempDir() }),
+    ).toEqual([]);
     expect(asked).toHaveLength(3);
+  });
+
+  test("asks for the client page where the deployed build puts it", async () => {
+    const { get, asked } = fakeFetch({
+      [`GET ${ORIGIN}/studio/clients/`]: [200],
+      [`POST ${ORIGIN}/clients/api/session`]: [403],
+    });
+    expect(await checkLive(ORIGIN, { client: true }, { get, wait: 0, cwd: studioBuild() })).toEqual(
+      [],
+    );
+    expect(asked[0]).toBe(`GET ${ORIGIN}/studio/clients/`);
+    expect(clientPage(tempDir())).toBe("/clients/");
+  });
+
+  test("looks in the working folder by default", async () => {
+    inDir(studioBuild());
+    expect(clientPage(process.cwd())).toBe("/studio/clients/");
+    const { get, asked } = fakeFetch({
+      [`GET ${ORIGIN}/studio/clients/`]: [200],
+      [`POST ${ORIGIN}/clients/api/session`]: [403],
+    });
+    expect(await checkLive(ORIGIN, { client: true }, { get, wait: 0 })).toEqual([]);
+    expect(asked[0]).toBe(`GET ${ORIGIN}/studio/clients/`);
   });
 
   test("tries again while a page is still on its way", async () => {
     const { get, asked } = fakeFetch({ [`GET ${ORIGIN}/`]: [503, 503, 200] });
-    expect(await checkLive(ORIGIN, { site: true }, { get, wait: 0 })).toEqual([]);
+    expect(await checkLive(ORIGIN, { site: true }, { get, wait: 0, cwd: tempDir() })).toEqual([]);
     expect(asked).toHaveLength(3);
   });
 
@@ -173,7 +208,9 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       [`GET ${ORIGIN}/clients/`]: [404],
       [`POST ${ORIGIN}/clients/api/session`]: [200],
     });
-    expect(await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0 })).toEqual([
+    expect(
+      await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0, cwd: tempDir() }),
+    ).toEqual([
       `${ORIGIN}/ answered 0, not 200`,
       `${ORIGIN}/clients/ answered 404, not 200`,
       "the client Worker answered a made-up link with 200, not 403",
@@ -183,7 +220,7 @@ describe("checkLive", { tags: ["sanity"] }, () => {
 
   test("checks nothing when nothing was deployed", async () => {
     const { get, asked } = fakeFetch({});
-    expect(await checkLive(ORIGIN, {}, { get, wait: 0 })).toEqual([]);
+    expect(await checkLive(ORIGIN, {}, { get, wait: 0, cwd: tempDir() })).toEqual([]);
     expect(asked).toEqual([]);
   });
 
@@ -193,7 +230,7 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       vi.useRealTimers();
     });
     const { get } = fakeFetch({ [`GET ${ORIGIN}/`]: [503, 200] });
-    const done = checkLive(ORIGIN, { site: true }, { get });
+    const done = checkLive(ORIGIN, { site: true }, { get, cwd: tempDir() });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await done).toEqual([]);
   });
@@ -234,14 +271,14 @@ describe("main", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     const { get } = fakeFetch({ [`GET ${ORIGIN}/`]: [200] });
     const argv = ["check", `${ORIGIN}/`, "--site=true", "--client=false"];
-    expect(await main(argv, { get, wait: 0 })).toBe(0);
+    expect(await main(argv, { get, wait: 0, cwd: tempDir() })).toBe(0);
     expect(printed.log.join("\n")).toContain("what was deployed answers");
   });
 
   test("check fails with an error line for each problem", async () => {
     const printed = captureConsole();
     const { get } = fakeFetch({ [`GET ${ORIGIN}/clients/`]: [500] });
-    expect(await main(["check", ORIGIN, "--client"], { get, wait: 0 })).toBe(1);
+    expect(await main(["check", ORIGIN, "--client"], { get, wait: 0, cwd: tempDir() })).toBe(1);
     expect(printed.error[0]).toMatch(/^::error::.*clients\/ answered 500/);
   });
 
