@@ -6,7 +6,13 @@
 // @vitest-environment node
 
 import { describe, expect, test } from "vitest";
-import { main as deadMain, selectorClasses, shipped, source } from "../../../.mise/lib/dead-styles";
+import {
+  main as deadMain,
+  namingText,
+  selectorClasses,
+  shipped,
+  source,
+} from "../../../.mise/lib/dead-styles";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
 
@@ -23,7 +29,7 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
     expect([...selectorClasses(css).keys()]).toEqual(["a", "c"]);
   });
 
-  test("the build ships classes from its pages and SVGs, and the text of its scripts", () => {
+  test("the build ships classes from its pages and SVGs, and the strings in its scripts", () => {
     const out = tempDir({
       "index.html": '<p class="a  b"></p><p class=""></p>',
       "x/i.svg": '<g class="c"/>',
@@ -32,7 +38,7 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
     });
     const found = shipped(out);
     expect([...found.classes].toSorted()).toEqual(["a", "b", "c"]);
-    expect(found.scripts).toContain("'d'");
+    expect(found.scripts).toBe("d\n");
   });
 
   test("the source is every source file's text, and template prefixes such as dot--", () => {
@@ -44,6 +50,48 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
     const found = source([`${dir}/src`]);
     expect(found.prefixes).toEqual(["dot--"]);
     expect(found.text).not.toContain("skipped");
+  });
+
+  test("only strings, class expressions and class attributes name a class", () => {
+    const code = [
+      "// note: open the card",
+      "/* a closed card */",
+      "<!-- the hidden row -->",
+      "const quote = /[\"'`]/g; // a regular expression with quotes in it",
+      'const slash = /a\\/b"c/; // an escaped slash inside one',
+      "const open = 1 / 2; // division isn't a regular expression",
+      'el.classList.add("is-open");',
+      'const tpl = `<span class="tbd">${open}</span>`;',
+      "<p class:list={[base, { wide: isWide }]}>The card</p>",
+      "<i class={`dot dot--${x}`} />",
+      "label: 'esc\\'aped'",
+    ].join("\n");
+    const text = namingText(code);
+    for (const used of ["is-open", "tbd", "wide", "dot", "esc"]) expect(text).toContain(used);
+    for (const unused of ["note", "closed", "hidden", "division", "The card"])
+      expect(text).not.toContain(unused);
+  });
+
+  test("an unclosed comment or string ends at the end of the file", () => {
+    expect(namingText("a // tail")).toBe("");
+    expect(namingText("a /* tail")).toBe("");
+    expect(namingText("a <!-- tail")).toBe("");
+    expect(namingText('a "tail')).toBe("tail");
+  });
+
+  test("a class named only in a comment, in prose or by a variable is unused", () => {
+    const printed = captureConsole();
+    const dir = tempDir({
+      "out/index.html": '<p class="shown">note</p>',
+      "out/s.js": "var open=!0;",
+      "src/styles/a.css": ".shown {}\n.note {}\n.open {}\n",
+      "src/X.astro": "---\n// the note\n---\n<p>A note</p>",
+    });
+    expect(deadMain("out", dir)).toBe(1);
+    expect(printed.error.slice(0, 2)).toEqual([
+      "src/styles/a.css:2: .note matches nothing the site or its source shows",
+      "src/styles/a.css:3: .open matches nothing the site or its source shows",
+    ]);
   });
 
   test("each unused class fails, naming its stylesheet and line", () => {

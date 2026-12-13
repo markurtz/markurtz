@@ -254,7 +254,10 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
   test("the browser tests serve and open the site on 127.0.0.1", () => {
     const config = readFileSync("apps/web/playwright.config.ts", "utf8");
     expect(config).toContain("baseURL: `http://127.0.0.1:");
-    expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1", "--host 127.0.0.1"]);
+    expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1"]);
+    // The dev server starts only for the test that needs it.
+    const helpers = readFileSync("apps/web/tests/helpers/e2e.ts", "utf8");
+    expect(helpers).toContain('"--host", "127.0.0.1"');
   });
 
   test("Lighthouse's Chromium maps localhost to 127.0.0.1 and no other host, and CI drops the sandbox", () => {
