@@ -35,7 +35,7 @@ The root's `.mise/` holds what the whole repo shares and the repo's own tasks. E
 
 ## Recipes
 
-The rule: no new verbs or tasks. A project gets one task per verb it needs; everything else is a helper. The few named for what only one project does (`//infra:plan`, `//infra:apply`, `//tools/media:studio`, `//tools/media:gallery`) are agreed one by one, and `tests/integration/tasks.test.ts`, in this folder, holds the whole list.
+The rule: no new verbs or tasks. A project gets one task per verb it needs; everything else is a helper. The few named for what only one project does (`//infra:plan`, `//infra:apply`, `//tools/media:studio`, `//tools/media:gallery`, `//apps/web:logos`) are agreed one by one, and `tests/integration/tasks.test.ts`, in this folder, holds the whole list.
 
 **Adding a tool.** Pin it in the `.mise/config.toml` of the project that runs it (or `conf.d/` for the repo's own), put its configuration in `.config/`, then call it with `step <label> <command>` in that project's verb task. `mise run format` adds the file's row to [.config/README.md](../.config/README.md) with a `TODO` for what the tool is, which `mise run lint` fails on until it is filled in.
 
