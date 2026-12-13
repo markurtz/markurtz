@@ -124,7 +124,7 @@
   }
 }
 
-/* Image doors on the home page and category tiles on Workshop */
+/* Image doors on the home page */
 .doors {
   display: grid;
   gap: 20px;

@@ -3,12 +3,7 @@
 
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import {
-  buildFilm,
-  buildHostedEntry,
-  buildWork,
-  buildWorkshopRecord,
-} from "../../helpers/builders";
+import { buildFilm, buildHostedEntry, buildWork, buildProjectRecord } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { content } from "../../../src/lib/content";
 import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
@@ -48,7 +43,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
     const { routeMeta: metaOf } = await withRecords(
       {
-        workshop: [buildWorkshopRecord({ slug: "bare", title: "Bare", order: 9001 })],
+        projects: [buildProjectRecord({ slug: "bare", title: "Bare", order: 9001 })],
         media: { films: [buildFilm({ key: "studio/filmed/film" })] },
         studio: [
           buildWork({ slug: "video-only", yt: "aaaaaaaaaaa", photos: [], order: 9001 }),
@@ -71,7 +66,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       },
       () => import("../../../src/lib/routes"),
     );
-    expect(metaOf("workshop/builds/bare/").image).toBe("");
+    expect(metaOf("lab/projects/bare/").image).toBe("");
     // A video-only album stands for itself with its thumbnail, which no preview crops.
     expect(metaOf("studio/albums/video-only/").image).toBe("yt-aaaaaaaaaaa");
     expect(metaOf("studio/albums/filmed/film/")).toMatchObject({

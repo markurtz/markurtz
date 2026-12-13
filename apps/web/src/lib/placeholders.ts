@@ -40,7 +40,7 @@ export const placeholderKind = (key: string): PlaceholderKind => {
   if (key.startsWith("lab/recipes/")) return "recipe";
   const project = /^lab\/projects\/([^/]+)\//.exec(key)?.[1];
   if (project === undefined) return "album";
-  const views = new Set(content.workshop.filter((w) => w.slug === project).map((w) => w.sub));
+  const views = new Set(content.projects.filter((w) => w.slug === project).map((w) => w.sub));
   return views.has("designs") && !views.has("builds") ? "design" : "build";
 };
 

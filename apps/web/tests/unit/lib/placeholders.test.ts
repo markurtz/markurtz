@@ -13,7 +13,7 @@ import {
   placeholderImage,
   placeholderKind,
 } from "../../../src/lib/placeholders";
-import { buildWorkshopRecord } from "../../helpers/builders";
+import { buildProjectRecord } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 
 const KINDS = ["album", "film", "build", "design"] as const;
@@ -29,17 +29,17 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
     expect(placeholderKind(key)).toBe(kind);
   });
 
-  test("a workshop project's photo shows the design drawing only when it has no build", async () => {
+  test("a Lab project's photo shows the design drawing only when it has no build", async () => {
     const fresh = await withRecords(
       {
-        workshop: [
-          buildWorkshopRecord({
+        projects: [
+          buildProjectRecord({
             slug: "plans-only",
             build: undefined,
             design: { text: "Drawn." },
             order: 9001,
           } as never),
-          buildWorkshopRecord({ slug: "made", design: { text: "Drawn." }, order: 9002 } as never),
+          buildProjectRecord({ slug: "made", design: { text: "Drawn." }, order: 9002 } as never),
         ],
       },
       () => import("../../../src/lib/placeholders"),

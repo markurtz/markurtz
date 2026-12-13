@@ -20,8 +20,8 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
       {
         ...buildHostedEntry("2026-01-a-post", {
           date: "2026-01-05",
-          section: "workshop",
-          sub: "builds",
+          section: "lab",
+          sub: "projects",
           excerpt: "Short.",
           read: 3,
         }),

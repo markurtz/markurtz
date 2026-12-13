@@ -156,7 +156,7 @@ describe("pageContext", { tags: ["smoke"] }, () => {
   });
 
   test("never writes a root-relative link", () => {
-    const ctx = pageContext("workshop/builds/");
+    const ctx = pageContext("lab/projects/");
     for (const to of ["", "studio/", "blog/feed.xml", "favicon.svg"]) {
       expect(ctx.href(to).startsWith("/")).toBe(false);
       expect(ctx.asset(to).startsWith("/")).toBe(false);

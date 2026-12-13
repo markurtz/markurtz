@@ -22,7 +22,7 @@ export const labelsSchema = z.strictObject({
   }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
-  workshop: z.strictObject({
+  projects: z.strictObject({
     sub: z.array(z.string()),
     tag: z.array(z.string()),
     badge: z.array(z.string()),
@@ -200,9 +200,9 @@ export const schemasFor = (labels: Labels) => {
     .refine((k) => Boolean(k.yt ?? k.event ?? k.slides), {
       error: "a talk needs a video (yt), an event page (event) or slides",
     });
-  const status = oneOf(labels.workshop.badge, "workshop status").optional();
+  const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
-  /** A project's build: how I made it and what came of it. Its page is under Builds. */
+  /** A project's build: how I made it and what came of it. */
   const buildView = z.strictObject({
     /** How I built it, in my words. */
     text: text.optional(),
@@ -215,7 +215,7 @@ export const schemasFor = (labels: Labels) => {
     /** A result elsewhere, such as a video or a report. */
     link,
   });
-  /** A project's design: plans or models to make it. Its page is under Designs. */
+  /** A project's design: plans or models to make it. */
   const designView = z.strictObject({
     /** What the design covers, in my words. */
     text: text.optional(),
@@ -226,11 +226,11 @@ export const schemasFor = (labels: Labels) => {
     files: text.optional(),
     link,
   });
-  /** A project's code. Its page is under Code. */
+  /** A project's code. */
   const codeView = z.strictObject({ text: text.optional(), status, link });
   /**
-   * One workshop project. Its build, design and code are views of it: each one present gives it a
-   * page in that section, and the pages link to each other.
+   * One Lab project. Its build, design and code are its parts: its page leads with the first it
+   * has, in that order, and shows the others below.
    */
   const project = z
     .strictObject({
@@ -243,14 +243,14 @@ export const schemasFor = (labels: Labels) => {
       /** Photos after its cover, in media.yaml; media:studio --project adds them. */
       photos: z.array(text).optional(),
       yt: text.optional(),
-      tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
+      tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums. */
       priority: priority.optional(),
-      /** How I built it: gives it a page under Builds. */
+      /** How I built it. */
       build: buildView.optional(),
-      /** Its plans or models: gives it a page under Designs. */
+      /** Its plans or models. */
       design: designView.optional(),
-      /** Its code: gives it a page under Code. */
+      /** Its code. */
       code: codeView.optional(),
     })
     .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
@@ -356,7 +356,7 @@ export const schemasFor = (labels: Labels) => {
     software,
     research,
     talks: talk,
-    workshop: project,
+    projects: project,
     studio: work,
     posts: post,
   };
@@ -645,18 +645,17 @@ export type Repo = z.infer<Schemas["software"]>;
 export type Paper = z.infer<Schemas["research"]>;
 /** One recorded talk. */
 export type Talk = z.infer<Schemas["talks"]>;
-/** One workshop project. */
-export type ProjectRecord = z.infer<Schemas["workshop"]>;
+/** One Lab project. */
+export type ProjectRecord = z.infer<Schemas["projects"]>;
 
-/** The workshop's sections, each a view of the projects that have one. */
-export const WORKSHOP_VIEWS = ["builds", "designs", "code"] as const;
-/** One workshop section. */
-export type WorkshopView = (typeof WORKSHOP_VIEWS)[number];
+/** A project's parts, in the order its page shows them. */
+export const PROJECT_VIEWS = ["builds", "designs", "code"] as const;
+/** One project part. */
+export type ProjectView = (typeof PROJECT_VIEWS)[number];
 
 /**
- * One workshop project as one section shows it: the project's shared fields, then that view's own
- * text, status and facts. `views` names every section the project appears in, for the links
- * between them.
+ * One Lab project as one of its parts shows it: the project's shared fields, then that part's own
+ * text, status and facts. `views` names every part the project has.
  */
 export interface Project {
   readonly order: number;
@@ -668,8 +667,8 @@ export interface Project {
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
-  readonly sub: WorkshopView;
-  readonly views: readonly WorkshopView[];
+  readonly sub: ProjectView;
+  readonly views: readonly ProjectView[];
   readonly text?: string | undefined;
   readonly badge?: string | undefined;
   readonly materials?: string | undefined;
@@ -719,7 +718,7 @@ export const RECORDS = [
   "software",
   "research",
   "talks",
-  "workshop",
+  "projects",
   "studio",
   "posts",
 ] as const;

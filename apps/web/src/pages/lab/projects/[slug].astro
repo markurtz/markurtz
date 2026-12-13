@@ -16,7 +16,7 @@ import SmallCard from "../../../components/SmallCard.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { wf, wsSmall } from "../../../lib/cards";
+import { projectField, projectSmall } from "../../../lib/cards";
 import { pageCopy, type Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
@@ -45,8 +45,8 @@ const related = labProjects()
         [t("nav.projects"), "lab/projects/"],
       ]}
       kicker={copy.strings?.["itemKicker"] ?? copy.kicker}
-      title={wf(w, "title")}
-      lede={wf(w, "desc")}
+      title={projectField(w, "title")}
+      lede={projectField(w, "desc")}
       art="projects"
       cls="ph--detail"
     />
@@ -118,9 +118,9 @@ const related = labProjects()
       <aside class="detail-side" aria-label={t("lab.facts")}>
         <Facts
           rows={[
-            [t("fact.year"), wf(w, "year")],
+            [t("fact.year"), projectField(w, "year")],
             [t("fact.status"), w.badge ?? t("lab.finished")],
-            ...(plans?.files ? ([[t("fact.files"), wf(plans, "files")]] as const) : []),
+            ...(plans?.files ? ([[t("fact.files"), projectField(plans, "files")]] as const) : []),
             ...(plans?.plans === "soon" ? ([[t("fact.plans"), t("lab.plansSoon")]] as const) : []),
             ...(
               [
@@ -145,7 +145,7 @@ const related = labProjects()
     <ul class="view sc-grid" role="list">
       {related.map((o) => (
         <li>
-          <SmallCard card={wsSmall(ctx, o)} />
+          <SmallCard card={projectSmall(ctx, o)} />
         </li>
       ))}
     </ul>

@@ -127,12 +127,12 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(robots(true)).toMatch(/^Disallow: \/$/m);
   });
 
-  test("llms.txt lists every feed and each Workshop project, and no Studio photo page", () => {
+  test("llms.txt lists every feed and each Lab project, and no Studio photo page", () => {
     const text = llms();
     for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
       expect(text).toContain(`(${SITE_URL}${feed})`);
-    for (const w of content.workshop)
-      expect(text).toContain(`(${SITE_URL}workshop/${w.sub}/${w.slug}/)`);
+    for (const w of content.projects)
+      expect(text).toContain(`(${SITE_URL}lab/projects/${w.slug}/)`);
     expect(text).not.toMatch(/studio\/[^/]+\/\d+\/\)/);
   });
 

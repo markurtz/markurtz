@@ -9,7 +9,7 @@ research:
   topic: [quantization, speculative decoding, sparsity, pruning]
 talks:
   kind: [talk, lecture, webinar, podcast]
-workshop:
+projects:
   sub: [builds, designs, code]
   tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
   badge: [In progress, Coming soon, Done (for now)]

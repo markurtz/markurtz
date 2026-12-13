@@ -12,7 +12,7 @@ import {
   softwareItems,
   studioItems,
   talkItems,
-  workshopItems,
+  projectItems,
 } from "../../../src/lib/items";
 import { buildPost } from "../../helpers/builders";
 
@@ -79,12 +79,12 @@ describe("researchItems", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("talkItems, workshopItems and studioItems", { tags: ["sanity"] }, () => {
+describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => {
   test("one item each, with their filter values", () => {
     expect(talkItems().map((i) => i.facets["role"])).toEqual(content.talks.map((k) => [k.org]));
-    const projects = workshopItems(ctx);
+    const projects = projectItems(ctx);
     expect(projects.every((i) => (i.facets["status"]?.length ?? 0) === 1)).toBe(true);
-    expect(workshopItems(ctx, [])).toEqual([]);
+    expect(projectItems(ctx, [])).toEqual([]);
     const icons = studioItems(ctx).map(
       (i) => (i.compact as { card: { iconName: string } }).card.iconName,
     );
@@ -92,8 +92,8 @@ describe("talkItems, workshopItems and studioItems", { tags: ["sanity"] }, () =>
   });
 
   test("a project with no badge is finished", () => {
-    const w = content.workshop.find((p) => !p.badge);
-    expect(w && workshopItems(ctx, [w])[0]?.facets["status"]).toEqual(["Finished"]);
+    const w = content.projects.find((p) => !p.badge);
+    expect(w && projectItems(ctx, [w])[0]?.facets["status"]).toEqual(["Finished"]);
   });
 });
 

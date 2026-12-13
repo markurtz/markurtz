@@ -52,10 +52,10 @@ export const profileOf = (name: string): Profile => {
 /** Capitalizes the first letter. */
 export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
-/** A site section's name: Professional, Workshop or Studio. */
+/** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
-/** A Workshop section's name: Builds, Designs or Code. */
+/** A project part's name: Builds, Designs or Code. */
 export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
@@ -100,8 +100,8 @@ export const researchLink = (
 export const venueOf = (p: { kind: string; venue: string }): string =>
   p.kind === "Patent" && p.venue === "Granted patent" ? "" : p.venue;
 
-/** A workshop project's field as text. */
-export const wf = (
+/** A Lab project's field as text. */
+export const projectField = (
   w: Project,
   key: "title" | "year" | "desc" | "files",
   value: string | number | undefined = w[key],
@@ -183,11 +183,11 @@ export interface SmallCard {
   readonly title: string;
 }
 
-/** A workshop project as a small card: section and year (or its badge), then the title. */
-export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
+/** A Lab project as a small card: its year (or its badge), then the title. */
+export const projectSmall = (ctx: PageContext, w: Project): SmallCard => ({
   href: ctx.href(`lab/projects/${w.slug}/`),
-  eye: w.badge ?? wf(w, "year"),
-  title: wf(w, "title"),
+  eye: w.badge ?? projectField(w, "year"),
+  title: projectField(w, "title"),
 });
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
@@ -314,8 +314,8 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
         href: ctx.href(`lab/projects/${w.slug}/`),
         media: w.img ? { img: w.img } : {},
         tag: w.badge ? { text: w.badge } : undefined,
-        eye: wf(w, "year"),
-        title: wf(w, "title"),
+        eye: projectField(w, "year"),
+        title: projectField(w, "title"),
       };
     }
     case "studio": {

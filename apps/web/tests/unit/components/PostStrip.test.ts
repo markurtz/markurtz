@@ -11,12 +11,12 @@ import { stripPosts } from "../../../src/lib/cards";
 
 describe("PostStrip", { tags: ["sanity"] }, () => {
   test.each([
-    ["workshop", undefined],
+    ["lab", undefined],
     ["professional", "research"],
   ])("%s / %s shows its strip and links the blog", async (section, sub) => {
-    const body = await mountSample("PostStrip.astro", { section, sub }, "workshop/");
+    const body = await mountSample("PostStrip.astro", { section, sub }, "lab/projects/");
     expect(body.querySelector("h2")?.textContent?.trim()).toBe(t("strip.title"));
     expect(body.querySelectorAll(".hm-c")).toHaveLength(stripPosts(section, sub).length);
-    expect(body.querySelector("a.more")?.getAttribute("href")).toBe("../blog/");
+    expect(body.querySelector("a.more")?.getAttribute("href")).toBe("../../blog/");
   });
 });

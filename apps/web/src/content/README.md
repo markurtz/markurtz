@@ -13,7 +13,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/software/` | One YAML file per record. An open-source project I lead or work on, on the Software page. |
 | `src/content/research/` | One YAML file per record. A paper or patent, on the Research page. |
 | `src/content/talks/` | One YAML file per record. A talk: its recording (`yt`), its event page (`event`), or both. |
-| `src/content/workshop/` | One YAML file per record. One workshop project. |
+| `src/content/projects/` | One YAML file per record. One Lab project. |
 | `src/content/studio/` | One YAML file per record. A photo album: one trip or place, its story, its photos and its film. |
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
 | `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
@@ -116,7 +116,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `tags` | yes | a list of one of the talk kind labels | What it's about: its filters on the site. |
 | `org` | yes | one of the org labels | The organization it was for. |
 
-### workshop
+### projects
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
@@ -128,11 +128,11 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `img` | yes | text or nothing (`null`) | Its picture's key in media.yaml. |
 | `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
 | `yt` | no | text | Its YouTube video's id. |
-| `tags` | yes | a list of one of the workshop tag labels | What it's about: its filters on the site. |
-| `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
-| `build` | no | fields: `text`, `status`, `materials`, `time`, `tools`, `dims`, `cost`, `link` | How I built it: gives it a page under Builds. |
-| `design` | no | fields: `text`, `status`, `plans`, `files`, `link` | Its plans or models: gives it a page under Designs. |
-| `code` | no | fields: `text`, `status`, `link` | Its code: gives it a page under Code. |
+| `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums. |
+| `build` | no | fields: `text`, `status`, `materials`, `time`, `tools`, `dims`, `cost`, `link` | How I built it. |
+| `design` | no | fields: `text`, `status`, `plans`, `files`, `link` | Its plans or models. |
+| `code` | no | fields: `text`, `status`, `link` | Its code. |
 
 ### studio
 
@@ -157,7 +157,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
 | `photos` | no | a list of text | Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. |
 | `retired` | no | a list of a whole number | Photo numbers --prune removed, which media:studio never gives out again, so an address never comes back for a different photo. |
-| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. |
+| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. An album with no photos up yet has its place line looked up the same way, with no photos listed. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
 
@@ -304,13 +304,16 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `research.kind` | Paper, Patent, Report |
 | `research.topic` | quantization, speculative decoding, sparsity, pruning |
 | `talks.kind` | talk, lecture, webinar, podcast |
-| `workshop.sub` | builds, designs, code |
-| `workshop.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
-| `workshop.badge` | In progress, Coming soon, Done (for now) |
+| `projects.sub` | builds, designs, code |
+| `projects.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
+| `projects.badge` | In progress, Coming soon, Done (for now) |
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
 | `studio.kind` | photo, travel, video |
-| `posts.section` | professional, workshop, studio |
-| `posts.sub` | software, research, builds, designs, code, travel |
+| `recipes.course` | main, side, dessert, breakfast, drink, sauce |
+| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan |
+| `recipes.diet` | vegetarian, vegan, gluten-free |
+| `posts.section` | professional, lab, studio |
+| `posts.sub` | software, research, projects, recipes, experiments, travel |
 | `media.subject` | none yet |
 | `media.people` | none yet |
 | `media.theme` | none yet |

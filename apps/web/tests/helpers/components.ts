@@ -5,7 +5,7 @@
 // and 13): each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
 import { content, pageCopy, type Work } from "../../src/lib/content";
-import { homeCard, wsSmall } from "../../src/lib/cards";
+import { homeCard, projectSmall } from "../../src/lib/cards";
 import { pageContext } from "../../src/lib/html";
 import { buildWork } from "./builders";
 import { mount, renderComponent } from "./render";
@@ -48,7 +48,7 @@ export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt
 
 const links = itemLinks(pageContext(workPath(filmed)), filmed);
 const items = softwareItems();
-const cards = pageCopy("workshop").cards ?? [];
+const cards = pageCopy("professional").cards ?? [];
 
 /** Every component in src/components, by file name. */
 export const COMPONENTS: readonly ComponentName[] = readdirSync("src/components")
@@ -77,7 +77,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       ],
     },
   },
-  "FeaturedCard.astro": { props: { project: first(content.workshop), withId: true } },
   "FilmTag.astro": { props: { film: ctx.film("studio/antarctica/film"), label: "Film" } },
   "Gallery.astro": {
     props: {
@@ -162,8 +161,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: workPath(filmed),
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
-  "PostStrip.astro": { props: { section: "workshop" } },
-  "ProjectCard.astro": { props: { project: first(content.workshop), withId: true } },
+  "PostStrip.astro": { props: { section: "lab" } },
+  "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
@@ -174,10 +173,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },
-  "SmallCard.astro": { props: { card: wsSmall(ctx, first(content.workshop)) } },
+  "SmallCard.astro": { props: { card: projectSmall(ctx, first(content.projects)) } },
   "StudioCard.astro": { props: { work: photos, withId: true } },
   "StudioUp.astro": { props: {} },
-  "SubnavCards.astro": { props: { cards, counts: {} }, path: "workshop/" },
+  "SubnavCards.astro": { props: { cards, counts: {} }, path: "professional/" },
   "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
   "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
   "VideoButton.astro": { props: { id: YT, title: "A talk" } },

@@ -17,7 +17,7 @@ import {
   talkWhen,
   stPlace,
   venueOf,
-  wsSmall,
+  projectSmall,
 } from "./cards";
 import { content, workPath, type Post, type Project, type Recipe, type Work } from "./content";
 import { month, plain, type PageContext } from "./html";
@@ -104,11 +104,11 @@ export const talkItems = (): ListItem[] =>
   }));
 
 /** Lab's projects, one each: a project shows as its first part (its build, else its plans, else its code). */
-export const labProjects = (): Project[] => content.workshop.filter((w) => w.sub === w.views[0]);
+export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
 
 /** A project's parts beyond its first: its plans and its code, shown on its one page. */
 export const projectParts = (w: Project): Project[] =>
-  content.workshop.filter((o) => o.slug === w.slug && o.sub !== w.sub);
+  content.projects.filter((o) => o.slug === w.slug && o.sub !== w.sub);
 
 /** Lab's projects as list items. */
 export const projectItems = (
@@ -120,7 +120,7 @@ export const projectItems = (
     const plans = parts.some((p) => p.sub === "designs");
     return {
       card: { kind: "project", project: w },
-      compact: { kind: "small", card: wsSmall(ctx, w) },
+      compact: { kind: "small", card: projectSmall(ctx, w) },
       small: true,
       year: w.year,
       text: `${w.title} ${w.desc} ${w.tags.join(" ")}`,

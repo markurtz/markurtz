@@ -154,16 +154,16 @@ const copyOf = (): string => {
 describe("adding content needs no code", { tags: ["sanity"] }, () => {
   test("a new record file joins its collection in order", () => {
     const root = copyOf();
-    const bench = parse(readFileSync(join(root, "workshop/entryway-bench.yaml"), "utf8")) as Record<
+    const bench = parse(readFileSync(join(root, "projects/entryway-bench.yaml"), "utf8")) as Record<
       string,
       unknown
     >;
     writeFileSync(
-      join(root, "workshop/test-stool.yaml"),
+      join(root, "projects/test-stool.yaml"),
       stringify({ ...bench, slug: "test-stool", title: "Test stool", order: 999 }),
     );
     const read = readContent(root);
-    expect(read.workshop.at(-1)?.slug).toBe("test-stool");
+    expect(read.projects.at(-1)?.slug).toBe("test-stool");
   });
 
   test("a new post file joins the list by date", () => {
@@ -329,9 +329,9 @@ describe("images and public/", { tags: ["sanity"] }, () => {
     expect(content.studio.find((s) => s.slug === "brazil-2025")?.photos).toEqual([COMING_SOON]);
   });
 
-  test("a workshop project needs a build, a design or code", () => {
+  test("a Lab project needs a build, a design or code", () => {
     expect(
-      readWith("workshop/pet-shelf.yaml", (r) => {
+      readWith("projects/pet-shelf.yaml", (r) => {
         const { build: _, ...rest } = r as Record<string, unknown>;
         return rest;
       }),

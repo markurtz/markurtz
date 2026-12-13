@@ -47,7 +47,7 @@ export const content = assemble({
   software: await entries("software"),
   research: await entries("research"),
   talks: await entries("talks"),
-  workshop: await entries("workshop"),
+  projects: await entries("projects"),
   studio: await entries("studio"),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],
@@ -104,9 +104,9 @@ export const repoById: (id: string) => Repo = index(content.software, (r) => r.i
 export const paperById: (id: string) => Paper = index(content.research, (r) => r.id, "paper");
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
-/** A workshop project by slug, as its first section shows it (Builds, then Designs, then Code). */
+/** A Lab project by slug, as its first part shows it (its build, then its design, then its code). */
 export const projectBySlug: (slug: string) => Project = index(
-  content.workshop.filter((w) => w.sub === w.views[0]),
+  content.projects.filter((w) => w.sub === w.views[0]),
   (r) => r.slug,
   "project",
 );

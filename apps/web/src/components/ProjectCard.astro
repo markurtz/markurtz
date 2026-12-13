@@ -5,7 +5,7 @@
 // A Lab project: a framed photo card.
 import PhotoCard from "./PhotoCard.astro";
 import { useTranslations } from "../i18n/utils";
-import { firstLine, wf } from "../lib/cards";
+import { firstLine, projectField } from "../lib/cards";
 import type { Project } from "../lib/content";
 
 interface Props {
@@ -21,9 +21,9 @@ const t = useTranslations();
 <PhotoCard
   id={withId ? w.slug : ""}
   href={ctx.href(`lab/projects/${w.slug}/`)}
-  eye={wf(w, "year")}
-  title={wf(w, "title")}
-  desc={wf(w, "desc", firstLine(w.desc))}
+  eye={projectField(w, "year")}
+  title={projectField(w, "title")}
+  desc={projectField(w, "desc", firstLine(w.desc))}
   photos={w.img ? [w.img] : []}
   badge={w.badge ?? ""}
   gridArt={w.img ? undefined : t("art.grid")}

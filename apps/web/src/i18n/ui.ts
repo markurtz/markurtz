@@ -270,8 +270,6 @@ export const ui = {
     "studio.photosSoon": "Photos coming soon",
     "studio.video": "Video",
     "art.grid": "A grid of storage modules",
-    "lab.featured": "Featured",
-    "lab.soon": "Coming soon",
     "lab.plansSoon": "Free download, coming soon",
   },
 } as const;

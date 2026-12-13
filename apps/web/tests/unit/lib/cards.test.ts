@@ -18,13 +18,13 @@ import {
   subName,
   talkWhen,
   venueOf,
-  wsSmall,
+  projectSmall,
   firstLine,
   postLinkText,
   postUrl,
   startYear,
   talkKind,
-  wf,
+  projectField,
   profileOf,
   homeLevel,
   homePicks,
@@ -38,7 +38,7 @@ import {
   buildTalk,
   buildWork,
   buildHostedEntry,
-  buildWorkshopRecord,
+  buildProjectRecord,
 } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { siteConfig } from "../../../src/site.config";
@@ -132,24 +132,24 @@ describe("Studio and Workshop lines", { tags: ["sanity"] }, () => {
 
   test("a project's small card shows its badge, else its year", () => {
     const w = { sub: "builds", slug: "x", title: "X", year: 2020 } as unknown as Project;
-    expect(wsSmall(ctx, w)).toEqual({
-      href: "workshop/builds/x/",
-      eye: "Builds · 2020",
+    expect(projectSmall(ctx, w)).toEqual({
+      href: "lab/projects/x/",
+      eye: "2020",
       title: "X",
     });
-    expect(wsSmall(ctx, { ...w, badge: "Soon" }).eye).toBe("Builds · Soon");
+    expect(projectSmall(ctx, { ...w, badge: "Soon" }).eye).toBe("Soon");
   });
 });
 
-describe("wf", { tags: ["sanity"] }, () => {
+describe("projectField", { tags: ["sanity"] }, () => {
   test("an empty or missing field reads as nothing", () => {
     const w = { title: "A", year: 2020, desc: "" } as unknown as Project;
-    expect([wf(w, "title"), wf(w, "year"), wf(w, "desc"), wf(w, "files")]).toEqual([
-      "A",
-      "2020",
-      "",
-      "",
-    ]);
+    expect([
+      projectField(w, "title"),
+      projectField(w, "year"),
+      projectField(w, "desc"),
+      projectField(w, "files"),
+    ]).toEqual(["A", "2020", "", ""]);
   });
 });
 
@@ -231,8 +231,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             order: 9001,
           },
         ],
-        workshop: [
-          buildWorkshopRecord({
+        projects: [
+          buildProjectRecord({
             slug: "no-photo",
             title: "No photo",
             build: { text: "Built.", status: "Soon" },
@@ -274,7 +274,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     expect(card("project", "no-photo")).toMatchObject({
       media: {},
       tag: { text: "Soon" },
-      eye: "Builds · 2020",
+      eye: "2020",
     });
     expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
     expect(card("studio", "filmed").media).toEqual({ img: "studio/filmed/film-poster" });
@@ -294,7 +294,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     const repo = content.software[0];
     const talk = content.talks.find((k) => k.yt);
     const paper = content.research.find((p) => p.kind === "Paper" && p.cites);
-    const project = content.workshop.find((w) => w.img && !w.badge && w.sub === w.views[0]);
+    const project = content.projects.find((w) => w.img && !w.badge && w.sub === w.views[0]);
     const work = content.studio.find((s) => !s.film);
     const post = content.posts.find((p) => !p.hosted && !p.img && p.source);
     const card = (kind: Parameters<typeof cards.homeCard>[1], key = "") =>
@@ -323,11 +323,11 @@ describe("stripPosts and builtCards", { tags: ["sanity"] }, () => {
   test("a sub-section's posts come first, then the section's, then the newest elsewhere: three in all", async () => {
     const cards = await import("../../../src/lib/cards");
     const { content } = await import("../../../src/lib/content");
-    const builds = content.posts.find((p) => p.section === "workshop");
-    const keys = cards.stripPosts("workshop", "designs");
+    const lab = content.posts.find((p) => p.section === "lab");
+    const keys = cards.stripPosts("lab", "recipes");
     expect(keys).toHaveLength(3);
-    expect(keys[0]).toBe(builds && (builds.slug ?? builds.title));
-    expect(cards.stripPosts("workshop")).toEqual(keys);
+    expect(keys[0]).toBe(lab && (lab.slug ?? lab.title));
+    expect(cards.stripPosts("lab")).toEqual(keys);
     expect(cards.stripPosts("professional", "research").length).toBe(3);
   });
 

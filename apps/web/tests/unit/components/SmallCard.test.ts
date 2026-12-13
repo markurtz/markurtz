@@ -8,7 +8,7 @@ import { mountSample } from "../../helpers/components";
 describe("SmallCard", { tags: ["sanity"] }, () => {
   test("links its title", async () => {
     const c = (await mountSample("SmallCard.astro")).querySelector("article.sc") as HTMLElement;
-    expect(c.querySelector("a")?.getAttribute("href")).toMatch(/^workshop\//);
+    expect(c.querySelector("a")?.getAttribute("href")).toMatch(/^lab\/projects\//);
   });
 
   test("a placeholder with no link is text only", async () => {

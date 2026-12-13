@@ -52,7 +52,7 @@ export const collections = {
   software: records("software"),
   research: records("research"),
   talks: records("talks"),
-  workshop: records("workshop"),
+  projects: records("projects"),
   studio: records("studio"),
   posts: records("posts"),
   labels: document("labels"),

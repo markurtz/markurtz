@@ -108,8 +108,8 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   ...overrides,
 });
 
-/** A record in src/content/workshop/, as the file holds it (`buildProject` is the loaded shape). */
-export const buildWorkshopRecord = (overrides: Partial<ProjectRecord> = {}): ProjectRecord =>
+/** A record in src/content/projects/, as the file holds it (`buildProject` is the loaded shape). */
+export const buildProjectRecord = (overrides: Partial<ProjectRecord> = {}): ProjectRecord =>
   ({
     slug: "a-thing",
     title: "A thing",

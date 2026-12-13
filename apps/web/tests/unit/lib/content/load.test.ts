@@ -21,7 +21,7 @@ import {
   buildFilm,
   buildImage,
   buildWork,
-  buildWorkshopRecord,
+  buildProjectRecord,
   buildHostedEntry,
 } from "../../../helpers/builders";
 
@@ -122,11 +122,11 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     [
       "a project's missing image",
       {
-        workshop: REAL.workshop.map((w, i) =>
+        projects: REAL.projects.map((w, i) =>
           i === 0 ? { ...w, data: { ...w.data, img: "no/such" } } : w,
         ),
       },
-      "src/content/workshop/",
+      "src/content/projects/",
       /: no image "no\/such" in media\.yaml$/,
     ],
     [
@@ -202,14 +202,14 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     [
       "a project's video id that is not YouTube's",
       {
-        workshop: [
-          ...REAL.workshop,
+        projects: [
+          ...REAL.projects,
           entry(
-            buildWorkshopRecord({ slug: "p", yt: "short", build: { text: "Built." }, order: 9001 }),
+            buildProjectRecord({ slug: "p", yt: "short", build: { text: "Built." }, order: 9001 }),
           ),
         ],
       },
-      "src/content/workshop/",
+      "src/content/projects/",
       /^p: "short" is not a YouTube video id$/,
     ],
     [

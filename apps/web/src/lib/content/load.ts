@@ -31,7 +31,7 @@ import type {
   Toolkit,
   Work,
 } from "./schema.ts";
-import { TAG_GROUPS, WORKSHOP_VIEWS } from "./schema.ts";
+import { TAG_GROUPS, PROJECT_VIEWS } from "./schema.ts";
 import { ytThumb } from "../youtube.ts";
 
 /** One record and the id its file gives it. */
@@ -47,7 +47,7 @@ export interface Collections {
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
   readonly talks: readonly Entry<Talk>[];
-  readonly workshop: readonly Entry<ProjectRecord>[];
+  readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<Work>[];
   readonly posts: readonly Entry<Post>[];
   readonly labels: Labels;
@@ -74,7 +74,7 @@ export interface Content {
   readonly software: readonly Repo[];
   readonly research: readonly Paper[];
   readonly talks: readonly Talk[];
-  readonly workshop: readonly Project[];
+  readonly projects: readonly Project[];
   readonly studio: readonly Work[];
   readonly posts: readonly Post[];
   readonly toolkit: Toolkit;
@@ -84,7 +84,7 @@ export interface Content {
 
 /** Where a collection's files are, for error messages. */
 export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
-  !["posts", "roles", "education", "software", "research", "talks", "workshop", "studio"].includes(
+  !["posts", "roles", "education", "software", "research", "talks", "projects", "studio"].includes(
     name,
   )
     ? `src/content/${name}.yaml`
@@ -196,7 +196,7 @@ export const assemble = (c: Collections): Content => {
     software: ordered("software", c.software, (r) => r.id),
     research: ordered("research", c.research, (r) => r.id),
     talks: ordered("talks", c.talks, (r) => r.id),
-    workshop: ordered("workshop", c.workshop, (r) => r.slug).flatMap(projectViews),
+    projects: ordered("projects", c.projects, (r) => r.slug).flatMap(projectViews),
     studio: ordered("studio", c.studio, (r) => r.slug),
     posts: ordered("posts", c.posts),
     toolkit: c.toolkit,
@@ -240,12 +240,12 @@ export const assemble = (c: Collections): Content => {
         .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
     ),
   );
-  fail("workshop", [
-    ...content.workshop
+  fail("projects", [
+    ...content.projects
       .filter((w) => w.img && !images.has(w.img))
       .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
     // A project's views share its record, so its id is checked once.
-    ...[...new Map(content.workshop.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
+    ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
       badVideo(slug, yt),
     ),
   ]);
@@ -320,13 +320,13 @@ const postIssues = (
   ];
 };
 
-/** The block for each workshop section, by section. */
+/** The block for each project part, by part. */
 const VIEW_BLOCK = { builds: "build", designs: "design", code: "code" } as const;
 
 /** A project's pages: one for each of its build, design and code, in that order. */
 const projectViews = (r: ProjectRecord): Project[] => {
   const { build, design, code, ...shared } = r;
-  const views = WORKSHOP_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
+  const views = PROJECT_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
   return views.map((sub): Project => {
     // A project has a view only for a block it has.
     const block = { build, design, code }[VIEW_BLOCK[sub]] as NonNullable<
