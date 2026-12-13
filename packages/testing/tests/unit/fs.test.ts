@@ -20,6 +20,11 @@ describe("fs", { tags: ["sanity"] }, () => {
     kept = dir;
   });
 
+  test("tempDir gives the folder's real path, as macOS keeps its temp folder under a symlink", () => {
+    const dir = tempDir();
+    expect(realpathSync(dir)).toBe(dir);
+  });
+
   test("the folder is gone once its test ends", () => {
     expect(existsSync(kept)).toBe(false);
   });

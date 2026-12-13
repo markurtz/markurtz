@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -29,7 +30,9 @@ export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
  * @returns The folder's absolute path.
  */
 export const tempDir = (files: Readonly<Record<string, string | Uint8Array>> = {}): string => {
-  const dir = mkdtempSync(join(tmpdir(), "markurtz-test-"));
+  // The real path: macOS's temp folder is under a symlink (/var -> /private/var), and a script
+  // that checks it was run directly compares its own real path with the one it was given.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "markurtz-test-")));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (const [path, body] of Object.entries(files)) writeIn(dir, path, body);
   return dir;
