@@ -289,7 +289,8 @@ export const schemasFor = (labels: Labels) => {
     retired: z.array(z.number().int().positive()).optional(),
     /**
      * Where its photos were taken, from media:studio: each place's name, country and the pin of
-     * its town (never a photo's own spot), with the keys of the photos taken there.
+     * its town (never a photo's own spot), with the keys of the photos taken there. Only the
+     * upload writes it, so an album with no photos up yet has none.
      */
     places: z
       .array(
@@ -297,7 +298,7 @@ export const schemasFor = (labels: Labels) => {
           name: text,
           country: text.optional(),
           pin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).optional(),
-          photos: z.array(text).min(1),
+          photos: z.array(text),
         }),
       )
       .optional(),

@@ -1306,7 +1306,8 @@ const due = (since: string, now: Date): boolean =>
  * one is written are they renamed into place, so a failed write leaves them all as they were.
  */
 const writeTogether = (files: readonly (readonly [string, Document])[]): void => {
-  for (const [path, doc] of files) writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0 }));
+  for (const [path, doc] of files)
+    writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
   for (const [path] of files) renameSync(`${path}.tmp`, path);
 };
 

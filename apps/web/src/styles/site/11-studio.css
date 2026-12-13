@@ -1126,3 +1126,219 @@
 .list-h {
   margin: 0 0 18px;
 }
+
+/* ---------- Studio map and place pages ---------- */
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+.list-head .list-h {
+  margin: 0;
+}
+.view-switch {
+  margin: 0;
+}
+.smap {
+  /* The marker's teal, as the page art draws it in each theme */
+  --map-teal: var(--palette-art-glow);
+  position: relative;
+  margin: 0 0 32px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  overflow: hidden;
+}
+:root[data-theme="light"] .smap {
+  --map-teal: var(--palette-art-mark-light);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .smap {
+    --map-teal: var(--palette-art-mark-light);
+  }
+}
+.smap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+}
+/* Every country: a faint shape with a hairline border */
+.smap-c {
+  fill: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  stroke: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* Visited parts: a teal tint, outlined by the marker instead of the hairline */
+.smap-c--on {
+  fill: color-mix(in srgb, var(--map-teal) 11%, transparent);
+  stroke: none;
+}
+.smap-mk {
+  fill: none;
+  stroke: var(--map-teal);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.smap-pin {
+  cursor: pointer;
+}
+.smap-pin circle {
+  fill: var(--color-ink);
+  stroke: var(--map-teal);
+  stroke-width: 2.4;
+}
+.smap-pin text {
+  fill: var(--color-bg);
+  font: 700 10px/1 var(--font-mono, monospace);
+  text-anchor: middle;
+  pointer-events: none;
+}
+.smap-pin:hover circle,
+.smap-pin:focus-visible circle {
+  fill: var(--map-teal);
+}
+.smap-pin:focus-visible {
+  outline: none;
+}
+.smap-pin:focus-visible circle {
+  fill: var(--color-accent-fill);
+}
+.smap-pin:focus-visible {
+  outline: none;
+}
+.smap-pin:focus-visible circle {
+  stroke: var(--color-ink);
+  stroke-width: 3;
+}
+.skip-map {
+  position: absolute;
+  left: 12px;
+  top: -100px;
+  z-index: 2;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-map:focus {
+  top: 12px;
+}
+.smap-out {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+}
+.places-h {
+  margin: 32px 0 16px;
+}
+.places {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.place .icon {
+  color: var(--color-mark);
+}
+.place span {
+  display: grid;
+  gap: 2px;
+}
+.place a {
+  color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.place small {
+  color: var(--color-ink-muted);
+}
+.place-album {
+  margin: 0 0 40px;
+}
+.place-album-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+.place-album-h .h3 {
+  margin: 0;
+}
+.place-album-h .h3 a {
+  color: inherit;
+}
+.place-album-h p {
+  margin: 0;
+}
+.place-photos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-photos a {
+  display: block;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.place-photos img {
+  display: block;
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+}
+@media (min-width: 640px) {
+  .places {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .place-photos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .places,
+  .place-photos {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* An album's places: one line under its story, each place a link */
+.taken-in {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--color-ink-muted);
+  font-size: 0.95rem;
+}
+.taken-in .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-self: center;
+}
+/* An album's Photos and Map switch, above its photos */
+.album-views {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}

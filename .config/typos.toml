@@ -21,6 +21,8 @@ extend-exclude = [
   "**/NOTICE",
   ".lycheecache",
   "site/**",
+  # The map's country outlines: Natural Earth's names and codes, not prose.
+  "apps/web/src/assets/map/countries.json",
 ]
 
 [default]

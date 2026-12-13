@@ -11,6 +11,8 @@ import { buildWork } from "./builders";
 import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
 import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
+import { WORLD } from "../../src/lib/map";
+import { PLACE_COUNTRIES } from "./places";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -130,6 +132,40 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
   "Logo.astro": { props: { name: "speculators", height: 24 } },
+  "PlaceList.astro": {
+    props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
+    path: "studio/map/",
+  },
+  "PlacePage.astro": {
+    props: { country: PLACE_COUNTRIES[0] },
+    path: "studio/places/italy/",
+  },
+  "StudioMap.astro": {
+    props: {
+      view: WORLD,
+      pins: [
+        {
+          label: "Rome, Italy",
+          href: "studio/places/italy/rome/",
+          pin: [41.89, 12.51],
+          albums: ["a", "b"],
+        },
+        { label: "Jordan", href: "studio/places/jordan/", pin: [30.33, 35.44], albums: ["c"] },
+      ],
+      visited: new Map([["Italy", [[41.89, 12.51]]]]),
+      list: "places-h",
+      label: "Studio",
+    },
+  },
+  "ViewSwitch.astro": {
+    props: {
+      label: "Travels",
+      views: [
+        ["Timeline", "studio/", true],
+        ["Map", "studio/map/", false],
+      ],
+    },
+  },
   "LogoInk.astro": { props: { logo: "speculators" } },
   "LogoTile.astro": { props: { logo: "speculators" } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },

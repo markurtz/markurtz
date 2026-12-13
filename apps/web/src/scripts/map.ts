@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Studio's map in the browser: places too close to tell apart on screen share one pin, which zooms
+ * in when tapped until they separate; Zoom back out returns. The pins take one Tab stop, and the
+ * arrow keys move between them. Zooming doesn't animate for anyone who asks for less motion.
+ *
+ * @module
+ */
+
+import { $, $$, reducedMotion } from "./dom";
+import { uiText } from "./strings";
+
+const SVG = "http://www.w3.org/2000/svg";
+/** Pins closer than this on screen, in pixels, share one. */
+const NEAR = 26;
+const R = 10;
+
+type View = [number, number, number, number];
+
+const parse = (s: string | undefined): View => (s ?? "0 0 1 1").split(" ").map(Number) as View;
+
+/** Where a pin sits on the map. */
+const at = (el: SVGElement): [number, number] => [Number(el.dataset["x"]), Number(el.dataset["y"])];
+
+/** Puts a pin in place, at the map's scale. */
+const place = (el: SVGElement, x: number, y: number, k: number): void =>
+  el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
+
+/** Wires one map. */
+const initOne = (fig: HTMLElement): void => {
+  const svg = $<SVGSVGElement>("svg", fig) as SVGSVGElement;
+  const layer = $<SVGGElement>(".smap-pins", fig) as SVGGElement;
+  const pins = $$<SVGAElement>(".smap-pin", fig);
+  const out = $<HTMLButtonElement>("[data-map-out]", fig);
+  const home = parse(fig.dataset["view"]);
+  let view: View = [...home];
+  const uses = $$<SVGUseElement>("[data-map-marker] use", svg);
+  // The marker's copies sit a set number of screen pixels apart along its nib, at any zoom.
+  const nib = (k: number): void => {
+    for (const u of uses) {
+      const t = Number(u.dataset["t"]) * 0.7 * k;
+      u.setAttribute("transform", `translate(${t.toFixed(3)} ${(-t).toFixed(3)})`);
+    }
+  };
+
+  const draw = (): void => {
+    svg.setAttribute("viewBox", view.join(" "));
+    const k = view[2] / (svg.clientWidth || 1200);
+    nib(k);
+    for (const g of $$(".smap-group", layer)) g.remove();
+    // Greedy grouping by distance on screen, largest first.
+    const left = [...pins];
+    const groups: SVGAElement[][] = [];
+    while (left.length > 0) {
+      const first = left.shift() as SVGAElement;
+      const [x, y] = at(first);
+      const near = left.filter((p) => {
+        const [px, py] = at(p);
+        return Math.hypot(px - x, py - y) / k < NEAR;
+      });
+      for (const p of near) left.splice(left.indexOf(p), 1);
+      groups.push([first, ...near]);
+    }
+    for (const group of groups) {
+      if (group.length === 1) {
+        const p = group[0] as SVGAElement;
+        p.removeAttribute("display");
+        place(p, ...at(p), k);
+        continue;
+      }
+      for (const p of group) p.setAttribute("display", "none");
+      const pts = group.map(at);
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+      const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      const albums = new Set(group.flatMap((p) => (p.dataset["albums"] ?? "").split(" ")));
+      const g = document.createElementNS(SVG, "g");
+      g.setAttribute("class", "smap-pin smap-group");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", uiText("map.group", { n: group.length }));
+      g.dataset["x"] = String(cx);
+      g.dataset["y"] = String(cy);
+      const circle = document.createElementNS(SVG, "circle");
+      circle.setAttribute("r", String(R + 3));
+      const text = document.createElementNS(SVG, "text");
+      text.setAttribute("dy", "3.5");
+      text.textContent = String(albums.size);
+      g.append(circle, text);
+      place(g, cx, cy, k);
+      g.addEventListener("click", () => zoomTo(pts));
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          zoomTo(pts);
+        }
+      });
+      layer.append(g);
+    }
+    // One Tab stop for every pin; the arrow keys move between them.
+    const stops = $$<SVGElement>(".smap-pin:not([display])", layer);
+    stops.forEach((p, i) => p.setAttribute("tabindex", i === 0 ? "0" : "-1"));
+    if (out) out.hidden = view.join() === home.join();
+  };
+
+  const go = (to: View): void => {
+    const from = [...view] as View;
+    if (reducedMotion()) {
+      view = to;
+      draw();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const f = Math.min(1, (now - t0) / 450);
+      const e = 1 - (1 - f) ** 3;
+      view = from.map((v, i) => v + ((to[i] as number) - v) * e) as View;
+      svg.setAttribute("viewBox", view.join(" "));
+      nib(view[2] / (svg.clientWidth || 1200));
+      if (f < 1) requestAnimationFrame(step);
+      else draw();
+    };
+    requestAnimationFrame(step);
+  };
+
+  const zoomTo = (pts: readonly [number, number][]): void => {
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const aspect = home[2] / home[3];
+    let w = Math.max((Math.max(...xs) - Math.min(...xs)) * 2.2, 6);
+    let h = Math.max((Math.max(...ys) - Math.min(...ys)) * 2.2, 6 / aspect);
+    if (w / h > aspect) h = w / aspect;
+    else w = h * aspect;
+    const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+    const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    go([cx - w / 2, cy - h / 2, w, h]);
+  };
+
+  layer.addEventListener("keydown", (e) => {
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
+    const stops = $$<SVGElement>(".smap-pin:not([display])", layer);
+    const i = stops.indexOf(document.activeElement as SVGElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next =
+      stops[
+        (i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + stops.length) %
+          stops.length
+      ];
+    stops[i]?.setAttribute("tabindex", "-1");
+    next?.setAttribute("tabindex", "0");
+    next?.focus();
+  });
+  out?.addEventListener("click", () => go([...home]));
+  addEventListener("resize", draw);
+  draw();
+};
+
+/** Wires every map on the page. */
+export const initMaps = (): void => {
+  for (const fig of $$("[data-map]")) initOne(fig);
+};

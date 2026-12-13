@@ -228,6 +228,7 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
  */
 export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ["/studio/albums/", "/studio/"],
+  ["/studio/places/", "/studio/map/"],
 ];
 
 /** `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. */

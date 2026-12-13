@@ -29,6 +29,9 @@ const HERO_ART: Record<string, string> = {
 export const DEFAULT_ART = "home";
 
 /** Every hero art key. */
+/** Studio's map and place pages are views of Studio, so they show its camera. */
+const STUDIO_VIEWS = /^studio\/(?:map|places)\//;
+
 export const ART_KEYS: ReadonlySet<string> = new Set([...Object.values(HERO_ART), DEFAULT_ART]);
 
 /**
@@ -38,4 +41,5 @@ export const ART_KEYS: ReadonlySet<string> = new Set([...Object.values(HERO_ART)
  * @param art The art the page asks for, if any.
  * @returns The art's key.
  */
-export const heroArt = (path: string, art?: string): string => art ?? HERO_ART[path] ?? DEFAULT_ART;
+export const heroArt = (path: string, art?: string): string =>
+  art ?? HERO_ART[path] ?? (STUDIO_VIEWS.test(path) ? "studio" : DEFAULT_ART);
