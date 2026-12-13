@@ -43,7 +43,7 @@ export const md = (text: string): string => unmark(text).replace(/\*\*/g, "").re
 export const blocks = (content: Content): Record<string, string> => {
   const software = content.software.filter((r) => r.pin);
   const posts = [...content.posts].toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
-  const talks = content.talks.filter((t) => t.featured || t.tier === 1).slice(0, 4);
+  const talks = content.talks.filter((t) => t.priority === 3).slice(0, 4);
   const site = content.site.url;
   const address = `${new URL(site).host}${new URL(site).pathname.replace(/\/$/, "")}`;
   return {
@@ -65,7 +65,7 @@ export const blocks = (content: Content): Record<string, string> => {
     talks: talks
       .map(
         (t) =>
-          `- [${md(t.title)}](${t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : t.event}), ${md(t.venue)}, ${t.year}`,
+          `- [${md(t.title)}](${t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : (t.event ?? new URL(t.slides ?? "", site).href)}), ${md(t.venue)}, ${t.year}`,
       )
       .join("\n"),
     profiles: [
