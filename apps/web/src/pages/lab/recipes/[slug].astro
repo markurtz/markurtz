@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One recipe: the header, its photo or video if it has one, the facts, the cooking aids, then
-// ingredients beside the steps, notes, the credit and more recipes. Without scripts it's the whole
-// recipe as written, at 1× in US units; the aids appear once the script runs (src/scripts/recipe.ts).
+// One recipe: the header with its facts on one line and Cook mode first among a few actions, its
+// photo or video if it has one, then the ingredients (with scale, servings and units at their top,
+// since those change only the amounts) beside the steps, notes, the credit and more recipes. Without
+// scripts it's the whole recipe as written, at 1× in US units; the aids appear once the script runs
+// (src/scripts/recipe.ts).
 import type { GetStaticPaths } from "astro";
 import CookToggle from "../../../components/CookToggle.astro";
 import CookTray from "../../../components/CookTray.astro";
 import Ext from "../../../components/Ext.astro";
-import Facts from "../../../components/Facts.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "../../../components/Img.astro";
 import PageHeader from "../../../components/PageHeader.astro";
@@ -46,6 +47,17 @@ const perCup = Object.fromEntries(
   }),
 );
 const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
+/** The facts as one quiet line in the header: a word and its value, or the value alone. The
+ * servings scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves". */
+const facts: [string, string, boolean][] = [
+  [t("recipe.prep"), r.prep !== undefined ? duration(r.prep) : "", false],
+  [t("recipe.cook"), r.cook !== undefined ? duration(r.cook) : "", false],
+  [t("recipe.total"), r.total !== undefined ? duration(r.total) : "", false],
+  [r.yield ? "" : t("recipe.servings"), r.yield ?? String(r.servings), true],
+  ["", s[r.course] ?? r.course, false],
+  ["", r.cuisine ?? "", false],
+];
+const shownFacts = facts.filter(([, v]) => v);
 ---
 
 <Base>
@@ -63,10 +75,34 @@ const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
       ]}
       kicker={s["itemKicker"] ?? copy.kicker}
       title={r.title}
-      lede={recipeFactsLine(r)}
       art="recipes"
-      cls="ph--detail"
-    />
+      cls="ph--detail ph--recipe"
+    >
+      <Fragment slot="meta">
+        {shownFacts.map(([k, v, serves]) => (
+          <span class="rc-fact">
+            {k && <span class="rc-fact-k">{k} </span>}
+            <b data-rc-serves={serves ? "" : undefined}>{v}</b>
+          </span>
+        ))}
+      </Fragment>
+      <div slot="actions" class="rc-acts" data-rc-aids hidden>
+        <button class="btn btn--primary" type="button" data-rc-cook>
+          <Icon name="recipes" />
+          {t("recipe.cookMode")}
+        </button>
+        <CookToggle slug={r.slug} title={r.title} />
+        <button class="btn btn--sm rc-quiet" type="button" data-rc-print hidden>
+          <Icon name="printer" />
+          {t("recipe.print")}
+        </button>
+        <label class="rc-awake" data-rc-awake-row hidden>
+          <input type="checkbox" data-rc-awake />
+          {t("recipe.awake")}
+        </label>
+        <span class="vh" aria-live="polite" data-rc-live></span>
+      </div>
+    </PageHeader>
     {(r.video || photo) && (
       <div class="frame">
         {r.video ? (
@@ -90,90 +126,57 @@ const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
         )}
       </div>
     )}
-    <div class="frame">
-      <div class="rc-facts">
-        <Facts
-          cls="facts--row"
-          rows={[
-            [t("recipe.servings"), r.yield ?? String(r.servings)],
-            [t("recipe.prep"), r.prep !== undefined && duration(r.prep)],
-            [t("recipe.cook"), r.cook !== undefined && duration(r.cook)],
-            [t("recipe.total"), r.total !== undefined && duration(r.total)],
-            [t("recipe.course"), s[r.course] ?? r.course],
-            [t("recipe.cuisine"), r.cuisine],
-          ]}
-        />
-        <button class="btn btn--sm rc-print" type="button" data-rc-print hidden>
-          <Icon name="printer" />
-          {t("recipe.print")}
-        </button>
-      </div>
-      <div class="rc-aids" data-rc-aids hidden>
-        <div class="seg rc-scale" role="group" aria-label={t("recipe.scale")}>
-          {[
-            [0.5, "½×"],
-            [1, "1×"],
-            [2, "2×"],
-          ].map(([k, label]) => (
-            <button type="button" data-rc-scale={k} aria-pressed={k === 1 ? "true" : "false"}>
-              {label}
-            </button>
-          ))}
-          <label class="rc-num">
-            <span class="vh">{t("recipe.customScale")}</span>
+    <div class="frame rc-grid">
+      <section class="rc-ings" aria-labelledby="ing-h">
+        <h2 class="h3" id="ing-h">
+          {t("recipe.ingredients")}
+        </h2>
+        <div class="rc-adjust" data-rc-aids hidden>
+          <label class="seg rc-num rc-serves">
+            <span>{t("recipe.servingsBox")}</span>
             <input
               type="text"
               inputmode="decimal"
               autocomplete="off"
               spellcheck="false"
               size="3"
-              value="1"
-              data-rc-scale-in
+              value={String(r.servings)}
+              data-rc-servings-in
             />
-            <span aria-hidden="true">{"×"}</span>
           </label>
+          <div class="seg rc-units" role="group" aria-label={t("recipe.units")}>
+            <button type="button" data-rc-units="us" aria-pressed="true">
+              {t("recipe.us")}
+            </button>
+            <button type="button" data-rc-units="metric" aria-pressed="false">
+              {t("recipe.metric")}
+            </button>
+          </div>
+          <div class="seg rc-scale" role="group" aria-label={t("recipe.scale")}>
+            {[
+              [0.5, "½×"],
+              [1, "1×"],
+              [2, "2×"],
+            ].map(([k, label]) => (
+              <button type="button" data-rc-scale={k} aria-pressed={k === 1 ? "true" : "false"}>
+                {label}
+              </button>
+            ))}
+            <label class="rc-num">
+              <span class="vh">{t("recipe.customScale")}</span>
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                size="3"
+                value="1"
+                data-rc-scale-in
+              />
+              <span aria-hidden="true">{"×"}</span>
+            </label>
+          </div>
         </div>
-        <label class="seg rc-num rc-serves">
-          <span>{t("recipe.servingsBox")}</span>
-          <input
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            spellcheck="false"
-            size="3"
-            value={String(r.servings)}
-            data-rc-servings-in
-          />
-        </label>
-        <div class="seg rc-units" role="group" aria-label={t("recipe.units")}>
-          <button type="button" data-rc-units="us" aria-pressed="true">
-            {t("recipe.us")}
-          </button>
-          <button type="button" data-rc-units="metric" aria-pressed="false">
-            {t("recipe.metric")}
-          </button>
-        </div>
-        <button class="btn btn--sm" type="button" data-rc-cook>
-          <Icon name="recipes" />
-          {t("recipe.cookMode")}
-        </button>
-        <button class="btn btn--sm" type="button" data-rc-copy>
-          <Icon name="copy" />
-          {t("recipe.copyList")}
-        </button>
-        <CookToggle slug={r.slug} title={r.title} />
-        <label class="rc-awake" data-rc-awake-row hidden>
-          <input type="checkbox" data-rc-awake />
-          {t("recipe.awake")}
-        </label>
-        <span class="vh" aria-live="polite" data-rc-live></span>
-      </div>
-    </div>
-    <div class="frame rc-grid">
-      <section class="rc-ings" aria-labelledby="ing-h">
-        <h2 class="h3" id="ing-h">
-          {t("recipe.ingredients")}
-        </h2>
         <ul class="rc-list" role="list">
           {r.ingredients.map((i, k) => (
             <li data-rc-ing={k}>
@@ -223,6 +226,12 @@ const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
             <p class="muted rc-tools">{r.tools.join(" · ")}</p>
           </>
         )}
+        <div class="rc-copy" data-rc-aids hidden>
+          <button class="btn btn--sm rc-quiet" type="button" data-rc-copy>
+            <Icon name="copy" />
+            {t("recipe.copyList")}
+          </button>
+        </div>
       </section>
       <section class="rc-steps" aria-labelledby="steps-h">
         <h2 class="h3" id="steps-h">

@@ -325,7 +325,7 @@ test(
     const custom = aids.getByRole("textbox", { name: "Scale by" });
     const servings = aids.getByRole("textbox", { name: "Servings" });
     const flour = page.locator('.rc-list [data-rc-ing="0"] .amt');
-    const fact = page.locator(".rc-facts .facts > div:first-child dd");
+    const fact = page.locator("[data-rc-serves]");
     const pick = (name: string) => aids.getByRole("button", { name, exact: true });
     await expect(servings).toHaveValue("4");
     await expect(custom).toHaveValue("1");

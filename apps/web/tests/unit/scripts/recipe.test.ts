@@ -62,7 +62,9 @@ const type = (box: HTMLInputElement, text: string): void => {
 describe("the cooking aids", { tags: ["sanity"] }, () => {
   test("show once the script runs, at 1× in US units", () => {
     const root = open();
-    expect(el("[data-rc-aids]", root).hidden).toBe(false);
+    const aids = [...root.querySelectorAll<HTMLElement>("[data-rc-aids]")];
+    expect(aids.length).toBeGreaterThan(1);
+    expect(aids.every((a) => !a.hidden)).toBe(true);
     expect(el("[data-rc-print]", root).hidden).toBe(false);
     expect(el("[data-rc-swap]", root).hidden).toBe(false);
     expect(amount(0)).toBe("2 lb");
@@ -89,7 +91,7 @@ describe("scaling", { tags: ["sanity"] }, () => {
     expect(amount(2)).toBe("4–6 cloves");
     expect(amount(5)).toBe("1 tsp");
     expect(el('[data-rc-step="1"] .amt').textContent).toBe("4 lb");
-    expect(el(".rc-facts .facts > div:first-child dd").textContent).toBe("12");
+    expect(el("[data-rc-serves]").textContent).toBe("12");
     expect(el<HTMLInputElement>("[data-rc-scale-in]").value).toBe("2");
     expect(el<HTMLInputElement>("[data-rc-servings-in]").value).toBe("12");
     expect(el('[data-rc-scale="2"]').getAttribute("aria-pressed")).toBe("true");
@@ -130,7 +132,7 @@ describe("scaling", { tags: ["sanity"] }, () => {
     type(el<HTMLInputElement>("[data-rc-servings-in]"), "3");
     expect(amount(0)).toBe("1 lb");
     expect(el<HTMLInputElement>("[data-rc-scale-in]").value).toBe("0.5");
-    expect(el(".rc-facts .facts > div:first-child dd").textContent).toBe("3");
+    expect(el("[data-rc-serves]").textContent).toBe("3");
     expect(saved()).toMatchObject({ scale: 0.5 });
   });
 });

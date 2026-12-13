@@ -125,41 +125,102 @@
 }
 
 /* ---------- recipe page ---------- */
-.rc-facts {
+/* The header carries the facts as one quiet line and the few actions, Cook mode first; scale,
+   servings and units sit at the top of the ingredients, the only thing they change. */
+/* Each fact has its dot on its left; the line is shifted left and its first 26px clipped, so a
+   wrapped line starts with a fact rather than a dot. */
+.ph--recipe .ph-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  margin-top: 8px;
+  gap: 6px 0;
+  margin-left: -26px;
+  clip-path: inset(0 0 0 26px);
+  font-size: 1rem;
 }
-.facts--row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  padding: 0;
+.rc-fact {
+  position: relative;
+  padding-left: 26px;
+  white-space: nowrap;
 }
-.facts--row div {
-  display: grid;
-  gap: 2px;
-  padding: 12px 20px;
-  border-bottom: 0;
-  border-right: 1px solid var(--color-line);
+.rc-fact::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
 }
-.facts--row div:last-child {
-  border-right: 0;
+.rc-fact-k {
+  white-space: pre;
 }
-.facts--row dd {
-  text-align: left;
+.rc-fact b {
+  color: var(--color-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.rc-aids {
+.rc-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 12px;
-  margin: 20px 0 8px;
 }
-.rc-aids .seg {
+.rc-acts .btn {
+  min-height: 40px;
+}
+.rc-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+.rc-quiet:hover {
+  border-color: transparent;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+.rc-awake {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--color-ink-muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.rc-awake input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent-fill);
+}
+@media (max-width: 600px) {
+  .rc-acts .btn,
+  .rc-awake {
+    min-height: var(--target);
+  }
+  .rc-acts .btn--primary {
+    flex: 1 1 100%;
+  }
+}
+
+/* Scale, servings and units: one compact block over the ingredients */
+.rc-adjust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+.rc-adjust .seg {
+  flex-wrap: nowrap;
   margin-right: 0;
+  padding: 3px;
+}
+.rc-adjust .seg button {
+  min-height: 34px;
+  padding: 0 11px;
 }
 .seg button[aria-pressed="true"] {
   background: var(--color-surface-raised);
@@ -175,7 +236,7 @@
   gap: 6px;
   padding: 0 6px 0 10px;
   color: var(--color-ink-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 550;
   white-space: nowrap;
 }
@@ -198,63 +259,89 @@
 .rc-num input[aria-invalid="true"] {
   box-shadow: 0 0 0 1px var(--color-danger);
 }
-.rc-serves {
-  min-height: 46px;
-  padding: 4px 4px 4px 12px;
+.rc-adjust .rc-serves {
+  padding: 3px 3px 3px 12px;
 }
 @media (max-width: 600px) {
+  .rc-adjust .seg {
+    width: auto;
+  }
+  .rc-adjust .seg button,
+  .rc-num input {
+    min-height: 38px;
+  }
+  .rc-adjust .rc-scale {
+    flex: 1 1 100%;
+  }
   .rc-scale button {
     flex: 1 1 0;
     justify-content: center;
   }
   .rc-serves {
+    flex: 1 1 auto;
     justify-content: space-between;
   }
 }
-.rc-awake {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
-}
+
+/* Ingredients beside the steps; on a wide screen the ingredients stay in view as the steps scroll */
 .rc-grid {
   display: grid;
-  gap: 40px;
-  margin-top: 28px;
-  margin-bottom: 56px;
+  gap: 48px;
+  margin-top: 16px;
+  margin-bottom: 72px;
 }
 @media (min-width: 900px) {
   .rc-grid {
-    grid-template-columns: minmax(280px, 1fr) 2fr;
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    gap: clamp(48px, 6vw, 88px);
     align-items: start;
   }
   .rc-ings {
     position: sticky;
-    top: 84px;
+    top: 88px;
+    max-height: calc(100dvh - 104px);
+    padding: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    scrollbar-width: thin;
   }
 }
 .rc-list,
 .rc-ol {
   display: grid;
-  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.rc-list li {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--color-line);
+.rc-list {
+  margin-top: 6px;
+}
+.rc-list li + li {
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
 }
 .rc-list label {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
+  padding: 9px 0;
+  line-height: 1.45;
   cursor: pointer;
 }
 .rc-tick {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  translate: 0 2px;
   accent-color: var(--color-accent-fill);
+  opacity: 0.75;
+}
+.rc-tick:checked,
+.rc-list label:hover .rc-tick {
+  opacity: 1;
 }
 .rc-list label:has(.rc-tick:checked) > span {
   color: var(--color-ink-muted);
@@ -264,54 +351,87 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.rc-list .amt {
-  color: var(--color-link);
-}
 .rc-list .ing-name {
   font-weight: 500;
 }
+/* A swap: a quiet menu under its ingredient, lined up with the words */
 .rc-swap {
-  margin: 6px 0 0 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-ink);
+  max-width: calc(100% - 28px);
+  min-height: 30px;
+  margin: -4px 0 8px 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-link);
   font: inherit;
   font-size: 0.85rem;
+  cursor: pointer;
+}
+.rc-swap:hover {
+  background: var(--color-surface-sunken);
 }
 .rc-swap-note {
-  margin: 6px 0 0 28px;
+  margin: -4px 0 8px 28px;
   font-size: 0.85rem;
 }
+@media (max-width: 600px) {
+  .rc-list label {
+    min-height: var(--target);
+    padding: 11px 0;
+  }
+  .rc-swap {
+    min-height: var(--target);
+    margin-top: -8px;
+  }
+}
 .rc-sub {
-  margin: 24px 0 8px;
+  margin: 28px 0 8px;
   font-size: 1rem;
   font-weight: 700;
 }
+.rc-copy {
+  margin: 20px 0 0 -14px;
+}
+
+/* The steps: numbered, with room to read from across the kitchen */
+.rc-steps {
+  max-width: 72ch;
+}
+.rc-steps .rc-sub {
+  margin: 32px 0 4px;
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .rc-steps .rc-sub:first-of-type {
-  margin-top: 8px;
+  margin-top: 16px;
+}
+.rc-ol {
+  gap: 4px;
 }
 .rc-step {
   display: grid;
-  grid-template-columns: 32px 1fr;
-  gap: 12px;
+  grid-template-columns: 30px 1fr;
+  gap: 16px;
   padding: 14px 0;
-  border-bottom: 1px solid var(--color-line);
   cursor: pointer;
 }
 .rc-step p {
   margin: 0;
-  line-height: 1.65;
+  font-size: 1.0625rem;
+  line-height: 1.75;
 }
 .rc-n {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  margin-top: 0.2em;
   border-radius: 50%;
-  background: var(--color-surface-sunken);
-  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-mark) 14%, transparent);
+  color: var(--color-link);
   font: 600 0.85rem/1 var(--font-mono);
 }
 .rc-done p {
@@ -347,6 +467,7 @@
   color: var(--color-link);
   font: inherit;
   font-weight: 600;
+  line-height: 1.5;
   vertical-align: baseline;
   cursor: pointer;
 }
@@ -362,15 +483,22 @@
   border-color: var(--color-warning);
 }
 .rc-notes-h {
-  margin-top: 32px;
+  margin-top: 40px;
+  font-size: 1.15rem;
 }
 .rc-note,
 .rc-source {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
+  line-height: 1.7;
+}
+.rc-source {
+  margin-top: 24px;
+  font-size: 0.9rem;
 }
 @media print {
-  .rc-aids,
-  .rc-print,
+  .rc-acts,
+  .rc-adjust,
+  .rc-copy,
   .rc-swap,
   .rc-tick {
     display: none !important;
@@ -378,9 +506,18 @@
   .rc-grid {
     grid-template-columns: 1fr 2fr;
   }
+  .rc-ings {
+    position: static;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+  }
 }
-/* Recipes' groups are courses, so their names are words, not years. */
+/* Recipes' groups are courses, so their names are words, not years: smaller, so in the muted ink
+   that keeps small words legible. */
 .ptl-groups[data-names] .rail-y {
+  color: var(--color-ink-muted);
   font-size: 1.05rem;
   line-height: 1.3;
 }

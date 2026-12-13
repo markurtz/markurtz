@@ -54,8 +54,8 @@ const initOne = (root: HTMLElement): void => {
   const servings = Number(root.dataset["servings"]) || 0;
   const scaleIn = $<HTMLInputElement>("[data-rc-scale-in]", root);
   const servingsIn = $<HTMLInputElement>("[data-rc-servings-in]", root);
-  // The servings fact is the first in the row; it scales when it starts with a number.
-  const servingsFact = $<HTMLElement>(".rc-facts .facts > div:first-child dd", root);
+  // The servings fact in the header's line; it scales when it starts with a number.
+  const servingsFact = $<HTMLElement>("[data-rc-serves]", root);
   const servingsText = servingsFact?.textContent?.trim() ?? "";
   let state: State = { scale: 1, system: "us", swaps: {} };
   try {
@@ -233,8 +233,8 @@ const initOne = (root: HTMLElement): void => {
     print.hidden = false;
     print.addEventListener("click", () => window.print());
   }
-  const aids = $<HTMLElement>("[data-rc-aids]", root);
-  if (aids) aids.hidden = false;
+  // The actions in the header, the scale and units over the ingredients, the shopping list.
+  for (const aids of $$<HTMLElement>("[data-rc-aids]", root)) aids.hidden = false;
   render();
 };
 
