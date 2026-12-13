@@ -9,6 +9,7 @@
 // - `pageTable()` is every page in the built sitemap, in both themes.
 // - `watchCsp()` and `axeViolations()` are the per-page checks; the accessibility check waits for
 //   the art near the screen to be drawn first (`artSettled()`), so it reads the finished page.
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
@@ -18,10 +19,63 @@ import { tagProblem } from "@markurtz/testing/tags";
 
 export { expect };
 
-/** The themes every page is checked in. */
-/** The dev server's port (playwright.config.ts starts it; tests/e2e/dev-server.spec.ts opens it). */
-export const DEV_PORT = 4322;
+/** A port from the environment, or its default, so two runs on one machine can keep apart. */
+const portFrom = (name: string, fallback: number): number => {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(value) || value < 1 || value > 65_535)
+    throw new Error(`${name} must be a port number, not ${process.env[name]}`);
+  return value;
+};
 
+/** The built site's preview server port (playwright.config.ts starts it): WEB_PREVIEW_PORT. */
+export const PREVIEW_PORT = portFrom("WEB_PREVIEW_PORT", 4173);
+
+/** The dev server's port, for the one test that opens it (devServer()): WEB_DEV_PORT. */
+export const DEV_PORT = portFrom("WEB_DEV_PORT", 4322);
+
+/** How long the dev server may take to answer. */
+const DEV_START_MS = 90_000;
+
+/**
+ * Starts the dev server (mise run serve) for the tests that need it, and waits until it answers.
+ * One already answering on DEV_PORT is used as it is, and left running.
+ *
+ * @returns Stops the server, if this started it.
+ */
+export const devServer = async (): Promise<() => void> => {
+  const url = `http://127.0.0.1:${DEV_PORT}/`;
+  const answers = async (): Promise<boolean> => {
+    try {
+      return (await fetch(url)).status < 500;
+    } catch {
+      return false;
+    }
+  };
+  if (await answers()) return () => undefined;
+  // --ignore-lock keeps it in the foreground, where it can be stopped: under an AI agent,
+  // astro dev otherwise starts in the background and returns at once.
+  const server = spawn(
+    "pnpm",
+    ["exec", "astro", "dev", "--ignore-lock", "--host", "127.0.0.1", "--port", String(DEV_PORT)],
+    { env: { ...process.env, WEB_BASE_PATH: "" }, stdio: "ignore" },
+  );
+  const stop = (): void => {
+    server.kill();
+  };
+  const until = Date.now() + DEV_START_MS;
+  /* oxlint-disable no-await-in-loop -- one check at a time until it answers */
+  while (!(await answers())) {
+    if (server.exitCode !== null || Date.now() > until) {
+      stop();
+      throw new Error(`The dev server didn't answer on ${url} within ${DEV_START_MS / 1000} s`);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  /* oxlint-enable no-await-in-loop */
+  return stop;
+};
+
+/** The themes every page is checked in. */
 export const THEMES = ["light", "dark"] as const;
 
 /** axe's WCAG 2.2 AA rule tags. */
