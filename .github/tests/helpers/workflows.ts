@@ -28,6 +28,8 @@ export interface Step {
   readonly uses?: string | undefined;
   readonly run?: string | undefined;
   readonly if?: string | undefined;
+  /** The step's `working-directory:`, where its `run` starts. */
+  readonly workingDirectory?: string | undefined;
   readonly with: Data;
   readonly env: Data;
   /** The step's `uses:` line as written, comment included, for the pin rule. */
@@ -128,6 +130,7 @@ const stepsOf = (
       uses: asString(s["uses"]),
       run: asString(s["run"]),
       if: asString(s["if"]),
+      workingDirectory: asString(s["working-directory"]),
       with: w,
       env: asData(s["env"]),
       usesLine: usesAt ? rows[usesAt - 1] : undefined,

@@ -5,7 +5,7 @@
 // same Web Crypto the Worker uses, so links are signed and checked by the real code.
 import { keys } from "@markurtz/media-contract/gallery";
 import { describe, expect, it, vi } from "vitest";
-import type { Env } from "../../src/index";
+import app, { type Env } from "../../src/index";
 import { revoke, SHARES_PER_HOUR } from "../../src/links";
 import {
   call,
@@ -48,7 +48,31 @@ describe("session", { tags: ["smoke"] }, () => {
     expect(cookie).toContain(`Path=/clients/api/t/${link.id}/`);
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Strict/);
+    expect(cookie).toMatch(/; Secure/);
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("marks the cookie Secure everywhere but plain http to this machine, which WebKit refuses", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    const cookie = async (origin: string): Promise<string> => {
+      const res = await app.request(
+        `${origin}/clients/api/session`,
+        { method: "POST", headers: { authorization: `Bearer ${link.token}` } },
+        env,
+      );
+      return res.headers.get("set-cookie") ?? "";
+    };
+    expect(await cookie("https://markurtz.com")).toMatch(/; Secure/);
+    expect(await cookie("http://markurtz.com")).toMatch(/; Secure/);
+    expect(await cookie("https://localhost:8787")).toMatch(/; Secure/);
+    const local = await Promise.all(
+      ["http://127.0.0.1:8787", "http://localhost:8787", "http://[::1]:8787"].map(cookie),
+    );
+    for (const set of local) {
+      expect(set).toContain(`l_${link.id}=`);
+      expect(set).not.toMatch(/Secure/);
+    }
   });
 
   it("answers every bad token the same way", async () => {

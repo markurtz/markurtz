@@ -95,10 +95,12 @@ jobs:
         env:
           INFRA_REQUIRED: "1"
         run: mise run test --int --block infra
+      # From infra/, whose own .mise/ pins OpenTofu; the root's has no tofu.
       - name: Look for anything to apply
         id: plan
+        working-directory: infra
         run: |
-          apply=$(mise exec -- tofu -chdir=infra show -json dist/tfplan | node infra/.mise/lib/plan-check.ts --changes)
+          apply=$(mise exec -- tofu show -json dist/tfplan | node .mise/lib/plan-check.ts --changes)
           echo "apply=$apply" >> "$GITHUB_OUTPUT"
           echo "infra: the plan has something to apply: $apply" >> "$GITHUB_STEP_SUMMARY"
       - name: Apply

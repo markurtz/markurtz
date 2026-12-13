@@ -18,7 +18,7 @@
   semanticCommits: "enabled",
   semanticCommitType: "chore",
   semanticCommitScope: "deps",
-  dependencyDashboard: true,
+  dependencyDashboard: { enabled: true },
   minimumReleaseAge: "7 days",
   minimumReleaseAgeBehaviour: "timestamp-optional",
   minimumReleaseAgePackageManagerSync: true,
@@ -64,6 +64,12 @@
       matchFileNames: ["**/.mise/locks/**"],
       matchManagers: ["!mise"],
       enabled: false,
+    },
+    {
+      description: "mise's conda tools come from conda-forge; Renovate's conda lookup needs the channel named.",
+      matchManagers: ["mise"],
+      matchDatasources: ["conda"],
+      registryUrls: ["https://api.anaconda.org/package/conda-forge/"],
     },
   ],
   "pre-commit": {
