@@ -14,16 +14,3 @@ kinds:
   - photo
   - travel
 order: 6
-places:
-  - name: Las Vegas
-    country: United States
-    pin: [36.1749, -115.1371]
-    photos: []
-  - name: Bryce Canyon City
-    country: United States
-    pin: [37.6739, -112.1555]
-    photos: []
-  - name: Springdale
-    country: United States
-    pin: [37.1889, -112.9986]
-    photos: []

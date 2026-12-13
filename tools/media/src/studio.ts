@@ -58,8 +58,7 @@
  * `area`, or its `place` line). The place's name, country and the town's pin, never the photo's
  * spot, go in the album's `places` list. Before uploading, each new place is shown and can be
  * renamed once; the name is kept in apps/web/src/content/place-names.yaml for every later photo
- * from there. Nothing is looked up online. `--places`, run once, gives every album with no
- * `places` the towns its place line names, from the same database, until its photos are up.
+ * from there. Nothing is looked up online.
  *
  * Each photo also gets a blurred preview in media.yaml: a 16-pixel-wide WebP data URI
  * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
@@ -690,250 +689,6 @@ export const dropPlace = (album: Document, key: string): void => {
     photosOf(it).items = photosOf(it).items.filter((k) => !(isScalar(k) && k.value === key));
   list.items = list.items.filter((it) => photosOf(it).items.length);
   if (!list.items.length) album.delete("places");
-};
-
-// --- place lines -----------------------------------------------------------------------------
-
-/** The site's map of countries, whose outlines give a country its own pin. */
-export const COUNTRIES_JSON = "apps/web/src/assets/map/countries.json";
-
-/** The names exiftool gives a country that the map spells another way. */
-const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
-  "United States": "United States of America",
-};
-
-/**
- * The places an album's place line names, in its order: "Rome, Pompeii and the Amalfi Coast" is
- * Rome, Pompeii and Amalfi Coast. A part with no town in it, such as "during the Paralympics",
- * simply isn't found.
- */
-export const lineParts = (line: string): string[] => [
-  ...new Set(
-    line
-      .split(/,|\band\b|\bwith\b|\bfrom\b|\bto\b/)
-      .map((p) =>
-        p
-          .trim()
-          .replace(/^(?:the|a day in)\s+/i, "")
-          .trim(),
-      )
-      .filter((p) => p.length > 1),
-  ),
-];
-
-/** The smallest town a name may mean, tried in turn until only one town is left. */
-export const TOWN_POPS = [0, 50_000, 200_000, 1_000_000] as const;
-
-/**
- * A town by its name, from exiftool's own database on this machine: its name, country and pin. A
- * name several towns share means the largest, once the smaller ones are left out; nothing when
- * there's no such town.
- */
-export const townNamed =
-  (probe: string) =>
-  (name: string, country?: string): Place | undefined => {
-    for (const pop of TOWN_POPS) {
-      const t = (
-        JSON.parse(
-          exiftool([
-            "-j",
-            "-n",
-            "-api",
-            `geolocation=${country ? `${name},${country}` : name}`,
-            "-api",
-            `GeolocMinPop=${pop}`,
-            "-api",
-            "GeolocAltNames=1",
-            "-GeolocationCity",
-            "-GeolocationCountry",
-            "-GeolocationPosition",
-            probe,
-          ]),
-        ) as Tags[]
-      )[0] as Tags;
-      const pin = String(t["GeolocationPosition"] ?? "")
-        .split(/[\s,]+/)
-        .map(Number);
-      if (t["GeolocationCity"] !== undefined && pin.length === 2 && pin.every(Number.isFinite))
-        return {
-          name: String(t["GeolocationCity"]),
-          country:
-            t["GeolocationCountry"] === undefined ? undefined : String(t["GeolocationCountry"]),
-          pin: pin as [number, number],
-        };
-    }
-    return undefined;
-  };
-
-/** One country of the site's map: its name and outlines, as lon/lat rings. */
-interface MapCountry {
-  readonly n: string;
-  readonly p: readonly (readonly (readonly [number, number])[])[];
-}
-
-/** The middle of a range of numbers, to two places. */
-const middle = (v: readonly number[]): number =>
-  Math.round(((Math.min(...v) + Math.max(...v)) / 2) * 100) / 100;
-
-/**
- * A pin for each country of the site's map, by name: the middle of its largest outline. It is
- * what a place line that names only a country falls back to.
- */
-export const countryPins = (file: string = COUNTRIES_JSON): Map<string, [number, number]> => {
-  const pins = new Map<string, [number, number]>();
-  for (const c of JSON.parse(readFileSync(file, "utf8")) as MapCountry[]) {
-    const ring = c.p.toSorted((a, b) => b.length - a.length)[0] ?? [];
-    const lons = ring.map(([lon]) => lon);
-    const lats = ring.map(([, lat]) => lat);
-    if (ring.length) pins.set(c.n, [middle(lats), middle(lons)]);
-  }
-  return pins;
-};
-
-/** The name a country goes by on the site's map. */
-const mapName = (country: string): string => COUNTRY_ALIASES[country] ?? country;
-
-/** What an album's place line comes to: the places found, and the parts that weren't. */
-export interface LineLookup {
-  readonly found: Place[];
-  readonly missed: string[];
-}
-
-/** The country a part of a place line names, such as Iceland in "Iceland's Westfjords". */
-const countryIn = (
-  part: string,
-  pins: ReadonlyMap<string, readonly [number, number]>,
-): string | undefined =>
-  [...pins.keys(), ...Object.keys(COUNTRY_ALIASES)].find((c) =>
-    new RegExp(`(?:^|\\s)${c.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:'s)?(?:$|\\s)`, "i").test(
-      part,
-    ),
-  );
-
-/** A country as a place: its name and its pin on the site's map. */
-const countryPlace = (
-  name: string,
-  pins: ReadonlyMap<string, readonly [number, number]>,
-): Place | undefined => {
-  const pin = pins.get(mapName(name));
-  return pin ? { name, country: name, pin: [pin[0], pin[1]] } : undefined;
-};
-
-/**
- * Looks up the places in an album's place line. The countries the line names settle a town name
- * that several countries share, and a part that is only a country isn't a town. A country the line
- * names with no town found in it falls back to the country itself.
- */
-export const lookupLine = (
-  line: string,
-  town: (name: string, country?: string) => Place | undefined,
-  pins: ReadonlyMap<string, readonly [number, number]>,
-): LineLookup => {
-  const parts = lineParts(line);
-  const named = [...new Set(parts.map((p) => countryIn(p, pins)).filter((c) => c !== undefined))];
-  const found: Place[] = [];
-  const missed: string[] = [];
-  for (const part of parts) {
-    if (named.some((c) => c.toLowerCase() === part.toLowerCase())) continue;
-    const place = named.length ? named.map((c) => town(part, c)).find(Boolean) : town(part);
-    if (!place) missed.push(part);
-    else if (!found.some((f) => f.name === place.name && f.country === place.country))
-      found.push(place);
-  }
-  for (const c of named)
-    if (!found.some((f) => f.country && mapName(f.country) === mapName(c))) {
-      const place = countryPlace(c, pins);
-      if (place) found.push(place);
-    }
-  return { found, missed };
-};
-
-/** Options for `--places`. */
-export interface PlacesOptions {
-  /** The albums' folder (default apps/web/src/content/studio). */
-  readonly studioDir?: string | undefined;
-  readonly countriesJson?: string | undefined;
-  /** Looks up a town by name (default exiftool's database, through a probe photo). */
-  readonly town?: ((name: string, country?: string) => Place | undefined) | undefined;
-  readonly yes?: boolean | undefined;
-  readonly ask?: ((question: string) => Promise<string>) | undefined;
-  readonly log?: ((line: string) => void) | undefined;
-}
-
-/** A photo exiftool can read, for lookups that need one but aren't about any photo. */
-const probePhoto = async (): Promise<string> => {
-  const file = join(mkdtempSync(join(tmpdir(), "places-")), "probe.jpg");
-  await sharp({ create: { width: 8, height: 8, channels: 3, background: "#000" } })
-    .jpeg()
-    .toFile(file);
-  return file;
-};
-
-/**
- * `--places`, run once: gives every album with no `places` the ones its place line names, looked
- * up on this machine, with no photos listed. Each album's places are shown first; a part that
- * wasn't found can be given a nearby town's name instead, or left out. Its photos' own places take
- * over once they're up.
- *
- * @returns The slugs of the albums that got places.
- */
-export const lookupPlaces = async (o: PlacesOptions = {}): Promise<string[]> => {
-  const log = o.log ?? ((line: string) => console.log(line));
-  const ask = o.ask ?? prompt;
-  const dir = o.studioDir ?? STUDIO_DIR;
-  const pins = countryPins(o.countriesJson);
-  const town = o.town ?? townNamed(await probePhoto());
-  const done: [file: string, doc: Document][] = [];
-  /* oxlint-disable no-await-in-loop -- one album at a time, each asked about in turn */
-  for (const name of readdirSync(dir)
-    .filter((f) => f.endsWith(".yaml"))
-    .toSorted()) {
-    const file = join(dir, name);
-    const doc = parseDocument(readFileSync(file, "utf8"));
-    const line = doc.get("place");
-    if (doc.has("places") || typeof line !== "string") continue;
-    const { found, missed } = lookupLine(line, town, pins);
-    for (const part of missed) {
-      const typed = o.yes
-        ? ""
-        : (
-            await ask(
-              `${doc.get("slug")}: no town called "${part}". A nearby town or its country, or Enter to leave it out: `,
-            )
-          ).trim();
-      const place = typed ? (town(typed) ?? countryPlace(typed, pins)) : undefined;
-      if (typed && !place) log(`skip     "${typed}" isn't in exiftool's list either`);
-      if (place) found.push(place);
-    }
-    if (!found.length) {
-      log(`none     ${doc.get("slug")}  ("${line}" names no town or country on the map)`);
-      continue;
-    }
-    doc.set(
-      "places",
-      doc.createNode(
-        found.map((p) => ({
-          name: p.name,
-          ...(p.country ? { country: p.country } : {}),
-          ...(p.pin ? { pin: doc.createNode([...p.pin], { flow: true }) } : {}),
-          photos: doc.createNode([], { flow: true }),
-        })),
-      ),
-    );
-    log(`places   ${doc.get("slug")}  ${found.map(placeLabel).join("; ")}`);
-    done.push([file, doc]);
-  }
-  /* oxlint-enable no-await-in-loop */
-  if (!done.length) {
-    log("Nothing to do: every album has its places.");
-    return [];
-  }
-  if (!o.yes && !/^y/i.test((await ask(`Save places for ${done.length} album(s)? [y/N] `)).trim()))
-    throw new Error("Stopped before changing anything");
-  for (const [file, doc] of done)
-    writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
-  log(`done     ${done.length} album(s); review and commit ${dir}`);
-  return done.map(([, doc]) => String(doc.get("slug")));
 };
 
 /** Positions from a GPX track, by capture time, without writing to any original. */
@@ -2152,7 +1907,7 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
   const folder = rest[0];
   if (!folder)
     throw new Error(
-      "usage: media:studio <folder> [--album slug | --project slug | --recipe slug | --post slug] [--track file.gpx] [--shift ±HH:MM] [--place name] [--keep-gps file] [--allow-missing] [--prune] [--yes], media:studio --previews, media:studio --places, or media:studio --clean",
+      "usage: media:studio <folder> [--album slug | --project slug | --recipe slug | --post slug] [--track file.gpx] [--shift ±HH:MM] [--place name] [--keep-gps file] [--allow-missing] [--prune] [--yes], media:studio --previews, or media:studio --clean",
     );
   return {
     folder,
@@ -2182,11 +1937,9 @@ export const cli = async (
   sync: typeof run = run,
   backfill: typeof previews = previews,
   sweep: typeof clean = clean,
-  place: typeof lookupPlaces = lookupPlaces,
 ): Promise<number> => {
   try {
     if (argv.includes("--previews")) await backfill();
-    else if (argv.includes("--places")) await place({ yes: argv.includes("--yes") });
     else if (argv.includes("--clean")) await sweep({ yes: argv.includes("--yes") });
     else await sync(parseArgs(argv));
     return 0;

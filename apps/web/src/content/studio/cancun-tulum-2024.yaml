@@ -12,12 +12,3 @@ kinds:
   - photo
   - travel
 order: 13
-places:
-  - name: "Cancún"
-    country: Mexico
-    pin: [21.1743, -86.8466]
-    photos: []
-  - name: Tulum
-    country: Mexico
-    pin: [20.2118, -87.4632]
-    photos: []

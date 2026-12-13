@@ -12,8 +12,3 @@ kinds:
   - photo
   - travel
 order: 17
-places:
-  - name: Maui
-    country: United States
-    pin: [20.8893, -156.4728]
-    photos: []

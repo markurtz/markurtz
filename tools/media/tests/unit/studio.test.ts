@@ -55,17 +55,12 @@ import {
   run,
   HOME_FIELDS,
   cameraName,
-  countryPins,
   dropPlace,
-  lineParts,
-  lookupLine,
-  lookupPlaces,
   lookupAt,
   placeLabel,
   placeOf,
   publicFilm,
   putPlace,
-  townNamed,
   releaseFiles,
   shutterOf,
   details,
@@ -1281,13 +1276,6 @@ describe("the command line", { tags: ["sanity"] }, () => {
     expect(await cli(["--clean"], undefined, undefined, sweep)).toBe(0);
     expect(await cli(["--clean", "--yes"], undefined, undefined, sweep)).toBe(0);
     expect(swept).toEqual([false, true]);
-    const looked: (boolean | undefined)[] = [];
-    const look = async (o: { yes?: boolean | undefined } = {}): Promise<string[]> => {
-      looked.push(o.yes);
-      return [];
-    };
-    expect(await cli(["--places", "--yes"], undefined, undefined, undefined, look)).toBe(0);
-    expect(looked).toEqual([true]);
   });
 });
 
@@ -2337,203 +2325,3 @@ describe(
     });
   },
 );
-
-/** Towns a fake lookup knows, by name and then by name and country. */
-const TOWNS: Record<string, Place> = {
-  Rome: { name: "Rome", country: "Italy", pin: [41.89, 12.51] },
-  Ushuaia: { name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
-  "Buenos Aires,Argentina": { name: "Buenos Aires", country: "Argentina", pin: [-34.6, -58.4] },
-  "Ushuaia,Argentina": { name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
-  Kahului: { name: "Kahului", country: "United States", pin: [20.89, -156.47] },
-};
-const fakeTown = (name: string, country?: string): Place | undefined =>
-  TOWNS[country ? `${name},${country}` : name];
-const PINS = new Map<string, [number, number]>([
-  ["Argentina", [-38, -63]],
-  ["Iceland", [65, -19]],
-  ["Greenland", [72, -40]],
-  ["Norway", [64, 12]],
-  ["Sweden", [62, 16]],
-  ["United States of America", [39, -98]],
-]);
-
-describe("place lines", { tags: ["sanity"] }, () => {
-  test("a line splits into the places it names, less a leading the", () => {
-    expect(lineParts("Rome, Pompeii, the Amalfi Coast and Mykonos")).toEqual([
-      "Rome",
-      "Pompeii",
-      "Amalfi Coast",
-      "Mykonos",
-    ]);
-    expect(lineParts("Slovenia, with a day in Croatia")).toEqual(["Slovenia", "Croatia"]);
-    expect(lineParts("Egypt, from the pyramids to the Valley of the Kings")).toEqual([
-      "Egypt",
-      "pyramids",
-      "Valley of the Kings",
-    ]);
-  });
-
-  test("a country the line names settles its towns, and isn't a town itself", () => {
-    expect(lookupLine("Buenos Aires and Ushuaia, Argentina", fakeTown, PINS)).toEqual({
-      found: [TOWNS["Buenos Aires,Argentina"], TOWNS["Ushuaia,Argentina"]],
-      missed: [],
-    });
-  });
-
-  test("a line with no country looks each town up on its own, once", () => {
-    expect(lookupLine("Rome, Rome and Pompeii", fakeTown, PINS)).toEqual({
-      found: [TOWNS["Rome"]],
-      missed: ["Pompeii"],
-    });
-  });
-
-  test("a country with no town found in it is a place of its own", () => {
-    expect(lookupLine("Norway, Sweden and Iceland's Westfjords", fakeTown, PINS).found).toEqual([
-      { name: "Norway", country: "Norway", pin: [64, 12] },
-      { name: "Sweden", country: "Sweden", pin: [62, 16] },
-      { name: "Iceland", country: "Iceland", pin: [65, -19] },
-    ]);
-    expect(lookupLine("Maine, United States", fakeTown, PINS).found).toEqual([
-      { name: "United States", country: "United States", pin: [39, -98] },
-    ]);
-  });
-
-  test("a line naming nothing on the map comes to nothing", () => {
-    expect(lookupLine("The Antarctic Peninsula", fakeTown, PINS)).toEqual({
-      found: [],
-      missed: ["Antarctic Peninsula"],
-    });
-  });
-
-  test("a country's pin is the middle of its largest outline", () => {
-    const dir = tempDir({
-      "countries.json": JSON.stringify([
-        {
-          n: "Squareland",
-          p: [
-            [
-              [0, 0],
-              [1, 0],
-            ],
-            [
-              [10, 20],
-              [14, 20],
-              [14, 30],
-              [10, 30],
-            ],
-          ],
-        },
-        { n: "Nowhere", p: [] },
-      ]),
-    });
-    expect([...countryPins(join(dir, "countries.json"))]).toEqual([["Squareland", [25, 12]]]);
-    expect(countryPins().get("Iceland")?.[0]).toBeGreaterThan(63);
-  });
-});
-
-const placeAlbums = (): string =>
-  tempDir({
-    "a.yaml": 'slug: a\nplace: "Rome and Pompeii"\n',
-    "b.yaml": "slug: b\nplace: Maui\n",
-    "c.yaml": "slug: c\nplace: Qwxz and Zzyx\n",
-    "d.yaml": "slug: d\nplace: Rome\nplaces:\n  - { name: Rome, photos: [] }\n",
-    "e.yaml": "slug: e\n",
-    "notes.txt": "not an album",
-  });
-const placeCountries = (): string =>
-  join(
-    tempDir({
-      "c.json": JSON.stringify([
-        {
-          n: "Italy",
-          p: [
-            [
-              [12, 41],
-              [14, 43],
-            ],
-          ],
-        },
-      ]),
-    }),
-    "c.json",
-  );
-
-describe("--places", { tags: ["sanity"] }, () => {
-  test("asks for each part it can't find, shows the places, and saves them once told yes", async () => {
-    const dir = placeAlbums();
-    const lines: string[] = [];
-    const answers = ["Kahului", "", "Narnia", "Italy", "y"];
-    const asked: string[] = [];
-    const done = await lookupPlaces({
-      studioDir: dir,
-      countriesJson: placeCountries(),
-      town: fakeTown,
-      ask: async (q) => {
-        asked.push(q);
-        return answers.shift() ?? "";
-      },
-      log: (l) => lines.push(l),
-    });
-    expect(done).toEqual(["a", "c"]);
-    expect(asked[0]).toBe(
-      'a: no town called "Pompeii". A nearby town or its country, or Enter to leave it out: ',
-    );
-    expect(parse(readFileSync(join(dir, "a.yaml"), "utf8")).places).toEqual([
-      { name: "Rome", country: "Italy", pin: [41.89, 12.51], photos: [] },
-      { name: "Kahului", country: "United States", pin: [20.89, -156.47], photos: [] },
-    ]);
-    expect(readFileSync(join(dir, "a.yaml"), "utf8")).toContain("pin: [41.89, 12.51]");
-    expect(lines).toContain("skip     \"Narnia\" isn't in exiftool's list either");
-    expect(parse(readFileSync(join(dir, "c.yaml"), "utf8")).places).toEqual([
-      { name: "Italy", country: "Italy", pin: [42, 13], photos: [] },
-    ]);
-    expect(lines).toContain('none     b  ("Maui" names no town or country on the map)');
-    expect(lines.at(-1)).toBe(`done     2 album(s); review and commit ${dir}`);
-  });
-
-  test("a no saves nothing; with --yes it asks nothing; then there's nothing left to do", async () => {
-    const dir = placeAlbums();
-    const o = {
-      studioDir: dir,
-      countriesJson: placeCountries(),
-      town: fakeTown,
-      log: () => undefined,
-    };
-    await expect(lookupPlaces({ ...o, ask: async () => "" })).rejects.toThrow(
-      "Stopped before changing anything",
-    );
-    expect(readFileSync(join(dir, "a.yaml"), "utf8")).not.toContain("places");
-    expect(await lookupPlaces({ ...o, yes: true })).toEqual(["a"]);
-    const lines: string[] = [];
-    const empty = tempDir({ "d.yaml": "slug: d\nplace: Rome\nplaces: []\n" });
-    expect(await lookupPlaces({ ...o, studioDir: empty, log: (l) => lines.push(l) })).toEqual([]);
-    expect(lines).toEqual(["Nothing to do: every album has its places."]);
-  });
-
-  test(
-    "by default reads the site's albums and asks exiftool, and prints what it found",
-    async () => {
-      const printed = captureConsole();
-      const dir = placeAlbums();
-      expect(
-        await lookupPlaces({ studioDir: dir, countriesJson: placeCountries(), yes: true }),
-      ).toEqual(["a"]);
-      expect(parse(readFileSync(join(dir, "a.yaml"), "utf8")).places[0].country).toBe("Italy");
-      expect(printed.log.at(-1)).toMatch(/^done {5}1 album/);
-    },
-    TOOL_TIMEOUT,
-  );
-
-  test(
-    "exiftool finds a town by name, the largest of several, and nothing for a made-up one",
-    async () => {
-      const probe = await photo(mkdtempSync(join(tmpdir(), "towns-")), "probe.jpg", {}, 32);
-      const town = townNamed(probe);
-      expect(town("Reykjavík")).toMatchObject({ name: "Reykjavík", country: "Iceland" });
-      expect(town("Rome")).toMatchObject({ name: "Rome", country: "Italy" });
-      expect(town("Rome", "Italy")?.pin?.[0]).toBeCloseTo(41.89, 1);
-      expect(town("Qwxzyville")).toBeUndefined();
-    },
-    TOOL_TIMEOUT,
-  );
-});

@@ -14,8 +14,3 @@ kinds:
   - photo
   - travel
 order: 9
-places:
-  - name: "Foz do Iguaçu"
-    country: Brazil
-    pin: [-25.5478, -54.588]
-    photos: []
