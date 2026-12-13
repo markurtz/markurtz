@@ -85,3 +85,4 @@ api.snapcraft.io                The runner image's snapd looks for updates; no j
 
 [runner]
 *.github.com                    GitHub's runner services (glb-<hash>, actions-proxy and the like); main's jobs pass without them
+*.blob.storage.azure.net        the runner VM's own Azure agent (ExtHandler) reaching its disk storage; no job step uses it
