@@ -14,25 +14,24 @@ kinds:
   - photo
   - travel
 order: 5
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Rome"
+  - name: Rome
     country: Italy
-    pin: [41.9, 12.5]
+    pin: [ 41.8919, 12.5114 ]
     photos: []
-  - name: "Pompeii"
+  - name: Pompei
     country: Italy
-    pin: [40.75, 14.49]
+    pin: [ 40.7457, 14.4971 ]
     photos: []
-  - name: "Amalfi Coast"
+  - name: Amalfi
     country: Italy
-    pin: [40.63, 14.6]
+    pin: [ 40.634, 14.6027 ]
     photos: []
-  - name: "Mykonos"
+  - name: Mykonos
     country: Greece
-    pin: [37.45, 25.33]
+    pin: [ 37.4454, 25.3286 ]
     photos: []
-  - name: "Ephesus"
+  - name: "Selçuk"
     country: Turkey
-    pin: [37.94, 27.34]
+    pin: [ 37.9514, 27.3687 ]
     photos: []

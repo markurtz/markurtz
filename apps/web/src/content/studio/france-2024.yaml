@@ -14,9 +14,8 @@ kinds:
   - photo
   - travel
 order: 12
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Paris"
+  - name: Paris
     country: France
-    pin: [48.85, 2.35]
+    pin: [ 48.8535, 2.3487 ]
     photos: []

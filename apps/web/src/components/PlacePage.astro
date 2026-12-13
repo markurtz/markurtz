@@ -87,9 +87,14 @@ const trail: [string, string][] = [
                 <li>
                   <a
                     href={ctx.href(
-                      studioItemsOf(w).length > 0 ? itemPath(w, w.photos.indexOf(key) + 1) : workPath(w),
+                      studioItemsOf(w).length > 0
+                        ? itemPath(w, w.photos.indexOf(key) + 1)
+                        : workPath(w),
                     )}
-                    aria-label={fill("studio.photoTitle", { title: w.title, n: w.photos.indexOf(key) + 1 })}
+                    aria-label={fill("studio.photoTitle", {
+                      title: w.title,
+                      n: w.photos.indexOf(key) + 1,
+                    })}
                   >
                     <Img key={key} sizes="(min-width: 900px) 33vw, 100vw" />
                   </a>

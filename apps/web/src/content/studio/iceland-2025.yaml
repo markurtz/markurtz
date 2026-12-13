@@ -14,13 +14,8 @@ kinds:
   - photo
   - travel
 order: 8
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Reykjavík"
+  - name: Iceland
     country: Iceland
-    pin: [64.15, -21.94]
-    photos: []
-  - name: "Vík"
-    country: Iceland
-    pin: [63.42, -19.01]
+    pin: [ 64.97, -19.02 ]
     photos: []

@@ -12,13 +12,12 @@ kinds:
   - photo
   - travel
 order: 13
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Cancun"
+  - name: "Cancún"
     country: Mexico
-    pin: [21.16, -86.85]
+    pin: [ 21.1743, -86.8466 ]
     photos: []
-  - name: "Tulum"
+  - name: Tulum
     country: Mexico
-    pin: [20.21, -87.46]
+    pin: [ 20.2118, -87.4632 ]
     photos: []

@@ -13,13 +13,12 @@ kinds:
   - photo
   - travel
 order: 11
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Buenos Aires"
+  - name: Buenos Aires
     country: Argentina
-    pin: [-34.6, -58.38]
+    pin: [ -34.6131, -58.3772 ]
     photos: []
-  - name: "Ushuaia"
+  - name: Ushuaia
     country: Argentina
-    pin: [-54.81, -68.32]
+    pin: [ -54.8108, -68.3161 ]
     photos: []

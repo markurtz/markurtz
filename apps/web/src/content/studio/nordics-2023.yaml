@@ -13,21 +13,20 @@ kinds:
   - photo
   - travel
 order: 14
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Oslo"
+  - name: Norway
     country: Norway
-    pin: [59.91, 10.75]
+    pin: [ 64.56, 17.94 ]
     photos: []
-  - name: "Stockholm"
+  - name: Sweden
     country: Sweden
-    pin: [59.33, 18.07]
+    pin: [ 62.2, 17.66 ]
     photos: []
-  - name: "Helsinki"
+  - name: Finland
     country: Finland
-    pin: [60.17, 24.94]
+    pin: [ 64.94, 26.08 ]
     photos: []
-  - name: "Tallinn"
+  - name: Estonia
     country: Estonia
-    pin: [59.44, 24.75]
+    pin: [ 58.59, 25.79 ]
     photos: []

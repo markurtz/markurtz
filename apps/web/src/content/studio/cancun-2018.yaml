@@ -12,13 +12,8 @@ kinds:
   - photo
   - travel
 order: 18
-# Sample places for the map mock, until the one-time lookup fills them in.
 places:
-  - name: "Cancun"
+  - name: "Cancún"
     country: Mexico
-    pin: [21.16, -86.85]
-    photos: []
-  - name: "Chichén Itzá"
-    country: Mexico
-    pin: [20.68, -88.57]
+    pin: [ 21.1743, -86.8466 ]
     photos: []
