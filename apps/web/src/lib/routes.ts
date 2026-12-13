@@ -98,6 +98,9 @@ export const routes: readonly PageMeta[] = [
       current: "blog/",
       image: p.img ?? "",
     })),
+  // Explainers and Notes stay out of the sitemap and site search until each has its first entry.
+  fromCopy("blog/explainers/", pageCopy("explainers"), { noindex: true }),
+  fromCopy("blog/notes/", pageCopy("notes"), { noindex: true }),
   fromCopy("about/", pageCopy("about")),
   fromCopy("toolkit/", pageCopy("toolkit")),
   fromCopy("colophon/", pageCopy("colophon")),
@@ -143,6 +146,6 @@ export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
 /** Paths that are not for search engines or the site map. */
 const PRIVATE = /^(embed\/|link-expired\/|clients\/|s\/)/;
 
-/** The indexable paths, for the sitemap and llms.txt. */
+/** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>
-  routes.map((r) => r.path).filter((p) => !PRIVATE.test(p));
+  routes.filter((r) => !r.noindex && !PRIVATE.test(r.path)).map((r) => r.path);

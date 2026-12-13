@@ -118,12 +118,15 @@
 :root[data-theme="dark"] .logo--invert img {
   filter: invert(1);
 }
+/* A project's mark sits where the book icon would, the same size, before its name */
 .repo-logo {
-  margin-bottom: 12px;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
 }
 .repo-logo img {
-  max-width: 160px;
-  max-height: 28px;
+  max-width: 24px;
+  max-height: 24px;
   width: auto;
 }
 .cp-media .cp-logo img {
@@ -142,19 +145,17 @@
   height: 18px;
 }
 .repo-name {
+  overflow: hidden;
   min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 1.05rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.3;
-  overflow-wrap: anywhere;
 }
 .repo-name a {
   color: var(--color-link);
-}
-.repo-owner {
-  color: var(--color-ink-muted);
-  font-weight: 500;
 }
 .repo-top .badge {
   margin-left: auto;
@@ -194,12 +195,18 @@
   background: var(--palette-lang-java);
 }
 .repo-gh {
-  margin-left: auto;
   display: flex;
 }
+.repo-org {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+  color: var(--color-ink-muted);
+}
 .repo-gh .icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 /* Paper or patent: a full-width card */

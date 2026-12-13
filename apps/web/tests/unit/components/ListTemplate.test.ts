@@ -56,27 +56,30 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(count.className).toBe("count vh");
   });
 
-  test("filters show their counts; a sub-filter starts hidden under its parent", async () => {
+  test("filters show their counts; a section's topics sit in a closed row under the switch", async () => {
     const filters: Filter[] = [
       ["section", "workshop", "Workshop"],
       ["sub", "builds", "Builds", "workshop"],
     ];
-    const seg = (
-      await mountSample("ListTemplate.astro", {
-        noun: "posts",
-        items: four,
-        filters,
-        filterLabel: "Filter",
-      })
-    ).querySelector(".seg") as HTMLElement;
+    const list = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      items: four,
+      filters,
+      filterLabel: "Filter",
+    });
+    const seg = list.querySelector(".seg") as HTMLElement;
     expect(seg.getAttribute("aria-label")).toBe("Filter");
-    const [all, top, sub] = [...seg.querySelectorAll("a")] as HTMLElement[];
+    const [all, top, ...rest] = [...seg.querySelectorAll("a")] as HTMLElement[];
     expect(all?.textContent).toBe(`${t("list.all")}4`);
     expect(top?.getAttribute("href")).toBe("?section=workshop");
-    expect(top?.hidden).toBe(false);
-    expect(sub?.getAttribute("href")).toBe("?section=workshop&sub=builds");
-    expect(sub?.hidden).toBe(true);
-    expect(sub?.className).toBe("seg-sub");
+    expect(rest).toHaveLength(0);
+    const row = list.querySelector('.seg-row[data-for="workshop"]') as HTMLElement;
+    expect(row.hasAttribute("inert")).toBe(true);
+    expect(row.hasAttribute("data-open")).toBe(false);
+    expect(row.querySelector('[role="group"]')?.getAttribute("aria-label")).toBe(
+      "Filter within Workshop",
+    );
+    expect(row.querySelector("a")?.getAttribute("href")).toBe("?section=workshop&sub=builds");
   });
 
   test.each([

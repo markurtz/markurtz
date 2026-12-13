@@ -22,13 +22,15 @@ type Section = Toolkit["sections"][number];
  */
 export const toolkitSections = (toolkit: Toolkit): Section[] =>
   toolkit.sections
-    .map((s) => ({
-      ...s,
-      cards: s.cards
-        .filter((c) => !c.hidden && c.groups.length > 0)
-        .map((c) => ({
-          ...c,
-          groups: [...c.groups.filter((g) => !g.past), ...c.groups.filter((g) => g.past)],
-        })),
-    }))
+    .map((s) =>
+      Object.assign({}, s, {
+        cards: s.cards
+          .filter((c) => !c.hidden && c.groups.length > 0)
+          .map((c) =>
+            Object.assign({}, c, {
+              groups: [...c.groups.filter((g) => !g.past), ...c.groups.filter((g) => g.past)],
+            }),
+          ),
+      }),
+    )
     .filter((s) => s.cards.length > 0);

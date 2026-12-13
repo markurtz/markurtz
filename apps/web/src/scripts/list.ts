@@ -12,6 +12,9 @@ import { $, $$, closest, ownClick } from "./dom";
 import { syncJumps } from "./jumps";
 import { uiText } from "./strings";
 
+/** Every filter pill: the switch's sections and the topics in the rows under it. */
+const PILLS = ".seg a, .seg-row a";
+
 /**
  * The query's filters: only parameters named after one of the list's facets, so a shared link's
  * `utm_source`, `fbclid` or `gclid` doesn't hide every item.
@@ -23,13 +26,22 @@ export const facetsOf = (
   keys: ReadonlySet<string>,
 ): (readonly [string, string])[] => [...params].filter(([k]) => keys.has(k));
 
-/** The words the count line uses for the current query. */
-export const describe = (params: URLSearchParams, keys: ReadonlySet<string>): string[] => {
+/**
+ * The words the count line uses for the current query.
+ *
+ * @param names Each pill's own words by `param=value`, so the line says "Professional" rather than
+ *   "section professional"; a facet with no pill falls back to its name and value.
+ */
+export const describe = (
+  params: URLSearchParams,
+  keys: ReadonlySet<string>,
+  names: ReadonlyMap<string, string> = new Map(),
+): string[] => {
   const q = (params.get("q") ?? "").trim().toLowerCase();
   const y = params.get("year") ?? "";
   const facets = facetsOf(params, keys);
   return [
-    ...facets.map(([k, v]) => `${k} ${v.replace(/-/g, " ")}`),
+    ...facets.map(([k, v]) => names.get(`${k}=${v}`) ?? `${k} ${v.replace(/-/g, " ")}`),
     y && uiText("list.yearPart", { year: y }),
     q && `“${q}”`,
   ].filter((p): p is string => Boolean(p));
@@ -64,14 +76,27 @@ export const initList = (): void => {
   const count = $("[data-count]", list);
   const empty = $("[data-empty]", list);
   // Every filter pill has its param (ListTemplate writes it).
-  const keys = new Set($$(".seg a[data-param]", list).map((a) => a.dataset["param"] as string));
+  const keys = new Set($$(PILLS, list).flatMap((a) => a.dataset["param"] ?? []));
+  // A pill's words without its count.
+  const names = new Map(
+    $$(PILLS, list)
+      .filter((a) => a.dataset["param"])
+      .map((a) => [
+        `${a.dataset["param"]}=${a.dataset["value"]}`,
+        [...a.childNodes]
+          .filter((n) => n.nodeName !== "I")
+          .map((n) => n.textContent)
+          .join("")
+          .trim(),
+      ]),
+  );
 
   const apply = (): void => {
     const params = new URLSearchParams(location.search);
     const facets = facetsOf(params, keys);
     if (input && document.activeElement !== input) input.value = params.get("q") ?? "";
     if (year) year.value = params.get("year") ?? "";
-    const parts = describe(params, keys);
+    const parts = describe(params, keys, names);
     const narrowed = parts.length > 0;
     list.classList.toggle("is-narrowed", narrowed);
     let shown = 0;
@@ -90,12 +115,15 @@ export const initList = (): void => {
         ? uiText("list.countFor", { ...words, parts: parts.join(", ") })
         : uiText("countPlain" in list.dataset ? "list.countPlain" : "list.count", words);
     }
-    // Sub-labels show only under their chosen section.
-    for (const a of $$(".seg a[data-parent]", list))
-      a.hidden = params.get("section") !== a.dataset["parent"];
+    // A section's row of topics opens under the switch while that section is chosen.
+    for (const row of $$(".seg-row", list)) {
+      const open = params.get("section") === row.dataset["for"];
+      row.toggleAttribute("data-open", open);
+      row.inert = !open;
+    }
     if (empty) empty.hidden = shown > 0;
     syncJumps();
-    for (const a of $$(".seg a", list)) {
+    for (const a of $$(PILLS, list)) {
       const p = a.dataset["param"];
       const on = p ? params.get(p) === a.dataset["value"] : !facets.length;
       if (on) a.setAttribute("aria-current", "true");
@@ -110,7 +138,7 @@ export const initList = (): void => {
   };
 
   list.addEventListener("click", (e) => {
-    const pill = closest(e, ".seg a, [data-clear]");
+    const pill = closest(e, `${PILLS}, [data-clear]`);
     // A pill is a link: a click that asks for a new tab opens its filtered page there.
     if (!pill || ownClick(e)) return;
     e.preventDefault();
@@ -126,8 +154,7 @@ export const initList = (): void => {
       // A sub-label narrows within its section, which stays chosen.
       params.delete(param);
       params.set("section", pill.dataset["parent"]);
-    } else
-      for (const a of $$(".seg a[data-param]", list)) params.delete(a.dataset["param"] as string);
+    } else for (const k of keys) params.delete(k);
     // Every filter pill has its value (ListTemplate writes both).
     if (!on) params.set(param, pill.dataset["value"] as string);
     go(params);

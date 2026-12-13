@@ -23,16 +23,17 @@ const t = useTranslations();
 ---
 
 <article class={r.closed ? "card repo repo--closed" : "card repo"} id={withId ? r.id : undefined}>
-  {r.logo !== "none" && !r.closed && <Logo name={r.logo} height={28} cls="repo-logo" />}
   <div class="repo-top">
-    {(r.logo === "none" || r.closed) && (
+    {r.logo !== "none" && !r.closed ? (
+      <Logo name={r.logo} height={24} cls="repo-logo" />
+    ) : (
       <span class="repo-icon">
         <Icon name={r.closed ? "lock" : "book"} />
       </span>
     )}
     <h3 class="repo-name">
       <a class="stretch" href={repoUrl(r)} rel="noopener">
-        <span class="repo-owner">{r.owner}/</span>
+        <span class="vh">{r.owner}/</span>
         {r.name}
         <Ext />
       </a>
@@ -49,10 +50,13 @@ const t = useTranslations();
     </span>
     <span class={`status status--${slug(r.status)}`}>{r.status}</span>
     <span>{fill("repo.since", { year: r.year })}</span>
-    {!r.closed && (
-      <span class="repo-gh">
-        <Icon name="github" />
-      </span>
-    )}
+    <span class="repo-org">
+      {!r.closed && (
+        <span class="repo-gh">
+          <Icon name="github" />
+        </span>
+      )}
+      {r.owner}
+    </span>
   </p>
 </article>

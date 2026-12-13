@@ -126,6 +126,18 @@ export const schemasFor = (labels: Labels) => {
        * `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one.
        */
       logo: text,
+      /**
+       * Where `mise run //apps/web:logos` copies the logo from: the address of the version for
+       * light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the
+       * left part, that many pixels wide, for a logo whose mark sits beside its name.
+       */
+      logoFrom: z
+        .strictObject({
+          light: url,
+          dark: url.optional(),
+          keep: z.number().int().positive().optional(),
+        })
+        .optional(),
     })
     .refine((r) => !r.closed || Boolean(r.url), {
       error: "a closed-source project needs a url to link to",

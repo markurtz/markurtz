@@ -83,7 +83,16 @@ export const siteConfig: SiteConfig = {
     },
     { label: "nav.workshop", path: "workshop/" },
     { label: "nav.studio", path: "studio/" },
-    { label: "nav.blog", path: "blog/", around: true },
+    {
+      label: "nav.blog",
+      path: "blog/",
+      around: true,
+      pages: [
+        { label: "nav.posts", path: "blog/" },
+        { label: "nav.explainers", path: "blog/explainers/" },
+        { label: "nav.notes", path: "blog/notes/" },
+      ],
+    },
     { label: "nav.toolkit", path: "toolkit/", around: true },
     { label: "nav.about", path: "about/", around: true },
   ],

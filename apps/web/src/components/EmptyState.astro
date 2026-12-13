@@ -1,0 +1,31 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// What a page shows where its list would be when there is nothing in it yet: the section's icon,
+// one line and an optional way onward, centered in the space the timeline would take. Any page
+// can use it.
+import Icon from "@markurtz/icons/Icon.astro";
+
+interface Props {
+  /** The line: "No experiments posted right now." */
+  title: string;
+  /** The icon above it, by name or alias. */
+  icon?: string | undefined;
+  /** A link onward: where it goes and its words. */
+  link?: readonly [href: string, label: string] | undefined;
+}
+
+const { title, icon, link } = Astro.props;
+---
+
+<div class="empty-state">
+  {icon && <Icon name={icon} />}
+  <p class="empty-state-h">{title}</p>
+  {link && (
+    <a class="empty-state-a" href={link[0]}>
+      {link[1]}
+      <Icon name="arrow-right" />
+    </a>
+  )}
+</div>

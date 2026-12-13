@@ -73,3 +73,8 @@ html:root .art.page-art {
 .ph-art.page-art {
   overflow: hidden;
 }
+/* A page top that will draw itself starts blank: its still is framed for the page, not for the
+   drawing, and would show for a moment before the drawing starts. Reduced motion keeps the still. */
+html[data-art="live"] :is(.ph-art, .edge-art).page-art:not([data-page-art-ready]) > img {
+  visibility: hidden;
+}

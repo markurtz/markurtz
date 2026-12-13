@@ -27,7 +27,6 @@ const t = useTranslations();
     title={copy.title}
     lede={copy.lede}
     meta={copy.meta?.replace("{updated}", content.toolkit.updated)}
-    art="home"
   >
     <div slot="actions" class="tk-all" data-toolkit-all hidden>
       <button class="btn" type="button" data-open-all>
@@ -47,7 +46,7 @@ const t = useTranslations();
           <>
             <article class="card tk-card" id={card.id}>
               <div class="tk-art">
-                <ArtPic kind="heroes" name={card.art ?? art} width={640} height={384} lazy />
+                <ArtPic kind="covers" name={card.art ?? art} width={640} height={384} lazy />
               </div>
               <div class="tk-b">
                 <h3 class="tk-t">
@@ -66,10 +65,9 @@ const t = useTranslations();
                 </p>
               </div>
             </article>
-            <div
+            <section
               class="tk-panel"
               id={`${card.id}-list`}
-              role="region"
               aria-label={card.name}
               data-card={card.id}
             >
@@ -94,7 +92,7 @@ const t = useTranslations();
                   </ul>
                 </div>
               ))}
-            </div>
+            </section>
           </>
         ))}
       </div>

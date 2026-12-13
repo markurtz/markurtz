@@ -587,12 +587,6 @@
 .media-hero .tbd {
   background: color-mix(in srgb, var(--palette-black) 25%, transparent);
 }
-.seg a[hidden] {
-  display: none;
-}
-.seg .seg-sub {
-  font-size: 0.9em;
-}
 
 /* Client gallery: select, quick picks, share one photo, batches */
 .pick {

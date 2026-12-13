@@ -52,6 +52,69 @@
 .toolbar .tb-search {
   flex: 0 1 260px;
 }
+/* A section's topics: a row that opens under the switch, tied to it by a teal line on its left */
+.seg-row {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.2s ease,
+    opacity 0.2s ease,
+    margin 0.2s ease;
+}
+.seg-row[data-open] {
+  grid-template-rows: 1fr;
+  margin: -4px 0 16px;
+  opacity: 1;
+}
+.seg-row-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-height: 0;
+  overflow: hidden;
+  padding-left: 14px;
+  border-left: 2px solid var(--color-accent-fill);
+}
+.seg-row-h {
+  margin-right: 6px;
+  color: var(--color-ink-muted);
+  font: 500 0.75rem/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.seg-row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-size: 0.85rem;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.seg-row a:hover {
+  color: var(--color-ink);
+}
+.seg-row a[aria-current] {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.seg-row i {
+  font: 500 0.75rem/1 var(--font-mono);
+  font-style: normal;
+  color: var(--color-ink-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-row {
+    transition: none;
+  }
+}
 .toolbar .search-box input,
 .toolbar .select select {
   height: 46px;
@@ -273,9 +336,6 @@
     padding-top: 10px;
   }
 }
-.list.is-narrowed [data-pinned] {
-  display: none;
-}
 .empty {
   margin-top: 24px;
   padding: 48px 24px;
@@ -289,6 +349,37 @@
   color: var(--color-ink);
   font-size: 1.1rem;
   font-weight: 650;
+}
+
+/* A list with nothing in it yet: centered where the timeline would be */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: clamp(260px, 40vh, 420px);
+  margin-top: 8px;
+  padding: 48px 24px;
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.empty-state > .icon {
+  width: 40px;
+  height: 40px;
+  color: var(--color-ink-muted);
+}
+.empty-state-h {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.empty-state-a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
 }
 
 /* Pinned band first on list pages, 24px above the filters (Professional final picks) */

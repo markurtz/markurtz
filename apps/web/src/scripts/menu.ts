@@ -11,17 +11,21 @@
 
 import { $$ } from "./dom";
 
+/** The list of pages an arrow opens. */
+const listOf = (b: HTMLElement): HTMLElement | null =>
+  document.getElementById(b.getAttribute("aria-controls") ?? "");
+
+/** Opens or closes one arrow's list. */
+const setOpen = (b: HTMLElement, open: boolean): void => {
+  b.setAttribute("aria-expanded", String(open));
+  const list = listOf(b);
+  if (list) list.hidden = !open;
+};
+
 /** Wires the arrows in the header. */
 export const initMenu = (): void => {
   const arrows = $$<HTMLButtonElement>(".nav-arrow");
   if (arrows.length === 0) return;
-  const listOf = (b: HTMLElement): HTMLElement | null =>
-    document.getElementById(b.getAttribute("aria-controls") ?? "");
-  const setOpen = (b: HTMLElement, open: boolean): void => {
-    b.setAttribute("aria-expanded", String(open));
-    const list = listOf(b);
-    if (list) list.hidden = !open;
-  };
   const closeAll = (except?: HTMLElement): void => {
     for (const b of arrows) if (b !== except) setOpen(b, false);
   };

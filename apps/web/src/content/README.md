@@ -18,7 +18,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
 | `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
 | `src/content/labels.yaml` | The labels file: the only values filters may narrow by. |
-| `src/content/uses.yaml` | `uses.yaml`: the kit page's groups. |
+| `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show their groups. |
 | `src/content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
 | `src/content/media.yaml` | `media.yaml`: every image and film, with its size, alt text, credit and license. |
 | `src/content/pages/<lang>/<page>.md` | Each page's words: front matter for its head and short copy, the body for its prose. |
@@ -76,6 +76,8 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub. |
 | `url` | no | an https address | Where it lives. |
+| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one, `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one. |
+| `logoFrom` | no | fields: `light`, `dark`, `keep` | Where `mise run //apps/web:logos` copies the logo from: the address of the version for light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the left part, that many pixels wide, for a logo whose mark sits beside its name. |
 
 ### research
 
@@ -193,20 +195,21 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 
 ## Single files
 
-### uses.yaml
+### toolkit.yaml
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `updated` | yes | text | When it was last checked, as shown. |
-| `groups` | yes | a list of fields: `name`, `intro`, `items` | The kit, in groups, each with its own heading. |
+| `sections` | yes | a list of fields: `id`, `name`, `art`, `cards` |  |
 
-Each of `groups`:
+Each of `sections`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
+| `id` | yes | text matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` | The card's link, such as `lenses` for `toolkit/#lenses`; a link to it opens it. |
 | `name` | yes | text | Its name, as shown. |
-| `intro` | no | text | A line under the group's heading. |
-| `items` | yes | a list of fields: `icon`, `name`, `model`, `why` | Each thing in the group: its icon, name, model and why I use it. |
+| `art` | yes | text | The card's own drawing, once it has one; until then it shows its section's. |
+| `cards` | yes | a list of fields: `id`, `name`, `summary`, `art`, `hidden`, `groups` |  |
 
 ### accessibility.yaml
 

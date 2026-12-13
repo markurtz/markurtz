@@ -14,3 +14,7 @@ size: f
 pin: true
 order: 2
 logo: guidellm
+logoFrom:
+  light: https://raw.githubusercontent.com/vllm-project/guidellm/main/docs/assets/guidellm-logo-dark.png
+  dark: https://raw.githubusercontent.com/vllm-project/guidellm/main/docs/assets/guidellm-logo-light.png
+  keep: 134
