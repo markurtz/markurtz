@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+import { describe, expect, test } from "vitest";
+import {
+  amountText,
+  celsius,
+  convert,
+  duration,
+  isoDuration,
+  number,
+  unitOf,
+} from "../../../src/lib/recipe-units";
+
+describe("unitOf", { tags: ["sanity"] }, () => {
+  test.each([
+    ["cups", "cup"],
+    [" Tablespoons ", "tbsp"],
+    ["TSP", "tsp"],
+    ["pounds", "lb"],
+    ["fl oz", "fl oz"],
+    ["in", "inch"],
+  ])("spells %j as %j", (unit, spelled) => {
+    expect(unitOf(unit)).toBe(spelled);
+  });
+
+  test("keeps a unit the site doesn't convert as written, trimmed", () => {
+    expect(unitOf(" cloves ")).toBe("cloves");
+    expect(unitOf("")).toBe("");
+  });
+});
+
+describe("number", { tags: ["sanity"] }, () => {
+  test.each([
+    [2, "2"],
+    [1.5, "1 ½"],
+    [0.25, "¼"],
+    [0.33, "⅓"],
+    [2.75, "2 ¾"],
+    [0.9, "⅞"],
+    [1.99, "2"],
+  ])("writes %d as a cook does: %j", (n, text) => {
+    expect(number(n)).toBe(text);
+  });
+
+  test.each([
+    [1234, "1235"],
+    [236.6, "235"],
+    [12.4, "12"],
+    [2.34, "2.3"],
+    [0.5, "0.5"],
+  ])("writes %d for metric as %j", (n, text) => {
+    expect(number(n, true)).toBe(text);
+  });
+});
+
+describe("convert", { tags: ["sanity"] }, () => {
+  test("scales US amounts, ranges included, and spells the unit the usual way", () => {
+    expect(convert({ from: 2, to: 3, unit: "Cups" }, 2, "us")).toEqual({
+      from: 4,
+      to: 6,
+      unit: "cup",
+      metric: false,
+    });
+  });
+
+  test("leaves a fixed amount the same at any scale", () => {
+    expect(convert({ from: 1, unit: "tsp", fixed: true }, 3, "us").from).toBe(1);
+    expect(convert({ from: 1, unit: "oz", fixed: true }, 3, "metric")).toMatchObject({
+      from: 28.35,
+      unit: "g",
+      fixed: true,
+      metric: true,
+    });
+  });
+
+  test("turns a cup into grams when its weight is known, and millilitres when not", () => {
+    expect(convert({ from: 1, unit: "cup" }, 2, "metric", 120)).toMatchObject({
+      from: 240,
+      unit: "g",
+      metric: true,
+    });
+    expect(convert({ from: 1, unit: "cup" }, 1, "metric")).toMatchObject({
+      from: 236.6,
+      unit: "ml",
+    });
+  });
+
+  test("turns weights into grams and lengths into centimetres, ranges included", () => {
+    const oz = convert({ from: 2, to: 4, unit: "ounces" }, 1, "metric");
+    expect(oz.unit).toBe("g");
+    expect(oz.from).toBeCloseTo(56.7);
+    expect(oz.to).toBeCloseTo(113.4);
+    expect(convert({ from: 9, unit: "inches" }, 1, "metric")).toMatchObject({
+      from: 22.86,
+      unit: "cm",
+    });
+  });
+
+  test("moves to kilograms and litres from a thousand up", () => {
+    const lb = convert({ from: 4, unit: "lb" }, 1, "metric");
+    expect(lb.unit).toBe("kg");
+    expect(lb.from).toBeCloseTo(1.8144);
+    const quart = convert({ from: 1, unit: "quart" }, 2, "metric");
+    expect(quart.unit).toBe("l");
+    expect(quart.from).toBeCloseTo(1.8928);
+  });
+
+  test("leaves spoons and counts as they are in metric", () => {
+    expect(convert({ from: 2, unit: "tbsp" }, 2, "metric")).toEqual({
+      from: 4,
+      to: undefined,
+      unit: "tbsp",
+      metric: false,
+    });
+    expect(convert({ from: 2, to: 3, unit: "cloves" }, 0.5, "metric")).toMatchObject({
+      from: 1,
+      to: 1.5,
+      metric: false,
+    });
+  });
+});
+
+describe("amountText", { tags: ["sanity"] }, () => {
+  test.each([
+    [{ from: 1.5, unit: "cup" }, "1 ½ cups"],
+    [{ from: 1, unit: "cup" }, "1 cup"],
+    [{ from: 2, to: 3, unit: "cloves" }, "2–3 cloves"],
+    [{ from: 2, unit: "pint" }, "2 pints"],
+    [{ from: 1, unit: "quart" }, "1 quart"],
+    [{ from: 9, unit: "inch" }, "9 inches"],
+    [{ from: 1, unit: "" }, "1"],
+  ])("writes %j as %j", (a, text) => {
+    expect(amountText(a)).toBe(text);
+  });
+
+  test("writes metric amounts as decimals", () => {
+    expect(amountText({ from: 453.6, unit: "g" }, true)).toBe("455 g");
+    expect(amountText({ from: 1.8144, unit: "kg" }, true)).toBe("1.8 kg");
+  });
+});
+
+describe("celsius", { tags: ["sanity"] }, () => {
+  test("switches oven temperatures to Celsius, to the nearest five", () => {
+    expect(celsius("Bake at 350°F for an hour.")).toBe("Bake at 175°C for an hour.");
+    expect(celsius("Heat to 425 °F, then 375°F.")).toBe("Heat to 220°C, then 190°C.");
+  });
+
+  test("leaves other words alone", () => {
+    expect(celsius("Rest 10 minutes.")).toBe("Rest 10 minutes.");
+  });
+});
+
+describe("duration", { tags: ["sanity"] }, () => {
+  test.each([
+    [45, "45 min"],
+    [60, "1 hr"],
+    [75, "1 hr 15 min"],
+    [0, "0 min"],
+  ])("reads %d minutes as %j", (minutes, text) => {
+    expect(duration(minutes)).toBe(text);
+  });
+});
+
+describe("isoDuration", { tags: ["sanity"] }, () => {
+  test.each([
+    [45, "PT45M"],
+    [60, "PT1H"],
+    [75, "PT1H15M"],
+    [0, "PT0M"],
+  ])("writes %d minutes as %j", (minutes, text) => {
+    expect(isoDuration(minutes)).toBe(text);
+  });
+});
