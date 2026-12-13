@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A GitHub-style repository card, with the project's own logo where it has one.
+// A repository as a full-width row, like a paper's: the project's mark in a tile, then a line with
+// its owner and my part in it, its language, status and first year, then its name and what it does.
 import Ext from "./Ext.astro";
 import Held from "./Held.astro";
-import Icon from "@markurtz/icons/Icon.astro";
-import Logo from "./Logo.astro";
+import LogoTile from "./LogoTile.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, repoUrl } from "../lib/cards";
 import type { Repo } from "../lib/content";
@@ -23,14 +23,19 @@ const t = useTranslations();
 ---
 
 <article class={r.closed ? "card repo repo--closed" : "card repo"} id={withId ? r.id : undefined}>
-  <div class="repo-top">
-    {r.logo !== "none" && !r.closed ? (
-      <Logo name={r.logo} height={24} cls="repo-logo" />
-    ) : (
-      <span class="repo-icon">
-        <Icon name={r.closed ? "lock" : "book"} />
+  <LogoTile logo={r.closed ? "none" : r.logo} icon={r.closed ? "lock" : "book"} />
+  <div class="repo-body">
+    <p class="repo-top">
+      <span class="repo-eye">
+        {r.owner} · {r.closed ? t("repo.closedBadge") : r.role}
       </span>
-    )}
+      <span class="lang">
+        <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
+        {r.lang}
+      </span>
+      <span class={`status status--${slug(r.status)}`}>{r.status}</span>
+      <span>{fill("repo.since", { year: r.year })}</span>
+    </p>
     <h3 class="repo-name">
       <a class="stretch" href={repoUrl(r)} rel="noopener">
         <span class="vh">{r.owner}/</span>
@@ -38,25 +43,8 @@ const t = useTranslations();
         <Ext />
       </a>
     </h3>
-    <span class="badge">{r.closed ? t("repo.closedBadge") : r.role}</span>
+    <p class="repo-desc">
+      <Held text={r.desc} />
+    </p>
   </div>
-  <p class="repo-desc">
-    <Held text={r.desc} />
-  </p>
-  <p class="repo-foot">
-    <span class="lang">
-      <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
-      {r.lang}
-    </span>
-    <span class={`status status--${slug(r.status)}`}>{r.status}</span>
-    <span>{fill("repo.since", { year: r.year })}</span>
-    <span class="repo-org">
-      {!r.closed && (
-        <span class="repo-gh">
-          <Icon name="github" />
-        </span>
-      )}
-      {r.owner}
-    </span>
-  </p>
 </article>

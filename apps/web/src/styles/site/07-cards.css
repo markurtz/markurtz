@@ -71,19 +71,91 @@
   display: flex;
 }
 
-/* Repository */
+/* Repository: a full-width row, like a paper's, with the project's mark in a tile */
 .repo {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: 20px 22px;
+}
+.repo .ltile {
+  margin-top: 2px;
+}
+.repo-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px 22px;
+  gap: 6px;
+  min-width: 0;
 }
 .repo-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.86rem;
 }
+.repo-eye {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+.repo-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.repo-name a {
+  color: var(--color-ink);
+}
+.repo:hover .repo-name a,
+.repo:focus-within .repo-name a {
+  color: var(--color-link);
+}
+.repo-desc {
+  max-width: 72ch;
+  margin: 0;
+  color: color-mix(in srgb, var(--color-ink) 80%, var(--color-bg));
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+@media (max-width: 599px) {
+  .repo {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 14px;
+    padding: 18px;
+  }
+  .repo-eye {
+    flex-basis: 100%;
+  }
+}
+.lang {
+  display: inline-flex;
+  align-items: center;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.dot--python {
+  background: var(--palette-lang-python);
+}
+.dot--rust {
+  background: var(--palette-lang-rust);
+}
+.dot--java {
+  background: var(--palette-lang-java);
+}
+
 /* A project's own logo: the theme picks its light or dark version */
 .logo {
   display: inline-flex;
@@ -118,95 +190,96 @@
 :root[data-theme="dark"] .logo--invert img {
   filter: invert(1);
 }
-/* A project's mark sits where the book icon would, the same size, before its name */
-.repo-logo {
-  justify-content: center;
-  width: 24px;
-  height: 24px;
+
+/* A project's mark in a tile: its shape in one ink, its own colors while the card is hovered */
+.ltile {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-ink);
 }
-.repo-logo img {
-  max-width: 24px;
-  max-height: 24px;
+:root[data-theme="dark"] .ltile {
+  background: color-mix(in srgb, var(--palette-white) 5%, var(--color-surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ltile {
+    background: color-mix(in srgb, var(--palette-white) 5%, var(--color-surface));
+  }
+}
+.ltile-ink,
+.ltile .logo {
+  grid-area: 1 / 1;
+}
+.ltile-ink {
+  display: block;
+  width: 26px;
+  height: 26px;
+  transition: opacity var(--duration-base);
+}
+.ltile .logo {
+  opacity: 0;
+  transition: opacity var(--duration-base);
+}
+.ltile .logo img {
   width: auto;
+  max-width: 28px;
+  max-height: 28px;
 }
-.cp-media .cp-logo img {
-  max-width: 52px;
-  max-height: 36px;
+.card:hover .ltile .logo,
+.card:focus-within .ltile .logo {
+  opacity: 1;
+}
+.card:hover .ltile-ink,
+.card:focus-within .ltile-ink {
+  opacity: 0;
+}
+.ltile--icon {
+  color: var(--color-ink-muted);
+}
+.ltile--icon .icon {
+  width: 22px;
+  height: 22px;
+}
+.ltile--lg {
+  width: 56px;
+  height: 56px;
+}
+.ltile--lg .ltile-ink,
+.ltile--lg .logo img {
+  width: 32px;
+  max-width: 32px;
+  height: 32px;
+  max-height: 32px;
+}
+.ltile--lg .logo img {
   width: auto;
   height: auto;
-  object-fit: contain;
 }
-.repo-icon {
-  color: var(--color-ink-muted);
-  display: flex;
+@media (max-width: 599px) {
+  .repo .ltile {
+    width: 36px;
+    height: 36px;
+  }
+  .repo .ltile-ink {
+    width: 20px;
+    height: 20px;
+  }
+  .repo .ltile .logo img {
+    max-width: 22px;
+    max-height: 22px;
+  }
 }
-.repo-icon .icon {
-  width: 18px;
-  height: 18px;
-}
-.repo-name {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 1.05rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-.repo-name a {
-  color: var(--color-link);
-}
-.repo-top .badge {
-  margin-left: auto;
-}
-.repo-desc {
-  flex: 1;
-  color: color-mix(in srgb, var(--color-ink) 80%, var(--color-bg));
-  font-size: 0.95rem;
-  line-height: 1.55;
-}
-.repo-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  color: var(--color-ink-muted);
-  font-size: 0.85rem;
-}
-.lang {
-  display: inline-flex;
-  align-items: center;
-}
-.dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 6px;
-  border-radius: 50%;
-}
-.dot--python {
-  background: var(--palette-lang-python);
-}
-.dot--rust {
-  background: var(--palette-lang-rust);
-}
-.dot--java {
-  background: var(--palette-lang-java);
-}
-.repo-gh {
-  display: flex;
-}
-.repo-org {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  margin-left: auto;
-  color: var(--color-ink-muted);
-}
-.repo-gh .icon {
-  width: 16px;
-  height: 16px;
+@media (prefers-reduced-motion: reduce) {
+  .ltile-ink,
+  .ltile .logo {
+    transition: none;
+  }
 }
 
 /* Paper or patent: a full-width card */

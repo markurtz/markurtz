@@ -245,6 +245,9 @@
   padding: 10px 14px 10px 10px;
   overflow: hidden;
 }
+.cp-tile {
+  margin: 4px 0 4px 4px;
+}
 .cp-media {
   flex: 0 0 64px;
   display: grid;
@@ -388,9 +391,6 @@
 }
 .rc-cite {
   margin-left: auto;
-}
-.repo--closed .repo-icon {
-  color: var(--color-ink-muted);
 }
 
 /* Client gallery filters */
