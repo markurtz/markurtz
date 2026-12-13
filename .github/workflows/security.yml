@@ -2,7 +2,10 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Security: CodeQL (pull requests, main and Mondays), and the daily full-history
 # scans (`mise run scan`: gitleaks, mise audit, osv-scanner, zizmor), which run
-# even when main has not changed, since new advisories arrive every day.
+# even when main has not changed, since new advisories arrive every day. A daily
+# finding fails the run and opens an issue; the code scanning alerts come from
+# ci.yml's scan jobs, which also run on pull requests, so a pull request's check
+# compares with main's the same configuration.
 name: Security
 
 on:
@@ -68,7 +71,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,13 +83,7 @@ jobs:
       - name: Run full-history and advisory security scans
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise run scan --sarif-dir .reports/sarif
-      - name: Upload the SARIF reports to code scanning
-        if: ${{ !env.ACT && (!cancelled() && hashFiles('.reports/sarif/*.sarif') != '') }}
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        with:
-          sarif_file: .reports/sarif
-          category: scans
+        run: mise run scan
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
         if: ${{ always() }}
