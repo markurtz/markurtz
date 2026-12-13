@@ -14,7 +14,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 import { siteConfig } from "../../src/site.config";
-import { tagProblem } from "../../../../tests/helpers/tags";
+import { tagProblem } from "@markurtz/testing/tags";
 
 export { expect };
 

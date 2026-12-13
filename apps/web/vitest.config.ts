@@ -5,7 +5,7 @@
 // The site's Vitest setup (tests/README.md), run from apps/web/. Three projects, one per kind of
 // run:
 //
-// - unit: tests/unit/ in jsdom, with the packages' unit tests. Astro components render through the container API, so the
+// - unit: tests/unit/ in jsdom. Astro components render through the container API, so the
 //   config comes from Astro's (getViteConfig).
 // - browser: tests/unit/**/*.browser.test.ts in Chromium, for the art scripts, which measure SVG
 //   geometry that jsdom lacks.
@@ -13,14 +13,13 @@
 //
 // MSW answers every request a unit or integration test makes and fails the test on any request
 // without a handler, so no test reaches the network. Each test carries one intent tag and at most
-// one cadence tag; `web:test` selects by them. Coverage thresholds come from the policy in
+// one cadence tag; the site's test task selects by them. Coverage thresholds come from the policy in
 // .config/coverage.toml.
-import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
-import { readPolicy } from "../../.mise/tasks/lib/coverage.ts";
-import { TAGS } from "../../tests/helpers/tags.ts";
+import { readPolicy } from "../../.mise/lib/coverage.ts";
+import { TAGS } from "@markurtz/testing/tags";
 
 const policy = readPolicy(fileURLToPath(new URL("../../.config/coverage.toml", import.meta.url)));
 
@@ -38,8 +37,6 @@ const BROWSER_CONNECT_TIMEOUT = 300_000;
 const LOOPBACK = "127.0.0.1";
 /** Chromium's flag that sends "localhost" to LOOPBACK (Vite still names its address localhost). */
 const LOCALHOST_RULE = `--host-resolver-rules=MAP localhost ${LOOPBACK}`;
-/** The packages' unit tests, which run with the site's until the packages get a block of their own. */
-const PACKAGE_TESTS = "../../packages/*/tests/unit/**/*.test.ts";
 
 export default getViteConfig({
   resolve: {
@@ -58,7 +55,7 @@ export default getViteConfig({
         test: {
           name: "unit",
           environment: "./tests/helpers/jsdom-ssr.ts",
-          include: ["tests/unit/**/*.test.ts", PACKAGE_TESTS],
+          include: ["tests/unit/**/*.test.ts"],
           exclude: [BROWSER_TESTS],
           setupFiles: ["./tests/helpers/setup.ts"],
         },
@@ -99,23 +96,13 @@ export default getViteConfig({
     ],
     coverage: {
       provider: "v8",
-      // All running code: the site, the art scripts and the packages. Astro components can't be
-      // measured; each has a render test instead. The mise helpers are the repo's (repo:test).
-      include: ["src/**/*.{ts,js}", "../../packages/*/src/**/*.ts"],
+      // All running code: the site, its art scripts and its own mise helpers. Astro components
+      // can't be measured; each has a render test instead. Each package covers itself.
+      include: ["src/**/*.{ts,js}", ".mise/lib/**/*.ts"],
       exclude: ["**/*.d.ts"],
-      allowExternal: true,
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage",
-      // Each package is held to the policy on its own too, so one can't hide behind the rest.
-      thresholds: {
-        ...policy.thresholds,
-        ...Object.fromEntries(
-          readdirSync("../../packages").map((name) => [
-            `../../packages/${name}/src/**`,
-            policy.thresholds,
-          ]),
-        ),
-      },
+      thresholds: policy.thresholds,
     },
   },
 });

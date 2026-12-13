@@ -17,8 +17,8 @@ import {
   SOURCE,
   type Group,
 } from "../../src/generate";
-import { captureConsole } from "../../../../tests/helpers/console";
-import { readIn, repoFile, tempDir } from "../../../../tests/helpers/fs";
+import { captureConsole } from "@markurtz/testing/console";
+import { readIn, repoFile, tempDir } from "@markurtz/testing/fs";
 
 const tokens = (): Record<string, Group> => JSON.parse(repoFile(SOURCE)) as Record<string, Group>;
 

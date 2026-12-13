@@ -22,7 +22,7 @@ import {
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
 import { buildFilm, buildImage, buildWork } from "../../helpers/builders";
-import { captureConsole } from "../../../../../tests/helpers/console";
+import { captureConsole } from "@markurtz/testing/console";
 import { withRecords } from "../../helpers/content";
 import { server } from "../../helpers/setup";
 

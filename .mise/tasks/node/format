@@ -9,8 +9,8 @@
 #
 # oxfmt's npm build: it formats .astro files with @astrojs/compiler-rs.
 set -euo pipefail
-# shellcheck source=.mise/tasks/lib/task.sh
-source .mise/tasks/lib/task.sh
+# shellcheck source=.mise/lib/task.sh
+source .mise/lib/task.sh
 
 mode=--write
 if [ "${usage_check:-false}" = "true" ]; then mode=--check; fi

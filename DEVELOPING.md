@@ -49,26 +49,29 @@ File paths limit `format`, `lint` and `check`, such as `mise run format README.m
 
 ## How the tasks are laid out
 
-The tasks run in three tiers. A root verb runs the same-named task of `repo`, each app and each tool; such a task runs its own tools and calls the toolchain tasks its files need, passing its paths.
+The tasks run in three tiers. A root verb runs the same-named task of `repo` and of every project, each in its own folder; such a task runs its own tools and calls the node tasks its files need, passing its paths. Every project keeps its tools and tasks in a `.mise/` of its own beside its code.
 
-| Block   | Kind                 | What it holds                                                                                                                                                                                                                               | Tasks                                                                                              |
-| :------ | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------- |
-| `repo`  | The root's own block | Every file no other block owns: the top-level Markdown, the workflows, `.config/` and `.mise/`                                                                                                                                              | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                                 |
-| `web`   | App                  | The Astro site in `apps/web/` (`src/`, `apps/web/src/content/`, `tests/`), and the libraries in `packages/`: [icons](packages/icons/README.md), [tokens](packages/tokens/README.md) and [media-contract](packages/media-contract/README.md) | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                               |
-| `api`   | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                                                                                                         | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                               |
-| `infra` | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                                                                                                    | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and the block-only `plan` and `apply` |
-| `media` | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                                                                                                                | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and the block-only `studio` and `gallery`      |
-| `node`  | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                                                                                                            | `setup`, `format`, `clean`, `lint`, `scan`                                                         |
+| Block      | Kind                 | What it holds                                                                                                                                              | Tasks                                                                                        |
+| :--------- | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| `repo`     | The root's own block | Every file no project owns: the top-level Markdown, the workflows, `.config/` and `.mise/`, with their tests in `.github/tests/` and `.mise/tests/`         | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                           |
+| `web`      | App                  | The Astro site in `apps/web/` (`src/`, `src/content/`, `tests/`)                                                                                           | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                         |
+| `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                        | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                         |
+| `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                       | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                           |
+| `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                   | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply`  |
+| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                               | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and its own `studio` and `gallery`       |
+| `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                          |
+| `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                           | `setup`, `format`, `clean`, `lint`, `scan`                                                   |
 
-Run one block with `mise run <block>:<task>`, such as `mise run web:lint`, or a toolchain task over some paths, such as `mise run node:format apps/web/src/`. `mise tasks ls` lists the verbs and the block tasks, and `mise tasks ls --hidden` adds the toolchain tasks.
+Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`, `mise run //tools/media:studio`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
 
 Key locations:
 
-- `.mise/config.toml`: settings, `[env]` and the nine verbs, which only forward their flags and paths.
-- `.mise/tasks/<block>/`: every block task, one file each, such as `repo/lint`. The toolchain tasks set `#MISE hide=true`.
-- `lib/` folders beside them hold helpers that mise does not list as tasks: `tasks/lib/task.sh` holds the shared bash helpers (`step` runs and labels one check, `select_files` picks the files a task works on). For `repo:format`, `packages/tokens/src/generate.ts` writes the brand tokens, `tasks/repo/lib/readme.ts` the README's site blocks and, through `content-guide.ts`, `apps/web/src/content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
-- `tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
-- `.mise/conf.d/`: the tool pins, one file per block (`repo.toml`, `node.toml`, `media.toml`, `infra.toml`).
+- `.mise/config.toml`: settings, `[env]`, the nine verbs, which only forward their flags and paths, and the shared TypeScript tasks (`ts:<verb>`) every TypeScript project extends.
+- `<project>/.mise/config.toml`: a project's tools and tasks, such as `apps/web/.mise/config.toml`; its scripts are in `tasks/` and their helpers in `lib/` beside it.
+- `.mise/tasks/repo/` and `.mise/tasks/node/`: the repo's own tasks and the node tasks, one file each. The node tasks set `#MISE hide=true`.
+- `.mise/lib/` holds what every project's tasks share: `task.sh` (`step` runs and labels one check, `select_files` picks the files a task works on), `verb.sh` (the root verbs) and the TypeScript tasks' scripts in `ts/`. For `repo:format`, `packages/tokens/src/generate.ts` writes the brand tokens, `.mise/tasks/repo/lib/readme.ts` the README's site blocks and, through `content-guide.ts`, `apps/web/src/content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
+- `.mise/tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
+- `.mise/conf.d/`: the root's tool pins (`repo.toml`, `node.toml`); `mise.lock` pins every project's.
 - `.config/`: each tool's configuration.
 
 Each folder has a short README: [.config](.config/README.md) (which tool reads which file), [.mise](.mise/README.md) (the layout and how to add a tool, task or helper), [.github](.github/WORKFLOWS.md) (the workflows, actions and settings; named WORKFLOWS.md, because GitHub would show a README there in place of the repository's own) and [.devcontainer](.devcontainer/README.md).
@@ -81,13 +84,13 @@ Each folder has a short README: [.config](.config/README.md) (which tool reads w
 | `packages/`    | Code that two or more of the others import. It never runs by itself                                                                                             |
 | `tools/`       | Full packages that are run but never deployed or imported. A tool imports only from `packages/`                                                                 |
 | `infra/`       | The Cloudflare account                                                                                                                                          |
-| `.mise/tasks/` | The tasks, with the small helpers only one task needs                                                                                                           |
+| `tests/`       | The tests that need two projects at once: the client Worker with the site's build                                                                              |
 
-Each app, package and tool keeps its own `package.json`, README, `src/` and `tests/`. Only code that two of them share becomes a package. The lint checks these rules (`tests/unit/source/`).
+Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/` and `tests/`. Only code that two of them share becomes a package. The lint checks these rules (`apps/web/tests/unit/source/` and `.mise/tests/unit/rules/`).
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. `media:studio`, `media:gallery` and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. `studio`, `gallery` and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable                                                                     | What it does                                                                                                                                                                                                                                       |
 | :--------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -100,7 +103,7 @@ mise loads a local `.env` (ignored by git) if you keep one. `media:studio`, `med
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
 | `MEDIA_DRIVER`, `R2_*`                                                       | Where `media:studio` uploads: see [Photos and films](#photos-and-films).                                                                                                                                                                           |
 | `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `media:gallery` signs links with and uploads to: see [Client galleries](#client-galleries).                                                                                                                                                   |
-| `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `infra:plan` and `infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                                   |
+| `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                                   |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 
@@ -121,10 +124,10 @@ One thing is managed in the dashboard: the media bucket's domain, media.markurtz
 
 | Task                   | What it does                                                                                                                                                         | Needs                                                               |
 | :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| `mise run infra:lint`  | Validates the files. Part of `mise run lint`                                                                                                                         | Nothing                                                             |
-| `mise run infra:test`  | `--unit` checks the files with a fake provider, `--int` makes a read-only plan and fails on a change nobody expects, and `--e2e` checks what the live domains answer | Nothing for `--unit` and `--e2e`; `infra:plan`'s tokens for `--int` |
-| `mise run infra:plan`  | Shows what would change in the account and saves the plan to `infra/dist/tfplan`. `--drift` exits 2 when anything would                                              | The read-only token and the state token                             |
-| `mise run infra:apply` | Applies `infra/dist/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on                                                | The write token and the state token                                 |
+| `mise run lint --block infra`  | Validates the files. Part of `mise run lint`                                                                                                                         | Nothing                                                             |
+| `mise run test --block infra`  | `--unit` checks the files with a fake provider, `--int` makes a read-only plan and fails on a change nobody expects, and `--e2e` checks what the live domains answer | Nothing for `--unit` and `--e2e`; `infra:plan`'s tokens for `--int` |
+| `mise run //infra:plan`  | Shows what would change in the account and saves the plan to `infra/dist/tfplan`. `--drift` exits 2 when anything would                                              | The read-only token and the state token                             |
+| `mise run //infra:apply` | Applies `infra/dist/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on                                                | The write token and the state token                                 |
 
 Resources that hold data (the zones and the buckets) are marked so OpenTofu refuses to destroy them. A resource that already exists in the account gets an `import` block in `infra/imports.tf`, and its first plan must show it as an import with nothing to add, change or destroy.
 
@@ -156,13 +159,13 @@ Every merge to `main` plans the account against `main`'s `infra/` and applies th
 
 A Worker's domain or routes can only be made once wrangler has deployed it, so `infra/settings.auto.tfvars` switches each environment on separately:
 
-1. **Dev's site.** Deploy main once (`WEB_PREVIEW=1 SITE_URL=https://dev.markurtz.com/ mise run web:build`, then `pnpm --dir apps/api exec wrangler deploy --config ../web/wrangler.jsonc --env dev`), add `"dev"` to `enable_site_domains`, and plan and apply. dev.markurtz.com then serves main, never indexed or counted.
+1. **Dev's site.** Deploy main once (`WEB_PREVIEW=1 SITE_URL=https://dev.markurtz.com/ mise run build --block web`, then `pnpm --dir apps/api exec wrangler deploy --config ../web/wrangler.jsonc --env dev`), add `"dev"` to `enable_site_domains`, and plan and apply. dev.markurtz.com then serves main, never indexed or counted.
 2. **The client Worker**, per environment: deploy it (`pnpm --dir apps/api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
 3. **Production's site** is on, since the cut-over from GitHub Pages ([Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages)).
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `media:gallery`, which refuses to run in CI.
+A client gets one link, `https://markurtz.com/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `mise run //tools/media:gallery`, which refuses to run in CI.
 
 ### Set up (once)
 
@@ -209,8 +212,8 @@ photos: # optional: a range or one photo overrides its part
 Tags (`who`, `where`, `kind`) are never required: a gallery with none works, and a facet with no tags is left out of the Filter menu. Then:
 
 ```bash
-mise run media:gallery --make ~/Pictures/smith-wedding     # upload; run again to add a delivery
-mise run media:gallery --mint smith-wedding --download     # print the client link
+mise run //tools/media:gallery --make ~/Pictures/smith-wedding     # upload; run again to add a delivery
+mise run //tools/media:gallery --mint smith-wedding --download     # print the client link
 ```
 
 Running `--make` again on the same folder with more photos adds them as a new dated delivery; photos already there keep theirs. A photo taken out of the folder leaves the gallery, with its files. A photo edited under the same name isn't sent again: give it a new name. Photos are JPEG, TIFF or PNG; export HEIC first. A part whose first photo isn't there yet waits for the delivery that has it. The gallery's id is the folder's name unless `gallery.yaml` sets `id`.
@@ -229,7 +232,7 @@ A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip,
 
 ### Check the whole flow on dev
 
-Before a release, `MEDIA_E2E=1 mise run media:test --e2e` makes a sample gallery on the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
+Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` makes a sample gallery on the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
 
 ### Limits
 
@@ -241,7 +244,7 @@ If a secret might have leaked, every link signed with it can be forged. Set a ne
 
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. `mise run media:studio <folder>` checks each photo's metadata, sizes it, uploads it and writes its entry in `apps/web/src/content/media.yaml`; you commit that file.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. `mise run //tools/media:studio <folder>` checks each photo's metadata, sizes it, uploads it and writes its entry in `apps/web/src/content/media.yaml`; you commit that file.
 
 ### Set up the bucket (once)
 
@@ -268,8 +271,8 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 ### Add or update an album
 
 ```bash
-mise run media:studio ~/Pictures/antarctica
-mise run media:studio ~/Pictures/"Petermann Island" --album antarctica
+mise run //tools/media:studio ~/Pictures/antarctica
+mise run //tools/media:studio ~/Pictures/"Petermann Island" --album antarctica
 ```
 
 Point the helper at a folder of photos (and at most one `.mp4` film) for one Studio album. The album is the folder's name when that is an album's slug (`apps/web/src/content/studio/<slug>.yaml`); otherwise name it with `--album`. Run it again whenever the folder changes: it keeps the album in step with the folder and never repeats an upload.
@@ -296,9 +299,9 @@ Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/16
 
 The helper saves `media.yaml`, the album file and `apps/web/src/content/media-retired.yaml` together after each photo, so a run that stops halfway leaves them agreeing. Review them with `git diff` and commit them.
 
-The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `apps/web/src/content/media-retired.yaml` with the day they were retired. After 30 days, `mise run media:studio --clean` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
+The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `apps/web/src/content/media-retired.yaml` with the day they were retired. After 30 days, `mise run //tools/media:studio --clean` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
 
-Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run media:studio --previews`: it makes each missing one from the photo in `apps/web/src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
+Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run //tools/media:studio --previews`: it makes each missing one from the photo in `apps/web/src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
 
 Without `MEDIA_DRIVER=r2` the files go to `apps/web/public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 
@@ -364,7 +367,7 @@ The deploy passes the token to the build, and only the build for the site root u
 
 The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/WORKFLOWS.md#dry-runs).
 
-`repo:test --int` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
+`mise run test --int --block repo` checks the Markdown links with lychee: internal links offline, and external ones too at `--weekly` (needs the network).
 
 ## Git Hook
 

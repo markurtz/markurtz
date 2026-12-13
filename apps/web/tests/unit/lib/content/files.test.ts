@@ -19,7 +19,7 @@ import {
   splitPage,
 } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
-import { tempDir } from "../../../../../../tests/helpers/fs";
+import { tempDir } from "@markurtz/testing/fs";
 import { buildHostedEntry } from "../../../helpers/builders";
 
 /** A copy of src/content/ to break. */

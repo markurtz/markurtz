@@ -12,8 +12,8 @@
 # tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
 # Last, the dev container's VS Code settings and extensions are copied from .vscode/.
 set -euo pipefail
-# shellcheck source=.mise/tasks/lib/task.sh
-source .mise/tasks/lib/task.sh
+# shellcheck source=.mise/lib/task.sh
+source .mise/lib/task.sh
 
 check=${usage_check:-false}
 if [ "$check" = "true" ]; then
@@ -42,7 +42,7 @@ select_shell
 if [ -n "${FILES[*]:-}" ]; then
 	step shell shfmt "${shfmt[@]}" "${FILES[@]}"
 fi
-select_files '(\.json[c5]?|^(\.mise/tasks|tests)/.*\.[cm]?[jt]s)$'
+select_files '(\.json[c5]?|^(\.mise/(tasks|lib|tests)|\.github/tests)/.*\.[cm]?[jt]s)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi

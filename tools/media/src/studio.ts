@@ -3,7 +3,7 @@
 
 /**
  * Syncs a folder of photos and films with its Studio album:
- * `mise run media:studio <folder>`, or `node tools/media/src/studio.ts <folder>`.
+ * `mise run //tools/media:studio <folder>`, or `node tools/media/src/studio.ts <folder>`.
  *
  * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`. Each
  * file is matched by name to the album's entries in apps/web/src/content/media.yaml, which record the file
@@ -924,7 +924,7 @@ export interface RunResult {
 
 const RETIRED_HEADER = `# Files on the media host that media.yaml no longer names: a replaced photo's old version, or a
 # pruned photo. A release built before the change may still show them, so they stay ${RETIRE_DAYS} days;
-# then \`mise run media:studio --clean\` deletes them. media:studio writes this file.
+# then \`mise run //tools/media:studio --clean\` deletes them. media:studio writes this file.
 `;
 
 /** One retired file, and the day (YYYY-MM-DD) it was taken out of media.yaml. */
@@ -1127,7 +1127,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   const waiting = retiredIn(retiredDoc).filter((r) => due(r.value.since, now)).length;
   if (waiting)
     log(
-      `note     ${waiting} retired file(s) are past ${RETIRE_DAYS} days: mise run media:studio --clean deletes them`,
+      `note     ${waiting} retired file(s) are past ${RETIRE_DAYS} days: mise run //tools/media:studio --clean deletes them`,
     );
   if (missing.size && !o.allowMissing)
     throw new Error(`${missing.size} photo(s) still have gaps: fix them, or pass --allow-missing`);

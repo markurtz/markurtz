@@ -67,7 +67,7 @@ jobs:
         env:
           WEB_PREVIEW: "1"
           SITE_URL: https://dev.markurtz.com/
-        run: mise run web:build
+        run: mise run build --block web
       # The work is in .github/scripts/deploy.mjs, with its tests.
       - name: Build the newest release
         if: ${{ inputs.environment == 'production' }}

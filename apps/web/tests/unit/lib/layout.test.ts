@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 import { siteConfig } from "../../../src/site.config";
-import { withEnv } from "../../../../../tests/helpers/env";
+import { withEnv } from "@markurtz/testing/env";
 
 type Layout = typeof import("../../../src/lib/layout");
 

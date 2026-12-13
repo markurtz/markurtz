@@ -7,7 +7,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach } from "vitest";
 import { resetStrings } from "../../src/scripts/strings";
 import { addClientStrings } from "./page";
-export { server } from "../../../../tests/helpers/setup-node";
+export { server } from "@markurtz/testing/setup-node";
 
 beforeEach(() => {
   resetStrings();

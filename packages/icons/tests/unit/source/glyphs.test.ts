@@ -29,7 +29,7 @@ const hash = (text: string): string => createHash("sha256").update(text).digest(
 
 describe("the icon set", { tags: ["smoke"] }, () => {
   test("every glyph has a source file, and every source file is listed", () => {
-    const files = readdirSync(new URL("../../../src/glyphs/", import.meta.url))
+    const files = readdirSync(new URL("../../../src/glyphs", import.meta.url))
       .filter((f) => f !== "index.ts")
       .map((f) => f.replace(/\.ts$/, ""))
       .toSorted();

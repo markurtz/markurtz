@@ -11,8 +11,8 @@
 # GH_TOKEN). SECURITY_OFFLINE=1 skips the scanners that need the network.
 # --settings instead compares GitHub's live settings with .github/settings.toml.
 set -euo pipefail
-# shellcheck source=.mise/tasks/lib/task.sh
-source .mise/tasks/lib/task.sh
+# shellcheck source=.mise/lib/task.sh
+source .mise/lib/task.sh
 
 if [ "${usage_settings:-false}" = "true" ]; then
 	step settings node .mise/tasks/repo/lib/settings.ts drift

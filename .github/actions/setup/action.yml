@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Every job's first step after checkout. It starts the egress firewall with the
 # hosts .github/egress-hosts.txt lists for it, installs
-# the pinned tools with mise (from mise.lock once it exists), restores the pnpm
-# and Playwright caches, and runs plain `mise run setup`. `cache` sets the trust
+# the pinned tools with mise (from mise.lock once it exists): the root's, and the job's
+# project's with `block`. It restores the pnpm
+# and Playwright caches, and runs `mise run setup` for the repo and the job's project. `cache` sets the trust
 # level: `write` on main and the periodic runs, `read` for pull requests, `none`
 # for release jobs, so a poisoned cache can never reach a release. Empty picks
 # write on main and read anywhere else.
@@ -28,10 +29,18 @@ inputs:
     required: false
     default: "false"
   save-tools:
-    description: "Save the mise tool cache even when `cache` is read: ci.yml's first job installs the tools once, in the run's own cache scope, for the jobs after it"
+    description: "Save the mise tool cache even when `cache` is read: ci.yml's first job installs every project's tools once, in the run's own cache scope, for the jobs after it"
     required: false
     default: "false"
+  block:
+    description: "The job's project, by its folder's name (web, infra, media): mise installs the root's tools and that project's own. Empty, or one with no tools of its own: the root's only"
+    required: false
+    default: ""
 
+outputs:
+  project:
+    description: "The job's project folder (apps/web, infra, tests), or . for the root's"
+    value: ${{ steps.project.outputs.dir }}
 runs:
   using: composite
   steps:
@@ -80,6 +89,19 @@ runs:
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
         allowed-domains: |-
           ${{ steps.hosts.outputs.list }}
+    # The project's folder, whose .mise/ names the tools it alone needs (OpenTofu for infra,
+    # exiftool and ffmpeg for media); other jobs install only the root's.
+    - name: Find the job's project
+      id: project
+      shell: bash
+      env:
+        BLOCK: ${{ inputs.block }}
+      run: |
+        dir=.
+        for candidate in "apps/$BLOCK" "tools/$BLOCK" "$BLOCK"; do
+          if [ -n "$BLOCK" ] && [ -f "$candidate/.mise/config.toml" ]; then dir=$candidate && break; fi
+        done
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
     - name: Pick the cache mode
       id: cache
       shell: bash
@@ -103,10 +125,13 @@ runs:
       continue-on-error: true
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
       with:
         version: 2026.12.6
+        # Only the first job installs every project's tools, to save them for the rest.
+        monorepo: ${{ inputs.save-tools == 'true' }}
+        working_directory: ${{ steps.project.outputs.dir }}
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
         cache_save_post: true
@@ -120,10 +145,13 @@ runs:
       continue-on-error: true
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
       with:
         version: 2026.12.6
+        # Only the first job installs every project's tools, to save them for the rest.
+        monorepo: ${{ inputs.save-tools == 'true' }}
+        working_directory: ${{ steps.project.outputs.dir }}
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
         cache_save_post: true
@@ -136,10 +164,13 @@ runs:
       if: steps.mise-2.outcome == 'failure'
       uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
       env:
-        MISE_LOCKED: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
-        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('.mise/mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
+        MISE_LOCKED_REQUIRE_CHECKSUM: ${{ hashFiles('mise.lock') != '' && 'true' || 'false' }}
       with:
         version: 2026.12.6
+        # Only the first job installs every project's tools, to save them for the rest.
+        monorepo: ${{ inputs.save-tools == 'true' }}
+        working_directory: ${{ steps.project.outputs.dir }}
         cache: ${{ steps.cache.outputs.mode != 'none' }}
         cache_save: ${{ steps.cache.outputs.mode == 'write' || (steps.cache.outputs.mode == 'read' && inputs.save-tools == 'true') }}
         cache_save_post: true
@@ -181,7 +212,10 @@ runs:
           ${{ steps.paths.outputs.playwright }}
         key: node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: node-${{ runner.os }}-${{ runner.arch }}-
-    # The default setup: the packages and git's blame ignore list, no commit hook.
+    # The default setup: the packages and git's blame ignore list, no commit hook, and the job's
+    # project's own setup, such as infra's provider.
     - name: Set up the workspace
       shell: bash
-      run: mise run setup
+      env:
+        BLOCK: ${{ inputs.block }}
+      run: mise run setup --block repo ${BLOCK:+--block "$BLOCK"}

@@ -430,7 +430,7 @@ const needsPreview = (
       code: "custom",
       path: ["preview"],
       message:
-        "a preview for every photo that is not a placeholder: run mise run media:studio --previews",
+        "a preview for every photo that is not a placeholder: run mise run //tools/media:studio --previews",
     });
 };
 

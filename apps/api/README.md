@@ -10,12 +10,12 @@ The client Worker: it checks every client and share link on every request and se
 ## Tasks
 
 ```bash
-mise run api:serve        # the Worker on this machine, with the dev bindings and no real data
-mise run api:test         # in memory, in the Workers runtime, then the client pages in a browser
-mise run api:build        # the bundle a deploy would send, in apps/api/dist
+mise run serve --block api   # the Worker on this machine, with the dev bindings and no real data
+mise run test --block api    # every route in memory
+mise run build --block api   # the bundle a deploy would send, in apps/api/dist
 ```
 
-`api:format`, `api:lint`, `api:scan`, `api:setup` and `api:clean` do what they do everywhere. Nothing here deploys: `wrangler deploy` runs in the workflows.
+`format`, `lint`, `scan`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block api`. Nothing here deploys: `wrangler deploy` runs in the workflows. The Worker's tests with the site, in the Workers runtime and in a browser, are the joined tests in [`tests/`](../../tests/README.md): `mise run test --block tests`.
 
 ## Files
 
@@ -26,7 +26,6 @@ mise run api:build        # the bundle a deploy would send, in apps/api/dist
 | `src/page.ts`        | The share page: the site's own page with the gallery's preview written into its head                       |
 | `wrangler.jsonc`     | The Worker's bindings, for production and dev                                                              |
 | `tests/unit/`        | Every route against an in-memory bucket and KV namespace                                                   |
-| `tests/integration/` | The Worker in the Workers runtime beside the built site                                                    |
-| `tests/e2e/`         | The client pages in a browser against that Worker, at desktop and phone size, and the nightly check of dev |
+| `.mise/`             | Its tasks: the shared TypeScript ones in `config.toml`, and `build` and `serve` in `tasks/`                |
 
 Links are signed and galleries described in [`packages/media-contract`](../../packages/media-contract/README.md), which the gallery tool shares.

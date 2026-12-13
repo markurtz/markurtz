@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 import { newLinkId } from "@markurtz/media-contract/token";
-import { tempDir } from "../../../../tests/helpers/fs";
+import { tempDir } from "@markurtz/testing/fs";
 import { revokeLink, targetFromEnv } from "../../src/gallery";
 import { localStorage } from "../../src/storage";
 

@@ -14,9 +14,8 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@playwright/test": "catalog:",
+    "@markurtz/testing": "workspace:*",
     "jsdom": "catalog:",
-    "sharp": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"
   }

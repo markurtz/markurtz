@@ -3,7 +3,8 @@
 
 // The client portal in every browser the site is tested in, with a stand-in for the client Worker
 // answering /clients/api/: a link opens its gallery, filters and selection work, a share is made,
-// and nothing breaks the CSP. The portal against the real Worker is tested in apps/api/tests/e2e.
+// and nothing breaks the CSP. The joined tests (tests/e2e/ at the root) open it against the real
+// Worker.
 import type { Page, Route } from "@playwright/test";
 import sharp from "sharp";
 import { expect, test, watchCsp } from "../helpers/e2e";

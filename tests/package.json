@@ -1,0 +1,19 @@
+{
+  "name": "@markurtz/tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The tests that join the site and the client Worker: the Worker in the Workers runtime with the built site, and the client pages in a browser.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@markurtz/api": "workspace:*",
+    "@markurtz/media-contract": "workspace:*",
+    "@markurtz/testing": "workspace:*",
+    "@markurtz/web": "workspace:*",
+    "@playwright/test": "catalog:",
+    "sharp": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

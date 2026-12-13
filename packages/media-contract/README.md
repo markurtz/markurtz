@@ -14,7 +14,7 @@ import { signToken, verifyToken } from "@markurtz/media-contract/token";
 
 ## Development
 
-Plain functions with no dependencies, so they run in a browser, a Worker and Node alike. The tests run with the site's, in `mise run web:test`. A change here can change how files already in a bucket, or links already sent, are read: keep the old ones working.
+Plain functions with no dependencies, so they run in a browser, a Worker and Node alike. Its tests run in `mise run test --block packages`. A change here can change how files already in a bucket, or links already sent, are read: keep the old ones working.
 
 ## Files
 

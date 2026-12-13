@@ -160,6 +160,7 @@ jobs:
       - uses: ./.github/actions/setup
         if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
         with:
+          block: infra
           cache: read
           allow: |-
             api.cloudflare.com

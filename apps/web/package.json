@@ -28,6 +28,7 @@
     "@astrojs/markdown-satteri": "catalog:",
     "@axe-core/playwright": "catalog:",
     "@lhci/cli": "catalog:",
+    "@markurtz/testing": "workspace:*",
     "@playwright/test": "catalog:",
     "@size-limit/file": "catalog:",
     "@testing-library/dom": "catalog:",
