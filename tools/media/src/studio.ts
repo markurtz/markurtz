@@ -122,10 +122,14 @@ export type TargetKind = "album" | "project" | "recipe" | "post";
 /**
  * Where each kind keeps its photos: the key prefix on the media host, the content folder its
  * file is in (beside the Studio albums' folder), that file's extension (`.yaml` unless named),
- * and the list in that file its photos' keys go in. A `.md` file keeps them in its facts, the
- * YAML between its leading `---` lines; the rest of it is never touched. A post has no list: its
- * keys are printed, for its text to use. Only an album takes a film, keeps a location on request
- * and gets places, since the others are taken at home.
+ * the key in that file naming its picture (`cover`), and the list its other photos' keys go in.
+ * A `.md` or `.cook` file keeps them in its facts, the YAML between its leading `---` lines; the
+ * rest of it (a write-up, a recipe's Cooklang steps) is never touched.
+ *
+ * A new photo fills a placeholder the file already names, cover or list; else it becomes the
+ * cover when the file has none yet; else it goes in the list. With no list (a recipe, which has
+ * one picture) or no file (a post), its key is printed, for the text to use. Only an album takes
+ * a film, keeps a location on request and gets places, since the others are taken at home.
  */
 export const TARGETS: Readonly<
   Record<
@@ -133,14 +137,15 @@ export const TARGETS: Readonly<
     {
       readonly prefix: string;
       readonly dir: string;
-      readonly ext?: ".md";
+      readonly ext?: ".md" | ".cook";
+      readonly cover?: string;
       readonly list?: string;
     }
   >
 > = {
   album: { prefix: "studio", dir: "studio", list: "photos" },
-  project: { prefix: "lab/projects", dir: "projects", ext: ".md", list: "photos" },
-  recipe: { prefix: "lab/recipes", dir: "recipes", list: "photos" },
+  project: { prefix: "lab/projects", dir: "projects", ext: ".md", cover: "img", list: "photos" },
+  recipe: { prefix: "lab/recipes", dir: "recipes", ext: ".cook", cover: "image" },
   post: { prefix: "blog", dir: "posts" },
 };
 
@@ -185,7 +190,7 @@ export const targetOf = (
   return { kind, slug, prefix: `${t.prefix}/${slug}/`, file };
 };
 
-/** A Markdown file cut at its facts: the opening `---` line, the YAML, and everything from the closing `---` line on. */
+/** A Markdown or Cooklang file cut at its facts: the opening `---` line, the YAML, and everything from the closing `---` line on. */
 export interface Frontmatter {
   readonly open: string;
   readonly facts: string;
@@ -193,7 +198,7 @@ export interface Frontmatter {
 }
 
 /**
- * Cuts a Markdown file's facts, the YAML between its leading `---` lines, from the rest, which
+ * Cuts a Markdown or Cooklang file's facts, the YAML between its leading `---` lines, from the rest, which
  * is written back byte for byte (see joinFrontmatter).
  *
  * @throws When the file doesn't start with facts between `---` lines.
@@ -205,7 +210,7 @@ export const splitFrontmatter = (text: string, file: string): Frontmatter => {
   return { open: m[1] as string, facts: m[2] as string, rest: m[3] as string };
 };
 
-/** Puts a Markdown file back together around its facts, as YAML text that ends in a newline. */
+/** Puts a Markdown or Cooklang file back together around its facts, as YAML text that ends in a newline. */
 export const joinFrontmatter = (f: Omit<Frontmatter, "facts">, facts: string): string =>
   `${f.open}${facts}${f.rest}`;
 
@@ -1435,8 +1440,9 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   const studio = o.studioDir ?? STUDIO_DIR;
   const target = targetOf(o, folder, dirname(studio));
   const isAlbum = target.kind === "album";
-  const listName = TARGETS[target.kind].list;
+  const { list: listName, cover: coverName, ext } = TARGETS[target.kind];
   // A post's photos go in its text, so its file is never written.
+  const writes = Boolean(listName ?? coverName);
   const albumFile = target.file;
   const keep = new Set(o.keepGps ?? []);
   if (!isAlbum && (keep.size || o.place))
@@ -1456,18 +1462,17 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
 
   const media = o.mediaYaml ?? MEDIA_YAML;
   const doc = parseDocument(readFileSync(media, "utf8"));
-  // A Markdown file's facts are its YAML; the text below them is kept as it is.
-  const albumText = listName ? readFileSync(albumFile, "utf8") : "{}\n";
-  const around =
-    TARGETS[target.kind].ext === ".md" ? splitFrontmatter(albumText, albumFile) : undefined;
+  // A Markdown or Cooklang file's facts are its YAML; the text below them is kept as it is.
+  const albumText = writes ? readFileSync(albumFile, "utf8") : "{}\n";
+  const around = ext ? splitFrontmatter(albumText, albumFile) : undefined;
   const albumDoc = parseDocument(around ? around.facts : albumText);
   const retiredFile = o.retiredYaml ?? join(dirname(media), basename(RETIRED_YAML));
   const retiredDoc = readRetired(retiredFile);
   const namesFile = o.placeNamesYaml ?? join(dirname(media), basename(PLACE_NAMES_YAML));
   const namesDoc = readPlaceNames(namesFile);
   const now = (o.now ?? (() => new Date()))();
-  // A project's cover is its `img`, filled first; the rest of its photos follow in its list.
-  const cover = albumDoc.get("img");
+  // A project's or recipe's picture is its cover, filled first; the rest follow in its list.
+  const cover = coverName ? albumDoc.get(coverName) : undefined;
   const photosNode = listName ? albumDoc.get(listName) : undefined;
   const albumPhotos = [
     ...(typeof cover === "string" ? [cover] : []),
@@ -1681,14 +1686,20 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         if (s.film) {
           const filmNode = albumDoc.get("film");
           if (!isMap(filmNode)) log(`note     add a film: block to ${albumFile} for ${s.key}`);
-        } else if (!listName) {
-          log(`key      ${basename(s.file)}  ${s.key}`);
         } else if (!albumPhotos.includes(s.key)) {
-          // Read the list each time: a file with none gets one from its first photo.
-          const list = albumDoc.get(listName);
-          if (isSeq(list)) list.add(albumDoc.createNode(s.key));
-          else albumDoc.set(listName, albumDoc.createNode([s.key]));
-          albumPhotos.push(s.key);
+          // Not a placeholder the file names: the cover if it has none, else in its list.
+          if (coverName && typeof albumDoc.get(coverName) !== "string") {
+            albumDoc.set(coverName, s.key);
+            albumPhotos.push(s.key);
+          } else if (listName) {
+            // Read the list each time: a file with none gets one from its first photo.
+            const list = albumDoc.get(listName);
+            if (isSeq(list)) list.add(albumDoc.createNode(s.key));
+            else albumDoc.set(listName, albumDoc.createNode([s.key]));
+            albumPhotos.push(s.key);
+          } else {
+            log(`key      ${basename(s.file)}  ${s.key}`);
+          }
         }
         if (isAlbum && !s.film) putPlace(albumDoc, s.key, placeFor(s.file));
       } else if (s.do === "replace") {
@@ -1724,13 +1735,15 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         const list = listName ? albumDoc.get(listName) : undefined;
         if (isSeq(list))
           list.items = list.items.filter((it) => !(isScalar(it) && it.value === s.entry.key));
+        // A cover whose photo is gone names nothing, so the next new photo takes its place.
+        if (coverName && albumDoc.get(coverName) === s.entry.key) albumDoc.delete(coverName);
         dropPlace(albumDoc, s.entry.key);
       }
       // Record each step as it ends, the files together, so a run that stops halfway leaves
       // them agreeing with each other and with the bucket.
       writeTogether([
         [media, doc],
-        ...(listName ? [[albumFile, albumDoc, around] as const] : []),
+        ...(writes ? [[albumFile, albumDoc, around] as const] : []),
         ...(retiredFiles.length ? [[retiredFile, retiredDoc] as const] : []),
         ...(names.items.length ? [[namesFile, namesDoc] as const] : []),
       ]);
@@ -1742,7 +1755,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   }
   /* oxlint-enable no-await-in-loop */
   log(
-    `done     ${uploaded.length} uploaded, ${retiredFiles.length} retired; review and commit ${[media, ...(listName ? [albumFile] : []), ...(retiredFiles.length ? [retiredFile] : []), ...(names.items.length ? [namesFile] : [])].join(", ")}`,
+    `done     ${uploaded.length} uploaded, ${retiredFiles.length} retired; review and commit ${[media, ...(writes ? [albumFile] : []), ...(retiredFiles.length ? [retiredFile] : []), ...(names.items.length ? [namesFile] : [])].join(", ")}`,
   );
   return { steps, repairs, gaps: missing, uploaded, retired: retiredFiles };
 };

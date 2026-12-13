@@ -2037,7 +2037,7 @@ const content = (): string =>
   tempDir({
     "studio/antarctica.yaml": "photos: []\n",
     "projects/desk.md": "---\nimg: lab/projects/desk/01\n---\n",
-    "recipes/chili.yaml": "photos: []\n",
+    "recipes/chili.cook": "---\ntitle: Chili\n---\n\nBrown @beef{1%lb}.\n",
     "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
     "posts/an-old-post.yaml": "title: An old post\n",
   });
@@ -2055,7 +2055,10 @@ describe("what a folder is for", { tags: ["sanity"] }, () => {
       prefix: "lab/projects/desk/",
       file: join(dir, "projects/desk.md"),
     });
-    expect(targetOf({ recipe: "chili" }, "/pics/x", dir).prefix).toBe("lab/recipes/chili/");
+    expect(targetOf({ recipe: "chili" }, "/pics/x", dir)).toMatchObject({
+      prefix: "lab/recipes/chili/",
+      file: join(dir, "recipes/chili.cook"),
+    });
     expect(targetOf({ post: "2026-12-a-post" }, "/pics/x", dir)).toMatchObject({
       prefix: "blog/2026-12-a-post/",
       file: join(dir, "posts/2026-12-a-post"),
@@ -2099,6 +2102,13 @@ const DESK_BODY = "\nA desk.\n\n---\n\n## The plans\r\n\nimg: not a fact";
 /** A Lab project: its facts, with a comment and their own order, then its write-up. */
 const DESK = `---\ntitle: Desk # the name it's known by\nimg: lab/projects/desk/01\ntags: [furniture]\n---\n${DESK_BODY}`;
 
+/** A recipe's Cooklang steps, kept byte for byte below its facts: no newline at its end. */
+const CHILI_BODY =
+  "\nBrown @beef{1%lb} in a #pot{}.\n\n---\n\n> image: not a fact\r\nSimmer ~{2%hours}.";
+
+/** A recipe with no picture yet: its facts, with a comment and their own order, then its steps. */
+const CHILI = `---\ntitle: Chili # the family one\nyear: 2020\nweights:\n  beef: 450\n---\n${CHILI_BODY}`;
+
 /** A copy of the content with one Lab project, a recipe and a post, and its media.yaml. */
 const home = async (): Promise<{
   folder: string;
@@ -2115,7 +2125,7 @@ films: []
     "labels.yaml": "media:\n  subject: []\n  people: []\n  theme: []\n",
     "studio/antarctica.yaml": "photos: []\n",
     "projects/desk.md": DESK,
-    "recipes/chili.yaml": "slug: chili\n",
+    "recipes/chili.cook": CHILI,
     "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
   });
   const folder = join(tempDir(), "covers");
@@ -2268,14 +2278,40 @@ describe(
       }
     });
 
-    test("a recipe's photos go in its list, and a post's keys are printed with its file untouched", async () => {
+    test("a recipe's first photo is its picture, the rest are printed, and its steps are untouched", async () => {
       const { root, base, lines } = await home();
+      const file = join(root, "recipes/chili.cook");
       await run({ ...base, recipe: "chili" });
-      expect(parse(readFileSync(join(root, "recipes/chili.yaml"), "utf8"))).toEqual({
-        slug: "chili",
-        photos: ["lab/recipes/chili/01", "lab/recipes/chili/02"],
-      });
+      expect(readFileSync(file, "utf8")).toBe(
+        `---\ntitle: Chili # the family one\nyear: 2020\nweights:\n  beef: 450\nimage: lab/recipes/chili/01\n---\n${CHILI_BODY}`,
+      );
+      expect(lines.filter((l) => l.startsWith("key "))).toEqual([
+        "key      IMG_2.jpg  lab/recipes/chili/02",
+      ]);
+      // A picture it already has is kept: a new photo is only printed.
+      await photo(base.folder, "IMG_3.jpg", { time: "2026:01:10 14:10:00" }, 600);
       lines.length = 0;
+      await run({
+        ...base,
+        recipe: "chili",
+        altFile: join(tempDir({ "a.yaml": "IMG_3.jpg: A bowl\n" }), "a.yaml"),
+      });
+      expect(lines.filter((l) => l.startsWith("key "))).toEqual([
+        "key      IMG_3.jpg  lab/recipes/chili/03",
+      ]);
+      expect(splitFrontmatter(readFileSync(file, "utf8"), file).facts).toContain(
+        "image: lab/recipes/chili/01\n",
+      );
+      // Its picture's photo gone and pruned, it has none, and its steps are still untouched.
+      rmSync(join(base.folder, "IMG_1.jpg"));
+      await run({ ...base, recipe: "chili", prune: true });
+      const after = splitFrontmatter(readFileSync(file, "utf8"), file);
+      expect(parse(after.facts)).not.toHaveProperty("image");
+      expect(after.rest).toBe(`---\n${CHILI_BODY}`);
+    });
+
+    test("a post's keys are printed with its file untouched", async () => {
+      const { root, base, lines } = await home();
       await run({ ...base, post: "2026-12-a-post" });
       expect(lines.filter((l) => l.startsWith("key "))).toEqual([
         "key      IMG_1.jpg  blog/2026-12-a-post/01",
