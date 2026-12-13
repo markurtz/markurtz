@@ -14,3 +14,9 @@ kinds:
   - photo
   - travel
 order: 3
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Petra"
+    country: Jordan
+    pin: [30.33, 35.44]
+    photos: []

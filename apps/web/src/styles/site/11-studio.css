@@ -1132,3 +1132,177 @@
 .list-h {
   margin: 0 0 18px;
 }
+
+/* ---------- Studio map and place pages ---------- */
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+.list-head .list-h {
+  margin: 0;
+}
+.view-switch {
+  margin: 0;
+}
+.smap {
+  position: relative;
+  margin: 0 0 32px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.smap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+}
+.smap-c {
+  fill: var(--color-surface-sunken);
+  stroke: var(--color-line);
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+.smap-c--on {
+  fill: color-mix(in srgb, var(--color-mark) 30%, var(--color-surface-sunken));
+  stroke: color-mix(in srgb, var(--color-mark) 60%, var(--color-line));
+}
+.smap-pin {
+  cursor: pointer;
+}
+.smap-pin circle {
+  fill: var(--color-selected);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+.smap-group circle {
+  fill: var(--color-accent-fill);
+}
+.smap-pin text {
+  fill: var(--color-on-selected);
+  font: 700 11px/1 var(--font-mono, monospace);
+  text-anchor: middle;
+  pointer-events: none;
+}
+.smap-group text {
+  fill: var(--color-on-accent);
+}
+.smap-pin:hover circle,
+.smap-pin:focus-visible circle {
+  fill: var(--color-accent-fill);
+}
+.smap-pin:focus-visible {
+  outline: none;
+}
+.smap-pin:focus-visible circle {
+  stroke: var(--color-mark);
+  stroke-width: 3;
+}
+.skip-map {
+  position: absolute;
+  left: 12px;
+  top: -100px;
+  z-index: 2;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-map:focus {
+  top: 12px;
+}
+.smap-out {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+}
+.places-h {
+  margin: 32px 0 16px;
+}
+.places {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.place .icon {
+  color: var(--color-mark);
+}
+.place span {
+  display: grid;
+  gap: 2px;
+}
+.place a {
+  color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.place small {
+  color: var(--color-ink-muted);
+}
+.place-album {
+  margin: 0 0 40px;
+}
+.place-album-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+.place-album-h .h3 {
+  margin: 0;
+}
+.place-album-h .h3 a {
+  color: inherit;
+}
+.place-album-h p {
+  margin: 0;
+}
+.place-photos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-photos a {
+  display: block;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.place-photos img {
+  display: block;
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+}
+@media (min-width: 640px) {
+  .places {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .place-photos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .places,
+  .place-photos {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

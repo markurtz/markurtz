@@ -52,7 +52,12 @@ const empty: readonly [string, string] | undefined =
   aria-label={unmark(s["label"] ?? fill("list.label", { title: copy.title }))}
 >
   <div class="frame">
-    {heading && <h2 class="h2 list-h">{heading}</h2>}
+    {heading && (
+      <div class="list-head">
+        <h2 class="h2 list-h">{heading}</h2>
+        <slot name="switch" />
+      </div>
+    )}
     <ListTemplate
       noun={s["noun"] ?? ""}
       one={s["one"]}

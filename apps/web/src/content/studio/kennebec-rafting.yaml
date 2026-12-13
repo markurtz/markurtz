@@ -14,3 +14,9 @@ photos:
   - yt-ypxaR4I75qI
 yt: ypxaR4I75qI
 order: 19
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "The Forks"
+    country: United States
+    pin: [45.34, -69.97]
+    photos: [yt-ypxaR4I75qI]

@@ -1,0 +1,91 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A place page: its name and a way back to the map, the map zoomed to it, the smaller places inside
+// it, then its photos grouped by album, newest first. Each group links to its whole album; an album
+// with no photos up from here yet shows as its card. Photos keep their album's address.
+import Img from "./Img.astro";
+import PageHeader from "./PageHeader.astro";
+import PlaceList from "./PlaceList.astro";
+import StudioCard from "./StudioCard.astro";
+import StudioMap from "./StudioMap.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill, stLine } from "../lib/cards";
+import { content } from "../lib/content";
+import { fit } from "../lib/map";
+import { placePath, type Country, type Place } from "../lib/places";
+
+interface Props {
+  country: Country;
+  place?: Place | undefined;
+}
+
+const { country, place } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const places = place ? [place] : country.places;
+const albums = content.studio.filter((w) => places.some((p) => p.albums.includes(w)));
+const photosOf = (slug: string): string[] => places.flatMap((p) => p.photos[slug] ?? []);
+const title = place ? place.name : country.name;
+const pins = places.map((p) => ({
+  label: country.split ? p.name : country.name,
+  href: ctx.href(country.split ? placePath(country, p) : placePath(country)),
+  pin: p.pin,
+  albums: p.albums.map((a) => a.slug),
+}));
+const visited = new Map([[country.name, places.map((p) => p.pin)]]);
+const trail: [string, string][] = [
+  [t("nav.studio"), "studio/"],
+  [t("map.back"), "studio/map/"],
+  ...(place ? ([[country.name, placePath(country)]] as [string, string][]) : []),
+  [title, ""],
+];
+---
+
+<PageHeader
+  trail={trail}
+  kicker={t("studio.kickPhoto")}
+  title={title}
+  lede={fill("map.description", { place: place ? `${place.name}, ${country.name}` : country.name })}
+  art="studio"
+/>
+<section class="section" aria-label={title}>
+  <div class="frame">
+    <StudioMap view={fit(places.map((p) => p.pin))} pins={pins} visited={visited} list="albums-h" label={title} />
+    {!place && country.split && (
+      <PlaceList id="inside-h" title={fill("map.in", { country: country.name })} countries={[country]} inside />
+    )}
+    <h2 class="h3 places-h" id="albums-h">{t("map.fromHere")}</h2>
+    {albums.map((w) => {
+      const keys = photosOf(w.slug);
+      return (
+        <section class="place-album" aria-label={w.title}>
+          <div class="place-album-h">
+            <h3 class="h3">
+              <a href={ctx.href(`studio/${w.slug}/`)}>{w.title}</a>
+            </h3>
+            <p class="muted">{stLine(w)}</p>
+          </div>
+          {keys.length > 0 ? (
+            <ul class="place-photos" role="list">
+              {keys.map((key) => (
+                <li>
+                  <a href={ctx.href(`studio/${w.slug}/${w.photos.indexOf(key) + 1}/`)}>
+                    <Img key={key} sizes="(min-width: 900px) 33vw, 100vw" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul class="view view--priority place-cards" role="list">
+              <li data-w="3">
+                <StudioCard work={w} withId={false} hover={false} />
+              </li>
+            </ul>
+          )}
+        </section>
+      );
+    })}
+  </div>
+</section>

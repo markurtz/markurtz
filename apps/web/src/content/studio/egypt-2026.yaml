@@ -15,3 +15,13 @@ kinds:
   - photo
   - travel
 order: 4
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Giza"
+    country: Egypt
+    pin: [29.98, 31.13]
+    photos: []
+  - name: "Luxor"
+    country: Egypt
+    pin: [25.69, 32.64]
+    photos: []

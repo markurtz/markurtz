@@ -17,3 +17,9 @@ kinds:
 photos:
   - studio/antarctica/01
 order: 10
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "The Antarctic Peninsula"
+    country: Antarctica
+    pin: [-64.8, -62.9]
+    photos: [studio/antarctica/01]

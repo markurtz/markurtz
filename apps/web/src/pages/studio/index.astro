@@ -10,6 +10,8 @@ import Held from "../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ListPage from "../../components/ListPage.astro";
 import Section from "../../components/Section.astro";
+import ViewSwitch from "../../components/ViewSwitch.astro";
+import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
@@ -20,6 +22,7 @@ Astro.locals.ctx = ctx;
 const copy = pageCopy("studio");
 const kit = copy.sections?.["kit"];
 const s = copy.strings ?? {};
+const t = useTranslations();
 ---
 
 <Base>
@@ -29,6 +32,14 @@ const s = copy.strings ?? {};
     view="priority"
     heading={s["travels"]}
   >
+    <ViewSwitch
+      slot="switch"
+      label={s["travels"] ?? ""}
+      views={[
+        [t("map.timeline"), ctx.href("studio/"), true],
+        [t("map.map"), ctx.href("studio/map/"), false],
+      ]}
+    />
     <Btn
       slot="actions"
       href={ctx.href("toolkit/#studio")}

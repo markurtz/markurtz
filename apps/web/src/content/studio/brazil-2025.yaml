@@ -14,3 +14,9 @@ kinds:
   - photo
   - travel
 order: 9
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Iguazu Falls"
+    country: Brazil
+    pin: [-25.69, -54.44]
+    photos: []

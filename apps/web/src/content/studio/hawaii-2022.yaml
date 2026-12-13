@@ -12,3 +12,9 @@ kinds:
   - photo
   - travel
 order: 17
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Maui"
+    country: United States
+    pin: [20.8, -156.33]
+    photos: []

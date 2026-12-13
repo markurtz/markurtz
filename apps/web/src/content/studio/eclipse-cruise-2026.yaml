@@ -14,3 +14,13 @@ kinds:
   - photo
   - travel
 order: 2
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Westfjords"
+    country: Iceland
+    pin: [65.6, -23.2]
+    photos: []
+  - name: "Scoresby Sund"
+    country: Greenland
+    pin: [70.5, -22.0]
+    photos: []

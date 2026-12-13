@@ -13,3 +13,17 @@ kinds:
   - photo
   - travel
 order: 16
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Ljubljana"
+    country: Slovenia
+    pin: [46.06, 14.51]
+    photos: []
+  - name: "Lake Bled"
+    country: Slovenia
+    pin: [46.36, 14.09]
+    photos: []
+  - name: "Zagreb"
+    country: Croatia
+    pin: [45.81, 15.98]
+    photos: []

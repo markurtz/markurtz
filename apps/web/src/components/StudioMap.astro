@@ -1,0 +1,78 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Studio's map: the site's own drawing of the world (src/lib/map.ts), visited parts tinted, a pin
+// for each place with its number of albums. Places too close to tell apart share a pin in the
+// browser, and tapping one zooms in (src/scripts/map.ts). The list after it does everything the map
+// does, and a skip link passes the map.
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import { countryPaths, project, type View } from "../lib/map";
+import type { Pin } from "../lib/places";
+
+/** One pin: where it goes, what it says and the albums behind its number. */
+interface MapPin {
+  readonly label: string;
+  readonly href: string;
+  readonly pin: Pin;
+  readonly albums: readonly string[];
+}
+
+interface Props {
+  view: View;
+  pins: readonly MapPin[];
+  /** Pins by country, for the tint. */
+  visited: ReadonlyMap<string, readonly Pin[]>;
+  /** The list the skip link goes to. */
+  list: string;
+  label: string;
+}
+
+const PX = 1200;
+const R = 11;
+const { view, pins, visited, list, label } = Astro.props;
+const t = useTranslations();
+const k = view[2] / PX;
+const paths = countryPaths(view, PX, visited);
+---
+
+<figure class="smap" data-map data-view={view.map((v) => v.toFixed(2)).join(" ")}>
+  <a class="skip-map" href={`#${list}`}>{t("map.skip")}</a>
+  <svg
+    viewBox={view.map((v) => v.toFixed(2)).join(" ")}
+    role="group"
+    aria-label={label}
+    preserveAspectRatio="xMidYMid meet"
+  >
+    <g class="smap-land" aria-hidden="true">
+      {paths.map((p) => (
+        <path class={p.visited ? "smap-c smap-c--on" : "smap-c"} d={p.d} />
+      ))}
+    </g>
+    <g class="smap-pins">
+      {pins.map((p) => {
+        // An SVG link takes a transform, which the HTML link type doesn't know.
+        const [x, y] = project(p.pin);
+        return (
+          <a
+            class="smap-pin"
+            href={p.href}
+            data-x={x.toFixed(2)}
+            data-y={y.toFixed(2)}
+            data-albums={p.albums.join(" ")}
+            data-label={p.label}
+            aria-label={fill(p.albums.length === 1 ? "map.pinOne" : "map.pin", { place: p.label, n: p.albums.length })}
+            {...{ transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})` }}
+          >
+            <circle r={R} />
+            <text dy="4">{p.albums.length}</text>
+          </a>
+        );
+      })}
+    </g>
+  </svg>
+  <button class="btn btn--sm smap-out" type="button" data-map-out hidden>
+    {t("map.out")}
+  </button>
+</figure>

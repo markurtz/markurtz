@@ -14,3 +14,9 @@ kinds:
   - photo
   - travel
 order: 1
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Black Rock City"
+    country: United States
+    pin: [40.79, -119.2]
+    photos: []
