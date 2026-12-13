@@ -342,12 +342,6 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 3. `img` is its picture's key in `media.yaml`. Until the photo is uploaded, add a placeholder entry for the key, or set `img: null`.
 4. `order` places it in the list. Run `mise run serve`, check `/workshop/builds/<slug>/`, then run `mise run check` and commit.
 
-### Add a recipe
-
-1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The checks are in `src/lib/content/recipes.ts`.
-2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.
-3. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit.
-
 ### Refresh the saved numbers
 
 The site shows my GitHub stars and Google Scholar citations. A deploy fetches them, and every other build, or a deploy whose fetch fails, uses the numbers saved in the repository. CI can't reach Google Scholar, so citations always come from the saved numbers. Refresh them now and then:
