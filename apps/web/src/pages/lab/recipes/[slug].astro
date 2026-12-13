@@ -118,7 +118,32 @@ const total = r.sections.reduce((n, sec) => n + sec.steps.length, 0);
               {label}
             </button>
           ))}
+          <label class="rc-num">
+            <span class="vh">{t("recipe.customScale")}</span>
+            <input
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              size="3"
+              value="1"
+              data-rc-scale-in
+            />
+            <span aria-hidden="true">×</span>
+          </label>
         </div>
+        <label class="seg rc-num rc-serves">
+          <span>{t("recipe.servingsBox")}</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            spellcheck="false"
+            size="3"
+            value={String(r.servings)}
+            data-rc-servings-in
+          />
+        </label>
         <div class="seg rc-units" role="group" aria-label={t("recipe.units")}>
           <button type="button" data-rc-units="us" aria-pressed="true">
             {t("recipe.us")}

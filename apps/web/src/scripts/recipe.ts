@@ -13,6 +13,7 @@
 import { $, $$ } from "./dom";
 import { uiText } from "./strings";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
+import { clampScale, parseScale, plain, scaleCount, scaleForServings } from "../lib/recipe-scale";
 
 interface Swap {
   readonly use: string;
@@ -69,12 +70,19 @@ const initOne = (root: HTMLElement): void => {
       el.textContent ?? "",
     ]),
   );
+  const servings = Number(root.dataset["servings"]) || 0;
+  const scaleIn = $<HTMLInputElement>("[data-rc-scale-in]", root);
+  const servingsIn = $<HTMLInputElement>("[data-rc-servings-in]", root);
+  // The servings fact is the first in the row; it scales when it starts with a number.
+  const servingsFact = $<HTMLElement>(".rc-facts .facts > div:first-child dd", root);
+  const servingsText = servingsFact?.textContent?.trim() ?? "";
   let state: State = { scale: 1, system: "us", swaps: {} };
   try {
     state = { ...state, ...(JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<State>) };
   } catch {
     // A bad saved value starts over.
   }
+  state.scale = clampScale(Number(state.scale) || 1);
   const save = (): void => {
     try {
       localStorage.setItem(key, JSON.stringify(state));
@@ -110,7 +118,22 @@ const initOne = (root: HTMLElement): void => {
     return amountText(out, out.metric);
   };
 
-  const render = (): void => {
+  /** The scale boxes and the servings fact, except the box being typed in. */
+  const renderScale = (typing?: HTMLInputElement): void => {
+    if (scaleIn && scaleIn !== typing) {
+      scaleIn.value = plain(state.scale);
+      scaleIn.removeAttribute("aria-invalid");
+    }
+    if (servingsIn && servingsIn !== typing) {
+      servingsIn.value = plain(servings * state.scale);
+      servingsIn.removeAttribute("aria-invalid");
+    }
+    if (servingsFact && servingsText)
+      servingsFact.textContent = scaleCount(servingsText, state.scale);
+  };
+
+  const render = (typing?: HTMLInputElement): void => {
+    renderScale(typing);
     for (const el of $$<HTMLElement>(".amt", root)) el.textContent = shown(el);
     for (const el of $$<HTMLElement>(".ing-name", root)) {
       const i = el.dataset["name"] ?? "";
@@ -133,12 +156,43 @@ const initOne = (root: HTMLElement): void => {
       sel.value = String(state.swaps[sel.dataset["rcSwap"] ?? ""] ?? "");
   };
 
+  /** Says the scale and servings now, for a screen reader. */
+  const announceScale = (): void =>
+    say(
+      uiText("recipe.scaled", {
+        scale: plain(state.scale),
+        n: plain(servings * state.scale),
+      }),
+    );
   for (const b of $$<HTMLButtonElement>("[data-rc-scale]", root))
     b.addEventListener("click", () => {
       state.scale = Number(b.dataset["rcScale"]);
       save();
       render();
+      announceScale();
     });
+  /** A box that sets the scale: the others follow as it's typed, and it tidies up when left. */
+  const scaleBox = (
+    box: HTMLInputElement | null,
+    read: (text: string) => number | undefined,
+  ): void => {
+    if (!box) return;
+    box.addEventListener("input", () => {
+      const n = read(box.value);
+      // An empty box is someone mid-edit, not a mistake.
+      box.setAttribute("aria-invalid", String(n === undefined && box.value.trim() !== ""));
+      if (n === undefined) return;
+      state.scale = n;
+      save();
+      render(box);
+    });
+    box.addEventListener("change", () => {
+      renderScale();
+      announceScale();
+    });
+  };
+  scaleBox(scaleIn, parseScale);
+  scaleBox(servingsIn, (text) => scaleForServings(text, servings));
   for (const b of $$<HTMLButtonElement>("[data-rc-units]", root))
     b.addEventListener("click", () => {
       state.system = b.dataset["rcUnits"] === "metric" ? "metric" : "us";

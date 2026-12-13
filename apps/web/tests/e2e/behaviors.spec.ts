@@ -308,3 +308,47 @@ test.describe("Lab's lists", { tag: "@sanity" }, () => {
     expect(Math.abs(middle(own) - middle(frame))).toBeLessThanOrEqual(2);
   });
 });
+test(
+  "a recipe scales from a quick pick, a typed scale or a number of servings, and remembers it",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./lab/recipes/buttermilk-pancakes/");
+    const aids = page.locator("[data-rc-aids]");
+    const custom = aids.getByRole("textbox", { name: "Scale by" });
+    const servings = aids.getByRole("textbox", { name: "Servings" });
+    const flour = page.locator('.rc-list [data-rc-ing="0"] .amt');
+    const fact = page.locator(".rc-facts .facts > div:first-child dd");
+    const pick = (name: string) => aids.getByRole("button", { name, exact: true });
+    await expect(servings).toHaveValue("4");
+    await expect(custom).toHaveValue("1");
+    await expect(pick("1×")).toHaveAttribute("aria-pressed", "true");
+
+    await servings.fill("6");
+    await expect(custom).toHaveValue("1.5");
+    await expect(flour).toHaveText("3 cups");
+    await expect(fact).toHaveText("6");
+    await expect(pick("1×")).toHaveAttribute("aria-pressed", "false");
+
+    await custom.fill("1 1/2x");
+    await custom.press("Enter");
+    await expect(custom).toHaveValue("1.5");
+    await expect(page.locator("[data-rc-live]")).toHaveText("Scaled to 1.5×, 6 servings");
+
+    await custom.fill("1/2");
+    await expect(servings).toHaveValue("2");
+    await expect(pick("½×")).toHaveAttribute("aria-pressed", "true");
+
+    await custom.fill("lots");
+    await expect(custom).toHaveAttribute("aria-invalid", "true");
+    await custom.blur();
+    await expect(custom).toHaveValue("0.5");
+
+    await pick("2×").click();
+    await expect(servings).toHaveValue("8");
+    await expect(custom).toHaveValue("2");
+    await expect(flour).toHaveText("4 cups");
+    await page.reload();
+    await expect(servings).toHaveValue("8");
+    await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
+  },
+);

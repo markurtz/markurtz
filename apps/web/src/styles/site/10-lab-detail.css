@@ -168,6 +168,49 @@
     0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
     0 0 0 1px var(--color-line);
 }
+/* A typed scale or number of servings, beside the quick scales: a small box in the same pill. */
+.rc-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.rc-scale .rc-num {
+  padding: 0 8px 0 4px;
+}
+.rc-num input {
+  width: 4.5ch;
+  min-height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.rc-num input[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px var(--color-danger);
+}
+.rc-serves {
+  min-height: 46px;
+  padding: 4px 4px 4px 12px;
+}
+@media (max-width: 600px) {
+  .rc-scale button {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+  .rc-serves {
+    justify-content: space-between;
+  }
+}
 .rc-awake {
   display: inline-flex;
   align-items: center;

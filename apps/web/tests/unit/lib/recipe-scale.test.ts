@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import {
+  SCALE_MAX,
+  SCALE_MIN,
+  clampScale,
+  parseQuantity,
+  parseScale,
+  plain,
+  scaleCount,
+  scaleForServings,
+} from "../../../src/lib/recipe-scale";
+
+describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
+  test.each([
+    ["1.5", 1.5],
+    [" 3 ", 3],
+    [".5", 0.5],
+    ["1,5", 1.5],
+    ["3/4", 0.75],
+    ["1 1/2", 1.5],
+    ["1-1/2", 1.5],
+    ["2x", 2],
+    ["2 ×", 2],
+    ["x3", 3],
+    ["1.5X", 1.5],
+    ["½", 0.5],
+    ["1½", 1.5],
+    ["1 ¾", 1.75],
+  ])("parseQuantity reads %j as %d", (text, n) => {
+    expect(parseQuantity(text)).toBeCloseTo(n);
+  });
+
+  test.each(["", "x", "abc", "0", "-2", "1/0", "1..5", "2 cups", "1/2/3"])(
+    "parseQuantity gives nothing for %j",
+    (text) => {
+      expect(parseQuantity(text)).toBeUndefined();
+    },
+  );
+
+  test("parseScale holds a typed scale to the range the page offers", () => {
+    expect(parseScale("1 1/2")).toBe(1.5);
+    expect(parseScale("100")).toBe(SCALE_MAX);
+    expect(parseScale("0.01")).toBe(SCALE_MIN);
+    expect(parseScale("lots")).toBeUndefined();
+  });
+
+  test("scaleForServings turns servings into a scale of the recipe's own", () => {
+    expect(scaleForServings("6", 4)).toBe(1.5);
+    expect(scaleForServings("2", 4)).toBe(0.5);
+    expect(scaleForServings("12", 24)).toBe(0.5);
+    expect(scaleForServings("1000", 4)).toBe(SCALE_MAX);
+    expect(scaleForServings("six", 4)).toBeUndefined();
+    expect(scaleForServings("6", 0)).toBeUndefined();
+  });
+
+  test("clampScale always lands in the range", () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 1e6, noNaN: true }), (n) => {
+        const k = clampScale(n);
+        expect(k).toBeGreaterThanOrEqual(SCALE_MIN);
+        expect(k).toBeLessThanOrEqual(SCALE_MAX);
+      }),
+    );
+  });
+
+  test("plain writes a box's number with at most two decimals", () => {
+    expect(plain(1)).toBe("1");
+    expect(plain(1.5)).toBe("1.5");
+    expect(plain(4 / 3)).toBe("1.33");
+    expect(plain(0.1 + 0.2)).toBe("0.3");
+  });
+
+  test("scaleCount scales a servings fact that starts with a number and leaves the rest", () => {
+    expect(scaleCount("4", 1.5)).toBe("6");
+    expect(scaleCount("4", 0.5)).toBe("2");
+    expect(scaleCount("3", 0.5)).toBe("1.5");
+    expect(scaleCount("24 cookies", 0.5)).toBe("12 cookies");
+    expect(scaleCount("24 cookies", 1.3)).toBe("31 cookies");
+    expect(scaleCount("About 1 cup", 2)).toBe("About 1 cup");
+    expect(scaleCount("4", 1)).toBe("4");
+  });
+});
