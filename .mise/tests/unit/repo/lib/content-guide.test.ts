@@ -9,6 +9,7 @@ import {
   collectionVariables,
   contentGuide,
   FOLDERS,
+  FORMS,
   fieldDocs,
   fieldRows,
   kindOf,
@@ -168,20 +169,40 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
   test("describes every record folder, from the schema's comment or its own words", () => {
     for (const text of [guide, contentGuide("", readLabels(SITE_CONTENT))]) {
       expect(folderRows(text)).toHaveLength(RECORDS.length);
-      for (const row of folderRows(text)) expect(row).not.toMatch(/record\. +\|$/);
+      for (const row of folderRows(text)) expect(row).not.toMatch(/(record|below)\. +\|$/);
     }
     for (const name of RECORDS) expect(FOLDERS[name]).toBeTruthy();
   });
 
-  test("walks through a hosted post, a Workshop build and refreshing the saved numbers", () => {
+  test("says a project is one Markdown file, and a recipe one Cooklang file", () => {
+    expect(FORMS.projects).toBe(
+      "One Markdown file per project: its facts on top, its write-up below.",
+    );
+    const projects = folderRows(guide).find((row) => row.startsWith("| `src/content/projects/` |"));
+    expect(projects).toContain(
+      "| One Markdown file per project: its facts on top, its write-up below. ",
+    );
+    expect(projects).not.toContain("One YAML file per record");
+    expect(guide).toContain("| `src/content/recipes/<slug>.cook` | A recipe:");
+    expect(guide).not.toMatch(/workshop/i);
+  });
+
+  test("walks through a hosted post, a Lab project, a recipe and refreshing the saved numbers", () => {
     for (const heading of [
       "## Walkthroughs",
       "### Write a hosted post",
-      "### Add a Workshop build",
+      "### Add a Lab project",
+      "### Add a recipe",
       "### Refresh the saved numbers",
     ])
       expect(guide).toContain(`\n${heading}\n`);
     expect(guide).toContain("src/content/posts/_example/");
+    expect(guide).toContain("src/content/projects/<slug>.md");
+    expect(guide).toContain("`## The plans`");
+    expect(guide).toContain("/lab/projects/<slug>/");
+    expect(guide).toContain("src/content/recipes/<slug>.cook");
+    expect(guide).toContain("`recipes.group`");
+    expect(guide).toContain("/lab/recipes/<slug>/");
     expect(guide).toContain("src/site.config.ts");
   });
 });

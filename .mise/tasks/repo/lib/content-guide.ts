@@ -189,9 +189,14 @@ export const FOLDERS: Readonly<Record<(typeof RECORDS)[number], string>> = {
   software: "An open-source project I lead or work on, on the Software page.",
   research: "A paper or patent, on the Research page.",
   talks: "A talk, on the Speaking page.",
-  workshop: "One workshop project, under Builds, Designs or Code.",
+  projects: "A Lab project: a build, a design or code, or more than one of them.",
   studio: "A photo album: one trip or place, its story, its photos and its film.",
   posts: "A post published elsewhere, listed on the Blog page with a link to the original.",
+};
+
+/** How a record folder's files are written, where it isn't one YAML file per record. */
+export const FORMS: Readonly<Partial<Record<(typeof RECORDS)[number], string>>> = {
+  projects: "One Markdown file per project: its facts on top, its write-up below.",
 };
 
 /** Step-by-step guides for the common changes, at the end of the guide. */
@@ -210,12 +215,19 @@ export const WALKTHROUGHS: readonly string[] = [
   "",
   "A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.",
   "",
-  "### Add a Workshop build",
+  "### Add a Lab project",
   "",
-  "1. Add `src/content/workshop/<slug>.yaml` with the fields under workshop above. `tags` take labels from `labels.yaml`'s `workshop.tag` list.",
-  "2. Give it a `build:` block: how you built it (`text`), and as much of `materials`, `time`, `tools`, `dims` and `cost` as you like. Its `status` takes a `workshop.badge` label. A `design:` or `code:` block gives the project a page under Designs or Code too.",
-  "3. `img` is its picture's key in `media.yaml`. Until the photo is uploaded, add a placeholder entry for the key, or set `img: null`.",
-  "4. `order` places it in the list. Run `mise run serve`, check `/workshop/builds/<slug>/`, then run `mise run check` and commit.",
+  "1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
+  "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
+  "3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
+  "4. `img` is its cover's key in `media.yaml`, or `null` for the grid drawing. `mise run //tools/media:studio <folder> --project <slug>` uploads the photos, fills `img` and adds the rest to `photos`, leaving the write-up as it is.",
+  "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
+  "",
+  "### Add a recipe",
+  "",
+  "1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The facts are checked in `src/lib/content/recipes.ts`: `title`, `year`, `course` and `servings` are needed, and `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.",
+  "2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.",
+  "3. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit.",
   "",
   "### Refresh the saved numbers",
   "",
@@ -297,9 +309,10 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "|---|---|",
     ...RECORDS.map(
       (name) =>
-        `| \`src/content/${name}/\` | One YAML file per record. ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
+        `| \`src/content/${name}/\` | ${FORMS[name] ?? "One YAML file per record."} ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
     ),
     "| `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |",
+    "| `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |",
     ...DOCUMENTS.map(
       (name) =>
         `| \`src/content/${name}.yaml\` | ${cell(docs.variables.get(`${name}Schema`) ?? "")} |`,

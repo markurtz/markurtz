@@ -31,3 +31,15 @@ describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
     expect(patterns.some((p) => p.test(".mise/config.toml"))).toBe(false);
   });
 });
+
+describe("the Cooklang parser's pin", { tags: ["sanity"] }, () => {
+  test("takes patches only: its minors and majors are turned off", () => {
+    const text = readFileSync(".github/renovate.json5", "utf8");
+    const rule = text
+      .split(/\n {4}\{\n/)
+      .find((r) => r.includes('matchPackageNames: ["@cooklang/cooklang"]'));
+    expect(rule).toContain('matchUpdateTypes: ["major", "minor"]');
+    expect(rule).toContain("enabled: false");
+    expect(rule).not.toMatch(/matchUpdateTypes: \[[^\]]*"patch"/);
+  });
+});
