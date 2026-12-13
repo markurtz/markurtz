@@ -12,6 +12,7 @@
 import { fill } from "./cards";
 import { content, labels, pageCopy, type PageCopy } from "./content";
 import { albumMapPath, countriesOf, placePath, placesOf } from "./places";
+import { postsIn } from "./items";
 import { useTranslations } from "../i18n/utils";
 import {
   itemAlt,
@@ -44,6 +45,8 @@ export interface PageMeta {
   readonly imageAlt?: string | undefined;
   /** The film the page is about, for its link preview. */
   readonly film?: { readonly key: string } | null | undefined;
+  /** Where search engines should look instead: the original of a post brought over. */
+  readonly canonical?: string | undefined;
 }
 
 /** The menu entry a path sits under, if any. */
@@ -137,10 +140,14 @@ export const routes: readonly PageMeta[] = [
       description: p.excerpt,
       current: "blog/",
       image: p.img ?? "",
+      canonical: p.firstRan?.url,
     })),
   // Explainers and Notes stay out of the sitemap and site search until each has its first entry.
-  fromCopy("blog/explainers/", pageCopy("explainers"), { noindex: true }),
-  fromCopy("blog/notes/", pageCopy("notes"), { noindex: true }),
+  // An empty list stays out of the sitemap and search until it has a post.
+  fromCopy("blog/explainers/", pageCopy("explainers"), {
+    noindex: postsIn("explainers").length === 0,
+  }),
+  fromCopy("blog/notes/", pageCopy("notes"), { noindex: postsIn("notes").length === 0 }),
   fromCopy("about/", pageCopy("about")),
   fromCopy("toolkit/", pageCopy("toolkit")),
   fromCopy("colophon/", pageCopy("colophon")),

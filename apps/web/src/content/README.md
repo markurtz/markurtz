@@ -177,6 +177,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `excerpt` | no | text | A short summary shown in lists. |
 | `img` | no | text | Its picture's key in media.yaml. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
+| `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
 
 ### Hosted posts
 
@@ -193,6 +194,8 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 | `img` | no | text | Its picture's key in media.yaml. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
+| `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
+| `firstRan` | no | fields: `source`, `date`, `url` | Where a post brought over from elsewhere first ran: the post says so and links there. While `url` is set, search engines are pointed at the original; remove it if the original goes. |
 
 ## Single files
 

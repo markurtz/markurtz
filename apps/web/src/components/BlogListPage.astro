@@ -1,0 +1,53 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One of Blog's three lists (Posts, Explainers, Notes): its posts with the switch between the lists
+// above them, or, while it has none, one quiet line pointing to the posts. A post keeps its own
+// address, blog/<post>/, whichever list it is in. The header's `meta` and `actions` slots pass through.
+import BlogSwitch from "./BlogSwitch.astro";
+import EmptyState from "./EmptyState.astro";
+import ListPage from "./ListPage.astro";
+import PageHeader from "./PageHeader.astro";
+import { useTranslations } from "../i18n/utils";
+import type { PageCopy } from "../lib/content";
+import { postItems, postsIn, type BlogList } from "../lib/items";
+
+interface Props {
+  list: BlogList;
+  copy: PageCopy;
+}
+
+const { list, copy } = Astro.props;
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const posts = postsIn(list);
+const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes";
+---
+
+{posts.length > 0 ? (
+  <ListPage
+    copy={copy}
+    items={postItems(ctx, posts)}
+    view="rc"
+    countPlain
+    heading={t(`nav.${list}`)}
+  >
+    {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
+    {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
+    <BlogSwitch slot="switch" here={list} />
+  </ListPage>
+) : (
+  <>
+    <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede} />
+    <section class="section section--list" aria-label={copy.title}>
+      <div class="frame">
+        <div class="list-head">
+          <h2 class="h2 list-h">{t(`nav.${list}`)}</h2>
+          <BlogSwitch here={list} />
+        </div>
+        <EmptyState title={t(empty)} icon="blog" link={[ctx.href("blog/"), t("blog.emptyLink")]} />
+      </div>
+    </section>
+  </>
+)}

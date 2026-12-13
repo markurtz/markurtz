@@ -10,6 +10,7 @@ import {
   coverKey,
   eventLabel,
   fill,
+  postCover,
   researchLink,
   repoUrl,
   sectionName,
@@ -308,7 +309,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     });
     expect(card("studio", work?.slug).tag).toBeUndefined();
     expect(card("post", post?.title)).toMatchObject({
-      media: { cover: "blog-1" },
+      media: { cover: cards.postCover(post as never) },
       tag: { text: post?.source },
     });
     const built = cards.builtCards(ctx, [
@@ -406,5 +407,13 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
       "cerebras-ai-day",
     ]);
     expect(homePicks("talk", 1)).toEqual(["what-survives-compression"]);
+  });
+});
+
+describe("postCover", { tags: ["sanity"] }, () => {
+  test("draws code for software, a photo page for builds and a written page otherwise", () => {
+    expect(postCover({ sub: "software" })).toBe("post-code");
+    expect(postCover({ sub: "builds" })).toBe("post-photo");
+    expect(postCover({ sub: "research" })).toBe("post-text");
   });
 });
