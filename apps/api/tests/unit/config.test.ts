@@ -13,8 +13,9 @@ interface Kv {
   readonly id: string;
 }
 
-const raw = experimental_readRawConfig({ config: resolve("apps/api/wrangler.jsonc") })
-  .rawConfig as { kv_namespaces?: Kv[]; env?: { dev?: { kv_namespaces?: Kv[] } } };
+const raw = experimental_readRawConfig({
+  config: resolve(import.meta.dirname, "../../wrangler.jsonc"),
+}).rawConfig as { kv_namespaces?: Kv[]; env?: { dev?: { kv_namespaces?: Kv[] } } };
 
 const ids = {
   production: raw.kv_namespaces?.find((kv) => kv.binding === "LINKS")?.id,
