@@ -57,7 +57,7 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
             <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
               <Held text={up[0]} />
             </a>
-            <span class="ph-sep" aria-hidden="true">
+            <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
               /
             </span>
             <span class="ph-here">

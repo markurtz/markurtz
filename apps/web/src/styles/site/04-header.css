@@ -365,8 +365,9 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
   line-height: 1.45;
 }
 .search-hit-x mark {
-  background: color-mix(in srgb, var(--color-mark) 22%, transparent);
-  color: inherit;
+  /* The page's own ink on a light tint: muted text over the tint falls short of AA contrast. */
+  background: color-mix(in srgb, var(--color-mark) 16%, transparent);
+  color: var(--color-ink);
 }
 .search-none {
   display: flex;

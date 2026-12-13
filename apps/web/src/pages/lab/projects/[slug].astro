@@ -20,6 +20,7 @@ import { wf, wsSmall } from "../../../lib/cards";
 import { pageCopy, type Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
+import { searchWords } from "../../../lib/search";
 
 export const getStaticPaths = (() =>
   labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
@@ -38,7 +39,7 @@ const related = labProjects()
 ---
 
 <Base>
-  <article class="detail">
+  <article class="detail" {...searchWords(w.tags)}>
     <PageHeader
       trail={[
         [t("nav.lab"), "lab/projects/"],

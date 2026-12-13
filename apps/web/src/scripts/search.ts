@@ -11,6 +11,7 @@
 
 import { $, $$, esc } from "./dom";
 import type { ClientKey } from "../i18n/ui";
+import { SEARCH_GROUPS, type SearchGroup } from "../lib/search";
 import { uiText } from "./strings";
 
 /** Pagefind's browser API, as much of it as the dialog uses. */
@@ -25,16 +26,90 @@ interface Pagefind {
 }
 
 /** One result's data. */
-interface Hit {
+export interface Hit {
   url: string;
   excerpt: string;
   meta: { title?: string; section?: string };
+  /** The page's words, as Pagefind read them, and where in them the query matched. */
+  content?: string;
+  locations?: number[];
 }
 
-/** The sections, in the order results show. */
-const GROUPS = ["professional", "lab", "studio", "blog", "site"] as const;
 /** The most results the dialog shows. */
 const MAX = 24;
+
+/** Text without case or accents, split into words: "Crème Brûlée" → ["creme", "brulee"]. */
+export const words = (text: string): string[] =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * A word without its usual English ending, so "running", "runs" and "run", "cookies" and "cookie"
+ * or "berries" and "berry" come out alike.
+ */
+export const stem = (word: string): string => {
+  const w = word
+    .replace(/(?<=.{3})(?:ing|ed|es|er|s)$/, "")
+    .replace(/(?<=.{3})e$/, "")
+    // "berries" and "berry" both end "berri".
+    .replace(/y$/, "i");
+  // "runn" from "running": a doubled last consonant goes to one.
+  return /([^aeiouls])\1$/.test(w) ? w.slice(0, -1) : w;
+};
+
+/** Whether a word in a page answers a query word: it starts with it, or they share a stem. */
+export const related = (query: string, found: string): boolean =>
+  found.startsWith(query) || stem(found) === stem(query);
+
+/**
+ * Whether a result really answers the query. Pagefind, finding no word for a query word, tries
+ * ever shorter starts of it, so "vegetarian" can end up matching "I've" and a typo matches any word
+ * starting with its first letter; such a result is dropped, so a search that finds nothing says so.
+ * A result without its words to check is kept.
+ */
+export const relevant = (hit: Hit, q: string): boolean => {
+  const { content, locations } = hit;
+  if (content === undefined || !locations?.length) return true;
+  const asked = words(q);
+  const all = content.split(/\s+/).filter(Boolean);
+  return locations.some((at) =>
+    words(all[at] ?? "").some((found) => asked.some((w) => related(w, found))),
+  );
+};
+
+/** How many of a query's words a title holds, forgiving accents and word endings. */
+export const titleMatches = (title: string, q: string): number => {
+  const have = words(title);
+  return words(q).filter((w) => have.some((h) => related(w, h))).length;
+};
+
+/**
+ * Results as the dialog shows them: grouped by section in SEARCH_GROUPS's order (a result with no
+ * known section goes under the site's other pages), and in each group the results whose title
+ * matches more of the query first, otherwise in Pagefind's order.
+ */
+export const arrange = (hits: readonly Hit[], q: string): [SearchGroup, Hit[]][] => {
+  const groupOf = (h: Hit): SearchGroup =>
+    (SEARCH_GROUPS as readonly string[]).includes(h.meta.section ?? "")
+      ? (h.meta.section as SearchGroup)
+      : "site";
+  const ranked = hits
+    .map((h, i) => ({ h, i, t: titleMatches(h.meta.title ?? "", q) }))
+    .toSorted((a, b) => b.t - a.t || a.i - b.i)
+    .map(({ h }) => h);
+  return SEARCH_GROUPS.map(
+    (g) => [g, ranked.filter((h) => groupOf(h) === g)] as [SearchGroup, Hit[]],
+  ).filter(([, hs]) => hs.length > 0);
+};
+
+/** Whether a key press is the search shortcut: Ctrl K or Cmd K, never a bare letter. */
+export const isShortcut = (
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+): boolean => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
 /** Wires the search button, its shortcut and the dialog, on pages that have them. */
 export const initSearch = (): void => {
@@ -46,8 +121,11 @@ export const initSearch = (): void => {
   const list = $("[data-search-results]", dialog);
   const none = $("[data-search-none]", dialog);
   if (!input || !status || !list || !none) return;
-  // Without script there is no search, so the button shows only now.
+  // Without script there is no search, so the button shows only now, and the results become
+  // the search box's listbox.
   button.hidden = false;
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", dialog.getAttribute("aria-label") ?? "");
   // The site's base path: the body's root is relative to the page.
   const root = new URL(document.body.dataset["root"] ?? "/", location.href).pathname;
   let pagefind: Promise<Pagefind> | undefined;
@@ -59,7 +137,11 @@ export const initSearch = (): void => {
       await pf.options({ baseUrl: root, excerptLength: 16 });
       pf.init();
       return pf;
-    })();
+    })().catch((error: unknown) => {
+      // Offline, say: the next search or opening tries again.
+      pagefind = undefined;
+      throw error;
+    });
     return pagefind;
   };
 
@@ -76,12 +158,9 @@ export const initSearch = (): void => {
   };
 
   const render = (q: string, hits: Hit[]): void => {
-    const groups = GROUPS.map(
-      (g) => [g, hits.filter((h) => (h.meta.section ?? "site") === g)] as const,
-    );
+    const groups = arrange(hits, q);
     let n = 0;
     list.innerHTML = groups
-      .filter(([, hs]) => hs.length > 0)
       .map(
         ([g, hs]) =>
           `<div class="search-group" role="group" aria-labelledby="sg-${g}">` +
@@ -122,11 +201,21 @@ export const initSearch = (): void => {
     // A newer search replaced this one while it ran.
     if (!found || q !== latest) return;
     const hits = await Promise.all(found.results.slice(0, MAX).map((r) => r.data()));
-    if (q === latest) render(q, hits);
+    if (q === latest)
+      render(
+        q,
+        hits.filter((h) => relevant(h, q)),
+      );
   };
 
+  /** What had focus before the dialog opened, which gets it back on close. */
+  let opener: HTMLElement | null = null;
+
   const open = (): void => {
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialog.showModal();
+    }
     input.focus();
     input.select();
     if (!pagefind) {
@@ -134,6 +223,7 @@ export const initSearch = (): void => {
       load()
         .then(() => {
           if (!input.value.trim()) status.textContent = status.dataset["hint"] ?? "";
+          return undefined;
         })
         .catch(() => undefined);
     }
@@ -142,7 +232,7 @@ export const initSearch = (): void => {
   status.dataset["hint"] = status.textContent?.trim() ?? "";
   button.addEventListener("click", open);
   addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    if (isShortcut(e)) {
       e.preventDefault();
       open();
     }
@@ -152,7 +242,11 @@ export const initSearch = (): void => {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close();
   });
-  dialog.addEventListener("close", () => button.focus());
+  dialog.addEventListener("close", () => {
+    // Back to what opened it: the button, or whatever had focus when Ctrl K was pressed.
+    (opener && opener !== document.body && opener.isConnected ? opener : button).focus();
+    opener = null;
+  });
   $("[data-search-form]", dialog)?.addEventListener("submit", (e) => {
     e.preventDefault();
     options()[active]?.click();

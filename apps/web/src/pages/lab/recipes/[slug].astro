@@ -19,6 +19,7 @@ import Base from "../../../layouts/Base.astro";
 import { fill, recipeFactsLine } from "../../../lib/cards";
 import { content, pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
+import { searchWords } from "../../../lib/search";
 import { amountText, duration } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
 
@@ -54,6 +55,7 @@ const total = r.sections.reduce((n, sec) => n + sec.steps.length, 0);
     data-weights={JSON.stringify(perCup)}
     data-swaps={JSON.stringify(swaps)}
     data-servings={r.servings}
+    {...searchWords([...r.tags, ...r.diet])}
   >
     <PageHeader
       trail={[

@@ -172,13 +172,8 @@ const browse = links.filter((l) => !l.around || l.id === "blog");
       <p class="search-status" role="status" data-search-status>
         {t("search.hint")}
       </p>
-      <div
-        class="search-results"
-        id="search-results"
-        role="listbox"
-        aria-label={t("search.label")}
-        data-search-results
-      ></div>
+      {/* The script makes it a listbox, the combobox's popup: a native select can't hold links. */}
+      <div class="search-results" id="search-results" data-search-results></div>
       <ul class="search-none" role="list" data-search-none hidden>
         {browse.map(({ label, href, id }) => (
           <li>
