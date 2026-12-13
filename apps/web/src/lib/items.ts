@@ -133,12 +133,8 @@ export const projectItems = (
     };
   });
 
-/** Recipes as list items, grouped by course. */
-export const recipeItems = (
-  ctx: PageContext,
-  list: readonly Recipe[],
-  courses: readonly string[],
-): ListItem[] =>
+/** Recipes as list items, by year like Lab's projects; course is a filter. */
+export const recipeItems = (ctx: PageContext, list: readonly Recipe[]): ListItem[] =>
   list.map((r) => ({
     card: { kind: "recipe", recipe: r },
     compact: {
@@ -150,15 +146,11 @@ export const recipeItems = (
         iconName: "recipes",
       },
     },
-    // Courses take the place of years: the first course is the highest, so it comes first.
-    year: COURSE_TOP - courses.indexOf(r.course),
+    year: r.year,
     text: `${r.title} ${r.course} ${r.cuisine ?? ""} ${r.tags.join(" ")} ${r.diet.join(" ")} ${r.ingredients.map((i) => i.name).join(" ")}`,
     facets: { course: [r.course], tag: r.tags, diet: r.diet },
     priority: r.priority,
   }));
-
-/** The number the first course stands for in a recipe timeline. */
-export const COURSE_TOP = 100;
 
 /** Studio works as list items. */
 export const studioItems = (ctx: PageContext, list: readonly Work[] = content.studio): ListItem[] =>

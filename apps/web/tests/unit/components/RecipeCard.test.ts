@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A recipe card: its photo, title and facts line, linking its page.
+// A recipe card: a framed photo card like a project's, with its year, title and facts line.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { recipeFactsLine } from "../../../src/lib/cards";
@@ -14,7 +14,9 @@ describe("RecipeCard", { tags: ["sanity"] }, () => {
     const body = await mountSample("RecipeCard.astro");
     expect(body.querySelector("a")?.getAttribute("href")).toBe(`lab/recipes/${r?.slug}/`);
     expect(body.textContent).toContain(r?.title);
-    expect(body.textContent).toContain(r && recipeFactsLine(r));
+    expect(body.querySelector(".eyebrow")?.textContent?.trim()).toBe(String(r?.year));
+    expect(body.querySelector(".tile-desc")?.textContent?.trim()).toBe(r && recipeFactsLine(r));
+    expect(body.querySelector(".gc")?.className).toBe("card gc");
     expect(body.querySelector(`#${r?.slug}`)).not.toBeNull();
   });
 

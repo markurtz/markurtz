@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A recipe: its photo (or the recipe drawing), title, total time and servings, and its Add to cook
-// button over the photo. A small card: four a row on a wide screen, and on a phone a row with the
-// picture as a thumbnail on the left (gc--recipe, src/styles/site/09-list.css).
+// A recipe: a framed photo card like a Lab project's (year, title, then its total time and
+// servings), with its Add to cook button over the photo.
 import CookToggle from "./CookToggle.astro";
 import PhotoCard from "./PhotoCard.astro";
 import { recipeFactsLine } from "../lib/cards";
@@ -22,10 +21,10 @@ const { ctx } = Astro.locals;
 <PhotoCard
   id={withId ? r.slug : ""}
   href={ctx.href(`lab/recipes/${r.slug}/`)}
-  eye={recipeFactsLine(r)}
+  eye={String(r.year)}
   title={r.title}
+  desc={recipeFactsLine(r)}
   photos={r.image ? [r.image] : []}
-  cls="gc--recipe"
 >
   <CookToggle slot="action" slug={r.slug} title={r.title} round />
 </PhotoCard>

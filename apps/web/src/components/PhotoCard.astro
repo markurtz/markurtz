@@ -26,8 +26,6 @@ interface Props {
   hover?: boolean;
   /** The words for the pattern that stands in when there is no photo yet. */
   gridArt?: string | undefined;
-  /** A class for a list's own card size, such as the recipes' small cards. */
-  cls?: string | undefined;
 }
 
 const CARD_SIZES = "(min-width: 1000px) 33vw, (min-width: 640px) 50vw, 100vw";
@@ -46,7 +44,6 @@ const {
   priority = false,
   hover = true,
   gridArt,
-  cls = "",
 } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
@@ -61,7 +58,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
 ---
 
 <article
-  class={`card gc${over ? " gc--over" : ""}${film ? " gc--video" : ""}${cls ? ` ${cls}` : ""}`}
+  class={`card gc${over ? " gc--over" : ""}${film ? " gc--video" : ""}`}
   id={id || undefined}
 >
   <div class="gc-media">
