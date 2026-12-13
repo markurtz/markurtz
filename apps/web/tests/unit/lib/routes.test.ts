@@ -21,9 +21,10 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(routes.filter((r) => !r.home && !r.noindex && !r.description)).toEqual([]);
   });
 
-  test("the sitemap's paths leave out embeds and the link-expired page", () => {
+  test("the sitemap's paths leave out embeds, the link-expired page and pages kept out of search", () => {
     expect(publicPaths().some((p) => p.startsWith("embed/"))).toBe(false);
     expect(publicPaths()).not.toContain("link-expired/");
+    expect(publicPaths()).not.toContain("lab/experiments/");
   });
 
   test("every Studio item has a page and an embed page", () => {
