@@ -66,7 +66,7 @@ describe("cap, talkKind and startYear", { tags: ["sanity"] }, () => {
 });
 
 describe("names and dates", { tags: ["sanity"] }, () => {
-  test("sections, Workshop sections and event links have their words", () => {
+  test("sections, project parts and event links have their words", () => {
     expect([sectionName("studio"), subName("builds")]).toEqual(["Studio", "Builds"]);
     expect([eventLabel({}), eventLabel({ eventKind: "episode" })]).toEqual([
       "Event page",
@@ -119,7 +119,7 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
   });
 });
 
-describe("Studio and Workshop lines", { tags: ["sanity"] }, () => {
+describe("Studio and Lab lines", { tags: ["sanity"] }, () => {
   test("a work's short place is its area, and its year is the shown one", () => {
     const s = buildWork({ area: "Area", shown: "2024–25" });
     expect([stPlace(s), stPlace(s, false), stLine(s), stLine(buildWork())]).toEqual([

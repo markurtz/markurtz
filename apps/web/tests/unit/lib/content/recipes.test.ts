@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Recipes from their Cooklang files: the facts on top checked, the steps read into ingredients,
+// sections, steps and timers, swaps tied to an ingredient, and the cup weights file.
+// @vitest-environment node
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { tempDir } from "@markurtz/testing/fs";
+import { readLabels } from "../../../../src/lib/content/files";
+import { ContentError } from "../../../../src/lib/content/load";
+import {
+  readRecipe,
+  readRecipes,
+  readWeights,
+  type Recipe,
+} from "../../../../src/lib/content/recipes";
+
+const labels = readLabels();
+
+/** A recipe file: facts as YAML lines, then the steps. */
+const file = (facts: string, body: string): string => `---\n${facts}\n---\n\n${body}\n`;
+
+const FACTS = "title: Toast\nyear: 2024\ncourse: breakfast\nservings: 2";
+
+const read = (body: string, facts = FACTS): Recipe =>
+  readRecipe("recipes/toast.cook", "toast", file(facts, body), labels);
+
+/** What reading a file throws, as its issues. */
+const issuesOf = (body: string, facts = FACTS): readonly string[] => {
+  try {
+    read(body, facts);
+  } catch (e) {
+    expect(e).toBeInstanceOf(ContentError);
+    return (e as ContentError).issues;
+  }
+  throw new Error("the recipe read without an error");
+};
+
+describe("readRecipe: ingredients", { tags: ["sanity"] }, () => {
+  test("each marked ingredient has its amount and unit, or its words, and notes and optional marks", () => {
+    const r = read(
+      [
+        "Toast @bread{2%slices}(thick) with @butter{1 1/2%tbsp} and @salt{a pinch}.",
+        "Top with @?honey{1/4%cup} and @jam{1-2%tbsp}, or @lemon{=1}.",
+      ].join("\n\n"),
+    );
+    expect(r.ingredients).toEqual([
+      {
+        name: "bread",
+        amount: { from: 2, unit: "slices", fixed: false },
+        optional: false,
+        note: "thick",
+      },
+      { name: "butter", amount: { from: 1.5, unit: "tbsp", fixed: false }, optional: false },
+      { name: "salt", words: "a pinch", optional: false },
+      { name: "honey", amount: { from: 0.25, unit: "cup", fixed: false }, optional: true },
+      { name: "jam", amount: { from: 1, to: 2, unit: "tbsp", fixed: false }, optional: false },
+      { name: "lemon", amount: { from: 1, unit: "", fixed: true }, optional: false },
+    ]);
+  });
+
+  test("a file whose steps mark no ingredient, or whose unit can't be read, fails and names the problem", () => {
+    expect(issuesOf("Just toast it.")).toEqual(["the steps mark no ingredients; mark each with @"]);
+    expect(issuesOf("Use @flour{1%c.u.p}.")).toEqual([`flour: the unit "c.u.p" can't be read`]);
+  });
+});
+
+describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
+  const r = read(
+    [
+      "== Dough ==",
+      "Mix @flour{2%cups} and @water{1%cup} in a #bowl{}.",
+      "Rest it for ~rest{30%minutes}.",
+      "== Bake ==",
+      "> Any oven works.",
+      "Bake in a #pan{} for ~{1-2%hours}, then brush with @water{}.",
+    ].join("\n\n"),
+  );
+
+  test("named parts keep their names, and steps number through the whole recipe", () => {
+    expect(r.sections.map((s) => s.name)).toEqual(["Dough", "Bake"]);
+    expect(r.sections.map((s) => s.steps.map((st) => st.n))).toEqual([[1, 2], [3]]);
+  });
+
+  test("a step's words, ingredients, tools and timers are its parts; timers never scale, and a step lists the ingredients it uses once", () => {
+    const [mix, rest] = r.sections[0]?.steps ?? [];
+    expect(mix?.parts).toEqual([
+      { kind: "text", text: "Mix " },
+      { kind: "ingredient", index: 0 },
+      { kind: "text", text: " and " },
+      { kind: "ingredient", index: 1 },
+      { kind: "text", text: " in a " },
+      { kind: "tool", name: "bowl" },
+      { kind: "text", text: "." },
+    ]);
+    expect(mix?.uses).toEqual([0, 1]);
+    expect(rest?.parts).toContainEqual({
+      kind: "timer",
+      amount: { from: 30, unit: "minutes", fixed: true },
+      name: "rest",
+    });
+    expect(rest?.uses).toEqual([]);
+    const bake = r.sections[1]?.steps[0];
+    expect(bake?.parts).toContainEqual({
+      kind: "timer",
+      amount: { from: 1, to: 2, unit: "hours", fixed: true },
+      name: undefined,
+    });
+    expect(bake?.parts.filter((p) => p.kind === "ingredient")).toHaveLength(1);
+  });
+
+  test("tools are listed once, and a note between steps is kept apart from them", () => {
+    expect(r.tools).toEqual(["bowl", "pan"]);
+    expect(r.notes).toEqual(["Any oven works."]);
+  });
+
+  test("a recipe with one part has one unnamed section", () => {
+    const one = read("Spread @butter{1%tbsp}.\n\nEat it.");
+    expect(one.sections).toHaveLength(1);
+    expect(one.sections[0]?.name).toBeUndefined();
+    expect(one.sections[0]?.steps.map((s) => s.n)).toEqual([1, 2]);
+  });
+});
+
+describe("readRecipe: facts", { tags: ["sanity"] }, () => {
+  test("prep and cook times add up to the total, and the line says what it serves and how long", () => {
+    const r = read(
+      "Toast @bread{2%slices}.",
+      `${FACTS}\nprep time: 5 minutes\ncook time: 1 hr 15 min`,
+    );
+    expect([r.prep, r.cook, r.total]).toEqual([5, 75, 80]);
+    expect(r.line).toMatch(/^Toast\. Serves 2, ready in /);
+    const made = read("Toast @bread{2%slices}.", `${FACTS}\nyield: Four slices`);
+    expect(made.total).toBeUndefined();
+    expect(made.line).toBe("Toast. Makes four slices.");
+  });
+
+  test("a time with no unit, an unknown course and a file with no facts fail with their file", () => {
+    expect(issuesOf("@bread{2}", `${FACTS}\nprep time: soon`)).toEqual([
+      `prep time: "soon" isn't a time, such as "15 minutes"`,
+    ]);
+    expect(issuesOf("@bread{2}", FACTS.replace("breakfast", "brunch")).join(" ")).toMatch(
+      /unknown recipe course label "brunch"/,
+    );
+    expect(() => readRecipe("recipes/x.cook", "x", "@bread{2}", labels)).toThrow(
+      /recipes\/x\.cook[\s\S]*--- above and below/,
+    );
+  });
+
+  test("swaps are kept by the ingredient they replace, with the same amount by default", () => {
+    const r = read(
+      "Spread @butter{1%tbsp}.",
+      `${FACTS}\nswaps:\n  butter:\n    - use: olive oil\n      ratio: 0.75\n      note: Softer.\n    - use: ghee`,
+    );
+    expect(r.swaps).toEqual({
+      butter: [
+        { use: "olive oil", ratio: 0.75, note: "Softer." },
+        { use: "ghee", ratio: 1 },
+      ],
+    });
+  });
+
+  test("a swap for an ingredient the steps don't use fails", () => {
+    expect(
+      issuesOf("Spread @butter{1%tbsp}.", `${FACTS}\nswaps:\n  lard:\n    - use: ghee`),
+    ).toEqual([`swaps: "lard" isn't an ingredient in the steps`]);
+  });
+
+  test("a recipe's own cup weights are kept, and default to none", () => {
+    const r = read("Mix @flour{1%cup}.", `${FACTS}\nweights:\n  flour: 125`);
+    expect(r.weights).toEqual({ flour: 125 });
+    expect(read("Mix @flour{1%cup}.").weights).toEqual({});
+  });
+});
+
+describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
+  test("recipes come in the courses' order, newest first in each, then by title", () => {
+    const root = tempDir();
+    mkdirSync(join(root, "recipes"));
+    const put = (slug: string, title: string, year: number, course: string): void =>
+      writeFileSync(
+        join(root, "recipes", `${slug}.cook`),
+        file(`title: ${title}\nyear: ${year}\ncourse: ${course}\nservings: 1`, "Use @salt{1%tsp}."),
+      );
+    put("b", "Beta", 2020, "side");
+    put("a", "Alpha", 2020, "side");
+    put("c", "Gamma", 2024, "side");
+    put("d", "Delta", 2010, "main");
+    writeFileSync(join(root, "recipes", "notes.txt"), "not a recipe");
+    expect(readRecipes(root, labels).map((r) => r.slug)).toEqual(["d", "c", "a", "b"]);
+    expect(readRecipes(tempDir(), labels)).toEqual([]);
+  });
+
+  test("every real recipe reads", () => {
+    const real = readRecipes("src/content", labels);
+    expect(real.length).toBeGreaterThan(0);
+    for (const r of real) expect(r.ingredients.length).toBeGreaterThan(0);
+  });
+
+  test("the weights file gives grams in a cup by ingredient, none when it's missing, and a bad one fails", () => {
+    expect(readWeights("src/content")["all-purpose flour"]).toBe(120);
+    expect(readWeights(tempDir())).toEqual({});
+    const root = tempDir();
+    writeFileSync(join(root, "weights.yaml"), "flour: lots\n");
+    expect(() => readWeights(root)).toThrow(/weights\.yaml[\s\S]*flour/);
+  });
+});

@@ -94,7 +94,7 @@ export const buildPaper = (overrides: Partial<Paper> = {}): Paper => ({
   ...overrides,
 });
 
-/** A Workshop project, as one of its section pages shows it. */
+/** A Lab project, as one of its parts shows it. */
 export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   order: 1,
   slug: "a-project",

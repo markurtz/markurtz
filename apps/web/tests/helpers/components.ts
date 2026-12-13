@@ -4,7 +4,7 @@
 // One working set of props for every component, from the real content (3
 // and 13): each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
-import { content, pageCopy, type Work } from "../../src/lib/content";
+import { content, pageCopy, recipes, type Work } from "../../src/lib/content";
 import { homeCard, projectSmall } from "../../src/lib/cards";
 import { pageContext } from "../../src/lib/html";
 import { buildWork } from "./builders";
@@ -67,6 +67,9 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
+  "EmptyState.astro": {
+    props: { title: "Nothing here yet.", icon: "experiments", link: ["lab/projects/", "See more"] },
+  },
   "Ext.astro": { props: {} },
   "Facts.astro": {
     props: {
@@ -107,6 +110,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "KickLine.astro": { props: { text: "Studio · 2024" } },
+  "LabSwitch.astro": { props: {}, path: "lab/recipes/" },
   "LinkBtn.astro": {
     props: {
       copy: "https://markurtz.com/x/",
@@ -164,6 +168,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "PostStrip.astro": { props: { section: "lab" } },
   "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
+  "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
   "RoleTimeline.astro": { props: { list: content.roles, label: "All roles" } },

@@ -20,7 +20,7 @@ const stages = (page: Page): Promise<string[]> =>
   }, HOOK);
 
 /** One page with each kind of art: page tops, cards and doors. */
-const ART_PAGES = ["", "professional/", "workshop/", "studio/", "blog/", "about/"];
+const ART_PAGES = ["", "professional/", "lab/projects/", "studio/", "blog/", "about/"];
 
 /** Waits until a drawing stops changing, and returns its finished markup. */
 const finished = async (svg: Locator): Promise<string> => {
@@ -53,7 +53,7 @@ test.describe("the art", { tag: "@sanity" }, () => {
       expect(errors).toEqual([]);
     });
 
-  for (const path of ["workshop/", "professional/"])
+  for (const path of ["professional/"])
     test(`/${path} keeps its page-top art while a sub-page card is pointed at or focused`, async ({
       page,
     }) => {
@@ -122,13 +122,13 @@ test.describe("the art", { tag: "@sanity" }, () => {
     expect(scripts).toEqual([]);
   });
 
-  test("/workshop/ sets up its page-top art once, with no CSP violation", async ({ page }) => {
+  test("/lab/projects/ sets up its page-top art once, with no CSP violation", async ({ page }) => {
     const csp = await watchCsp(page);
-    await page.goto("./workshop/");
+    await page.goto("./lab/projects/");
     const art = page.locator(".ph .ph-art");
     await expect(art.locator("svg")).toBeVisible();
     await expect(art.locator("[data-page-art]")).toHaveCount(0);
-    expect((await stages(page)).filter((k) => k === "workshop")).toEqual(["workshop"]);
+    expect((await stages(page)).filter((k) => k === "projects")).toEqual(["projects"]);
     expect(await csp()).toEqual([]);
   });
 

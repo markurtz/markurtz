@@ -16,7 +16,7 @@ const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
   card: { kind: "post", post: buildPost({ title: `Post ${year}`, date: `${year}-01-01` }) },
   year,
   text: `post ${year}`,
-  facets: { section: ["workshop"], sub: ["builds"] },
+  facets: { section: ["lab"], sub: ["projects"] },
   ...more,
 });
 const four = [2024, 2023, 2022, 2021].map((y) => item(y));
@@ -58,8 +58,8 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
 
   test("filters show their counts; a section's topics sit in a closed row under the switch", async () => {
     const filters: Filter[] = [
-      ["section", "workshop", "Workshop"],
-      ["sub", "builds", "Builds", "workshop"],
+      ["section", "lab", "Lab"],
+      ["sub", "projects", "Projects", "lab"],
     ];
     const list = await mountSample("ListTemplate.astro", {
       noun: "posts",
@@ -71,15 +71,15 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(seg.getAttribute("aria-label")).toBe("Filter");
     const [all, top, ...rest] = [...seg.querySelectorAll("a")] as HTMLElement[];
     expect(all?.textContent).toBe(`${t("list.all")}4`);
-    expect(top?.getAttribute("href")).toBe("?section=workshop");
+    expect(top?.getAttribute("href")).toBe("?section=lab");
     expect(rest).toHaveLength(0);
-    const row = list.querySelector('.seg-row[data-for="workshop"]') as HTMLElement;
+    const row = list.querySelector('.seg-row[data-for="lab"]') as HTMLElement;
     expect(row.hasAttribute("inert")).toBe(true);
     expect(row.hasAttribute("data-open")).toBe(false);
     expect(row.querySelector('[role="group"]')?.getAttribute("aria-label")).toBe(
-      "Filter within Workshop",
+      "Filter within Lab",
     );
-    expect(row.querySelector("a")?.getAttribute("href")).toBe("?section=workshop&sub=builds");
+    expect(row.querySelector("a")?.getAttribute("href")).toBe("?section=lab&sub=projects");
   });
 
   test.each([
@@ -156,9 +156,19 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(plain?.textContent?.replace(/\s+/g, " ").trim()).toBe(`No hint.${t("list.clear")}`);
   });
 
-  test("a list with no items says they are coming, with no toolbar, count or filters", async () => {
-    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: [] });
-    expect(body.querySelector(".empty-h")?.textContent).toBe(fill("list.soon", { noun: "posts" }));
-    expect(body.querySelector(".toolbar, [data-count], [data-empty], .seg")).toBeNull();
+  test("a list with no items shows the shared empty state, with no toolbar, count or filters", async () => {
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      items: [],
+      icon: "experiments",
+    });
+    const box = body.querySelector(".empty-state");
+    expect(box?.querySelector(".empty-state-h")?.textContent).toBe(
+      fill("list.soon", { noun: "posts" }),
+    );
+    expect(box?.querySelector("svg")).not.toBeNull();
+    expect(
+      body.querySelector("[data-list], .toolbar, [data-count], [data-empty], .seg"),
+    ).toBeNull();
   });
 });

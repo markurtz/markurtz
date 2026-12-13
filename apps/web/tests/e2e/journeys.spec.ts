@@ -94,7 +94,7 @@ test.describe("lists", { tag: "@sanity" }, () => {
     ["markup in the search", "?q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"],
     ["a broken escape", "?q=%E0%A4%A"],
     ["an unknown filter value and year", "?section=nowhere&year=abc"],
-    ["the same filter twice", "?section=professional&section=workshop"],
+    ["the same filter twice", "?section=professional&section=lab"],
   ])
     test(`/blog/ with ${what} in the address shows the list and runs nothing`, async ({ page }) => {
       let dialogs = 0;
@@ -159,6 +159,7 @@ test.describe("pages outside the sitemap", { tag: "@sanity" }, () => {
   for (const [what, path] of [
     ["the 404 page", "no/such/page/"],
     ["the link-expired page", "link-expired/"],
+    ["Lab's Experiments page", "lab/experiments/"],
     ["a photo's embed page", "embed/studio/albums/antarctica/01/"],
   ])
     for (const theme of ["light", "dark"] as const)

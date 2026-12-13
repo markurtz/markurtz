@@ -87,7 +87,7 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
-for (const list of ["blog", "studio", "workshop/builds"])
+for (const list of ["blog", "studio", "lab/projects", "lab/recipes"])
   test(
     `/${list}/ keeps every item when a shared link adds tracking parameters`,
     { tag: "@sanity" },
@@ -199,8 +199,8 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     "professional/research/",
     "professional/software/",
     "professional/speaking/",
-    "workshop/builds/",
-    "workshop/designs/",
+    "lab/projects/",
+    "lab/recipes/",
     "studio/",
     "blog/",
   ])
@@ -254,3 +254,57 @@ test(
     await Promise.all(manifest.icons.map(async (icon) => get(icon.src)));
   },
 );
+
+test.describe("Lab's lists", { tag: "@sanity" }, () => {
+  const LISTS = [
+    ["lab/projects/", "Projects"],
+    ["lab/recipes/", "Recipes"],
+    ["lab/experiments/", "Experiments"],
+  ] as const;
+
+  for (const [path, name] of LISTS)
+    test(`/${path} shows Lab's root tabs, ${name} current, apart from the filters and with no toolkit button`, async ({
+      page,
+    }) => {
+      await page.goto(`./${path}`);
+      const tabs = page.getByRole("navigation", { name: "Lab" });
+      await expect(tabs.getByRole("link")).toHaveText([/Projects/, /Recipes/, /Experiments/]);
+      await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(tabs.getByRole("link", { name: new RegExp(name) })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      // The tabs sit above the list, outside it: the filter bar is the list's own.
+      await expect(page.locator("[data-list] nav.root-tabs, nav.root-tabs .seg")).toHaveCount(0);
+      const filters = page.locator("[data-list] .seg");
+      if ((await filters.count()) > 0) {
+        const [tabsBox, filtersBox] = await Promise.all([
+          tabs.boundingBox(),
+          filters.boundingBox(),
+        ]);
+        expect((tabsBox?.y ?? 0) + (tabsBox?.height ?? 0)).toBeLessThanOrEqual(filtersBox?.y ?? 0);
+      }
+      await expect(page.getByRole("link", { name: "See my toolkit" })).toHaveCount(0);
+    });
+
+  test("/lab/experiments/ shows its empty state centered, with a way to Projects", async ({
+    page,
+  }) => {
+    await page.goto("./lab/experiments/");
+    const box = page.locator("main .empty-state");
+    await expect(box).toBeVisible();
+    await expect(box.locator(".empty-state-h")).toHaveText("No experiments posted right now.");
+    await expect(box.getByRole("link", { name: "See my projects" })).toHaveAttribute(
+      "href",
+      /lab\/projects\/$/,
+    );
+    await expect(page.locator("[data-list]")).toHaveCount(0);
+    const [frame, own] = await Promise.all([
+      box.locator("xpath=..").boundingBox(),
+      box.locator(".empty-state-h").boundingBox(),
+    ]);
+    if (!frame || !own) throw new Error("the empty state has no box");
+    const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
+    expect(Math.abs(middle(own) - middle(frame))).toBeLessThanOrEqual(2);
+  });
+});
