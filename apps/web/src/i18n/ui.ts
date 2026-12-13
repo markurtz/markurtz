@@ -41,6 +41,8 @@ export const ui = {
     "blog.emptyExplainers": "No explainers posted right now.",
     "blog.emptyNotes": "No notes posted right now.",
     "blog.emptyLink": "See my posts",
+    "post.firstRan": "First published on {source} on {date}.",
+    "post.firstRanLink": "Read the original",
     "nav.pages": "Show pages in {name}",
     "toolkit.openAll": "Open all",
     "toolkit.closeAll": "Close all",

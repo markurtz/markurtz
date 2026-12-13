@@ -20,7 +20,7 @@ const GROUPS=[
  {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","laptop","devices"]},
  {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","experiments","workshop","builds","designs","code"]},
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints"]},
- {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit"]}];
+ {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
    variant, the resting phase, a fixed drawing order, fixed corners */
 const CFG={
@@ -36,7 +36,10 @@ const CFG={
  builds:{jout:[1615,515.63]},
  lab:{skip:[0,1,2,6],max:2600},
  experiments:{skip:[7,8,9]},
- recipes:{skip:[0,1,2,3,4,5,9,10,11],jout:[1764,344]}};
+ recipes:{skip:[0,1,2,3,4,5,9,10,11],jout:[1764,344]},
+ "post-text":{skip:[4,5,6,7,8,9]},
+ "post-photo":{skip:[1,2,6,7,8,9,10,11],jout:[1570,498.75]},
+ "post-code":{skip:[9,10,11,12,13,14],jout:[1609.38,515.63]}};
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */

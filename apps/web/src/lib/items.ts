@@ -189,6 +189,21 @@ export const studioItems = (ctx: PageContext, list: readonly Work[] = content.st
     priority: s.priority,
   }));
 
+/** Blog's three lists, in the switch's order. */
+export const BLOG_LISTS = ["posts", "explainers", "notes"] as const;
+/** One of Blog's lists. */
+export type BlogList = (typeof BLOG_LISTS)[number];
+
+/** The list a post sits in: Posts unless it says otherwise. */
+export const blogListOf = (p: Pick<Post, "list">): BlogList => p.list ?? "posts";
+
+/** A Blog list's address: Posts at `blog/`, the others under it. */
+export const blogListPath = (l: BlogList): string => (l === "posts" ? "blog/" : `blog/${l}/`);
+
+/** The posts in one of Blog's lists, newest first. */
+export const postsIn = (l: BlogList, list: readonly Post[] = content.posts): Post[] =>
+  list.filter((p) => blogListOf(p) === l);
+
 /** Posts as list items. */
 export const postItems = (ctx: PageContext, list: readonly Post[] = content.posts): ListItem[] =>
   list.map((p) => ({

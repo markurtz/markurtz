@@ -36,4 +36,37 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".ph-meta")?.textContent).toContain("3 min read");
     expect(doc.querySelector("#strip-h")).not.toBeNull();
   });
+
+  test("a post brought over says where it first ran and points search engines at the original", async () => {
+    const original = "https://medium.com/@someone/a-post";
+    const hosted = [
+      {
+        ...buildHostedEntry("2026-01-a-post", {
+          date: "2026-01-05",
+          section: "workshop",
+          sub: "builds",
+          firstRan: { source: "Medium", date: "2022-03-01", url: original },
+        }),
+        body: "Words.",
+      },
+      {
+        ...buildHostedEntry("2026-01-b-post", {
+          date: "2026-01-06",
+          section: "workshop",
+          sub: "builds",
+          firstRan: { source: "Reddit", date: "2021-04-11" },
+        }),
+        body: "Words.",
+      },
+    ];
+    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const moved = await pages.renderRoute(FILE, { slug: "a-post" });
+    expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
+    const line = moved.doc.querySelector(".first-ran") as HTMLElement;
+    expect(line.textContent).toContain("First published on Medium on March 1, 2022.");
+    expect(line.querySelector("a")?.getAttribute("href")).toBe(original);
+    const gone = await pages.renderRoute(FILE, { slug: "b-post" });
+    expect(gone.head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/b-post\/">/);
+    expect(gone.doc.querySelector(".first-ran a")).toBeNull();
+  });
 });

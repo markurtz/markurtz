@@ -363,6 +363,8 @@ export const schemasFor = (labels: Labels) => {
       excerpt: text.optional(),
       img: text.optional(),
       read: z.number().int().positive().optional(),
+      /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
+      list: z.enum(["explainers", "notes"]).optional(),
     })
     .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
       error: "an external post needs a url, or archived: true (and no url) when no copy is online",
@@ -378,6 +380,13 @@ export const schemasFor = (labels: Labels) => {
     img: text.optional(),
     read: z.number().int().positive().optional(),
     pin: z.boolean().optional(),
+    /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
+    list: z.enum(["explainers", "notes"]).optional(),
+    /**
+     * Where a post brought over from elsewhere first ran: the post says so and links there. While
+     * `url` is set, search engines are pointed at the original; remove it if the original goes.
+     */
+    firstRan: z.strictObject({ source: text, date: isoDate, url: url.optional() }).optional(),
   });
   return {
     hosted,
@@ -733,6 +742,7 @@ export type Post = Omit<ExternalPost, "source" | "url"> & {
   readonly hosted?: boolean;
   readonly slug?: string;
   readonly order: number;
+  readonly firstRan?: HostedPost["firstRan"];
 };
 
 /** A hosted post's front matter. */

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One hosted post (src/content/posts/<yyyy-mm>-<slug>/index.mdx): its header, its words, and more posts.
+// A post brought over from elsewhere says where it first ran and links there (`firstRan`).
 // Posts can use the site's components by name, such as <Video>.
 import type { GetStaticPaths } from "astro";
 import { getCollection, render } from "astro:content";
@@ -44,6 +45,22 @@ const { Content } = await render(entry);
     />
     <section class="section section--flush">
       <div class="frame prose">
+        {post.firstRan && (
+          <p class="first-ran">
+            {fill("post.firstRan", {
+              source: post.firstRan.source,
+              date: longDate(post.firstRan.date),
+            })}
+            {post.firstRan.url && (
+              <>
+                {" "}
+                <a href={post.firstRan.url} rel="noopener">
+                  {t("post.firstRanLink")}
+                </a>
+              </>
+            )}
+          </p>
+        )}
         <Content components={{ Video: VideoButton }} />
       </div>
     </section>
