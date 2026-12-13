@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The built site's two Content Security Policies, with no browser: public pages may run the
+// search's WebAssembly; the client portal and the shared-link page may not, in their meta element
+// and in the one policy the built _headers sends them, worked out as Cloudflare does.
+// @vitest-environment jsdom
+import { describe, expect, test } from "vitest";
+import { headersFor } from "../helpers/headers";
+import { builtSite, type BuiltPage } from "../helpers/site";
+
+const site = builtSite();
+const HEADERS = site.text("_headers");
+
+/** A page's policy from its meta element. */
+const metaPolicy = (page: BuiltPage): string =>
+  page.doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ??
+  "";
+
+/** The one policy the built _headers sends for an address. */
+const headerPolicy = (path: string): string =>
+  headersFor(HEADERS, path).get("content-security-policy") ?? "";
+
+/** A built page, which must exist. */
+const page = (path: string): BuiltPage => {
+  const found = site.pages.get(path);
+  if (!found) throw new Error(`no built page at ${path}`);
+  return found;
+};
+
+const WASM = "'wasm-unsafe-eval'";
+
+describe("the private pages' CSP", { tags: ["sanity"] }, () => {
+  // The shared-link page is the site's s/ page, which the client Worker serves at /s/<token>
+  // with the headers the site sent it.
+  test.each([
+    ["clients/", "/clients/"],
+    ["s/", "/s/"],
+    ["s/", "/s/a-token"],
+  ])("%s, served at %s, allows no WebAssembly", (path, address) => {
+    const meta = metaPolicy(page(path));
+    expect(meta).toMatch(/default-src 'self'/);
+    expect(meta).not.toContain(WASM);
+    expect(headerPolicy(address)).toBe(meta);
+  });
+});
+
+describe("the public pages' CSP", { tags: ["sanity"] }, () => {
+  test.each(["", "studio/", "about/"])("/%s allows the search's WebAssembly", (path) => {
+    const meta = metaPolicy(page(path));
+    expect(meta).toMatch(new RegExp(`script-src 'self' ${WASM} `));
+    expect(headerPolicy(`/${path}`)).toBe(meta);
+  });
+
+  test("the two differ in 'wasm-unsafe-eval' alone", () => {
+    expect(metaPolicy(page("studio/")).replace(` ${WASM}`, "")).toBe(metaPolicy(page("clients/")));
+  });
+});
+
+describe("every page's CSP", { tags: ["regression"] }, () => {
+  // Embeds carry a stricter policy of their own, which the browser enforces beside the header's.
+  const PAGES = [...site.pages.values()].filter((p) => /default-src 'self'/.test(metaPolicy(p)));
+
+  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+    "%s is sent the same single policy its meta element carries",
+    (_, p) => {
+      const sent = headerPolicy(`/${p.path}`);
+      expect(sent).toBe(metaPolicy(p));
+      expect(sent).not.toContain(", ");
+    },
+  );
+});
