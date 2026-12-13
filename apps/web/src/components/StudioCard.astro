@@ -7,7 +7,7 @@ import PhotoCard from "./PhotoCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { stLine } from "../lib/cards";
 import type { Work } from "../lib/content";
-import { photoCount } from "../lib/studio";
+import { photoCount, workPath } from "../lib/studio";
 
 interface Props {
   work: Work;
@@ -23,7 +23,7 @@ const t = useTranslations();
 
 <PhotoCard
   id={withId ? s.slug : ""}
-  href={ctx.href(`studio/${s.slug}/`)}
+  href={ctx.href(workPath(s))}
   eye={stLine(s)}
   hover={hover}
   title={s.title}

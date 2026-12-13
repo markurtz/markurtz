@@ -3,11 +3,15 @@
 
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { initViewer, stripStart } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
+
+/** A photo with a page of its own, by its permanent number. */
+const linked = (n: string): string =>
+  `<li><a href="/studio/albums/a/${n}/" data-full="/media/a${n}.jpg" data-link="https://markurtz.com/studio/albums/a/${n}/" data-lightbox><img src="/t/a${n}.jpg" alt="A ${n}"></a></li>`;
 
 let gallery: HTMLElement;
 let filmed: HTMLElement;
@@ -211,10 +215,61 @@ describe("the viewer and the browser's own ways to open a link", { tags: ["sanit
   test("a link that goes to the photo's page shows its full-size file in the viewer", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<ul data-gallery data-caption="Paged"><li><a href="/studio/a/1/" data-full="/media/a1.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li></ul>`,
+      `<ul data-gallery data-caption="Paged"><li><a href="/studio/albums/a/01/" data-full="/media/a1.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li></ul>`,
     );
     press(document.querySelector('[data-caption="Paged"] a'));
     expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a1.jpg");
+  });
+
+  test("a photo with its own page gives the viewer its address; stepping swaps it and closing takes it back", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Album">${linked("07")}${linked("02")}</ul>`,
+    );
+    const push = vi.spyOn(history, "pushState");
+    const swap = vi.spyOn(history, "replaceState");
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    press(document.querySelector('[data-caption="Album"] a'));
+    // The address is a path on this host, so a dev or preview site keeps its own origin.
+    expect(push).toHaveBeenCalledWith({ viewer: true }, "", "/studio/albums/a/07/");
+    press(dlg.querySelector('[data-step="1"]'));
+    expect(swap).toHaveBeenLastCalledWith({ viewer: true }, "", "/studio/albums/a/02/");
+    expect(push).toHaveBeenCalledTimes(1);
+    dlg.close();
+    expect(back).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  test("Back closes the viewer without going back twice", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Back"><li><a href="/p/" data-link="/p/" data-lightbox><img src="/t/p.jpg" alt="P"></a></li></ul>`,
+    );
+    vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    press(document.querySelector('[data-caption="Back"] a'));
+    dispatchEvent(new PopStateEvent("popstate"));
+    expect(dlg.open).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    // Back elsewhere on the page, with the viewer shut, leaves it shut.
+    dispatchEvent(new PopStateEvent("popstate"));
+    expect(dlg.open).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  test("a photo with no page of its own, as a client's, leaves the address alone", () => {
+    const push = vi.spyOn(history, "pushState");
+    press(gallery.querySelector("a"));
+    expect(push).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  test("a click around the photo closes the viewer; one on the photo does not", () => {
+    press(gallery.querySelector("a"));
+    press(dlg.querySelector(".pv-frame.on img"));
+    expect(dlg.open).toBe(true);
+    press(dlg.querySelector(".pv-photo"));
+    expect(dlg.open).toBe(false);
   });
 
   test("a pinch or an up-and-down swipe leaves the photo where it is", () => {

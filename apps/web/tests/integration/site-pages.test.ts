@@ -153,26 +153,26 @@ describe("the built pages' images and canonical links", { tags: ["regression"] }
 describe("the built Studio", { tags: ["regression"] }, () => {
   test("an album with nothing uploaded has no photo or embed pages and stays out of the sitemap", () => {
     const listed = sitemapPaths(site, siteConfig.url);
-    for (const which of ["1", "film"]) {
-      expect(site.has(`studio/burning-man-2026/${which}/`)).toBe(false);
-      expect(site.has(`embed/studio/burning-man-2026/${which}/`)).toBe(false);
+    for (const which of ["01", "film"]) {
+      expect(site.has(`studio/albums/burning-man-2026/${which}/`)).toBe(false);
+      expect(site.has(`embed/studio/albums/burning-man-2026/${which}/`)).toBe(false);
     }
-    expect(listed.filter((p) => p.startsWith("studio/burning-man-2026/"))).toEqual([
-      "studio/burning-man-2026/",
+    expect(listed.filter((p) => p.startsWith("studio/albums/burning-man-2026/"))).toEqual([
+      "studio/albums/burning-man-2026/",
     ]);
-    expect(site.has("studio/antarctica/1/")).toBe(true);
-    expect(listed).toContain("studio/antarctica/1/");
+    expect(site.has("studio/albums/antarctica/01/")).toBe(true);
+    expect(listed).toContain("studio/albums/antarctica/01/");
   });
 
-  test("Antarctica, the album with photos, leads the Studio's featured band and the home row", () => {
+  test("Antarctica, the album with photos, leads its year on Studio; Home leads with the newest top-priority album", () => {
     const studio = site.pages.get("studio/") as BuiltPage;
-    expect(studio.doc.querySelector("[data-pinned] a")?.getAttribute("href")).toBe(
-      "../studio/antarctica/",
+    expect(studio.doc.querySelector("#y-2024 article.gc a")?.getAttribute("href")).toBe(
+      "../studio/albums/antarctica/",
     );
     const home = site.pages.get("") as BuiltPage;
     const row = home.doc.querySelector("#road-h")?.closest("section");
     expect(row?.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/antarctica/",
+      "studio/albums/eclipse-cruise-2026/",
     );
   });
 });

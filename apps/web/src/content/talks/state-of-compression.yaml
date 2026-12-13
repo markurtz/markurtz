@@ -1,6 +1,5 @@
 id: state-of-compression
-featured: true
-tier: 2
+priority: 2
 title: State of LLM Compression from Research to Production
 venue: Random Samples AI
 year: 2025
@@ -9,4 +8,4 @@ yt: T8XDkZuv7O4
 tags:
   - talk
 org: red-hat
-order: 8
+order: 9

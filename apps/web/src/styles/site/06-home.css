@@ -239,16 +239,6 @@
 .door:hover .door-go .icon {
   transform: translateX(4px);
 }
-.feature {
-  display: grid;
-  gap: 32px;
-}
-@media (min-width: 960px) {
-  .feature {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: 40px;
-  }
-}
 
 /* Home section doors with generated art: the art on top, uncovered, the text in a navy panel */
 .door.door--art {

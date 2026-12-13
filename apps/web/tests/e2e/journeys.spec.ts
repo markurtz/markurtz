@@ -159,7 +159,7 @@ test.describe("pages outside the sitemap", { tag: "@sanity" }, () => {
   for (const [what, path] of [
     ["the 404 page", "no/such/page/"],
     ["the link-expired page", "link-expired/"],
-    ["a photo's embed page", "embed/studio/antarctica/1/"],
+    ["a photo's embed page", "embed/studio/albums/antarctica/01/"],
   ])
     for (const theme of ["light", "dark"] as const)
       test(`${what} in ${theme} has no accessibility violation`, async ({ page }) => {
@@ -190,7 +190,7 @@ test.describe("photos", { tag: "@sanity" }, () => {
     page,
   }) => {
     await page.route(`${siteConfig.media}**`, (route) => route.fulfill({ status: 404, body: "" }));
-    await page.goto("./studio/antarctica/1/");
+    await page.goto("./studio/albums/antarctica/01/");
     const pic = page.locator(".pic").first();
     const photo = pic.locator("img:not(.pic-blur)");
     await expect(photo).not.toHaveClass(/pic-wait/);
@@ -204,7 +204,7 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
   test.use({ javaScriptEnabled: false });
 
   test("an album's photos show at once, and each links to its own page", async ({ page }) => {
-    await page.goto("./studio/antarctica/");
+    await page.goto("./studio/albums/antarctica/");
     const photos = page.locator(".pic > img:not(.pic-blur)");
     expect(await photos.count()).toBeGreaterThan(0);
     // Every photo is shown as it loads: none is held back for a script that never runs.
@@ -225,9 +225,9 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
       )
       .toBe(0);
     const link = page.locator("[data-lightbox]").first();
-    await expect(link).toHaveAttribute("href", /studio\/antarctica\/1\/$/);
+    await expect(link).toHaveAttribute("href", /studio\/albums\/antarctica\/01\/$/);
     await link.click();
-    await expect(page).toHaveURL(/\/studio\/antarctica\/1\/$/);
+    await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/01\/$/);
   });
 });
 

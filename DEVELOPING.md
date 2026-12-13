@@ -166,7 +166,7 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `mise run //tools/media:gallery`, which refuses to run in CI.
+A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `mise run //tools/media:gallery`, which refuses to run in CI.
 
 ### Set up (once)
 

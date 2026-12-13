@@ -10,7 +10,7 @@ test(
   { tag: ["@sanity", "@on_nightly", "@live"] },
   async ({ page }) => {
     const csp = await watchCsp(page);
-    await page.goto("./studio/antarctica/1/");
+    await page.goto("./studio/albums/antarctica/01/");
     const img = page.locator("[data-lightbox] img:not(.pic-blur)").first();
     await expect
       .poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))

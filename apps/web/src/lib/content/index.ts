@@ -107,6 +107,8 @@ export const workBySlug: (slug: string) => Work = index(
   (r) => r.slug,
   "Studio work",
 );
+/** A Studio work's own page inside the site. */
+export const workPath = (s: Pick<Work, "slug">): string => `studio/albums/${s.slug}/`;
 /** A post by its slug, or its title when it is external. */
 export const postByKey: (key: string) => Post = index(
   content.posts,

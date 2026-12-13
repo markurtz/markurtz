@@ -11,7 +11,9 @@
 import { useTranslations } from "../i18n/utils";
 import { fill, stPlace } from "./cards";
 import { absolute } from "./config";
-import { COMING_SOON, content, type Work } from "./content";
+import { COMING_SOON, content, workPath, type Work } from "./content";
+
+export { workPath };
 import type { Media, TagGroup } from "./content/schema";
 import { plain, type PageContext } from "./html";
 import type { Moment } from "./gallery";
@@ -30,8 +32,21 @@ export const studioItemsOf = (s: Work): Which[] =>
     ? []
     : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
 
+/**
+ * An item's part of its address: `film`, or a photo's permanent number, the last part of its media
+ * key (`studio/<album>/07` is `07`), which never changes when photos are added, removed or
+ * reordered. A photo kept elsewhere on the media host falls back to its place in the album.
+ */
+export const itemSlug = (s: Work, which: Which): string => {
+  if (which === "film") return "film";
+  const own = (s.photos[which - 1] ?? "").slice(`studio/${s.slug}/`.length);
+  return (s.photos[which - 1] ?? "").startsWith(`studio/${s.slug}/`) && /^\d+$/.test(own)
+    ? own
+    : String(which);
+};
+
 /** A Studio item's path inside the site. */
-export const itemPath = (s: Work, which: Which): string => `studio/${s.slug}/${which}/`;
+export const itemPath = (s: Work, which: Which): string => `${workPath(s)}${itemSlug(s, which)}/`;
 
 /** An item's public page, embed page and link from the current page. */
 export interface ItemLink {

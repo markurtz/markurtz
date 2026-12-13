@@ -1,5 +1,4 @@
 id: techex-resilient-ai
-tier: 2
 title: Building Resilient AI Infrastructure
 venue: "TechEx North America, Santa Clara · keynote panel"
 year: 2025
@@ -9,4 +8,4 @@ eventKind: post
 tags:
   - talk
 org: red-hat
-order: 6
+order: 7

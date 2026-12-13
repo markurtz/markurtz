@@ -373,7 +373,7 @@ export const listLinks = async (
       `${link.id}  client  ${link.download ? "download" : "view"}  ${link.made.slice(0, 10)}  ${state}`,
     );
     if (state !== "live") continue;
-    lines.push(`  ${t.origin}/clients/#${link.token}`);
+    lines.push(`  ${t.origin}/studio/clients/#${link.token}`);
     const shares = JSON.parse(kvList(`share:${link.id}:`)) as {
       name: string;
       metadata?: { n: number | null; d: boolean; m: string; x?: string };
@@ -576,7 +576,7 @@ export const mint = async (
     new TextEncoder().encode(JSON.stringify([...ledger, entry], null, 2)),
     "application/json",
   );
-  return `${t.origin}/clients/#${token}`;
+  return `${t.origin}/studio/clients/#${token}`;
 };
 
 /** Whether a KV key exists, through wrangler (it prints "Value not found" and exits 0 when not). */

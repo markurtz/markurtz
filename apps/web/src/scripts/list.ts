@@ -11,6 +11,7 @@
 import { $, $$, closest, ownClick } from "./dom";
 import { syncJumps } from "./jumps";
 import { uiText } from "./strings";
+import { fitTimeline, spanLabel, type Priority } from "../lib/timeline";
 
 /** Every filter pill: the switch's sections and the topics in the rows under it. */
 const PILLS = ".seg a, .seg-row a";
@@ -63,6 +64,54 @@ export const matches = (
   );
 };
 
+/**
+ * Fits a priority timeline again to the items a filter left, by the same rules as the build: the
+ * shown items move into fresh year groups, each in its fitted rows, and the hidden ones wait in a
+ * holder outside them.
+ *
+ * @param box The timeline's container.
+ * @param items Every item, in the order the page drew them.
+ */
+export const refitTimeline = (box: HTMLElement, items: readonly HTMLElement[]): void => {
+  const shown = items
+    .filter((el) => !el.hidden)
+    .toSorted((a, b) => Number(b.dataset["year"]) - Number(a.dataset["year"]));
+  const holder = document.createElement("ul");
+  holder.hidden = true;
+  for (const el of items) if (el.hidden) holder.append(el);
+  const sections = fitTimeline(
+    shown.map((el) => ({
+      year: Number(el.dataset["year"]),
+      priority: Number(el.dataset["p"] ?? 1) as Priority,
+    })),
+  ).map((g) => {
+    const section = document.createElement("section");
+    const label = spanLabel(g.from, g.to, uiText("list.joined", { from: "{from}", to: "{to}" }));
+    section.className = "rail";
+    section.id = `y-${g.to}`;
+    section.dataset["group"] = "";
+    section.setAttribute("aria-label", label);
+    const h = document.createElement("h2");
+    h.className = "rail-y";
+    h.textContent = label;
+    const ul = document.createElement("ul");
+    ul.className = "view view--priority";
+    ul.setAttribute("role", "list");
+    const ids = g.rows.flatMap((r) => r.ids);
+    const byDate = ids.toSorted((a, b) => a - b);
+    for (const r of g.rows)
+      r.ids.forEach((id, k) => {
+        const el = shown[id] as HTMLElement;
+        el.dataset["w"] = String(r.widths[k]);
+        el.dataset["o"] = String(byDate.indexOf(id));
+        ul.append(el);
+      });
+    section.append(h, ul);
+    return section;
+  });
+  box.replaceChildren(...sections, holder);
+};
+
 /** Wires the list on this page, if it has one. */
 export const initList = (): void => {
   const list = $("[data-list]");
@@ -105,6 +154,8 @@ export const initList = (): void => {
       el.hidden = !ok;
       if (ok) shown++;
     }
+    const timeline = $("[data-ptl]", list);
+    if (timeline) refitTimeline(timeline, items);
     for (const ul of $$("[data-group] > ul", list))
       ul.hidden = !$$("[data-item]", ul).some((li) => !li.hidden);
     for (const g of $$("[data-group]", list))

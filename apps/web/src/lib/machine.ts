@@ -209,11 +209,27 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
       "  Content-Type: text/plain; charset=utf-8",
       "",
     ]),
-    "/clients/*",
-    "  ! Referrer-Policy",
-    "  Referrer-Policy: no-referrer",
-    "",
+    // The client pages: a private link's token never leaves in a referrer.
+    ...["/studio/clients/*", "/s/*"].flatMap((path) => [
+      path,
+      "  ! Referrer-Policy",
+      "  Referrer-Policy: no-referrer",
+      "",
+    ]),
     "https://:sub.workers.dev/*",
     "  X-Robots-Tag: noindex",
     "",
   ].join("\n");
+
+/**
+ * Addresses with no page of their own, each sent on to the page that lists what is under it.
+ * Only parents of real pages belong here: nothing on the site was shared before its address
+ * changed, so old addresses are never forwarded.
+ */
+export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
+  ["/studio/albums/", "/studio/"],
+];
+
+/** `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. */
+export const redirects = (): string =>
+  REDIRECTS.map(([from, to]) => `${from} ${to} 301`).join("\n") + "\n";

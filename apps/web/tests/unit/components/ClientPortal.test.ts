@@ -9,7 +9,7 @@ import { renderComponent } from "../../helpers/render";
 
 const html = async (share: boolean): Promise<Document> =>
   new DOMParser().parseFromString(
-    await renderComponent(ClientPortal, { share }, share ? "s/" : "clients/"),
+    await renderComponent(ClientPortal, { share }, share ? "s/" : "studio/clients/"),
     "text/html",
   );
 
@@ -21,7 +21,6 @@ describe("ClientPortal.astro", { tags: ["sanity"] }, () => {
       "loading",
       "retry",
       "none",
-      "list",
       "gallery",
       "links",
     ]);

@@ -19,7 +19,7 @@ import {
   venueOf,
   wsSmall,
 } from "./cards";
-import { content, type Post, type Project, type Work } from "./content";
+import { content, workPath, type Post, type Project, type Work } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
 
@@ -97,10 +97,10 @@ export const talkItems = (): ListItem[] =>
         iconName: "mic",
       },
     },
-    pinned: k.featured,
     year: k.year,
     text: `${k.title} ${k.venue} ${k.tags.join(" ")}`,
-    facets: { kind: k.tags, role: [k.org] },
+    facets: { kind: k.tags, role: [k.org], ...(k.slides ? { slides: ["with-slides"] } : {}) },
+    priority: k.priority,
   }));
 
 /** Workshop projects as list items. */
@@ -125,7 +125,7 @@ export const studioItems = (ctx: PageContext, list: readonly Work[] = content.st
     compact: {
       kind: "compact",
       card: {
-        href: ctx.href(`studio/${s.slug}/`),
+        href: ctx.href(workPath(s)),
         eye: `${stPlace(s)} · ${s.shown ?? s.year}`,
         title: s.title,
         iconName: s.film || s.yt ? "film" : "camera",
@@ -134,7 +134,7 @@ export const studioItems = (ctx: PageContext, list: readonly Work[] = content.st
     year: s.year,
     text: `${s.title} ${s.place} ${s.region}`,
     facets: { region: [s.region] },
-    pinned: s.pin,
+    priority: s.priority,
   }));
 
 /** Posts as list items. */

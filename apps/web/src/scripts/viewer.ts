@@ -6,6 +6,11 @@
  * Without JavaScript each photo links to its own page; the viewer shows the full-size file its link
  * names in `data-full`. A click the browser handles itself (a new tab) is left alone.
  *
+ * A photo with a page of its own (`data-link`) gives the viewer its address: opening adds it to the
+ * history, stepping swaps it, and Back or closing returns to the album where the visitor was. A
+ * client's photos have no page, so the address never changes and a private photo never gets one
+ * that could be copied by accident.
+ *
  * @module
  */
 
@@ -20,7 +25,16 @@ interface ViewItem {
   readonly w?: string | null;
   readonly h?: string | null;
   readonly acts: Element | null;
+  /** The item's own page, as a path on this site, when it has one. */
+  readonly page?: string | undefined;
 }
+
+/** A page's address as a path on this site, so a dev or preview host keeps its own origin. */
+const pathOf = (url: string | undefined): string | undefined => {
+  if (!url) return undefined;
+  const u = new URL(url, location.href);
+  return `${u.pathname}${u.search}`;
+};
 
 const svg = (d: string, size = 20, fill = "none"): string =>
   `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${fill}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -49,6 +63,8 @@ export const initViewer = (): void => {
   let thumbs: HTMLElement[] = [];
   let items: ViewItem[] = [];
   let at = 0;
+  /** Whether the viewer added an address to the history, which closing takes back. */
+  let pushed = false;
 
   const show = (i: number): void => {
     at = (i + frames.length) % frames.length;
@@ -88,6 +104,8 @@ export const initViewer = (): void => {
     box.hidden = !box.children.length;
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
+    // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
+    if (pushed && it.page) history.replaceState({ viewer: true }, "", it.page);
   };
 
   const open = (gallery: HTMLElement, start: number): void => {
@@ -102,6 +120,7 @@ export const initViewer = (): void => {
         w: im.getAttribute("width"),
         h: im.getAttribute("height"),
         acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
+        page: pathOf(a.dataset["link"]),
       };
     });
     const film = gallery.dataset["film"];
@@ -119,6 +138,7 @@ export const initViewer = (): void => {
         src: film,
         thumb: gallery.dataset["filmPoster"] as string,
         acts,
+        page: pathOf(link),
       });
     }
     const caption = gallery.dataset["caption"] as string;
@@ -144,6 +164,11 @@ export const initViewer = (): void => {
 <div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list">${items.map(thumb).join("")}</ul></div>`;
     frames = $$(".pv-frame", dlg);
     thumbs = $$(".pv-strip li", dlg);
+    const page = items[start + offset]?.page;
+    if (page) {
+      history.pushState({ viewer: true }, "", page);
+      pushed = true;
+    }
     show(start + offset);
     dlg.showModal();
   };
@@ -156,7 +181,9 @@ export const initViewer = (): void => {
     open(gallery, visible(gallery).indexOf(a));
   });
   dlg.addEventListener("click", (e) => {
-    if (closest(e, "[data-pv-close]")) dlg.close();
+    // The close button, or a click anywhere around the photo, closes the viewer.
+    const around = (e.target as Element).matches("dialog, .pv-photo, .pv-frame");
+    if (closest(e, "[data-pv-close]") || around) dlg.close();
     const step = closest(e, "[data-step]");
     const go = closest(e, "[data-go]");
     if (step) show(at + Number(step.dataset["step"]));
@@ -183,6 +210,17 @@ export const initViewer = (): void => {
   });
   dlg.addEventListener("close", () => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+    // Closing takes back the address the viewer added, leaving the album where it was.
+    if (pushed) {
+      pushed = false;
+      history.back();
+    }
+  });
+  // Back while the viewer is open closes it; its address has already gone.
+  addEventListener("popstate", () => {
+    if (!dlg.open) return;
+    pushed = false;
+    dlg.close();
   });
   // One finger moving mostly sideways steps; a pinch (two fingers) or a scroll up or down does not.
   let start: { x: number; y: number } | null = null;

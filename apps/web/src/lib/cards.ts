@@ -19,6 +19,7 @@ import {
   projectBySlug,
   repoById,
   talkById,
+  workPath,
   workBySlug,
   type Paper,
   type Post,
@@ -215,6 +216,46 @@ export interface HomeCard {
 /** The kinds of record a home row shows. */
 export type HomeKind = "software" | "talk" | "paper" | "project" | "studio" | "post";
 
+/** How high a record ranks on Home: its priority, or 3 when it's pinned on a list with none, else 1. */
+export const homeLevel = (r: {
+  readonly priority?: 1 | 2 | 3 | undefined;
+  readonly pin?: boolean | undefined;
+}): number => r.priority ?? (r.pin ? 3 : 1);
+
+/**
+ * The records a Home row shows: the highest level first (3, then 2, then 1), and the newest first
+ * within a level, so a row only reaches down a level when the one above hasn't enough.
+ *
+ * @param kind The row's kind.
+ * @param n How many it shows.
+ * @returns Their ids, slugs or (for an external post) titles.
+ */
+export const homePicks = (kind: HomeKind, n = 3): string[] => {
+  const top = <T extends Parameters<typeof homeLevel>[0]>(
+    list: readonly T[],
+    key: (r: T) => string,
+  ) =>
+    list
+      .map((r, i) => ({ r, i }))
+      .toSorted((a, b) => homeLevel(b.r) - homeLevel(a.r) || a.i - b.i)
+      .slice(0, n)
+      .map(({ r }) => key(r));
+  switch (kind) {
+    case "software":
+      return top(content.software, (r) => r.id);
+    case "talk":
+      return top(content.talks, (r) => r.id);
+    case "paper":
+      return top(content.research, (r) => r.id);
+    case "project":
+      return top(content.workshop, (r) => r.slug);
+    case "studio":
+      return top(content.studio, (r) => r.slug);
+    case "post":
+      return top(content.posts, (r) => r.slug ?? r.title);
+  }
+};
+
 /**
  * The home card for one record.
  *
@@ -272,7 +313,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "studio": {
       const s = workBySlug(key);
       return {
-        href: ctx.href(`studio/${s.slug}/`),
+        href: ctx.href(workPath(s)),
         media: { img: coverKey(s) },
         tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
         eye: stLine(s),

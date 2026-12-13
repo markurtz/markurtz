@@ -219,7 +219,7 @@ describe("the task on a folder", { tags: ["sanity"] }, () => {
       ]),
     );
     const link = await mint(t, "smith-wedding", { download: true, days: 30 });
-    expect(link).toMatch(/^https:\/\/markurtz\.com\/clients\/#/);
+    expect(link).toMatch(/^https:\/\/markurtz\.com\/studio\/clients\/#/);
     const claims = await verifyToken(link.split("#")[1] ?? "", await importSecret(SECRET));
     expect(claims).toMatchObject({ gallery: "smith-wedding", kind: "client", download: true });
 

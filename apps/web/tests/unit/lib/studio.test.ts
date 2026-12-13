@@ -15,6 +15,7 @@ import {
   itemLinks,
   itemName,
   itemPath,
+  itemSlug,
   itemTitle,
   photoAlt,
   photoCount,
@@ -24,6 +25,7 @@ import {
   workDescription,
   workKick,
   workMeta,
+  workPath,
   workWhen,
   photoDetails,
 } from "../../../src/lib/studio";
@@ -100,12 +102,21 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
   });
 
   test("an item's page, embed page and link from another page", () => {
-    expect(itemPath(three, 2)).toBe("studio/an-album/2/");
-    expect(itemLinks(pageContext("studio/an-album/"), three)("film")).toEqual({
-      page: absolute("studio/an-album/film/"),
-      embed: absolute("embed/studio/an-album/film/"),
-      local: pageContext("studio/an-album/").href("studio/an-album/film/"),
+    const album = workPath(three);
+    expect(album).toBe(`studio/albums/${three.slug}/`);
+    expect(itemPath(three, 2)).toBe(`${album}2/`);
+    expect(itemLinks(pageContext(album), three)("film")).toEqual({
+      page: absolute(`${album}film/`),
+      embed: absolute(`embed/${album}film/`),
+      local: pageContext(album).href(`${album}film/`),
     });
+  });
+
+  test("a photo's address keeps its permanent number, whatever its place in the album", () => {
+    const kept = buildWork({ photos: ["studio/an-album/07", "studio/an-album/02"] });
+    expect(itemPath(kept, 1)).toBe(`${workPath(kept)}07/`);
+    expect(itemPath(kept, 2)).toBe(`${workPath(kept)}02/`);
+    expect(itemSlug(kept, "film")).toBe("film");
   });
 });
 

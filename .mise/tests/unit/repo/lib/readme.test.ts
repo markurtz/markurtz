@@ -44,8 +44,15 @@ describe("blocks", { tags: ["sanity"] }, () => {
       buildPost({ title: `p${i}`, date: `2024-01-0${i + 1}` }),
     ),
     talks: [
-      buildTalk({ title: "filmed", featured: true }),
-      buildTalk({ title: "event only", tier: 1, yt: undefined, event: "https://e.example/" }),
+      buildTalk({ title: "filmed", priority: 3 }),
+      buildTalk({ title: "event only", priority: 3, yt: undefined, event: "https://e.example/" }),
+      buildTalk({
+        title: "slides only",
+        priority: 3,
+        yt: undefined,
+        event: undefined,
+        slides: "papers/deck.pdf",
+      }),
       buildTalk({ title: "minor" }),
     ],
   });
@@ -79,10 +86,11 @@ describe("blocks", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("lists featured and first-tier talks, linking the video or else the event page", () => {
+  test("lists the highest-priority talks, linking the video, else the event page, else the slides", () => {
     expect(b["talks"]).toBe(
       "- [filmed](https://www.youtube.com/watch?v=abcdefghijk), A venue, 2024\n" +
-        "- [event only](https://e.example/), A venue, 2024",
+        "- [event only](https://e.example/), A venue, 2024\n" +
+        `- [slides only](${new URL("papers/deck.pdf", content.site.url).href}), A venue, 2024`,
     );
   });
 

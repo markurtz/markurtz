@@ -5,23 +5,23 @@
 // One Studio work's page: its film or first photo large, the trip, every photo by day (the cover
 // photo first among them, as photo 1), and more work.
 import type { GetStaticPaths } from "astro";
-import Facts from "../../../components/Facts.astro";
-import FilmTag from "../../../components/FilmTag.astro";
-import Held from "../../../components/Held.astro";
+import Facts from "../../../../components/Facts.astro";
+import FilmTag from "../../../../components/FilmTag.astro";
+import Held from "../../../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
-import Img from "../../../components/Img.astro";
-import KickLine from "../../../components/KickLine.astro";
-import LinkBtn from "../../../components/LinkBtn.astro";
-import PhotoTimeline from "../../../components/PhotoTimeline.astro";
-import Section from "../../../components/Section.astro";
-import SmallCard from "../../../components/SmallCard.astro";
-import StudioUp from "../../../components/StudioUp.astro";
-import VideoButton from "../../../components/VideoButton.astro";
-import { useTranslations } from "../../../i18n/utils";
-import Base from "../../../layouts/Base.astro";
-import { coverKey, fill, stLine, stPlace } from "../../../lib/cards";
-import { content, type Work } from "../../../lib/content";
-import { dims, pageContext } from "../../../lib/html";
+import Img from "../../../../components/Img.astro";
+import KickLine from "../../../../components/KickLine.astro";
+import LinkBtn from "../../../../components/LinkBtn.astro";
+import PhotoTimeline from "../../../../components/PhotoTimeline.astro";
+import Section from "../../../../components/Section.astro";
+import SmallCard from "../../../../components/SmallCard.astro";
+import StudioUp from "../../../../components/StudioUp.astro";
+import VideoButton from "../../../../components/VideoButton.astro";
+import { useTranslations } from "../../../../i18n/utils";
+import Base from "../../../../layouts/Base.astro";
+import { coverKey, fill, stLine, stPlace } from "../../../../lib/cards";
+import { content, type Work } from "../../../../lib/content";
+import { dims, pageContext } from "../../../../lib/html";
 import {
   comingSoon,
   itemLinks,
@@ -29,14 +29,15 @@ import {
   storyDays,
   workKick,
   workMeta,
+  workPath,
   workWhen,
-} from "../../../lib/studio";
+} from "../../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
 
 const { s } = Astro.props as { s: Work };
-const ctx = pageContext(`studio/${s.slug}/`);
+const ctx = pageContext(workPath(s));
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const links = itemLinks(ctx, s);
@@ -157,9 +158,7 @@ const more3 = content.studio
     <ul class="view sc-grid" role="list">
       {more3.map((o) => (
         <li>
-          <SmallCard
-            card={{ href: ctx.href(`studio/${o.slug}/`), eye: stLine(o), title: o.title }}
-          />
+          <SmallCard card={{ href: ctx.href(workPath(o)), eye: stLine(o), title: o.title }} />
         </li>
       ))}
     </ul>

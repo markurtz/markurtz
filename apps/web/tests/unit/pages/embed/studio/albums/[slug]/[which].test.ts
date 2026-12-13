@@ -3,12 +3,12 @@
 
 // Embed pages: every one is noindex and links back to its item.
 import { describe, expect, test } from "vitest";
-import { renderRoute, routesOf } from "../../../../../helpers/pages";
-import { MEDIA_BASE } from "../../../../../../src/lib/config";
+import { renderRoute, routesOf } from "../../../../../../helpers/pages";
+import { MEDIA_BASE } from "../../../../../../../src/lib/config";
 
-const FILE = "embed/studio/[slug]/[which].astro";
+const FILE = "embed/studio/albums/[slug]/[which].astro";
 
-describe("embed/studio/[slug]/[which].astro", { tags: ["sanity"] }, () => {
+describe("embed/studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
   test("every embed shows its photo or film, is noindex and links back to its item's page", async () => {
     const routes = await routesOf(FILE);
     expect(routes.length).toBeGreaterThan(0);
@@ -19,7 +19,7 @@ describe("embed/studio/[slug]/[which].astro", { tags: ["sanity"] }, () => {
       const { body, head } = pages[i] ?? { body: "", head: "" };
       expect(body).toMatch(/<(img|video)\b/);
       expect(head).toContain('<meta name="robots" content="noindex">');
-      expect(body).toContain(`/studio/${r.params["slug"]}/${r.params["which"]}/"`);
+      expect(body).toContain(`/studio/albums/${r.params["slug"]}/${r.params["which"]}/"`);
     }
   });
 

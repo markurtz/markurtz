@@ -19,7 +19,7 @@ describe("StudioCard", { tags: ["sanity"] }, () => {
     expect(c.className).toContain("gc--over");
     expect(c.querySelector(".gc-eye")?.textContent?.trim()).toBe(line(photos));
     expect(c.querySelector(".shot-count")?.textContent).toBe(photoCount(photos));
-    expect(c.querySelector("a")?.getAttribute("href")).toBe(`studio/${photos.slug}/`);
+    expect(c.querySelector("a")?.getAttribute("href")).toBe(`studio/albums/${photos.slug}/`);
   });
 
   test("an album that is a video says Video, and can leave out its id", async () => {

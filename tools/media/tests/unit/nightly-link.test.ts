@@ -13,7 +13,7 @@ describe("nightlyLink", { tags: ["sanity"] }, () => {
   test("is a view-only client link to dev's sample gallery that expires in two hours", async () => {
     const now = Date.now();
     const link = await nightlyLink(SECRET, undefined, now);
-    expect(link.startsWith(`${DEV_ORIGIN}/clients/#`)).toBe(true);
+    expect(link.startsWith(`${DEV_ORIGIN}/studio/clients/#`)).toBe(true);
     const claims = await verifyToken(link.split("#")[1] ?? "", await importSecret(SECRET), now);
     expect(claims).toMatchObject({ gallery: "sample", kind: "client", download: false });
     expect(claims?.expires).toBe(Math.floor(now / 1000) + LIFETIME_S);

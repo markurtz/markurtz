@@ -103,7 +103,7 @@ describe("content", { tags: ["smoke"] }, () => {
       readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
     );
     expect(error.message).toContain("talks/genai-at-scale.yaml");
-    expect(error.message).toMatch(/video \(yt\) or an event page/);
+    expect(error.message).toMatch(/a video \(yt\), an event page \(event\) or slides/);
     const read = readWith(
       "talks/genai-at-scale.yaml",
       changed({ yt: undefined, event: "https://example.com/event" }),
@@ -288,10 +288,12 @@ describe("images and public/", { tags: ["sanity"] }, () => {
       expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);
   });
 
-  test("every paper the site hosts is in public/papers, and every file there is linked", () => {
-    const hosted = content.research
-      .flatMap((p) => p.links.map((l) => l.url))
-      .filter((u) => HOSTED_PAPER.test(u));
+  test("every paper and slide deck the site hosts is in public/papers, and every file there is linked", () => {
+    // Papers link their PDFs, and a talk may host its slides the same way.
+    const hosted = [
+      ...content.research.flatMap((p) => p.links.map((l) => l.url)),
+      ...content.talks.flatMap((t) => (t.slides ? [t.slides] : [])),
+    ].filter((u) => HOSTED_PAPER.test(u));
     expect(hosted.length).toBeGreaterThan(0);
     for (const u of hosted) expect(existsSync(join("public", u))).toBe(true);
     expect(

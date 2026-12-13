@@ -15,7 +15,7 @@ describe("a client link", { tags: ["smoke"] }, () => {
     const worker = fakeWorker();
     await openPortal(worker);
     expect(worker.seen[0]).toBe("POST /clients/api/session");
-    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/clients/");
+    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/studio/clients/");
     expect(view("gallery")).toBe(true);
     expect(loadSaved()).toMatchObject([{ gallery: "alex-sam", token: "client.token", count: 4 }]);
   });
@@ -26,7 +26,7 @@ describe("opening the portal", { tags: ["regression"] }, () => {
     expect(() => initClients()).not.toThrow();
   });
 
-  test("with nothing saved, it says to open the link Mark sent", async () => {
+  test("with nothing saved, it says to open the link I sent", async () => {
     const worker = fakeWorker();
     await openPortal(worker, { hash: "" });
     expect(view("none")).toBe(true);
@@ -41,6 +41,18 @@ describe("opening the portal", { tags: ["regression"] }, () => {
     expect(worker.fetch.mock.calls[0]?.[1]?.headers).toEqual({ authorization: "Bearer tok-a" });
     expect(view("gallery")).toBe(true);
     expect(toast()).toBeUndefined();
+  });
+
+  test("with several saved, it goes to Studio, which lists them, and its way back leads there", async () => {
+    save({ ...savedGallery("alex-sam"), token: "tok-a" });
+    save(savedGallery("other"));
+    const worker = fakeWorker();
+    const { replace } = await openPortal(worker, { hash: "" });
+    expect(replace).toHaveBeenCalledWith(q("[data-portal]").dataset["studio"]);
+    expect(worker.seen).toEqual([]);
+    expect(q<HTMLAnchorElement>("a.ph-up").getAttribute("href")).toBe(
+      q("[data-portal]").dataset["studio"],
+    );
   });
 
   test("a refused link goes to the link-expired page and is forgotten here", async () => {
@@ -67,7 +79,7 @@ describe("opening the portal", { tags: ["regression"] }, () => {
     q("[data-retry]").click();
     await flush();
     expect(view("gallery")).toBe(true);
-    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/clients/");
+    expect(history.replaceState).toHaveBeenCalledWith(null, "", "/studio/clients/");
   });
 
   test("a place on the page, such as the skip link's, is no link", async () => {

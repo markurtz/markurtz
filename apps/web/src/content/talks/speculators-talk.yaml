@@ -1,6 +1,4 @@
 id: speculators-talk
-featured: true
-tier: 2
 title: Lossless LLM inference acceleration with Speculators
 venue: Red Hat AI Day of Learning · with Megan Flynn
 year: 2025
@@ -10,4 +8,4 @@ event: https://www.redhat.com/en/events/webinar/redhat-ai-day-of-learning-your-p
 tags:
   - talk
 org: red-hat
-order: 2
+order: 3

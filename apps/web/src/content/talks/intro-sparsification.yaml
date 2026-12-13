@@ -1,5 +1,5 @@
 id: intro-sparsification
-tier: 3
+priority: 2
 title: Intro to Deep Learning Model Sparsification
 venue: Neural Magic tutorial
 year: 2023
@@ -8,4 +8,4 @@ yt: vlhWmd75GPs
 tags:
   - webinar
 org: neural-magic
-order: 13
+order: 14

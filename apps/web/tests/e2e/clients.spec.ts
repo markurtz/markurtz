@@ -88,9 +88,9 @@ test.describe("the client portal", () => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
       const csp = await watchCsp(page);
       const worker = await standIn(page);
-      await page.goto("./clients/#a-client.token");
+      await page.goto("./studio/clients/#a-client.token");
       await expect(page.locator("[data-title]")).toHaveText("Sample wedding");
-      await expect(page).toHaveURL(/\/clients\/$/);
+      await expect(page).toHaveURL(/\/studio\/clients\/$/);
       await expect(page.locator("li[data-photo]")).toHaveCount(12);
       await expect(page.locator("[data-jump]")).toHaveCount(3);
 

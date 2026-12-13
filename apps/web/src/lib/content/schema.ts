@@ -57,6 +57,8 @@ const oneOf = (list: readonly string[], what: string): z.ZodString =>
     .meta({ "x-labels": what });
 
 const text = z.string().min(1);
+/** A list item's priority in the timeline: 1 (the default), 2 or 3. */
+const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 const year = z.number().int().min(1990).max(2100);
 /** A date as YYYY-MM-DD. Astro reads YAML as 1.1, which turns a bare date into a Date: take it back. */
 const isoDate = z.preprocess(
@@ -166,15 +168,21 @@ export const schemasFor = (labels: Labels) => {
     .strictObject({
       order,
       id: text,
-      featured: z.boolean().optional(),
-      /** How large its card is: 1 for the largest, 3 for the smallest. */
-      tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
+      priority: priority.optional(),
       title: text,
       venue: text,
       year,
       /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
       month: z.number().int().min(1).max(12).optional(),
       yt: text.optional(),
+      /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
+      img: text.optional(),
+      /** Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. */
+      slides: z
+        .string()
+        .regex(/^papers\/[a-z0-9-]+\.pdf$/)
+        .optional(),
       /** Its event page. */
       event: url.optional(),
       /** What the event link is, for its label: an event page (the default), a session page, an
@@ -183,8 +191,8 @@ export const schemasFor = (labels: Labels) => {
       tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
       org,
     })
-    .refine((k) => Boolean(k.yt ?? k.event), {
-      error: "a talk needs a video (yt) or an event page (event)",
+    .refine((k) => Boolean(k.yt ?? k.event ?? k.slides), {
+      error: "a talk needs a video (yt), an event page (event) or slides",
     });
   const status = oneOf(labels.workshop.badge, "workshop status").optional();
   const link = z.strictObject({ label: text, url }).optional();
@@ -244,6 +252,8 @@ export const schemasFor = (labels: Labels) => {
   const work = z.strictObject({
     order,
     slug: text,
+    /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
+    priority: priority.optional(),
     /** The part of the world, for the region filter. */
     region: oneOf(labels.studio.region, "studio region"),
     title: text,
@@ -296,7 +306,6 @@ export const schemasFor = (labels: Labels) => {
       .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
       .optional(),
     yt: text.optional(),
-    pin: z.boolean().optional(),
   });
   /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
   const post = z

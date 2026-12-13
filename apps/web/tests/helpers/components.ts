@@ -10,7 +10,7 @@ import { pageContext } from "../../src/lib/html";
 import { buildWork } from "./builders";
 import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
-import { itemLinks, photoAlt, storyDays } from "../../src/lib/studio";
+import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -46,7 +46,7 @@ export const photos: Work = buildWork({ photos: [PHOTO, "lab/projects/coffee-tab
 /** A real YouTube id. */
 export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt as string;
 
-const links = itemLinks(pageContext(`studio/${filmed.slug}/`), filmed);
+const links = itemLinks(pageContext(workPath(filmed)), filmed);
 const items = softwareItems();
 const cards = pageCopy("workshop").cards ?? [];
 
@@ -63,7 +63,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "Btn.astro": {
     props: { href: "about/", label: "About", kind: "primary", lead: "camera", icon: "arrow-right" },
   },
-  "ClientPortal.astro": { props: {}, path: "clients/" },
+  "ClientPortal.astro": { props: {}, path: "studio/clients/" },
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
@@ -87,7 +87,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       alt: (n: number) => photoAlt(filmed, n),
       links,
     },
-    path: `studio/${filmed.slug}/`,
+    path: workPath(filmed),
   },
   "GridArt.astro": { props: { label: "Diagram", cells: 12 } },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
@@ -159,7 +159,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       alt: (n: number) => photoAlt(filmed, n + 1),
       links,
     },
-    path: `studio/${filmed.slug}/`,
+    path: workPath(filmed),
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "workshop" } },

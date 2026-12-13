@@ -24,7 +24,7 @@ fi
 if [ "$E2E" = "true" ]; then
 	# The client pages come from the site's build, made here when there is none: the e2e job
 	# downloads both builds, but a run on this machine may have neither.
-	if [ ! -f ../apps/web/dist/clients/index.html ]; then mise run --quiet //apps/web:build; fi
+	if [ ! -f ../apps/web/dist/studio/clients/index.html ]; then mise run --quiet //apps/web:build; fi
 
 	# Chromium, desktop and phone, at every level; Firefox and WebKit, with WebKit at phone size,
 	# from the nightly run (playwright.config.ts).

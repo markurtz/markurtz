@@ -1,19 +1,17 @@
 ---
 title: Your photos
-description: A private photo gallery from Mark Kurtz, opened from the link he sent you.
-lede: Each of these opened from a link Mark sent you. Forgetting one only removes it from this browser. The link still works.
+description: A private photo gallery, opened from the link I sent you.
+lede: Each of these opened from a link I sent you. Forgetting one only removes it from this browser. The link still works.
 action: Go to Studio
 strings:
-  eyebrowList: Private · Saved on this browser only
-  headingList: Your galleries
-  headingNone: Open the link Mark sent you
-  ledeNone: There are no galleries saved on this browser. Your gallery opens from the link in the message Mark sent, and then it will be listed here.
+  headingNone: Open the link I sent you
+  ledeNone: There are no galleries saved on this browser. Your gallery opens from the link in the message I sent, and then it will be listed here.
   needsJs: This page needs JavaScript to open a gallery. Turn JavaScript on and open your link again.
   loading: Opening your photos…
   trailClient: Private gallery · Only people with a link can see this
   trailShare: Shared from {title}'s gallery · Only people with this link can see it
   trailLabel: Who can see this
-  upClient: Your photos
+  upClient: Studio
   upShare: Shared photos
   photos: "{n} photos"
   onePhoto: 1 photo
@@ -74,7 +72,7 @@ strings:
   ledeRetry: Check your connection, then try again. Your link is still good.
   retry: Try again
   tooMany: That's a lot of links at once. Try again in an hour.
-  stored: Saved on this browser. Forget it from Your photos.
+  stored: Saved on this browser. Forget it from Studio.
   headingLinks: Links you've made
   ledeLinks: Anyone with one of these links can see what it covers. Delete one and it stops working within a minute. The others keep working.
   noteLinks: Deleting a link stops it working for everyone who has it, for good. Make a new one from the gallery if you need it again.

@@ -353,7 +353,14 @@
   font-size: 0.92rem;
 }
 .talk-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
   font-size: 0.92rem;
+}
+.talk-soon {
+  font-style: italic;
 }
 
 /* Photo cards: framed by default (Workshop, Blog); .gc--over puts the title on the photo (Studio) */
