@@ -65,7 +65,9 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     expect(packages.length).toBeGreaterThan(0);
     expect(packages.filter((f) => !covered(f))).toEqual([]);
     expect(
-      [".config/coverage.toml", "lighthouserc.json", "vitest.config.ts"].filter((f) => !covered(f)),
+      [".config/coverage.toml", "apps/web/lighthouserc.json", "apps/web/vitest.config.ts"].filter(
+        (f) => !covered(f),
+      ),
     ).toEqual([]);
   });
 

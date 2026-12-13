@@ -97,6 +97,6 @@ const HAND_BUILT = [
 export const textProblem = (file: string, text: string): string | undefined => {
   if (!text.startsWith(HEADER_LINE)) return "does not start with the SPDX header";
   if (!/(?:^|\/)tests\/helpers\//.test(file) && HAND_BUILT.some((r) => r.test(text)))
-    return "builds a content record by hand: use a builder from tests/helpers/builders.ts";
+    return "builds a content record by hand: use a builder from apps/web/tests/helpers/builders.ts";
   return undefined;
 };

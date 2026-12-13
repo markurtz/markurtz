@@ -6,7 +6,7 @@
 // uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules and
 // branch policies, and a new Pages site that ignores all but how it builds.
 import { http, HttpResponse, type JsonBodyType } from "msw";
-import { server } from "./setup";
+import { server } from "../../apps/web/tests/helpers/setup";
 
 type Json = JsonBodyType;
 type Table = Record<string, unknown>;

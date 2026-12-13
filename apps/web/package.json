@@ -1,0 +1,69 @@
+{
+  "name": "@markurtz/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The site markurtz.com: Astro pages, their content and their tests.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/source-serif-4": "catalog:",
+    "@markurtz/icons": "workspace:*",
+    "@markurtz/media-contract": "workspace:*",
+    "@markurtz/tokens": "workspace:*",
+    "astro": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "@astrojs/markdown-satteri": "catalog:",
+    "@axe-core/playwright": "catalog:",
+    "@lhci/cli": "catalog:",
+    "@playwright/test": "catalog:",
+    "@size-limit/file": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "fast-check": "catalog:",
+    "html-validate": "catalog:",
+    "jsdom": "catalog:",
+    "msw": "catalog:",
+    "sharp": "catalog:",
+    "size-limit": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "size-limit": [
+    {
+      "name": "JavaScript",
+      "path": [
+        "dist/_astro/*.js",
+        "!dist/_astro/client.*.js",
+        "!dist/_astro/art-*.js"
+      ],
+      "limit": "25 kB"
+    },
+    {
+      "name": "Art runtime",
+      "path": "dist/_astro/art-*.js",
+      "limit": "60 kB"
+    },
+    {
+      "name": "CSS",
+      "path": "dist/**/*.css",
+      "limit": "50 kB"
+    }
+  ]
+}

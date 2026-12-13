@@ -63,7 +63,10 @@ import {
   type Photo,
 } from "../../src/studio";
 import type { Storage } from "../../src/storage";
-import { mediaSchema, TAG_GROUPS as SITE_TAG_GROUPS } from "../../../../src/lib/content/schema";
+import {
+  mediaSchema,
+  TAG_GROUPS as SITE_TAG_GROUPS,
+} from "../../../../apps/web/src/lib/content/schema";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
 import { captureConsole } from "../../../../tests/helpers/console";
 import { withEnv } from "../../../../tests/helpers/env";
@@ -295,7 +298,7 @@ describe("tags from Lightroom keywords", { tags: ["sanity"] }, () => {
     expect(tagsFrom(["Penguin", "Places|Antarctica", "Subject|Seal"], lists).problems).toEqual([
       '"Penguin" has no group: file it under Subject, People or Theme in Lightroom',
       '"Places|Antarctica" is under "Places", not Subject, People or Theme',
-      'subject tag "seal" is not in src/content/labels.yaml: add it, or fix the keyword',
+      'subject tag "seal" is not in apps/web/src/content/labels.yaml: add it, or fix the keyword',
     ]);
   });
 });
@@ -370,7 +373,7 @@ const sandbox = (
   mkdirSync(studioDir);
   const media = join(root, "media.yaml");
   // The album as it was before any upload: every one of its entries a placeholder.
-  const doc = parseDocument(readFileSync("src/content/media.yaml", "utf8"));
+  const doc = parseDocument(readFileSync("apps/web/src/content/media.yaml", "utf8"));
   const images = doc.get("images") as YAMLSeq<YAMLMap>;
   for (const it of images.items.filter((i) =>
     String(i.get("key")).startsWith(`studio/${album}/`),
@@ -387,7 +390,7 @@ const sandbox = (
   );
   const albumFile = join(studioDir, `${album}.yaml`);
   try {
-    copyFileSync(`src/content/studio/${album}.yaml`, albumFile);
+    copyFileSync(`apps/web/src/content/studio/${album}.yaml`, albumFile);
   } catch {
     writeFileSync(albumFile, "photos: []\n");
   }
@@ -923,11 +926,11 @@ describe("files and entries", { tags: ["sanity"] }, () => {
   test("a media.yaml with no list for the kind stops, naming it", () => {
     const doc = parseDocument("images: []\n");
     expect(() => putEntry(doc, { ...base, kind: "films" })).toThrow(
-      "src/content/media.yaml has no films list",
+      "apps/web/src/content/media.yaml has no films list",
     );
     expect(() =>
       plan("a", { films: [], photos: [] }, parseDocument("films: []\n"), [], new Set()),
-    ).toThrow("src/content/media.yaml has no images list");
+    ).toThrow("apps/web/src/content/media.yaml has no images list");
     dropEntry(doc, "films", "x");
     expect(doc.toString()).toBe("images: []\n");
   });
@@ -1130,12 +1133,12 @@ films: []
     ).rejects.toThrow(/Set PUBLIC_MEDIA_BASE/);
   });
 
-  test("every real photo in src/content/media.yaml already has its preview", async () => {
+  test("every real photo in apps/web/src/content/media.yaml already has its preview", async () => {
     const printed = captureConsole();
     expect(await previews()).toEqual([]);
     expect(printed.log).toEqual(["Nothing to do: every photo has a preview."]);
     const sizes = mediaSchema
-      .parse(parse(readFileSync("src/content/media.yaml", "utf8")))
+      .parse(parse(readFileSync("apps/web/src/content/media.yaml", "utf8")))
       .images.filter((i) => !i.placeholder)
       .map((i) => previewBytes(i.preview ?? ""));
     expect(sizes.length).toBeGreaterThan(0);

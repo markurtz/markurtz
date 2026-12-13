@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Writes `src/content/README.md`: each content folder and its fields, the checked
+ * Writes `apps/web/src/content/README.md`: each content folder and its fields, the checked
  * lists from `labels.yaml`, held marks, and media and tags. The fields come from the content
- * schema (`src/lib/content/schema.ts`): their names, whether they're required and their kind from
+ * schema (`apps/web/src/lib/content/schema.ts`): their names, whether they're required and their kind from
  * Zod, and their meaning from the doc comment above each one. `readme.ts` writes it with the
  * README, so `repo:format` keeps it current and `--check` fails when it's stale.
  *
@@ -14,20 +14,20 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { z } from "zod";
-import { DOCUMENT_SCHEMAS } from "../../../../src/lib/content/files.ts";
+import { DOCUMENT_SCHEMAS } from "../../../../apps/web/src/lib/content/files.ts";
 import {
   DOCUMENTS,
   type Labels,
   pageSchema,
   RECORDS,
   schemasFor,
-} from "../../../../src/lib/content/schema.ts";
+} from "../../../../apps/web/src/lib/content/schema.ts";
 
 /** The guide, relative to the repo. */
-export const GUIDE = "src/content/README.md";
+export const GUIDE = "apps/web/src/content/README.md";
 
 /** Where the field comments are read from. */
-export const SCHEMA_FILE = "src/lib/content/schema.ts";
+export const SCHEMA_FILE = "apps/web/src/lib/content/schema.ts";
 
 /** A JSON Schema node, as much of it as the guide reads. */
 interface Node {

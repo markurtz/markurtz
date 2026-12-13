@@ -4,7 +4,7 @@
 // The portal's layout, where only a browser can measure it: the toolbar, the lines that stick, the
 // viewer's filmstrip, the title, the toast and the way back.
 import type { Locator } from "@playwright/test";
-import { expect } from "../../../../tests/helpers/e2e";
+import { expect } from "../../../web/tests/helpers/e2e";
 import { test } from "../helpers/e2e";
 
 /** An element's place in the window. */

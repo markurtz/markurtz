@@ -102,12 +102,12 @@ describe("the color check", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     tempRepo({
       [SOURCE]: repoFile(SOURCE),
-      "src/styles/a.css": "\n.a { color: #123456; }\n",
+      "apps/web/src/styles/a.css": "\n.a { color: #123456; }\n",
       "notes/b.css": ".b { color: #123456; }\n",
     });
     expect(colorMain()).toBe(1);
     expect(printed.error).toEqual([
-      "src/styles/a.css:2: #123456: a color literal in CSS: use var(--palette-…), or color-mix() of one",
+      "apps/web/src/styles/a.css:2: #123456: a color literal in CSS: use var(--palette-…), or color-mix() of one",
       "1 color(s) don't come from the tokens.",
     ]);
   });

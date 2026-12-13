@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="The site's tests (tests/README.md): Vitest for --unit and --int; Playwright with axe, then Lighthouse, on the built site for --e2e"
+#MISE description="The site's tests in apps/web/ (tests/README.md): Vitest for --unit and --int; Playwright with axe, then Lighthouse, on the built site for --e2e"
 #USAGE flag "--unit" help="Unit, component and in-browser script tests (Vitest)"
 #USAGE flag "--int" help="Integration tests: the built site read with no browser, and the helpers run as commands"
 #USAGE flag "--e2e" help="Browser tests (Playwright with axe), then Lighthouse"
@@ -19,8 +19,10 @@
 # level runs the intents up to its own, plus on_pr, less any test whose
 # cadence is later. Browser tests run in Chromium up to regression and in all
 # three browsers from nightly, then Lighthouse at every level but smoke. In
-# CI an existing out/ is tested as is. Every browser run is offline: the
-# media host is answered from local images (tests/helpers/e2e.ts).
+# CI the build the build stage made, apps/web/dist/, is tested as is, and the
+# run fails when it is missing. Every browser run is offline: the media host is
+# answered from local images (apps/web/tests/helpers/e2e.ts). Everything runs in
+# apps/web/.
 set -euo pipefail
 # shellcheck source=.mise/tasks/lib/task.sh
 source .mise/tasks/lib/task.sh
@@ -29,6 +31,7 @@ is() { [ "${1:-false}" = "true" ]; }
 
 test_level
 test_types
+cd apps/web
 
 case "$LEVEL" in
 	nightly | weekly) browsers=(chromium firefox webkit) ;;
@@ -59,7 +62,14 @@ if is "$INT"; then
 fi
 
 if is "$E2E"; then
-	if [ "${CI:-}" != "true" ] || [ ! -f out/index.html ]; then mise run --quiet web:build; fi
+	if [ "${CI:-}" = "true" ]; then
+		if [ ! -f dist/index.html ]; then
+			echo "web: no build in apps/web/dist/; CI tests the build stage's build, never a new one" >&2
+			exit 1
+		fi
+	else
+		mise run --quiet web:build
+	fi
 	install "${browsers[@]}"
 	playwright=(playwright test --pass-with-no-tests)
 	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi

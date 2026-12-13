@@ -6,7 +6,7 @@
 // tests check with stand-ins, checked here where a stand-in could be wrong.
 import { http, passthrough } from "msw";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { BUILD_ROOT } from "../../../../tests/helpers/site";
+import { BUILD_ROOT } from "../../../web/tests/helpers/site";
 import { server } from "../../../../tests/helpers/setup-node";
 import { sampleFiles } from "../helpers/fakes";
 import { startPortal, type Portal } from "../helpers/portal";

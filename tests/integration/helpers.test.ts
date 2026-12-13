@@ -6,13 +6,13 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { repoCopy } from "../helpers/fs";
 
-/** Runs one of the repo's scripts with node inside a folder. */
+/** Runs a copy's own script with node inside that copy. */
 const helper = (dir: string, script: string, args: string[] = []) =>
-  spawnSync(process.execPath, [resolve(script), ...args], { cwd: dir, encoding: "utf8" }).status;
+  spawnSync(process.execPath, [join(dir, script), ...args], { cwd: dir, encoding: "utf8" }).status;
 
 /** A hand edit: one line added to a generated block, or one table row dropped. */
 const addLine = (text: string): string => `${text}\n/* a hand edit */\n`;
@@ -28,7 +28,7 @@ describe("the generators", { tags: ["sanity"] }, () => {
   const GENERATORS = [
     ["packages/tokens/src/generate.ts", "packages/tokens/src/tokens.css", addLine],
     [".mise/tasks/repo/lib/readme.ts", "README.md", inBlock],
-    [".mise/tasks/repo/lib/readme.ts", "src/content/README.md", addLine],
+    [".mise/tasks/repo/lib/readme.ts", "apps/web/src/content/README.md", addLine],
     [".mise/tasks/repo/lib/readmes.ts", ".github/WORKFLOWS.md", dropRow],
   ] as const;
 

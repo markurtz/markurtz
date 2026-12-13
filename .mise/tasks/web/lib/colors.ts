@@ -30,7 +30,7 @@ const GENERATED = new Set([
   "packages/tokens/src/index.ts",
 ]);
 /** Where the site's own colors live. */
-const SCOPE = /^(src|public|packages\/[^/]+\/src)\//;
+const SCOPE = /^(apps\/web\/(src|public)|packages\/[^/]+\/src)\//;
 /** The kinds of file that can hold a color. */
 const KINDS = /\.(css|astro|[cm]?[jt]s|svg|webmanifest|ya?ml)$/;
 /** Hex colors. Three- and four-digit forms only count in CSS and SVG, where `#221` isn't prose. */

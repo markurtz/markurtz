@@ -97,7 +97,7 @@ run = "bash .mise/tasks/lib/verb.sh scan"
 # ------------------------------------------------------------------ build
 
 [tasks.build]
-description = "Build the site into out/: for / by default, or --target dev or pr-<n>"
+description = "Build the site into apps/web/dist/: for / by default, or --target dev or pr-<n>"
 usage = '''
 flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
 flag "--block <name>" help="Only this block, down its tiers (repeatable; a toolchain runs alone)" var=#true

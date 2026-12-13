@@ -16,6 +16,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The repo's root, found from this file so the generator runs the same from any folder. */
+export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** The token file, relative to the repo. */
 export const SOURCE = "packages/tokens/tokens.json";
 /** The generated CSS, relative to the repo. */
@@ -233,10 +235,8 @@ export const formatted = (css: string, name = "tokens.css"): string => {
     writeFileSync(file, css);
     const run = spawnSync(
       "pnpm",
-      ["exec", "oxfmt", "-c", ".config/oxfmtrc.json", "--write", file],
-      {
-        encoding: "utf8",
-      },
+      ["exec", "oxfmt", "-c", join(REPO, ".config/oxfmtrc.json"), "--write", file],
+      { cwd: REPO, encoding: "utf8" },
     );
     if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
     return readFileSync(file, "utf8");
@@ -246,14 +246,15 @@ export const formatted = (css: string, name = "tokens.css"): string => {
 };
 
 /** Writes or checks both generated files. Returns the exit code. */
-export const main = (check: boolean, root = "."): number => {
+export const main = (check: boolean, root = REPO): number => {
   const tokens = JSON.parse(readFileSync(join(root, SOURCE), "utf8")) as Record<string, Group>;
   const outputs: [string, string][] = [
-    [join(root, OUTPUT), formatted(render(tokens))],
-    [join(root, OUTPUT_TS), formatted(renderTs(tokens), "index.ts")],
+    [OUTPUT, formatted(render(tokens))],
+    [OUTPUT_TS, formatted(renderTs(tokens), "index.ts")],
   ];
   let status = 0;
-  for (const [file, text] of outputs) {
+  for (const [name, text] of outputs) {
+    const file = join(root, name);
     if (check) {
       let current = "";
       try {
@@ -262,12 +263,12 @@ export const main = (check: boolean, root = "."): number => {
         /* missing counts as out of date */
       }
       if (current === text) continue;
-      console.error(`${file} is out of date with ${SOURCE}: run \`mise run format\`.`);
+      console.error(`${name} is out of date with ${SOURCE}: run \`mise run format\`.`);
       status = 1;
     } else {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, text);
-      console.log(`Wrote ${file}`);
+      console.log(`Wrote ${name}`);
     }
   }
   return status;

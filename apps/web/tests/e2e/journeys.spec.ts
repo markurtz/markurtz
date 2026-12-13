@@ -254,7 +254,7 @@ test.describe("the site under /dev/", { tag: "@sanity" }, () => {
   test.beforeAll(() => {
     const built = join(DEV_DIR, "index.html");
     const fresh =
-      existsSync(built) && statSync(built).mtimeMs >= statSync("out/index.html").mtimeMs;
+      existsSync(built) && statSync(built).mtimeMs >= statSync("dist/index.html").mtimeMs;
     if (fresh) return;
     execFileSync("pnpm", ["exec", "astro", "build", "--outDir", DEV_DIR], {
       stdio: "ignore",

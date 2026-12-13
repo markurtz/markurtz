@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { mediaSchema } from "../../../../src/lib/content/schema";
+import { mediaSchema } from "../../../../apps/web/src/lib/content/schema";
 import { repoCopy, writeIn } from "../../../../tests/helpers/fs";
 import { photo } from "../helpers/photos";
 
@@ -27,12 +27,12 @@ const studio = (dir: string, args: string[]) => {
 describe("media:studio", { tags: ["sanity"] }, () => {
   test("a sync uploads every size and writes a valid entry; a second uploads nothing", async () => {
     const repo = repoCopy();
-    const album = readFileSync(join(repo, "src/content/studio/antarctica.yaml"), "utf8")
+    const album = readFileSync(join(repo, "apps/web/src/content/studio/antarctica.yaml"), "utf8")
       .replace(/^slug: .*$/m, "slug: test-album")
       .replace(/^photos:\n(  - .*\n)+/m, "photos: []\n")
       .replace(/^film:\n(  .*\n)+/m, "")
       .replace(/^pin: true\n/m, "");
-    writeIn(repo, "src/content/studio/test-album.yaml", album);
+    writeIn(repo, "apps/web/src/content/studio/test-album.yaml", album);
     const folder = join(repo, "shoot/test-album");
     writeIn(folder, ".keep", "");
     const tags = { time: "2024:12:24 10:00:00", offset: "-03:00", lat: -64.8, lon: -63.5 };
@@ -45,12 +45,12 @@ describe("media:studio", { tags: ["sanity"] }, () => {
     expect(first.out).toMatch(/done +8 uploaded/);
     expect(first.code).toBe(0);
     const media = mediaSchema.parse(
-      parse(readFileSync(join(repo, "src/content/media.yaml"), "utf8")),
+      parse(readFileSync(join(repo, "apps/web/src/content/media.yaml"), "utf8")),
     );
     const added = media.images.filter((i) => i.key.startsWith("studio/test-album/"));
     expect(added).toHaveLength(2);
     for (const image of added) {
-      const sizes = readdirSync(join(repo, "public/media", image.key));
+      const sizes = readdirSync(join(repo, "apps/web/public/media", image.key));
       expect(sizes.toSorted()).toEqual(
         image.widths.map((w) => `${w}-${image.version}.webp`).toSorted(),
       );

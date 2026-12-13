@@ -16,22 +16,22 @@ repos:
       - id: check-added-large-files
         args: [--maxkb=1024]
         # Papers the site hosts keep their figures readable, so they may run past 1 MB.
-        exclude: ^public/papers/
+        exclude: ^apps/web/public/papers/
       - id: check-case-conflict
       - id: check-executables-have-shebangs
       - id: check-merge-conflict
         args: [--assume-in-merge]
       - id: check-symlinks
-      # The art runtime (src/scripts/art) and the brand files (src/assets, public/) stay byte for
+      # The art runtime (apps/web/src/scripts/art) and the brand files (apps/web/src/assets, apps/web/public/) stay byte for
       # byte as delivered, like the license texts and lockfiles.
       - id: end-of-file-fixer
-        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|apps/web/src/scripts/art/|apps/web/src/assets/|apps/web/public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
       - id: mixed-line-ending
         args: [--fix=lf]
-        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|apps/web/src/scripts/art/|apps/web/src/assets/|apps/web/public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
-        exclude: ^(LICENSES/|src/scripts/art/|src/assets/|public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
+        exclude: ^(LICENSES/|apps/web/src/scripts/art/|apps/web/src/assets/|apps/web/public/|.*(?:^|/)(?:[^/]+\.lock|pnpm-lock\.yaml)$)
 
   - repo: local
     hooks:

@@ -15,7 +15,7 @@ The PR title becomes the squash commit's subject: use a Conventional Commit (opt
 
 - [ ] Fix (something on the site or in the tooling was wrong)
 - [ ] New page, section or feature
-- [ ] Content (words, records, photos or films in `src/content/`)
+- [ ] Content (words, records, photos or films in `apps/web/src/content/`)
 - [ ] Documentation (README, guides, comments)
 - [ ] Maintenance or refactoring (no visible change)
 - [ ] CI, tooling or dependency update
@@ -57,6 +57,6 @@ Review notes for work an AI tool did. Delete this section if none was involved.
 ## Checklist
 
 - [ ] The change follows [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
-- [ ] The docs and `src/content/README.md` match the change.
+- [ ] The docs and `apps/web/src/content/README.md` match the change.
 - [ ] Tests cover the fix or the new behavior.
 - [ ] `mise run check` passes locally.

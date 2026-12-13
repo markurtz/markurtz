@@ -6,21 +6,21 @@
  * `mise run media:studio <folder>`, or `node tools/media/src/studio.ts <folder>`.
  *
  * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`. Each
- * file is matched by name to the album's entries in src/content/media.yaml, which record the file
+ * file is matched by name to the album's entries in apps/web/src/content/media.yaml, which record the file
  * each came from (`source: { name, sha256 }`):
  *
  * - Same hash: skipped. A size missing from the bucket is uploaded again, so a run that stopped
  *   halfway heals on the next one.
  * - New hash: replaced under a new version. The old version's files stay on the media host, listed
- *   in src/content/media-retired.yaml, since the live site may be built from a release that still
+ *   in apps/web/src/content/media-retired.yaml, since the live site may be built from a release that still
  *   names them.
  * - New name: added, into the album's first placeholder, else under the next number nobody has
  *   used, and appended to the album's `photos` list.
  * - Gone from the folder: listed and left alone; `--prune` removes its entry, lists its files in
- *   src/content/media-retired.yaml, and adds its number to the album's `retired` list, so the number is
+ *   apps/web/src/content/media-retired.yaml, and adds its number to the album's `retired` list, so the number is
  *   never given out again.
  *
- * `--clean` deletes the files listed in src/content/media-retired.yaml at least 30 days ago, which no
+ * `--clean` deletes the files listed in apps/web/src/content/media-retired.yaml at least 30 days ago, which no
  * entry names any more. A waiting period is the only way: an R2 lifecycle rule counts days from a
  * file's upload, not from when it was replaced.
  *
@@ -36,7 +36,7 @@
  * before changing anything (`--yes` skips the question).
  *
  * Tags come from Lightroom's keywords: a keyword under a top-level
- * Subject, People or Theme keyword is a tag in that group, checked against src/content/labels.yaml; a
+ * Subject, People or Theme keyword is a tag in that group, checked against apps/web/src/content/labels.yaml; a
  * keyword with no group or not in the list stops the run, named. `--tags-only` rereads the keywords
  * of photos already uploaded into media.yaml and uploads nothing.
  *
@@ -48,7 +48,7 @@
  * Each photo also gets a blurred preview in media.yaml: a 16-pixel-wide WebP data URI
  * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
  * nothing, and `--previews` adds one to every photo in media.yaml that lacks it, from
- * src/assets/photos or the media host's smallest size, with no folder at all.
+ * apps/web/src/assets/photos or the media host's smallest size, with no folder at all.
  *
  * The bucket's settings come from Mark's own .env, never from CI: MEDIA_DRIVER=r2, R2_ACCOUNT_ID,
  * R2_BUCKET (markurtz-media), R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and PUBLIC_MEDIA_BASE, from
@@ -95,11 +95,11 @@ export const DEFAULT_CREDIT = "Mark Kurtz";
 /** The neighbor limits for a location between two photos. */
 export const NEAR = { minutes: 30, km: 2 } as const;
 /** The media list, relative to the repo. */
-export const MEDIA_YAML = "src/content/media.yaml";
+export const MEDIA_YAML = "apps/web/src/content/media.yaml";
 /** The Studio albums, relative to the repo. */
-export const STUDIO_DIR = "src/content/studio";
+export const STUDIO_DIR = "apps/web/src/content/studio";
 /** Files a replace or prune took out of media.yaml, with the day each was taken out. */
-export const RETIRED_YAML = "src/content/media-retired.yaml";
+export const RETIRED_YAML = "apps/web/src/content/media-retired.yaml";
 /** How long a retired file stays on the media host: longer than a release stays live unreplaced. */
 export const RETIRE_DAYS = 30;
 /** How many hex characters of the source's sha256 make its version. */
@@ -587,10 +587,10 @@ export const TAG_GROUPS = ["subject", "people", "theme"] as const;
 export type TagGroup = (typeof TAG_GROUPS)[number];
 /** A photo's tags, by group; a group with none is left out. */
 export type PhotoTags = Partial<Record<TagGroup, string[]>>;
-/** The checked lists, from src/content/labels.yaml's `media`. */
+/** The checked lists, from apps/web/src/content/labels.yaml's `media`. */
 export type TagLists = Readonly<Record<TagGroup, readonly string[]>>;
 /** The labels file, relative to the repo. */
-export const LABELS_YAML = "src/content/labels.yaml";
+export const LABELS_YAML = "apps/web/src/content/labels.yaml";
 
 /** Reads the tag lists from the labels file. */
 export const readTagLists = (file: string = LABELS_YAML): TagLists => {
@@ -887,7 +887,7 @@ export interface RunOptions {
   readonly prune?: boolean | undefined;
   /** Only rereads the keywords of photos already uploaded into media.yaml; uploads nothing. */
   readonly tagsOnly?: boolean | undefined;
-  /** The labels file with the tag lists (default src/content/labels.yaml). */
+  /** The labels file with the tag lists (default apps/web/src/content/labels.yaml). */
   readonly labelsYaml?: string | undefined;
   readonly credit?: string | undefined;
   readonly license?: string | undefined;
@@ -900,9 +900,9 @@ export interface RunOptions {
   readonly retiredYaml?: string | undefined;
   /** Today, for the day a file is retired (tests pass their own). */
   readonly now?: (() => Date) | undefined;
-  /** Where the Studio albums are (default src/content/studio). */
+  /** Where the Studio albums are (default apps/web/src/content/studio). */
   readonly studioDir?: string | undefined;
-  /** Where files go (default: the driver MEDIA_DRIVER names, R2 or public/media/). */
+  /** Where files go (default: the driver MEDIA_DRIVER names, R2 or apps/web/public/media/). */
   readonly storage?: Storage | undefined;
   readonly log?: (line: string) => void;
   readonly ask?: (question: string) => Promise<string>;
@@ -1351,7 +1351,7 @@ export const clean = async (o: CleanOptions = {}): Promise<string[]> => {
 /** Options for `--previews`. */
 export interface PreviewOptions {
   readonly mediaYaml?: string | undefined;
-  /** Where photos kept in the repo are (default src/assets/photos). */
+  /** Where photos kept in the repo are (default apps/web/src/assets/photos). */
   readonly photosDir?: string | undefined;
   /** The media host (default PUBLIC_MEDIA_BASE). Needed only for a photo that has no file here. */
   readonly mediaBase?: string | undefined;
@@ -1361,7 +1361,7 @@ export interface PreviewOptions {
 
 /**
  * `--previews`: gives every photo in media.yaml that has no preview one, from its
- * file in src/assets/photos (`site/<name>`) or else the smallest size on the media host. It
+ * file in apps/web/src/assets/photos (`site/<name>`) or else the smallest size on the media host. It
  * uploads nothing, and skips placeholders and YouTube thumbnails.
  *
  * @returns The keys that got a preview.
@@ -1369,7 +1369,7 @@ export interface PreviewOptions {
 export const previews = async (o: PreviewOptions = {}): Promise<string[]> => {
   const log = o.log ?? ((line: string) => console.log(line));
   const media = o.mediaYaml ?? MEDIA_YAML;
-  const photosDir = o.photosDir ?? "src/assets/photos";
+  const photosDir = o.photosDir ?? "apps/web/src/assets/photos";
   const base = o.mediaBase ?? process.env["PUBLIC_MEDIA_BASE"];
   const fetcher = o.fetch ?? fetch;
   const doc = parseDocument(readFileSync(media, "utf8"));

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # Hi, I'm Mark Kurtz
 
-<!-- The blocks between site: markers come from src/content/ (.mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
+<!-- The blocks between site: markers come from apps/web/src/content/ (.mise/tasks/repo/lib/readme.ts); edit the content, then run `mise run format`. -->
 
 <!-- >>> site:intro -->
 I'm an AI researcher and engineer, and on the side a woodworker and travel photographer.

@@ -6,14 +6,18 @@
 // the jsdom environment, for its DOMParser). The media host is a closed
 // local port, so a build that asked the network for anything would fail.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The site's builds: the launch build at `/`, and the dev build at `/dev/`. */
 export const TARGETS = { launch: "/", dev: "/dev/" } as const;
 export type Target = keyof typeof TARGETS;
 
+/** The site's folder, apps/web/, wherever a test runs from (the Worker's run from the root). */
+export const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
 /** Where the integration builds go (ignored, with the rest of node_modules). */
-export const BUILD_ROOT = "node_modules/.cache/site-int";
+export const BUILD_ROOT = join(WEB_DIR, "node_modules/.cache/site-int");
 
 /** The media host the builds are given: a closed port, so any fetch would fail the build. */
 export const OFFLINE_MEDIA = "http://127.0.0.1:9/";

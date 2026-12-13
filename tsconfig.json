@@ -1,28 +1,35 @@
 {
-  "extends": "astro/tsconfigs/strictest",
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["DOM", "DOM.Iterable", "ES2023"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "erasableSyntaxOnly": true,
-    "esModuleInterop": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"]
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "jsx": "preserve",
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "types": ["node", "vitest/globals"],
+    // The repo's tests read the site's content code, whose astro:content the tests stand in for.
+    "paths": { "astro:content": ["./apps/web/tests/helpers/astro-content.ts"] }
   },
   "include": [
-    ".astro/types.d.ts",
-    "src",
     "tests",
     "packages/*/src",
     "packages/*/tests",
@@ -31,5 +38,5 @@
     "*.ts",
     "*.mjs"
   ],
-  "exclude": ["node_modules", "out"]
+  "exclude": ["node_modules", "**/dist"]
 }

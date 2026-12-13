@@ -20,8 +20,8 @@
 #       Succeeds when everything a plan needs is set. Prints nothing.
 
 INFRA_DIR=infra
-# The saved plan infra:plan writes and infra:apply applies.
-INFRA_PLAN=tfplan
+# The saved plan infra:plan writes and infra:apply applies, from infra/: the project's build.
+INFRA_PLAN=dist/tfplan
 
 tofu_require() {
 	local name missing=0

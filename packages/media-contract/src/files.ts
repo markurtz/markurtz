@@ -47,7 +47,7 @@ export const versionOf = (m: {
 }): string => {
   if (!m.version)
     throw new Error(
-      `${m.key} in src/content/media.yaml has no version: upload it with media:studio`,
+      `${m.key} in apps/web/src/content/media.yaml has no version: upload it with media:studio`,
     );
   return m.version;
 };

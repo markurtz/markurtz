@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Apply the plan infra:plan saved, exactly as it was shown"
 #
-# Applies only infra/tfplan, never a fresh plan, so what changes is what the
+# Applies only infra/dist/tfplan, never a fresh plan, so what changes is what the
 # plan showed. OpenTofu refuses a saved plan once the state has moved on since,
 # so a stale plan stops here rather than applying over someone else's change.
 # Needs a write CLOUDFLARE_API_TOKEN and the same variables as infra:plan.

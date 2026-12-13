@@ -16,9 +16,12 @@ import {
   SCHEMA_FILE,
   SHARED,
 } from "../../../../../.mise/tasks/repo/lib/content-guide";
-import { readLabels } from "../../../../../src/lib/content/files";
-import { RECORDS } from "../../../../../src/lib/content/schema";
+import { readLabels } from "../../../../../apps/web/src/lib/content/files";
+import { RECORDS } from "../../../../../apps/web/src/lib/content/schema";
 import { repoFile } from "../../../../helpers/fs";
+
+/** The site's content, read from the root. */
+const SITE_CONTENT = "apps/web/src/content";
 
 const SOURCE = `
 /** The thing. Its second sentence. */
@@ -129,10 +132,10 @@ const folderRows = (text: string): string[] =>
   text.split("\n").filter((line) => /^\| `src\/content\/[a-z]+\/` \|/.test(line));
 
 describe("contentGuide", { tags: ["sanity"] }, () => {
-  const guide = repoGuide(readLabels());
+  const guide = repoGuide(readLabels(SITE_CONTENT));
 
-  test("is the checked-in src/content/README.md", () => {
-    expect(guide).toBe(repoFile("src/content/README.md"));
+  test("is the checked-in apps/web/src/content/README.md", () => {
+    expect(guide).toBe(repoFile("apps/web/src/content/README.md"));
   });
 
   test("has a table for every record collection, the single files and the page files", () => {
@@ -157,11 +160,13 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
   });
 
   test("works from any schema source, with no comments at all", () => {
-    expect(contentGuide("", readLabels())).toContain("| `order` | yes | a whole number |");
+    expect(contentGuide("", readLabels(SITE_CONTENT))).toContain(
+      "| `order` | yes | a whole number |",
+    );
   });
 
   test("describes every record folder, from the schema's comment or its own words", () => {
-    for (const text of [guide, contentGuide("", readLabels())]) {
+    for (const text of [guide, contentGuide("", readLabels(SITE_CONTENT))]) {
       expect(folderRows(text)).toHaveLength(RECORDS.length);
       for (const row of folderRows(text)) expect(row).not.toMatch(/record\. +\|$/);
     }

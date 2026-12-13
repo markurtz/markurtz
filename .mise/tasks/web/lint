@@ -8,11 +8,11 @@ set -euo pipefail
 # shellcheck source=.mise/tasks/lib/task.sh
 source .mise/tasks/lib/task.sh
 
-select_files '^((src|packages|tests)/.*|[^/]+)\.([cm]?[jt]sx?|astro)$'
+select_files '^(apps/web/.*|packages/.*)\.([cm]?[jt]sx?|astro)$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi
-step types pnpm exec astro check --minimumSeverity warning
+step types pnpm --dir apps/web exec astro check --minimumSeverity warning
 # Every color from the brand tokens.
 step colors node .mise/tasks/web/lib/colors.ts
 exit "$STATUS"

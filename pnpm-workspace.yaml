@@ -6,7 +6,7 @@
 # so a version changes here only; Renovate bumps the catalog (npm manager).
 packages:
   - "."
-  # Apps that deploy on their own: the client Worker.
+  # Apps that deploy on their own: the site and the client Worker.
   - "apps/*"
   # Libraries other code imports.
   - "packages/*"
@@ -22,9 +22,9 @@ catalog:
   # Tests: Vitest.
   vitest: 5.1.0
   "@vitest/coverage-v8": 5.1.0
-  # The web app (.).
+  # The site (apps/web).
   astro: 7.4.12
-  # Hosted posts are MDX (src/content/posts/<yyyy-mm>-<slug>/index.mdx).
+  # Hosted posts are MDX (apps/web/src/content/posts/<yyyy-mm>-<slug>/index.mdx).
   "@astrojs/mdx": 8.1.6
   "@astrojs/check": 0.9.12
   # Astro's Markdown processor, named so the config can add the held-mark and link plugins.

@@ -1,6 +1,6 @@
 {
   "act": {
-    "touch": ["src/pages/index.astro"],
+    "touch": ["apps/web/src/pages/index.astro"],
     "blocks": {
       "quality": ["repo", "web"],
       "security": ["repo", "web"],

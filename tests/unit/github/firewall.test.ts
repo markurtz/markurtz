@@ -245,7 +245,7 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
   // "localhost" to it when a tool names its own address localhost.
 
   test("the in-browser unit tests' server listens on 127.0.0.1, and Chromium maps localhost to it", () => {
-    const config = readFileSync("vitest.config.ts", "utf8");
+    const config = readFileSync("apps/web/vitest.config.ts", "utf8");
     expect(config).toContain('const LOOPBACK = "127.0.0.1";');
     expect(config).toContain("api: { host: LOOPBACK }");
     expect(config).toContain(
@@ -255,13 +255,13 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
   });
 
   test("the browser tests serve and open the site on 127.0.0.1", () => {
-    const config = readFileSync("playwright.config.ts", "utf8");
+    const config = readFileSync("apps/web/playwright.config.ts", "utf8");
     expect(config).toContain("baseURL: `http://127.0.0.1:");
     expect(config.match(/--host (\S+)/g)).toEqual(["--host 127.0.0.1", "--host 127.0.0.1"]);
   });
 
   test("Lighthouse's Chromium maps localhost to 127.0.0.1 and no other host, and CI drops the sandbox", () => {
-    const rc = JSON.parse(readFileSync("lighthouserc.json", "utf8")) as {
+    const rc = JSON.parse(readFileSync("apps/web/lighthouserc.json", "utf8")) as {
       ci: { collect: { settings: { chromeFlags: string } } };
     };
     // lhci passes the flags on as one string (an array would be joined with commas), and

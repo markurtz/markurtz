@@ -96,13 +96,13 @@ describe("textProblem", { tags: ["sanity"] }, () => {
       "a hand-built entry",
       "tests/unit/a.test.ts",
       `${HEADER}const e = {\n  id: "2026-01-a",\n  data: { title: "A" } };\n`,
-      "builds a content record by hand: use a builder from tests/helpers/builders.ts",
+      "builds a content record by hand: use a builder from apps/web/tests/helpers/builders.ts",
     ],
     [
       "a hand-built record",
       "tests/unit/a.test.ts",
       `${HEADER}const r = [\n  {\n    slug: "a",\n    title: "A" }];\n`,
-      "builds a content record by hand: use a builder from tests/helpers/builders.ts",
+      "builds a content record by hand: use a builder from apps/web/tests/helpers/builders.ts",
     ],
     [
       "a builder's own file",
@@ -152,9 +152,9 @@ describe("tagProblem", { tags: ["sanity"] }, () => {
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
   test.each(["viewer", "more", "media", "pic"])(
-    "src/scripts/%s.ts has a unit test file",
+    "apps/web/src/scripts/%s.ts has a unit test file",
     (name) => {
-      expect(existsSync(`tests/unit/scripts/${name}.test.ts`)).toBe(true);
+      expect(existsSync(`apps/web/tests/unit/scripts/${name}.test.ts`)).toBe(true);
     },
   );
 });

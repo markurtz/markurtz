@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A static site in out/, so a web app at the repo root never empties the root dist/ (packages and
-// release files). WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages),
+// A static site in dist/. WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages),
 // and siteConfig.url (or SITE_URL for one build) the public address for canonicals and feeds. Pages build their own HTML from
 // src/lib; Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
@@ -16,7 +15,7 @@ export default defineConfig({
   site: process.env.SITE_URL || siteConfig.url,
   base: process.env.WEB_BASE_PATH || "/",
   output: "static",
-  outDir: "out",
+  outDir: "dist",
   trailingSlash: "always",
   build: {
     format: "directory",

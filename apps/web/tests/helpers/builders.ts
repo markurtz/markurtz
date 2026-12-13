@@ -3,6 +3,8 @@
 
 // Builders for content in tests: each starts from a valid record and takes the
 // fields a test cares about, so a test names only what it checks.
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 import { content } from "../../src/lib/content";
 import { readContent } from "../../src/lib/content/files";
@@ -24,7 +26,8 @@ import type {
 let real: Content | undefined;
 
 /** The repo's own content, read once. */
-export const repoContent = (): Content => (real ??= readContent());
+export const repoContent = (): Content =>
+  (real ??= readContent(resolve(dirname(fileURLToPath(import.meta.url)), "../../src/content")));
 
 /** The repo's content with some collections or fields replaced. */
 export const buildContent = (overrides: Partial<Content> = {}): Content => ({

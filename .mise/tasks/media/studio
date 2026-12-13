@@ -18,7 +18,7 @@
 #USAGE arg "[folder]" help="The folder of photos and films"
 set -euo pipefail
 if [ -z "${PUBLIC_MEDIA_BASE:-}" ]; then
-	PUBLIC_MEDIA_BASE=$(node -e 'console.log((await import("./src/site.config.ts")).siteConfig.media)' --input-type=module)
+	PUBLIC_MEDIA_BASE=$(node -e 'console.log((await import("./apps/web/src/site.config.ts")).siteConfig.media)' --input-type=module)
 	export PUBLIC_MEDIA_BASE
 fi
 args=()

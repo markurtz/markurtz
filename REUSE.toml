@@ -45,7 +45,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 # Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
 # the notice and the colophon say.
-path = ["src/content/**"]
+path = ["apps/web/src/content/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
@@ -53,16 +53,16 @@ SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 [[annotations]]
 # The brand: page art, the mark, icons, favicons, link-preview banners and the portrait,
 # all rights reserved. The code that renders them, including the art runtime in
-# src/scripts/art, is Apache-2.0.
+# apps/web/src/scripts/art, is Apache-2.0.
 path = [
-  "src/assets/art/**",
-  "src/assets/mark/**",
-  "src/assets/photos/**",
-  "public/favicon.ico",
-  "public/favicon.svg",
-  "public/apple-touch-icon.png",
-  "public/icons/**",
-  "public/og/**",
+  "apps/web/src/assets/art/**",
+  "apps/web/src/assets/mark/**",
+  "apps/web/src/assets/photos/**",
+  "apps/web/public/favicon.ico",
+  "apps/web/public/favicon.svg",
+  "apps/web/public/apple-touch-icon.png",
+  "apps/web/public/icons/**",
+  "apps/web/public/og/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
@@ -70,7 +70,7 @@ SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
 # Papers and reports the site hosts, as their authors wrote them.
-path = ["public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
+path = ["apps/web/public/papers/bluetooth-occupancy-dynamics-2016.pdf"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright 2016 Mark Kurtz, Tushar Mathew and Ethan Glassman"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"

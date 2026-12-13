@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { BUILD_ROOT, OFFLINE_MEDIA, TARGETS, type Target } from "./site";
+import { BUILD_ROOT, OFFLINE_MEDIA, TARGETS, WEB_DIR, type Target } from "./site";
 
 /** The variables that change a build, which a test build never takes from the shell. */
 const BUILD_VARS = new Set(["SITE_URL", "PUBLIC_CF_ANALYTICS_TOKEN", "FETCH_METRICS"]);
@@ -23,7 +23,13 @@ const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 export type Runner = (
   file: string,
   args: readonly string[],
-  options: { encoding: "utf8"; stdio: "pipe"; maxBuffer: number; env: NodeJS.ProcessEnv },
+  options: {
+    cwd: string;
+    encoding: "utf8";
+    stdio: "pipe";
+    maxBuffer: number;
+    env: NodeJS.ProcessEnv;
+  },
 ) => unknown;
 
 /**
@@ -39,6 +45,7 @@ export const buildTarget = (
   rmSync(dir, { recursive: true, force: true });
   try {
     run("pnpm", ["exec", "astro", "build", "--outDir", dir], {
+      cwd: WEB_DIR,
       encoding: "utf8",
       stdio: "pipe",
       maxBuffer: MAX_OUTPUT_BYTES,
