@@ -166,6 +166,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       ],
     },
   },
+  "LogoInk.astro": { props: { logo: "speculators" } },
+  "LogoTile.astro": { props: { logo: "speculators" } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },
   "PageHeader.astro": {
     props: {

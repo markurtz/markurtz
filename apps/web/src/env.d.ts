@@ -7,5 +7,7 @@ declare namespace App {
   interface Locals {
     /** The page's link helpers, set by the page and read by every component it renders. */
     ctx: import("./lib/html").PageContext;
+    /** How many logo tiles the page has drawn, so each one's mask gets an id of its own. */
+    logoTiles?: number;
   }
 }

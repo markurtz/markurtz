@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Software list, with the Professional blog strip at its foot.
+// The Software list, one project to a row, with the Professional blog strip at its foot.
 import Ext from "../../components/Ext.astro";
 import Held from "../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -30,7 +30,7 @@ const closedYears = closed.length
   : "";
 const groups: Group[] = [
   ...years.map((y): Group => [String(y), (i) => !i.closed && i.year === y]),
-  [closedYears, (i) => Boolean(i.closed), "grid", true],
+  [closedYears, (i) => Boolean(i.closed), "rc", true],
 ];
 ---
 
@@ -43,6 +43,7 @@ const groups: Group[] = [
     ]}
     items={softwareItems()}
     groups={groups}
+    view="rc"
   >
     <a slot="actions" class="btn" href={profile.url} target="_blank" rel="noopener">
       <Icon name={profile.icon} /> <Held text={copy.action} />

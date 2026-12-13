@@ -3,12 +3,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The home page's shared card: 16:9 media with a type pill, a one-line eyebrow and a two-line title.
+// A project with a logo draws it, in the art's ink, as the subject of the software picture.
 import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
-import Logo from "./Logo.astro";
+import LogoInk from "./LogoInk.astro";
 import TagLabel from "./TagLabel.astro";
+import { artImage } from "../lib/assets";
 import type { HomeCard } from "../lib/cards";
 
 interface Props {
@@ -16,17 +18,22 @@ interface Props {
 }
 
 const ROW = "(min-width: 900px) 33vw, 100vw";
+// A project with a logo: the software drawing's field and marker line, with the logo as its subject.
+const FIELD = artImage("covers", "software-field");
 const { href, media, eye, title, tag, play = false, external = false } = Astro.props.card;
 ---
 
 <article class="card hm-c">
   <div class="hm-m">
     {media.img && <Img key={media.img} sizes={ROW} />}
-    {media.cover && <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />}
+    {media.cover && !media.logo && (
+      <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />
+    )}
     {media.logo && (
-      <span class="hm-logo">
-        <Logo name={media.logo} height={56} />
-      </span>
+      <div class="art page-art hm-field">
+        <img src={FIELD.src} width={640} height={384} alt="" loading="lazy" />
+        <LogoInk logo={media.logo} cls="hm-logo" />
+      </div>
     )}
     {play && (
       <span class="hm-play">

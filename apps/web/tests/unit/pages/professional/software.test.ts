@@ -20,7 +20,7 @@ describe("professional/software.astro", { tags: ["sanity"] }, () => {
       'href="https://www.appbrain.com/app/shops-by-aisle411/com.aisle411.shops"',
     );
     expect(card).toContain("Not public");
-    expect(card).not.toContain("repo-gh");
+    expect(card).toContain("icon-lock");
   });
 
   test("its header button opens the GitHub profile in a new tab, marked as going elsewhere", async () => {
