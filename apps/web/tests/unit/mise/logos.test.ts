@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { kindOf, LOGOS, main, markOf } from "../../../.mise/lib/logos";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
@@ -93,5 +93,21 @@ describe("the logo copier", { tags: ["sanity"] }, () => {
     expect(await main(site, async () => answer("", "text/plain", 404))).toBe(1);
     expect(printed.error).toEqual(["a-light: https://x/a.svg answered 404"]);
     expect(existsSync(join(site, LOGOS, "a-light.svg"))).toBe(true);
+  });
+
+  test("fetches from the network by default, following redirects", async () => {
+    captureConsole();
+    const site = tempDir({
+      "src/content/software/a.yaml": "logo: a\nlogoFrom:\n  light: https://x/a.svg\n",
+      [`${LOGOS}/a-light.svg`]: SVG,
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => answer(SVG, "image/svg+xml"));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      expect(await main(site)).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetch).toHaveBeenCalledWith("https://x/a.svg", { redirect: "follow" });
   });
 });
