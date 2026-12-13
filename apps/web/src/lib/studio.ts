@@ -49,6 +49,36 @@ export const itemLinks =
     local: ctx.href(itemPath(s, which)),
   });
 
+/** A capture time's calendar day where it was taken, such as "Dec 28, 2024". */
+const takenDay = (taken: string): string =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${taken.slice(0, 10)}T00:00:00Z`));
+
+/**
+ * How a photo was taken, for its own page: the day, camera, lens and settings the media helper
+ * recorded, each left out when it's unknown.
+ *
+ * @returns The parts in order, or none for a photo with no details.
+ */
+export const photoDetails = (
+  m: Partial<Pick<Media["images"][number], "taken" | "camera" | "lens" | "exposure">> | undefined,
+): string[] => {
+  const e = m?.exposure;
+  return [
+    m?.taken && takenDay(m.taken),
+    m?.camera,
+    m?.lens,
+    e?.focal && fill("item.focal", { n: e.focal }),
+    e?.aperture && fill("item.aperture", { n: e.aperture }),
+    e?.shutter && fill("item.shutter", { t: e.shutter.replace(/s$/, "") }),
+    e?.iso && fill("item.iso", { n: e.iso }),
+  ].filter((part): part is string => Boolean(part));
+};
+
 /** A Studio work's three-part line. */
 export const workKick = (s: Work): string =>
   t(s.yt || s.film ? "studio.kickFilm" : "studio.kickPhoto");
