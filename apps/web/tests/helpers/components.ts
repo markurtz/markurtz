@@ -67,6 +67,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
+  "CookToggle.astro": { props: { slug: "chimichurri", title: "Chimichurri", round: true } },
+  "CookTray.astro": { props: {}, path: "lab/recipes/" },
   "EmptyState.astro": {
     props: { title: "Nothing here yet.", icon: "experiments", link: ["lab/projects/", "See more"] },
   },

@@ -21,7 +21,7 @@ const { current } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const links = siteConfig.menu.map(({ label, path, pages = [], around = false }) => ({
-  id: path.replace(/\/$/, ""),
+  id: path.replace(/\/$/, "").replaceAll("/", "-"),
   label: t(label),
   href: ctx.href(path),
   here: path === current,

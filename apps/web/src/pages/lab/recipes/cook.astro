@@ -109,10 +109,15 @@ const data: CookRecipe[] = recipes.map((r) => {
           <div class="ck-head">
             <p class="eyebrow" data-ck-count></p>
             <h2 class="ck-title">
-              <a data-ck-title></a>
+              <a data-ck-title>{t("nav.recipes")}</a>
             </h2>
           </div>
-          <button class="btn btn--sm ck-remove" type="button" data-ck-remove>
+          <button
+            class="btn btn--sm ck-remove"
+            type="button"
+            data-ck-remove
+            aria-label={t("recipe.cookRemove").replace(" {title}", "")}
+          >
             <Icon name="x" />
           </button>
         </div>
