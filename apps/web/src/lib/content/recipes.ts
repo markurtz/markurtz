@@ -37,12 +37,14 @@ const time = text.transform((v, ctx) => {
   return minutes;
 });
 
+/** A string that must be one of the labels in labels.yaml. */
+const one = (list: readonly string[], what: string) =>
+  z.string().refine((v) => list.includes(v), {
+    error: (i) => `unknown ${what} label "${String(i.input)}"; add it to src/content/labels.yaml`,
+  });
+
 /** The facts at the top of a recipe file. */
 export const recipeFacts = (labels: Labels) => {
-  const one = (list: readonly string[], what: string) =>
-    z.string().refine((v) => list.includes(v), {
-      error: (i) => `unknown ${what} label "${String(i.input)}"; add it to src/content/labels.yaml`,
-    });
   return z.strictObject({
     title: text,
     year: z.number().int().min(1990).max(2100),
@@ -229,6 +231,8 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
   if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
   if (issues.length > 0) throw new ContentError(file, issues);
   const notes: string[] = [];
+  // Steps number through the whole recipe, not per part.
+  let n = 0;
   const sections = r.sections.map((s): RecipeSection => ({
     name: s.name ?? undefined,
     steps: s.content.flatMap((c): RecipeStep[] => {
@@ -257,18 +261,12 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
       });
       return [
         {
-          n: c.value.number,
+          n: ++n,
           parts,
           uses: [...new Set(parts.flatMap((p) => (p.kind === "ingredient" ? [p.index] : [])))],
         },
       ];
     }),
-  }));
-  // Steps number through the whole recipe, not per part.
-  let n = 0;
-  const numbered = sections.map((s) => ({
-    ...s,
-    steps: s.steps.map((st) => ({ ...st, n: ++n })),
   }));
   const prep = f["prep time"];
   const cook = f["cook time"];
@@ -281,7 +279,7 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
     cook,
     total,
     ingredients,
-    sections: numbered,
+    sections,
     tools: [...new Set(r.cookware.map((c) => c.name))],
     notes,
     line: `${f.title}. ${f.yield ? `Makes ${f.yield.charAt(0).toLowerCase()}${f.yield.slice(1)}` : `Serves ${f.servings}`}${total ? `, ready in ${duration(total)}` : ""}.`,

@@ -199,11 +199,9 @@ export const timelineGroups = (
       const placed = place(p.rows);
       return { label: placed[0]?.item.sub?.label, items: placed };
     });
-    return {
-      label: spanLabel(g.from, g.to, joined, names),
-      year: g.to,
-      items: parts ? parts.flatMap((p) => p.items) : place(g.rows),
-      ...(parts && { parts }),
-    };
+    const label = spanLabel(g.from, g.to, joined, names);
+    return parts
+      ? { label, year: g.to, items: parts.flatMap((p) => p.items), parts }
+      : { label, year: g.to, items: place(g.rows) };
   });
 };

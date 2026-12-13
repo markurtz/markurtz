@@ -264,7 +264,10 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
         break;
       // A year with sub-groups fits each on its own, in order.
       const parts = subbed(g[0] as { ids: number[] })
-        ? runs(ids, subOf).map((run) => ({ sub: subOf(run[0] as number), ...fit(run) }))
+        ? runs(ids, subOf).map((run) => {
+            const { cost, rows } = fit(run);
+            return { sub: subOf(run[0] as number), cost, rows };
+          })
         : undefined;
       const whole = parts
         ? {
@@ -285,10 +288,9 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
               to: (g[0] as { y: number }).y,
               rows,
               ...(parts && {
-                parts: parts.map((p) => ({
-                  ...(p.sub !== undefined && { sub: p.sub }),
-                  rows: p.rows,
-                })),
+                parts: parts.map((p) =>
+                  p.sub === undefined ? { rows: p.rows } : { sub: p.sub, rows: p.rows },
+                ),
               }),
             },
             ...(best[j] as Best).groups,

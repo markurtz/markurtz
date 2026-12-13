@@ -23,6 +23,10 @@ const card = (
   return li;
 };
 
+/** Whether the element with this id is hidden. */
+const hidden = (id: string): boolean =>
+  (document.getElementById(id) as HTMLElement).hidden === true;
+
 describe("refitTimeline", { tags: ["sanity"] }, () => {
   test("fits the shown items into year groups and holds the hidden ones apart", () => {
     const box = document.createElement("div");
@@ -96,8 +100,6 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     const input = document.getElementById("q") as HTMLInputElement;
     input.value = "beef";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    const hidden = (id: string): boolean =>
-      (document.getElementById(id) as HTMLElement).hidden === true;
     expect([hidden("p1"), hidden("p2"), hidden("g1"), hidden("p3"), hidden("g2")]).toEqual([
       false,
       true,

@@ -20,6 +20,9 @@ test(
 );
 
 /** An element's laid-out size, before any transform. */
+/** A box's middle, across. */
+const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
+
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
 
 test(
@@ -335,7 +338,6 @@ test.describe("Lab's lists", { tag: "@sanity" }, () => {
       box.locator(".empty-state-h").boundingBox(),
     ]);
     if (!frame || !own) throw new Error("the empty state has no box");
-    const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
     expect(Math.abs(middle(own) - middle(frame))).toBeLessThanOrEqual(2);
   });
 });

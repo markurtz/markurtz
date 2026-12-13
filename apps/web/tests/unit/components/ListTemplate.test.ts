@@ -24,6 +24,10 @@ const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
 });
 const four = [2024, 2023, 2022, 2021].map((y) => item(y));
 
+/** An item in a sub-group. */
+const sub = (year: number, label: string, rank: number): ListItem =>
+  item(year, { text: `${label} ${year}`, sub: { label, rank } });
+
 describe("ListTemplate", { tags: ["sanity"] }, () => {
   test("lists every item under its year, with a jump bar and the count", async () => {
     const body = await mountSample("ListTemplate.astro", {
@@ -179,8 +183,6 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
   });
 
   test("a priority timeline gives a group's sub-groups their own headings and rows; the jump bar keeps to the groups", async () => {
-    const sub = (year: number, label: string, rank: number): ListItem =>
-      item(year, { text: `${label} ${year}`, sub: { label, rank } });
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
       view: "priority",

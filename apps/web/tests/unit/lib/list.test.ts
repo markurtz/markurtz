@@ -121,11 +121,11 @@ describe("groupMarks", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("timelineGroups", { tags: ["sanity"] }, () => {
-  /** An item in a sub-group. */
-  const sub = (year: number, label: string, rank: number, text = label): ListItem =>
-    ({ ...item(year, {}, text), sub: { label, rank } }) as ListItem;
+/** An item in a sub-group. */
+const sub = (year: number, label: string, rank: number, text = label): ListItem =>
+  ({ ...item(year, {}, text), sub: { label, rank } }) as ListItem;
 
+describe("timelineGroups", { tags: ["sanity"] }, () => {
   test("a list without sub-groups has no parts, its items in date order", () => {
     const groups = timelineGroups(
       [item(2024, {}, "a"), item(2024, {}, "b"), item(2023, {}, "c"), item(2023, {}, "d")],
