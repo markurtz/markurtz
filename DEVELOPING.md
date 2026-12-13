@@ -288,7 +288,7 @@ mise run //tools/media:studio ~/Pictures/post --post 2026-12-my-post      # blog
 
 | Option      | Its file                                        | Where the photos' keys go                                                                   |
 | ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `--project` | `apps/web/src/content/projects/<slug>.md`       | The first fills the cover placeholder in `img` in its front matter; the rest are appended to its `photos` list. |
+| `--project` | `apps/web/src/content/projects/<slug>.md`       | In its facts, the YAML between the leading `---` lines: the first fills the cover placeholder in `img`, the rest are appended to its `photos` list. The write-up below is left as it is. |
 | `--recipe`  | `apps/web/src/content/recipes/<slug>.yaml`      | Its `photos` list, the finished dish first.                                                 |
 | `--post`    | `apps/web/src/content/posts/<slug>` (or `.yaml`) | Printed, for the post's text to use; the post's file is left alone.                         |
 

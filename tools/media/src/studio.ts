@@ -121,15 +121,25 @@ export type TargetKind = "album" | "project" | "recipe" | "post";
 
 /**
  * Where each kind keeps its photos: the key prefix on the media host, the content folder its
- * file is in (beside the Studio albums' folder), and the list in that file its photos' keys go
- * in. A post has no list: its keys are printed, for its text to use. Only an album takes a film,
- * keeps a location on request and gets places, since the others are taken at home.
+ * file is in (beside the Studio albums' folder), that file's extension (`.yaml` unless named),
+ * and the list in that file its photos' keys go in. A `.md` file keeps them in its facts, the
+ * YAML between its leading `---` lines; the rest of it is never touched. A post has no list: its
+ * keys are printed, for its text to use. Only an album takes a film, keeps a location on request
+ * and gets places, since the others are taken at home.
  */
 export const TARGETS: Readonly<
-  Record<TargetKind, { readonly prefix: string; readonly dir: string; readonly list?: string }>
+  Record<
+    TargetKind,
+    {
+      readonly prefix: string;
+      readonly dir: string;
+      readonly ext?: ".md";
+      readonly list?: string;
+    }
+  >
 > = {
   album: { prefix: "studio", dir: "studio", list: "photos" },
-  project: { prefix: "lab/projects", dir: "workshop", list: "photos" },
+  project: { prefix: "lab/projects", dir: "projects", ext: ".md", list: "photos" },
   recipe: { prefix: "lab/recipes", dir: "recipes", list: "photos" },
   post: { prefix: "blog", dir: "posts" },
 };
@@ -151,7 +161,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/;
  * Works out a run's target from its options: `--project`, `--recipe` or `--post`, else the album
  * `--album` names, else the folder's own name.
  *
- * @param contentDir The folder holding studio/, workshop/, recipes/ and posts/.
+ * @param contentDir The folder holding studio/, projects/, recipes/ and posts/.
  */
 export const targetOf = (
   o: Pick<RunOptions, "album" | "project" | "recipe" | "post">,
@@ -165,7 +175,7 @@ export const targetOf = (
   const slug = (kind === "album" ? (o.album ?? basename(folder)) : o[kind]) as string;
   const t = TARGETS[kind];
   const base = join(contentDir, t.dir, slug);
-  const file = kind === "post" && existsSync(base) ? base : `${base}.yaml`;
+  const file = kind === "post" && existsSync(base) ? base : `${base}${t.ext ?? ".yaml"}`;
   if (!SLUG.test(slug) || !existsSync(file))
     throw new Error(
       kind === "album" && !o.album
@@ -174,6 +184,30 @@ export const targetOf = (
     );
   return { kind, slug, prefix: `${t.prefix}/${slug}/`, file };
 };
+
+/** A Markdown file cut at its facts: the opening `---` line, the YAML, and everything from the closing `---` line on. */
+export interface Frontmatter {
+  readonly open: string;
+  readonly facts: string;
+  readonly rest: string;
+}
+
+/**
+ * Cuts a Markdown file's facts, the YAML between its leading `---` lines, from the rest, which
+ * is written back byte for byte (see joinFrontmatter).
+ *
+ * @throws When the file doesn't start with facts between `---` lines.
+ */
+export const splitFrontmatter = (text: string, file: string): Frontmatter => {
+  const m = /^(---[ \t]*\r?\n)([\s\S]*?)^(---[ \t]*(?:\r?\n|$)[\s\S]*)$/m.exec(text);
+  if (m?.index !== 0)
+    throw new Error(`${file} has no facts: it should start with YAML between two --- lines`);
+  return { open: m[1] as string, facts: m[2] as string, rest: m[3] as string };
+};
+
+/** Puts a Markdown file back together around its facts, as YAML text that ends in a newline. */
+export const joinFrontmatter = (f: Omit<Frontmatter, "facts">, facts: string): string =>
+  `${f.open}${facts}${f.rest}`;
 
 /** Files a replace or prune took out of media.yaml, with the day each was taken out. */
 export const RETIRED_YAML = "apps/web/src/content/media-retired.yaml";
@@ -1305,9 +1339,13 @@ const due = (since: string, now: Date): boolean =>
  * Writes files as one step: each goes to a temporary file beside it first, and only once every
  * one is written are they renamed into place, so a failed write leaves them all as they were.
  */
-const writeTogether = (files: readonly (readonly [string, Document])[]): void => {
-  for (const [path, doc] of files)
-    writeFileSync(`${path}.tmp`, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+const writeTogether = (
+  files: readonly (readonly [string, Document, (Frontmatter | undefined)?])[],
+): void => {
+  for (const [path, doc, around] of files) {
+    const yaml = doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+    writeFileSync(`${path}.tmp`, around ? joinFrontmatter(around, yaml) : yaml);
+  }
   for (const [path] of files) renameSync(`${path}.tmp`, path);
 };
 
@@ -1418,7 +1456,11 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
 
   const media = o.mediaYaml ?? MEDIA_YAML;
   const doc = parseDocument(readFileSync(media, "utf8"));
-  const albumDoc = parseDocument(listName ? readFileSync(albumFile, "utf8") : "{}\n");
+  // A Markdown file's facts are its YAML; the text below them is kept as it is.
+  const albumText = listName ? readFileSync(albumFile, "utf8") : "{}\n";
+  const around =
+    TARGETS[target.kind].ext === ".md" ? splitFrontmatter(albumText, albumFile) : undefined;
+  const albumDoc = parseDocument(around ? around.facts : albumText);
   const retiredFile = o.retiredYaml ?? join(dirname(media), basename(RETIRED_YAML));
   const retiredDoc = readRetired(retiredFile);
   const namesFile = o.placeNamesYaml ?? join(dirname(media), basename(PLACE_NAMES_YAML));
@@ -1688,7 +1730,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       // them agreeing with each other and with the bucket.
       writeTogether([
         [media, doc],
-        ...(listName ? [[albumFile, albumDoc] as const] : []),
+        ...(listName ? [[albumFile, albumDoc, around] as const] : []),
         ...(retiredFiles.length ? [[retiredFile, retiredDoc] as const] : []),
         ...(names.items.length ? [[namesFile, namesDoc] as const] : []),
       ]);

@@ -23,7 +23,7 @@ From this folder, `mise run studio` and `mise run gallery` work too, and a folde
 
 | File | What it holds |
 | :--- | :------------ |
-| `src/studio.ts` | `media:studio`: checks, repairs, places, sizes, uploads and records photos and films, for albums, Lab projects, recipes and posts |
+| `src/studio.ts` | `media:studio`: checks, repairs, places, sizes, uploads and records photos and films, for albums, Lab projects (their Markdown facts), recipes and posts |
 | `src/gallery.ts` | `media:gallery`: client galleries, and their links |
 | `src/storage.ts` | Where files go: the R2 buckets, or a local folder |
 | `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens |

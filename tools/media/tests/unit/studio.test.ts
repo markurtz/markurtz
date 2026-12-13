@@ -78,6 +78,8 @@ import {
   zoneAt,
   zoneOffset,
   type Photo,
+  joinFrontmatter,
+  splitFrontmatter,
 } from "../../src/studio";
 import type { Storage } from "../../src/storage";
 import {
@@ -2034,7 +2036,7 @@ describe("the newest release's files", { tags: ["sanity"] }, () => {
 const content = (): string =>
   tempDir({
     "studio/antarctica.yaml": "photos: []\n",
-    "workshop/desk.yaml": "img: lab/projects/desk/01\n",
+    "projects/desk.md": "---\nimg: lab/projects/desk/01\n---\n",
     "recipes/chili.yaml": "photos: []\n",
     "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
     "posts/an-old-post.yaml": "title: An old post\n",
@@ -2051,7 +2053,7 @@ describe("what a folder is for", { tags: ["sanity"] }, () => {
     });
     expect(targetOf({ project: "desk" }, "/pics/x", dir)).toMatchObject({
       prefix: "lab/projects/desk/",
-      file: join(dir, "workshop/desk.yaml"),
+      file: join(dir, "projects/desk.md"),
     });
     expect(targetOf({ recipe: "chili" }, "/pics/x", dir).prefix).toBe("lab/recipes/chili/");
     expect(targetOf({ post: "2026-12-a-post" }, "/pics/x", dir)).toMatchObject({
@@ -2074,7 +2076,28 @@ describe("what a folder is for", { tags: ["sanity"] }, () => {
       '"holiday" is not a Studio album\'s slug',
     );
   });
+
+  test("a Markdown file's facts come apart from its write-up and go back around it unchanged", () => {
+    const f = splitFrontmatter(DESK, "desk.md");
+    expect(f.facts).toBe(
+      "title: Desk # the name it's known by\nimg: lab/projects/desk/01\ntags: [furniture]\n",
+    );
+    expect(f.rest).toBe(`---\n${DESK_BODY}`);
+    expect(joinFrontmatter(f, f.facts)).toBe(DESK);
+    const bare = splitFrontmatter("---\r\n---", "bare.md");
+    expect(bare).toEqual({ open: "---\r\n", facts: "", rest: "---" });
+    expect(() => splitFrontmatter("# Desk\n---\nimg: x\n---\n", "desk.md")).toThrow(
+      "desk.md has no facts: it should start with YAML between two --- lines",
+    );
+    expect(() => splitFrontmatter("---\nimg: x\n", "desk.md")).toThrow(/^desk\.md has no facts/);
+  });
 });
+
+/** A Lab project's write-up, kept byte for byte below its facts: no newline at its end. */
+const DESK_BODY = "\nA desk.\n\n---\n\n## The plans\r\n\nimg: not a fact";
+
+/** A Lab project: its facts, with a comment and their own order, then its write-up. */
+const DESK = `---\ntitle: Desk # the name it's known by\nimg: lab/projects/desk/01\ntags: [furniture]\n---\n${DESK_BODY}`;
 
 /** A copy of the content with one Lab project, a recipe and a post, and its media.yaml. */
 const home = async (): Promise<{
@@ -2091,7 +2114,7 @@ films: []
 `,
     "labels.yaml": "media:\n  subject: []\n  people: []\n  theme: []\n",
     "studio/antarctica.yaml": "photos: []\n",
-    "workshop/desk.yaml": "slug: desk\nimg: lab/projects/desk/01\n",
+    "projects/desk.md": DESK,
     "recipes/chili.yaml": "slug: chili\n",
     "posts/2026-12-a-post/index.mdx": "---\ntitle: A post\n---\n",
   });
@@ -2231,11 +2254,9 @@ describe(
         "lab/projects/desk/01",
         "lab/projects/desk/02",
       ]);
-      expect(parse(readFileSync(join(root, "workshop/desk.yaml"), "utf8"))).toEqual({
-        slug: "desk",
-        img: "lab/projects/desk/01",
-        photos: ["lab/projects/desk/02"],
-      });
+      expect(readFileSync(join(root, "projects/desk.md"), "utf8")).toBe(
+        `---\ntitle: Desk # the name it's known by\nimg: lab/projects/desk/01\ntags: [furniture]\nphotos:\n  - lab/projects/desk/02\n---\n${DESK_BODY}`,
+      );
       const images = entries(join(root, "media.yaml"));
       expect(images.map((i) => i.key)).toEqual(["lab/projects/desk/01", "lab/projects/desk/02"]);
       expect(images[0]).toMatchObject({ camera: "Sony ILCE-7M4", alt: "The desk" });
