@@ -28,6 +28,12 @@ export const labelsSchema = z.strictObject({
     badge: z.array(z.string()),
   }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
+  /** Recipes: the courses the list groups by, in order, then methods and occasions, then diets. */
+  recipes: z.strictObject({
+    course: z.array(z.string()).min(1),
+    tag: z.array(z.string()),
+    diet: z.array(z.string()),
+  }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
   /** The tags a photo or film may carry, by group. */
   media: z.strictObject({
@@ -238,7 +244,8 @@ export const schemasFor = (labels: Labels) => {
       photos: z.array(text).optional(),
       yt: text.optional(),
       tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
-      pin: z.boolean().optional(),
+      /** How large its card is in the timeline, as for Studio's albums. */
+      priority: priority.optional(),
       /** How I built it: gives it a page under Builds. */
       build: buildView.optional(),
       /** Its plans or models: gives it a page under Designs. */
@@ -660,7 +667,7 @@ export interface Project {
   readonly img: string | null;
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
-  readonly pin?: boolean | undefined;
+  readonly priority?: 1 | 2 | 3 | undefined;
   readonly sub: WorkshopView;
   readonly views: readonly WorkshopView[];
   readonly text?: string | undefined;

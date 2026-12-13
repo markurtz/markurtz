@@ -13,10 +13,11 @@ import album from "../assets/placeholders/album.svg";
 import build from "../assets/placeholders/build.svg";
 import design from "../assets/placeholders/design.svg";
 import film from "../assets/placeholders/film.svg";
+import recipe from "../assets/placeholders/recipe.svg";
 import { content } from "./content";
 
 /** The kinds of placeholder drawing. */
-export type PlaceholderKind = "album" | "film" | "build" | "design";
+export type PlaceholderKind = "album" | "film" | "build" | "design" | "recipe";
 
 /** Each drawing, imported so it gets a hashed name and a missing file fails the build. */
 export const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {
@@ -24,17 +25,19 @@ export const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {
   film,
   build,
   design,
+  recipe,
 };
 
 /** Where the drawings live, from the repo root, for reading them at build. */
 const DIR = "src/assets/placeholders";
 
 /**
- * Which drawing a key shows. A film or its poster shows the film; a Lab project's photo shows the build,
+ * Which drawing a key shows. A film or its poster shows the film; a recipe's photo shows the wok; a Lab project's photo shows the build,
  * or the design for a project with only a design; anything else is an album photo.
  */
 export const placeholderKind = (key: string): PlaceholderKind => {
   if (/\/film(?:-poster)?$/.test(key)) return "film";
+  if (key.startsWith("lab/recipes/")) return "recipe";
   const project = /^lab\/projects\/([^/]+)\//.exec(key)?.[1];
   if (project === undefined) return "album";
   const views = new Set(content.workshop.filter((w) => w.slug === project).map((w) => w.sub));

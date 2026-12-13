@@ -76,6 +76,9 @@ export const refitTimeline = (box: HTMLElement, items: readonly HTMLElement[]): 
   const shown = items
     .filter((el) => !el.hidden)
     .toSorted((a, b) => Number(b.dataset["year"]) - Number(a.dataset["year"]));
+  const names = box.dataset["names"]
+    ? (JSON.parse(box.dataset["names"]) as Record<string, string>)
+    : undefined;
   const holder = document.createElement("ul");
   holder.hidden = true;
   for (const el of items) if (el.hidden) holder.append(el);
@@ -86,7 +89,12 @@ export const refitTimeline = (box: HTMLElement, items: readonly HTMLElement[]): 
     })),
   ).map((g) => {
     const section = document.createElement("section");
-    const label = spanLabel(g.from, g.to, uiText("list.joined", { from: "{from}", to: "{to}" }));
+    const label = spanLabel(
+      g.from,
+      g.to,
+      uiText(names ? "list.joinedNames" : "list.joined", { from: "{from}", to: "{to}" }),
+      names,
+    );
     section.className = "rail";
     section.id = `y-${g.to}`;
     section.dataset["group"] = "";

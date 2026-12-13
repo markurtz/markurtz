@@ -91,4 +91,4 @@ export const personLd = (): Record<string, unknown> => ({
 
 /** The share banner for a page: PNG, because link previews don't read SVG. */
 export const banner = (path: string): string =>
-  ["professional", "workshop", "studio", "blog"].find((s) => path.startsWith(`${s}/`)) ?? "default";
+  ["professional", "lab", "studio", "blog"].find((s) => path.startsWith(`${s}/`)) ?? "default";

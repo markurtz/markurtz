@@ -24,11 +24,13 @@ import {
   type Paper,
   type Post,
   type Project,
+  type Recipe,
   type Work,
 } from "./content";
 import { HOSTED_PAPER } from "./content/schema";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
+import { duration } from "./recipe-units";
 
 const t = useTranslations();
 
@@ -183,14 +185,20 @@ export interface SmallCard {
 
 /** A workshop project as a small card: section and year (or its badge), then the title. */
 export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
-  href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
-  eye: `${cap(w.sub)} · ${w.badge ?? wf(w, "year")}`,
+  href: ctx.href(`lab/projects/${w.slug}/`),
+  eye: w.badge ?? wf(w, "year"),
   title: wf(w, "title"),
 });
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>
   unmark(`${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`);
+
+/** A recipe's card line: its total time, then what it serves or makes. */
+export const recipeFactsLine = (r: Recipe): string =>
+  [r.total ? duration(r.total) : "", r.yield ?? fill("recipe.serves", { n: r.servings })]
+    .filter(Boolean)
+    .join(" · ");
 
 /** The first sentence of a description, ending in its own punctuation, or a full stop if none. */
 export const firstLine = (text: string): string => {
@@ -303,10 +311,10 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "project": {
       const w = projectBySlug(key);
       return {
-        href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
+        href: ctx.href(`lab/projects/${w.slug}/`),
         media: w.img ? { img: w.img } : {},
         tag: w.badge ? { text: w.badge } : undefined,
-        eye: `${cap(w.sub)} · ${wf(w, "year")}`,
+        eye: wf(w, "year"),
         title: wf(w, "title"),
       };
     }

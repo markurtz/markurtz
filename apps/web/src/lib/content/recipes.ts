@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Recipes: one Cooklang file each in `src/content/recipes/`. The facts on top are checked by a strict
+ * schema like every other record; the steps below are read by the official Cooklang parser, pinned to
+ * one version. Weights for a cup of common ingredients come from `src/content/weights.yaml`. A
+ * mistake in any of it stops the build and names the file.
+ *
+ * @module
+ */
+
+import { Parser } from "@cooklang/cooklang";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { z } from "zod";
+
+import { ContentError } from "./load.ts";
+import type { Labels } from "./schema.ts";
+import { duration, unitOf, type Amount } from "../recipe-units.ts";
+
+/** The recipes folder, inside the content folder. */
+export const RECIPES_DIR = "recipes";
+
+const text = z.string().min(1);
+/** A time such as "15 minutes", "1 hour" or "1 hr 15 min", in minutes. */
+const time = text.transform((v, ctx) => {
+  let minutes = 0;
+  const parts = [
+    ...v.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi),
+  ];
+  for (const [, n, u] of parts)
+    minutes += Number(n) * ((u ?? "").toLowerCase().startsWith("h") ? 60 : 1);
+  if (parts.length === 0)
+    ctx.addIssue({ code: "custom", message: `"${v}" isn't a time, such as "15 minutes"` });
+  return minutes;
+});
+
+/** The facts at the top of a recipe file. */
+export const recipeFacts = (labels: Labels) => {
+  const one = (list: readonly string[], what: string) =>
+    z.string().refine((v) => list.includes(v), {
+      error: (i) => `unknown ${what} label "${String(i.input)}"; add it to src/content/labels.yaml`,
+    });
+  return z.strictObject({
+    title: text,
+    year: z.number().int().min(1990).max(2100),
+    course: one(labels.recipes.course, "recipe course"),
+    servings: z.number().int().positive(),
+    /** What it makes when it isn't servings, such as "12 cookies". */
+    yield: text.optional(),
+    "prep time": time.optional(),
+    "cook time": time.optional(),
+    cuisine: text.optional(),
+    diet: z.array(one(labels.recipes.diet, "recipe diet")).default([]),
+    tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
+    /** How large its card is in the list, as for Studio's albums. */
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    image: text.optional(),
+    video: text.optional(),
+    source: z.strictObject({ label: text, url: z.url().optional() }).optional(),
+    /** Alternatives, by the ingredient they replace. */
+    swaps: z
+      .record(
+        text,
+        z.array(
+          z.strictObject({
+            use: text,
+            /** How much, against the original: 1 (the default) is the same amount. */
+            ratio: z.number().positive().default(1),
+            /** The unit, when it isn't the original's. */
+            unit: text.optional(),
+            /** What to expect. */
+            note: text.optional(),
+          }),
+        ),
+      )
+      .default({}),
+    /** Grams in a cup of an ingredient, for this recipe only. */
+    weights: z.record(text, z.number().positive()).default({}),
+  });
+};
+
+/** The shared weights file: grams in a cup, by ingredient. */
+export const weightsSchema = z.record(text, z.number().positive());
+
+/** One ingredient in the list. */
+export interface RecipeIngredient {
+  readonly name: string;
+  /** Its amount, when it has a number; text such as "a pinch" goes in `words`. */
+  readonly amount?: Amount | undefined;
+  readonly words?: string | undefined;
+  readonly optional: boolean;
+  readonly note?: string | undefined;
+}
+
+/** One piece of a step's words. */
+export type StepPart =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "ingredient"; readonly index: number }
+  | { readonly kind: "tool"; readonly name: string }
+  | { readonly kind: "timer"; readonly amount: Amount; readonly name?: string | undefined };
+
+/** One step, numbered through the recipe. */
+export interface RecipeStep {
+  readonly n: number;
+  readonly parts: readonly StepPart[];
+  /** The ingredients it uses, for cook mode. */
+  readonly uses: readonly number[];
+}
+
+/** A named part of a recipe, or the whole recipe when it has one part. */
+export interface RecipeSection {
+  readonly name?: string | undefined;
+  readonly steps: readonly RecipeStep[];
+}
+
+/** One recipe, ready for its page. */
+export interface Recipe extends Omit<
+  z.infer<ReturnType<typeof recipeFacts>>,
+  "prep time" | "cook time"
+> {
+  readonly slug: string;
+  readonly prep?: number | undefined;
+  readonly cook?: number | undefined;
+  readonly total?: number | undefined;
+  readonly ingredients: readonly RecipeIngredient[];
+  readonly sections: readonly RecipeSection[];
+  readonly tools: readonly string[];
+  readonly notes: readonly string[];
+  /** The line search results and link previews use, made from the facts. */
+  readonly line: string;
+}
+
+/** A number as the parser gives it: plain, or a fraction such as 1 1/2. */
+type Num =
+  | { type: "regular"; value: number }
+  | { type: "fraction"; value: { whole: number; num: number; den: number } };
+type Value =
+  | { type: "number"; value: Num }
+  | { type: "range"; value: { start: Num; end: Num } }
+  | { type: "text"; value: string };
+
+/** A parsed number's value. */
+const num = (n: Num): number =>
+  n.type === "regular" ? n.value : n.value.whole + n.value.num / (n.value.den || 1);
+interface Quantity {
+  value: Value;
+  unit: string | null;
+  scalable: boolean;
+}
+
+/** A parsed quantity as an amount, or its words when it has no number. */
+const amountOf = (q: Quantity | null): { amount?: Amount; words?: string } => {
+  if (!q) return {};
+  const unit = unitOf(q.unit ?? "");
+  const fixed = !q.scalable;
+  if (q.value.type === "number") return { amount: { from: num(q.value.value), unit, fixed } };
+  if (q.value.type === "range")
+    return { amount: { from: num(q.value.value.start), to: num(q.value.value.end), unit, fixed } };
+  return { words: [q.value.value, q.unit].filter(Boolean).join(" ") };
+};
+
+/** Splits a file into its facts and its steps. */
+const split = (file: string, raw: string): { facts: unknown; body: string } => {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
+  if (!m) throw new ContentError(file, ["the facts at the top need --- above and below them"]);
+  return { facts: parse(m[1] ?? "") ?? {}, body: m[2] ?? "" };
+};
+
+/**
+ * One recipe file, read and checked.
+ *
+ * @param file The file's path, for messages.
+ * @param slug Its name without `.cook`.
+ * @param raw Its text.
+ * @param labels The labels file.
+ */
+export const readRecipe = (file: string, slug: string, raw: string, labels: Labels): Recipe => {
+  const { facts, body } = split(file, raw);
+  const checked = recipeFacts(labels).safeParse(facts);
+  if (!checked.success)
+    throw new ContentError(
+      file,
+      checked.error.issues.map((i) => `${i.path.join(".") || "facts"}: ${i.message}`),
+    );
+  const f = checked.data;
+  const parsed = new Parser().parse(body) as unknown as {
+    recipe: {
+      sections: {
+        name: string | null;
+        content: (
+          | {
+              type: "step";
+              value: { items: { type: string; value?: string; index?: number }[]; number: number };
+            }
+          | { type: "text"; value: string }
+        )[];
+      }[];
+      ingredients: {
+        name: string;
+        quantity: Quantity | null;
+        note: string | null;
+        modifiers: string;
+      }[];
+      cookware: { name: string }[];
+      timers: { name: string | null; quantity: Quantity | null }[];
+      inline_quantities?: Quantity[];
+    };
+    report?: { errors?: unknown[] } | string;
+  };
+  const r = parsed.recipe;
+  const ingredients = r.ingredients.map((i): RecipeIngredient => ({
+    name: i.name,
+    ...amountOf(i.quantity),
+    optional: i.modifiers.includes("?") || i.modifiers.toLowerCase().includes("opt"),
+    note: i.note ?? undefined,
+  }));
+  const issues: string[] = [];
+  const names = new Set(ingredients.map((i) => i.name));
+  for (const from of Object.keys(f.swaps))
+    if (!names.has(from)) issues.push(`swaps: "${from}" isn't an ingredient in the steps`);
+  for (const i of ingredients)
+    if (i.amount && i.amount.unit && !/^[a-z ]+$/i.test(i.amount.unit))
+      issues.push(`${i.name}: the unit "${i.amount.unit}" can't be read`);
+  if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
+  if (issues.length > 0) throw new ContentError(file, issues);
+  const notes: string[] = [];
+  const sections = r.sections.map((s): RecipeSection => ({
+    name: s.name ?? undefined,
+    steps: s.content.flatMap((c): RecipeStep[] => {
+      if (c.type === "text") {
+        notes.push(c.value.trim());
+        return [];
+      }
+      const parts = c.value.items.map((it): StepPart => {
+        if (it.type === "ingredient") return { kind: "ingredient", index: it.index ?? 0 };
+        if (it.type === "cookware")
+          return { kind: "tool", name: r.cookware[it.index ?? 0]?.name ?? "" };
+        if (it.type === "timer") {
+          const tm = r.timers[it.index ?? 0];
+          const a = amountOf(tm?.quantity ?? null).amount;
+          return a
+            ? { kind: "timer", amount: a, name: tm?.name ?? undefined }
+            : { kind: "text", text: "" };
+        }
+        if (it.type === "inlineQuantity") {
+          // A number in the words, such as an oven's 425°F: written back as it was.
+          const q = r.inline_quantities?.[it.index ?? 0];
+          const a = amountOf(q ?? null).amount;
+          return { kind: "text", text: a ? `${a.from}${q?.unit ?? ""}` : "" };
+        }
+        return { kind: "text", text: it.value ?? "" };
+      });
+      return [
+        {
+          n: c.value.number,
+          parts,
+          uses: [...new Set(parts.flatMap((p) => (p.kind === "ingredient" ? [p.index] : [])))],
+        },
+      ];
+    }),
+  }));
+  // Steps number through the whole recipe, not per part.
+  let n = 0;
+  const numbered = sections.map((s) => ({
+    ...s,
+    steps: s.steps.map((st) => ({ ...st, n: ++n })),
+  }));
+  const prep = f["prep time"];
+  const cook = f["cook time"];
+  const total = prep !== undefined || cook !== undefined ? (prep ?? 0) + (cook ?? 0) : undefined;
+  const { "prep time": _p, "cook time": _c, ...rest } = f;
+  return {
+    ...rest,
+    slug,
+    prep,
+    cook,
+    total,
+    ingredients,
+    sections: numbered,
+    tools: [...new Set(r.cookware.map((c) => c.name))],
+    notes,
+    line: `${f.title}. ${f.yield ? `Makes ${f.yield.charAt(0).toLowerCase()}${f.yield.slice(1)}` : `Serves ${f.servings}`}${total ? `, ready in ${duration(total)}` : ""}.`,
+  };
+};
+
+/**
+ * Every recipe, newest first within its course, in the courses' order.
+ *
+ * @param root The content folder.
+ * @param labels The labels file.
+ */
+export const readRecipes = (root: string, labels: Labels): Recipe[] => {
+  const dir = join(root, RECIPES_DIR);
+  if (!existsSync(dir)) return [];
+  const list = readdirSync(dir)
+    .filter((f) => f.endsWith(".cook"))
+    .map((f) =>
+      readRecipe(
+        `${root}/${RECIPES_DIR}/${f}`,
+        f.replace(/\.cook$/, ""),
+        readFileSync(join(dir, f), "utf8"),
+        labels,
+      ),
+    );
+  const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
+  return list.toSorted(
+    (a, b) => course(a) - course(b) || b.year - a.year || a.title.localeCompare(b.title),
+  );
+};
+
+/**
+ * Grams in a cup, by ingredient, from the shared file.
+ *
+ * @param root The content folder.
+ */
+export const readWeights = (root: string): Record<string, number> => {
+  const file = join(root, "weights.yaml");
+  if (!existsSync(file)) return {};
+  const checked = weightsSchema.safeParse(parse(readFileSync(file, "utf8")) ?? {});
+  if (!checked.success)
+    throw new ContentError(
+      `${root}/weights.yaml`,
+      checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+    );
+  return checked.data;
+};

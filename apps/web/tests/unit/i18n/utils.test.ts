@@ -17,7 +17,7 @@ describe("interface strings", { tags: ["smoke"] }, () => {
   test("every key built from a label exists", () => {
     const built = [
       ...labels.posts.section.map((s) => `nav.${s}`),
-      ...labels.workshop.sub.flatMap((s) => [`sub.${s}`, `workshop.more.${s}`]),
+      ...labels.workshop.sub.flatMap((s) => [`sub.${s}`, `lab.more.${s}`]),
       ...new Set(content.talks.map((k) => `talk.${k.eventKind ?? "event"}`)),
     ];
     expect(built.filter((k) => !KEYS.has(k))).toEqual([]);

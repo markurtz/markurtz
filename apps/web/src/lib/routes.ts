@@ -10,7 +10,8 @@
  */
 
 import { fill } from "./cards";
-import { content, labels, pageCopy, type PageCopy } from "./content";
+import { content, pageCopy, recipes, type PageCopy } from "./content";
+import { labProjects } from "./items";
 import { countriesOf, placePath } from "./places";
 import {
   itemAlt,
@@ -47,7 +48,10 @@ export interface PageMeta {
 
 /** The menu entry a path sits under, if any. */
 const currentOf = (path: string): string | undefined =>
-  siteConfig.menu.find((m) => m.path && path.startsWith(m.path))?.path;
+  siteConfig.menu.find(
+    (m) =>
+      (m.path && path.startsWith(m.path)) || (m.pages ?? []).some((p) => path.startsWith(p.path)),
+  )?.path;
 
 /** A page's row from its words in src/content/pages. */
 const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
@@ -63,15 +67,23 @@ export const routes: readonly PageMeta[] = [
   fromCopy("", pageCopy("home"), { home: true, description: undefined }),
   fromCopy("professional/", pageCopy("professional")),
   ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
-  fromCopy("workshop/", pageCopy("workshop")),
-  ...labels.workshop.sub.map((sub) => fromCopy(`workshop/${sub}/`, pageCopy(sub))),
-  ...content.workshop.map((w): PageMeta => ({
-    path: `workshop/${w.sub}/${w.slug}/`,
+  fromCopy("lab/projects/", pageCopy("projects")),
+  ...labProjects().map((w): PageMeta => ({
+    path: `lab/projects/${w.slug}/`,
     title: w.title,
     description: w.desc,
-    current: "workshop/",
+    current: "lab/projects/",
     image: w.img ?? "",
   })),
+  fromCopy("lab/recipes/", pageCopy("recipes")),
+  ...recipes.map((r): PageMeta => ({
+    path: `lab/recipes/${r.slug}/`,
+    title: r.title,
+    description: r.line,
+    current: "lab/projects/",
+    image: r.image ?? "",
+  })),
+  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
   ...countriesOf().flatMap((c): PageMeta[] => [

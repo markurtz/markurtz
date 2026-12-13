@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Lab's Recipes: the switch to Lab's other lists, then the recipes in the priority timeline,
+// grouped by course rather than year.
+import Btn from "../../../components/Btn.astro";
+import LabSwitch from "../../../components/LabSwitch.astro";
+import ListPage from "../../../components/ListPage.astro";
+import Base from "../../../layouts/Base.astro";
+import { labels, pageCopy, recipes } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+import { COURSE_TOP, recipeItems } from "../../../lib/items";
+
+const ctx = pageContext("lab/recipes/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("recipes");
+const s = copy.strings ?? {};
+const courses = labels.recipes.course;
+const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), s[c] ?? c]));
+---
+
+<Base>
+  <ListPage copy={copy} items={recipeItems(ctx, recipes, courses)} view="priority" names={names} countPlain>
+    <Btn slot="actions" href={ctx.href("toolkit/#lab")} label={copy.action ?? ""} lead="hammer" />
+    <LabSwitch slot="before" />
+  </ListPage>
+</Base>

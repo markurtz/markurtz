@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A recipe: its photo (or the recipe drawing), title, total time and servings.
+import PhotoCard from "./PhotoCard.astro";
+import { recipeFactsLine } from "../lib/cards";
+import type { Recipe } from "../lib/content";
+
+interface Props {
+  recipe: Recipe;
+  withId?: boolean;
+}
+
+const { recipe: r, withId = true } = Astro.props;
+const { ctx } = Astro.locals;
+---
+
+<PhotoCard
+  id={withId ? r.slug : ""}
+  href={ctx.href(`lab/recipes/${r.slug}/`)}
+  eye={recipeFactsLine(r)}
+  title={r.title}
+  photos={r.image ? [r.image] : []}
+/>

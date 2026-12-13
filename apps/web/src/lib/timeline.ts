@@ -249,5 +249,12 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
  *
  * @param joined The words for joined years, with `{from}` and `{to}`.
  */
-export const spanLabel = (from: number, to: number, joined: string): string =>
-  from === to ? String(to) : joined.replace("{from}", String(from)).replace("{to}", String(to));
+export const spanLabel = (
+  from: number,
+  to: number,
+  joined: string,
+  names?: Readonly<Record<string, string>>,
+): string => {
+  const name = (y: number): string => names?.[String(y)] ?? String(y);
+  return from === to ? name(to) : joined.replace("{from}", name(from)).replace("{to}", name(to));
+};

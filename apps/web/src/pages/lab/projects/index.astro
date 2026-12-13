@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Lab's Projects: the switch to Lab's other lists, the projects in a timeline fitted to each one's
+// priority, then the small row of what's coming.
+import Btn from "../../../components/Btn.astro";
+import LabSwitch from "../../../components/LabSwitch.astro";
+import ListPage from "../../../components/ListPage.astro";
+import PostStrip from "../../../components/PostStrip.astro";
+import Section from "../../../components/Section.astro";
+import SmallCard from "../../../components/SmallCard.astro";
+import Base from "../../../layouts/Base.astro";
+import { pageCopy } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+import { projectItems } from "../../../lib/items";
+
+const ctx = pageContext("lab/projects/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("projects");
+const s = copy.strings ?? {};
+---
+
+<Base>
+  <ListPage copy={copy} items={projectItems(ctx)} view="priority">
+    <Btn slot="actions" href={ctx.href("toolkit/#lab")} label={copy.action ?? ""} lead="hammer" />
+    <LabSwitch slot="before" />
+    <Section id="soon-h" title={s["soon"] ?? ""}>
+      <ul class="view sc-grid" role="list">
+        {(copy.rows?.["soon"] ?? []).map(([title = ""]) => (
+          <li>
+            <SmallCard card={{ eye: s["soon"] ?? "", title }} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+    <PostStrip section="lab" />
+  </ListPage>
+</Base>
