@@ -40,14 +40,11 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 ## Talks
 
 <!-- >>> site:talks -->
-- [Lossless LLM inference acceleration with Speculators](https://www.youtube.com/watch?v=4TzPQj7sTN8), Red Hat AI Day of Learning · with Megan Flynn, 2025
-- [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
-- [State of LLM Compression from Research to Production](https://www.youtube.com/watch?v=T8XDkZuv7O4), Random Samples AI, 2025
-- [Neural Magic keynote at Cerebras AI Day](https://www.youtube.com/watch?v=lpAQRSVkGfY), Cerebras AI Day, 2024
+
 <!-- <<< site:talks -->
 
 ## Find me
 
 <!-- >>> site:profiles -->
-[markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
+[markurtz.com](https://markurtz.com/) · [GitHub](https://github.com/markurtz) · [LinkedIn](https://www.linkedin.com/in/markkurtzjr) · [Google Scholar](https://scholar.google.com/citations?user=IgQU48oAAAAJ) · [X](https://x.com/markurtz_) · [Instagram](https://www.instagram.com/markjkurtz/) · [Facebook](https://www.facebook.com/markjkurtz) · [Reddit](https://www.reddit.com/user/markurtz/) · [Medium](https://medium.com/@markurtz) · [alphaXiv](https://www.alphaxiv.org/@mark-kurtz)
 <!-- <<< site:profiles -->

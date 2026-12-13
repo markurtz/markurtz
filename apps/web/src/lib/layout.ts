@@ -22,10 +22,11 @@ import { siteConfig } from "../site.config";
 
 /**
  * Applies the saved theme before first paint, so a dark-theme visitor never sees a light flash.
- * "system" (the default) sets nothing and lets prefers-color-scheme decide.
+ * "system" (the default) sets nothing and lets prefers-color-scheme decide. It also marks a browser
+ * with saved client galleries, so Studio holds their space from the start and nothing below moves.
  */
 export const THEME_SCRIPT =
-  '(()=>{try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}})();';
+  '(()=>{try{const d=document.documentElement,t=localStorage.getItem("theme");if(t==="light"||t==="dark")d.dataset.theme=t;const g=JSON.parse(localStorage.getItem("clients.galleries")||"[]");if(Array.isArray(g)&&g.length)d.dataset.galleries=String(Math.min(g.length,3))}catch{}})();';
 
 /** The CSP source for one inline script. */
 export const scriptHash = (script: string): string =>

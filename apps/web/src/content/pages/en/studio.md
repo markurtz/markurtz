@@ -7,7 +7,14 @@ action: See my toolkit
 strings:
   noun: albums
   label: Albums
-  pinned: Featured
+  travels: Travels
+  galleries: Your galleries
+  galleriesNote: Private · Saved on this browser only
+  showAll: Show all
+  forget: Forget
+  onePhoto: 1 photo
+  photos: "{n} photos"
+  clientsLine: Looking for your gallery? Open the link I sent you.
 rows:
   filters:
     - [region, Polar, Polar]

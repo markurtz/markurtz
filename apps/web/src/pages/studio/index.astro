@@ -2,32 +2,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Studio list: every place, as photo cards, then the kit it was shot with.
+// Studio, one page for public and client work: a client's own galleries on top (drawn in the
+// browser from what it saved, so the page holds nothing private), then the public albums under
+// Travels in a timeline fitted to each album's priority, then the camera gear.
 import Btn from "../../components/Btn.astro";
 import Held from "../../components/Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
 import ListPage from "../../components/ListPage.astro";
 import Section from "../../components/Section.astro";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { studioItems } from "../../lib/items";
-import { photosFirst } from "../../lib/studio";
 
 const ctx = pageContext("studio/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("studio");
 const kit = copy.sections?.["kit"];
+const s = copy.strings ?? {};
 ---
 
 <Base>
   <ListPage
     copy={copy}
-    items={studioItems(
-      ctx,
-      photosFirst(content.studio, (s) => s),
-    )}
-    view="feature"
-    noCount
+    items={studioItems(ctx, content.studio)}
+    view="priority"
+    heading={s["travels"]}
   >
     <Btn
       slot="actions"
@@ -35,6 +35,63 @@ const kit = copy.sections?.["kit"];
       label={copy.action ?? ""}
       lead="camera"
     />
+    <section
+      slot="before"
+      class="section saved-gals"
+      aria-labelledby="saved-h"
+      data-saved-gals
+      data-one={s["onePhoto"]}
+      data-many={s["photos"]}
+    >
+      <div class="frame">
+        <div class="section-h">
+          <div>
+            <h2 class="h2" id="saved-h">
+              {s["galleries"]}
+            </h2>
+            <p class="section-intro saved-note">
+              <Icon name="lock" />
+              {s["galleriesNote"]}
+            </p>
+          </div>
+        </div>
+        <ul class="view saved-list" role="list" data-saved-list></ul>
+        <button class="btn" type="button" data-saved-all hidden>
+          {s["showAll"]}
+        </button>
+        <template data-saved-card>
+          <li>
+            <article class="card gc gc--over saved-card">
+              <div class="gc-media">
+                <div class="gc-main">
+                  <span class="saved-lock">
+                    <Icon name="lock" />
+                  </span>
+                  <div class="gc-over">
+                    <p class="gc-eye"></p>
+                    <h3 class="gc-title">
+                      <a class="stretch" href={ctx.href("clients/")}></a>
+                    </h3>
+                  </div>
+                </div>
+              </div>
+              <div class="saved-foot">
+                <span class="saved-count"></span>
+                <button class="link-btn" type="button" data-forget>
+                  {s["forget"]}
+                </button>
+              </div>
+            </article>
+          </li>
+        </template>
+      </div>
+    </section>
+    <div class="frame">
+      <p class="saved-none" data-saved-none>
+        <Icon name="lock" />
+        {s["clientsLine"]}
+      </p>
+    </div>
     <Section
       id="kit-h"
       title={kit?.title ?? ""}
@@ -47,3 +104,8 @@ const kit = copy.sections?.["kit"];
     </Section>
   </ListPage>
 </Base>
+
+<script>
+  import { initSavedGalleries } from "../../scripts/saved-galleries";
+  initSavedGalleries();
+</script>

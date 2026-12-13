@@ -97,10 +97,10 @@ export const talkItems = (): ListItem[] =>
         iconName: "mic",
       },
     },
-    pinned: k.featured,
     year: k.year,
     text: `${k.title} ${k.venue} ${k.tags.join(" ")}`,
-    facets: { kind: k.tags, role: [k.org] },
+    facets: { kind: k.tags, role: [k.org], ...(k.slides ? { slides: ["with-slides"] } : {}) },
+    priority: k.priority,
   }));
 
 /** Workshop projects as list items. */
@@ -134,7 +134,7 @@ export const studioItems = (ctx: PageContext, list: readonly Work[] = content.st
     year: s.year,
     text: `${s.title} ${s.place} ${s.region}`,
     facets: { region: [s.region] },
-    pinned: s.pin,
+    priority: s.priority,
   }));
 
 /** Posts as list items. */

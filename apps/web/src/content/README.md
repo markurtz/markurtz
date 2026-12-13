@@ -18,7 +18,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
 | `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
 | `src/content/labels.yaml` | The labels file: the only values filters may narrow by. |
-| `src/content/uses.yaml` | `uses.yaml`: the kit page's groups. |
+| `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show their groups. |
 | `src/content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
 | `src/content/media.yaml` | `media.yaml`: every image and film, with its size, alt text, credit and license. |
 | `src/content/pages/<lang>/<page>.md` | Each page's words: front matter for its head and short copy, the body for its prose. |
@@ -76,6 +76,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub. |
 | `url` | no | an https address | Where it lives. |
+| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one, `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one. |
 
 ### research
 
@@ -101,13 +102,14 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 |---|---|---|---|
 | `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
 | `id` | yes | text | The record's id, which other records and page picks use to point at it. |
-| `featured` | no | `true` or `false` | Shown first, with a pin, on its page. |
-| `tier` | yes | `1` or `2` or `3` | How large its card is: 1 for the largest, 3 for the smallest. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. |
 | `title` | yes | text | Its title, as shown. |
 | `venue` | yes | text | Where it was published or given. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `month` | no | a whole number | The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". |
 | `yt` | no | text | Its YouTube video's id. |
+| `img` | no | text | Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). |
+| `slides` | no | text matching `^papers\/[a-z0-9-]+\.pdf$` | Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. |
 | `event` | no | an https address | Its event page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is, for its label: an event page (the default), a session page, an episode page or an event post. |
 | `tags` | yes | a list of one of the talk kind labels | What it's about: its filters on the site. |
@@ -137,6 +139,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 |---|---|---|---|
 | `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
 | `slug` | yes | text | The last part of the record's address on the site. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. |
 | `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `title` | yes | text | Its title, as shown. |
 | `place` | yes | text | Where it was, in full. |
@@ -156,7 +159,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. |
 | `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
-| `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 
 ### posts
 
@@ -193,20 +195,21 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 
 ## Single files
 
-### uses.yaml
+### toolkit.yaml
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `updated` | yes | text | When it was last checked, as shown. |
-| `groups` | yes | a list of fields: `name`, `intro`, `items` | The kit, in groups, each with its own heading. |
+| `sections` | yes | a list of fields: `id`, `name`, `art`, `cards` |  |
 
-Each of `groups`:
+Each of `sections`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
+| `id` | yes | text matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` | The card's link, such as `lenses` for `toolkit/#lenses`; a link to it opens it. |
 | `name` | yes | text | Its name, as shown. |
-| `intro` | no | text | A line under the group's heading. |
-| `items` | yes | a list of fields: `icon`, `name`, `model`, `why` | Each thing in the group: its icon, name, model and why I use it. |
+| `art` | yes | text | The card's own drawing, once it has one; until then it shows its section's. |
+| `cards` | yes | a list of fields: `id`, `name`, `summary`, `art`, `hidden`, `groups` |  |
 
 ### accessibility.yaml
 

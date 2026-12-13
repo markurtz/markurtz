@@ -2,6 +2,7 @@ slug: eclipse-cruise-2026
 region: Polar
 title: Total Eclipse of the Fjords
 place: "Iceland's Westfjords and Scoresby Sund, East Greenland"
+priority: 3
 year: 2026
 dates: "Aug 6–19, 2026"
 camera: Canon EOS R5 Mark II and EOS R8
@@ -12,5 +13,4 @@ story: "Our first totality, in the mountains of Vermont two years ago, hooked Al
 kinds:
   - photo
   - travel
-pin: true
 order: 2

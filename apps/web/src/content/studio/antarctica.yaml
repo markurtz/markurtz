@@ -2,6 +2,7 @@ slug: antarctica
 region: Polar
 title: Silence at the Bottom of the World
 place: The Antarctic Peninsula
+priority: 3
 year: 2024
 shown: "2024–25"
 dates: "Dec 23, 2024–Jan 3, 2025"
@@ -15,5 +16,4 @@ kinds:
   - travel
 photos:
   - studio/antarctica/01
-pin: true
 order: 10

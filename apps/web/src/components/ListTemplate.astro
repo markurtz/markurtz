@@ -17,8 +17,10 @@ import { unmark } from "../lib/html";
 import {
   filterCounts,
   groupMarks,
+  yearMarks,
   isYear,
   itemAttrs,
+  timelineGroups,
   viewCls,
   yearGroups,
   yearsOf,
@@ -66,7 +68,15 @@ const years = yearsOf(items);
 const pinned = noPins ? [] : items.filter((i) => i.pinned);
 const grouped = groups ?? yearGroups(items);
 const seg = filterCounts(items, filters);
-const marks = groupMarks(items, grouped);
+// A priority timeline fits each year's rows from its items' priorities (src/lib/timeline.ts), and
+// the browser fits them again when a filter leaves fewer.
+const fitted = view === "priority" ? timelineGroups(items, t("list.joined")) : [];
+const marks =
+  view === "priority"
+    ? yearMarks(fitted.map((g) => ({ id: `y-${g.year}`, year: g.year, n: g.items.length }))).map(
+        (m, k) => ({ ...m, label: fitted[k]?.label.replace(/ to /, "–") ?? m.label }),
+      )
+    : groupMarks(items, grouped);
 const [hintBefore, hintAfter = ""] = empty[1].split("{clear}");
 const count = fill(countPlain ? "list.countPlain" : "list.count", {
   n: items.length,
@@ -160,31 +170,48 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
         {count}
       </p>
     )}
-    {grouped.map(([label, test, v = view, asRail]) => {
-      const inGroup = items.filter(test);
-      const rail = asRail || isYear(label);
-      return (
-        inGroup.length > 0 && (
-          <section
-            class={rail ? "rail" : "group"}
-            id={isYear(label) ? `y-${label}` : undefined}
-            data-group
-            aria-label={unmark(label)}
-          >
-            <h2 class={rail ? "rail-y" : "group-h"}>
-              <Held text={label} />
-            </h2>
-            <ul class={viewCls(v)} role="list">
-              {inGroup.map((i) => (
-                <li {...itemAttrs(i)}>
-                  <ItemCard card={i.card} />
+    {view === "priority" && (
+      <div class="ptl-groups" data-ptl>
+        {fitted.map((g) => (
+          <section class="rail" id={`y-${g.year}`} data-group aria-label={g.label}>
+            <h2 class="rail-y">{g.label}</h2>
+            <ul class="view view--priority" role="list">
+              {g.items.map(({ item, width, order }) => (
+                <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
+                  <ItemCard card={item.card} />
                 </li>
               ))}
             </ul>
           </section>
-        )
-      );
-    })}
+        ))}
+      </div>
+    )}
+    {view !== "priority" &&
+      grouped.map(([label, test, v = view, asRail]) => {
+        const inGroup = items.filter(test);
+        const rail = asRail || isYear(label);
+        return (
+          inGroup.length > 0 && (
+            <section
+              class={rail ? "rail" : "group"}
+              id={isYear(label) ? `y-${label}` : undefined}
+              data-group
+              aria-label={unmark(label)}
+            >
+              <h2 class={rail ? "rail-y" : "group-h"}>
+                <Held text={label} />
+              </h2>
+              <ul class={viewCls(v)} role="list">
+                {inGroup.map((i) => (
+                  <li {...itemAttrs(i)}>
+                    <ItemCard card={i.card} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })}
     <div class="empty" data-empty hidden>
       <p class="empty-h">{empty[0]}</p>
       <p>

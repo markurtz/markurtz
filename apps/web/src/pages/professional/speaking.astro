@@ -30,6 +30,7 @@ const profile = profileOf("LinkedIn");
       [copy.title, ""],
     ]}
     items={talkItems()}
+    view="priority"
   >
     <a slot="actions" class="btn" href={profile.url} target="_blank" rel="noopener">
       <Icon name={profile.icon} /> <Held text={copy.action} />

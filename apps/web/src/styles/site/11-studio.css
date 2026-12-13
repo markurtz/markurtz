@@ -564,6 +564,133 @@
   padding: 96px 28px 26px;
 }
 
+/* The priority timeline: each year in rows on a grid six wide, the widths fitted from each item's
+   priority (src/lib/timeline.ts); every row in a year has the same picture height. On a phone it's
+   one column in date order, and a higher priority gets a taller picture. */
+.view--priority {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.view--priority > li {
+  display: flex;
+}
+.view--priority .gc-main {
+  aspect-ratio: auto;
+  height: 220px;
+}
+.view--priority > [data-p="2"] .gc-main {
+  height: 260px;
+}
+.view--priority > [data-p="3"] .gc-main {
+  height: 320px;
+}
+/* A talk's thumbnail often holds words, so it keeps its 16:9 shape; only a whole row is cropped */
+.view--priority .talk .video img,
+.view--priority .talk .video .art.page-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 899.98px) {
+  .view--priority > [data-o="1"] {
+    order: 1;
+  }
+  .view--priority > [data-o="2"] {
+    order: 2;
+  }
+  .view--priority > [data-o="3"] {
+    order: 3;
+  }
+  .view--priority > [data-o="4"] {
+    order: 4;
+  }
+  .view--priority > [data-o="5"] {
+    order: 5;
+  }
+  .view--priority > [data-o="6"] {
+    order: 6;
+  }
+  .view--priority > [data-o="7"] {
+    order: 7;
+  }
+  .view--priority > [data-o="8"] {
+    order: 8;
+  }
+  .view--priority > [data-o="9"] {
+    order: 9;
+  }
+  .view--priority > [data-o="10"] {
+    order: 10;
+  }
+  .view--priority > [data-o="11"] {
+    order: 11;
+  }
+  .view--priority > [data-o="12"] {
+    order: 12;
+  }
+  .view--priority > [data-o="13"] {
+    order: 13;
+  }
+  .view--priority > [data-o="14"] {
+    order: 14;
+  }
+  .view--priority > [data-o="15"] {
+    order: 15;
+  }
+  .view--priority > [data-o="16"] {
+    order: 16;
+  }
+  .view--priority > [data-o="17"] {
+    order: 17;
+  }
+  .view--priority > [data-o="18"] {
+    order: 18;
+  }
+  .view--priority > [data-o="19"] {
+    order: 19;
+  }
+  .view--priority > [data-o="20"] {
+    order: 20;
+  }
+}
+@media (min-width: 900px) {
+  .view--priority {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .view--priority > [data-w="2"] {
+    grid-column: span 2;
+  }
+  .view--priority > [data-w="3"] {
+    grid-column: span 3;
+  }
+  .view--priority > [data-w="4"] {
+    grid-column: span 4;
+  }
+  .view--priority > [data-w="6"] {
+    grid-column: span 6;
+  }
+  .view--priority > li .gc-main,
+  .view--priority > [data-p] .gc-main {
+    height: 300px;
+  }
+  .view--priority > [data-w="6"] .talk .video {
+    aspect-ratio: auto;
+  }
+  .view--priority > [data-w="6"] .gc-main,
+  .view--priority > [data-w="6"] .talk .video {
+    height: 440px;
+  }
+  .view--priority > [data-w="6"] .talk-title {
+    font-size: 1.4rem;
+  }
+  .view--priority > [data-w="2"] .gc-title {
+    font-size: 1.25rem;
+  }
+  .view--priority .gc--over .gc-over {
+    padding: 72px 22px 20px;
+  }
+}
+
 /* Studio work pages: plain-facts lede, then the story text (Studio final picks) */
 .trip-text .story {
   margin-top: 16px;
@@ -905,4 +1032,103 @@
 .media-hero .ph-sep,
 .cin .ph-sep {
   color: color-mix(in srgb, var(--palette-slate-100) 45%, transparent);
+}
+
+/* Studio's client area: only on a browser with saved galleries, tinted, with a lock on every card,
+   so public and client work never look alike. The theme script marks the root before first paint,
+   so the area's space is there from the start. */
+.saved-gals {
+  display: none;
+  background: color-mix(in srgb, var(--color-mark) 7%, var(--color-bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--color-mark) 25%, var(--color-line));
+}
+:root[data-galleries] .saved-gals {
+  display: block;
+}
+.saved-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.saved-note .icon,
+.saved-none .icon {
+  width: 15px;
+  height: 15px;
+}
+.saved-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-height: 262px;
+}
+@media (min-width: 900px) {
+  .saved-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.saved-list > li {
+  display: flex;
+}
+.saved-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.saved-card .gc-main {
+  aspect-ratio: auto;
+  height: 200px;
+  background: color-mix(in srgb, var(--color-mark) 18%, var(--palette-navy-900));
+}
+.saved-card .gc-main > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.saved-lock {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--palette-navy-950) 66%, transparent);
+  color: var(--palette-white);
+}
+.saved-lock .icon {
+  width: 15px;
+  height: 15px;
+}
+.saved-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px 12px;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+.saved-foot .link-btn {
+  position: relative;
+  z-index: 2;
+}
+[data-saved-all] {
+  margin-top: 20px;
+}
+[data-saved-all][hidden] {
+  display: none;
+}
+.saved-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 28px 0 0;
+  color: var(--color-ink-muted);
+}
+:root[data-galleries] .saved-none {
+  display: none;
+}
+.list-h {
+  margin: 0 0 18px;
 }

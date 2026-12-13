@@ -1,5 +1,4 @@
 id: taming-tco-panel
-tier: 3
 title: "Insights Panel: Taming TCO and Scaling Inference for AI"
 venue: "Red Hat webinar · I moderated, with Michael Goin, Tyler Smith and Yuchen Fama"
 year: 2026
@@ -8,4 +7,4 @@ event: "https://www.redhat.com/en/events/webinar/insights-panel-taming-tco-and-s
 tags:
   - webinar
 org: red-hat
-order: 1
+order: 2

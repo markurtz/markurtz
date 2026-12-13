@@ -1,0 +1,12 @@
+id: what-survives-compression
+priority: 3
+title: What Survives Compression
+venue: MIT 6.S979 · Guest lecture
+year: 2026
+month: 10
+img: site/talk-what-survives-compression
+slides: papers/what-survives-compression-2026.pdf
+tags:
+  - lecture
+org: red-hat
+order: 1
