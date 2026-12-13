@@ -4,6 +4,7 @@
 
 // Lab's Experiments: empty for now, with one quiet line and a way to Projects. The line goes with
 // the first experiment, and until then the page stays out of the sitemap and site search.
+import EmptyState from "../../../components/EmptyState.astro";
 import LabSwitch from "../../../components/LabSwitch.astro";
 import PageHeader from "../../../components/PageHeader.astro";
 import { useTranslations } from "../../../i18n/utils";
@@ -22,9 +23,11 @@ const t = useTranslations();
   <LabSwitch />
   <section class="section section--list" aria-label={copy.title}>
     <div class="frame">
-      <p class="lab-empty">
-        {t("lab.empty")} <a href={ctx.href("lab/projects/")}>{t("lab.emptyLink")}</a>
-      </p>
+      <EmptyState
+        title={t("lab.empty")}
+        icon="experiments"
+        link={[ctx.href("lab/projects/"), t("lab.emptyLink")]}
+      />
     </div>
   </section>
 </Base>

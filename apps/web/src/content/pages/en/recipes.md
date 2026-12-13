@@ -3,7 +3,6 @@ title: Recipes
 description: Recipes I cook at home, with amounts you can scale and switch to metric.
 kicker: Cook · Maker · Tinkerer
 lede: What I cook, written down so I can make it again.
-action: See my toolkit
 strings:
   noun: recipes
   one: recipe

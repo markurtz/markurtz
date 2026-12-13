@@ -4,7 +4,6 @@
 
 // Lab's Recipes: the switch to Lab's other lists, then the recipes in the priority timeline,
 // grouped by course rather than year.
-import Btn from "../../../components/Btn.astro";
 import LabSwitch from "../../../components/LabSwitch.astro";
 import ListPage from "../../../components/ListPage.astro";
 import Base from "../../../layouts/Base.astro";
@@ -21,8 +20,13 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
 ---
 
 <Base>
-  <ListPage copy={copy} items={recipeItems(ctx, recipes, courses)} view="priority" names={names} countPlain>
-    <Btn slot="actions" href={ctx.href("toolkit/#lab")} label={copy.action ?? ""} lead="hammer" />
+  <ListPage
+    copy={copy}
+    items={recipeItems(ctx, recipes, courses)}
+    view="priority"
+    names={names}
+    countPlain
+  >
     <LabSwitch slot="before" />
   </ListPage>
 </Base>

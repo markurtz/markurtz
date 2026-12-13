@@ -3,7 +3,6 @@ title: Projects
 description: "Furniture, prints and circuits I've built by hand, with the plans and code behind them."
 kicker: Woodworker · Builder · Maker
 lede: If I can't buy it, I build it.
-action: See my toolkit
 strings:
   noun: projects
   one: project
