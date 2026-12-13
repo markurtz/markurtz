@@ -27,7 +27,6 @@ posts:
 # under a top-level keyword named Subject, People or Theme; media:studio stops on any keyword
 # not listed here. Subjects and themes are lower case; people keep their names' capitals.
 media:
-  # SAMPLE tags for the tag filter mock, until Mark files real keywords.
-  subject: [aurora, ice, penguin]
+  subject: []
   people: []
   theme: []

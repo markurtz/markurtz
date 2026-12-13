@@ -250,15 +250,7 @@ export const assemble = (c: Collections): Content => {
     ),
   ]);
   fail("posts", postIssues(c.posts, images));
-  // SAMPLE: the tag filter mock's placeholder photos may sit in their albums; removed with them.
-  const samples = new Set([
-    "studio/antarctica/02",
-    "studio/antarctica/03",
-    "studio/iceland-2025/01",
-  ]);
-  const pending = new Set(
-    content.media.images.filter((m) => m.placeholder && !samples.has(m.key)).map((m) => m.key),
-  );
+  const pending = new Set(content.media.images.filter((m) => m.placeholder).map((m) => m.key));
   fail("studio", [
     ...content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
     // An album lists only its own photos, and only once they are uploaded: a planned photo stays
