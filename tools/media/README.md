@@ -11,6 +11,7 @@ Mark's tools for photos and films, run from his machine and never deployed: one 
 
 ```bash
 mise run //tools/media:studio ~/Pictures/antarctica              # size, upload and record a Studio album
+mise run //tools/media:studio ~/Pictures/desk --project desk     # or a Lab project's, a recipe's or a post's photos
 mise run //tools/media:gallery --make ~/Pictures/smith-wedding   # make or add to a client gallery
 mise run //tools/media:gallery --mint smith-wedding --download   # print a client link
 mise run test --block media                                      # in memory, then as commands on a copy of the repo
@@ -22,7 +23,7 @@ From this folder, `mise run studio` and `mise run gallery` work too, and a folde
 
 | File | What it holds |
 | :--- | :------------ |
-| `src/studio.ts` | `media:studio`: checks, repairs, sizes, uploads and records photos and films |
+| `src/studio.ts` | `media:studio`: checks, repairs, places, sizes, uploads and records photos and films, for albums, Lab projects, recipes and posts |
 | `src/gallery.ts` | `media:gallery`: client galleries, and their links |
 | `src/storage.ts` | Where files go: the R2 buckets, or a local folder |
 | `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens |

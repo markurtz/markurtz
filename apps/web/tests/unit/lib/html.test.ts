@@ -166,7 +166,7 @@ describe("pageContext", { tags: ["smoke"] }, () => {
   test("a placeholder photo shows its drawing, and a local photo its imported file", () => {
     const ctx = pageContext("studio/");
     expect(ctx.src("site/coming-soon")).toMatch(/album(\.[\w-]+)?\.svg/);
-    expect(ctx.src("workshop/coffee-table/01")).toMatch(/build(\.[\w-]+)?\.svg/);
+    expect(ctx.src("lab/projects/coffee-table/01")).toMatch(/build(\.[\w-]+)?\.svg/);
     expect(ctx.src("site/avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
   });
 

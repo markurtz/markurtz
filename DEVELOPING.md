@@ -277,6 +277,22 @@ mise run //tools/media:studio ~/Pictures/"Petermann Island" --album antarctica
 
 Point the helper at a folder of photos (and at most one `.mp4` film) for one Studio album. The album is the folder's name when that is an album's slug (`apps/web/src/content/studio/<slug>.yaml`); otherwise name it with `--album`. Run it again whenever the folder changes: it keeps the album in step with the folder and never repeats an upload.
 
+The same helper takes photos for a Lab project, a recipe or a post, named instead of an album:
+
+```bash
+mise run //tools/media:studio ~/Pictures/desk --project coffee-table      # lab/projects/coffee-table/01, …
+mise run //tools/media:studio ~/Pictures/chili --recipe chili             # lab/recipes/chili/01, …
+mise run //tools/media:studio ~/Pictures/post --post 2026-12-my-post      # blog/2026-12-my-post/01, …
+```
+
+| Option      | Its file                                        | Where the photos' keys go                                                                   |
+| ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `--project` | `apps/web/src/content/workshop/<slug>.yaml`     | The first fills the cover placeholder in `img`; the rest are appended to its `photos` list. |
+| `--recipe`  | `apps/web/src/content/recipes/<slug>.yaml`      | Its `photos` list, the finished dish first.                                                 |
+| `--post`    | `apps/web/src/content/posts/<slug>` (or `.yaml`) | Printed, for the post's text to use; the post's file is left alone.                         |
+
+These photos are taken at home, so a missing lens or location doesn't stop the run, no place is looked up, and a film or `--keep-gps` is refused.
+
 Each entry in `apps/web/src/content/media.yaml` records the file it came from (`source: { name, sha256 }`), so the helper matches each file in the folder by name:
 
 | The file                                       | What happens                                                                                                                                                       |
@@ -288,24 +304,39 @@ Each entry in `apps/web/src/content/media.yaml` records the file it came from (`
 
 Before changing anything it prints that plan and asks (`--yes` skips the question). Then, for each photo it adds or replaces:
 
-1. Checks the camera, lens, capture time, time zone offset and location.
+1. Checks the camera, lens, capture time, time zone offset and location (for a project, recipe or post, only the camera and time).
 2. Repairs what it reasonably can, writing each repair to a sidecar `<name>.xmp` beside the original (the original is never changed): `--shift -05:00` first corrects a camera left on home time, `--track walk.gpx` geotags from your phone's GPS track, a photo between two close neighbors (30 minutes and 2 km, or `--near-minutes` and `--near-km`) gets their midpoint, a missing time in a numbered sequence falls between its neighbors, and the offset comes from the place and date. A sidecar you write yourself counts too.
-3. Lists every repair and every gap, and stops on a gap unless you pass `--allow-missing`.
-4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, time and location in every size. `--strip-gps` leaves the location out, for a photo taken somewhere private.
+3. Finds each album photo's place (see [Places](#places)), lists every repair, gap and place, and stops on a gap unless you pass `--allow-missing`.
+4. Makes WebP at 480, 960, 1600 and 2400 px wide (never wider than the original), keeping the camera, lens, settings and time in every size, and never the location: a public file gives no exact spot away. In an album, `--keep-gps IMG_0042.jpg` (once per photo) keeps it for a photo where the exact spot is the point; its entry says `exactLocation: true`, and deleting that line and running again takes the location back out. A film loses its location the same way.
 5. For a new photo, gives it its alt text, asked for every new photo before the first upload (or read from a YAML map of file name to alt text with `--alt-file`), the credit "Mark Kurtz" and the license CC BY-NC 4.0.
 6. Makes its blurred preview: a 16-pixel-wide WebP of under 600 bytes, stored in its entry as `preview`. Pages show it behind the photo while the photo loads, and the photo fades in over it.
+7. Records how it was taken in its entry: `taken`, `camera`, `lens` and `exposure` (focal length in mm, f-number, shutter and ISO), as the photo's page shows them.
 
-Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, the first 8 characters of the original's sha256, so a replaced photo has a new address and nothing needs a cache purge. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
+Each photo is a folder in the bucket, named by its key: `studio/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the original and the way its files are made, so a replaced photo has a new address and nothing needs a cache purge. When the way changes (as when locations started coming out of every file), the next run makes the folder's photos again under new versions and retires the old files. A film is `studio/<album>/film/video-<version>.mp4`, with a poster `poster-<version>.jpg` made from a still of the same name beside it, or from its first frame if ffmpeg is installed.
 
-The helper saves `media.yaml`, the album file and `apps/web/src/content/media-retired.yaml` together after each photo, so a run that stops halfway leaves them agreeing. Review them with `git diff` and commit them.
+The helper saves `media.yaml`, the album, project or recipe file, `apps/web/src/content/media-retired.yaml` and `apps/web/src/content/place-names.yaml` together after each photo, so a run that stops halfway leaves them agreeing. Review them with `git diff` and commit them.
 
-The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `apps/web/src/content/media-retired.yaml` with the day they were retired. After 30 days, `mise run //tools/media:studio --clean` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
+The live site is built from the newest release, which may still name a replaced or pruned photo's old files, so the helper never deletes them. It lists them in `apps/web/src/content/media-retired.yaml` with the day they were retired. After 30 days, `mise run //tools/media:studio --clean` deletes them from the bucket and takes them off the list; it asks first, and keeps any file `media.yaml` names again. It also keeps, and leaves on the list, any file the newest release tag still names, however long ago it was retired, since the live site is built from that tag; run it from a clone with its tags (`git fetch --tags`). A sync run reminds you when files are due. A bucket lifecycle rule can't do this, because R2 counts a rule's days from the upload, not from the replacement.
 
 Every photo that isn't a placeholder needs a preview, and the content check fails without one. A rerun adds a preview to any photo in the folder that lacks one, uploading nothing. To add previews with no folder at hand, run `mise run //tools/media:studio --previews`: it makes each missing one from the photo in `apps/web/src/assets/photos` or the smallest size on the media host, and uploads nothing. Placeholders and YouTube thumbnails get no preview.
 
 Without `MEDIA_DRIVER=r2` the files go to `apps/web/public/media/` instead, for trying it out locally; set `PUBLIC_MEDIA_BASE` to the local server's `media/` address to see them.
 
 The deploy build checks that every real file in `media.yaml` is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+
+### Places
+
+Each album photo with a location gets a place, looked up on your machine in exiftool's own list of towns, so no location is sent anywhere:
+
+| How far the nearest town is | The place                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Up to 50 km                 | The town, such as Ísafjörður, Iceland                                                                     |
+| Up to 250 km                | The town's region, such as Westfjords, Iceland                                                            |
+| Farther, or at sea          | The album's own place: `--place "The Drake Passage"` for the run, else the album's `area`, else its `place` |
+
+A photo with no location has no place. The album file's `places` list holds each place's name, country and the town's pin (never where a photo was taken), with the keys of the photos taken there; the map and place pages are built from it.
+
+Before uploading, the helper shows every photo's place and asks once for a better name for each town it hasn't seen before (Enter keeps it). Your answers go in `apps/web/src/content/place-names.yaml`, so every later photo from there takes the same name; edit that file to change one. `--yes` asks nothing and keeps the names as found.
 
 ### Tag photos in Lightroom
 

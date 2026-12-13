@@ -2,16 +2,19 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Syncs a folder of photos and films with its Studio album:
- * `mise run //tools/media:studio <folder>`, or `node tools/media/src/studio.ts <folder>`.
+ * Syncs a folder of photos and films with its Studio album, or a folder of photos with a Lab
+ * project, a recipe or a post: `mise run //tools/media:studio <folder>`, or
+ * `node tools/media/src/studio.ts <folder>`.
  *
- * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`. Each
- * file is matched by name to the album's entries in apps/web/src/content/media.yaml, which record the file
- * each came from (`source: { name, sha256 }`):
+ * The album is the folder's name when that is a Studio album's slug, else `--album <slug>`;
+ * `--project <slug>`, `--recipe <slug>` and `--post <slug>` name the others (see TARGETS). Each
+ * file is matched by name to the entries under its key prefix in apps/web/src/content/media.yaml,
+ * which record the file each came from (`source: { name, sha256 }`):
  *
  * - Same hash: skipped. A size missing from the bucket is uploaded again, so a run that stopped
  *   halfway heals on the next one.
- * - New hash: replaced under a new version. The old version's files stay on the media host, listed
+ * - New hash, or files made an older way (another version for the same hash, see versionFor):
+ *   replaced under a new version. The old version's files stay on the media host, listed
  *   in apps/web/src/content/media-retired.yaml, since the live site may be built from a release that still
  *   names them.
  * - New name: added, into the album's first placeholder, else under the next number nobody has
@@ -21,7 +24,7 @@
  *   never given out again.
  *
  * `--clean` deletes the files listed in apps/web/src/content/media-retired.yaml at least 30 days ago, which no
- * entry names any more. A waiting period is the only way: an R2 lifecycle rule counts days from a
+ * entry names any more and the newest release doesn't name either, however long ago it was cut. A waiting period is the only way: an R2 lifecycle rule counts days from a
  * file's upload, not from when it was replaced.
  *
  * Each photo is a folder on the media host, `studio/<album>/<nn>/<width>-<version>.webp`, and a
@@ -29,7 +32,8 @@
  * first 8 hex characters of the source's sha256 (packages/media-contract/src/files.ts).
  *
  * Only added and replaced photos are checked for camera, lens, capture time, offset and location
- * and repaired where it can into a sidecar `<name>.xmp`, never the original:
+ * (an album's photos need all five; anything else only camera and time, since a cover taken at
+ * home needs no place) and repaired where it can into a sidecar `<name>.xmp`, never the original:
  * `--shift <±HH:MM>` first, then `--track <file.gpx>`, the midpoint of close neighbors
  * (`--near-minutes` 30, `--near-km` 2), a time from sequence order, and the offset from the place.
  * A gap stops the run unless `--allow-missing`. The plan, repairs and gaps are printed, and it asks
@@ -41,9 +45,20 @@
  * of photos already uploaded into media.yaml and uploads nothing.
  *
  * Sizes are WebP at 480, 960, 1600 and 2400 px (never wider than the original), keeping the
- * metadata and the sidecar's repairs; `--strip-gps` leaves the location out. A film's poster is a
- * still beside it (`<name>.jpg`) or its first frame through ffmpeg. New entries get alt text
- * (asked, or from `--alt-file`), the credit Mark Kurtz and the license CC BY-NC 4.0.
+ * camera, lens, settings and capture time, and the sidecar's repairs, but never the location: a
+ * public file gives no exact spot away. In an album, `--keep-gps <file name>` keeps it for a photo
+ * where the exact spot is the point, and its entry says so (`exactLocation: true`). Films lose
+ * their location the same way. A film's poster is a still beside it (`<name>.jpg`) or its first
+ * frame through ffmpeg. New entries get alt text (asked, or from `--alt-file`), the credit
+ * Mark Kurtz and the license CC BY-NC 4.0, and every photo's entry records its camera, lens and
+ * settings.
+ *
+ * An album's photos also get a place: the town exiftool's own database has within 50 km of the
+ * photo, or the region of one within 250 km, or else the album's own place (`--place`, or its
+ * `area`, or its `place` line). The place's name, country and the town's pin, never the photo's
+ * spot, go in the album's `places` list. Before uploading, each new place is shown and can be
+ * renamed once; the name is kept in apps/web/src/content/place-names.yaml for every later photo
+ * from there. Nothing is looked up online.
  *
  * Each photo also gets a blurred preview in media.yaml: a 16-pixel-wide WebP data URI
  * of under 600 bytes. A re-run adds one to every photo in the folder that lacks it, uploading
@@ -98,6 +113,68 @@ export const NEAR = { minutes: 30, km: 2 } as const;
 export const MEDIA_YAML = "apps/web/src/content/media.yaml";
 /** The Studio albums, relative to the repo. */
 export const STUDIO_DIR = "apps/web/src/content/studio";
+/** The better names Mark gave places, relative to the repo. */
+export const PLACE_NAMES_YAML = "apps/web/src/content/place-names.yaml";
+
+/** What a folder of photos can belong to. */
+export type TargetKind = "album" | "project" | "recipe" | "post";
+
+/**
+ * Where each kind keeps its photos: the key prefix on the media host, the content folder its
+ * file is in (beside the Studio albums' folder), and the list in that file its photos' keys go
+ * in. A post has no list: its keys are printed, for its text to use. Only an album takes a film,
+ * keeps a location on request and gets places, since the others are taken at home.
+ */
+export const TARGETS: Readonly<
+  Record<TargetKind, { readonly prefix: string; readonly dir: string; readonly list?: string }>
+> = {
+  album: { prefix: "studio", dir: "studio", list: "photos" },
+  project: { prefix: "lab/projects", dir: "workshop", list: "photos" },
+  recipe: { prefix: "lab/recipes", dir: "recipes", list: "photos" },
+  post: { prefix: "blog", dir: "posts" },
+};
+
+/** One target of a run: what it is, its key prefix and its content file. */
+export interface Target {
+  readonly kind: TargetKind;
+  readonly slug: string;
+  /** Its folder on the media host, such as `studio/antarctica/`. */
+  readonly prefix: string;
+  /** Its content file (a post's may be a folder). */
+  readonly file: string;
+}
+
+/** A slug as keys and content files spell it. */
+const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * Works out a run's target from its options: `--project`, `--recipe` or `--post`, else the album
+ * `--album` names, else the folder's own name.
+ *
+ * @param contentDir The folder holding studio/, workshop/, recipes/ and posts/.
+ */
+export const targetOf = (
+  o: Pick<RunOptions, "album" | "project" | "recipe" | "post">,
+  folder: string,
+  contentDir: string,
+): Target => {
+  const named = (["project", "recipe", "post"] as const).filter((k) => o[k]);
+  if (named.length + (o.album ? 1 : 0) > 1)
+    throw new Error("Name one of --album, --project, --recipe and --post");
+  const kind: TargetKind = named[0] ?? "album";
+  const slug = (kind === "album" ? (o.album ?? basename(folder)) : o[kind]) as string;
+  const t = TARGETS[kind];
+  const base = join(contentDir, t.dir, slug);
+  const file = kind === "post" && existsSync(base) ? base : `${base}.yaml`;
+  if (!SLUG.test(slug) || !existsSync(file))
+    throw new Error(
+      kind === "album" && !o.album
+        ? `"${slug}" is not a Studio album's slug: name the album with --album <slug>`
+        : `No ${kind === "album" ? "Studio album" : kind} "${slug}" (${file})`,
+    );
+  return { kind, slug, prefix: `${t.prefix}/${slug}/`, file };
+};
+
 /** Files a replace or prune took out of media.yaml, with the day each was taken out. */
 export const RETIRED_YAML = "apps/web/src/content/media-retired.yaml";
 /** How long a retired file stays on the media host: longer than a release stays live unreplaced. */
@@ -134,8 +211,18 @@ export interface Photo {
   offset?: string | undefined;
   lat?: number | undefined;
   lon?: number | undefined;
+  /** The settings it was taken with, as the camera recorded them. */
+  exposure?: Exposure | undefined;
   width: number;
   height: number;
+}
+
+/** A photo's settings: focal length in mm, f-number, shutter as shown ("1/500", "2s") and ISO. */
+export interface Exposure {
+  readonly focal?: number | undefined;
+  readonly aperture?: number | undefined;
+  readonly shutter?: string | undefined;
+  readonly iso?: number | undefined;
 }
 
 /** One repair, listed for approval and written to the sidecar. */
@@ -252,14 +339,17 @@ export const sequenceOf = (file: string): number | undefined => {
 
 // --- the checks and repairs -----------------------------------------------------------------
 
-/** What a photo is missing of the five fields. */
-export const gaps = (p: Photo, opts: { stripGps?: boolean | undefined } = {}): Field[] =>
-  FIELDS.filter((f) => {
+/** The fields a photo outside an album needs: a cover taken at home needs no lens or place. */
+export const HOME_FIELDS: readonly Field[] = ["camera", "time"];
+
+/** What a photo is missing of the fields it needs (all five unless given). */
+export const gaps = (p: Photo, needs: readonly Field[] = FIELDS): Field[] =>
+  needs.filter((f) => {
     if (f === "camera") return !p.camera;
     if (f === "lens") return !p.lens;
     if (f === "time") return !p.time;
     if (f === "offset") return !p.offset;
-    return !opts.stripGps && (p.lat === undefined || p.lon === undefined);
+    return p.lat === undefined || p.lon === undefined;
   });
 
 /**
@@ -362,6 +452,10 @@ const READ = [
   "-OffsetTimeOriginal",
   "-GPSLatitude",
   "-GPSLongitude",
+  "-FocalLength",
+  "-FNumber",
+  "-ExposureTime",
+  "-ISO",
   "-ImageWidth",
   "-ImageHeight",
   "-Rotation",
@@ -398,7 +492,8 @@ export const readPhotos = (files: readonly string[]): Photo[] => {
     return {
       file,
       seq: sequenceOf(file),
-      camera: [make, model].filter(Boolean).join(" ") || undefined,
+      camera: cameraName(make, model),
+      exposure: exposureOf(t),
       lens: lens === undefined || lens === "" ? undefined : String(lens),
       time: timeText ? timeText.slice(0, 19) : undefined,
       offset: (pick("OffsetTimeOriginal") as string | undefined) ?? inline,
@@ -410,12 +505,191 @@ export const readPhotos = (files: readonly string[]): Photo[] => {
   });
 };
 
+/** A camera's name, without the maker twice: Canon + "Canon EOS R8" is "Canon EOS R8". */
+export const cameraName = (
+  make: string | number | undefined,
+  model: string | number | undefined,
+): string | undefined => {
+  const [m, n] = [make, model].map((v) => (v === undefined ? "" : String(v).trim()));
+  if (!n) return m || undefined;
+  return m && !n.toLowerCase().startsWith(m.toLowerCase()) ? `${m} ${n}` : n;
+};
+
+/** A shutter time as photographers write it: 0.002 is "1/500", 2 is "2s", 0.3 is "0.3s". */
+export const shutterOf = (seconds: number): string => {
+  if (seconds >= 0.3) return `${Number(seconds.toPrecision(2))}s`;
+  return `1/${Math.round(1 / seconds)}`;
+};
+
+/** The settings in a photo's tags, or nothing when it recorded none. */
+const exposureOf = (t: Tags): Exposure | undefined => {
+  const num = (k: string): number | undefined => {
+    const v = t[k];
+    return typeof v === "number" && v > 0 ? v : undefined;
+  };
+  const time = num("ExposureTime");
+  const e: Exposure = {
+    focal: num("FocalLength") === undefined ? undefined : Math.round(num("FocalLength") as number),
+    aperture: num("FNumber"),
+    shutter: time === undefined ? undefined : shutterOf(time),
+    iso: num("ISO"),
+  };
+  return Object.values(e).some((v) => v !== undefined)
+    ? (Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)) as Exposure)
+    : undefined;
+};
+
 /** The time zone at a place, from exiftool's own geolocation database (cities over 2,000). */
 export const zoneAt =
   (probe: string) =>
   (lat: number, lon: number): string | undefined =>
     exiftool(["-s3", "-api", `geolocation=${lat},${lon}`, "-GeolocationTimeZone", probe]).trim() ||
     undefined;
+
+// --- places ----------------------------------------------------------------------------------
+
+/** What exiftool's own database has nearest a point: a town of 2,000 or more, and how far. */
+export interface Lookup {
+  readonly town?: string | undefined;
+  readonly region?: string | undefined;
+  readonly country?: string | undefined;
+  /** The town's own position, never the photo's. */
+  readonly pin?: readonly [number, number] | undefined;
+  readonly km: number;
+}
+
+/** A photo's place: a town, a region or the album's own place, and its country and pin. */
+export interface Place {
+  readonly name: string;
+  readonly country?: string | undefined;
+  readonly pin?: readonly [number, number] | undefined;
+}
+
+/** How far a town may be for its name, and for its region's name. */
+export const PLACE_KM = { town: 50, region: 250 } as const;
+
+/** What exiftool's geolocation tags say, or nothing when it found no town. */
+export const parseLookup = (t: Tags): Lookup | undefined => {
+  const km = t["GeolocationDistance"];
+  if (typeof km !== "number") return undefined;
+  const pin = String(t["GeolocationPosition"])
+    .split(/[\s,]+/)
+    .map(Number);
+  const text = (k: string): string | undefined => {
+    const v = t[k];
+    return v === undefined || v === "" ? undefined : String(v);
+  };
+  return {
+    town: text("GeolocationCity"),
+    region: text("GeolocationRegion"),
+    country: text("GeolocationCountry"),
+    pin: pin.length === 2 && pin.every(Number.isFinite) ? (pin as [number, number]) : undefined,
+    km,
+  };
+};
+
+/** The nearest town to a point, from exiftool's geolocation database on this machine. */
+export const lookupAt =
+  (probe: string) =>
+  (lat: number, lon: number): Lookup | undefined =>
+    parseLookup(
+      (
+        JSON.parse(
+          exiftool([
+            "-j",
+            "-n",
+            "-api",
+            `geolocation=${lat},${lon}`,
+            "-GeolocationCity",
+            "-GeolocationRegion",
+            "-GeolocationCountry",
+            "-GeolocationPosition",
+            "-GeolocationDistance",
+            probe,
+          ]),
+        ) as Tags[]
+      )[0] as Tags,
+    );
+
+/**
+ * A photo's place from what is nearest it: the town within 50 km, the town's region within
+ * 250 km, else the album's own place. So a photo at sea or in Antarctica never takes the name of
+ * a town far away.
+ */
+export const placeOf = (found: Lookup | undefined, album: Place): Place => {
+  if (!found || found.km > PLACE_KM.region) return album;
+  const name = found.km <= PLACE_KM.town ? found.town : (found.region ?? found.country);
+  if (!name) return album;
+  return { name, country: found.country, pin: found.pin };
+};
+
+/** The name a place is renamed by: `Seltjarnarnes, Iceland`. */
+export const placeLabel = (p: Place): string => (p.country ? `${p.name}, ${p.country}` : p.name);
+
+/** Reads the better place names Mark gave, by looked-up name. */
+const readPlaceNames = (file: string): Document => {
+  const doc = parseDocument(
+    existsSync(file)
+      ? readFileSync(file, "utf8")
+      : `# Better names for the places media:studio finds, by the name it found ("town, country").
+# It asks once for each new place and writes this file; edit a name here to change it.
+names: {}
+`,
+  );
+  if (!isMap(doc.get("names"))) doc.set("names", doc.createNode({}));
+  return doc;
+};
+
+/** A place with its better name, when Mark gave one. */
+const renamed = (p: Place, names: Document): Place => {
+  const better = (names.get("names") as YAMLMap).get(placeLabel(p));
+  return typeof better === "string" && better.trim() && better !== p.name
+    ? { ...p, name: better.trim() }
+    : p;
+};
+
+/**
+ * Files a photo under its place in the album's `places` list, out of any other: one entry per
+ * place, with its name, country and pin, and the keys of its photos.
+ */
+export const putPlace = (album: Document, key: string, place: Place | undefined): void => {
+  dropPlace(album, key);
+  if (!place) return;
+  let list = album.get("places");
+  if (!isSeq(list)) {
+    album.set("places", album.createNode([]));
+    list = album.get("places") as YAMLSeq;
+  }
+  const seq = list as YAMLSeq;
+  const same = seq.items.find(
+    (it) => isMap(it) && it.get("name") === place.name && it.get("country") === place.country,
+  ) as YAMLMap | undefined;
+  if (same) {
+    (same.get("photos") as YAMLSeq).add(album.createNode(key));
+    return;
+  }
+  seq.add(
+    album.createNode({
+      name: place.name,
+      ...(place.country ? { country: place.country } : {}),
+      ...(place.pin ? { pin: album.createNode([...place.pin], { flow: true }) } : {}),
+      photos: [key],
+    }),
+  );
+};
+
+/** A place's list of photos: the helper writes every place as a map with one. */
+const photosOf = (it: unknown): YAMLSeq => (it as YAMLMap).get("photos") as YAMLSeq;
+
+/** Takes a photo out of the album's places, and drops a place left with none. */
+export const dropPlace = (album: Document, key: string): void => {
+  const list = album.get("places");
+  if (!isSeq(list)) return;
+  for (const it of list.items)
+    photosOf(it).items = photosOf(it).items.filter((k) => !(isScalar(k) && k.value === key));
+  list.items = list.items.filter((it) => photosOf(it).items.length);
+  if (!list.items.length) album.delete("places");
+};
 
 /** Positions from a GPX track, by capture time, without writing to any original. */
 export const trackPositions =
@@ -518,17 +792,21 @@ export const widthsFor = (width: number): number[] => {
   return fit.length ? fit : [width];
 };
 
+/** What every GPS tag a photo or film may carry is deleted with. */
+const NO_LOCATION = ["-gps:all=", "-XMP-exif:GPS*=", "-GPSCoordinates=", "-LocationInformation="];
+
 /**
  * One size of a photo as WebP, with the original's EXIF and XMP (sharp drops them unless asked),
- * the repairs written into its EXIF, and no location when `stripGps` is set.
+ * the repairs written into its EXIF, and no location unless `keepLocation` is set.
  */
 export const makeSize = async (
   p: Photo,
   width: number,
   out: string,
   repaired: ReadonlySet<Field>,
-  stripGps = false,
+  keepLocation = false,
 ): Promise<void> => {
+  const stripGps = !keepLocation;
   await sharp(p.file)
     .rotate()
     .resize({ width })
@@ -540,9 +818,17 @@ export const makeSize = async (
     stripGps ? new Set([...repaired].filter((f) => f !== "location")) : repaired,
     "EXIF",
   );
-  if (stripGps) args.push("-gps:all=", "-XMP-exif:GPS*=");
+  if (stripGps) args.push(...NO_LOCATION);
   // -m: sharp's WebP EXIF header is one exiftool calls "improper", harmlessly.
   if (args.length) exiftool(["-q", "-m", "-overwrite_original", ...args, out]);
+};
+
+/** A film as it is published: a copy with no location, unless `keepLocation` is set. */
+export const publicFilm = (film: string, out: string, keepLocation = false): string => {
+  if (keepLocation) return film;
+  writeFileSync(out, readFileSync(film));
+  exiftool(["-q", "-m", "-overwrite_original", ...NO_LOCATION, out]);
+  return out;
 };
 
 /** Whether a file is a film's still: the film's name with a still's extension, in any case. */
@@ -684,6 +970,14 @@ export interface Entry {
   readonly taken?: string | undefined;
   /** The blurred preview, a WebP data URI. */
   readonly preview?: string | undefined;
+  /** The camera it was taken with. */
+  readonly camera?: string | undefined;
+  /** The lens it was taken with. */
+  readonly lens?: string | undefined;
+  /** The settings it was taken with. */
+  readonly exposure?: Exposure | undefined;
+  /** Its files keep the exact location (`--keep-gps`); every other public file has none. */
+  readonly exactLocation?: boolean | undefined;
 }
 
 /**
@@ -699,6 +993,20 @@ export const takenOf = (p: Pick<Photo, "time" | "offset"> | undefined): string |
 
 /** An album's folder on the media host: `studio/<slug>/`. */
 export const albumPrefix = (album: string): string => `studio/${album}/`;
+
+/**
+ * How a file is made from its source. A new way gives the same source a new version, so a rerun
+ * makes and uploads it again, under new names that no cache holds the old bytes for.
+ */
+export const madeOf = (film: boolean, keepLocation = false): string =>
+  `${film ? "mp4" : `webp-q${WEBP_QUALITY}`}-${keepLocation ? "location" : "no-location"}`;
+
+/**
+ * A file's version: the first 8 hex characters of the sha256 of its source's sha256 and the
+ * way it was made (madeOf).
+ */
+export const versionFor = (sha256: string, made: string): string =>
+  createHash("sha256").update(`${sha256}\n${made}`).digest("hex").slice(0, VERSION_LENGTH);
 
 /** The file's sha256, in hex. */
 export const sha256Of = (file: string): string =>
@@ -745,6 +1053,22 @@ export const putEntry = (doc: Document, e: Entry): void => {
   if (at >= 0) list.items[at] = node;
   else list.items.push(node);
 };
+
+/** Removes one field from the entry with a key, which putEntry has just written. */
+export const dropField = (doc: Document, kind: Entry["kind"], key: string, field: string): void => {
+  const node = (doc.get(kind) as YAMLSeq).items.find((it) => isMap(it) && it.get("key") === key);
+  (node as YAMLMap).delete(field);
+};
+
+/** What media.yaml keeps of how a photo was taken: when, and the camera, lens and settings. */
+export const details = (
+  p: Photo | undefined,
+): Pick<Entry, "taken" | "camera" | "lens" | "exposure"> => ({
+  taken: takenOf(p),
+  camera: p?.camera,
+  lens: p?.lens,
+  exposure: p?.exposure,
+});
 
 /** Removes the entry with a key from media.yaml. */
 export const dropEntry = (doc: Document, kind: Entry["kind"], key: string): void => {
@@ -800,8 +1124,10 @@ export const plan = (
   bucket: ReadonlySet<string>,
   hashOf: (file: string) => string = sha256Of,
   retired: readonly number[] = [],
+  expected?: (e: Entry, sha256: string) => string,
 ): Step[] => {
-  const prefix = albumPrefix(album);
+  // An album's slug, or a whole key prefix such as `lab/projects/desk/`.
+  const prefix = album.endsWith("/") ? album : albumPrefix(album);
   const entries = [...entriesIn(doc, "images", prefix), ...entriesIn(doc, "films", prefix)];
   const byName = new Map(entries.filter((e) => e.source).map((e) => [e.source?.name, e]));
   const steps: Step[] = [];
@@ -826,7 +1152,7 @@ export const plan = (
         const real = entries.find((e) => e.key === filmKey && !e.placeholder);
         if (real)
           throw new Error(
-            `${album} already has a film, ${real.source?.name ?? filmKey}: an album has one film`,
+            `${album.replace(/^studio\/|\/$/g, "")} already has a film, ${real.source?.name ?? filmKey}: an album has one film`,
           );
         steps.push({ do: "add", file, key: filmKey, film });
       } else {
@@ -835,7 +1161,8 @@ export const plan = (
       }
       continue;
     }
-    if (known.source?.sha256 !== hashOf(file)) {
+    const hash = hashOf(file);
+    if (known.source?.sha256 !== hash || (expected && known.version !== expected(known, hash))) {
       steps.push({ do: "replace", file, entry: known });
       continue;
     }
@@ -860,7 +1187,7 @@ export const describe = (s: Step, prune = false): string => {
     case "add":
       return `add      ${basename(s.file)}  → ${s.key}`;
     case "replace":
-      return `replace  ${basename(s.file)}  → ${s.entry.key}  (changed since ${s.entry.version})`;
+      return `replace  ${basename(s.file)}  → ${s.entry.key}  (changed or made a new way since ${s.entry.version})`;
     case "missing":
       return `missing  ${basename(s.file)}  → ${s.entry.key}: upload ${s.absent.map((f) => basename(f)).join(", ")}`;
     case "gone":
@@ -877,12 +1204,25 @@ export interface RunOptions {
   readonly folder: string;
   /** The Studio album's slug (default: the folder's name, when it is one). */
   readonly album?: string | undefined;
+  /** A Lab project's slug, instead of an album. */
+  readonly project?: string | undefined;
+  /** A recipe's slug, instead of an album. */
+  readonly recipe?: string | undefined;
+  /** A post's slug, instead of an album. */
+  readonly post?: string | undefined;
   readonly track?: string | undefined;
   readonly shift?: string | undefined;
   readonly nearMinutes?: number | undefined;
   readonly nearKm?: number | undefined;
   readonly allowMissing?: boolean | undefined;
-  readonly stripGps?: boolean | undefined;
+  /** In an album, the file names whose public files keep their exact location. */
+  readonly keepGps?: readonly string[] | undefined;
+  /** In an album, the place of every photo far from any town (default: the album's own). */
+  readonly place?: string | undefined;
+  /** The better place names (default place-names.yaml beside media.yaml). */
+  readonly placeNamesYaml?: string | undefined;
+  /** The nearest-town lookup (tests pass their own). */
+  readonly lookupAt?: ((lat: number, lon: number) => Lookup | undefined) | undefined;
   /** Removes the entries and files of photos gone from the folder. */
   readonly prune?: boolean | undefined;
   /** Only rereads the keywords of photos already uploaded into media.yaml; uploads nothing. */
@@ -900,7 +1240,10 @@ export interface RunOptions {
   readonly retiredYaml?: string | undefined;
   /** Today, for the day a file is retired (tests pass their own). */
   readonly now?: (() => Date) | undefined;
-  /** Where the Studio albums are (default apps/web/src/content/studio). */
+  /**
+   * Where the Studio albums are (default apps/web/src/content/studio); the projects', recipes'
+   * and posts' folders are beside it.
+   */
   readonly studioDir?: string | undefined;
   /** Where files go (default: the driver MEDIA_DRIVER names, R2 or apps/web/public/media/). */
   readonly storage?: Storage | undefined;
@@ -968,12 +1311,18 @@ const writeTogether = (files: readonly (readonly [string, Document])[]): void =>
 };
 
 /** The entry a file makes: its size, version and source. */
-export const entryFor = async (file: string, key: string, film: boolean): Promise<Entry> => {
+export const entryFor = async (
+  file: string,
+  key: string,
+  film: boolean,
+  keepLocation = false,
+): Promise<Entry> => {
   const sha256 = sha256Of(file);
   const common = {
     key,
-    version: sha256.slice(0, VERSION_LENGTH),
+    version: versionFor(sha256, madeOf(film, keepLocation)),
     source: { name: basename(file), sha256 },
+    exactLocation: keepLocation || undefined,
   };
   if (film) {
     const [t] = readTags([file]);
@@ -1039,41 +1388,61 @@ const retag = async (
   return result;
 };
 
-/** Syncs a folder with its Studio album: checks, repairs, sizes, uploads and records. */
+/** Syncs a folder with its album, project, recipe or post: checks, repairs, sizes, uploads and records. */
 export const run = async (o: RunOptions): Promise<RunResult> => {
   const log = o.log ?? ((line: string) => console.log(line));
   const ask = o.ask ?? prompt;
   const folder = resolve(o.folder);
   const studio = o.studioDir ?? STUDIO_DIR;
-  const album = o.album ?? basename(folder);
-  const albumFile = join(studio, `${album}.yaml`);
-  if (!existsSync(albumFile))
+  const target = targetOf(o, folder, dirname(studio));
+  const isAlbum = target.kind === "album";
+  const listName = TARGETS[target.kind].list;
+  // A post's photos go in its text, so its file is never written.
+  const albumFile = target.file;
+  const keep = new Set(o.keepGps ?? []);
+  if (!isAlbum && (keep.size || o.place))
     throw new Error(
-      o.album
-        ? `No Studio album "${album}" (${albumFile})`
-        : `"${album}" is not a Studio album's slug: name the album with --album <slug>`,
+      "--keep-gps and --place are for Studio albums: other photos are taken at home and keep no place",
     );
   const files = folderFiles(folder);
   if (!files.photos.length && !files.films.length)
     throw new Error(`No photos or films in ${folder}`);
+  if (!isAlbum && files.films.length)
+    throw new Error(
+      `Only a Studio album has a film: take ${basename(files.films[0] as string)} out`,
+    );
+  for (const name of keep)
+    if (!files.photos.some((f) => basename(f) === name))
+      throw new Error(`--keep-gps ${name}: no such photo in ${folder}`);
 
   const media = o.mediaYaml ?? MEDIA_YAML;
   const doc = parseDocument(readFileSync(media, "utf8"));
-  const albumDoc = parseDocument(readFileSync(albumFile, "utf8"));
+  const albumDoc = parseDocument(listName ? readFileSync(albumFile, "utf8") : "{}\n");
   const retiredFile = o.retiredYaml ?? join(dirname(media), basename(RETIRED_YAML));
   const retiredDoc = readRetired(retiredFile);
+  const namesFile = o.placeNamesYaml ?? join(dirname(media), basename(PLACE_NAMES_YAML));
+  const namesDoc = readPlaceNames(namesFile);
   const now = (o.now ?? (() => new Date()))();
-  const photosNode = albumDoc.get("photos");
-  const albumPhotos = isSeq(photosNode)
-    ? photosNode.items.map((it) => String(isScalar(it) ? it.value : it))
-    : [];
+  // A project's cover is its `img`, filled first; the rest of its photos follow in its list.
+  const cover = albumDoc.get("img");
+  const photosNode = listName ? albumDoc.get(listName) : undefined;
+  const albumPhotos = [
+    ...(typeof cover === "string" ? [cover] : []),
+    ...(isSeq(photosNode)
+      ? photosNode.items.map((it) => String(isScalar(it) ? it.value : it))
+      : []),
+  ];
   const storage = o.storage ?? storageFromEnv();
-  const bucket = new Set(await storage.list(albumPrefix(album)));
+  const bucket = new Set(await storage.list(target.prefix));
   const retiredNode = albumDoc.get("retired");
   const retired = isSeq(retiredNode)
     ? retiredNode.items.map((it) => Number(isScalar(it) ? it.value : it))
     : [];
-  const steps = plan(album, files, doc, albumPhotos, bucket, sha256Of, retired);
+  const keeps = (e: Entry): boolean =>
+    isAlbum && (Boolean(e.exactLocation) || keep.has(String(e.source?.name)));
+  const steps = plan(target.prefix, files, doc, albumPhotos, bucket, sha256Of, retired, (e, sha) =>
+    versionFor(sha, madeOf(e.kind === "films", keeps(e))),
+  );
 
   // Tags from Lightroom's keywords: for what is added or replaced,
   // or with --tags-only for every photo already uploaded. An unknown keyword stops the run.
@@ -1113,17 +1482,31 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     : [];
   const missing = new Map(
     photos
-      .map((p) => [p.file, gaps(p, { stripGps: o.stripGps })] as const)
+      .map((p) => [p.file, gaps(p, isAlbum ? FIELDS : HOME_FIELDS)] as const)
       .filter(([, g]) => g.length),
   );
 
+  // Each album photo's place, from its location, looked up here before the files lose it.
+  const albumPlace: Place = {
+    name: o.place ?? String(albumDoc.get("area") ?? albumDoc.get("place") ?? target.slug),
+  };
+  const nearest =
+    isAlbum && photos.length ? (o.lookupAt ?? lookupAt(photoFiles[0] as string)) : undefined;
+  const placeOfFile = new Map<string, Place>();
+  for (const p of photos) {
+    if (!nearest || p.lat === undefined || p.lon === undefined) continue;
+    placeOfFile.set(p.file, placeOf(o.place ? undefined : nearest(p.lat, p.lon), albumPlace));
+  }
+
   log(
-    `album ${album}: ${files.photos.length} photo(s), ${files.films.length} film(s) in the folder`,
+    `${target.kind} ${target.slug}: ${files.photos.length} photo(s), ${files.films.length} film(s) in the folder`,
   );
   for (const s of steps) log(describe(s, o.prune));
   for (const r of repairs)
     log(`repair   ${basename(r.file)}  ${r.field} = ${r.value}  (${r.rule})`);
   for (const [f, g] of missing) log(`gap      ${basename(f)}  ${g.join(", ")}`);
+  for (const [f, pl] of placeOfFile)
+    log(`place    ${basename(f)}  ${placeLabel(renamed(pl, namesDoc))}`);
   const waiting = retiredIn(retiredDoc).filter((r) => due(r.value.since, now)).length;
   if (waiting)
     log(
@@ -1143,8 +1526,28 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     return { steps, repairs, gaps: missing, uploaded: [], retired: [] };
   }
   const count = work.length + unpreviewed.length;
+  // Each place not named before can get a better name, once: it's kept for every later photo.
+  const names = namesDoc.get("names") as YAMLMap;
+  const fresh = [
+    ...new Map(
+      [...placeOfFile.values()]
+        .filter((pl) => Boolean(pl.country) && !names.has(placeLabel(pl)))
+        .map((pl) => [placeLabel(pl), pl]),
+    ).values(),
+  ];
+  /* oxlint-disable no-await-in-loop -- one question at a time */
+  if (!o.yes)
+    for (const pl of fresh) {
+      const better = (await ask(`Name for ${placeLabel(pl)} (Enter keeps "${pl.name}"): `)).trim();
+      names.set(placeLabel(pl), better || pl.name);
+    }
+  /* oxlint-enable no-await-in-loop */
   if (!o.yes && (await ask(`Go ahead with ${count} change(s)? [y/N] `)).toLowerCase() !== "y")
     throw new Error("Stopped before changing anything");
+  const placeFor = (file: string): Place | undefined => {
+    const pl = placeOfFile.get(file);
+    return pl && renamed(pl, namesDoc);
+  };
 
   const repaired = new Map<string, Set<Field>>();
   for (const r of repairs) repaired.set(r.file, (repaired.get(r.file) ?? new Set()).add(r.field));
@@ -1194,7 +1597,11 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
     if (e.kind === "films") {
       const poster = join(tmp, "poster.jpg");
       if (want(filmFile(e.key, e.version as string)))
-        await put(filmFile(e.key, e.version as string), file, "video/mp4");
+        await put(
+          filmFile(e.key, e.version as string),
+          publicFilm(file, join(tmp, "film.mp4"), Boolean(e.exactLocation)),
+          "video/mp4",
+        );
       if (want(posterFile(e.key, e.version as string))) {
         await makePoster(file, e.width, poster);
         await put(posterFile(e.key, e.version as string), poster, "image/jpeg");
@@ -1206,7 +1613,7 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
       const name = imageFile(e.key, e.version as string, w);
       if (!want(name)) continue;
       const out = join(tmp, `${w}.webp`);
-      await makeSize(p, w, out, CARRIED, o.stripGps);
+      await makeSize(p, w, out, CARRIED, Boolean(e.exactLocation));
       await put(name, out, "image/webp");
     }
   };
@@ -1216,10 +1623,10 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   try {
     for (const s of work) {
       if (s.do === "add") {
-        const e = await entryFor(s.file, s.key, s.film);
+        const e = await entryFor(s.file, s.key, s.film, isAlbum && keep.has(basename(s.file)));
         const named: Entry = {
           ...e,
-          taken: s.film ? undefined : takenOf(all.get(s.file)),
+          ...(s.film ? {} : details(all.get(s.file))),
           preview: s.film ? undefined : await makePreview(s.file),
           tags: tagsOf.get(s.file),
           alt: altOf.get(s.file),
@@ -1231,22 +1638,29 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
         if (s.film) {
           const filmNode = albumDoc.get("film");
           if (!isMap(filmNode)) log(`note     add a film: block to ${albumFile} for ${s.key}`);
+        } else if (!listName) {
+          log(`key      ${basename(s.file)}  ${s.key}`);
         } else if (!albumPhotos.includes(s.key)) {
-          // Read the list each time: an album with none gets one from its first photo.
-          const list = albumDoc.get("photos");
+          // Read the list each time: a file with none gets one from its first photo.
+          const list = albumDoc.get(listName);
           if (isSeq(list)) list.add(albumDoc.createNode(s.key));
-          else albumDoc.set("photos", albumDoc.createNode([s.key]));
+          else albumDoc.set(listName, albumDoc.createNode([s.key]));
           albumPhotos.push(s.key);
         }
+        if (isAlbum && !s.film) putPlace(albumDoc, s.key, placeFor(s.file));
       } else if (s.do === "replace") {
+        const film = s.entry.kind === "films";
         const e = {
-          ...(await entryFor(s.file, s.entry.key, s.entry.kind === "films")),
-          taken: s.entry.kind === "films" ? undefined : takenOf(all.get(s.file)),
-          preview: s.entry.kind === "films" ? undefined : await makePreview(s.file),
+          ...(await entryFor(s.file, s.entry.key, film, keeps(s.entry))),
+          ...(film ? {} : details(all.get(s.file))),
+          preview: film ? undefined : await makePreview(s.file),
           tags: tagsOf.get(s.file),
         };
         await upload(s.file, e);
         putEntry(doc, e);
+        // A photo kept with its location before and not now loses the flag with its files.
+        if (!e.exactLocation) dropField(doc, e.kind, e.key, "exactLocation");
+        if (isAlbum && !film) putPlace(albumDoc, s.entry.key, placeFor(s.file));
         retire(s.entry);
       } else if (s.do === "missing") {
         await upload(s.file, s.entry, new Set(s.absent));
@@ -1264,16 +1678,18 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
             ),
           );
         }
-        const list = albumDoc.get("photos");
+        const list = listName ? albumDoc.get(listName) : undefined;
         if (isSeq(list))
           list.items = list.items.filter((it) => !(isScalar(it) && it.value === s.entry.key));
+        dropPlace(albumDoc, s.entry.key);
       }
-      // Record each step as it ends, the three files together, so a run that stops halfway leaves
+      // Record each step as it ends, the files together, so a run that stops halfway leaves
       // them agreeing with each other and with the bucket.
       writeTogether([
         [media, doc],
-        [albumFile, albumDoc],
+        ...(listName ? [[albumFile, albumDoc] as const] : []),
         ...(retiredFiles.length ? [[retiredFile, retiredDoc] as const] : []),
+        ...(names.items.length ? [[namesFile, namesDoc] as const] : []),
       ]);
     }
     for (const s of unpreviewed) putEntry(doc, { ...s.entry, preview: await makePreview(s.file) });
@@ -1283,13 +1699,48 @@ export const run = async (o: RunOptions): Promise<RunResult> => {
   }
   /* oxlint-enable no-await-in-loop */
   log(
-    `done     ${uploaded.length} uploaded, ${retiredFiles.length} retired; review and commit ${[media, albumFile, ...(retiredFiles.length ? [retiredFile] : [])].join(", ")}`,
+    `done     ${uploaded.length} uploaded, ${retiredFiles.length} retired; review and commit ${[media, ...(listName ? [albumFile] : []), ...(retiredFiles.length ? [retiredFile] : []), ...(names.items.length ? [namesFile] : [])].join(", ")}`,
   );
   return { steps, repairs, gaps: missing, uploaded, retired: retiredFiles };
 };
 
+/** Where media.yaml was in older releases, before the site moved to apps/web. */
+const OLD_MEDIA_YAML = "src/content/media.yaml";
+
+/**
+ * Every media-host file the newest release names: its media.yaml, read from git. The live site
+ * is built from it, so its files stay however long ago they were retired.
+ *
+ * @returns The release's tag and its files, or nothing when the repo has no release tag.
+ */
+export const releaseFiles = (
+  git: (args: readonly string[]) => string = (args) =>
+    execFileSync("git", [...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }),
+): { tag: string; files: Set<string> } | undefined => {
+  const tag = git(["tag", "--list", "v*", "--sort=-v:refname"]).split("\n")[0]?.trim();
+  if (!tag) return undefined;
+  for (const path of [MEDIA_YAML, OLD_MEDIA_YAML]) {
+    let text: string;
+    try {
+      text = git(["show", `${tag}:${path}`]);
+    } catch {
+      continue;
+    }
+    const doc = parseDocument(text);
+    return {
+      tag,
+      files: new Set(
+        [...entriesIn(doc, "images", ""), ...entriesIn(doc, "films", "")].flatMap(filesOf),
+      ),
+    };
+  }
+  throw new Error(`${tag} has no media.yaml: can't tell which files the live site uses`);
+};
+
 /** Options for `--clean`. */
 export interface CleanOptions {
+  /** What the newest release names (tests pass their own); see releaseFiles. */
+  readonly release?: (() => { tag: string; files: ReadonlySet<string> } | undefined) | undefined;
   readonly mediaYaml?: string | undefined;
   readonly retiredYaml?: string | undefined;
   readonly storage?: Storage | undefined;
@@ -1318,8 +1769,16 @@ export const clean = async (o: CleanOptions = {}): Promise<string[]> => {
   );
   const now = (o.now ?? (() => new Date()))();
   const all = retiredIn(doc);
-  const expired = all.filter((r) => due(r.value.since, now));
+  const release = (o.release ?? releaseFiles)();
+  if (!release)
+    log("note     no release tag here: fetch the tags (git fetch --tags) if there is one");
+  const live = (f: string): boolean => Boolean(release?.files.has(f));
+  // A file the live release still names waits on the list, however old: it's checked again next time.
+  const expired = all.filter((r) => due(r.value.since, now) && !live(r.value.file));
   const doomed = expired.map((r) => r.value.file).filter((f) => !named.has(f));
+  for (const r of all)
+    if (due(r.value.since, now) && live(r.value.file))
+      log(`wait     ${r.value.file}  (${release?.tag}, the newest release, still uses it)`);
   for (const r of expired)
     log(
       named.has(r.value.file)
@@ -1425,6 +1884,7 @@ const prompt = async (question: string): Promise<string> => {
 export const parseArgs = (argv: readonly string[]): RunOptions => {
   const flags = new Map<string, string | true>();
   const rest: string[] = [];
+  const keepGps: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string;
     if (!a.startsWith("--")) {
@@ -1432,10 +1892,10 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
       continue;
     }
     const [name, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
-    const boolean = ["allow-missing", "strip-gps", "prune", "tags-only", "yes", "clean"].includes(
-      name,
-    );
-    flags.set(name, inline ?? (boolean ? true : (argv[++i] ?? "")));
+    const boolean = ["allow-missing", "prune", "tags-only", "yes", "clean"].includes(name);
+    const value = inline ?? (boolean ? true : (argv[++i] ?? ""));
+    if (name === "keep-gps" && typeof value === "string") keepGps.push(value);
+    flags.set(name, value);
   }
   const text = (k: string): string | undefined => {
     const v = flags.get(k);
@@ -1446,17 +1906,21 @@ export const parseArgs = (argv: readonly string[]): RunOptions => {
   const folder = rest[0];
   if (!folder)
     throw new Error(
-      "usage: media:studio <folder> [--album slug] [--track file.gpx] [--shift ±HH:MM] [--allow-missing] [--strip-gps] [--prune] [--yes], media:studio --previews, or media:studio --clean",
+      "usage: media:studio <folder> [--album slug | --project slug | --recipe slug | --post slug] [--track file.gpx] [--shift ±HH:MM] [--place name] [--keep-gps file] [--allow-missing] [--prune] [--yes], media:studio --previews, or media:studio --clean",
     );
   return {
     folder,
     album: text("album"),
+    project: text("project"),
+    recipe: text("recipe"),
+    post: text("post"),
     track: text("track"),
     shift: text("shift"),
     nearMinutes: num("near-minutes"),
     nearKm: num("near-km"),
     allowMissing: flags.has("allow-missing"),
-    stripGps: flags.has("strip-gps"),
+    keepGps: keepGps.filter(Boolean),
+    place: text("place"),
     prune: flags.has("prune"),
     tagsOnly: flags.has("tags-only"),
     credit: text("credit"),

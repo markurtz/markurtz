@@ -12,10 +12,10 @@ import { buildFilm, withMedia } from "../../helpers/builders";
 
 const P = [
   "studio/antarctica/01",
-  "workshop/coffee-table/01",
-  "workshop/pet-shelf/01",
-  "workshop/kitchen-table/01",
-  "workshop/queen-bed/01",
+  "lab/projects/coffee-table/01",
+  "lab/projects/pet-shelf/01",
+  "lab/projects/kitchen-table/01",
+  "lab/projects/queen-bed/01",
 ];
 const card = async (props: Record<string, unknown>): Promise<HTMLElement> =>
   (await mountSample("PhotoCard.astro", props)).querySelector("article") as HTMLElement;
