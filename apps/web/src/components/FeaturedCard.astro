@@ -38,7 +38,7 @@ const facts = [material, w.time, w.files].filter((f): f is string => Boolean(f))
   </div>
   <div class="ft2-body">
     <p class="eyebrow">
-      {subName(w.sub)} · {w.year} · {t("workshop.featured")}
+      {subName(w.sub)} · {w.year} · {t("lab.featured")}
     </p>
     <h3 class="ft2-title">
       <a class="stretch" href={ctx.href(`workshop/${w.sub}/${w.slug}/`)}>
@@ -56,7 +56,7 @@ const facts = [material, w.time, w.files].filter((f): f is string => Boolean(f))
       ))}
     </p>
     <span class="more" aria-hidden="true">
-      {t(`workshop.more.${w.sub}` as UiKey)} <Icon name="arrow-right" />
+      {t(`lab.more.${w.sub}` as UiKey)} <Icon name="arrow-right" />
     </span>
   </div>
 </article>

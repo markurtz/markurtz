@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Workshop project: a framed photo card.
+// A Lab project: a framed photo card.
 import PhotoCard from "./PhotoCard.astro";
 import { useTranslations } from "../i18n/utils";
-import { firstLine, subName, wf } from "../lib/cards";
+import { firstLine, wf } from "../lib/cards";
 import type { Project } from "../lib/content";
 
 interface Props {
@@ -20,8 +20,8 @@ const t = useTranslations();
 
 <PhotoCard
   id={withId ? w.slug : ""}
-  href={ctx.href(`workshop/${w.sub}/${w.slug}/`)}
-  eye={`${subName(w.sub)} · ${wf(w, "year")}`}
+  href={ctx.href(`lab/projects/${w.slug}/`)}
+  eye={wf(w, "year")}
   title={wf(w, "title")}
   desc={wf(w, "desc", firstLine(w.desc))}
   photos={w.img ? [w.img] : []}

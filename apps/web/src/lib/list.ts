@@ -9,7 +9,7 @@
  */
 
 import type { CompactCard, SmallCard } from "./cards";
-import type { Paper, Post, Project, Repo, Talk, Work } from "./content";
+import type { Paper, Post, Project, Recipe, Repo, Talk, Work } from "./content";
 import { slug, unmark } from "./html";
 import { fitTimeline, spanLabel, type Priority, type Width } from "./timeline";
 
@@ -19,6 +19,7 @@ export type Card =
   | { readonly kind: "paper"; readonly paper: Paper }
   | { readonly kind: "talk"; readonly talk: Talk }
   | { readonly kind: "project"; readonly project: Project }
+  | { readonly kind: "recipe"; readonly recipe: Recipe }
   | { readonly kind: "studio"; readonly work: Work }
   | { readonly kind: "post"; readonly post: Post }
   | { readonly kind: "compact"; readonly card: CompactCard }
@@ -152,14 +153,19 @@ export interface TimelineGroup {
  *
  * @param items The list's items in any order; they're sorted newest year first, keeping their order within a year.
  * @param joined The heading for joined years, with `{from}` and `{to}`.
+ * @param names Names for the groups by their number, when they aren't years (Recipes' courses).
  */
-export const timelineGroups = (items: readonly ListItem[], joined: string): TimelineGroup[] => {
+export const timelineGroups = (
+  items: readonly ListItem[],
+  joined: string,
+  names?: Readonly<Record<string, string>>,
+): TimelineGroup[] => {
   const sorted = items.filter((i) => i.year).toSorted((a, b) => b.year - a.year);
   return fitTimeline(sorted).map((g) => {
     const ids = g.rows.flatMap((r) => r.ids);
     const byDate = ids.toSorted((a, b) => a - b);
     return {
-      label: spanLabel(g.from, g.to, joined),
+      label: spanLabel(g.from, g.to, joined, names),
       year: g.to,
       items: g.rows.flatMap((r) =>
         r.ids.map((id, k) => ({

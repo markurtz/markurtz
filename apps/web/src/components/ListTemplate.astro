@@ -41,6 +41,8 @@ interface Props {
   /** The groups; one per year by default. */
   groups?: readonly Group[] | undefined;
   view?: string | undefined;
+  /** Names for a priority timeline's groups by number, when they aren't years. */
+  names?: Readonly<Record<string, string>> | undefined;
   pinLabel?: string | undefined;
   noPins?: boolean | undefined;
   noCount?: boolean | undefined;
@@ -58,6 +60,7 @@ const {
   filters = [],
   groups,
   view = "grid",
+  names,
   pinLabel = t("list.pinned"),
   noPins = false,
   noCount = false,
@@ -70,7 +73,10 @@ const grouped = groups ?? yearGroups(items);
 const seg = filterCounts(items, filters);
 // A priority timeline fits each year's rows from its items' priorities (src/lib/timeline.ts), and
 // the browser fits them again when a filter leaves fewer.
-const fitted = view === "priority" ? timelineGroups(items, t("list.joined")) : [];
+const fitted =
+  view === "priority"
+    ? timelineGroups(items, names ? t("list.joinedNames") : t("list.joined"), names)
+    : [];
 const marks =
   view === "priority"
     ? yearMarks(fitted.map((g) => ({ id: `y-${g.year}`, year: g.year, n: g.items.length }))).map(
@@ -146,7 +152,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
           autocomplete="off"
         />
       </form>
-      <div class="select">
+      <div class="select" hidden={Boolean(names)}>
         <label class="vh" for="year">
           {t("list.year")}
         </label>
@@ -163,7 +169,7 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
         <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
           {count}
         </p>
-        <JumpBar marks={marks} label={t("list.jumpYear")} />
+        <JumpBar marks={marks} label={names ? t("list.jump") : t("list.jumpYear")} />
       </div>
     ) : (
       <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
@@ -171,9 +177,14 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
       </p>
     )}
     {view === "priority" && (
-      <div class="ptl-groups" data-ptl>
+      <div class="ptl-groups" data-ptl data-names={names && JSON.stringify(names)}>
         {fitted.map((g) => (
-          <section class="rail" id={`y-${g.year}`} data-group aria-label={g.label}>
+          <section
+            class="rail"
+            id={`y-${g.year}`}
+            data-group
+            aria-label={g.label}
+          >
             <h2 class="rail-y">{g.label}</h2>
             <ul class="view view--priority" role="list">
               {g.items.map(({ item, width, order }) => (

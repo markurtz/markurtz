@@ -52,11 +52,24 @@ const trail: [string, string][] = [
 />
 <section class="section" aria-label={title}>
   <div class="frame">
-    <StudioMap view={fit(places.map((p) => p.pin))} pins={pins} visited={visited} list="albums-h" label={title} />
+    <StudioMap
+      view={fit(places.map((p) => p.pin))}
+      pins={pins}
+      visited={visited}
+      list="albums-h"
+      label={title}
+    />
     {!place && country.split && (
-      <PlaceList id="inside-h" title={fill("map.in", { country: country.name })} countries={[country]} inside />
+      <PlaceList
+        id="inside-h"
+        title={fill("map.in", { country: country.name })}
+        countries={[country]}
+        inside
+      />
     )}
-    <h2 class="h3 places-h" id="albums-h">{t("map.fromHere")}</h2>
+    <h2 class="h3 places-h" id="albums-h">
+      {t("map.fromHere")}
+    </h2>
     {albums.map((w) => {
       const keys = photosOf(w.slug);
       return (

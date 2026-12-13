@@ -132,7 +132,11 @@ const initOne = (fig: HTMLElement): void => {
     const i = stops.indexOf(document.activeElement as SVGElement);
     if (i < 0) return;
     e.preventDefault();
-    const next = stops[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + stops.length) % stops.length];
+    const next =
+      stops[
+        (i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + stops.length) %
+          stops.length
+      ];
     stops[i]?.setAttribute("tabindex", "-1");
     next?.setAttribute("tabindex", "0");
     next?.focus();

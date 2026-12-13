@@ -18,7 +18,7 @@ if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
  {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking"]},
- {n:"Workshop",motif:"ruler",mn:"Ruler",ks:["workshop","builds","designs","code"]},
+ {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","experiments"]},
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
@@ -31,7 +31,9 @@ const CFG={
  "link-expired":{skip:[3],p:[0,1],max:2300,grow:3},
  home:{skip:[0],p:[0,.45],max:1700,id:"S",rest:.45,ends:true},
  "404":{order:[1,2,0,3,4]},
- builds:{jout:[1615,515.63]}};
+ lab:{skip:[0,1,2,6],max:2600},
+ experiments:{skip:[7,8,9]},
+ recipes:{skip:[0,1,2,3,4,5,9,10,11],jout:[1764,344]}};
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */

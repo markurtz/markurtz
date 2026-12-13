@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Workshop project's page: its photo or video, the build, its facts and more projects.
+// One Lab project's page: its photo or video, the build, its plans and code when it has them, its
+// facts and more projects.
 import type { GetStaticPaths } from "astro";
 import Ext from "../../../components/Ext.astro";
 import Facts from "../../../components/Facts.astro";
 import GridArt from "../../../components/GridArt.astro";
 import Held from "../../../components/Held.astro";
-import Icon from "@markurtz/icons/Icon.astro";
 import Img from "../../../components/Img.astro";
 import PageHeader from "../../../components/PageHeader.astro";
 import Section from "../../../components/Section.astro";
@@ -16,40 +16,38 @@ import SmallCard from "../../../components/SmallCard.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { fill, subName, wf, wsSmall } from "../../../lib/cards";
-import { content, pageCopy, type Project } from "../../../lib/content";
+import { wf, wsSmall } from "../../../lib/cards";
+import { pageCopy, type Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
+import { labProjects, projectParts } from "../../../lib/items";
 
 export const getStaticPaths = (() =>
-  content.workshop.map((w) => ({
-    params: { sub: w.sub, slug: w.slug },
-    props: { w },
-  }))) satisfies GetStaticPaths;
+  labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
 
 const { w } = Astro.props as { w: Project };
-const ctx = pageContext(`workshop/${w.sub}/${w.slug}/`);
+const ctx = pageContext(`lab/projects/${w.slug}/`);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
-const name = subName(w.sub);
-/** The project's other sections, linked from this page. */
-const others = w.views.filter((v) => v !== w.sub);
-const related = [
-  ...content.workshop.filter((o) => o.sub === w.sub && o.slug !== w.slug),
-  ...content.workshop.filter((o) => o.sub !== w.sub && o.slug !== w.slug && o.sub === o.views[0]),
-].slice(0, 3);
+const copy = pageCopy("projects");
+/** Its plans and code, below the build. */
+const parts = projectParts(w);
+const plans = [w, ...parts].find((p) => p.sub === "designs");
+const related = labProjects()
+  .filter((o) => o.slug !== w.slug)
+  .slice(0, 3);
 ---
 
 <Base>
   <article class="detail">
     <PageHeader
       trail={[
-        [t("nav.workshop"), "workshop/"],
-        [name, `workshop/${w.sub}/`],
+        [t("nav.lab"), "lab/projects/"],
+        [t("nav.projects"), "lab/projects/"],
       ]}
-      kicker={pageCopy(w.sub).strings?.["itemKicker"] ?? pageCopy(w.sub).kicker}
+      kicker={copy.strings?.["itemKicker"] ?? copy.kicker}
       title={wf(w, "title")}
       lede={wf(w, "desc")}
-      art={w.sub}
+      art="projects"
       cls="ph--detail"
     />
     <div class="frame">
@@ -68,13 +66,13 @@ const related = [
         </figure>
       ) : (
         <figure class="detail-media detail-media--art">
-          <GridArt label={t("workshop.diagram")} cells={20} large />
+          <GridArt label={t("lab.diagram")} cells={20} large />
         </figure>
       )}
     </div>
     <div class="frame detail-grid">
       <div class="prose">
-        {(w.text || w.ext) && <h2>{t(`workshop.about.${w.sub}`)}</h2>}
+        {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
         {w.text && (
           <p>
             <Held text={w.text} />
@@ -88,32 +86,42 @@ const related = [
             </a>
           </p>
         )}
-        {w.plans && w.plans !== "soon" && (
+        {parts.map((p) => (
+          <>
+            {(p.text || p.ext || (p.plans && p.plans !== "soon")) && (
+              <h2>{t(`lab.about.${p.sub}`)}</h2>
+            )}
+            {p.text && (
+              <p>
+                <Held text={p.text} />
+              </p>
+            )}
+            {p.ext && (
+              <p>
+                <a class="btn" href={p.ext.url} rel="noopener">
+                  <Held text={p.ext.label} />
+                  <Ext />
+                </a>
+              </p>
+            )}
+          </>
+        ))}
+        {plans?.plans && plans.plans !== "soon" && (
           <p>
-            <a class="btn" href={w.plans} rel="noopener">
-              {t("workshop.getPlans")}
+            <a class="btn" href={plans.plans} rel="noopener">
+              {t("lab.getPlans")}
               <Ext />
             </a>
           </p>
         )}
-        {others.length > 0 && (
-          <p class="actions">
-            {others.map((v) => (
-              <a class="btn" href={ctx.href(`workshop/${v}/${w.slug}/`)}>
-                {t(`workshop.to.${v}`)} <Icon name="arrow-right" />
-              </a>
-            ))}
-          </p>
-        )}
       </div>
-      <aside class="detail-side" aria-label={t("workshop.facts")}>
+      <aside class="detail-side" aria-label={t("lab.facts")}>
         <Facts
           rows={[
-            [t("fact.category"), name],
             [t("fact.year"), wf(w, "year")],
-            [t("fact.status"), w.badge ?? t("workshop.finished")],
-            ...(w.files ? ([[t("fact.files"), wf(w, "files")]] as const) : []),
-            ...(w.plans === "soon" ? ([[t("fact.plans"), t("workshop.plansSoon")]] as const) : []),
+            [t("fact.status"), w.badge ?? t("lab.finished")],
+            ...(plans?.files ? ([[t("fact.files"), wf(plans, "files")]] as const) : []),
+            ...(plans?.plans === "soon" ? ([[t("fact.plans"), t("lab.plansSoon")]] as const) : []),
             ...(
               [
                 [t("fact.materials"), w.materials],
@@ -130,9 +138,9 @@ const related = [
   </article>
   <Section
     id="more-h"
-    title={t("workshop.relatedTitle")}
+    title={t("lab.relatedTitle")}
     cls="section--tint"
-    more={[ctx.href(`workshop/${w.sub}/`), fill("workshop.seeAll", { sub: name.toLowerCase() })]}
+    more={[ctx.href("lab/projects/"), t("lab.seeAll")]}
   >
     <ul class="view sc-grid" role="list">
       {related.map((o) => (

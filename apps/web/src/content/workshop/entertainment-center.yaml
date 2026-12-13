@@ -1,4 +1,5 @@
 slug: entertainment-center
+priority: 3
 title: Entertainment center with a mounted TV
 desc: "My landlord said no to mounting the TV on the wall, so I built a wall."
 year: 2019
@@ -7,7 +8,6 @@ tags:
   - furniture
   - time-lapse
   - video
-pin: true
 build:
   text: "My landlord said no to mounting the TV on the wall, so I built a freestanding wall to hang it on. Above a dark media console, a panel of refinished SPF lumber holds the TV on angled metal bars, framed in the same two-tone grey and ebony as my bed. I filmed the build as a time-lapse and shared it on r/woodworking."
   materials: "SPF lumber, refinished; plywood; angled metal bars"

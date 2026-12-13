@@ -19,6 +19,8 @@ interface Props {
   items: readonly ListItem[];
   groups?: readonly Group[];
   view?: string;
+  /** Names for a priority timeline's groups, when they aren't years. */
+  names?: Readonly<Record<string, string>> | undefined;
   noCount?: boolean;
   countPlain?: boolean;
   /** A heading over the list, when the page holds more than the list. */
@@ -31,6 +33,7 @@ const {
   items,
   groups,
   view,
+  names,
   noCount = false,
   countPlain = false,
   heading,
@@ -66,6 +69,7 @@ const empty: readonly [string, string] | undefined =
       filters={filters}
       groups={groups}
       view={view}
+      names={names}
       pinLabel={s["pinned"] ?? t("list.pinned")}
       noCount={noCount}
       countPlain={countPlain}

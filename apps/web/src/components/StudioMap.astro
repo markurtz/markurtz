@@ -38,7 +38,9 @@ const paths = countryPaths(view, PX, visited);
 ---
 
 <figure class="smap" data-map data-view={view.map((v) => v.toFixed(2)).join(" ")}>
-  <a class="skip-map" href={`#${list}`}>{t("map.skip")}</a>
+  <a class="skip-map" href={`#${list}`}>
+    {t("map.skip")}
+  </a>
   <svg
     viewBox={view.map((v) => v.toFixed(2)).join(" ")}
     role="group"
@@ -62,7 +64,10 @@ const paths = countryPaths(view, PX, visited);
             data-y={y.toFixed(2)}
             data-albums={p.albums.join(" ")}
             data-label={p.label}
-            aria-label={fill(p.albums.length === 1 ? "map.pinOne" : "map.pin", { place: p.label, n: p.albums.length })}
+            aria-label={fill(p.albums.length === 1 ? "map.pinOne" : "map.pin", {
+              place: p.label,
+              n: p.albums.length,
+            })}
             {...{ transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})` }}
           >
             <circle r={R} />

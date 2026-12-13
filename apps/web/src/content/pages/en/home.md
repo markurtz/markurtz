@@ -8,11 +8,11 @@ cards:
     icon: professional
     art: professional
     desc: "My research and engineering: papers, patents, talks and software."
-  - name: Workshop
-    path: workshop/
-    icon: workshop
-    art: workshop
-    desc: "Things I've built by hand: furniture, prints and circuits."
+  - name: Lab
+    path: lab/projects/
+    icon: lab
+    art: lab
+    desc: "Where I experiment: furniture, prints, circuits and food."
   - name: Studio
     path: studio/
     icon: studio
@@ -33,8 +33,8 @@ sections:
     title: Published and patented
     more: More research
   made:
-    title: Made in the workshop
-    more: More from the workshop
+    title: Made in the lab
+    more: More from the lab
   road:
     title: Captured on the road
     more: More from the studio

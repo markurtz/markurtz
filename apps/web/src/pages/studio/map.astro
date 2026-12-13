@@ -38,12 +38,19 @@ const pins = countries.flatMap((c) =>
 
 <Base>
   <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
-    <Btn slot="actions" href={ctx.href("toolkit/#studio")} label={copy.action ?? ""} lead="camera" />
+    <Btn
+      slot="actions"
+      href={ctx.href("toolkit/#studio")}
+      label={copy.action ?? ""}
+      lead="camera"
+    />
   </PageHeader>
   <section class="section section--list" aria-labelledby="travels-h">
     <div class="frame">
       <div class="list-head">
-        <h2 class="h2 list-h" id="travels-h">{s["travels"]}</h2>
+        <h2 class="h2 list-h" id="travels-h">
+          {s["travels"]}
+        </h2>
         <ViewSwitch
           label={s["travels"] ?? ""}
           views={[
@@ -52,9 +59,7 @@ const pins = countries.flatMap((c) =>
           ]}
         />
       </div>
-      <p class="count">
-        {fill("map.line", { albums: albums.size, countries: countries.length })}
-      </p>
+      <p class="count">{fill("map.line", { albums: albums.size, countries: countries.length })}</p>
       <StudioMap view={WORLD} pins={pins} visited={visited} list="places-h" label={copy.title} />
       <PlaceList id="places-h" title={t("map.every")} countries={countries} />
     </div>

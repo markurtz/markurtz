@@ -27,6 +27,7 @@
     "@astrojs/check": "catalog:",
     "@astrojs/markdown-satteri": "catalog:",
     "@axe-core/playwright": "catalog:",
+    "@cooklang/cooklang": "catalog:",
     "@lhci/cli": "catalog:",
     "@markurtz/testing": "workspace:*",
     "@playwright/test": "catalog:",

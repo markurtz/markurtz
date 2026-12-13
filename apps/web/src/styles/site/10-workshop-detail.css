@@ -62,3 +62,279 @@
   font-weight: 600;
   text-align: right;
 }
+
+/* ---------- Lab: its switch, and the empty Experiments list ---------- */
+.lab-switch-row {
+  margin-top: 8px;
+}
+.lab-switch {
+  display: inline-flex;
+  margin-right: 0;
+}
+.lab-switch + * {
+  margin-top: 0;
+}
+.lab-empty {
+  margin: 8px 0 48px;
+  color: var(--color-ink-muted);
+  font-size: 1.05rem;
+}
+
+/* ---------- recipe page ---------- */
+.rc-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 8px;
+}
+.facts--row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+}
+.facts--row div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 20px;
+  border-bottom: 0;
+  border-right: 1px solid var(--color-line);
+}
+.facts--row div:last-child {
+  border-right: 0;
+}
+.facts--row dd {
+  text-align: left;
+}
+.rc-aids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 20px 0 8px;
+}
+.rc-aids .seg {
+  margin-right: 0;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
+    0 0 0 1px var(--color-line);
+}
+.rc-awake {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+}
+.rc-grid {
+  display: grid;
+  gap: 40px;
+  margin-top: 28px;
+  margin-bottom: 56px;
+}
+@media (min-width: 900px) {
+  .rc-grid {
+    grid-template-columns: minmax(280px, 1fr) 2fr;
+    align-items: start;
+  }
+  .rc-ings {
+    position: sticky;
+    top: 84px;
+  }
+}
+.rc-list,
+.rc-ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.rc-list label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+.rc-tick {
+  flex-shrink: 0;
+  accent-color: var(--color-accent-fill);
+}
+.rc-list label:has(.rc-tick:checked) > span {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+.amt {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.rc-list .amt {
+  color: var(--color-link);
+}
+.rc-list .ing-name {
+  font-weight: 500;
+}
+.rc-swap {
+  margin: 6px 0 0 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.rc-swap-note {
+  margin: 6px 0 0 28px;
+  font-size: 0.85rem;
+}
+.rc-sub {
+  margin: 24px 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.rc-steps .rc-sub:first-of-type {
+  margin-top: 8px;
+}
+.rc-step {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-line);
+  cursor: pointer;
+}
+.rc-step p {
+  margin: 0;
+  line-height: 1.65;
+}
+.rc-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font: 600 0.85rem/1 var(--font-mono);
+}
+.rc-done p {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+.rc-done .rc-n {
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent);
+}
+.ing .ing-name {
+  font-weight: 600;
+}
+.amt--step {
+  color: var(--color-ink-muted);
+  font-weight: 500;
+  font-size: 0.9em;
+}
+.amt--step::before {
+  content: " (";
+}
+.amt--step::after {
+  content: ")";
+}
+.rc-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-link);
+  font: inherit;
+  font-weight: 600;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.rc-timer .icon {
+  width: 16px;
+  height: 16px;
+}
+.rc-timer--on {
+  border-color: var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 14%, transparent);
+}
+.rc-timer--done {
+  border-color: var(--color-warning);
+}
+.rc-notes-h {
+  margin-top: 32px;
+}
+.rc-note,
+.rc-source {
+  margin: 8px 0 0;
+}
+.rc-cook {
+  width: min(720px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: calc(var(--radius-md) + 4px);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.rc-cook::backdrop {
+  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
+}
+.rc-cook-in {
+  display: grid;
+  gap: 20px;
+  padding: 28px;
+}
+.rc-big {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.5;
+}
+.rc-cook-ings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-cook-ings li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  font-size: 0.9rem;
+}
+.rc-cook-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media print {
+  .rc-aids,
+  .rc-print,
+  .rc-swap,
+  .rc-tick,
+  .rc-cook {
+    display: none !important;
+  }
+  .rc-grid {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+/* Recipes' groups are courses, so their names are words, not years. */
+.ptl-groups[data-names] .rail-y {
+  font-size: 1.05rem;
+  line-height: 1.3;
+}

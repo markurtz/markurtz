@@ -50,7 +50,7 @@ sections:
               - {name: "Chrome"}
   - id: lab
     name: Lab
-    art: workshop
+    art: lab
     cards:
       - id: woodworking
         name: Woodworking

@@ -6,6 +6,7 @@
 import CompactCard from "./CompactCard.astro";
 import PostEntry from "./PostEntry.astro";
 import ProjectCard from "./ProjectCard.astro";
+import RecipeCard from "./RecipeCard.astro";
 import RepoCard from "./RepoCard.astro";
 import ResearchEntry from "./ResearchEntry.astro";
 import SmallCard from "./SmallCard.astro";
@@ -26,6 +27,7 @@ const { card, withId = true } = Astro.props;
 {card.kind === "paper" && <ResearchEntry paper={card.paper} withId={withId} />}
 {card.kind === "talk" && <TalkCard talk={card.talk} withId={withId} />}
 {card.kind === "project" && <ProjectCard project={card.project} withId={withId} />}
+{card.kind === "recipe" && <RecipeCard recipe={card.recipe} withId={withId} />}
 {card.kind === "studio" && <StudioCard work={card.work} withId={withId} hover={false} />}
 {card.kind === "post" && <PostEntry post={card.post} />}
 {card.kind === "compact" && <CompactCard card={card.card} />}
