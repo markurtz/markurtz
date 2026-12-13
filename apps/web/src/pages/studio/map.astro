@@ -1,0 +1,67 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Studio as a map: every place with an album, from the albums themselves (src/lib/places.ts), and
+// the list of every place under it, which does everything the map does and is what shows without
+// JavaScript.
+import Btn from "../../components/Btn.astro";
+import PageHeader from "../../components/PageHeader.astro";
+import PlaceList from "../../components/PlaceList.astro";
+import StudioMap from "../../components/StudioMap.astro";
+import ViewSwitch from "../../components/ViewSwitch.astro";
+import { useTranslations } from "../../i18n/utils";
+import Base from "../../layouts/Base.astro";
+import { fill } from "../../lib/cards";
+import { pageCopy } from "../../lib/content";
+import { pageContext } from "../../lib/html";
+import { WORLD } from "../../lib/map";
+import { countriesOf, placePath } from "../../lib/places";
+
+const ctx = pageContext("studio/map/");
+Astro.locals.ctx = ctx;
+const copy = pageCopy("studio");
+const s = copy.strings ?? {};
+const t = useTranslations();
+const countries = countriesOf();
+const albums = new Set(countries.flatMap((c) => c.albums.map((a) => a.slug)));
+const visited = new Map(countries.map((c) => [c.name, c.places.map((p) => p.pin)]));
+const pins = countries.flatMap((c) =>
+  c.places.map((p) => ({
+    label: c.split ? `${p.name}, ${c.name}` : c.name,
+    href: ctx.href(c.split ? placePath(c, p) : placePath(c)),
+    pin: p.pin,
+    albums: p.albums.map((a) => a.slug),
+  })),
+);
+---
+
+<Base>
+  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
+    <Btn slot="actions" href={ctx.href("toolkit/#studio")} label={copy.action ?? ""} lead="camera" />
+  </PageHeader>
+  <section class="section section--list" aria-labelledby="travels-h">
+    <div class="frame">
+      <div class="list-head">
+        <h2 class="h2 list-h" id="travels-h">{s["travels"]}</h2>
+        <ViewSwitch
+          label={s["travels"] ?? ""}
+          views={[
+            [t("map.timeline"), ctx.href("studio/"), false],
+            [t("map.map"), ctx.href("studio/map/"), true],
+          ]}
+        />
+      </div>
+      <p class="count">
+        {fill("map.line", { albums: albums.size, countries: countries.length })}
+      </p>
+      <StudioMap view={WORLD} pins={pins} visited={visited} list="places-h" label={copy.title} />
+      <PlaceList id="places-h" title={t("map.every")} countries={countries} />
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { initMaps } from "../../scripts/map";
+  initMaps();
+</script>

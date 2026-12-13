@@ -9,7 +9,9 @@
  * @module
  */
 
+import { fill } from "./cards";
 import { content, labels, pageCopy, type PageCopy } from "./content";
+import { countriesOf, placePath } from "./places";
 import {
   itemAlt,
   itemDescription,
@@ -71,6 +73,25 @@ export const routes: readonly PageMeta[] = [
     image: w.img ?? "",
   })),
   fromCopy("studio/", pageCopy("studio")),
+  fromCopy("studio/map/", pageCopy("studio")),
+  ...countriesOf().flatMap((c): PageMeta[] => [
+    {
+      path: placePath(c),
+      title: c.name,
+      description: fill("map.description", { place: c.name }),
+      current: "studio/",
+    },
+    ...(c.split
+      ? c.places.map(
+          (p): PageMeta => ({
+            path: placePath(c, p),
+            title: p.name,
+            description: fill("map.description", { place: `${p.name}, ${c.name}` }),
+            current: "studio/",
+          }),
+        )
+      : []),
+  ]),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),
     title: s.title,

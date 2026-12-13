@@ -1,0 +1,48 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The list beside a map: each place with its number of albums, three across. It does everything the
+// map does, for phones, keyboards and screen readers.
+import Icon from "@markurtz/icons/Icon.astro";
+import { fill } from "../lib/cards";
+import { placePath, type Country } from "../lib/places";
+
+interface Props {
+  id: string;
+  title: string;
+  countries: readonly Country[];
+  /** List the places inside one country, rather than every place. */
+  inside?: boolean;
+}
+
+const { id, title, countries, inside = false } = Astro.props;
+const { ctx } = Astro.locals;
+const rows = countries.flatMap((c) =>
+  c.split || inside
+    ? c.places.map((p) => ({
+        name: p.name,
+        where: inside ? "" : c.name,
+        href: ctx.href(c.split ? placePath(c, p) : placePath(c)),
+        n: p.albums.length,
+      }))
+    : [{ name: c.name, where: "", href: ctx.href(placePath(c)), n: c.albums.length }],
+);
+---
+
+<h2 class="h3 places-h" id={id}>{title}</h2>
+<ul class="places" role="list">
+  {rows.map((r) => (
+    <li class="card place">
+      <Icon name="pin" />
+      <span>
+        <a class="stretch" href={r.href}>
+          {r.name}
+        </a>
+        <small>
+          {[r.where, fill(r.n === 1 ? "studio.album" : "studio.albums", { n: r.n })].filter(Boolean).join(" · ")}
+        </small>
+      </span>
+    </li>
+  ))}
+</ul>

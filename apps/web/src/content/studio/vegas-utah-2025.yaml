@@ -14,3 +14,17 @@ kinds:
   - photo
   - travel
 order: 6
+# Sample places for the map mock, until the one-time lookup fills them in.
+places:
+  - name: "Las Vegas"
+    country: United States
+    pin: [36.17, -115.14]
+    photos: []
+  - name: "Bryce Canyon"
+    country: United States
+    pin: [37.59, -112.19]
+    photos: []
+  - name: "Zion"
+    country: United States
+    pin: [37.3, -113.03]
+    photos: []
