@@ -40,7 +40,7 @@ describe("csp", { tags: ["smoke"] }, () => {
   test("allows the inline theme script by its hash and nothing else inline", () => {
     const hash = createHash("sha256").update(THEME_SCRIPT).digest("base64");
     const policy = csp();
-    expect(policy).toContain(`script-src 'self' 'sha256-${hash}'`);
+    expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}'`);
     expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(policy).toContain("object-src 'none'");
     expect(policy).toContain("frame-src https://www.youtube-nocookie.com");
@@ -75,6 +75,18 @@ describe("Base", { tags: ["smoke"] }, () => {
     );
     expect(head.querySelector("base")).toBeNull();
   });
+
+  test.each(["clients/", "s/"])(
+    "%s, a private page, gets the strict CSP with no WebAssembly",
+    async (path) => {
+      const { head } = await base({}, path);
+      const policy =
+        head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ??
+        "";
+      expect(policy).toBe(csp("private"));
+      expect(policy).not.toContain("wasm-unsafe-eval");
+    },
+  );
 
   test("a post hosted here is an article; its banner preview names it", async () => {
     const { head } = await base({ title: "A ⟦post⟧" }, "blog/a-post/");

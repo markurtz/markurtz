@@ -48,10 +48,19 @@ export const YT_THUMBS = "https://i.ytimg.com";
  */
 export type CspKind = "public" | "private";
 
-/** The pages that keep the strict rule, by address: the client portal and shared links. */
-export const PRIVATE_PATHS = ["clients/", "s/"] as const;
+/**
+ * The client portal, by address: where it is now and under Studio, where it moves. Its pages send
+ * no referrer.
+ */
+export const PORTAL_PATHS = ["clients/", "studio/clients/"] as const;
 
-/** The rule for a page's path. */
+/**
+ * The pages that keep the strict rule, by address: the client portal and shared links. `_headers`
+ * gives each of these folders the strict policy in place of the public one.
+ */
+export const PRIVATE_PATHS = [...PORTAL_PATHS, "s/"] as const;
+
+/** The rule for a page's path under the site's root (`clients/`, `studio/`). */
 export const cspKindOf = (path: string): CspKind =>
   PRIVATE_PATHS.some((p) => path.startsWith(p)) ? "private" : "public";
 
