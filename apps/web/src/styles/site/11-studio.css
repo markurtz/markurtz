@@ -1143,12 +1143,21 @@
   margin: 0;
 }
 .smap {
+  /* The marker's teal, as the page art draws it in each theme */
+  --map-teal: var(--palette-art-glow);
   position: relative;
   margin: 0 0 32px;
-  border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-bg);
   overflow: hidden;
+}
+:root[data-theme="light"] .smap {
+  --map-teal: var(--palette-art-mark-light);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .smap {
+    --map-teal: var(--palette-art-mark-light);
+  }
 }
 .smap svg {
   display: block;
@@ -1156,37 +1165,48 @@
   height: auto;
   max-height: 70vh;
 }
+/* Every country: a faint shape with a hairline border */
 .smap-c {
-  fill: var(--color-surface-sunken);
-  stroke: var(--color-line);
-  stroke-width: 0.6;
+  fill: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  stroke: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+/* Visited parts: a teal tint, outlined by the marker instead of the hairline */
 .smap-c--on {
-  fill: color-mix(in srgb, var(--color-mark) 30%, var(--color-surface-sunken));
-  stroke: color-mix(in srgb, var(--color-mark) 60%, var(--color-line));
+  fill: color-mix(in srgb, var(--map-teal) 11%, transparent);
+  stroke: none;
+}
+.smap-mk {
+  fill: none;
+  stroke: var(--map-teal);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 .smap-pin {
   cursor: pointer;
 }
 .smap-pin circle {
-  fill: var(--color-selected);
-  stroke: var(--color-surface);
-  stroke-width: 2;
-}
-.smap-group circle {
-  fill: var(--color-accent-fill);
+  fill: var(--color-ink);
+  stroke: var(--map-teal);
+  stroke-width: 2.4;
 }
 .smap-pin text {
-  fill: var(--color-on-selected);
-  font: 700 11px/1 var(--font-mono, monospace);
+  fill: var(--color-bg);
+  font: 700 10px/1 var(--font-mono, monospace);
   text-anchor: middle;
   pointer-events: none;
 }
-.smap-group text {
-  fill: var(--color-on-accent);
-}
 .smap-pin:hover circle,
+.smap-pin:focus-visible circle {
+  fill: var(--map-teal);
+}
+.smap-pin:focus-visible {
+  outline: none;
+}
 .smap-pin:focus-visible circle {
   fill: var(--color-accent-fill);
 }
@@ -1194,7 +1214,7 @@
   outline: none;
 }
 .smap-pin:focus-visible circle {
-  stroke: var(--color-mark);
+  stroke: var(--color-ink);
   stroke-width: 3;
 }
 .skip-map {

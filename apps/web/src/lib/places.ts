@@ -45,7 +45,10 @@ export interface Country {
  * @returns The countries by name, each with its places by name.
  */
 export const countriesOf = (works: readonly Work[] = content.studio): Country[] => {
-  const byCountry = new Map<string, Map<string, { pin: Pin; albums: Work[]; photos: Record<string, string[]> }>>();
+  const byCountry = new Map<
+    string,
+    Map<string, { pin: Pin; albums: Work[]; photos: Record<string, string[]> }>
+  >();
   for (const w of works)
     for (const p of w.places ?? []) {
       if (!p.country || !p.pin) continue;

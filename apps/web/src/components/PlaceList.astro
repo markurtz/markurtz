@@ -30,7 +30,9 @@ const rows = countries.flatMap((c) =>
 );
 ---
 
-<h2 class="h3 places-h" id={id}>{title}</h2>
+<h2 class="h3 places-h" id={id}>
+  {title}
+</h2>
 <ul class="places" role="list">
   {rows.map((r) => (
     <li class="card place">
@@ -40,7 +42,9 @@ const rows = countries.flatMap((c) =>
           {r.name}
         </a>
         <small>
-          {[r.where, fill(r.n === 1 ? "studio.album" : "studio.albums", { n: r.n })].filter(Boolean).join(" · ")}
+          {[r.where, fill(r.n === 1 ? "studio.album" : "studio.albums", { n: r.n })]
+            .filter(Boolean)
+            .join(" · ")}
         </small>
       </span>
     </li>

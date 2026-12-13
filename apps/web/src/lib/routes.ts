@@ -82,14 +82,12 @@ export const routes: readonly PageMeta[] = [
       current: "studio/",
     },
     ...(c.split
-      ? c.places.map(
-          (p): PageMeta => ({
-            path: placePath(c, p),
-            title: p.name,
-            description: fill("map.description", { place: `${p.name}, ${c.name}` }),
-            current: "studio/",
-          }),
-        )
+      ? c.places.map((p): PageMeta => ({
+          path: placePath(c, p),
+          title: p.name,
+          description: fill("map.description", { place: `${p.name}, ${c.name}` }),
+          current: "studio/",
+        }))
       : []),
   ]),
   ...content.studio.map((s): PageMeta => ({

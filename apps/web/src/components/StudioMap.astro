@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Studio's map: the site's own drawing of the world (src/lib/map.ts), visited parts tinted, a pin
-// for each place with its number of albums. Places too close to tell apart share a pin in the
+// Studio's map: the site's own drawing of the world (src/lib/map.ts) in the page art's style: every
+// country a faint shape with a hairline border, the visited parts tinted and outlined by the teal
+// chisel marker (nine copies of one line along a 45° nib), and a pin for each place with its number
+// of albums. Places too close to tell apart share a pin in the
 // browser, and tapping one zooms in (src/scripts/map.ts). The list after it does everything the map
 // does, and a skip link passes the map.
 import { useTranslations } from "../i18n/utils";
@@ -30,15 +32,29 @@ interface Props {
 }
 
 const PX = 1200;
-const R = 11;
+const R = 10;
+/** The marker: how wide its nib is and how thick each of its lines, in screen pixels. */
+const NIB = 6;
+const LINE = 1.8;
+const COPIES = 9;
+/** Where each copy sits along the nib, in screen pixels (src/scripts/map.ts scales them on zoom). */
+const nib = Array.from({ length: COPIES }, (_, i) => (i / (COPIES - 1) - 0.5) * NIB);
 const { view, pins, visited, list, label } = Astro.props;
 const t = useTranslations();
 const k = view[2] / PX;
 const paths = countryPaths(view, PX, visited);
+const on = paths
+  .filter((p) => p.visited)
+  .map((p) => p.d)
+  .join("");
+const shift = (t: number): string =>
+  `translate(${(t * 0.7 * k).toFixed(3)} ${(-t * 0.7 * k).toFixed(3)})`;
 ---
 
 <figure class="smap" data-map data-view={view.map((v) => v.toFixed(2)).join(" ")}>
-  <a class="skip-map" href={`#${list}`}>{t("map.skip")}</a>
+  <a class="skip-map" href={`#${list}`}>
+    {t("map.skip")}
+  </a>
   <svg
     viewBox={view.map((v) => v.toFixed(2)).join(" ")}
     role="group"
@@ -50,6 +66,16 @@ const paths = countryPaths(view, PX, visited);
         <path class={p.visited ? "smap-c smap-c--on" : "smap-c"} d={p.d} />
       ))}
     </g>
+    {on && (
+      <g class="smap-mk" aria-hidden="true" data-map-marker>
+        <defs>
+          <path id="smap-on" d={on} vector-effect="non-scaling-stroke" />
+        </defs>
+        {nib.map((t) => (
+          <use href="#smap-on" data-t={t.toFixed(2)} {...{ transform: shift(t) }} />
+        ))}
+      </g>
+    )}
     <g class="smap-pins">
       {pins.map((p) => {
         // An SVG link takes a transform, which the HTML link type doesn't know.
@@ -62,11 +88,14 @@ const paths = countryPaths(view, PX, visited);
             data-y={y.toFixed(2)}
             data-albums={p.albums.join(" ")}
             data-label={p.label}
-            aria-label={fill(p.albums.length === 1 ? "map.pinOne" : "map.pin", { place: p.label, n: p.albums.length })}
+            aria-label={fill(p.albums.length === 1 ? "map.pinOne" : "map.pin", {
+              place: p.label,
+              n: p.albums.length,
+            })}
             {...{ transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})` }}
           >
             <circle r={R} />
-            <text dy="4">{p.albums.length}</text>
+            <text dy="3.5">{p.albums.length}</text>
           </a>
         );
       })}

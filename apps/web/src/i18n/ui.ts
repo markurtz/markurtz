@@ -116,7 +116,8 @@ export const ui = {
     "map.photos": "Photos",
     "map.every": "Every place",
     "map.in": "Places in {country}",
-    "map.line": "{albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
+    "map.line":
+      "{albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
     "map.takenIn": "Taken in {places}",
     "map.back": "Map",
     "studio.album": "{n} album",

@@ -15,7 +15,7 @@ import { uiText } from "./strings";
 const SVG = "http://www.w3.org/2000/svg";
 /** Pins closer than this on screen, in pixels, share one. */
 const NEAR = 26;
-const R = 11;
+const R = 10;
 
 type View = [number, number, number, number];
 
@@ -37,9 +37,19 @@ const initOne = (fig: HTMLElement): void => {
   const place = (el: SVGElement, x: number, y: number, k: number): void =>
     el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
 
+  const uses = $$<SVGUseElement>("[data-map-marker] use", svg);
+  // The marker's copies sit a set number of screen pixels apart along its nib, at any zoom.
+  const nib = (k: number): void => {
+    for (const u of uses) {
+      const t = Number(u.dataset["t"]) * 0.7 * k;
+      u.setAttribute("transform", `translate(${t.toFixed(3)} ${(-t).toFixed(3)})`);
+    }
+  };
+
   const draw = (): void => {
     svg.setAttribute("viewBox", view.join(" "));
     const k = view[2] / (svg.clientWidth || 1200);
+    nib(k);
     for (const g of $$(".smap-group", layer)) g.remove();
     // Greedy grouping by distance on screen, largest first.
     const left = [...pins];
@@ -75,7 +85,7 @@ const initOne = (fig: HTMLElement): void => {
       const circle = document.createElementNS(SVG, "circle");
       circle.setAttribute("r", String(R + 3));
       const text = document.createElementNS(SVG, "text");
-      text.setAttribute("dy", "4");
+      text.setAttribute("dy", "3.5");
       text.textContent = String(albums.size);
       g.append(circle, text);
       place(g, cx, cy, k);
@@ -107,6 +117,7 @@ const initOne = (fig: HTMLElement): void => {
       const e = 1 - (1 - f) ** 3;
       view = from.map((v, i) => v + ((to[i] as number) - v) * e) as View;
       svg.setAttribute("viewBox", view.join(" "));
+      nib(view[2] / (svg.clientWidth || 1200));
       if (f < 1) requestAnimationFrame(step);
       else draw();
     };
@@ -132,7 +143,11 @@ const initOne = (fig: HTMLElement): void => {
     const i = stops.indexOf(document.activeElement as SVGElement);
     if (i < 0) return;
     e.preventDefault();
-    const next = stops[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + stops.length) % stops.length];
+    const next =
+      stops[
+        (i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + stops.length) %
+          stops.length
+      ];
     stops[i]?.setAttribute("tabindex", "-1");
     next?.setAttribute("tabindex", "0");
     next?.focus();
