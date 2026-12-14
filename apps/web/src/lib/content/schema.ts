@@ -265,10 +265,14 @@ export const schemasFor = (labels: Labels) => {
       img: text.nullable(),
       /** Photos after its cover, in media.yaml; media:studio --project adds them. */
       photos: z.array(text).optional(),
+      /** Photo numbers media:studio --prune removed, which it never gives out again. */
+      retired: z.array(z.number().int().positive()).optional(),
       yt: text.optional(),
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
       priority: priority.optional(),
+      /** The gear it was made with, by its names in toolkit.yaml: its page links to them there. */
+      gear: z.array(text).default([]),
       /**
        * How I built it, its words in the body: `status` (a project status label; Done when left
        * out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link`
@@ -501,8 +505,9 @@ const mediaFacts = {
     .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
     .optional(),
   /**
-   * What it shows, who is in it and what it belongs to, each from its
-   * list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet.
+   * What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A
+   * photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it
+   * (src/lib/tags.ts).
    */
   tags: z
     .strictObject({
@@ -712,6 +717,8 @@ export interface Project {
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
+  /** The gear it was made with, by its names in toolkit.yaml. */
+  readonly gear: readonly string[];
   readonly sub: ProjectView;
   readonly views: readonly ProjectView[];
   /** This part's words in Markdown, from the file's body. */

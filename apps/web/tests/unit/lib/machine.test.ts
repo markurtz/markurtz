@@ -21,6 +21,8 @@ import {
 } from "../../../src/lib/machine";
 import { routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
+import { PRIVATE_PATHS, csp } from "../../../src/lib/layout";
+import { headersFor } from "../../helpers/headers";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
 
@@ -68,26 +70,16 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(locs.some((l) => l.includes("/embed/"))).toBe(false);
   });
 
-  test("_headers sends HSTS and the page's CSP everywhere, and keeps previews and workers.dev unindexed", () => {
+  test("_headers sends HSTS and the public CSP everywhere, and keeps previews and workers.dev unindexed", () => {
     const live = headers(false);
     const blocks = live.trimEnd().split("\n\n");
     const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
-    const [all = "", portal, share, workers] = [
-      "/*",
-      "/studio/clients/*",
-      "/s/*",
-      "https://:sub.workers.dev/*",
-    ].map(block);
+    const [all = "", workers] = ["/*", "https://:sub.workers.dev/*"].map(block);
     expect(all.split("\n")[0]).toBe("/*");
     expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
-    expect(all).toMatch(/Content-Security-Policy: default-src 'self'; .*style-src 'self';/);
+    expect(all).toContain(`Content-Security-Policy: ${csp("public")}\n`);
     expect(all).not.toContain("X-Robots-Tag");
-    for (const [path, b] of [
-      ["/studio/clients/*", portal],
-      ["/s/*", share],
-    ])
-      expect(b).toBe(`${path}\n  ! Referrer-Policy\n  Referrer-Policy: no-referrer`);
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
     expect(headers(true).split("\n\n")[0]).toContain("X-Robots-Tag: noindex");
     for (const line of live.split("\n")) expect(line.length).toBeLessThanOrEqual(2000);
@@ -108,6 +100,45 @@ describe("machine files", { tags: ["sanity"] }, () => {
       expect(built.has(from)).toBe(false);
       expect(built.has(to)).toBe(true);
     }
+  });
+
+  test("_headers gives the portal and shared links the strict CSP alone, each after the public one", () => {
+    const live = headers(false);
+    const blocks = live.trimEnd().split("\n\n");
+    for (const path of PRIVATE_PATHS) {
+      const at = blocks.findIndex((b) => b.startsWith(`/${path}*\n`));
+      expect(at).toBeGreaterThan(blocks.findIndex((b) => b.startsWith("/*\n")));
+      const lines = (blocks[at] ?? "").split("\n").slice(1);
+      expect(lines.slice(0, 2)).toEqual([
+        "  ! Content-Security-Policy",
+        `  Content-Security-Policy: ${csp("private")}`,
+      ]);
+      expect(lines.slice(2)).toEqual(["  ! Referrer-Policy", "  Referrer-Policy: no-referrer"]);
+    }
+  });
+
+  test.each([
+    ["/", "public"],
+    ["/studio/", "public"],
+    ["/blog/a-post/", "public"],
+    ["/studio/clients/", "private"],
+    ["/s/", "private"],
+    ["/s/a-token", "private"],
+  ] as const)("%s answers with only the %s CSP", (path, kind) => {
+    const sent = headersFor(headers(false), path);
+    expect(sent.get("content-security-policy")).toBe(csp(kind));
+    expect(sent.get("strict-transport-security")).toBe(HSTS);
+    expect(sent.get("referrer-policy")).toBe(
+      kind === "private" ? "no-referrer" : "strict-origin-when-cross-origin",
+    );
+  });
+
+  test("without its detach line, a private rule would add a second policy to the public one", () => {
+    const joined = headersFor(
+      "/*\n  Content-Security-Policy: a\n\n/s/*\n  Content-Security-Policy: b\n",
+      "/s/",
+    );
+    expect(joined.get("content-security-policy")).toBe("a, b");
   });
 
   test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {

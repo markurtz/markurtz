@@ -12,7 +12,7 @@
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { csp } from "./layout";
+import { PRIVATE_PATHS, csp } from "./layout";
 import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
@@ -186,8 +186,9 @@ export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"]
 
 /**
  * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security
- * policy (the same one the page's meta tag carries), the rest of the site's response headers, and
- * UTF-8 for the text files.
+ * policy (the same one the page's meta tag carries: the public one, and the strict one for the
+ * client portal and shared links), the rest of the site's response headers, and UTF-8 for the
+ * text files.
  * A preview build is never indexed, nor is any workers.dev address. The client portal sends no
  * referrer at all. Responses the client Worker makes set their own headers.
  */
@@ -209,9 +210,15 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
       "  Content-Type: text/plain; charset=utf-8",
       "",
     ]),
-    // The client pages: a private link's token never leaves in a referrer.
-    ...["/studio/clients/*", "/s/*"].flatMap((path) => [
-      path,
+    // The client portal and shared links have no search, so they keep the strict policy, and a
+    // private link's token never leaves in a referrer. Cloudflare gives a path the headers of every
+    // rule that matches it, in file order, and joins two values of one header with a comma: two
+    // policies, both enforced. So each of these rules comes after "/*" and first detaches the
+    // public ones.
+    ...PRIVATE_PATHS.flatMap((path) => [
+      `/${path}*`,
+      "  ! Content-Security-Policy",
+      `  Content-Security-Policy: ${csp("private")}`,
       "  ! Referrer-Policy",
       "  Referrer-Policy: no-referrer",
       "",

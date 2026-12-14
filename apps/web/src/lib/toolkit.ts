@@ -34,3 +34,80 @@ export const toolkitSections = (toolkit: Toolkit): Section[] =>
       }),
     )
     .filter((s) => s.cards.length > 0);
+
+/** One piece of gear on Toolkit's page: its name there, the card that lists it, and whether it's past gear. */
+export interface Gear {
+  readonly name: string;
+  readonly card: string;
+  readonly past: boolean;
+}
+
+/** A gear name as it's matched: lower case, single spaces, a camera's "Canon" left off. */
+const norm = (name: string): string =>
+  name
+    .toLowerCase()
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .replace(/^canon /, "");
+
+/**
+ * Every piece of gear on Toolkit's page, by its name as it's matched, in the page's order.
+ *
+ * @param toolkit The toolkit file.
+ * @returns The gear, by name.
+ */
+export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
+  new Map(
+    toolkitSections(toolkit).flatMap((s) =>
+      s.cards.flatMap((c) =>
+        c.groups.flatMap((g) =>
+          g.items.map((it): [string, Gear] => [
+            norm(it.name),
+            { name: it.name, card: c.id, past: g.past === true },
+          ]),
+        ),
+      ),
+    ),
+  );
+
+/**
+ * The gear that names match, in Toolkit's order, each once. A name Toolkit doesn't have is left out.
+ *
+ * @param index The gear, from gearIndex.
+ * @param names Names as a project, recipe or album gives them.
+ * @returns The gear.
+ */
+export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string[]): Gear[] => {
+  const wanted = new Set(names.map(norm));
+  return [...index].filter(([k]) => wanted.has(k)).map(([, g]) => g);
+};
+
+/**
+ * What's wrong with a file's list of gear: each name Toolkit's page doesn't show.
+ *
+ * @param index The gear, from gearIndex.
+ * @param names The names the file gives.
+ * @returns One message for each unknown name.
+ */
+export const gearIssues = (index: ReadonlyMap<string, Gear>, names: readonly string[]): string[] =>
+  names
+    .filter((n) => !index.has(norm(n)))
+    .map((n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`);
+
+/**
+ * An album's gear: the cameras and lenses its facts and its photos name. Facts such as "Canon EOS R8
+ * and EOS 5D Mark II" are split at commas and "and"; anything Toolkit doesn't list, such as a
+ * phone, simply finds no match.
+ *
+ * @param album The album's camera and lenses facts.
+ * @param photos Its photos' camera and lens, from their EXIF.
+ * @returns The names, as given.
+ */
+export const albumGearNames = (
+  album: { readonly camera: string; readonly lenses?: string | undefined },
+  photos: readonly { readonly camera?: string | undefined; readonly lens?: string | undefined }[],
+): string[] =>
+  [album.camera, album.lenses ?? "", ...photos.flatMap((p) => [p.camera ?? "", p.lens ?? ""])]
+    .flatMap((s) => s.split(/,\s*|\s+and\s+/))
+    .map((s) => s.trim())
+    .filter(Boolean);

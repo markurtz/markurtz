@@ -130,6 +130,16 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       /: no image "no\/such" in media\.yaml$/,
     ],
     [
+      "a project's gear that Toolkit doesn't list",
+      {
+        projects: REAL.projects.map((w, i) =>
+          i === 0 ? { ...w, data: { ...w.data, gear: ["EOS R8", "A spoon"] } } : w,
+        ),
+      },
+      "src/content/projects/",
+      /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
+    ],
+    [
       "a work's missing photo",
       {
         studio: [

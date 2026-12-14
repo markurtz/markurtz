@@ -23,6 +23,8 @@ interface Props {
   names?: Readonly<Record<string, string>> | undefined;
   noCount?: boolean;
   countPlain?: boolean;
+  /** Whether every item has its own page, which search finds instead of the list. */
+  ownPages?: boolean;
   /** A heading over the list, when the page holds more than the list. */
   heading?: string | undefined;
 }
@@ -36,6 +38,7 @@ const {
   names,
   noCount = false,
   countPlain = false,
+  ownPages = false,
   heading,
 } = Astro.props;
 const t = useTranslations();
@@ -74,7 +77,11 @@ const empty: readonly [string, string] | undefined =
       noCount={noCount}
       countPlain={countPlain}
       empty={empty}
-    />
+      ownPages={ownPages}
+    >
+      {Astro.slots.has("tools") && <slot name="tools" slot="tools" />}
+      {Astro.slots.has("results") && <slot name="results" slot="results" />}
+    </ListTemplate>
   </div>
 </section>
 <slot />

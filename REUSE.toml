@@ -5,7 +5,9 @@
 # REUSE: licensing for files that cannot carry an SPDX comment header
 # ==============================================================================
 # Spec: https://reuse.software/spec-3.3/. Checked by `mise run lint` (reuse lint).
-# Every other file carries its own two-line SPDX header.
+# Every other file carries its own two-line SPDX header: Apache-2.0 for code and
+# config, CC-BY-4.0 for the documentation (the README files, DEVELOPING.md,
+# CHANGELOG.md and the guides in .github/).
 # REUSE-IgnoreStart
 
 version = 1
@@ -89,4 +91,12 @@ path = ["apps/web/public/papers/what-survives-compression-2026.pdf"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright 2026 Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
+
+[[annotations]]
+# The content guide is documentation, like the other READMEs, though it sits with my
+# writing (generated from the content schema, so it has no header of its own).
+path = ["apps/web/src/content/README.md"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"
+SPDX-License-Identifier = "CC-BY-4.0"
 # REUSE-IgnoreEnd

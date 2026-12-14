@@ -19,10 +19,19 @@ import {
   absolute,
 } from "../lib/config";
 import { plain, unmark } from "../lib/html";
-import { THEME_SCRIPT, banner, csp, mediaUrl, ogImageKey, personLd } from "../lib/layout";
+import {
+  THEME_SCRIPT,
+  banner,
+  csp,
+  cspKindOf,
+  mediaUrl,
+  ogImageKey,
+  personLd,
+} from "../lib/layout";
 import { filmFile, flatKey, versionOf } from "@markurtz/media-contract/files";
 import { content } from "../lib/content";
 import { routeMeta, type PageMeta } from "../lib/routes";
+import { hasSearch, searchGroup, searchable } from "../lib/search";
 import { dark, light } from "@markurtz/tokens";
 import { siteConfig } from "../site.config";
 import "../styles/index.css";
@@ -65,13 +74,18 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    {!DEV_SERVER && <meta http-equiv="Content-Security-Policy" content={csp()} />}
+    {!DEV_SERVER && (
+      <meta http-equiv="Content-Security-Policy" content={csp(cspKindOf(ctx.path))} />
+    )}
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {searchable(ctx.path, p.noindex) && (
+      <meta name="pagefind-title" data-pagefind-meta="title[content]" content={shortTitle} />
+    )}
     {p.noindex || PREVIEW_BUILD ? (
       <meta name="robots" content="noindex" />
     ) : (
@@ -133,8 +147,14 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <a class="skip-link" href="#main">
       {t("a11y.skip")}
     </a>
-    <SiteHeader current={p.current ?? ""} />
-    <main id="main">
+    <SiteHeader current={p.current ?? ""} search={hasSearch(ctx.path)} />
+    <main
+      id="main"
+      data-pagefind-body={searchable(ctx.path, p.noindex) ? "" : undefined}
+      data-pagefind-meta={
+        searchable(ctx.path, p.noindex) ? `section:${searchGroup(ctx.path)}` : undefined
+      }
+    >
       <slot />
     </main>
     <SiteFooter />

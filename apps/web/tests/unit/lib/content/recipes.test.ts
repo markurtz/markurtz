@@ -8,7 +8,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { readLabels } from "../../../../src/lib/content/files";
+import { readCollections, readLabels } from "../../../../src/lib/content/files";
+import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import {
   linkRecipes,
@@ -194,6 +195,28 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     ).toEqual([`swaps: "lard" isn't an ingredient in the steps`]);
   });
 
+  test("its gear defaults to none, and a name Toolkit doesn't list fails when Toolkit is given", () => {
+    expect(read("Toast @bread{2}.").gear).toEqual([]);
+    const gear = gearIndex(readCollections().toolkit);
+    const raw = file(`${FACTS}\ngear: [EOS R8, A spoon]`, "Toast @bread{2}.");
+    expect(readRecipe("recipes/toast.cook", "toast", raw, labels).gear).toEqual([
+      "EOS R8",
+      "A spoon",
+    ]);
+    expect(() => readRecipe("recipes/toast.cook", "toast", raw, labels, gear)).toThrow(
+      /gear: "A spoon" isn't in Toolkit/,
+    );
+    const root = tempDir();
+    mkdirSync(join(root, "recipes"));
+    writeFileSync(join(root, "recipes", "toast.cook"), raw);
+    expect(() => readRecipes(root, labels, gear)).toThrow(/A spoon/);
+  });
+
+  test("photo numbers media:studio --prune retired are allowed in the facts", () => {
+    expect(read("Toast @bread{2}.", `${FACTS}\nretired: [1, 3]`).retired).toEqual([1, 3]);
+    expect(issuesOf("Toast @bread{2}.", `${FACTS}\nretired: [0]`)[0]).toMatch(/^retired\.0: /);
+  });
+
   test("a recipe's own cup weights are kept, and default to none", () => {
     const r = read("Mix @flour{1%cup}.", `${FACTS}\nweights:\n  flour: 125`);
     expect(r.weights).toEqual({ flour: 125 });
@@ -246,11 +269,11 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
       join(more, "sauce.cook"),
       file("title: Green sauce\nyear: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
     );
-    const read2 = readRecipes(root, labels, [more]);
+    const read2 = readRecipes(root, labels, undefined, [more]);
     // Sauces come before breakfast in the courses' order.
     expect(read2.map((r) => r.slug)).toEqual(["sauce", "toast"]);
     expect(read2[1]?.ingredients[0]?.name).toBe("Green sauce");
-    expect(() => readRecipes(root, labels, [tempDir()])).toThrow(/no recipe "sauce"/);
+    expect(() => readRecipes(root, labels, undefined, [tempDir()])).toThrow(/no recipe "sauce"/);
   });
 });
 

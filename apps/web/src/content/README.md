@@ -127,9 +127,11 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `img` | yes | text or nothing (`null`) | Its cover picture's key in media.yaml, or null for the grid drawing. |
 | `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
+| `retired` | no | a list of a whole number | Photo numbers media:studio --prune removed, which it never gives out again. |
 | `yt` | no | text | Its YouTube video's id. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
+| `gear` | no | a list of text | The gear it was made with, by its names in toolkit.yaml: its page links to them there. |
 | `build` | no | fields: `status`, `materials`, `time`, `tools`, `dims`, `cost`, `link` | How I built it, its words in the body: `status` (a project status label; Done when left out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
 | `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
@@ -247,7 +249,7 @@ Each of `images`:
 | `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
 | `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
@@ -268,7 +270,7 @@ Each of `films`:
 | `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
 | `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |

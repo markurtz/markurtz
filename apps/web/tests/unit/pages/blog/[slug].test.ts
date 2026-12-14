@@ -66,7 +66,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
     const line = moved.doc.querySelector(".first-ran") as HTMLElement;
-    expect(line.textContent).toContain("First published on Medium on March 1, 2022.");
+    expect(line.textContent).toContain("First published on Medium, March 1, 2022.");
     expect(line.querySelector("a")?.getAttribute("href")).toBe(original);
     const gone = await pages.renderRoute(FILE, { slug: "b-post" });
     expect(gone.head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/b-post\/">/);

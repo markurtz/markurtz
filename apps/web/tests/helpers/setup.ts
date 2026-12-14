@@ -18,8 +18,8 @@ vi.mock("../../src/lib/content/recipes", async (load) => {
   const samples = "tests/fixtures/recipes";
   return {
     ...real,
-    readRecipes: (...[root, labels, more = []]: Parameters<typeof real.readRecipes>) =>
-      real.readRecipes(root, labels, root === CONTENT_DIR ? [...more, samples] : more),
+    readRecipes: (...[root, labels, gear, more = []]: Parameters<typeof real.readRecipes>) =>
+      real.readRecipes(root, labels, gear, root === CONTENT_DIR ? [...more, samples] : more),
   };
 });
 
