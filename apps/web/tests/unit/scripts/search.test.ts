@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { describe, expect, test } from "vitest";
 import {
   arrange,
-  isShortcut,
   related,
   relevant,
   stem,
   titleMatches,
   words,
   type Hit,
-} from "../../../src/scripts/search";
+} from "../../../src/scripts/search-dialog";
+import { isShortcut } from "../../../src/scripts/search";
 
 /** A result as Pagefind gives it. */
 const hit = (url: string, title: string, section?: string, more: Partial<Hit> = {}): Hit => ({

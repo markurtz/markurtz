@@ -5,7 +5,8 @@
 // count are written, and how the keyboard moves through them. Over the header's markup, with a
 // stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { initSearch, type Hit } from "../../../src/scripts/search";
+import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
+import { initSearch } from "../../../src/scripts/search";
 import { resetStrings } from "../../../src/scripts/strings";
 
 /** The header's search button and dialog, as SiteHeader writes them. */
@@ -55,6 +56,9 @@ const status = (): string => $("[data-search-status]").textContent ?? "";
 const options = (): HTMLAnchorElement[] => [
   ...document.querySelectorAll<HTMLAnchorElement>("[role=option]"),
 ];
+/** Wires search with the dialog's script loaded at once, and Pagefind's from `load`. */
+const start = (load?: (url: string) => Promise<unknown>): void =>
+  initSearch(async () => ({ initDialog: (b, d) => initDialog(b, d, load) }));
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const type = async (q: string): Promise<void> => {
   input().value = q;
@@ -91,30 +95,56 @@ afterEach(() => {
 });
 
 describe("initSearch", { tags: ["sanity"] }, () => {
-  test("does nothing on a page without the button or the dialog, or with a dialog missing parts", () => {
-    document.body.innerHTML = "";
-    expect(() => initSearch()).not.toThrow();
-    document.body.innerHTML = `<button data-search-open hidden></button><dialog data-search-dialog></dialog>`;
-    initSearch();
+  test("does nothing on a page without the button or the dialog", () => {
+    document.body.innerHTML = `<button data-search-open hidden></button>`;
+    const load = vi.fn<() => Promise<never>>();
+    initSearch(load);
     expect(button().hidden).toBe(true);
+    press(window, "k", { ctrlKey: true });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("a dialog missing parts never opens", async () => {
+    document.body.innerHTML = `<button data-search-open hidden></button><dialog data-search-dialog></dialog>`;
+    start();
+    button().click();
+    await settle();
+    expect(dialog().open).toBe(false);
+  });
+
+  test("a dialog script that fails to load is tried again on the next open", async () => {
+    const { load } = fakeIndex({});
+    const script = vi
+      .fn<() => Promise<{ initDialog: typeof initDialog }>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ initDialog: (b, d) => initDialog(b, d, load) });
+    initSearch(script);
+    button().click();
+    await settle();
+    expect(dialog().open).toBe(false);
+    button().click();
+    await settle();
+    expect(script).toHaveBeenCalledTimes(2);
+    expect(dialog().open).toBe(true);
   });
 
   test("shows the button, opens with it, loads Pagefind once, and gives back the hint", async () => {
     const { pf, load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     expect(button().hidden).toBe(false);
-    expect($("[data-search-results]").getAttribute("role")).toBe("listbox");
     button().focus();
     button().click();
+    await settle();
     expect(dialog().open).toBe(true);
+    expect($("[data-search-results]").getAttribute("role")).toBe("listbox");
     expect(document.activeElement).toBe(input());
-    expect(status()).toBe("Loading search…");
     await settle();
     expect(load).toHaveBeenCalledWith("/pagefind/pagefind.js");
     expect(pf.init).toHaveBeenCalledOnce();
     expect(status()).toBe("Try a place, a project or a recipe.");
     dialog().close();
     button().click();
+    await settle();
     await settle();
     expect(load).toHaveBeenCalledOnce();
   });
@@ -125,22 +155,28 @@ describe("initSearch", { tags: ["sanity"] }, () => {
       .fn<(url: string) => Promise<unknown>>()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(pf);
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await settle();
     expect(status()).toBe("Loading search…");
     dialog().close();
     button().click();
+    await settle();
     await settle();
     expect(load).toHaveBeenCalledTimes(2);
     expect(status()).toBe("Try a place, a project or a recipe.");
   });
 
   test("a search typed before the index loads keeps its results, not the hint", async () => {
-    const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")] });
-    initSearch(load);
+    const { pf } = fakeIndex({});
+    let arrive: (v: unknown) => void = nothing;
+    start(() => new Promise((r) => (arrive = r)));
     button().click();
+    await settle();
+    expect(status()).toBe("Loading search…");
     input().value = "chili";
+    arrive(pf);
     await settle();
     expect(status()).toBe("Loading search…");
   });
@@ -154,8 +190,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
       ],
       chili: [hit("/lab/recipes/chili/", "Chili", "lab")],
     });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("table");
     const groups = [...document.querySelectorAll("[role=group] p")].map((p) => p.textContent);
     expect(groups).toEqual(["Lab", "Studio", "About this site"]);
@@ -174,8 +211,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("a search that finds nothing says so and offers the sections", async () => {
     const { load } = fakeIndex({ xqzvw: [] });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("xqzvw");
     expect(status()).toBe(
       "Nothing found for “xqzvw”. Try fewer words, or start from one of these.",
@@ -188,16 +226,18 @@ describe("initSearch", { tags: ["sanity"] }, () => {
   test("drops results whose matched word doesn't answer the query", async () => {
     const weak: Hit = { ...hit("/about/", "About", "site"), content: "I've built", locations: [0] };
     const { load } = fakeIndex({ vegetarian: [weak] });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("vegetarian");
     expect(options()).toHaveLength(0);
   });
 
   test("an emptied box clears the results and gives back the hint", async () => {
     const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")] });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("chili");
     await type("  ");
     expect(options()).toHaveLength(0);
@@ -207,8 +247,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("a search Pagefind dropped for a newer one, or one overtaken while it ran, writes nothing", async () => {
     const { pf, load } = fakeIndex({ chi: null });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("chi");
     expect(options()).toHaveLength(0);
     // "pan" is still running when "pancakes" replaces it.
@@ -232,8 +273,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     pf.debouncedSearch.mockImplementationOnce(async () => ({
       results: [{ data: () => new Promise<Hit>((r) => (give = r)) }],
     }));
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     input().value = "pan";
     input().dispatchEvent(new Event("input"));
     await settle();
@@ -251,8 +293,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
         hit("/blog/table/", "Table post", "blog"),
       ],
     });
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await type("table");
     press(input(), "ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe("sr-1");
@@ -269,8 +312,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("Enter with no results opens nothing", async () => {
     const { load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     const e = new Event("submit", { cancelable: true });
     $("[data-search-form]").dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
@@ -278,15 +322,17 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("Ctrl K and Cmd K open it from anywhere; other keys don't", async () => {
     const { load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     const theme = $<HTMLButtonElement>(".theme-btn");
     theme.focus();
     expect(press(window, "k").defaultPrevented).toBe(false);
     expect(dialog().open).toBe(false);
     expect(press(window, "k", { metaKey: true }).defaultPrevented).toBe(true);
+    await settle();
     expect(dialog().open).toBe(true);
     // Pressed again while open, it stays open and keeps what opened it.
     press(window, "K", { ctrlKey: true });
+    await settle();
     press(input(), "Escape");
     expect(dialog().open).toBe(false);
     expect(document.activeElement).toBe(theme);
@@ -294,9 +340,10 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("closing gives focus to the button when nothing else had it", async () => {
     const { load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     (document.activeElement as HTMLElement | null)?.blur();
     press(window, "k", { ctrlKey: true });
+    await settle();
     $<HTMLButtonElement>("[data-search-close]").click();
     expect(dialog().open).toBe(false);
     expect(document.activeElement).toBe(button());
@@ -304,8 +351,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
 
   test("a click on the backdrop closes it; a click inside does not", async () => {
     const { load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     input().click();
     expect(dialog().open).toBe(true);
     dialog().click();
@@ -318,26 +366,29 @@ describe("initSearch", { tags: ["sanity"] }, () => {
       `<form data-search-from action="/blog/"><input name="q" value="chili" /></form><form data-search-from></form>`,
     );
     const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")], "": [] });
-    initSearch(load);
+    start(load);
     const [words, bare] = [...document.querySelectorAll<HTMLFormElement>("form[data-search-from]")];
     const e = new Event("submit", { cancelable: true });
     words?.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
+    await settle();
     expect(dialog().open).toBe(true);
     expect(input().value).toBe("chili");
     await settle();
     await settle();
     expect(options().map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/"]);
     bare?.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
     expect(input().value).toBe("");
   });
 
   test("a result with no title shows its address, and a dialog with no name names no list", async () => {
     dialog().removeAttribute("aria-label");
     const { load } = fakeIndex({ notes: [{ url: "/blog/notes/", excerpt: "notes", meta: {} }] });
-    initSearch(load);
-    expect($("[data-search-results]").getAttribute("aria-label")).toBe("");
+    start(load);
     button().click();
+    await settle();
+    expect($("[data-search-results]").getAttribute("aria-label")).toBe("");
     await type("notes");
     expect($(".search-hit-t").textContent).toBe("/blog/notes/");
   });
@@ -345,7 +396,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
   test("on its own it loads Pagefind from the site, and a page without it stays loading", async () => {
     initSearch();
     button().click();
-    await settle();
+    await vi.waitFor(() => expect(dialog().open).toBe(true));
     await settle();
     expect(status()).toBe("Loading search…");
   });
@@ -353,8 +404,9 @@ describe("initSearch", { tags: ["sanity"] }, () => {
   test("the site's root from the page decides where Pagefind is loaded from", async () => {
     document.body.dataset["root"] = "/markurtz/";
     const { load } = fakeIndex({});
-    initSearch(load);
+    start(load);
     button().click();
+    await settle();
     await settle();
     expect(load).toHaveBeenCalledWith("/markurtz/pagefind/pagefind.js");
     delete document.body.dataset["root"];

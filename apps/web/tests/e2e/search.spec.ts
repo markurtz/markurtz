@@ -8,11 +8,12 @@
 import type { Page } from "@playwright/test";
 import { THEMES, axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
-/** Every request a page makes for the search index or its script, from here on. */
+/** Every request a page makes for the search dialog's script, the index or its script, from here on. */
 const pagefindRequests = (page: Page): string[] => {
   const seen: string[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname.includes("/pagefind/")) seen.push(r.url());
+    const path = new URL(r.url()).pathname;
+    if (path.includes("/pagefind/") || path.includes("/search-dialog.")) seen.push(r.url());
   });
   return seen;
 };
