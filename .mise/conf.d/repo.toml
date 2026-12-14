@@ -5,7 +5,7 @@
 # bumps them; `mise run setup --lock` locks them in .mise/mise.lock.
 [tools]
 # setup: the commit hook.
-prek = "0.6.0"
+prek = "0.6.1"
 # format.
 rumdl = "v0.3.11"
 yamlfmt = "0.21.0"
