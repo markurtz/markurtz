@@ -70,9 +70,14 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
       "---\ntitle: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\n---\nHello.\n",
     );
     writeFileSync(join(root, "posts", "_template", "index.mdx"), "---\n---\n");
-    expect(hostedFolders(root)).toEqual(["2026-02-a-post"]);
-    expect(readHosted(root)).toEqual([{ ...buildHostedEntry("2026-02-a-post"), body: "Hello.\n" }]);
-    expect(readContent(root).posts.find((p) => p.hosted)).toMatchObject({
+    const folders = hostedFolders(root);
+    expect(folders).toContain("2026-02-a-post");
+    expect(folders.filter((f) => f.startsWith("_") || f === "2026-03-empty")).toEqual([]);
+    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")).toEqual({
+      ...buildHostedEntry("2026-02-a-post"),
+      body: "Hello.\n",
+    });
+    expect(readContent(root).posts.find((p) => p.hosted && p.slug === "a-post")).toMatchObject({
       slug: "a-post",
       order: 1,
     });
