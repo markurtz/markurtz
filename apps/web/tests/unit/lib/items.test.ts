@@ -3,11 +3,15 @@
 
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { describe, expect, test } from "vitest";
-import { content } from "../../../src/lib/content";
+import { content, labels, recipes, type Recipe } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
   NOT_PUBLIC,
+  RECIPE_ART,
+  hasRecipePhoto,
   postItems,
+  recipeArt,
+  recipeItems,
   researchItems,
   softwareItems,
   studioItems,
@@ -115,5 +119,38 @@ describe("postItems", { tags: ["sanity"] }, () => {
       external: true,
     });
     expect(postItems(ctx)).toHaveLength(content.posts.length);
+  });
+});
+
+describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
+  const courses = labels.recipes.course;
+  const groups = labels.recipes.group;
+  const photo = content.media.images.find((m) => !m.placeholder)?.key as string;
+
+  test("a placeholder isn't a photo; an uploaded photo is", () => {
+    const [r] = recipes;
+    expect(hasRecipePhoto({ image: r?.image })).toBe(false);
+    expect(hasRecipePhoto({ image: photo })).toBe(true);
+    expect(hasRecipePhoto({ image: undefined })).toBe(false);
+  });
+
+  test("take turns with the three drawings in the order the cards sit, by course then sub-group", () => {
+    const art = recipeArt(recipes, courses, groups);
+    const order = recipes.toSorted(
+      (a, b) =>
+        courses.indexOf(a.course) - courses.indexOf(b.course) ||
+        (a.group ? groups.indexOf(a.group) : -1) - (b.group ? groups.indexOf(b.group) : -1),
+    );
+    expect(order.map((r) => art.get(r.slug))).toEqual(
+      order.map((_, i) => RECIPE_ART[i % RECIPE_ART.length]),
+    );
+  });
+
+  test("a recipe with its own photo shows it, and the next card takes its turn", () => {
+    const [a, b] = recipes as [Recipe, Recipe];
+    const list = [{ ...a, image: photo }, b];
+    expect(recipeArt(list, courses).has(a.slug)).toBe(false);
+    const items = recipeItems(pageContext("lab/recipes/"), list, courses, groups);
+    expect(items.map((i) => (i.card as { art?: string }).art)).toEqual([undefined, "rec-pot"]);
   });
 });

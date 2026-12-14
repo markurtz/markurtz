@@ -102,6 +102,8 @@ export interface RecipeIngredient {
   readonly words?: string | undefined;
   readonly optional: boolean;
   readonly note?: string | undefined;
+  /** Another recipe this one uses, by its slug (`@./slug{}` in the steps); its name is that recipe's title. */
+  readonly recipe?: string | undefined;
 }
 
 /** One piece of a step's words. */
@@ -219,6 +221,7 @@ export const readRecipe = (
         quantity: Quantity | null;
         note: string | null;
         modifiers: string;
+        reference?: { name: string; components: string[] } | null;
       }[];
       cookware: { name: string }[];
       timers: { name: string | null; quantity: Quantity | null }[];
@@ -232,8 +235,12 @@ export const readRecipe = (
     ...amountOf(i.quantity),
     optional: i.modifiers.includes("?") || i.modifiers.toLowerCase().includes("opt"),
     note: i.note ?? undefined,
+    recipe: i.reference?.name,
   }));
   const issues: string[] = [];
+  for (const i of r.ingredients)
+    if (i.reference && i.reference.components.some((c) => c !== "."))
+      issues.push(`${i.name}: link another recipe as @./<slug>{}, from this folder`);
   const names = new Set(ingredients.map((i) => i.name));
   for (const from of Object.keys(f.swaps))
     if (!names.has(from)) issues.push(`swaps: "${from}" isn't an ingredient in the steps`);
@@ -301,32 +308,65 @@ export const readRecipe = (
 };
 
 /**
+ * Names each ingredient that is another recipe by that recipe's title, and its swaps with it.
+ * A link to a recipe that doesn't exist stops the build.
+ *
+ * @param list Every recipe.
+ * @param fileOf A recipe's file, for the error.
+ */
+export const linkRecipes = (list: Recipe[], fileOf: (slug: string) => string): Recipe[] => {
+  const titles = new Map(list.map((r) => [r.slug, r.title]));
+  return list.map((r) => {
+    if (!r.ingredients.some((i) => i.recipe)) return r;
+    const missing = r.ingredients.flatMap((i) =>
+      i.recipe && !titles.has(i.recipe) ? [`@./${i.recipe}: there's no recipe "${i.recipe}"`] : [],
+    );
+    if (missing.length > 0) throw new ContentError(fileOf(r.slug), missing);
+    const renamed = new Map<string, string>();
+    const ingredients = r.ingredients.map((i) => {
+      const title = i.recipe && titles.get(i.recipe);
+      if (!title) return i;
+      renamed.set(i.name, title);
+      return { ...i, name: title };
+    });
+    const swaps = Object.fromEntries(
+      Object.entries(r.swaps).map(([from, uses]) => [renamed.get(from) ?? from, uses]),
+    );
+    return { ...r, ingredients, swaps };
+  });
+};
+
+/**
  * Every recipe, newest first within its course, in the courses' order.
  *
  * @param root The content folder.
  * @param labels The labels file.
  * @param gear Toolkit's gear, to check each recipe's list against.
+ * @param more Other folders of recipe files read with them, such as the tests' samples.
  */
 export const readRecipes = (
   root: string,
   labels: Labels,
   gear?: ReadonlyMap<string, Gear>,
+  more: readonly string[] = [],
 ): Recipe[] => {
-  const dir = join(root, RECIPES_DIR);
-  if (!existsSync(dir)) return [];
-  const list = readdirSync(dir)
-    .filter((f) => f.endsWith(".cook"))
-    .map((f) =>
-      readRecipe(
-        `${root}/${RECIPES_DIR}/${f}`,
-        f.replace(/\.cook$/, ""),
-        readFileSync(join(dir, f), "utf8"),
-        labels,
-        gear,
-      ),
-    );
+  const list = [`${root}/${RECIPES_DIR}`, ...more].flatMap((dir) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith(".cook"))
+          .map((f) =>
+            readRecipe(
+              `${dir}/${f}`,
+              f.replace(/\.cook$/, ""),
+              readFileSync(join(dir, f), "utf8"),
+              labels,
+              gear,
+            ),
+          )
+      : [],
+  );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
-  return list.toSorted(
+  return linkRecipes(list, (slug) => join(root, RECIPES_DIR, `${slug}.cook`)).toSorted(
     (a, b) => course(a) - course(b) || b.year - a.year || a.title.localeCompare(b.title),
   );
 };

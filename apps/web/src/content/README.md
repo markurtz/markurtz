@@ -314,10 +314,10 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `projects.badge` | In progress, Coming soon, Done (for now) |
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
 | `studio.kind` | photo, travel, video |
-| `recipes.course` | main, side, dessert, breakfast, drink, sauce |
-| `recipes.group` | chicken, beef |
-| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan |
-| `recipes.diet` | vegetarian, vegan, gluten-free |
+| `recipes.course` | main, side, salad, bread, starter, sauce, breakfast, dessert, drink |
+| `recipes.group` | chicken, beef, turkey, pork, fish, pasta, vegetarian, flatbread, potatoes, vegetables |
+| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving |
+| `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
 | `posts.section` | professional, lab, studio |
 | `posts.sub` | software, research, projects, recipes, experiments, travel |
 | `media.subject` | none yet |
@@ -353,7 +353,8 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 
 1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The facts are checked in `src/lib/content/recipes.ts`: `title`, `year`, `course` and `servings` are needed, and `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.
 2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.
-3. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit.
+3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say "the rest of the butter".
+4. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.
 
 ### Refresh the saved numbers
 

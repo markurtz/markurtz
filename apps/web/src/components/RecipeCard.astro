@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A recipe: a framed photo card like a Lab project's (year, title, then its total time and
-// servings), with its Add to cook button over the photo.
+// servings), with its Add to cook button over the photo. Without a photo it shows `art`, an
+// animated drawing that plays when the card is pointed at.
 import CookToggle from "./CookToggle.astro";
 import PhotoCard from "./PhotoCard.astro";
 import { recipeFactsLine } from "../lib/cards";
@@ -11,10 +12,12 @@ import type { Recipe } from "../lib/content";
 
 interface Props {
   recipe: Recipe;
+  /** The drawing it shows when it has no photo (a page-art subject). */
+  art?: string | undefined;
   withId?: boolean;
 }
 
-const { recipe: r, withId = true } = Astro.props;
+const { recipe: r, art, withId = true } = Astro.props;
 const { ctx } = Astro.locals;
 ---
 
@@ -24,7 +27,8 @@ const { ctx } = Astro.locals;
   eye={String(r.year)}
   title={r.title}
   desc={recipeFactsLine(r)}
-  photos={r.image ? [r.image] : []}
+  photos={!art && r.image ? [r.image] : []}
+  art={art}
 >
   <CookToggle slot="action" slug={r.slug} title={r.title} round />
 </PhotoCard>

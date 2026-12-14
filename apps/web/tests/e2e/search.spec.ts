@@ -40,12 +40,12 @@ test.describe("the search pop-up", { tag: "@smoke" }, () => {
     await s.open.click();
     await expect(s.dialog).toBeVisible();
     await expect(s.box).toBeFocused();
-    await s.box.fill("pancakes");
-    await expect(s.options.first()).toContainText("Buttermilk pancakes");
+    await s.box.fill("carnitas");
+    await expect(s.options.first()).toContainText("Carnitas");
     await expect(s.status).toHaveText(/\d+ results?/);
     await expect(s.box).toHaveAttribute("aria-expanded", "true");
     await s.box.press("Enter");
-    await expect(page).toHaveURL(/\/lab\/recipes\/buttermilk-pancakes\/$/);
+    await expect(page).toHaveURL(/\/lab\/recipes\/carnitas\/$/);
     expect(await csp()).toEqual([]);
   });
 
@@ -158,12 +158,12 @@ test.describe("the not-found page's box", { tag: "@sanity" }, () => {
   test("searches the whole site in the pop-up, with the words typed there", async ({ page }) => {
     await page.goto("./no-such-page/");
     const box = page.getByRole("search").getByRole("searchbox");
-    await box.fill("pancakes");
+    await box.fill("carnitas");
     await box.press("Enter");
     const s = parts(page);
     await expect(s.dialog).toBeVisible();
-    await expect(s.box).toHaveValue("pancakes");
-    await expect(s.options.first()).toContainText("Buttermilk pancakes");
+    await expect(s.box).toHaveValue("carnitas");
+    await expect(s.options.first()).toContainText("Carnitas");
   });
 });
 

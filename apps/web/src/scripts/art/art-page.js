@@ -18,7 +18,7 @@ if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
  {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","laptop","devices"]},
- {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","experiments","workshop","builds","designs","code"]},
+ {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","rec-grinder","rec-whisk","experiments","workshop","builds","designs","code"]},
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
@@ -40,6 +40,10 @@ const CFG={
  "post-text":{skip:[4,5,6,7,8,9]},
  "post-photo":{skip:[1,2,6,7,8,9,10,11],jout:[1570,498.75]},
  "post-code":{skip:[9,10,11,12,13,14],jout:[1609.38,515.63]}};
+/* pictures that tell their own small story (recipe card placeholders): each subject's script brings its settings and
+   its motion, MOT[k](stage, phase, q), which takes the place of the working loop. A subject's settings may add env
+   (points the picture reaches while it moves, so field rows stop around them), jin and host (part -> the part it rides with). */
+const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=Object.assign({},CFG[k],AM[k].cfg);MOT[k]=AM[k].mot;}
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */
@@ -99,7 +103,7 @@ function plan(r,jin,jout,cfg,U){
     else{o.rev=dist(pen,i.b)<dist(pen,i.a);if(p===last||(!last&&p===jout.p&&!left.length))o.rev=dist([jout.x,jout.y],i.a)<dist([jout.x,jout.y],i.b);pen=o.rev?i.a:i.b;}
     segs.push(o);}
   const side=p=>{const i=info(p);return {p,L:LEN.get(p),rev:!i.closed&&i.a[0]>i.b[0],s0:0,closed:i.closed,kids:[]};};
-  for(const k of kids){let h=segs[0],bd=1e9;for(const o of segs){const d=near(o.p,k.c).d;if(d<bd){bd=d;h=o;}}const ko=side(k);if(!ko.closed&&!h.closed){const hs=h.rev?info(h.p).b:info(h.p).a,i=info(k);ko.rev=dist(hs,i.b)<dist(hs,i.a);}h.kids.push(ko);}
+  for(const k of kids){let h=segs[0],bd=1e9;for(const o of segs){const d=near(o.p,k.c).d;if(d<bd){bd=d;h=o;}}const hk=cfg.host&&cfg.host[r.parts.indexOf(k)];if(hk!=null)h=segs.find(o=>o.p===r.parts[hk])||h;const ko=side(k);if(!ko.closed&&!h.closed){const hs=h.rev?info(h.p).b:info(h.p).a,i=info(k);ko.rev=dist(hs,i.b)<dist(hs,i.a);}h.kids.push(ko);}
   let tot=0;segs.forEach(o=>{o.E=o.split?o.L/2:o.L;o.a0=tot;tot+=o.E;o.a1=tot;});segs.forEach(o=>{o.a0/=tot||1;o.a1/=tot||1;});segs.len=tot;
   segs.content=r.parts.filter((p,i)=>skip.includes(i)).map(side);return segs;
 }
@@ -108,16 +112,16 @@ function mkStage(host,k){
   host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
   const cfg=CFG[k]||{},r=window.ArtMotion.rig(svg,"x/"+k),id=cfg.id||window.ArtMotion.PICK[k]||"A";
-  window.ArtMotion.pose(r,0,id);
+  if(!MOT[k])window.ArtMotion.pose(r,0,id);
   const bg=document.createElementNS(SVGNS,"g"),lg=document.createElementNS(SVGNS,"g"),tip=document.createElementNS(SVGNS,"path");
   r.oAttrs.forEach(a=>lg.setAttribute(a.name,a.value));lg.style.stroke="var(--mk)";
   const mk=()=>r.copyT.map(t=>{const p=document.createElementNS(SVGNS,"path");if(t)p.setAttribute("transform",t);p.setAttribute("pathLength","1");lg.appendChild(p);return p;});
   const inP=mk(),outP=mk();svg.insertBefore(lg,svg.firstChild);svg.insertBefore(bg,svg.firstChild);
   const mid=document.createElementNS(SVGNS,"path");mid.setAttribute("fill","none");mid.setAttribute("stroke","none");svg.appendChild(mid);
   tip.setAttribute("class","tip");tip.setAttribute("stroke-width",f1(M[k].U*1.2));svg.appendChild(tip);
-  bg.innerHTML=Field2.build(vb,M[k],{motif:MOTIF[k]});
+  bg.innerHTML=Field2.build(vb,cfg.env?Object.assign({},M[k],{pts:M[k].pts.concat(cfg.env)}):M[k],{motif:MOTIF[k]});
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
-  if(cfg.jout)M[k].jout=cfg.jout;
+  if(cfg.jout)M[k].jout=cfg.jout;if(cfg.jin)M[k].jin=cfg.jin;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);
   const st={host,k,cfg,vb,svg,r,id,mode:host.dataset.pageArtMode||"loop",inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
   stages.push(st);io.observe(host);draw(st,RM.matches?-1:0);return st;
@@ -139,7 +143,7 @@ function icon(st,a,e){
   if(a>=1&&e<=0){if(st.clean)return;st.clean=true;for(const o of st.segs){clearSeg(o);o.kids.forEach(clearSeg);}st.segs.content.forEach(clearSeg);return;}
   st.clean=false;
   for(const o of st.segs){const w=[o.a0,o.a1],pa=cl(a,w),pe=cl(e,w);setSeg(o,pa,pe);for(const k of o.kids)setSeg(k,pa,pe);}
-  for(const c of st.segs.content){if(e>0&&e<1)setSeg(c,1,e);else clearSeg(c);}
+  for(const c of st.segs.content){if(c.p.wrap.style.visibility==="hidden"){clearSeg(c);continue;}if(e>0&&e<1)setSeg(c,1,e);else clearSeg(c);}
 }
 function extras(st,on){for(const x of st.r.extras||[]){if(x&&x.style)x.style.visibility=on?"":"hidden";}}
 /* where the marker tip is right now, in picture coordinates */
@@ -156,7 +160,8 @@ function draw(st,t){
   const A=window.ArtMotion,T=st.T,c=st.cfg,still=t<0,P=c.p||[0,1],rest=c.rest||0;
   const a=still?1:cl(t,T.ic),e=still?0:cl(t,T.eIc),ph=still?"post":(e>=1||t<=T.fn[0])?"pre":t<T.fn[1]?"fn":"post",q=cl(t,T.fn);
   /* pre: content the marker does not draw is held back. fn: the working loop plays once. post: the finished still. */
-  if(ph==="fn"){st.r.lastSig="";A.pose(st.r,P[0]+(P[1]-P[0])*q,st.id);}
+  if(MOT[st.k])MOT[st.k](st,ph,q);
+  else if(ph==="fn"){st.r.lastSig="";A.pose(st.r,P[0]+(P[1]-P[0])*q,st.id);}
   else if(st.ph!==ph){st.r.lastSig="";A.pose(st.r,ph==="pre"?P[0]:rest,st.id);}
   if(st.ph!==ph){st.ph=ph;extras(st,ph==="fn");}
   if(c.grow!=null){const p=st.r.parts[c.grow],s=ph==="pre"?0:ph==="fn"?ez(Math.min(1,q/.8)):1,b=p.bb,tr=`translate(${f1((b[0]+b[2])/2)} ${f1(b[3])}) scale(${s.toFixed(3)}) translate(${f1(-(b[0]+b[2])/2)} ${f1(-b[3])})`;

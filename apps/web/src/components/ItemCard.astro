@@ -27,7 +27,7 @@ const { card, withId = true } = Astro.props;
 {card.kind === "paper" && <ResearchEntry paper={card.paper} withId={withId} />}
 {card.kind === "talk" && <TalkCard talk={card.talk} withId={withId} />}
 {card.kind === "project" && <ProjectCard project={card.project} withId={withId} />}
-{card.kind === "recipe" && <RecipeCard recipe={card.recipe} withId={withId} />}
+{card.kind === "recipe" && <RecipeCard recipe={card.recipe} art={card.art} withId={withId} />}
 {card.kind === "studio" && <StudioCard work={card.work} withId={withId} hover={false} />}
 {card.kind === "post" && <PostEntry post={card.post} />}
 {card.kind === "compact" && <CompactCard card={card.card} />}

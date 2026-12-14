@@ -9,18 +9,32 @@ strings:
   itemKicker: Cook · Maker · Tinkerer
   main: Mains
   side: Sides
-  dessert: Desserts
-  breakfast: Breakfast
-  drink: Drinks
+  salad: Salads
+  bread: Breads
+  starter: Starters
   sauce: Sauces
+  breakfast: Breakfast
+  dessert: Desserts
+  drink: Drinks
   chicken: Chicken
   beef: Beef
+  turkey: Turkey
+  pork: Pork
+  fish: Fish
+  pasta: Pasta
+  vegetarian: Vegetarian
+  flatbread: Flatbreads
+  potatoes: Potatoes
+  vegetables: Vegetables
 rows:
   filters:
     - [course, main, Mains]
     - [course, side, Sides]
-    - [course, dessert, Desserts]
-    - [course, breakfast, Breakfast]
-    - [course, drink, Drinks]
+    - [course, salad, Salads]
+    - [course, bread, Breads]
+    - [course, starter, Starters]
     - [course, sauce, Sauces]
+    - [course, breakfast, Breakfast]
+    - [course, dessert, Desserts]
+    - [course, drink, Drinks]
 ---

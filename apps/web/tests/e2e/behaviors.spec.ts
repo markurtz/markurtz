@@ -7,6 +7,22 @@
 // shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
+/**
+ * The recipe courses' rails and the groups of Mains, from the real recipes. Breakfast and Desserts
+ * have one recipe each, so they share a rail.
+ */
+const COURSES = [
+  "Mains",
+  "Sides",
+  "Salads",
+  "Breads",
+  "Starters",
+  "Sauces",
+  "Breakfast · Desserts",
+  "Drinks",
+];
+const MAIN_GROUPS = ["Chicken", "Beef", "Turkey", "Pork", "Pasta", "Vegetarian", "Flatbreads"];
+
 test(
   "a photo's embed page loads over its blurred preview with no CSP violation",
   { tag: "@sanity" },
@@ -111,20 +127,16 @@ test(
   async ({ page }) => {
     await page.goto("./lab/recipes/");
     await expect(page.locator("[data-list][data-enhanced]")).toBeAttached();
-    await expect(page.locator("[data-ptl] .rail-y")).toHaveText([
-      "Mains",
-      "Sides · Desserts",
-      "Breakfast · Sauces",
-    ]);
-    await expect(page.locator("#y-100 .rail-s")).toHaveText(["Chicken", "Beef"]);
-    await page.locator("#q").fill("chili");
+    await expect(page.locator("[data-ptl] .rail-y")).toHaveText(COURSES);
+    await expect(page.locator("#y-100 .rail-s")).toHaveText(MAIN_GROUPS);
+    await page.locator("#q").fill("carnitas");
     await expect(page.locator("[data-ptl] .rail-y:visible")).toHaveText(["Mains"]);
-    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Beef"]);
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Pork"]);
     await page.locator("#q").fill("");
-    await page.locator('.seg a[data-value="side"]').click();
+    await page.locator('.seg a[data-value="salad"]').click();
     await expect(page.locator("[data-ptl] .rail-s:visible")).toHaveCount(0);
     await page.locator('.seg a[data-value="main"]').click();
-    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Chicken", "Beef"]);
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(MAIN_GROUPS);
   },
 );
 
@@ -345,7 +357,8 @@ test(
   "a recipe scales from a quick pick, a typed scale or a number of servings, and remembers it",
   { tag: "@sanity" },
   async ({ page }) => {
-    await page.goto("./lab/recipes/buttermilk-pancakes/");
+    // A real recipe for four, whose first ingredient is 1 cup of quinoa.
+    await page.goto("./lab/recipes/mediterranean-quinoa-salad/");
     const aids = page.locator("[data-rc-aids]");
     const custom = aids.getByRole("textbox", { name: "Scale by" });
     const servings = aids.getByRole("textbox", { name: "Servings" });
@@ -358,7 +371,7 @@ test(
 
     await servings.fill("6");
     await expect(custom).toHaveValue("1.5");
-    await expect(flour).toHaveText("3 cups");
+    await expect(flour).toHaveText("1 ½ cups");
     await expect(fact).toHaveText("6");
     await expect(pick("1×")).toHaveAttribute("aria-pressed", "false");
 
@@ -379,7 +392,7 @@ test(
     await pick("2×").click();
     await expect(servings).toHaveValue("8");
     await expect(custom).toHaveValue("2");
-    await expect(flour).toHaveText("4 cups");
+    await expect(flour).toHaveText("2 cups");
     await page.reload();
     await expect(servings).toHaveValue("8");
     await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
@@ -390,7 +403,8 @@ test.describe("cooking", { tag: "@sanity" }, () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 400 });
-    await page.goto("./lab/recipes/weeknight-chili/");
+    // A real recipe of five steps: the first has a 5 to 6 minute timer, the third two ingredients.
+    await page.goto("./lab/recipes/refried-black-beans/");
     await page.getByRole("button", { name: "Cook mode" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -398,10 +412,10 @@ test.describe("cooking", { tag: "@sanity" }, () => {
     await expect(dialog.getByText("Step 1 of 5")).toBeVisible();
 
     // A timer keeps running in the strip after moving on with the arrow key.
-    await dialog.getByRole("button", { name: /^Start 8.10 minutes timer$/ }).click();
+    await dialog.getByRole("button", { name: /^Start 5.6 minutes timer$/ }).click();
     const strip = dialog.getByRole("group", { name: "Running timers" });
     await expect(strip).toContainText("Step 1");
-    await expect(strip).toContainText(/9:\d\d|10:00/);
+    await expect(strip).toContainText(/5:\d\d|6:00/);
     await page.keyboard.press("ArrowRight");
     await expect(dialog.getByText("Step 2 of 5")).toBeVisible();
     const before = await strip.textContent();
@@ -412,7 +426,7 @@ test.describe("cooking", { tag: "@sanity" }, () => {
     await dialog.getByRole("button", { name: "Steps" }).click();
     await dialog.getByRole("button", { name: /^3 / }).click();
     await expect(dialog.getByText("Step 3 of 5")).toBeVisible();
-    await expect(dialog.locator("[data-ck-ings] li")).toHaveCount(3);
+    await expect(dialog.locator("[data-ck-ings] li")).toHaveCount(2);
     expect(await axeViolations(page)).toEqual([]);
     const main = dialog.locator("[data-ck-main]");
     expect(
@@ -433,8 +447,8 @@ test.describe("cooking", { tag: "@sanity" }, () => {
     page,
   }) => {
     await page.goto("./lab/recipes/");
-    await page.getByRole("button", { name: "Add Weeknight chili to cook" }).click();
-    await page.getByRole("button", { name: "Add Blistered green beans to cook" }).click();
+    await page.getByRole("button", { name: "Add Refried black beans to cook" }).click();
+    await page.getByRole("button", { name: "Add Broccoli rabe to cook" }).click();
     const tray = page.getByRole("region", { name: "Cooking together" });
     await expect(tray.getByRole("listitem")).toHaveCount(2);
     await tray.getByRole("link", { name: "Start cooking" }).click();
@@ -442,23 +456,23 @@ test.describe("cooking", { tag: "@sanity" }, () => {
 
     const panels = page.locator("[data-ck-panel]");
     await expect(panels).toHaveCount(2);
-    const [chili, beans] = [panels.nth(0), panels.nth(1)];
-    await expect(chili).toBeVisible();
+    const [beans, rabe] = [panels.nth(0), panels.nth(1)];
     await expect(beans).toBeVisible();
-    await chili.getByRole("button", { name: "Next" }).click();
-    await expect(chili.getByText("Step 2 of 5")).toBeVisible();
-    await expect(beans.getByText(/^Step 1 of \d+$/)).toBeVisible();
-
-    await chili.getByRole("button", { name: /^Start 5 minutes timer$/ }).click();
+    await expect(rabe).toBeVisible();
     await beans.getByRole("button", { name: "Next" }).click();
-    await beans
-      .getByRole("button", { name: /^Start \d+ minutes timer$/ })
+    await expect(beans.getByText("Step 2 of 5")).toBeVisible();
+    await expect(rabe.getByText(/^Step 1 of \d+$/)).toBeVisible();
+
+    await beans.getByRole("button", { name: /^Start 30 seconds timer$/ }).click();
+    await rabe.getByRole("button", { name: "Next" }).click();
+    await rabe
+      .getByRole("button", { name: /^Start .+ timer$/ })
       .first()
       .click();
     const strip = page.getByRole("group", { name: "Running timers" });
     await expect(strip.getByRole("listitem")).toHaveCount(2);
-    await expect(strip).toContainText("Weeknight chili, step 2");
-    await expect(strip).toContainText("Blistered green beans");
+    await expect(strip).toContainText("Refried black beans, step 2");
+    await expect(strip).toContainText("Broccoli rabe");
     await expect(page.locator("[data-ck-shop] li").filter({ hasText: "garlic" })).toHaveCount(1);
     // At the top, where the sticky site header covers nothing.
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -466,10 +480,10 @@ test.describe("cooking", { tag: "@sanity" }, () => {
 
     // On a phone, one recipe at a time behind its button.
     await page.setViewportSize({ width: 390, height: 800 });
+    await expect(rabe).toBeHidden();
+    await page.getByRole("button", { name: "Broccoli rabe", exact: true }).click();
+    await expect(rabe).toBeVisible();
     await expect(beans).toBeHidden();
-    await page.getByRole("button", { name: "Blistered green beans", exact: true }).click();
-    await expect(beans).toBeVisible();
-    await expect(chili).toBeHidden();
   });
 });
 

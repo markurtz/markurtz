@@ -149,6 +149,444 @@ images:
     widths:
       - 800
     placeholder: true
+  - key: lab/recipes/avocado-lime-crema/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/biscuits/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/blackberry-mojito/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/braised-beef/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/breakfast-sandwiches/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/broccoli-rabe/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/brown-butter-mashed-potatoes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/burgers/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/butternut-squash-mac-and-cheese/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/butternut-squash-ravioli/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/carnitas/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/chili/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/chimichurri-mushroom-kebabs/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/chimichurri-steak-kebabs/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/chorizo-sopes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/cilantro-chimichurri/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/cilantro-lime-rice/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/coconut-curry-lentils/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/dinner-rolls/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/dragon-fruit-mojito/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/elote/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/fennel-sausage-flatbread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/focaccia-muffins/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/fondant-potatoes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/french-onion-dip/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/fresh-pasta-dough/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/fresh-spring-rolls/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/garlic-hummus/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/garlic-mashed-potatoes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/garlic-noodles/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/gooey-butter-cake/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/grilled-mexican-steak/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/guacamole/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/halloween-vodka-soda/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/hash-browns/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/honey-dijon-brussels-sprouts/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/jicama-orange-salad/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/lemon-garlic-roasted-potatoes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/maple-balsamic-brussels-sprouts/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/maple-bourbon-smoked-turkey/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/maple-roasted-cauliflower/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/mediterranean-grilled-chicken-melt/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/mediterranean-quinoa-salad/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/mexican-grilled-chicken/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/miso-ramen/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/multigrain-bread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/pao-de-queijo/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/pasta-house-salad/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/peanut-dipping-sauce/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/pico-de-gallo/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/pinto-beans/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/pita-bread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/potato-chips/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/refried-black-beans/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/roasted-carrots-whipped-maple-ricotta/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/roasted-garlic-herb-bread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/rosemary-lemon-brussels-sprouts/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/sage-brown-butter-mushroom-sauce/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/salmon-quinoa-salad/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/smashed-yuzu-garlic-cucumbers/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/smoked-mac-and-cheese/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/smoked-pulled-pork/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/sourdough-flatbread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/spanish-red-sangria/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/spinach-artichoke-dip/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/steak-with-red-wine-mushroom-sauce/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/steamed-jasmine-rice/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/sweet-potato-rolls/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/taco-night/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/truffle-garlic-mayo/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/wild-mushroom-flatbread/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/yuzu-ginger-dipping-sauce/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/yuzu-larb-chicken-lettuce-wraps/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
 films:
   - key: studio/antarctica/film
     width: 960

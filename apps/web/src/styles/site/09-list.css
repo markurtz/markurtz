@@ -368,6 +368,10 @@
   .rail-sub:first-of-type {
     grid-row: 1;
   }
+  /* The rows keep their column when a part has no heading (a main with no group). */
+  .rail-sub > .view {
+    grid-column: 2;
+  }
   .rail-s {
     position: sticky;
     top: calc(90px + var(--rail-h));
