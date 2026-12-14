@@ -7,7 +7,7 @@ strings:
   noun: projects
   one: project
   itemKicker: Woodworker · Builder · Maker
-  soon: Coming soon
+  soon: In the works
 rows:
   filters:
     - [plans, with-plans, With plans]

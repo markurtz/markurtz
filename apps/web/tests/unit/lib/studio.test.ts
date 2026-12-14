@@ -150,7 +150,7 @@ describe("a work's lines", { tags: ["sanity"] }, () => {
       "coming soon",
       buildWork({ photos: [COMING_SOON] }),
       "Photographer · Creator · Traveler",
-      "A place · Jan 1–7, 2024 · Photos coming soon",
+      "A place · Jan 1–7, 2024 · No photos posted yet",
     ],
   ])("%s", (_name, work, kick, meta) => {
     expect(workKick(work)).toBe(kick);
@@ -250,7 +250,7 @@ describe("a trip's days", { tags: ["sanity"] }, () => {
     expect(storyDays([COMING_SOON], 4)).toEqual([
       {
         id: "day-1",
-        label: "Photos coming soon",
+        label: "No photos posted yet",
         sub: "",
         at: 0,
         items: [{ key: COMING_SOON, n: 4 }],
