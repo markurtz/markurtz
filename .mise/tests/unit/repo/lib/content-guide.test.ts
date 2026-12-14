@@ -151,7 +151,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
   });
 
   test("lists every checked label list, with empty lists marked", () => {
-    expect(guide).toContain("| `software.kind` | library, tool, app |");
+    expect(guide).toContain("| `software.kind` | library, tool, app, models |");
     expect(guide).toContain("| `media.subject` | none yet |");
   });
 

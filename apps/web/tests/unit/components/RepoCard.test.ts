@@ -35,6 +35,16 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".ext")).not.toBeNull();
   });
 
+  test("a project with no language, such as model releases, shows no language and links its page", async () => {
+    const c = await card({
+      lang: undefined,
+      kind: "models",
+      url: "https://huggingface.co/someone",
+    });
+    expect(c.querySelector(".lang")).toBeNull();
+    expect(c.querySelector("a")?.getAttribute("href")).toBe("https://huggingface.co/someone");
+  });
+
   test("a closed repo says Not public, links its page elsewhere, and has no GitHub mark", async () => {
     const c = await card({ closed: true, url: "https://x.test/", lang: "Go Lang" }, false);
     expect(c.className).toBe("card repo repo--closed");

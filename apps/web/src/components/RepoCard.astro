@@ -29,10 +29,12 @@ const t = useTranslations();
       <span class="repo-eye">
         {r.owner} · {r.closed ? t("repo.closedBadge") : r.role}
       </span>
-      <span class="lang">
-        <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
-        {r.lang}
-      </span>
+      {r.lang && (
+        <span class="lang">
+          <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
+          {r.lang}
+        </span>
+      )}
       <span class={`status status--${slug(r.status)}`}>{r.status}</span>
       <span>{fill("repo.since", { year: r.year })}</span>
     </p>

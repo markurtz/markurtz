@@ -14,9 +14,9 @@ const card = (body: string, title: string): string =>
   ).exec(body)?.[0] ?? "";
 
 describe("blog/index.astro", { tags: ["sanity"] }, () => {
-  test("an archived post is listed with no link and an Archived label", async () => {
+  test("a post whose original is gone links its archived copy", async () => {
     const c = card((await renderRoute(FILE)).body, "Removing Billions of Parameters");
-    expect(c).not.toContain("<a ");
+    expect(c).toContain('href="https://web.archive.org/');
     expect(c).toContain(">Archived<");
   });
 

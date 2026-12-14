@@ -14,7 +14,8 @@ describe("professional/speaking.astro", { tags: ["sanity"] }, () => {
     const { body } = await renderRoute(FILE);
     expect(body).toMatch(/Webinar · Aug 2026/);
     expect(body).toMatch(/Talk · Mar 2024/);
-    expect(body).toMatch(/Webinar · 2023/);
+    expect(body).toMatch(/Webinar · Jun 2023/);
+    expect(body).toMatch(/Talk · 2022/);
     expect(body).not.toMatch(/Keynote ·/);
     expect(body).toMatch(/practicalai\/221" rel="noopener">Episode page/);
     expect(body).toMatch(/1744402216627001ABKC" rel="noopener">Session page/);

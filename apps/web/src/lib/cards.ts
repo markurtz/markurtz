@@ -293,7 +293,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       return {
         href: ctx.href(`professional/software/#${r.id}`),
         media: r.logo === "none" ? cover("software") : { ...cover("software"), logo: r.logo },
-        tag: { text: r.lang },
+        tag: r.lang ? { text: r.lang } : undefined,
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
       };
