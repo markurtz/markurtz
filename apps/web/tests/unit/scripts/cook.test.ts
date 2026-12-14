@@ -26,7 +26,6 @@ const t = useTranslations();
 const RECIPE: CookRecipe = {
   slug: "cake",
   title: "Cake",
-  href: "../cake/",
   weights: { flour: 120 },
   swaps: [[], [{ use: "honey", ratio: 0.75 }]],
   ingredients: [
@@ -41,7 +40,6 @@ const RECIPE: CookRecipe = {
 const BEANS: CookRecipe = {
   slug: "beans",
   title: "Beans",
-  href: "../beans/",
   weights: {},
   swaps: [[], [{ use: "shallot", ratio: 1 }], [], []],
   ingredients: [
@@ -82,7 +80,6 @@ const BEANS: CookRecipe = {
 const BARE: CookRecipe = {
   slug: "bare",
   title: "Bare",
-  href: "../bare/",
   weights: {},
   swaps: [],
   ingredients: [],
@@ -676,6 +673,11 @@ let togetherPage = "";
 const together = async (data: readonly CookRecipe[] = [BEANS, RECIPE, BARE]) => {
   document.body.innerHTML = togetherPage;
   $("[data-ck-data]").textContent = JSON.stringify(data);
+  // The page's own links, one for each recipe but the last.
+  $("[data-ck-links]").innerHTML = data
+    .slice(0, -1)
+    .map((r) => `<a data-ck-title data-ck-link="${r.slug}" href="../${r.slug}/">${r.title}</a>`)
+    .join("");
   const cook = await load();
   cook.initCookTogether();
   const root = $("[data-ck-together]");

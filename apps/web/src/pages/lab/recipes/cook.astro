@@ -27,7 +27,6 @@ const data: CookRecipe[] = recipes.map((r) => {
   return {
     slug: r.slug,
     title: r.title,
-    href: ctx.href(`lab/recipes/${r.slug}/`),
     weights: Object.fromEntries(
       names.flatMap((n) => {
         const g = r.weights[n] ?? weights[n];
@@ -80,6 +79,13 @@ const data: CookRecipe[] = recipes.map((r) => {
         </label>
       </div>
       <div class="ck-panels" data-ck-panels></div>
+      <div hidden data-ck-links>
+        {recipes.map((r) => (
+          <a data-ck-title data-ck-link={r.slug} href={ctx.href(`lab/recipes/${r.slug}/`)}>
+            {r.title}
+          </a>
+        ))}
+      </div>
       <div
         class="ck-timers ck-timers--page"
         role="group"

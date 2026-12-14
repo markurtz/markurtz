@@ -550,7 +550,6 @@ export type CookPart =
 export interface CookRecipe {
   readonly slug: string;
   readonly title: string;
-  readonly href: string;
   /** Grams in a cup, by ingredient (and by each swap's ingredient). */
   readonly weights: Readonly<Record<string, number>>;
   /** Each ingredient's swaps, by its number. */
@@ -786,11 +785,13 @@ export const initCookTogether = (): void => {
         const c = choicesOf(r.slug);
         const panel = (tpl?.content.firstElementChild?.cloneNode(true) ??
           document.createElement("section")) as HTMLElement;
-        const title = $<HTMLAnchorElement>("[data-ck-title]", panel);
-        if (title) {
-          title.textContent = r.title;
-          title.href = r.href;
-        }
+        // The page draws each recipe's link itself, so no address is built here from data.
+        const title = $<HTMLElement>("[data-ck-title]", panel);
+        const link = $$<HTMLAnchorElement>("[data-ck-link]").find(
+          (a) => a.dataset["ckLink"] === r.slug,
+        );
+        if (title && link) title.replaceWith(link.cloneNode(true));
+        else if (title) title.textContent = r.title;
         const ov = $<HTMLElement>("[data-ck-ov]", panel);
         let n = Math.min(Math.max(0, at[r.slug] ?? 0), r.steps.length - 1);
         const show = (): void => {
