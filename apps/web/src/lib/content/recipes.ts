@@ -63,6 +63,8 @@ export const recipeFacts = (labels: Labels) => {
     /** How large its card is in the list, as for Studio's albums. */
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     image: text.optional(),
+    /** Photo numbers media:studio --prune removed, which it never gives out again. */
+    retired: z.array(z.number().int().positive()).optional(),
     video: text.optional(),
     /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
     gear: z.array(text).default([]),

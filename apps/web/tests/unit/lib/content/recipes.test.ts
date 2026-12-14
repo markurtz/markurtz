@@ -211,6 +211,11 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     expect(() => readRecipes(root, labels, gear)).toThrow(/A spoon/);
   });
 
+  test("photo numbers media:studio --prune retired are allowed in the facts", () => {
+    expect(read("Toast @bread{2}.", `${FACTS}\nretired: [1, 3]`).retired).toEqual([1, 3]);
+    expect(issuesOf("Toast @bread{2}.", `${FACTS}\nretired: [0]`)[0]).toMatch(/^retired\.0: /);
+  });
+
   test("a recipe's own cup weights are kept, and default to none", () => {
     const r = read("Mix @flour{1%cup}.", `${FACTS}\nweights:\n  flour: 125`);
     expect(r.weights).toEqual({ flour: 125 });

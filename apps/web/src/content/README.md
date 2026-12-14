@@ -127,6 +127,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `img` | yes | text or nothing (`null`) | Its cover picture's key in media.yaml, or null for the grid drawing. |
 | `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
+| `retired` | no | a list of a whole number | Photo numbers media:studio --prune removed, which it never gives out again. |
 | `yt` | no | text | Its YouTube video's id. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
