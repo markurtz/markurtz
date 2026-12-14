@@ -19,7 +19,12 @@ export type Card =
   | { readonly kind: "paper"; readonly paper: Paper }
   | { readonly kind: "talk"; readonly talk: Talk }
   | { readonly kind: "project"; readonly project: Project }
-  | { readonly kind: "recipe"; readonly recipe: Recipe }
+  | {
+      readonly kind: "recipe";
+      readonly recipe: Recipe;
+      /** The animated drawing a recipe without a photo shows (a page-art subject). */
+      readonly art?: string | undefined;
+    }
   | { readonly kind: "studio"; readonly work: Work }
   | { readonly kind: "post"; readonly post: Post }
   | { readonly kind: "compact"; readonly card: CompactCard }

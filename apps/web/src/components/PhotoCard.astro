@@ -4,7 +4,8 @@
 
 // A photo card: framed (photo, then a panel with eyebrow, title and one line) or, with `over`, the
 // title on the photo. Three or more photos make a mosaic; a film leads it. With `gridArt`, a
-// pattern stands in for a photo. The `action` slot puts a control over the photo, above the card's link.
+// pattern stands in for a photo; with `art`, an animated drawing does. The `action` slot puts a control over the photo, above the card's link.
+import ArtPic from "./ArtPic.astro";
 import GridArt from "./GridArt.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -26,6 +27,8 @@ interface Props {
   hover?: boolean;
   /** The words for the pattern that stands in when there is no photo yet. */
   gridArt?: string | undefined;
+  /** The animated drawing (a page-art subject) that stands in when there is no photo yet. */
+  art?: string | undefined;
 }
 
 const CARD_SIZES = "(min-width: 1000px) 33vw, (min-width: 640px) 50vw, 100vw";
@@ -44,6 +47,7 @@ const {
   priority = false,
   hover = true,
   gridArt,
+  art: drawing,
 } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
@@ -52,7 +56,7 @@ const play = hover && f !== null && f.src !== null;
 const tiles = film ? photos.slice(0, 2) : photos.slice(0, 3);
 const shown = (film ? 1 : 0) + tiles.length;
 const rest = (film ? 1 : 0) + photos.length - shown;
-const art = Boolean(gridArt);
+const art = Boolean(gridArt) || Boolean(drawing);
 const mosaic = !art && shown >= 3;
 const [a, b, d] = film ? [undefined, ...tiles] : tiles;
 ---
@@ -64,7 +68,11 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
   <div class="gc-media">
     <div class={`gc-main${mosaic ? " gc-mos" : ""}`}>
       {art ? (
-        <GridArt label={gridArt ?? ""} cells={12} />
+        drawing ? (
+          <ArtPic kind="covers" name={drawing} width={640} height={384} lazy />
+        ) : (
+          <GridArt label={gridArt ?? ""} cells={12} />
+        )
       ) : (
         <>
           {film && f ? (

@@ -147,9 +147,10 @@ export const recipeItems = (
   courses: readonly string[],
   groups: readonly string[] = [],
   words: Readonly<Record<string, string>> = {},
-): ListItem[] =>
-  list.map((r) => ({
-    card: { kind: "recipe", recipe: r },
+): ListItem[] => {
+  const art = recipeArt(list, courses, groups);
+  return list.map((r) => ({
+    card: { kind: "recipe", recipe: r, art: art.get(r.slug) },
     compact: {
       kind: "compact",
       card: {
@@ -166,6 +167,32 @@ export const recipeItems = (
     facets: { course: [r.course], tag: r.tags, diet: r.diet },
     priority: r.priority,
   }));
+};
+
+/** The animated drawings recipe cards without a photo take turns showing, in this order. */
+export const RECIPE_ART = ["rec-pot", "rec-grinder", "rec-whisk"] as const;
+
+/** Whether a recipe has a photo of its own (not the placeholder that stands in for one). */
+export const hasRecipePhoto = (r: Pick<Recipe, "image">): boolean =>
+  r.image !== undefined && content.media.images.some((m) => m.key === r.image && !m.placeholder);
+
+/**
+ * Which drawing each recipe without a photo shows: they take turns in the order the cards sit on
+ * the page (by course, then sub-group), so cards side by side show different ones.
+ *
+ * @returns Each such recipe's drawing, by its slug.
+ */
+export const recipeArt = (
+  list: readonly Recipe[],
+  courses: readonly string[],
+  groups: readonly string[] = [],
+): Map<string, string> => {
+  const rank = (r: Recipe): number => (r.group ? groups.indexOf(r.group) : -1);
+  const order = list
+    .filter((r) => !hasRecipePhoto(r))
+    .toSorted((a, b) => courses.indexOf(a.course) - courses.indexOf(b.course) || rank(a) - rank(b));
+  return new Map(order.map((r, i) => [r.slug, RECIPE_ART[i % RECIPE_ART.length] as string]));
+};
 
 /** The number the first course stands for in a recipe timeline. */
 export const COURSE_TOP = 100;
