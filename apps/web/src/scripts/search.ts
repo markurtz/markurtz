@@ -57,7 +57,7 @@ export const stem = (word: string): string => {
     .replace(/(?<=.{3})e$/, "")
     // "berries" and "berry" both end "berri".
     .replace(/y$/, "i");
-  // "runn" from "running": a doubled last consonant goes to one.
+  // "running" loses its ending and then one of its doubled last consonants, meeting "runs".
   return /([^aeiouls])\1$/.test(w) ? w.slice(0, -1) : w;
 };
 

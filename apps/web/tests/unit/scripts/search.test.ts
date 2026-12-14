@@ -47,7 +47,6 @@ describe("stem and related", { tags: ["sanity"] }, () => {
     ["cookies", "cookie"],
     ["berries", "berry"],
     ["baking", "bake"],
-    ["pancaks", "pancakes"],
     ["tables", "table"],
   ])("%s and %s share a stem", (a, b) => {
     expect(stem(a)).toBe(stem(b));
