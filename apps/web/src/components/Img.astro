@@ -34,13 +34,7 @@ const size = local ?? a;
 
 {preview && size ? (
   <span class={`pic${cls ? ` ${cls}` : ""}`}>
-    <img
-      class="pic-blur"
-      src={preview}
-      width={size.width}
-      height={size.height}
-      alt=""
-    />
+    <img class="pic-blur" src={preview} width={size.width} height={size.height} alt="" />
     {local ? (
       <Image
         src={local}
