@@ -276,6 +276,91 @@
   display: none;
 }
 
+/* Toolkit opened from a "From my toolkit" link: the line at the top, and each piece used */
+.tk-fors {
+  position: sticky;
+  top: 76px;
+  z-index: 5;
+}
+.tk-for {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-mark);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.tk-for[hidden] {
+  display: none;
+}
+.tk-for-t {
+  flex: 1 1 260px;
+  font-weight: 600;
+}
+html:has(.tk-for:not([hidden])) {
+  scroll-padding-top: 168px;
+}
+.tk-items li.is-used {
+  margin-inline: -10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--color-mark);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-mark) 12%, transparent);
+}
+.tk-used {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tk-used[hidden] {
+  display: none;
+}
+
+/* "From my toolkit" on a project, recipe or album */
+.tk-from {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.tk-from-h {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 10px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tk-from-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  list-style: none;
+}
+.tk-from-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
 /* Colophon type samples: classes in place of the mock's inline font styles, so the CSP needs no style hashes for them */
 .colo-sample--display {
   font-family: var(--font-display);

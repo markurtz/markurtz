@@ -12,6 +12,7 @@ import { getCollection } from "astro:content";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { readRecipes, readWeights } from "./recipes";
+import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
   Labels,
@@ -67,7 +68,7 @@ export const content = assemble({
 export const labels = (await document("labels")) as Labels;
 
 /** Every recipe, in course order, newest first in each (src/content/recipes/). */
-export const recipes = readRecipes(CONTENT_DIR, labels);
+export const recipes = readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit));
 
 /** Grams in a cup, by ingredient (src/content/weights.yaml). */
 export const weights = readWeights(CONTENT_DIR);

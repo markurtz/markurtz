@@ -8,7 +8,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { readLabels } from "../../../../src/lib/content/files";
+import { readCollections, readLabels } from "../../../../src/lib/content/files";
+import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import {
   readRecipe,
@@ -191,6 +192,23 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     expect(
       issuesOf("Spread @butter{1%tbsp}.", `${FACTS}\nswaps:\n  lard:\n    - use: ghee`),
     ).toEqual([`swaps: "lard" isn't an ingredient in the steps`]);
+  });
+
+  test("its gear defaults to none, and a name Toolkit doesn't list fails when Toolkit is given", () => {
+    expect(read("Toast @bread{2}.").gear).toEqual([]);
+    const gear = gearIndex(readCollections().toolkit);
+    const raw = file(`${FACTS}\ngear: [EOS R8, A spoon]`, "Toast @bread{2}.");
+    expect(readRecipe("recipes/toast.cook", "toast", raw, labels).gear).toEqual([
+      "EOS R8",
+      "A spoon",
+    ]);
+    expect(() => readRecipe("recipes/toast.cook", "toast", raw, labels, gear)).toThrow(
+      /gear: "A spoon" isn't in Toolkit/,
+    );
+    const root = tempDir();
+    mkdirSync(join(root, "recipes"));
+    writeFileSync(join(root, "recipes", "toast.cook"), raw);
+    expect(() => readRecipes(root, labels, gear)).toThrow(/A spoon/);
   });
 
   test("a recipe's own cup weights are kept, and default to none", () => {

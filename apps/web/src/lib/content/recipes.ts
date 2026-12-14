@@ -19,6 +19,7 @@ import { z } from "zod";
 import { ContentError } from "./load.ts";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
+import { gearIssues, type Gear } from "../toolkit.ts";
 
 /** The recipes folder, inside the content folder. */
 export const RECIPES_DIR = "recipes";
@@ -63,6 +64,8 @@ export const recipeFacts = (labels: Labels) => {
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     image: text.optional(),
     video: text.optional(),
+    /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
+    gear: z.array(text).default([]),
     source: z.strictObject({ label: text, url: z.url().optional() }).optional(),
     /** Alternatives, by the ingredient they replace. */
     swaps: z
@@ -180,8 +183,15 @@ const split = (file: string, raw: string): { facts: unknown; body: string } => {
  * @param slug Its name without `.cook`.
  * @param raw Its text.
  * @param labels The labels file.
+ * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
  */
-export const readRecipe = (file: string, slug: string, raw: string, labels: Labels): Recipe => {
+export const readRecipe = (
+  file: string,
+  slug: string,
+  raw: string,
+  labels: Labels,
+  gear?: ReadonlyMap<string, Gear>,
+): Recipe => {
   const { facts, body } = split(file, raw);
   const checked = recipeFacts(labels).safeParse(facts);
   if (!checked.success)
@@ -229,6 +239,7 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
     if (i.amount && i.amount.unit && !/^[a-z ]+$/i.test(i.amount.unit))
       issues.push(`${i.name}: the unit "${i.amount.unit}" can't be read`);
   if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
+  if (gear) issues.push(...gearIssues(gear, f.gear));
   if (issues.length > 0) throw new ContentError(file, issues);
   const notes: string[] = [];
   // Steps number through the whole recipe, not per part.
@@ -292,8 +303,13 @@ export const readRecipe = (file: string, slug: string, raw: string, labels: Labe
  *
  * @param root The content folder.
  * @param labels The labels file.
+ * @param gear Toolkit's gear, to check each recipe's list against.
  */
-export const readRecipes = (root: string, labels: Labels): Recipe[] => {
+export const readRecipes = (
+  root: string,
+  labels: Labels,
+  gear?: ReadonlyMap<string, Gear>,
+): Recipe[] => {
   const dir = join(root, RECIPES_DIR);
   if (!existsSync(dir)) return [];
   const list = readdirSync(dir)
@@ -304,6 +320,7 @@ export const readRecipes = (root: string, labels: Labels): Recipe[] => {
         f.replace(/\.cook$/, ""),
         readFileSync(join(dir, f), "utf8"),
         labels,
+        gear,
       ),
     );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
