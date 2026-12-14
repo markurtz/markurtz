@@ -61,8 +61,9 @@ describe("Img", { tags: ["sanity"] }, () => {
       const [blur, photo] = [...pic.children] as HTMLElement[];
       expect(blur?.className).toBe("pic-blur");
       expect(blur?.getAttribute("src")).toBe(imageByKey(key).preview);
+      // The empty alt already hides it; aria-hidden on top isn't allowed on an image with no role.
       expect(blur?.getAttribute("alt")).toBe("");
-      expect(blur?.getAttribute("aria-hidden")).toBe("true");
+      expect(blur?.hasAttribute("aria-hidden")).toBe(false);
       expect([blur?.getAttribute("width"), blur?.getAttribute("height")]).toEqual([
         photo?.getAttribute("width"),
         photo?.getAttribute("height"),
