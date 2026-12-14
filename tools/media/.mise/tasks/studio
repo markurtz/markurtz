@@ -18,7 +18,7 @@
 #USAGE arg "[folder]" help="The folder of photos and films"
 set -euo pipefail
 # A folder, GPS track or alt-text file is named from where the command was typed.
-from_here() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "${MISE_ORIGINAL_CWD:-$PWD}" "$1" ;; esac }
+from_here() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "${MISE_ORIGINAL_CWD:-$PWD}" "$1" ;; esac; }
 # The tool reads and writes the site's content by its path from the repo's root, so it runs there.
 cd "$MISE_MONOREPO_ROOT"
 if [ -z "${PUBLIC_MEDIA_BASE:-}" ]; then
