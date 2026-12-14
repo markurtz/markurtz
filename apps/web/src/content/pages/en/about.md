@@ -17,4 +17,4 @@ When AlexNet came out in 2012, I got hooked on deep learning and wanted to know 
 
 That led to a run of startups, Burst and Aisle411 among them, and then six years at Neural Magic, where I went from engineering manager to CTO. I joined Red Hat when it acquired Neural Magic in January 2025. Today I work on open-source tools in the vLLM project, along with a few open-source projects of my own.
 
-Outside of work, I build furniture, 3D-print parts for around the house, cook and travel to take photos. The Lab and Studio pages have the results.
+Outside of work, I build furniture, design and 3D-print parts for around the house, cook and travel to take photos. The Lab and Studio pages have the results.

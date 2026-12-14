@@ -11,7 +11,6 @@ build:
   materials: SPF lumber
   tools: "Ryobi table saw, miter saw, drills and sanders"
 design:
-  status: Coming soon
   plans: soon
 ---
 
