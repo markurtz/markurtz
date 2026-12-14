@@ -30,7 +30,9 @@ export const searchIndex = (): AstroIntegration => ({
       const heading = /data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}";
       await Promise.all(
         [...studio.matchAll(/data-tag="([^"]+)" data-name="([^"]+)"/g)].map(
-          ([, value = "", name = ""]) => {
+          // Both groups always match.
+          (m) => {
+            const [, value, name] = m as unknown as [string, string, string];
             const title = heading.replace("{tag}", name);
             return index.addCustomRecord({
               url: `/studio/?tag=${value}`,

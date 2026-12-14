@@ -111,8 +111,18 @@ export const isShortcut = (
   e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
 ): boolean => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
-/** Wires the search button, its shortcut and the dialog, on pages that have them. */
-export const initSearch = (): void => {
+/** What a failed search or load comes to: nothing, and the next one tries again. */
+const ignore = (): undefined => undefined;
+
+/** Loads Pagefind's script from the site. */
+const importIndex = (url: string): Promise<unknown> => import(/* @vite-ignore */ url);
+
+/**
+ * Wires the search button, its shortcut and the dialog, on pages that have them.
+ *
+ * @param loadScript How Pagefind's script is loaded: by its address, from the site.
+ */
+export const initSearch = (loadScript: (url: string) => Promise<unknown> = importIndex): void => {
   const button = $<HTMLButtonElement>("[data-search-open]");
   const dialog = $<HTMLDialogElement>("[data-search-dialog]");
   if (!button || !dialog) return;
@@ -126,6 +136,8 @@ export const initSearch = (): void => {
   button.hidden = false;
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", dialog.getAttribute("aria-label") ?? "");
+  // The words the box shows while empty, given back when it is emptied.
+  const hint = status.textContent.trim();
   // The site's base path: the body's root is relative to the page.
   const root = new URL(document.body.dataset["root"] ?? "/", location.href).pathname;
   let pagefind: Promise<Pagefind> | undefined;
@@ -133,7 +145,7 @@ export const initSearch = (): void => {
 
   const load = (): Promise<Pagefind> => {
     pagefind ??= (async () => {
-      const pf = (await import(/* @vite-ignore */ `${root}pagefind/pagefind.js`)) as Pagefind;
+      const pf = (await loadScript(`${root}pagefind/pagefind.js`)) as Pagefind;
       await pf.options({ baseUrl: root, excerptLength: 16 });
       pf.init();
       return pf;
@@ -193,7 +205,7 @@ export const initSearch = (): void => {
       list.innerHTML = "";
       none.hidden = true;
       input.setAttribute("aria-expanded", "false");
-      status.textContent = status.dataset["hint"] ?? "";
+      status.textContent = hint;
       return;
     }
     const pf = await load();
@@ -213,7 +225,7 @@ export const initSearch = (): void => {
 
   const open = (): void => {
     if (!dialog.open) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      opener = document.activeElement as HTMLElement | null;
       dialog.showModal();
     }
     input.focus();
@@ -222,14 +234,13 @@ export const initSearch = (): void => {
       status.textContent = uiText("search.loading");
       load()
         .then(() => {
-          if (!input.value.trim()) status.textContent = status.dataset["hint"] ?? "";
+          if (!input.value.trim()) status.textContent = hint;
           return undefined;
         })
-        .catch(() => undefined);
+        .catch(ignore);
     }
   };
 
-  status.dataset["hint"] = status.textContent?.trim() ?? "";
   button.addEventListener("click", open);
   addEventListener("keydown", (e) => {
     if (isShortcut(e)) {
@@ -252,7 +263,7 @@ export const initSearch = (): void => {
     options()[active]?.click();
   });
   input.addEventListener("input", () => {
-    run().catch(() => undefined);
+    run().catch(ignore);
   });
   // A search box elsewhere on the page, such as the not-found page's, opens this one with its words.
   // Without JavaScript it submits as a plain form instead.
@@ -261,7 +272,7 @@ export const initSearch = (): void => {
       e.preventDefault();
       input.value = new FormData(form).get("q")?.toString() ?? "";
       open();
-      run().catch(() => undefined);
+      run().catch(ignore);
     });
   input.addEventListener("keydown", (e) => {
     // A search box clears itself on Escape; here Escape closes the dialog, as everywhere else.

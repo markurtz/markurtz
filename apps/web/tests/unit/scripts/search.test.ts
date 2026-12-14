@@ -82,6 +82,10 @@ describe("relevant", { tags: ["sanity"] }, () => {
     expect(relevant(page("Photos from Reykjavik.", [2]), "reykjavík")).toBe(true);
   });
 
+  test("drops a result whose match points past the page's words", () => {
+    expect(relevant(page("Chewy cookies", [9]), "cookie")).toBe(false);
+  });
+
   test("drops a result Pagefind matched on a shortened query", () => {
     expect(relevant(page("Photos and films I've taken", [3]), "vegetarian")).toBe(false);
     expect(relevant(page("Scholar (goes to another site). X (goes", [5]), "xqzvw")).toBe(false);
