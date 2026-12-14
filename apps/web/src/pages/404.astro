@@ -37,7 +37,13 @@ const s = copy.strings ?? {};
       {copy.kicker && <KickLine text={copy.kicker} />}
       <h1 class="h1">{s["heading"]}</h1>
       <p class="lede">{copy.lede}</p>
-      <form class="search-box search-box--lg" role="search" action={ctx.href("blog/")} method="get">
+      <form
+        class="search-box search-box--lg"
+        role="search"
+        action={ctx.href("blog/")}
+        method="get"
+        data-search-from
+      >
         <label class="vh" for="q404">
           {s["search"]}
         </label>

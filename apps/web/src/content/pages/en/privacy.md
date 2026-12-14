@@ -14,6 +14,7 @@ rows:
     - ["Your choices on a recipe, in your browser's storage", "Keep your scale, units and swaps, and the recipes you're cooking together", Until you clear your browser's data. They never leave your browser]
 strings:
   fonts: The fonts are served from this site, not from a font service.
+  search: Search runs in your browser. What you type isn't sent anywhere.
   map: The map is drawn by this site, so no map company sees your visit.
 ---
 

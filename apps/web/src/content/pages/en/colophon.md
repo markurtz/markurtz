@@ -24,6 +24,7 @@ rows:
     - [Hosted on, Cloudflare Workers]
     - [Photos on, Cloudflare R2]
     - [Map from, Natural Earth]
+    - [Search by, Pagefind]
 strings:
   heading: How this site is made
   sample: Aa

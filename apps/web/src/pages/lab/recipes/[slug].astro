@@ -23,6 +23,7 @@ import Base from "../../../layouts/Base.astro";
 import { fill, recipeFactsLine } from "../../../lib/cards";
 import { content, pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
+import { searchWords } from "../../../lib/search";
 import { amountText, duration } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
 
@@ -68,6 +69,7 @@ const shownFacts = facts.filter(([, v]) => v);
     data-weights={JSON.stringify(perCup)}
     data-swaps={JSON.stringify(swaps)}
     data-servings={r.servings}
+    {...searchWords([...r.tags, ...r.diet])}
   >
     <PageHeader
       trail={[
@@ -374,6 +376,7 @@ const shownFacts = facts.filter(([, v]) => v);
   )}
   <Section
     id="more-h"
+    noSearch
     title={t("recipe.more")}
     cls="section--tint"
     more={[ctx.href("lab/recipes/"), copy.title]}

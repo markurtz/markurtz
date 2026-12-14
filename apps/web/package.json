@@ -42,6 +42,7 @@
     "html-validate": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
+    "pagefind": "catalog:",
     "sharp": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
@@ -53,9 +54,15 @@
       "path": [
         "dist/_astro/*.js",
         "!dist/_astro/client.*.js",
-        "!dist/_astro/art-*.js"
+        "!dist/_astro/art-*.js",
+        "!dist/_astro/search-dialog.*.js"
       ],
       "limit": "25 kB"
+    },
+    {
+      "name": "Search dialog",
+      "path": "dist/_astro/search-dialog.*.js",
+      "limit": "4 kB"
     },
     {
       "name": "Art runtime",

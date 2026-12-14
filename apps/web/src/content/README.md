@@ -248,7 +248,7 @@ Each of `images`:
 | `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
 | `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
@@ -269,7 +269,7 @@ Each of `films`:
 | `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
 | `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
 | `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. Stored and checked only in 0.1.0; nothing on the site shows them yet. |
+| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
 | `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
