@@ -419,7 +419,24 @@ describe("field rules", { tags: ["sanity"] }, () => {
     const studio = schemas.studio.safeParse({ ...readStudio(), retired: [n] });
     expect(studio.success).toBe(ok);
   });
+
+  test.each([
+    [0, false],
+    [1.5, false],
+    [2, true],
+  ])("a project's retired number %d, as media:studio --prune writes it, passes: %s", (n, ok) => {
+    const project = schemas.projects.safeParse({ ...readProject(), retired: [n] });
+    expect(project.success).toBe(ok);
+  });
 });
+
+/** A committed project's facts, as its file's front matter holds them. */
+const readProject = (): Record<string, unknown> =>
+  parse(
+    /^---\n([\s\S]*?)\n---/.exec(
+      readFileSync("src/content/projects/entryway-bench.md", "utf8"),
+    )?.[1] ?? "",
+  ) as Record<string, unknown>;
 
 /** The first committed album, as its file holds it. */
 const readStudio = (): Record<string, unknown> =>

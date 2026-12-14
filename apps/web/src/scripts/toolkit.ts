@@ -54,6 +54,10 @@ const showFor = (buttons: readonly HTMLElement[]): boolean => {
   }
   for (const b of buttons) setOpen(b, cards.has(b.closest(".tk-card")?.id));
   line.hidden = false;
+  // The link names the first card for browsers without scripts. Here the script scrolls to it
+  // itself, so the card's name comes off the address: otherwise the browser jumps to it once the
+  // page loads (Firefox after the load event too) and takes the focus off the line.
+  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   const settle = (): void => {
     buttons
       .find((b) => cards.has(b.closest(".tk-card")?.id))
@@ -61,7 +65,6 @@ const showFor = (buttons: readonly HTMLElement[]): boolean => {
       ?.scrollIntoView({ block: "start" });
     line.focus({ preventScroll: true });
   };
-  // The browser moves to the address's card once the page loads, which would take the focus away.
   if (document.readyState === "complete") settle();
   else addEventListener("load", settle, { once: true });
   return true;

@@ -265,6 +265,8 @@ export const schemasFor = (labels: Labels) => {
       img: text.nullable(),
       /** Photos after its cover, in media.yaml; media:studio --project adds them. */
       photos: z.array(text).optional(),
+      /** Photo numbers media:studio --prune removed, which it never gives out again. */
+      retired: z.array(z.number().int().positive()).optional(),
       yt: text.optional(),
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */

@@ -104,6 +104,9 @@ describe("Toolkit opened from a page's gear", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(line("studio/albums/a"));
     expect(scroll).toHaveBeenCalledTimes(1);
     expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("cameras");
+    // The card's name comes off the address, so the browser doesn't jump there and take the focus.
+    expect(location.hash).toBe("");
+    expect(location.search).toBe("?for=studio/albums/a");
   });
 
   test("Clear takes the marks and the line away, closes the cards and drops the page from the address", () => {

@@ -480,8 +480,14 @@ test(
     await page.goto("./studio/albums/antarctica/");
     const card = page.locator(".tk-from");
     await expect(card.getByRole("heading", { name: "From my toolkit" })).toBeVisible();
-    await card.getByRole("link", { name: "See these in my toolkit" }).click();
-    await expect(page).toHaveURL(/\/toolkit\/\?for=studio\/albums\/antarctica#cameras$/);
+    const link = card.getByRole("link", { name: "See these in my toolkit" });
+    // Without scripts the link lands on the first card; with them the card's name comes off.
+    await expect(link).toHaveAttribute(
+      "href",
+      /toolkit\/\?for=studio\/albums\/antarctica#cameras$/,
+    );
+    await link.click();
+    await expect(page).toHaveURL(/\/toolkit\/\?for=studio\/albums\/antarctica$/);
     const line = page.locator('[data-tk-for="studio/albums/antarctica"]');
     await expect(line).toBeVisible();
     await expect(line).toBeFocused();
