@@ -24,4 +24,13 @@ describe("lab/recipes/[slug].astro", { tags: ["sanity"] }, () => {
     const steps = r.sections.flatMap((s) => s.steps).length;
     expect(doc.querySelectorAll("main ol li").length).toBeGreaterThanOrEqual(steps);
   });
+
+  test("an ingredient that is another recipe links to it, in the list and in the steps", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "sheet-pan-chicken" });
+    const links = [...doc.querySelectorAll(".ing-name a")];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
+      ["Chimichurri", "../../../lab/recipes/chimichurri/"],
+      ["Chimichurri", "../../../lab/recipes/chimichurri/"],
+    ]);
+  });
 });

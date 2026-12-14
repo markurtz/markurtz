@@ -9,6 +9,19 @@ import { recipes } from "../../../../../src/lib/content";
 
 const FILE = "lab/recipes/index.astro";
 
+/** The courses with recipes, in their order, each its own rail. */
+const COURSES = [
+  "Mains",
+  "Sides",
+  "Salads",
+  "Breads",
+  "Starters",
+  "Sauces",
+  "Breakfast",
+  "Desserts",
+  "Drinks",
+];
+
 describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
   test("the root tabs sit above the list, apart from its course filters, with Recipes current", async () => {
     const { doc } = await renderRoute(FILE);
@@ -33,14 +46,14 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
     const groups = doc.querySelector("[data-ptl]") as HTMLElement;
     expect(JSON.parse(groups.getAttribute("data-names") as string)["100"]).toBe("Mains");
     const heads = [...groups.querySelectorAll(".rail-y")].map((h) => h.textContent);
-    expect(heads).toEqual(["Mains", "Sides · Desserts", "Breakfast · Sauces"]);
+    expect(heads).toEqual(COURSES);
     expect(doc.querySelector("[data-list] .tl-row nav.jump")?.getAttribute("aria-label")).toBe(
       "Jump to",
     );
     const jumps = [...doc.querySelectorAll("[data-list] .jump [data-jump]")].map((a) =>
       a.textContent?.trim(),
     );
-    expect(jumps).toEqual(["Mains", "Sides · Desserts", "Breakfast · Sauces"]);
+    expect(jumps).toEqual(COURSES);
     expect(doc.querySelector("#year")?.closest(".select")?.hasAttribute("hidden")).toBe(true);
     expect(doc.querySelector("[data-count]")?.textContent?.trim()).toBe(
       `${recipes.length} recipes`,
@@ -56,14 +69,23 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
     const mains = doc.querySelector("#y-100") as HTMLElement;
     expect(mains.classList.contains("rail--subs")).toBe(true);
     const parts = [...mains.querySelectorAll(":scope > [data-part]")];
-    expect(parts.map((p) => p.querySelector(".rail-s")?.textContent)).toEqual(["Chicken", "Beef"]);
-    expect(
-      parts.map((p) =>
-        [...p.querySelectorAll("[data-item]")].map((li) => li.getAttribute("data-sub")),
-      ),
-    ).toEqual([["Chicken"], ["Beef"]]);
-    expect(doc.querySelectorAll(".rail-s")).toHaveLength(2);
-    // The other courses have no groups, so no sub-headings.
-    expect(doc.querySelectorAll("[data-ptl] > .rail:not(.rail--subs) [data-part]")).toHaveLength(0);
+    const heads = parts.map((p) => p.querySelector(".rail-s")?.textContent ?? null);
+    // A main with no group comes first, under no heading.
+    expect(heads).toEqual([
+      null,
+      "Chicken",
+      "Beef",
+      "Turkey",
+      "Pork",
+      "Pasta",
+      "Vegetarian",
+      "Flatbreads",
+    ]);
+    for (const [i, p] of parts.entries())
+      for (const li of p.querySelectorAll("[data-item]"))
+        expect(li.getAttribute("data-sub")).toBe(heads[i]);
+    // Only Mains and Sides have groups, so only they have sub-headings.
+    const subs = [...doc.querySelectorAll("[data-ptl] > .rail--subs")].map((r) => r.id);
+    expect(subs).toEqual(["y-100", "y-99"]);
   });
 });

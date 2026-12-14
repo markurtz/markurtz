@@ -51,6 +51,12 @@ const initOne = (root: HTMLElement): void => {
       el.textContent ?? "",
     ]),
   );
+  const links = new Map(
+    $$<HTMLElement>(".ing-name", root).flatMap((el) => {
+      const a = $<HTMLAnchorElement>("a", el);
+      return a ? [[el, a] as const] : [];
+    }),
+  );
   const servings = Number(root.dataset["servings"]) || 0;
   const scaleIn = $<HTMLInputElement>("[data-rc-scale-in]", root);
   const servingsIn = $<HTMLInputElement>("[data-rc-servings-in]", root);
@@ -118,7 +124,13 @@ const initOne = (root: HTMLElement): void => {
     for (const el of $$<HTMLElement>(".amt", root)) el.textContent = shown(el);
     for (const el of $$<HTMLElement>(".ing-name", root)) {
       const i = el.dataset["name"] ?? "";
-      el.textContent = swapOf(i)?.use ?? names.get(i) ?? "";
+      const use = swapOf(i)?.use;
+      // An ingredient that is another recipe keeps its link, unless a swap replaces it.
+      const link = links.get(el);
+      if (link && use === undefined) {
+        link.textContent = names.get(i) ?? "";
+        el.replaceChildren(link);
+      } else el.textContent = use ?? names.get(i) ?? "";
     }
     for (const el of $$<HTMLElement>("[data-rc-note]", root)) {
       const note = swapOf(el.dataset["rcNote"] ?? "")?.note;

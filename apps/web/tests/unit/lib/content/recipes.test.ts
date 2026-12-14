@@ -11,6 +11,7 @@ import { tempDir } from "@markurtz/testing/fs";
 import { readLabels } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
 import {
+  linkRecipes,
   readRecipe,
   readRecipes,
   readWeights,
@@ -197,6 +198,59 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     const r = read("Mix @flour{1%cup}.", `${FACTS}\nweights:\n  flour: 125`);
     expect(r.weights).toEqual({ flour: 125 });
     expect(read("Mix @flour{1%cup}.").weights).toEqual({});
+  });
+});
+
+/** A recipe that uses the green sauce, with a swap for it. */
+const toast = (): Recipe =>
+  read(
+    "Spread @./sauce{2%tbsp} on @bread{2%slices}.",
+    `${FACTS}\nswaps:\n  sauce:\n    - use: butter\n  bread:\n    - use: crackers`,
+  );
+
+describe("links between recipes", { tags: ["sanity"] }, () => {
+  const sauce = readRecipe(
+    "recipes/sauce.cook",
+    "sauce",
+    file("title: Green sauce\nyear: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
+    labels,
+  );
+  test("an ingredient written @./slug is that recipe, named by its title, swaps and all", () => {
+    expect(toast().ingredients[0]).toMatchObject({ name: "sauce", recipe: "sauce" });
+    const [linked] = linkRecipes([toast(), sauce], (s) => s);
+    expect(linked?.ingredients.map((i) => [i.name, i.recipe])).toEqual([
+      ["Green sauce", "sauce"],
+      ["bread", undefined],
+    ]);
+    expect(Object.keys(linked?.swaps ?? {})).toEqual(["Green sauce", "bread"]);
+    // A recipe with no links comes back as it was.
+    expect(linkRecipes([sauce], (s) => s)[0]).toBe(sauce);
+  });
+
+  test("a link to a missing recipe, or one outside the folder, stops the build", () => {
+    expect(() => linkRecipes([toast()], (s) => `recipes/${s}.cook`)).toThrow(
+      /recipes\/toast\.cook[\s\S]*no recipe "sauce"/,
+    );
+    expect(() => read("Spread @./sauces/green{2%tbsp}.")).toThrow(
+      /link another recipe as @\.\/<slug>/,
+    );
+    expect(() => read("Spread @./sauces/green{2%tbsp}.")).toThrow(ContentError);
+  });
+
+  test("readRecipes reads other folders with the content folder and links across them", () => {
+    const root = tempDir();
+    const more = tempDir();
+    mkdirSync(join(root, "recipes"));
+    writeFileSync(join(root, "recipes", "toast.cook"), file(FACTS, "Spread @./sauce{2%tbsp}."));
+    writeFileSync(
+      join(more, "sauce.cook"),
+      file("title: Green sauce\nyear: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
+    );
+    const read2 = readRecipes(root, labels, [more]);
+    // Sauces come before breakfast in the courses' order.
+    expect(read2.map((r) => r.slug)).toEqual(["sauce", "toast"]);
+    expect(read2[1]?.ingredients[0]?.name).toBe("Green sauce");
+    expect(() => readRecipes(root, labels, [tempDir()])).toThrow(/no recipe "sauce"/);
   });
 });
 

@@ -12,7 +12,7 @@ const FILE = "lab/recipes/[slug].astro";
 const pages: Record<string, string> = {};
 
 beforeAll(async () => {
-  const slugs = ["weeknight-chili", "brown-butter-cookies"];
+  const slugs = ["weeknight-chili", "brown-butter-cookies", "sheet-pan-chicken"];
   const rendered = await Promise.all(slugs.map((slug) => renderRoute(FILE, { slug })));
   rendered.forEach(({ doc }, i) => {
     pages[slugs[i] ?? ""] = doc.querySelector("article")?.outerHTML ?? "";
@@ -181,6 +181,22 @@ describe("swaps", { tags: ["sanity"] }, () => {
     expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
     expect(note.hidden).toBe(true);
     expect(saved()).toMatchObject({ swaps: { 0: -1 } });
+  });
+
+  test("an ingredient that is another recipe loses its link while swapped, and gets it back", () => {
+    const root = open("sheet-pan-chicken");
+    const k = el(".rc-list .ing-name a", root)
+      .closest("[data-rc-ing]")
+      ?.getAttribute("data-rc-ing");
+    const sel = el<HTMLSelectElement>(`[data-rc-swap="${k}"]`);
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change"));
+    expect(root.querySelectorAll(".ing-name a")).toHaveLength(0);
+    expect(el(`[data-rc-ing="${k}"] .ing-name`).textContent).toBe("pesto");
+    sel.value = "";
+    sel.dispatchEvent(new Event("change"));
+    const links = [...root.querySelectorAll(".ing-name a")].map((a) => a.textContent);
+    expect(links).toEqual(["Chimichurri", "Chimichurri"]);
   });
 });
 
