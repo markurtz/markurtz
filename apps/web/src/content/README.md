@@ -312,10 +312,10 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `projects.badge` | In progress, Coming soon, Done (for now) |
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
 | `studio.kind` | photo, travel, video |
-| `recipes.course` | main, side, dessert, breakfast, drink, sauce |
-| `recipes.group` | chicken, beef |
-| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan |
-| `recipes.diet` | vegetarian, vegan, gluten-free |
+| `recipes.course` | main, side, salad, bread, starter, sauce, breakfast, dessert, drink |
+| `recipes.group` | chicken, beef, turkey, pork, fish, pasta, vegetarian, flatbread, potatoes, vegetables |
+| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving |
+| `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
 | `posts.section` | professional, lab, studio |
 | `posts.sub` | software, research, projects, recipes, experiments, travel |
 | `media.subject` | none yet |
