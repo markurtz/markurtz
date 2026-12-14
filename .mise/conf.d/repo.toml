@@ -5,18 +5,18 @@
 # bumps them; `mise run setup --lock` locks them in .mise/mise.lock.
 [tools]
 # setup: the commit hook.
-prek = "0.5.11"
+prek = "0.6.0"
 # format.
-rumdl = "0.3.5"
+rumdl = "v0.3.11"
 yamlfmt = "0.21.0"
-tombi = "1.11.3"
+tombi = "1.11.4"
 # oxfmt (JSON) is the npm build in pnpm-workspace.yaml's catalog: node:format.
-shfmt = "3.14.1"
+shfmt = "3.15.0"
 # lint and test.
 "pypi:yamllint" = "1.38.0"
-shellcheck = "0.11.0"
-typos = "1.52.2"
-jactionlint = "2.6.0"
+shellcheck = "0.12.0"
+typos = "1.53.0"
+jactionlint = "v2.7.1"
 # Writes and checks .github/workflows/actions.lock (setup --lock, lint).
 "github:github/gh-actions-lock" = { version = "0.5.1", rename_exe = "gh-actions-lock" }
 # charset-normalizer avoids requiring system libmagic on macOS.
@@ -24,11 +24,11 @@ jactionlint = "2.6.0"
 lychee = "0.24.2"
 # test --int: runs the workflows locally in Docker against recorded events. 0.2.91: 0.2.81
 # to 0.2.89 have CVE-2026-76847, and mise can't yet verify the attestations of 0.2.92 on.
-act = "0.2.91"
+act = "0.2.99"
 # scan.
 gitleaks = "8.30.1"
 osv-scanner = "2.7.1"
-zizmor = "1.32.0"
+zizmor = "1.33.1"
 # Install yamllint and reuse.
-uv = "0.13.10"
-python = "3.13.18"
+uv = "0.13.13"
+python = "3.15.2"
