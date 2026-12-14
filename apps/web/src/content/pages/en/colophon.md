@@ -31,7 +31,7 @@ strings:
 
 ## Licenses
 
-The code behind this site is open source under the [Apache License 2.0](https://github.com/markurtz/markurtz/blob/main/LICENSE), and so are the code snippets in posts.
+The code behind this site is open source under the [Apache License 2.0](https://github.com/markurtz/markurtz/blob/main/LICENSE), and so are the code snippets in posts. Its documentation is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), so you can use them for non-commercial work with credit.
 
