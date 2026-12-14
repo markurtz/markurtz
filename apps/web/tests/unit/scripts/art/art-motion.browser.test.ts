@@ -11,9 +11,11 @@ import { PICTURES, art, loadRuntime } from "../../../helpers/art-host";
 const MODES = ["combo", "parts", "signal", "drift", "apart", "none"] as const;
 const STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
 
-/** The picture a subject rigs on: its hero, or its edge picture. */
+/** The picture a subject rigs on: its hero, its edge picture, or for a card-only subject its cover. */
 const pictureOf = (k: string): string =>
-  (PICTURES[`heroes/${k}.svg`] ?? PICTURES[`edge/${k}.svg`]) as string;
+  (PICTURES[`heroes/${k}.svg`] ??
+    PICTURES[`edge/${k}.svg`] ??
+    PICTURES[`covers/${k}.svg`]) as string;
 
 /** A subject's picture on the page, rigged. */
 const rigged = (k: string, view = "page") => {

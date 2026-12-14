@@ -9,7 +9,9 @@
  */
 
 import { getCollection } from "astro:content";
+import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { readRecipes, readWeights } from "./recipes";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
   Labels,
@@ -29,6 +31,7 @@ import type {
 export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
+export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
 
 /** A record collection's entries. */
 const entries = async (name: RecordCollection) =>
@@ -44,7 +47,11 @@ export const content = assemble({
   software: await entries("software"),
   research: await entries("research"),
   talks: await entries("talks"),
-  workshop: await entries("workshop"),
+  // A project's slug is its file's name, and its body holds its words.
+  projects: (await getCollection("projects")).map(({ id, data, body }) => ({
+    id,
+    data: { ...data, slug: id, body },
+  })),
   studio: await entries("studio"),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],
@@ -58,6 +65,12 @@ export const content = assemble({
 
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
+
+/** Every recipe, in course order, newest first in each (src/content/recipes/). */
+export const recipes = readRecipes(CONTENT_DIR, labels);
+
+/** Grams in a cup, by ingredient (src/content/weights.yaml). */
+export const weights = readWeights(CONTENT_DIR);
 
 /** Every page's words, by language and page, such as `en/about`. */
 const PAGES = new Map((await getCollection("pages")).map(({ id, data }) => [id, data]));
@@ -95,9 +108,9 @@ export const repoById: (id: string) => Repo = index(content.software, (r) => r.i
 export const paperById: (id: string) => Paper = index(content.research, (r) => r.id, "paper");
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
-/** A workshop project by slug, as its first section shows it (Builds, then Designs, then Code). */
+/** A Lab project by slug, as its first part shows it (its build, then its design, then its code). */
 export const projectBySlug: (slug: string) => Project = index(
-  content.workshop.filter((w) => w.sub === w.views[0]),
+  content.projects.filter((w) => w.sub === w.views[0]),
   (r) => r.slug,
   "project",
 );

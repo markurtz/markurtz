@@ -4,7 +4,19 @@
 // Every page in the built sitemap, in light and dark: it answers 200,
 // has one h1 and the footer's Accessibility link, and shows no axe violation, console error or
 // CSP violation. Home is the smoke test; the rest run on every pull request.
-import { axeViolations, expect, pageTable, test, watchCsp } from "../helpers/e2e";
+import { axeViolations, expect, pageTable, sitemapPages, test, watchCsp } from "../helpers/e2e";
+
+test(
+  "the sitemap lists Lab's projects and recipes, and no old Workshop page",
+  { tag: "@sanity" },
+  () => {
+    const pages = sitemapPages();
+    expect(pages).toEqual(expect.arrayContaining(["lab/projects/", "lab/recipes/"]));
+    expect(pages.filter((p) => p.startsWith("workshop/"))).toEqual([]);
+    // Experiments stays out of search until it has one; journeys.spec.ts checks it instead.
+    expect(pages).not.toContain("lab/experiments/");
+  },
+);
 
 for (const [path, theme] of pageTable()) {
   test(

@@ -22,12 +22,22 @@ export const labelsSchema = z.strictObject({
   }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
-  workshop: z.strictObject({
+  projects: z.strictObject({
     sub: z.array(z.string()),
     tag: z.array(z.string()),
     badge: z.array(z.string()),
   }),
   studio: z.strictObject({ region: z.array(z.string()), kind: z.array(z.string()) }),
+  /**
+   * Recipes: the courses the list groups by, in order; the groups within a course (what a recipe is
+   * made of), in order; then methods and occasions, then diets.
+   */
+  recipes: z.strictObject({
+    course: z.array(z.string()).min(1),
+    group: z.array(z.string()).default([]),
+    tag: z.array(z.string()),
+    diet: z.array(z.string()),
+  }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
   /** The tags a photo or film may carry, by group. */
   media: z.strictObject({
@@ -194,56 +204,83 @@ export const schemasFor = (labels: Labels) => {
     .refine((k) => Boolean(k.yt ?? k.event ?? k.slides), {
       error: "a talk needs a video (yt), an event page (event) or slides",
     });
-  const status = oneOf(labels.workshop.badge, "workshop status").optional();
+  const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
-  /** A project's build: how I made it and what came of it. Its page is under Builds. */
+  /**
+   * A project's build: how I made it and what came of it. Its words are the file's body, not a
+   * field.
+   */
   const buildView = z.strictObject({
-    /** How I built it, in my words. */
-    text: text.optional(),
+    /** Where it stands, shown as a badge; Done when it isn't given. */
     status,
+    /** What it's made of, as shown, such as "SPF lumber, refinished". */
     materials: text.optional(),
+    /** How long it took, as shown, such as "2 weekends". */
     time: text.optional(),
+    /** What I made it with, as shown, such as "Table saw, miter saw and drill". */
     tools: text.optional(),
+    /** Its size, as shown, such as "72 × 36 × 30 in". */
     dims: text.optional(),
+    /** What it cost, as shown, such as "About $300". */
     cost: text.optional(),
-    /** A result elsewhere, such as a video or a report. */
+    /** A result elsewhere, such as a video or a report: its button's label and address. */
     link,
   });
-  /** A project's design: plans or models to make it. Its page is under Designs. */
+  /** A project's design: plans or models to make it. */
   const designView = z.strictObject({
-    /** What the design covers, in my words. */
-    text: text.optional(),
+    /** Where the design stands, shown as a badge. */
     status,
     /** The plans: "soon" until the files are hosted, then where they are. */
     plans: z.union([z.literal("soon"), url]).optional(),
     /** What the files are, such as "PDF · 14 pages". */
     files: text.optional(),
+    /** The design elsewhere, such as a model on Printables: its button's label and address. */
     link,
   });
-  /** A project's code. Its page is under Code. */
-  const codeView = z.strictObject({ text: text.optional(), status, link });
+  /** A project's code. */
+  const codeView = z.strictObject({
+    /** Where the code stands, shown as a badge. */
+    status,
+    /** The code elsewhere, such as its repository: its button's label and address. */
+    link,
+  });
   /**
-   * One workshop project. Its build, design and code are views of it: each one present gives it a
-   * page in that section, and the pages link to each other.
+   * One Lab project, written as `<slug>.md` for the page lab/projects/<slug>/: these facts as front
+   * matter between `---` lines, then its words in Markdown, with a further part's words under `##
+   * The plans` or `## The code`.
+   *
+   * Its build, design and code are its parts, each there when its block is, even as `{}`: its page
+   * leads with the first it has, in that order, and shows the others below. The body before any
+   * `## ` heading is the first part's words, which the page heads with "How I built it", "The plans"
+   * or "The code"; each later part with words starts at its own heading, in part order, and no other
+   * `## ` heading may appear. The page puts each part's link and the plans after the words.
    */
   const project = z
     .strictObject({
       order,
-      slug: text,
       title: text,
       desc: text,
       year,
+      /** Its cover picture's key in media.yaml, or null for the grid drawing. */
       img: text.nullable(),
       /** Photos after its cover, in media.yaml; media:studio --project adds them. */
       photos: z.array(text).optional(),
       yt: text.optional(),
-      tags: z.array(oneOf(labels.workshop.tag, "workshop tag")),
-      pin: z.boolean().optional(),
-      /** How I built it: gives it a page under Builds. */
+      tags: z.array(oneOf(labels.projects.tag, "project tag")),
+      /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
+      priority: priority.optional(),
+      /**
+       * How I built it, its words in the body: `status` (a project status label; Done when left
+       * out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link`
+       * (`label` and `url`, a button). `{}` for a build with no facts.
+       */
       build: buildView.optional(),
-      /** Its plans or models: gives it a page under Designs. */
+      /**
+       * Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their
+       * address), `files` (text such as "PDF · 14 pages") and `link`.
+       */
       design: designView.optional(),
-      /** Its code: gives it a page under Code. */
+      /** Its code: `status` and `link`. */
       code: codeView.optional(),
     })
     .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
@@ -358,7 +395,7 @@ export const schemasFor = (labels: Labels) => {
     software,
     research,
     talks: talk,
-    workshop: project,
+    projects: project,
     studio: work,
     posts: post,
   };
@@ -647,18 +684,23 @@ export type Repo = z.infer<Schemas["software"]>;
 export type Paper = z.infer<Schemas["research"]>;
 /** One recorded talk. */
 export type Talk = z.infer<Schemas["talks"]>;
-/** One workshop project. */
-export type ProjectRecord = z.infer<Schemas["workshop"]>;
+/** A Lab project file's front matter, checked. */
+export type ProjectFacts = z.infer<Schemas["projects"]>;
+/** One Lab project as its file gives it: its front matter, its slug (the file's name) and its body. */
+export type ProjectRecord = ProjectFacts & {
+  readonly slug: string;
+  /** Its words in Markdown; left out, it has none. */
+  readonly body?: string | undefined;
+};
 
-/** The workshop's sections, each a view of the projects that have one. */
-export const WORKSHOP_VIEWS = ["builds", "designs", "code"] as const;
-/** One workshop section. */
-export type WorkshopView = (typeof WORKSHOP_VIEWS)[number];
+/** A project's parts, in the order its page shows them. */
+export const PROJECT_VIEWS = ["builds", "designs", "code"] as const;
+/** One project part. */
+export type ProjectView = (typeof PROJECT_VIEWS)[number];
 
 /**
- * One workshop project as one section shows it: the project's shared fields, then that view's own
- * text, status and facts. `views` names every section the project appears in, for the links
- * between them.
+ * One Lab project as one of its parts shows it: the project's shared fields, then that part's own
+ * text, status and facts. `views` names every part the project has.
  */
 export interface Project {
   readonly order: number;
@@ -669,9 +711,10 @@ export interface Project {
   readonly img: string | null;
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
-  readonly pin?: boolean | undefined;
-  readonly sub: WorkshopView;
-  readonly views: readonly WorkshopView[];
+  readonly priority?: 1 | 2 | 3 | undefined;
+  readonly sub: ProjectView;
+  readonly views: readonly ProjectView[];
+  /** This part's words in Markdown, from the file's body. */
   readonly text?: string | undefined;
   readonly badge?: string | undefined;
   readonly materials?: string | undefined;
@@ -722,7 +765,7 @@ export const RECORDS = [
   "software",
   "research",
   "talks",
-  "workshop",
+  "projects",
   "studio",
   "posts",
 ] as const;

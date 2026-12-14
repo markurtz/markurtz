@@ -4,8 +4,8 @@
 // One working set of props for every component, from the real content (3
 // and 13): each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
-import { content, pageCopy, type Work } from "../../src/lib/content";
-import { homeCard, wsSmall } from "../../src/lib/cards";
+import { content, pageCopy, recipes, type Work } from "../../src/lib/content";
+import { homeCard, projectSmall } from "../../src/lib/cards";
 import { pageContext } from "../../src/lib/html";
 import { buildWork } from "./builders";
 import { mount, renderComponent } from "./render";
@@ -50,7 +50,7 @@ export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt
 
 const links = itemLinks(pageContext(workPath(filmed)), filmed);
 const items = softwareItems();
-const cards = pageCopy("workshop").cards ?? [];
+const cards = pageCopy("professional").cards ?? [];
 
 /** Every component in src/components, by file name. */
 export const COMPONENTS: readonly ComponentName[] = readdirSync("src/components")
@@ -69,6 +69,8 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
+  "CookToggle.astro": { props: { slug: "chimichurri", title: "Chimichurri", round: true } },
+  "CookTray.astro": { props: {}, path: "lab/recipes/" },
   "Ext.astro": { props: {} },
   "Facts.astro": {
     props: {
@@ -79,7 +81,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       ],
     },
   },
-  "FeaturedCard.astro": { props: { project: first(content.workshop), withId: true } },
   "FilmTag.astro": { props: { film: ctx.film("studio/antarctica/film"), label: "Film" } },
   "Gallery.astro": {
     props: {
@@ -110,6 +111,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "KickLine.astro": { props: { text: "Studio · 2024" } },
+  "LabSwitch.astro": { props: {}, path: "lab/recipes/" },
   "LinkBtn.astro": {
     props: {
       copy: "https://markurtz.com/x/",
@@ -202,9 +204,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: workPath(filmed),
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
-  "PostStrip.astro": { props: { section: "workshop" } },
-  "ProjectCard.astro": { props: { project: first(content.workshop), withId: true } },
+  "PostStrip.astro": { props: { section: "lab" } },
+  "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
+  "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
   "RoleTimeline.astro": { props: { list: content.roles, label: "All roles" } },
@@ -214,10 +217,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },
-  "SmallCard.astro": { props: { card: wsSmall(ctx, first(content.workshop)) } },
+  "SmallCard.astro": { props: { card: projectSmall(ctx, first(content.projects)) } },
   "StudioCard.astro": { props: { work: photos, withId: true } },
   "StudioUp.astro": { props: {} },
-  "SubnavCards.astro": { props: { cards, counts: {} }, path: "workshop/" },
+  "SubnavCards.astro": { props: { cards, counts: {} }, path: "professional/" },
   "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
   "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
   "VideoButton.astro": { props: { id: YT, title: "A talk" } },

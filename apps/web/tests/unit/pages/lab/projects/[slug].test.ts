@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A Lab project's page: one per project, its build first with its plans below, its words from its
+// Markdown file, and missing facts hidden.
+import { describe, expect, test } from "vitest";
+import { getCollection } from "../../../../helpers/astro-content";
+import { withCollections } from "../../../../helpers/content";
+import { renderRoute, routesOf } from "../../../../helpers/pages";
+import { useTranslations } from "../../../../../src/i18n/utils";
+import { labProjects } from "../../../../../src/lib/items";
+
+/** A project file's entry, as the collection gives it. */
+type Entry = { id: string; body?: string; data: Record<string, unknown> };
+
+/** The repo's projects with the couches' body, and any of its facts, replaced. */
+const couchesWith = async (body: string, facts: Record<string, unknown> = {}): Promise<Entry[]> => {
+  const projects = [...((await getCollection("projects")) as Entry[])];
+  const i = projects.findIndex((e) => e.id === "couches");
+  const couches = projects[i] as Entry;
+  projects[i] = { ...couches, body, data: { ...couches.data, ...facts, body } };
+  return projects;
+};
+
+const t = useTranslations();
+
+const FILE = "lab/projects/[slug].astro";
+
+describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
+  test("every project has one page", async () => {
+    const slugs = (await routesOf(FILE)).map((r) => r.params["slug"]);
+    expect(slugs).toEqual(labProjects().map((w) => w.slug));
+    expect(new Set(slugs).size).toBe(slugs.length);
+  });
+
+  test("a project with a build and a design shows both on its page", async () => {
+    const { doc, body } = await renderRoute(FILE, { slug: "kitchen-table" });
+    const heads = [...doc.querySelectorAll(".prose h2")].map((h) => h.textContent);
+    expect(heads[0]).toBe(t("lab.about.builds"));
+    expect(body).toContain(t("lab.plansSoon"));
+    expect(body).not.toContain("workshop/");
+  });
+
+  test("its trail leads back to Projects", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "kitchen-table" });
+    expect(doc.querySelector("h1 a.ph-up")?.getAttribute("href")).toBe("../../../lab/projects/");
+  });
+
+  test("missing project facts are hidden", async () => {
+    const { body } = await renderRoute(FILE, { slug: "couches" });
+    expect(body).not.toContain(`>${t("fact.materials")}<`);
+    expect(body).not.toContain(`>${t("fact.cost")}<`);
+  });
+
+  test("its words are its file's Markdown body, under its first part's heading", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "entertainment-center" });
+    const prose = doc.querySelector(".prose") as HTMLElement;
+    expect(prose.querySelector("h2")?.textContent).toBe(t("lab.about.builds"));
+    expect(prose.querySelector("p")?.textContent).toMatch(/^My landlord said no/);
+    expect(prose.querySelector("a.btn")?.getAttribute("href")).toMatch(/reddit\.com/);
+    expect(doc.querySelector(".detail-side")?.textContent).toContain(t("fact.materials"));
+  });
+
+  test("a project with no words shows no heading", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "pyro-board" });
+    expect(doc.querySelector(".prose h2")).toBeNull();
+    expect(doc.querySelector(".prose")?.textContent?.trim()).toBe("");
+  });
+
+  test("held marks and Markdown in a project's words show as on other pages", async () => {
+    const projects = await couchesWith("Made of ⟦oak⟧, *oiled*.");
+    const pages = await withCollections({ projects }, () => import("../../../../helpers/pages"));
+    const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+    expect(doc.querySelector(".prose .tbd")?.textContent).toBe("oak");
+    expect(doc.querySelector(".prose em")?.textContent).toBe("oiled");
+  });
+
+  test("each later part's words carry their own heading, and its link follows", async () => {
+    const plans = t("lab.about.designs");
+    const projects = await couchesWith(`Built it.\n\n## ${plans}\n\nDrawn up.\n`, {
+      design: { plans: "https://example.com/plans.pdf" },
+      code: { link: { label: "The code", url: "https://example.com/code" } },
+    });
+    const pages = await withCollections({ projects }, () => import("../../../../helpers/pages"));
+    const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+    const heads = [...doc.querySelectorAll(".prose h2")].map((h) => h.textContent);
+    expect(heads).toEqual([t("lab.about.builds"), plans, t("lab.about.code")]);
+    expect([...doc.querySelectorAll(".prose a.btn")].map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/code",
+      "https://example.com/plans.pdf",
+    ]);
+  });
+
+  test("a project's page is calm: no steps, cut list, print settings or HowTo data", async () => {
+    const { body, head } = await renderRoute(FILE, { slug: "kitchen-table" });
+    expect(body).not.toMatch(/Make it|Cut list|Print settings|data-project/);
+    expect(head).not.toContain("HowTo");
+  });
+});

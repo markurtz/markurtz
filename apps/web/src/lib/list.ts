@@ -9,9 +9,9 @@
  */
 
 import type { CompactCard, SmallCard } from "./cards";
-import type { Paper, Post, Project, Repo, Talk, Work } from "./content";
+import type { Paper, Post, Project, Recipe, Repo, Talk, Work } from "./content";
 import { slug, unmark } from "./html";
-import { fitTimeline, spanLabel, type Priority, type Width } from "./timeline";
+import { fitTimeline, spanLabel, type Priority, type Row, type Width } from "./timeline";
 
 /** The card an item shows, by kind. */
 export type Card =
@@ -19,6 +19,7 @@ export type Card =
   | { readonly kind: "paper"; readonly paper: Paper }
   | { readonly kind: "talk"; readonly talk: Talk }
   | { readonly kind: "project"; readonly project: Project }
+  | { readonly kind: "recipe"; readonly recipe: Recipe }
   | { readonly kind: "studio"; readonly work: Work }
   | { readonly kind: "post"; readonly post: Post }
   | { readonly kind: "compact"; readonly card: CompactCard }
@@ -44,6 +45,12 @@ export interface ListItem {
   readonly closed?: boolean | undefined;
   /** Its priority in a priority timeline; 1 when left out. */
   readonly priority?: Priority | undefined;
+  /**
+   * Its sub-group within its group in a priority timeline, such as a recipe's main ingredient: a
+   * smaller heading on the rail over its own rows. `rank` orders the sub-groups; items without one
+   * come first, under the group's heading alone.
+   */
+  readonly sub?: { readonly label: string; readonly rank: number } | undefined;
 }
 
 /** One filter switch option: query parameter, value, label, and the parent section for sub-labels. */
@@ -95,6 +102,7 @@ export const itemAttrs = (i: ListItem): Record<string, string> => ({
   "data-year": String(i.year),
   "data-text": unmark(i.text.toLowerCase()),
   ...(i.priority ? { "data-p": String(i.priority) } : {}),
+  ...(i.sub ? { "data-sub": i.sub.label, "data-sr": String(i.sub.rank) } : {}),
   ...Object.fromEntries(
     Object.entries(i.facets).map(([k, v]) => [`data-f-${k}`, v.map(slug).join(" ")]),
   ),
@@ -138,6 +146,12 @@ export interface PlacedItem {
   readonly order: number;
 }
 
+/** A sub-group in a priority timeline: its heading, if it has one, and its items in row order. */
+export interface TimelinePart {
+  readonly label?: string | undefined;
+  readonly items: readonly PlacedItem[];
+}
+
 /** A group of years in a priority timeline, with its items in row order. */
 export interface TimelineGroup {
   /** "2024", or "2017 to 2022" for joined years. */
@@ -145,29 +159,49 @@ export interface TimelineGroup {
   /** The newest year, for its jump mark and link. */
   readonly year: number;
   readonly items: readonly PlacedItem[];
+  /** Its sub-groups, in order, when its items have them; `items` holds theirs in turn. */
+  readonly parts?: readonly TimelinePart[];
 }
+
+/** An item's sub-group rank for sorting: items without one come first. */
+const rankOf = (i: ListItem): number => i.sub?.rank ?? -1;
 
 /**
  * A list as a priority timeline: each year in rows its items' priorities fit, newest first.
  *
- * @param items The list's items in any order; they're sorted newest year first, keeping their order within a year.
+ * @param items The list's items in any order; they're sorted newest year first, then by sub-group, keeping their order otherwise.
  * @param joined The heading for joined years, with `{from}` and `{to}`.
+ * @param names Names for the groups by their number, when they aren't years (Recipes' courses).
  */
-export const timelineGroups = (items: readonly ListItem[], joined: string): TimelineGroup[] => {
-  const sorted = items.filter((i) => i.year).toSorted((a, b) => b.year - a.year);
-  return fitTimeline(sorted).map((g) => {
-    const ids = g.rows.flatMap((r) => r.ids);
-    const byDate = ids.toSorted((a, b) => a - b);
-    return {
-      label: spanLabel(g.from, g.to, joined),
-      year: g.to,
-      items: g.rows.flatMap((r) =>
-        r.ids.map((id, k) => ({
-          item: sorted[id] as ListItem,
-          width: r.widths[k] as Width,
-          order: byDate.indexOf(id),
-        })),
-      ),
-    };
+export const timelineGroups = (
+  items: readonly ListItem[],
+  joined: string,
+  names?: Readonly<Record<string, string>>,
+): TimelineGroup[] => {
+  const sorted = items
+    .filter((i) => i.year)
+    .toSorted((a, b) => b.year - a.year || rankOf(a) - rankOf(b));
+  /** The rows' items, each with its place in date order among them, newest first. */
+  const place = (rows: readonly Row[]): PlacedItem[] => {
+    const byDate = rows.flatMap((r) => r.ids).toSorted((a, b) => a - b);
+    return rows.flatMap((r) =>
+      r.ids.map((id, k) => ({
+        item: sorted[id] as ListItem,
+        width: r.widths[k] as Width,
+        order: byDate.indexOf(id),
+      })),
+    );
+  };
+  return fitTimeline(
+    sorted.map((i) => ({ year: i.year, priority: i.priority, sub: i.sub?.rank })),
+  ).map((g) => {
+    const parts = g.parts?.map((p): TimelinePart => {
+      const placed = place(p.rows);
+      return { label: placed[0]?.item.sub?.label, items: placed };
+    });
+    const label = spanLabel(g.from, g.to, joined, names);
+    return parts
+      ? { label, year: g.to, items: parts.flatMap((p) => p.items), parts }
+      : { label, year: g.to, items: place(g.rows) };
   });
 };

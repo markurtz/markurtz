@@ -17,9 +17,9 @@ import {
   talkWhen,
   stPlace,
   venueOf,
-  wsSmall,
+  projectSmall,
 } from "./cards";
-import { content, workPath, type Post, type Project, type Work } from "./content";
+import { content, workPath, type Post, type Project, type Recipe, type Work } from "./content";
 import { month, plain, type PageContext } from "./html";
 import type { ListItem } from "./list";
 
@@ -103,20 +103,72 @@ export const talkItems = (): ListItem[] =>
     priority: k.priority,
   }));
 
-/** Workshop projects as list items. */
-export const workshopItems = (
+/** Lab's projects, one each: a project shows as its first part (its build, else its plans, else its code). */
+export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
+
+/** A project's parts beyond its first: its plans and its code, shown on its one page. */
+export const projectParts = (w: Project): Project[] =>
+  content.projects.filter((o) => o.slug === w.slug && o.sub !== w.sub);
+
+/** Lab's projects as list items. */
+export const projectItems = (
   ctx: PageContext,
-  list: readonly Project[] = content.workshop,
+  list: readonly Project[] = labProjects(),
 ): ListItem[] =>
-  list.map((w) => ({
-    card: { kind: "project", project: w },
-    compact: { kind: "small", card: wsSmall(ctx, w) },
-    small: true,
-    year: w.year,
-    text: `${w.title} ${w.desc} ${w.tags.join(" ")}`,
-    facets: { sub: [w.sub], tag: w.tags, status: [w.badge ?? "Finished"] },
-    pinned: w.pin,
+  list.map((w) => {
+    const parts = [w, ...projectParts(w)];
+    const plans = parts.some((p) => p.sub === "designs");
+    return {
+      card: { kind: "project", project: w },
+      compact: { kind: "small", card: projectSmall(ctx, w) },
+      small: true,
+      year: w.year,
+      text: `${w.title} ${w.desc} ${w.tags.join(" ")}`,
+      facets: {
+        tag: w.tags,
+        status: [w.badge ?? "Finished"],
+        ...(plans ? { plans: ["with-plans"] } : {}),
+      },
+      priority: w.priority,
+    };
+  });
+
+/**
+ * Recipes as list items, grouped by course, and within a course by group (what it's made of) when
+ * a recipe has one.
+ *
+ * @param courses The courses in order, from the labels file.
+ * @param groups The groups in order, from the labels file.
+ * @param words The page's words for the groups, by label.
+ */
+export const recipeItems = (
+  ctx: PageContext,
+  list: readonly Recipe[],
+  courses: readonly string[],
+  groups: readonly string[] = [],
+  words: Readonly<Record<string, string>> = {},
+): ListItem[] =>
+  list.map((r) => ({
+    card: { kind: "recipe", recipe: r },
+    compact: {
+      kind: "compact",
+      card: {
+        href: ctx.href(`lab/recipes/${r.slug}/`),
+        eye: r.course,
+        title: r.title,
+        iconName: "recipes",
+      },
+    },
+    // Courses take the place of years: the first course is the highest, so it comes first.
+    year: COURSE_TOP - courses.indexOf(r.course),
+    ...(r.group && { sub: { label: words[r.group] ?? r.group, rank: groups.indexOf(r.group) } }),
+    text: `${r.title} ${r.course} ${r.cuisine ?? ""} ${r.tags.join(" ")} ${r.diet.join(" ")} ${r.ingredients.map((i) => i.name).join(" ")}`,
+    facets: { course: [r.course], tag: r.tags, diet: r.diet },
+    priority: r.priority,
   }));
+
+/** The number the first course stands for in a recipe timeline. */
+export const COURSE_TOP = 100;
 
 /** Studio works as list items. */
 export const studioItems = (ctx: PageContext, list: readonly Work[] = content.studio): ListItem[] =>

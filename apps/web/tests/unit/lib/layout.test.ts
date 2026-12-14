@@ -91,7 +91,7 @@ describe("personLd", { tags: ["sanity"] }, () => {
 describe("banner", { tags: ["sanity"] }, () => {
   test.each([
     ["professional/research/", "professional"],
-    ["workshop/", "workshop"],
+    ["lab/projects/", "lab"],
     ["studio/a/1/", "studio"],
     ["blog/x/", "blog"],
     ["", "default"],

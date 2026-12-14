@@ -113,6 +113,42 @@ images:
     widths:
       - 800
     placeholder: true
+  - key: lab/recipes/brown-butter-cookies/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/buttermilk-pancakes/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/chimichurri/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/garlic-green-beans/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/sheet-pan-chicken/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
+  - key: lab/recipes/weeknight-chili/01
+    width: 800
+    height: 450
+    widths:
+      - 800
+    placeholder: true
 films:
   - key: studio/antarctica/film
     width: 960

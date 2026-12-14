@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * A recipe's amounts as cooks write them: scaled, in US units or metric, with fractions such as
+ * 1 ½. Shared by the page, which writes every amount at 1× in US units, and the browser, which
+ * rewrites them when the visitor scales, switches units or swaps an ingredient.
+ *
+ * @module
+ */
+
+/** One amount: a number or a range, its unit and whether it stays put when the recipe scales. */
+export interface Amount {
+  readonly from: number;
+  readonly to?: number | undefined;
+  readonly unit: string;
+  /** Salt, yeast and the like: the same at any scale. */
+  readonly fixed?: boolean | undefined;
+}
+
+/** The units the visitor picks between. */
+export type System = "us" | "metric";
+
+/** How a unit is spelled, by what a recipe file may write. */
+const SPELL: Readonly<Record<string, string>> = {
+  cup: "cup",
+  cups: "cup",
+  c: "cup",
+  tbsp: "tbsp",
+  tablespoon: "tbsp",
+  tablespoons: "tbsp",
+  tsp: "tsp",
+  teaspoon: "tsp",
+  teaspoons: "tsp",
+  oz: "oz",
+  ounce: "oz",
+  ounces: "oz",
+  "fl oz": "fl oz",
+  lb: "lb",
+  lbs: "lb",
+  pound: "lb",
+  pounds: "lb",
+  pint: "pint",
+  pints: "pint",
+  quart: "quart",
+  quarts: "quart",
+  inch: "inch",
+  inches: "inch",
+  in: "inch",
+};
+
+/** Milliliters in each US volume. */
+const ML: Readonly<Record<string, number>> = {
+  cup: 236.6,
+  "fl oz": 29.57,
+  pint: 473.2,
+  quart: 946.4,
+};
+
+/** Grams in each US weight. */
+const G: Readonly<Record<string, number>> = { oz: 28.35, lb: 453.6 };
+
+/** The unit's usual spelling, or the unit as written when it isn't one the site converts. */
+export const unitOf = (unit: string): string => SPELL[unit.trim().toLowerCase()] ?? unit.trim();
+
+/** Fractions cooks write, by how far past the whole number they are. */
+const FRACTIONS: readonly (readonly [number, string])[] = [
+  [1 / 8, "⅛"],
+  [1 / 4, "¼"],
+  [1 / 3, "⅓"],
+  [3 / 8, "⅜"],
+  [1 / 2, "½"],
+  [5 / 8, "⅝"],
+  [2 / 3, "⅔"],
+  [3 / 4, "¾"],
+  [7 / 8, "⅞"],
+];
+
+/**
+ * A number as a cook writes it: 1 ½ for a US measure, 1.5 or a whole number of grams for metric.
+ *
+ * @param n The number.
+ * @param exact Write a decimal rather than the nearest fraction (metric).
+ */
+export const number = (n: number, exact = false): string => {
+  if (exact) {
+    if (n >= 100) return String(Math.round(n / 5) * 5);
+    if (n >= 10) return String(Math.round(n));
+    return String(Math.round(n * 10) / 10);
+  }
+  const whole = Math.floor(n + 1 / 32);
+  const rest = n - whole;
+  if (rest < 1 / 32) return String(whole);
+  const [, mark] = FRACTIONS.reduce((a, b) =>
+    Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a,
+  );
+  return whole > 0 ? `${whole} ${mark}` : mark;
+};
+
+/** A unit's name for an amount, made plural where English does. */
+const unitWord = (unit: string, n: number): string => {
+  if (unit === "cup" && n > 1) return "cups";
+  if (["pint", "quart", "inch"].includes(unit) && n > 1)
+    return unit === "inch" ? "inches" : `${unit}s`;
+  return unit;
+};
+
+/**
+ * An amount, scaled and in the units asked for.
+ *
+ * @param a The amount as the recipe gives it, at 1×.
+ * @param scale How many times the recipe.
+ * @param system US units or metric.
+ * @param perCup Grams in a cup of this ingredient, when known; without it a cup turns into milliliters.
+ * @returns The amount, and whether it's in grams or milliliters.
+ */
+export const convert = (
+  a: Amount,
+  scale: number,
+  system: System,
+  perCup?: number,
+): Amount & { metric: boolean } => {
+  const k = a.fixed ? 1 : scale;
+  const unit = unitOf(a.unit);
+  const at = (n: number): number => n * k;
+  if (system === "us") return { ...a, from: at(a.from), to: a.to && at(a.to), unit, metric: false };
+  let factor: number | undefined;
+  let to = unit;
+  if (unit === "cup" && perCup) [factor, to] = [perCup, "g"];
+  else if (ML[unit]) [factor, to] = [ML[unit], "ml"];
+  else if (G[unit]) [factor, to] = [G[unit], "g"];
+  else if (unit === "inch") [factor, to] = [2.54, "cm"];
+  if (!factor) return { ...a, from: at(a.from), to: a.to && at(a.to), unit, metric: false };
+  const f = factor;
+  const big = (n: number): boolean => n * f >= 1000 && (to === "g" || to === "ml");
+  const bigger = big(at(a.from));
+  const out = (n: number): number => (n * f) / (bigger ? 1000 : 1);
+  return {
+    from: out(at(a.from)),
+    to: a.to && out(at(a.to)),
+    unit: bigger ? (to === "g" ? "kg" : "l") : to,
+    fixed: a.fixed,
+    metric: true,
+  };
+};
+
+/**
+ * An amount as text, such as "1 ½ cups", "2–3 cloves" or "450 g".
+ *
+ * @param a The amount, already converted.
+ * @param metric Write decimals rather than fractions.
+ */
+export const amountText = (a: Amount, metric = false): string => {
+  const n = (v: number): string => number(v, metric);
+  const value = a.to === undefined ? n(a.from) : `${n(a.from)}–${n(a.to)}`;
+  const unit = unitWord(a.unit, a.to ?? a.from);
+  return unit ? `${value} ${unit}` : value;
+};
+
+/**
+ * Oven temperatures in a step's words, switched to Celsius for metric.
+ *
+ * @param text A step's words, such as "Bake at 350°F".
+ */
+export const celsius = (text: string): string =>
+  text.replace(
+    /(\d{3})\s?°F/g,
+    (_, f: string) => `${Math.round(((Number(f) - 32) * 5) / 9 / 5) * 5}°C`,
+  );
+
+/**
+ * Minutes as a cook reads them: "45 min", "1 hr 15 min".
+ *
+ * @param minutes The time in minutes.
+ */
+export const duration = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min";
+};
+
+/**
+ * Minutes as an ISO 8601 duration for structured data: PT1H15M.
+ *
+ * @param minutes The time in minutes.
+ */
+export const isoDuration = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return `PT${h ? `${h}H` : ""}${m || !h ? `${m}M` : ""}`;
+};

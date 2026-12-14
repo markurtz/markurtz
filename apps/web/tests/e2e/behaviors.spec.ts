@@ -3,9 +3,9 @@
 
 // The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
-// fading in over their blurred previews; and the shared fixture that fails a test on an uncaught
-// page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
-import { expect, test, watchCsp } from "../helpers/e2e";
+// fading in over their blurred previews, cook mode and cooking several recipes at once; and the
+// shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
 test(
   "a photo's embed page loads over its blurred preview with no CSP violation",
@@ -20,6 +20,9 @@ test(
 );
 
 /** An element's laid-out size, before any transform. */
+/** A box's middle, across. */
+const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
+
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
 
 test(
@@ -87,7 +90,7 @@ test("search and filters narrow a list from the address", { tag: "@smoke" }, asy
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
 });
 
-for (const list of ["blog", "studio", "workshop/builds"])
+for (const list of ["blog", "studio", "lab/projects", "lab/recipes"])
   test(
     `/${list}/ keeps every item when a shared link adds tracking parameters`,
     { tag: "@sanity" },
@@ -101,6 +104,29 @@ for (const list of ["blog", "studio", "workshop/builds"])
       await expect(page.locator("[data-empty]")).toBeHidden();
     },
   );
+
+test(
+  "Recipes groups by course, with Mains' groups as sub-headings a filter keeps in step",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./lab/recipes/");
+    await expect(page.locator("[data-list][data-enhanced]")).toBeAttached();
+    await expect(page.locator("[data-ptl] .rail-y")).toHaveText([
+      "Mains",
+      "Sides · Desserts",
+      "Breakfast · Sauces",
+    ]);
+    await expect(page.locator("#y-100 .rail-s")).toHaveText(["Chicken", "Beef"]);
+    await page.locator("#q").fill("chili");
+    await expect(page.locator("[data-ptl] .rail-y:visible")).toHaveText(["Mains"]);
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Beef"]);
+    await page.locator("#q").fill("");
+    await page.locator('.seg a[data-value="side"]').click();
+    await expect(page.locator("[data-ptl] .rail-s:visible")).toHaveCount(0);
+    await page.locator('.seg a[data-value="main"]').click();
+    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Chicken", "Beef"]);
+  },
+);
 
 test("an uncaught error in the page fails the test", { tag: "@sanity" }, async ({ page }) => {
   test.fail();
@@ -195,12 +221,20 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     );
   });
 
+  test("cooking several recipes at once says it needs scripts, and points to the recipes", async ({
+    page,
+  }) => {
+    await page.goto("./lab/recipes/cook/");
+    await expect(page.getByText(/needs JavaScript/)).toBeVisible();
+    await expect(page.locator(".ck-together").getByRole("link", { name: "Recipes" })).toBeVisible();
+  });
+
   for (const path of [
     "professional/research/",
     "professional/software/",
     "professional/speaking/",
-    "workshop/builds/",
-    "workshop/designs/",
+    "lab/projects/",
+    "lab/recipes/",
     "studio/",
     "blog/",
   ])
@@ -254,3 +288,187 @@ test(
     await Promise.all(manifest.icons.map(async (icon) => get(icon.src)));
   },
 );
+
+test.describe("Lab's lists", { tag: "@sanity" }, () => {
+  const LISTS = [
+    ["lab/projects/", "Projects"],
+    ["lab/recipes/", "Recipes"],
+    ["lab/experiments/", "Experiments"],
+  ] as const;
+
+  for (const [path, name] of LISTS)
+    test(`/${path} shows Lab's root tabs, ${name} current, apart from the filters and with no toolkit button`, async ({
+      page,
+    }) => {
+      await page.goto(`./${path}`);
+      const tabs = page.getByRole("navigation", { name: "Lab" });
+      await expect(tabs.getByRole("link")).toHaveText([/Projects/, /Recipes/, /Experiments/]);
+      await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(tabs.getByRole("link", { name: new RegExp(name) })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      // The tabs sit above the list, outside it: the filter bar is the list's own.
+      await expect(page.locator("[data-list] nav.root-tabs, nav.root-tabs .seg")).toHaveCount(0);
+      const filters = page.locator("[data-list] .seg");
+      if ((await filters.count()) > 0) {
+        const [tabsBox, filtersBox] = await Promise.all([
+          tabs.boundingBox(),
+          filters.boundingBox(),
+        ]);
+        expect((tabsBox?.y ?? 0) + (tabsBox?.height ?? 0)).toBeLessThanOrEqual(filtersBox?.y ?? 0);
+      }
+      await expect(page.getByRole("link", { name: "See my toolkit" })).toHaveCount(0);
+    });
+
+  test("/lab/experiments/ shows its empty state centered, with a way to Projects", async ({
+    page,
+  }) => {
+    await page.goto("./lab/experiments/");
+    const box = page.locator("main .empty-state");
+    await expect(box).toBeVisible();
+    await expect(box.locator(".empty-state-h")).toHaveText("No experiments posted right now.");
+    await expect(box.getByRole("link", { name: "See my projects" })).toHaveAttribute(
+      "href",
+      /lab\/projects\/$/,
+    );
+    await expect(page.locator("[data-list]")).toHaveCount(0);
+    const [frame, own] = await Promise.all([
+      box.locator("xpath=..").boundingBox(),
+      box.locator(".empty-state-h").boundingBox(),
+    ]);
+    if (!frame || !own) throw new Error("the empty state has no box");
+    expect(Math.abs(middle(own) - middle(frame))).toBeLessThanOrEqual(2);
+  });
+});
+test(
+  "a recipe scales from a quick pick, a typed scale or a number of servings, and remembers it",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./lab/recipes/buttermilk-pancakes/");
+    const aids = page.locator("[data-rc-aids]");
+    const custom = aids.getByRole("textbox", { name: "Scale by" });
+    const servings = aids.getByRole("textbox", { name: "Servings" });
+    const flour = page.locator('.rc-list [data-rc-ing="0"] .amt');
+    const fact = page.locator("[data-rc-serves]");
+    const pick = (name: string) => aids.getByRole("button", { name, exact: true });
+    await expect(servings).toHaveValue("4");
+    await expect(custom).toHaveValue("1");
+    await expect(pick("1×")).toHaveAttribute("aria-pressed", "true");
+
+    await servings.fill("6");
+    await expect(custom).toHaveValue("1.5");
+    await expect(flour).toHaveText("3 cups");
+    await expect(fact).toHaveText("6");
+    await expect(pick("1×")).toHaveAttribute("aria-pressed", "false");
+
+    await custom.fill("1 1/2x");
+    await custom.press("Enter");
+    await expect(custom).toHaveValue("1.5");
+    await expect(page.locator("[data-rc-live]")).toHaveText("Scaled to 1.5×, 6 servings");
+
+    await custom.fill("1/2");
+    await expect(servings).toHaveValue("2");
+    await expect(pick("½×")).toHaveAttribute("aria-pressed", "true");
+
+    await custom.fill("lots");
+    await expect(custom).toHaveAttribute("aria-invalid", "true");
+    await custom.blur();
+    await expect(custom).toHaveValue("0.5");
+
+    await pick("2×").click();
+    await expect(servings).toHaveValue("8");
+    await expect(custom).toHaveValue("2");
+    await expect(flour).toHaveText("4 cups");
+    await page.reload();
+    await expect(servings).toHaveValue("8");
+    await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
+  },
+);
+test.describe("cooking", { tag: "@sanity" }, () => {
+  test("cook mode fills the window, scrolls a long step and keeps its timers running from step to step", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 400 });
+    await page.goto("./lab/recipes/weeknight-chili/");
+    await page.getByRole("button", { name: "Cook mode" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 400 });
+    await expect(dialog.getByText("Step 1 of 5")).toBeVisible();
+
+    // A timer keeps running in the strip after moving on with the arrow key.
+    await dialog.getByRole("button", { name: /^Start 8.10 minutes timer$/ }).click();
+    const strip = dialog.getByRole("group", { name: "Running timers" });
+    await expect(strip).toContainText("Step 1");
+    await expect(strip).toContainText(/9:\d\d|10:00/);
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog.getByText("Step 2 of 5")).toBeVisible();
+    const before = await strip.textContent();
+    await expect.poll(() => strip.textContent()).not.toBe(before);
+    await expect(strip).toContainText("Step 1");
+
+    // The step list jumps to any step; a long one scrolls inside the window.
+    await dialog.getByRole("button", { name: "Steps" }).click();
+    await dialog.getByRole("button", { name: /^3 / }).click();
+    await expect(dialog.getByText("Step 3 of 5")).toBeVisible();
+    await expect(dialog.locator("[data-ck-ings] li")).toHaveCount(3);
+    expect(await axeViolations(page)).toEqual([]);
+    const main = dialog.locator("[data-ck-main]");
+    expect(
+      await main.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return [el.scrollHeight > el.clientHeight, el.scrollTop > 0];
+      }),
+    ).toEqual([true, true]);
+    await expect(dialog.getByRole("button", { name: "Next" })).toBeInViewport();
+
+    // Esc leaves; the timer is still running on the page.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".rc-timer--on")).toHaveCount(1);
+  });
+
+  test("two recipes cook side by side, each at its own step, with one timer strip and one shopping list", async ({
+    page,
+  }) => {
+    await page.goto("./lab/recipes/");
+    await page.getByRole("button", { name: "Add Weeknight chili to cook" }).click();
+    await page.getByRole("button", { name: "Add Blistered green beans to cook" }).click();
+    const tray = page.getByRole("region", { name: "Cooking together" });
+    await expect(tray.getByRole("listitem")).toHaveCount(2);
+    await tray.getByRole("link", { name: "Start cooking" }).click();
+    await expect(page).toHaveURL(/lab\/recipes\/cook\/$/);
+
+    const panels = page.locator("[data-ck-panel]");
+    await expect(panels).toHaveCount(2);
+    const [chili, beans] = [panels.nth(0), panels.nth(1)];
+    await expect(chili).toBeVisible();
+    await expect(beans).toBeVisible();
+    await chili.getByRole("button", { name: "Next" }).click();
+    await expect(chili.getByText("Step 2 of 5")).toBeVisible();
+    await expect(beans.getByText(/^Step 1 of \d+$/)).toBeVisible();
+
+    await chili.getByRole("button", { name: /^Start 5 minutes timer$/ }).click();
+    await beans.getByRole("button", { name: "Next" }).click();
+    await beans
+      .getByRole("button", { name: /^Start \d+ minutes timer$/ })
+      .first()
+      .click();
+    const strip = page.getByRole("group", { name: "Running timers" });
+    await expect(strip.getByRole("listitem")).toHaveCount(2);
+    await expect(strip).toContainText("Weeknight chili, step 2");
+    await expect(strip).toContainText("Blistered green beans");
+    await expect(page.locator("[data-ck-shop] li").filter({ hasText: "garlic" })).toHaveCount(1);
+    // At the top, where the sticky site header covers nothing.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect(await axeViolations(page)).toEqual([]);
+
+    // On a phone, one recipe at a time behind its button.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(beans).toBeHidden();
+    await page.getByRole("button", { name: "Blistered green beans", exact: true }).click();
+    await expect(beans).toBeVisible();
+    await expect(chili).toBeHidden();
+  });
+});

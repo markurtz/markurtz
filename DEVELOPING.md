@@ -288,8 +288,8 @@ mise run //tools/media:studio ~/Pictures/post --post 2026-12-my-post      # blog
 
 | Option      | Its file                                        | Where the photos' keys go                                                                   |
 | ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `--project` | `apps/web/src/content/workshop/<slug>.yaml`     | The first fills the cover placeholder in `img`; the rest are appended to its `photos` list. |
-| `--recipe`  | `apps/web/src/content/recipes/<slug>.yaml`      | Its `photos` list, the finished dish first.                                                 |
+| `--project` | `apps/web/src/content/projects/<slug>.md`       | In its facts, the YAML between the leading `---` lines: the first fills the cover placeholder in `img` (or becomes `img` when it has none), the rest are appended to its `photos` list. The write-up below is left as it is. |
+| `--recipe`  | `apps/web/src/content/recipes/<slug>.cook`      | In its facts, the YAML between the leading `---` lines: the first fills its `image` (its placeholder, or when it has none yet); any others are printed, since a recipe has one picture. The Cooklang steps below are left as they are. |
 | `--post`    | `apps/web/src/content/posts/<slug>` (or `.yaml`) | Printed, for the post's text to use; the post's file is left alone.                         |
 
 These photos are taken at home, so a missing lens or location doesn't stop the run, no place is looked up, and a film or `--keep-gps` is refused.

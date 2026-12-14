@@ -50,6 +50,12 @@
       groupName: "npm dependencies",
     },
     {
+      description: "The Cooklang parser is 0.x and its output changes shape between minors: only patches come by themselves; a person moves it to a new minor and checks every recipe page.",
+      matchPackageNames: ["@cooklang/cooklang"],
+      matchUpdateTypes: ["major", "minor"],
+      enabled: false,
+    },
+    {
       matchManagers: ["github-actions", "mise", "pre-commit"],
       matchUpdateTypes: ["minor", "patch", "digest"],
       groupName: "toolchain",

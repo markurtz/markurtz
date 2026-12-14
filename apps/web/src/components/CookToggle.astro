@@ -1,0 +1,40 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Add to cook: puts a recipe in this browser's cooking set, or takes it out (src/scripts/cook.ts).
+// Hidden until the script runs; on a card it's a round button over the photo.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+
+interface Props {
+  slug: string;
+  title: string;
+  /** The round button on a card, rather than one with its words. */
+  round?: boolean;
+}
+
+const { slug, title, round = false } = Astro.props;
+const t = useTranslations();
+---
+
+{round ? (
+  <button
+    class="ck-add ck-add--round"
+    type="button"
+    data-ck-add={slug}
+    aria-pressed="false"
+    aria-label={fill("recipe.cookAddOne", { title })}
+    hidden
+  >
+    <Icon name="plus" />
+    <Icon name="check" />
+  </button>
+) : (
+  <button class="btn btn--sm ck-add" type="button" data-ck-add={slug} aria-pressed="false" hidden>
+    <Icon name="plus" />
+    <Icon name="check" />
+    {t("recipe.cookAdd")}
+  </button>
+)}

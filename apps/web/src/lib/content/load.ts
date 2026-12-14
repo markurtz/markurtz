@@ -31,7 +31,7 @@ import type {
   Toolkit,
   Work,
 } from "./schema.ts";
-import { TAG_GROUPS, WORKSHOP_VIEWS } from "./schema.ts";
+import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { ytThumb } from "../youtube.ts";
 
 /** One record and the id its file gives it. */
@@ -47,7 +47,7 @@ export interface Collections {
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
   readonly talks: readonly Entry<Talk>[];
-  readonly workshop: readonly Entry<ProjectRecord>[];
+  readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<Work>[];
   readonly posts: readonly Entry<Post>[];
   readonly labels: Labels;
@@ -74,7 +74,7 @@ export interface Content {
   readonly software: readonly Repo[];
   readonly research: readonly Paper[];
   readonly talks: readonly Talk[];
-  readonly workshop: readonly Project[];
+  readonly projects: readonly Project[];
   readonly studio: readonly Work[];
   readonly posts: readonly Post[];
   readonly toolkit: Toolkit;
@@ -84,7 +84,7 @@ export interface Content {
 
 /** Where a collection's files are, for error messages. */
 export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
-  !["posts", "roles", "education", "software", "research", "talks", "workshop", "studio"].includes(
+  !["posts", "roles", "education", "software", "research", "talks", "projects", "studio"].includes(
     name,
   )
     ? `src/content/${name}.yaml`
@@ -196,7 +196,7 @@ export const assemble = (c: Collections): Content => {
     software: ordered("software", c.software, (r) => r.id),
     research: ordered("research", c.research, (r) => r.id),
     talks: ordered("talks", c.talks, (r) => r.id),
-    workshop: ordered("workshop", c.workshop, (r) => r.slug).flatMap(projectViews),
+    projects: ordered("projects", c.projects, (r) => r.slug).flatMap(projectViews),
     studio: ordered("studio", c.studio, (r) => r.slug),
     posts: ordered("posts", c.posts),
     toolkit: c.toolkit,
@@ -240,12 +240,13 @@ export const assemble = (c: Collections): Content => {
         .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
     ),
   );
-  fail("workshop", [
-    ...content.workshop
+  fail("projects", [
+    ...c.projects.flatMap((e) => projectProse(e.data).issues),
+    ...content.projects
       .filter((w) => w.img && !images.has(w.img))
       .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
     // A project's views share its record, so its id is checked once.
-    ...[...new Map(content.workshop.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
+    ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
       badVideo(slug, yt),
     ),
   ]);
@@ -320,13 +321,68 @@ const postIssues = (
   ];
 };
 
-/** The block for each workshop section, by section. */
+/** The block for each project part, by part. */
 const VIEW_BLOCK = { builds: "build", designs: "design", code: "code" } as const;
+
+/** The parts a project has: one for each of its build, design and code blocks, in that order. */
+const viewsOf = (r: ProjectRecord): ProjectView[] => PROJECT_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
+
+/**
+ * A project's words, by part: the body before any `## ` heading is its first part's, and each
+ * `## How I built it`, `## The plans` or `## The code` starts a later part's. Headings inside
+ * fenced code don't count.
+ *
+ * @param r The project's record.
+ * @returns Each part's words in Markdown, and what is wrong with the body.
+ */
+export const projectProse = (
+  r: ProjectRecord,
+): { texts: Partial<Record<ProjectView, string>>; issues: string[] } => {
+  const t = useTranslations("en");
+  const views = viewsOf(r);
+  const heads = new Map(PROJECT_VIEWS.map((v) => [t(`lab.about.${v}`), v]));
+  const texts: Partial<Record<ProjectView, string>> = {};
+  const issues: string[] = [];
+  let part: ProjectView | undefined = views[0];
+  let lines: string[] = [];
+  let fence: string | undefined;
+  const close = (): void => {
+    const words = lines.join("\n").trim();
+    if (part && words) texts[part] = words;
+    lines = [];
+  };
+  for (const line of (r.body ?? "").split(/\r?\n/)) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? undefined : mark;
+    const head = fence || mark ? undefined : /^ {0,3}## +(.*?)(?: +#+)? *$/.exec(line)?.[1];
+    if (head === undefined) {
+      lines.push(line);
+      continue;
+    }
+    close();
+    const next = heads.get(head);
+    const at = (v: ProjectView | undefined): number => (v ? views.indexOf(v) : -1);
+    if (next === undefined || at(next) < 1 || at(next) <= at(part)) {
+      const allowed = views.slice(1).map((v) => `"## ${t(`lab.about.${v}`)}"`);
+      issues.push(
+        `${r.slug}.md: "## ${head}" isn't a heading for a later part of it, in order; ${
+          allowed.length
+            ? `use ${allowed.join(" or ")}`
+            : "with one part, write its words without a ## heading"
+        }`,
+      );
+      part = undefined;
+    } else part = next;
+  }
+  close();
+  return { texts, issues };
+};
 
 /** A project's pages: one for each of its build, design and code, in that order. */
 const projectViews = (r: ProjectRecord): Project[] => {
-  const { build, design, code, ...shared } = r;
-  const views = WORKSHOP_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
+  const { build, design, code, body: _body, ...shared } = r;
+  const views = viewsOf(r);
+  const { texts } = projectProse(r);
   return views.map((sub): Project => {
     // A project has a view only for a block it has.
     const block = { build, design, code }[VIEW_BLOCK[sub]] as NonNullable<
@@ -336,7 +392,13 @@ const projectViews = (r: ProjectRecord): Project[] => {
       link?: Project["ext"];
       status?: string;
     };
-    return Object.assign({}, shared, rest, { sub, views, badge: status, ext: link });
+    return Object.assign({}, shared, rest, {
+      sub,
+      views,
+      badge: status,
+      ext: link,
+      text: texts[sub],
+    });
   });
 };
 

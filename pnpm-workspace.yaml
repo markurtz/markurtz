@@ -71,6 +71,8 @@ catalog:
   # Content: YAML files checked by Zod schemas.
   yaml: 2.9.1
   zod: 4.6.7
+  # Recipes: the official Cooklang parser, read at build only. Version 0, so pinned; Renovate holds it.
+  '@cooklang/cooklang': 0.23.0
 
 # Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
 # auto-prune unused catalog/exclude entries, wait 7 days before installing new

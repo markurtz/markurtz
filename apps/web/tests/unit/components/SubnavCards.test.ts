@@ -12,25 +12,25 @@ const t = useTranslations();
 describe("SubnavCards", { tags: ["sanity"] }, () => {
   const cards = [
     {
-      name: "Builds",
-      path: "workshop/builds/",
-      icon: "hammer",
+      name: "Software",
+      path: "professional/software/",
+      icon: "code",
       desc: "Made.",
       count: "{n} project{s}",
     },
     {
-      name: "Designs",
-      path: "workshop/designs/",
-      icon: "pen",
+      name: "Research",
+      path: "professional/research/",
+      icon: "file",
       desc: "Drawn.",
       count: "{a} plan{a:s}, {b} file{b:s}",
     },
-    { name: "Code", path: "workshop/code/", icon: "code", desc: "Written." },
+    { name: "Speaking", path: "professional/speaking/", icon: "mic", desc: "Said." },
   ];
   const counts = {
-    "workshop/builds/": 1,
-    "workshop/designs/": { a: 2, b: 1 },
-    "workshop/code/": 0,
+    "professional/software/": 1,
+    "professional/research/": { a: 2, b: 1 },
+    "professional/speaking/": 0,
   };
 
   test("each card links its section, with its count and no art of its own", async () => {
@@ -44,7 +44,7 @@ describe("SubnavCards", { tags: ["sanity"] }, () => {
       "2 plans, 1 file",
       t("hub.soon"),
     ]);
-    expect(items[0]?.querySelector("a")?.getAttribute("href")).toBe("../workshop/builds/");
+    expect(items[0]?.querySelector("a")?.getAttribute("href")).toBe("../professional/software/");
   });
 
   test("a card with no count gets an empty line, and the real cards render", async () => {
@@ -61,7 +61,7 @@ describe("SubnavCards", { tags: ["sanity"] }, () => {
     const line = (
       await mountSample("SubnavCards.astro", {
         cards: [cards[0]],
-        counts: { "workshop/builds/": 3 },
+        counts: { "professional/software/": 3 },
       })
     ).querySelector(".sp-c");
     expect(line?.textContent?.trim()).toBe("3 projects");

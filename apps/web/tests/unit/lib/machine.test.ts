@@ -100,7 +100,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
   });
 
   test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
-    expect(redirects()).toBe("/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n");
+    expect(redirects()).toBe(
+      "/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n/lab/ /lab/projects/ 301\n",
+    );
     const built = new Set(routes.map((r) => `/${r.path}`));
     for (const [from, to] of REDIRECTS) {
       expect(built.has(from)).toBe(false);
@@ -127,12 +129,12 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(robots(true)).toMatch(/^Disallow: \/$/m);
   });
 
-  test("llms.txt lists every feed and each Workshop project, and no Studio photo page", () => {
+  test("llms.txt lists every feed and each Lab project, and no Studio photo page", () => {
     const text = llms();
     for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
       expect(text).toContain(`(${SITE_URL}${feed})`);
-    for (const w of content.workshop)
-      expect(text).toContain(`(${SITE_URL}workshop/${w.sub}/${w.slug}/)`);
+    for (const w of content.projects)
+      expect(text).toContain(`(${SITE_URL}lab/projects/${w.slug}/)`);
     expect(text).not.toMatch(/studio\/[^/]+\/\d+\/\)/);
   });
 

@@ -2,18 +2,30 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A priority timeline fitted again in the browser: the items a filter left move into fresh year
-// groups by the build's rules, and the hidden ones wait outside them.
+// groups by the build's rules (sub-groups under their own headings), and the hidden ones wait
+// outside them.
 import { describe, expect, test } from "vitest";
 import { initList, refitTimeline } from "../../../src/scripts/list";
 
-const card = (id: string, year: number, p?: number, hidden = false): HTMLElement => {
+const card = (
+  id: string,
+  year: number,
+  p?: number,
+  hidden = false,
+  sub?: readonly [string, number],
+): HTMLElement => {
   const li = document.createElement("li");
   li.id = id;
   li.dataset["year"] = String(year);
   if (p) li.dataset["p"] = String(p);
+  if (sub) [li.dataset["sub"], li.dataset["sr"]] = [sub[0], String(sub[1])];
   li.hidden = hidden;
   return li;
 };
+
+/** Whether the element with this id is hidden. */
+const hidden = (id: string): boolean =>
+  (document.getElementById(id) as HTMLElement).hidden === true;
 
 describe("refitTimeline", { tags: ["sanity"] }, () => {
   test("fits the shown items into year groups and holds the hidden ones apart", () => {
@@ -49,6 +61,53 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     expect(holder.hidden).toBe(true);
     expect([...holder.children].map((li) => li.id)).toEqual(["gone"]);
     expect(first.querySelector("h2")?.textContent).toBe("2024");
+  });
+
+  test("a group's sub-groups get their own headings and rows, in order; an emptied one goes", () => {
+    const box = document.createElement("div");
+    const items = [
+      card("chili", 100, 3, false, ["Beef", 1]),
+      card("thighs", 100, 2, false, ["Chicken", 0]),
+      card("stew", 100),
+      card("ribs", 100, 1, true, ["Pork", 2]),
+      card("beans", 99),
+    ];
+    refitTimeline(box, items);
+    const [mains, sides] = [...box.querySelectorAll("section")] as HTMLElement[];
+    expect(mains?.className).toBe("rail rail--subs");
+    expect(sides?.className).toBe("rail");
+    expect(sides?.querySelector("[data-part]")).toBeNull();
+    const parts = [...(mains as HTMLElement).querySelectorAll(":scope > [data-part]")];
+    expect(
+      parts.map((p) => [
+        p.querySelector(".rail-s")?.textContent ?? null,
+        [...p.querySelectorAll("li")].map((li) => [li.id, li.dataset["o"]]),
+      ]),
+    ).toEqual([
+      [null, [["stew", "0"]]],
+      ["Chicken", [["thighs", "0"]]],
+      ["Beef", [["chili", "0"]]],
+    ]);
+    expect(mains?.querySelector(":scope > h2")?.textContent).toBe("100");
+  });
+
+  test("a filter that empties a hand-made sub-group hides it, and its group when all are", () => {
+    document.body.innerHTML = `<div data-list><input id="q">
+<section data-group id="g1"><div data-part id="p1"><ul><li data-item data-year="1" data-text="beef">B</li></ul></div>
+<div data-part id="p2"><ul><li data-item data-year="1" data-text="chicken">C</li></ul></div></section>
+<section data-group id="g2"><div data-part id="p3"><ul><li data-item data-year="1" data-text="pork">P</li></ul></div></section></div>`;
+    initList();
+    const input = document.getElementById("q") as HTMLInputElement;
+    input.value = "beef";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([hidden("p1"), hidden("p2"), hidden("g1"), hidden("p3"), hidden("g2")]).toEqual([
+      false,
+      true,
+      false,
+      true,
+      true,
+    ]);
+    history.replaceState(null, "", location.pathname);
   });
 
   test("a list with a priority timeline fits it again whenever its filters change", () => {

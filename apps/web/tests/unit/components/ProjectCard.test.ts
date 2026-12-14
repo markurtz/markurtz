@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Workshop project card: its photo or the grid art, its badge, its page.
+// A Lab project card: its photo or the grid art, its badge, its page.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -16,7 +16,7 @@ describe("ProjectCard", { tags: ["sanity"] }, () => {
     ) as HTMLElement;
     expect(c.id).toBe("a-project");
     expect(c.querySelector(".grid-art")?.getAttribute("aria-label")).toBe(t("art.grid"));
-    expect(c.querySelector("a")?.getAttribute("href")).toBe("workshop/builds/a-project/");
+    expect(c.querySelector("a")?.getAttribute("href")).toBe("lab/projects/a-project/");
     expect(c.querySelector(".tile-badge")).toBeNull();
   });
 

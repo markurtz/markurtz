@@ -1,0 +1,17 @@
+# Grams in one US cup of an ingredient, for the metric switch on recipe pages. A recipe can give its
+# own weight in its facts, which wins. An ingredient in neither stays in cups or turns into
+# milliliters, never a guessed weight. Flour and sugars follow King Arthur's chart.
+all-purpose flour: 120
+bread flour: 120
+whole wheat flour: 113
+granulated sugar: 198
+sugar: 198
+brown sugar: 213
+powdered sugar: 113
+butter: 227
+rolled oats: 89
+rice: 185
+chocolate chips: 170
+buttermilk: 227
+milk: 227
+honey: 336

@@ -14,7 +14,7 @@
 @import "./site/07-cards.css";
 @import "./site/08-professional.css";
 @import "./site/09-list.css";
-@import "./site/10-workshop-detail.css";
+@import "./site/10-lab-detail.css";
 @import "./site/11-studio.css";
 @import "./site/12-articles.css";
 @import "./site/13-about.css";
@@ -23,4 +23,5 @@
 @import "./site/16-pager.css";
 @import "./site/17-footer.css";
 @import "./site/19-clients.css";
+@import "./site/20-cook.css";
 @import "./site/18-print.css";

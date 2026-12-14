@@ -24,7 +24,7 @@ describe("lookups", { tags: ["sanity"] }, () => {
     ["repository", repoById, content.software[0]?.id],
     ["paper", paperById, content.research[0]?.id],
     ["talk", talkById, content.talks[0]?.id],
-    ["project", projectBySlug, content.workshop[0]?.slug],
+    ["project", projectBySlug, content.projects[0]?.slug],
     ["Studio work", workBySlug, content.studio[0]?.slug],
     ["post", postByKey, content.posts[0]?.title],
     ["image", imageByKey, content.media.images[0]?.key],

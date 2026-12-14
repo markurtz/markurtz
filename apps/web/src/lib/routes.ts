@@ -10,7 +10,8 @@
  */
 
 import { fill } from "./cards";
-import { content, labels, pageCopy, type PageCopy } from "./content";
+import { content, pageCopy, recipes, type PageCopy } from "./content";
+import { labProjects } from "./items";
 import { albumMapPath, countriesOf, placePath, placesOf } from "./places";
 import { postsIn } from "./items";
 import { useTranslations } from "../i18n/utils";
@@ -51,7 +52,10 @@ export interface PageMeta {
 
 /** The menu entry a path sits under, if any. */
 const currentOf = (path: string): string | undefined =>
-  siteConfig.menu.find((m) => m.path && path.startsWith(m.path))?.path;
+  siteConfig.menu.find(
+    (m) =>
+      (m.path && path.startsWith(m.path)) || (m.pages ?? []).some((p) => path.startsWith(p.path)),
+  )?.path;
 
 /** A page's row from its words in src/content/pages. */
 const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
@@ -101,15 +105,31 @@ export const routes: readonly PageMeta[] = [
   fromCopy("", pageCopy("home"), { home: true, description: undefined }),
   fromCopy("professional/", pageCopy("professional")),
   ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
-  fromCopy("workshop/", pageCopy("workshop")),
-  ...labels.workshop.sub.map((sub) => fromCopy(`workshop/${sub}/`, pageCopy(sub))),
-  ...content.workshop.map((w): PageMeta => ({
-    path: `workshop/${w.sub}/${w.slug}/`,
+  fromCopy("lab/projects/", pageCopy("projects")),
+  ...labProjects().map((w): PageMeta => ({
+    path: `lab/projects/${w.slug}/`,
     title: w.title,
     description: w.desc,
-    current: "workshop/",
+    current: "lab/projects/",
     image: w.img ?? "",
   })),
+  fromCopy("lab/recipes/", pageCopy("recipes")),
+  ...recipes.map((r): PageMeta => ({
+    path: `lab/recipes/${r.slug}/`,
+    title: r.title,
+    description: r.line,
+    current: "lab/projects/",
+    image: r.image ?? "",
+  })),
+  // Cooking several recipes at once: picked in this browser, so nothing there for search engines.
+  {
+    path: "lab/recipes/cook/",
+    title: fill("recipe.cookTitle", {}),
+    description: fill("recipe.cookLede", {}),
+    current: "lab/projects/",
+    noindex: true,
+  },
+  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
   ...placeRoutes(),
@@ -120,6 +140,15 @@ export const routes: readonly PageMeta[] = [
     current: "studio/",
     image: s.photos[0] ?? "",
   })),
+  ...content.studio
+    .filter((s) => placesOf(s).length > 0)
+    .map((s): PageMeta => ({
+      path: albumMapPath(s),
+      title: `${s.title}: ${useTranslations()("map.map")}`,
+      description: workDescription(s),
+      current: "studio/",
+      image: s.photos[0] ?? "",
+    })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({
       path: itemPath(s, which),
@@ -191,7 +220,7 @@ export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
 );
 
 /** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
+const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/|lab\/recipes\/cook\/)/;
 
 /** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>

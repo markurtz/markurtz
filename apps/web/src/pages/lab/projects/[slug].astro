@@ -1,0 +1,149 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Lab project's page (src/content/projects/<slug>.md): its photo or video, its words from the
+// file's body with its plans and code below the build, its facts and more projects.
+import type { GetStaticPaths } from "astro";
+import { getEntry, render } from "astro:content";
+import Ext from "../../../components/Ext.astro";
+import Facts from "../../../components/Facts.astro";
+import GridArt from "../../../components/GridArt.astro";
+import Held from "../../../components/Held.astro";
+import Img from "../../../components/Img.astro";
+import PageHeader from "../../../components/PageHeader.astro";
+import Section from "../../../components/Section.astro";
+import SmallCard from "../../../components/SmallCard.astro";
+import VideoButton from "../../../components/VideoButton.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { projectField, projectSmall } from "../../../lib/cards";
+import { pageCopy, type Project } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+import { labProjects, projectParts } from "../../../lib/items";
+
+export const getStaticPaths = (() =>
+  labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
+
+const { w } = Astro.props as { w: Project };
+const ctx = pageContext(`lab/projects/${w.slug}/`);
+Astro.locals.ctx = ctx;
+const t = useTranslations();
+const copy = pageCopy("projects");
+/** Its plans and code, below the build. */
+const parts = projectParts(w);
+const plans = [w, ...parts].find((p) => p.sub === "designs");
+/** Its words: the first part's, then each later part's under its own heading. */
+const entry = await getEntry("projects", w.slug);
+if (!entry) throw new Error(`No project file: src/content/projects/${w.slug}.md`);
+const { Content } = await render(entry);
+const related = labProjects()
+  .filter((o) => o.slug !== w.slug)
+  .slice(0, 3);
+---
+
+<Base>
+  <article class="detail">
+    <PageHeader
+      trail={[
+        [t("nav.lab"), "lab/projects/"],
+        [t("nav.projects"), "lab/projects/"],
+      ]}
+      kicker={copy.strings?.["itemKicker"] ?? copy.kicker}
+      title={projectField(w, "title")}
+      lede={projectField(w, "desc")}
+      art="projects"
+      cls="ph--detail"
+    />
+    <div class="frame">
+      {w.yt ? (
+        <div class="detail-video">
+          <VideoButton
+            id={w.yt}
+            title={w.title}
+            sizes="(min-width: 1000px) 1100px, 100vw"
+            priority
+          />
+        </div>
+      ) : w.img ? (
+        <figure class="detail-media">
+          <Img key={w.img} alt={w.title} sizes="(min-width: 1200px) 1150px, 100vw" priority />
+        </figure>
+      ) : (
+        <figure class="detail-media detail-media--art">
+          <GridArt label={t("lab.diagram")} cells={20} large />
+        </figure>
+      )}
+    </div>
+    <div class="frame detail-grid">
+      <div class="prose">
+        {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
+        <Content />
+        {w.ext && (
+          <p>
+            <a class="btn" href={w.ext.url} rel="noopener">
+              <Held text={w.ext.label} />
+              <Ext />
+            </a>
+          </p>
+        )}
+        {parts.map((p) => (
+          <>
+            {!p.text && (p.ext || (p.plans && p.plans !== "soon")) && (
+              <h2>{t(`lab.about.${p.sub}`)}</h2>
+            )}
+            {p.ext && (
+              <p>
+                <a class="btn" href={p.ext.url} rel="noopener">
+                  <Held text={p.ext.label} />
+                  <Ext />
+                </a>
+              </p>
+            )}
+          </>
+        ))}
+        {plans?.plans && plans.plans !== "soon" && (
+          <p>
+            <a class="btn" href={plans.plans} rel="noopener">
+              {t("lab.getPlans")}
+              <Ext />
+            </a>
+          </p>
+        )}
+      </div>
+      <aside class="detail-side" aria-label={t("lab.facts")}>
+        <Facts
+          rows={[
+            [t("fact.year"), projectField(w, "year")],
+            [t("fact.status"), w.badge ?? t("lab.finished")],
+            ...(plans?.files ? ([[t("fact.files"), projectField(plans, "files")]] as const) : []),
+            ...(plans?.plans === "soon" ? ([[t("fact.plans"), t("lab.plansSoon")]] as const) : []),
+            ...(
+              [
+                [t("fact.materials"), w.materials],
+                [t("fact.time"), w.time],
+                [t("fact.tools"), w.tools],
+                [t("fact.dimensions"), w.dims],
+                [t("fact.cost"), w.cost],
+              ] as const
+            ).filter((r): r is readonly [string, string] => Boolean(r[1])),
+          ]}
+        />
+      </aside>
+    </div>
+  </article>
+  <Section
+    id="more-h"
+    title={t("lab.relatedTitle")}
+    cls="section--tint"
+    more={[ctx.href("lab/projects/"), t("lab.seeAll")]}
+  >
+    <ul class="view sc-grid" role="list">
+      {related.map((o) => (
+        <li>
+          <SmallCard card={projectSmall(ctx, o)} />
+        </li>
+      ))}
+    </ul>
+  </Section>
+</Base>

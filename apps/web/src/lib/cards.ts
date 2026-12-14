@@ -24,11 +24,13 @@ import {
   type Paper,
   type Post,
   type Project,
+  type Recipe,
   type Work,
 } from "./content";
 import { HOSTED_PAPER } from "./content/schema";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
+import { duration } from "./recipe-units";
 
 const t = useTranslations();
 
@@ -50,10 +52,10 @@ export const profileOf = (name: string): Profile => {
 /** Capitalizes the first letter. */
 export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
-/** A site section's name: Professional, Workshop or Studio. */
+/** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
-/** A Workshop section's name: Builds, Designs or Code. */
+/** A project part's name: Builds, Designs or Code. */
 export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
@@ -98,8 +100,8 @@ export const researchLink = (
 export const venueOf = (p: { kind: string; venue: string }): string =>
   p.kind === "Patent" && p.venue === "Granted patent" ? "" : p.venue;
 
-/** A workshop project's field as text. */
-export const wf = (
+/** A Lab project's field as text. */
+export const projectField = (
   w: Project,
   key: "title" | "year" | "desc" | "files",
   value: string | number | undefined = w[key],
@@ -181,16 +183,22 @@ export interface SmallCard {
   readonly title: string;
 }
 
-/** A workshop project as a small card: section and year (or its badge), then the title. */
-export const wsSmall = (ctx: PageContext, w: Project): SmallCard => ({
-  href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
-  eye: `${cap(w.sub)} · ${w.badge ?? wf(w, "year")}`,
-  title: wf(w, "title"),
+/** A Lab project as a small card: its year (or its badge), then the title. */
+export const projectSmall = (ctx: PageContext, w: Project): SmallCard => ({
+  href: ctx.href(`lab/projects/${w.slug}/`),
+  eye: w.badge ?? projectField(w, "year"),
+  title: projectField(w, "title"),
 });
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>
   unmark(`${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`);
+
+/** A recipe's card line: its total time, then what it serves or makes. */
+export const recipeFactsLine = (r: Recipe): string =>
+  [r.total ? duration(r.total) : "", r.yield ?? fill("recipe.serves", { n: r.servings })]
+    .filter(Boolean)
+    .join(" · ");
 
 /** The first sentence of a description, ending in its own punctuation, or a full stop if none. */
 export const firstLine = (text: string): string => {
@@ -248,7 +256,11 @@ export const homePicks = (kind: HomeKind, n = 3): string[] => {
     case "paper":
       return top(content.research, (r) => r.id);
     case "project":
-      return top(content.workshop, (r) => r.slug);
+      // A project has an entry per part; its first part stands for it.
+      return top(
+        content.projects.filter((p) => p.sub === p.views[0]),
+        (r) => r.slug,
+      );
     case "studio":
       return top(content.studio, (r) => r.slug);
     case "post":
@@ -312,11 +324,11 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "project": {
       const w = projectBySlug(key);
       return {
-        href: ctx.href(`workshop/${w.sub}/${w.slug}/`),
+        href: ctx.href(`lab/projects/${w.slug}/`),
         media: w.img ? { img: w.img } : {},
         tag: w.badge ? { text: w.badge } : undefined,
-        eye: `${cap(w.sub)} · ${wf(w, "year")}`,
-        title: wf(w, "title"),
+        eye: projectField(w, "year"),
+        title: projectField(w, "title"),
       };
     }
     case "studio": {

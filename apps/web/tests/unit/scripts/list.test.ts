@@ -96,11 +96,11 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
   const posts = [
     buildPost({ title: "Pruning", date: "2024-03-01", section: "professional", sub: "research" }),
     buildPost({ title: "Serving", date: "2023-03-01", section: "professional", sub: "software" }),
-    buildPost({ title: "A bench", date: "2022-03-01", section: "workshop", sub: "builds" }),
+    buildPost({ title: "A bench", date: "2022-03-01", section: "lab", sub: "projects" }),
   ];
   const FILTERS = [
     ["section", "professional", "Professional"],
-    ["section", "workshop", "Workshop"],
+    ["section", "lab", "Lab"],
     ["sub", "research", "Research", "professional"],
     ["sub", "software", "Software", "professional"],
   ] as const;
@@ -119,12 +119,12 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
   test("a pill sets its filter, and choosing it again clears it", async () => {
     await open();
     expect(count()).toBe("3 posts, newest first");
-    pill("workshop").click();
-    expect(location.search).toBe("?section=workshop");
+    pill("lab").click();
+    expect(location.search).toBe("?section=lab");
     expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for Workshop");
-    expect(pill("workshop").getAttribute("aria-current")).toBe("true");
-    pill("workshop").click();
+    expect(count()).toBe("1 post for Lab");
+    expect(pill("lab").getAttribute("aria-current")).toBe("true");
+    pill("lab").click();
     expect(location.search).toBe("");
     expect(shown()).toHaveLength(3);
     expect(document.querySelector(".seg a:not([data-param])")?.getAttribute("aria-current")).toBe(
@@ -136,7 +136,7 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     await open();
     for (const held of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
       const click = new MouseEvent("click", { bubbles: true, cancelable: true, [held]: true });
-      pill("workshop").dispatchEvent(click);
+      pill("lab").dispatchEvent(click);
       expect(click.defaultPrevented).toBe(false);
     }
     expect(location.search).toBe("");
@@ -150,9 +150,9 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(document.querySelector(".seg a:not([data-param])")?.getAttribute("aria-current")).toBe(
       "true",
     );
-    await open("?section=workshop&gclid=aaaaaaaaaaa");
+    await open("?section=lab&gclid=aaaaaaaaaaa");
     expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for Workshop");
+    expect(count()).toBe("1 post for Lab");
   });
 
   test("a section's topics open in their own row under the switch, which never changes", async () => {
@@ -160,7 +160,7 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect([...document.querySelectorAll(".seg a")].map((a) => a.textContent?.trim())).toEqual([
       "All3",
       "Professional2",
-      "Workshop1",
+      "Lab1",
     ]);
     expect(row("professional").hasAttribute("data-open")).toBe(false);
     expect(row("professional").inert).toBe(true);
@@ -173,8 +173,8 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(shown()).toEqual(["2024"]);
     expect(count()).toBe("1 post for Professional, Research");
     expect(document.querySelectorAll(".seg a")).toHaveLength(3);
-    pill("workshop").click();
-    expect(location.search).toBe("?section=workshop");
+    pill("lab").click();
+    expect(location.search).toBe("?section=lab");
     expect(row("professional").hasAttribute("data-open")).toBe(false);
   });
 
@@ -187,7 +187,7 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
       "blog/",
     );
     initList();
-    pill("workshop").click();
+    pill("lab").click();
     const band = document.querySelector<HTMLElement>("[data-pinned]");
     expect(band).not.toBeNull();
     expect(band?.hidden).toBe(false);
@@ -195,11 +195,11 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
   });
 
   test("All and the clear button reset the list", async () => {
-    await open("?section=workshop&q=nothing");
+    await open("?section=lab&q=nothing");
     expect(document.querySelector<HTMLElement>("[data-empty]")?.hidden).toBe(false);
     (document.querySelector("[data-clear]") as HTMLElement).click();
     expect(location.search).toBe("");
-    await open("?section=workshop");
+    await open("?section=lab");
     (document.querySelector(".seg a:not([data-param])") as HTMLElement).click();
     expect(shown()).toHaveLength(3);
   });

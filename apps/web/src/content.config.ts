@@ -3,7 +3,8 @@
 
 /**
  * The content collections. Records are one YAML file each in `src/content/<collection>/`, except the
- * posts, which stay one list; the labels, kit, accessibility statement and media list are single
+ * posts, which stay one list, and Lab's projects, one Markdown file each (front matter, then its
+ * words); the labels, kit, accessibility statement and media list are single
  * documents; each page's words are a Markdown file in `src/content/pages/<lang>/`. A file that breaks
  * its schema fails the build with its name and key.
  *
@@ -21,6 +22,7 @@ import {
   DOCUMENT_SCHEMAS,
   PAGES_DIR,
   POSTS_DIR,
+  PROJECTS_DIR,
   readLabels,
 } from "./lib/content/files";
 import {
@@ -52,7 +54,11 @@ export const collections = {
   software: records("software"),
   research: records("research"),
   talks: records("talks"),
-  workshop: records("workshop"),
+  /** Lab's projects, one Markdown file each: its facts as front matter, its words as the body. */
+  projects: defineCollection({
+    loader: glob({ pattern: "*.md", base: `./${CONTENT_DIR}/${PROJECTS_DIR}` }),
+    schema: schemas.projects,
+  }),
   studio: records("studio"),
   posts: records("posts"),
   labels: document("labels"),

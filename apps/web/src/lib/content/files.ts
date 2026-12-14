@@ -28,6 +28,7 @@ import {
   toolkitSchema,
   type DocumentCollection,
   type Labels,
+  type ProjectRecord,
   type RecordCollection,
 } from "./schema.ts";
 import {
@@ -113,6 +114,27 @@ export const readHosted = (
 
 export { POSTS_DIR };
 
+/** Where Lab's projects live: one Markdown file each, `<slug>.md`. */
+export const PROJECTS_DIR = "projects";
+
+/**
+ * Every Lab project's file: its front matter checked, its slug from its name, and its body, both
+ * on the entry (as Astro gives it) and in the record (for the parts' words).
+ */
+export const readProjects = (
+  root = CONTENT_DIR,
+  schemas = schemasFor(readLabels(root)),
+): (Entry<ProjectRecord> & { body: string })[] =>
+  readdirSync(join(root, PROJECTS_DIR))
+    .filter((f) => f.endsWith(".md"))
+    .toSorted()
+    .map((f) => {
+      const file = `${root}/${PROJECTS_DIR}/${f}`;
+      const slug = f.replace(/\.md$/, "");
+      const { data, body } = splitPage(file, readFileSync(join(root, PROJECTS_DIR, f), "utf8"));
+      return { id: slug, data: { ...check(file, data, schemas.projects), slug, body }, body };
+    });
+
 /**
  * Reads and checks every collection.
  *
@@ -136,7 +158,12 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
     ]),
   );
-  const collections = Object.fromEntries(RECORDS.map((name) => [name, records(name)]));
+  const collections = Object.fromEntries(
+    RECORDS.map((name) => [
+      name,
+      name === "projects" ? readProjects(root, schemas) : records(name),
+    ]),
+  );
   collections["posts"] = mergePosts(
     collections["posts"] as Entry<ExternalPost>[],
     readHosted(root, schemas.hosted),

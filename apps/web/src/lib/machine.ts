@@ -142,9 +142,9 @@ export const llms = (): string => {
     const title = page.home ? "Home" : unmark(plain(page.title));
     return `- [${title}](${absolute(path)})${page.description ? `: ${unmark(page.description)}` : ""}`;
   };
-  // Section pages, albums, and each Workshop project (one level deeper than the albums).
+  // Section pages, albums, and each Lab project and recipe (one level deeper than the albums).
   const top = publicPaths().filter(
-    (p) => p.split("/").filter(Boolean).length <= 2 || p.startsWith("workshop/"),
+    (p) => p.split("/").filter(Boolean).length <= 2 || p.startsWith("lab/"),
   );
   return `# ${name}
 
@@ -229,6 +229,7 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
 export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ["/studio/albums/", "/studio/"],
   ["/studio/places/", "/studio/map/"],
+  ["/lab/", "/lab/projects/"],
 ];
 
 /** `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. */
