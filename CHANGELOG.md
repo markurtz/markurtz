@@ -12,6 +12,36 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+### Added
+
+- add missing Neural Magic posts, talks and model releases (#66)
+- my real recipes, linked to each other (#65)
+- add site search and a photo tag filter on Studio (#57)
+- approved 0.3.0 words for unfinished things, About, Blog, Privacy and Colophon (#59)
+- "From my toolkit" cards that open Toolkit at the gear a page used (#58)
+- Lab: projects, recipes with cooking aids and cook mode, and experiments (#51)
+- bring the TensorFlow post over from Medium (#50)
+- Explainers and Notes lists, first-ran notes and post placeholder art (#46)
+- Studio's map, a page for each place, and album maps (#43)
+- light card art in light mode, as the page tops draw it (#44)
+- Software cards as rows with one-ink logo tiles, and project logos drawn on Home (#40)
+- Studio: priority timeline, Your galleries, photos with their own addresses, client page under Studio (#39)
+- page polish: two-group menu, Toolkit, project logos, Blog lists and quieter filters (#36)
+- upload Lab, recipe and post photos, with camera details and places, and no locations (#30)
+
+### Fixed
+
+- accept pruned photo numbers in projects and recipes, and keep Toolkit's focus in Firefox (#64)
+- drop aria-hidden from the blurred photo preview (#63)
+- give a workflow's firewall start 2 minutes, then one more try (#49)
+- check the client page where the deployed build puts it (#42)
+- let a test's photo downloads finish before the test ends (#38)
+- upload code scanning results only from jobs that pull requests run too (#35)
+- give the media tool's photo sync tests time on a slow runner (#34)
+- show how a photo was taken, and tighten the site checks (#32)
+
 ## [0.2.1] - 2026-12-13
 
 ### Changed
@@ -94,7 +124,8 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/markurtz/markurtz/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/markurtz/markurtz/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/markurtz/markurtz/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0
