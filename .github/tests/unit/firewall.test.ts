@@ -17,7 +17,7 @@ import {
   RUNNER,
   UNNEEDED,
 } from "../../scripts/egress.mjs";
-import { readAction, workflows, type Step } from "../helpers/workflows";
+import { readAction, where, workflows, type Step } from "../helpers/workflows";
 
 const SETUP = ".github/actions/setup/action.yml";
 const BULLFROG = "bullfrogsec/bullfrog@";
@@ -104,13 +104,33 @@ describe("the host list", { tags: ["smoke"] }, () => {
 
   test("holds every host a firewall step in a workflow lets through", () => {
     const steps = inlineSteps();
-    // One before each checkout that runs no setup: main, maintenance, pr-report,
-    // periodic, security (3) and release (3).
-    expect(steps.length).toBe(10);
+    // Two (a try and a second try) before each checkout that runs no setup: main,
+    // maintenance, pr-report, periodic, security (3) and release (3).
+    expect(steps.length).toBe(20);
     for (const { step, hosts } of steps) {
       const missing = hosts.filter((h) => !listed.has(h));
       expect(missing, `${step.file}:${step.line}`).toEqual([]);
     }
+  });
+
+  test("gives a firewall start in a workflow 2 minutes, then one more try", () => {
+    // A start that hung once held a CodeQL job until its 30-minute limit, before checkout.
+    const jobs = workflows().flatMap((w) => w.jobs);
+    const starts = jobs.flatMap((j) => j.steps.filter((s) => s.uses?.startsWith(BULLFROG)));
+    expect(starts.filter((s) => s.timeoutMinutes !== 2).map(where)).toEqual([]);
+    const retry = " && steps.firewall.outcome == 'failure'";
+    const wrong = jobs.flatMap((job) => {
+      const [first, second, ...more] = job.steps.filter((s) => s.uses?.startsWith(BULLFROG));
+      if (!first) return [];
+      const fine =
+        more.length === 0 &&
+        first.id === "firewall" &&
+        first.continueOnError === true &&
+        second?.if === first.if?.replace(/ \}\}$/, `${retry} }}`) &&
+        JSON.stringify(second?.with) === JSON.stringify(first.with);
+      return fine ? [] : [where(first)];
+    });
+    expect(wrong).toEqual([]);
   });
 
   test("holds every host a setup step's `allow` input names", () => {

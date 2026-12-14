@@ -7,12 +7,15 @@ import { describe, expect, test } from "vitest";
 import { routesOf } from "../../../helpers/pages";
 import { withCollections } from "../../../helpers/content";
 import { buildHostedEntry } from "../../../helpers/builders";
+import { content } from "../../../../src/lib/content";
 
 const FILE = "blog/[slug].astro";
 
 describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
-  test("there is no hosted post yet", async () => {
-    expect(await routesOf(FILE)).toEqual([]);
+  test("every hosted post has a page", async () => {
+    const slugs = (await routesOf(FILE)).map((r) => r.params.slug);
+    expect(slugs).toEqual(content.posts.filter((p) => p.hosted).map((p) => p.slug));
+    expect(slugs.length).toBeGreaterThan(0);
   });
 
   test("a hosted post renders at blog/<slug>/ with its words", async () => {

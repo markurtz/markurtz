@@ -17,10 +17,10 @@ studio:
   region: [Polar, Europe, Americas, Africa and Middle East]
   kind: [photo, travel, video]
 recipes:
-  course: [main, side, salad, bread, starter, sauce, breakfast, dessert, drink]
-  group: [chicken, beef, turkey, pork, fish, vegetarian, flatbread, potatoes, vegetables]
-  tag: [weeknight, make-ahead, grill, smoker, one-pan, thanksgiving]
-  diet: [vegetarian, vegan, gluten-free, dairy-free, nut-free]
+  course: [main, side, dessert, breakfast, drink, sauce]
+  group: [chicken, beef]
+  tag: [weeknight, make-ahead, grill, smoker, one-pan]
+  diet: [vegetarian, vegan, gluten-free]
 posts:
   section: [professional, lab, studio]
   sub: [software, research, projects, recipes, experiments, travel]

@@ -28,7 +28,11 @@ describe("lab/recipes/cook.astro", { tags: ["sanity"] }, () => {
       const own = recipes.find((o) => o.slug === r.slug);
       expect(r.ingredients).toHaveLength(own?.ingredients.length ?? -1);
       expect(r.steps.length).toBeGreaterThan(0);
-      expect(r.href).toMatch(new RegExp(`^(\\.\\./)+lab/recipes/${r.slug}/$`));
+      const link = [...doc.querySelectorAll<HTMLAnchorElement>("[data-ck-link]")].find(
+        (a) => a.dataset["ckLink"] === r.slug,
+      );
+      expect(link?.textContent?.trim()).toBe(own?.title);
+      expect(link?.getAttribute("href")).toMatch(new RegExp(`^(\\.\\./)+lab/recipes/${r.slug}/$`));
     }
     expect(data.some((r) => r.steps.some((s) => s.parts.some((p) => p.kind === "timer")))).toBe(
       true,

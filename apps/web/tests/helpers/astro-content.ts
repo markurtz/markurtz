@@ -46,6 +46,8 @@ export const getCollection = async (name: Name) => {
 const realCollection = (name: Name) => {
   if (name === "pages") return pages;
   if (name === "hosted") return readHosted(CONTENT);
+  // The site's posts collection is the external posts; the content module adds the hosted ones.
+  if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
   const value = collections[name];
   return Array.isArray(value) ? value : [{ id: name, data: value }];
 };
