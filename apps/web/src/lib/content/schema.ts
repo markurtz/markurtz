@@ -122,7 +122,8 @@ export const schemasFor = (labels: Labels) => {
       kind: oneOf(labels.software.kind, "software kind"),
       /** My part in it, such as Creator or Maintainer. */
       role: text,
-      lang: oneOf(labels.software.lang, "language"),
+      /** Its main language. Left out for a project that isn't code, such as model releases. */
+      lang: oneOf(labels.software.lang, "language").optional(),
       year,
       status: oneOf(labels.software.status, "software status"),
       tags: z.array(text),

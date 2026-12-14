@@ -44,7 +44,7 @@ export const softwareItems = (): ListItem[] =>
       },
     },
     year: r.year,
-    text: `${r.owner} ${r.name} ${r.desc} ${r.lang} ${r.tags.join(" ")}`,
+    text: `${r.owner} ${r.name} ${r.desc} ${r.lang ?? ""} ${r.tags.join(" ")}`,
     facets: {
       status: [r.status],
       kind: r.closed ? [r.kind, NOT_PUBLIC] : [r.kind],

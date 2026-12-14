@@ -13,6 +13,7 @@ rows:
     - [kind, library, Libraries]
     - [kind, tool, Tools]
     - [kind, app, Apps]
+    - [kind, models, Models]
     - [status, Archived, Archived]
     - [kind, not-public, Not public]
 ---

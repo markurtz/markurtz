@@ -1,0 +1,7 @@
+title: "Deploy DeepSparse Engine on AWS SageMaker"
+date: 2022-06-16
+section: professional
+sub: software
+source: Neural Magic
+url: "https://web.archive.org/web/20241203051517/https://neuralmagic.com/blog/deepsparse-engine-aws-sagemaker/"
+excerpt: "Running sparse models on CPUs behind a SageMaker endpoint."

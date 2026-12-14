@@ -1,0 +1,7 @@
+title: "How to Get Faster MobileNetV2 Performance on CPUs"
+date: 2020-07-23
+section: professional
+sub: research
+source: Neural Magic
+url: "https://web.archive.org/web/20231209014129/https://neuralmagic.com/blog/faster-mobilenetv2/"
+excerpt: "Pruning and quantizing MobileNetV2 to run faster on CPUs."

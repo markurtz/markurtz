@@ -1,0 +1,16 @@
+id: neuralmagic-models
+owner: neuralmagic
+name: model releases
+desc: "Quantized and sparse LLMs on Hugging Face, ready to serve with vLLM."
+kind: models
+role: Lead
+year: 2024
+status: Archived
+tags:
+  - quantization
+  - sparsity
+org: neural-magic
+size: s
+order: 4
+logo: none
+url: https://huggingface.co/neuralmagic

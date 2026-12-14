@@ -68,7 +68,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `desc` | yes | text | One or two lines on what it is, shown on its card. |
 | `kind` | yes | one of the software kind labels | What kind of record it is. |
 | `role` | yes | text | My part in it, such as Creator or Maintainer. |
-| `lang` | yes | one of the language labels | Its language. |
+| `lang` | no | one of the language labels | Its main language. Left out for a project that isn't code, such as model releases. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `status` | yes | one of the software status labels | Where it stands, shown as a badge. |
 | `tags` | yes | a list of text | What it's about: its filters on the site. |
@@ -303,7 +303,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | List | Labels |
 |---|---|
 | `orgs` | red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal |
-| `software.kind` | library, tool, app |
+| `software.kind` | library, tool, app, models |
 | `software.status` | Active, In progress, Archived, Retired |
 | `software.lang` | Python, Rust, Java |
 | `research.kind` | Paper, Patent, Report |
