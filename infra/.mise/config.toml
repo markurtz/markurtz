@@ -7,7 +7,7 @@
 [tools]
 opentofu = "1.13.11"
 tflint = "0.66.0"
-trivy = "0.76.2"
+trivy = "0.77.0"
 
 [tasks.format]
 extends = "ts:format"

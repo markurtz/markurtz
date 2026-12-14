@@ -2,7 +2,7 @@
 title: Blog
 description: Posts on AI and machine learning, the lab and my travels, all in one place.
 kicker: Writer · Researcher · Creator
-lede: Machine learning, the lab and the road. Everything I've written, newest first.
+lede: Machine learning, the lab and the road. Newest first.
 action: Subscribe
 strings:
   noun: posts

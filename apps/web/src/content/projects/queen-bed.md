@@ -11,7 +11,6 @@ build:
   materials: SPF lumber and common stock
   tools: "Ryobi circular saw, drill and sander"
 design:
-  status: Coming soon
   plans: soon
 ---
 

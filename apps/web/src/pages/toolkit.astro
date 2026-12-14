@@ -5,6 +5,10 @@
 // Toolkit: the gear I use, in sections named after the site's own (src/content/toolkit.yaml). Each
 // card opens to show its lists across the full width under its row, so the other cards keep their
 // height; on a phone a list opens right under its card. Without JavaScript every list is open.
+// Opened from a project, recipe or album's "From my toolkit" link (`toolkit/?for=<its path>`), it
+// opens only the cards holding that page's gear, marks each piece "Used here" and says whose it is,
+// with a way back and a way to clear it; src/scripts/toolkit.ts does that from the line drawn here
+// for each such page.
 import ArtPic from "../components/ArtPic.astro";
 import Held from "../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -12,13 +16,24 @@ import PageHeader from "../components/PageHeader.astro";
 import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
 import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
 import { content, pageCopy } from "../lib/content";
+import { gearUses } from "../lib/gear";
 import { toolkitSections } from "../lib/toolkit";
 import { pageContext } from "../lib/html";
 
-Astro.locals.ctx = pageContext("toolkit/");
+const ctx = pageContext("toolkit/");
+Astro.locals.ctx = ctx;
 const copy = pageCopy("toolkit");
 const t = useTranslations();
+/** The page each "From my toolkit" link names: its path without the last slash. */
+const keyOf = (path: string): string => path.replace(/\/$/, "");
+/** The pages that used one piece of gear, as a toolkit link names them. */
+const usedBy = (card: string, name: string): string =>
+  gearUses
+    .filter((u) => u.gear.some((g) => g.card === card && g.name === name))
+    .map((u) => keyOf(u.path))
+    .join(" ");
 ---
 
 <Base>
@@ -39,6 +54,21 @@ const t = useTranslations();
       </button>
     </div>
   </PageHeader>
+  <div class="frame tk-fors">
+    {gearUses.map((u) => (
+      <p class="tk-for" data-tk-for={keyOf(u.path)} tabindex="-1" hidden>
+        <span class="tk-for-t">{fill("toolkit.showing", { title: u.title })}</span>
+        <a class="btn btn--sm" href={ctx.href(u.path)}>
+          <Icon name="arrow-left" />
+          {fill("toolkit.back", { title: u.title })}
+        </a>
+        <button class="btn btn--sm" type="button" data-tk-clear>
+          <Icon name="x" />
+          {t("toolkit.clear")}
+        </button>
+      </p>
+    ))}
+  </div>
   {toolkitSections(content.toolkit).map(({ id, name, art, cards }, i) => (
     <Section id={id} title={name} cls={i % 2 ? "section--tint" : ""}>
       <div class="tk-grid" data-toolkit>
@@ -78,7 +108,7 @@ const t = useTranslations();
                   </h4>
                   <ul class="tk-items" role="list">
                     {g.items.map((it) => (
-                      <li>
+                      <li data-used={usedBy(card.id, it.name) || undefined}>
                         <b>
                           <Held text={it.name} />
                         </b>
@@ -86,6 +116,12 @@ const t = useTranslations();
                           <small>
                             <Held text={it.why} />
                           </small>
+                        )}
+                        {usedBy(card.id, it.name) && (
+                          <span class="tk-used" hidden>
+                            <Icon name="check" />
+                            {t("toolkit.used")}
+                          </span>
                         )}
                       </li>
                     ))}

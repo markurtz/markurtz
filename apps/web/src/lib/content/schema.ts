@@ -269,6 +269,8 @@ export const schemasFor = (labels: Labels) => {
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
       priority: priority.optional(),
+      /** The gear it was made with, by its names in toolkit.yaml: its page links to them there. */
+      gear: z.array(text).default([]),
       /**
        * How I built it, its words in the body: `status` (a project status label; Done when left
        * out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link`
@@ -713,6 +715,8 @@ export interface Project {
   readonly yt?: string | undefined;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
+  /** The gear it was made with, by its names in toolkit.yaml. */
+  readonly gear: readonly string[];
   readonly sub: ProjectView;
   readonly views: readonly ProjectView[];
   /** This part's words in Markdown, from the file's body. */

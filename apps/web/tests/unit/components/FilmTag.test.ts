@@ -6,11 +6,11 @@ import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
 describe("FilmTag", { tags: ["sanity"] }, () => {
-  test("a film still to come shows its poster, named as coming soon with its held marks plain", async () => {
+  test("a film still to come shows its poster, named as not posted yet with its held marks plain", async () => {
     const img = (await mountSample("FilmTag.astro", { label: "The ⟦film⟧" })).querySelector(
       "img",
     ) as HTMLElement;
-    expect(img.getAttribute("alt")).toBe("The film, coming soon");
+    expect(img.getAttribute("alt")).toBe("The film, not posted yet");
     expect(img.getAttribute("width")).toBe("960");
   });
 

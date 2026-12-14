@@ -223,6 +223,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "SubnavCards.astro": { props: { cards, counts: {} }, path: "professional/" },
   "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
   "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
+  "ToolkitCard.astro": {
+    props: { path: "studio/albums/antarctica/" },
+    path: "studio/albums/antarctica/",
+  },
   "VideoButton.astro": { props: { id: YT, title: "A talk" } },
 };
 
