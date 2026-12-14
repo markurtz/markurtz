@@ -16,6 +16,7 @@ import LinkBtn from "../../../../components/LinkBtn.astro";
 import PhotoTimeline from "../../../../components/PhotoTimeline.astro";
 import Section from "../../../../components/Section.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
+import ToolkitCard from "../../../../components/ToolkitCard.astro";
 import StudioUp from "../../../../components/StudioUp.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
 import ViewSwitch from "../../../../components/ViewSwitch.astro";
@@ -145,15 +146,18 @@ const more3 = content.studio
           </p>
         )}
       </div>
-      <Facts
-        rows={[
-          [t("fact.where"), stPlace(s, false)],
-          [t("fact.when"), workWhen(s)],
-          [t("fact.camera"), s.camera],
-          ...(s.lenses ? ([[t("fact.lenses"), s.lenses]] as const) : []),
-          [t("fact.edited"), s.editor],
-        ]}
-      />
+      <div class="trip-side">
+        <Facts
+          rows={[
+            [t("fact.where"), stPlace(s, false)],
+            [t("fact.when"), workWhen(s)],
+            [t("fact.camera"), s.camera],
+            ...(s.lenses ? ([[t("fact.lenses"), s.lenses]] as const) : []),
+            [t("fact.edited"), s.editor],
+          ]}
+        />
+        <ToolkitCard path={workPath(s)} />
+      </div>
     </div>
     <div class="frame">
       {places.length > 0 && (

@@ -32,6 +32,7 @@ import type {
   Work,
 } from "./schema.ts";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
+import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
 
 /** One record and the id its file gives it. */
@@ -240,8 +241,10 @@ export const assemble = (c: Collections): Content => {
         .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
     ),
   );
+  const gear = gearIndex(content.toolkit);
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),
+    ...c.projects.flatMap((e) => gearIssues(gear, e.data.gear).map((m) => `${e.data.slug}: ${m}`)),
     ...content.projects
       .filter((w) => w.img && !images.has(w.img))
       .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),

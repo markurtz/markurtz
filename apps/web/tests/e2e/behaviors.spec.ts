@@ -472,3 +472,27 @@ test.describe("cooking", { tag: "@sanity" }, () => {
     await expect(chili).toBeHidden();
   });
 });
+
+test(
+  "an album's toolkit card opens Toolkit with only its gear marked, focus on the line at the top, and Back returns",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./studio/albums/antarctica/");
+    const card = page.locator(".tk-from");
+    await expect(card.getByRole("heading", { name: "From my toolkit" })).toBeVisible();
+    await card.getByRole("link", { name: "See these in my toolkit" }).click();
+    await expect(page).toHaveURL(/\/toolkit\/\?for=studio\/albums\/antarctica#cameras$/);
+    const line = page.locator('[data-tk-for="studio/albums/antarctica"]');
+    await expect(line).toBeVisible();
+    await expect(line).toBeFocused();
+    await expect(line).toContainText("Showing what I used for");
+    await expect(page.locator(".is-used b")).toHaveText(["EOS R8", "RF24-240mm F4-6.3 IS USM"]);
+    await expect(page.locator(".is-used .tk-used")).toHaveText(["Used here", "Used here"]);
+    await expect(page.locator(".tk-toggle[aria-expanded=true]")).toHaveCount(2);
+    await line.getByRole("button", { name: "Clear" }).click();
+    await expect(page.locator(".is-used")).toHaveCount(0);
+    await expect(line).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/$/);
+  },
+);

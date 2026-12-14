@@ -1,0 +1,39 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// "From my toolkit": the gear a project, recipe or album was made with, by its names in Toolkit, and
+// a link that opens Toolkit at the first card holding any of it, with each piece marked. A page that
+// names no gear Toolkit lists shows nothing.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+import { gearUse } from "../lib/gear";
+
+interface Props {
+  /** The page's path, such as `lab/projects/kitchen-table/`. */
+  path: string;
+}
+
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const use = gearUse(Astro.props.path);
+const key = Astro.props.path.replace(/\/$/, "");
+---
+
+{use && (
+  <aside class="tk-from" aria-labelledby="tk-from-h">
+    <h2 class="tk-from-h" id="tk-from-h">
+      <Icon name="belt" />
+      {t("toolkit.from")}
+    </h2>
+    <ul class="tk-from-list" role="list">
+      {use.gear.map((g) => (
+        <li>{g.name}</li>
+      ))}
+    </ul>
+    <a class="tk-from-link" href={ctx.href(`toolkit/?for=${key}#${use.gear[0]?.card ?? ""}`)}>
+      {t("toolkit.see")}
+      <Icon name="arrow-right" />
+    </a>
+  </aside>
+)}
