@@ -78,7 +78,7 @@ describe("blurred previews", { tags: ["sanity"] }, () => {
         if (!isPhoto(img)) continue;
         photos++;
         const blur = img.parentElement?.matches(".pic") ? img.previousElementSibling : null;
-        const src = blur?.matches("img.pic-blur[aria-hidden='true'][alt='']")
+        const src = blur?.matches("img.pic-blur[alt='']:not([aria-hidden])")
           ? (blur.getAttribute("src") ?? "")
           : "";
         const bytes = Buffer.from(src.slice(src.indexOf(",") + 1), "base64").length;
