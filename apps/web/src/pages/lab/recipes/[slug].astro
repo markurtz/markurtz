@@ -197,7 +197,11 @@ const shownFacts = facts.filter(([, v]) => v);
                   )}
                   {i.words && <span class="amt-words">{i.words}</span>}{" "}
                   <b class="ing-name" data-name={k}>
-                    {i.recipe ? <a href={ctx.href(`lab/recipes/${i.recipe}/`)}>{i.name}</a> : i.name}
+                    {i.recipe ? (
+                      <a href={ctx.href(`lab/recipes/${i.recipe}/`)}>{i.name}</a>
+                    ) : (
+                      i.name
+                    )}
                   </b>
                   {i.note && <span class="muted">, {i.note}</span>}
                   {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
