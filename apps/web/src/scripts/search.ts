@@ -254,6 +254,15 @@ export const initSearch = (): void => {
   input.addEventListener("input", () => {
     run().catch(() => undefined);
   });
+  // A search box elsewhere on the page, such as the not-found page's, opens this one with its words.
+  // Without JavaScript it submits as a plain form instead.
+  for (const form of $$<HTMLFormElement>("form[data-search-from]"))
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      input.value = new FormData(form).get("q")?.toString() ?? "";
+      open();
+      run().catch(() => undefined);
+    });
   input.addEventListener("keydown", (e) => {
     // A search box clears itself on Escape; here Escape closes the dialog, as everywhere else.
     if (e.key === "Escape") {

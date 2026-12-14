@@ -13,6 +13,7 @@ rows:
     - ["A private gallery link you open, in your browser's storage", Open your gallery again from Studio, "Until you use Forget on this browser or clear your browser's data"]
 strings:
   fonts: The fonts are served from this site, not from a font service.
+  search: Search runs in your browser. What you type isn't sent anywhere.
 ---
 
 ## Who else sees a visit

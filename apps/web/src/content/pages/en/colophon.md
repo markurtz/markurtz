@@ -23,6 +23,7 @@ rows:
     - [Built with, Astro]
     - [Hosted on, Cloudflare Workers]
     - [Photos on, Cloudflare R2]
+    - [Search by, Pagefind]
 strings:
   heading: How this site is made
   sample: Aa

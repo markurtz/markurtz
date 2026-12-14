@@ -146,10 +146,23 @@ test.describe("moving through results", { tag: "@sanity" }, () => {
     const s = parts(page);
     await s.open.click();
     await s.box.fill("xqzvw");
-    await expect(s.status).toContainText("Nothing matches");
+    await expect(s.status).toContainText("Nothing found for");
     await expect(s.dialog.locator("[data-search-none]")).toBeVisible();
     await expect(s.dialog.locator("[data-search-none] a").first()).toBeVisible();
     await expect(s.options).toHaveCount(0);
+  });
+});
+
+test.describe("the not-found page's box", { tag: "@sanity" }, () => {
+  test("searches the whole site in the pop-up, with the words typed there", async ({ page }) => {
+    await page.goto("./no-such-page/");
+    const box = page.getByRole("search").getByRole("searchbox");
+    await box.fill("pancakes");
+    await box.press("Enter");
+    const s = parts(page);
+    await expect(s.dialog).toBeVisible();
+    await expect(s.box).toHaveValue("pancakes");
+    await expect(s.options.first()).toContainText("Buttermilk pancakes");
   });
 });
 
