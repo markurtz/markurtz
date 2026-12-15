@@ -488,13 +488,11 @@ test.describe("cooking", { tag: "@sanity" }, () => {
 });
 
 test(
-  "an album's toolkit card opens Toolkit with only its gear marked, focus on the line at the top, and Back returns",
+  "an album's camera chip opens Toolkit with only its gear marked, focus on the line at the top, and Back returns",
   { tag: "@sanity" },
   async ({ page }) => {
     await page.goto("./studio/albums/antarctica/");
-    const card = page.locator(".tk-from");
-    await expect(card.getByRole("heading", { name: "From my toolkit" })).toBeVisible();
-    const link = card.getByRole("link", { name: "See these in my toolkit" });
+    const link = page.locator(".dv-chips").getByRole("link", { name: "EOS R8" });
     // Without scripts the link lands on the first card; with them the card's name comes off.
     await expect(link).toHaveAttribute(
       "href",

@@ -1,0 +1,144 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The details view: how a page about one thing opens. The same order everywhere: one up link and
+// the title, one line, one row of chips, then up to two buttons and Share, on the left.
+// - `behind` (albums, recipes, posts): the cover fills the top with the title on it; a thing with
+//   no photo shows its page drawing on the dark plate instead. Chips and buttons follow below.
+// - `side` (Lab projects): the page-top shape, with the cover as a smaller picture on the right. On
+//   a phone the cover comes first.
+// - `plain` (a photo's own page): no cover, the photo itself follows.
+import DetailChips from "./DetailChips.astro";
+import GridArt from "./GridArt.astro";
+import Held from "./Held.astro";
+import Img from "./Img.astro";
+import ShareButton from "./ShareButton.astro";
+import VideoButton from "./VideoButton.astro";
+import { heroArt } from "../lib/art";
+import { artImage } from "../lib/assets";
+import type { DetailChip, ShareTarget } from "../lib/details";
+
+interface Props {
+  /** The one way up: the list or album this belongs to, as words and a site path. */
+  up: readonly [string, string];
+  title: string;
+  /** The one line under the title. */
+  line?: string | undefined;
+  mode: "behind" | "side" | "plain";
+  /** The cover: a photo by key, a YouTube video (side only), else the page drawing by art key. */
+  cover?:
+    | {
+        readonly img?: string | undefined;
+        readonly yt?: string | undefined;
+        readonly alt?: string | undefined;
+        readonly art?: string | undefined;
+        /** Words for the stand-in pattern of a project with no picture yet (side only). */
+        readonly grid?: string | undefined;
+      }
+    | undefined;
+  chips: readonly DetailChip[];
+  /** What the chips are, for screen readers. */
+  chipsLabel?: string | undefined;
+  share?: ShareTarget | undefined;
+  cls?: string;
+}
+
+const { up, title, line, mode, cover = {}, chips, chipsLabel, share, cls = "" } = Astro.props;
+const { ctx } = Astro.locals;
+// The `line` slot takes markup in place of `line`, such as a link to where a post first ran.
+const lineHtml = Astro.slots.has("line") ? (await Astro.slots.render("line")).trim() : "";
+const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("actions")).trim() : "";
+const artKey = heroArt(ctx.path, cover.art);
+const still = artImage("heroes", artKey);
+---
+
+{mode === "behind" ? (
+  <header class={`dv dv--behind${cover.img ? "" : " dv--art"}${cls ? ` ${cls}` : ""}`}>
+    {cover.img ? (
+      <Img key={cover.img} alt={cover.alt ?? ""} sizes="100vw" priority cls="dv-cover" />
+    ) : (
+      <div class="dv-art page-art" data-page-art={artKey} data-page-art-once>
+        <img src={still.src} width={1920} height={660} alt="" />
+      </div>
+    )}
+    <div class="frame dv-head">
+      <h1 class="ph-title dv-title">
+        <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
+          <Held text={up[0]} />
+        </a>
+        <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
+          /
+        </span>
+        <span class="ph-here">
+          <Held text={title} />
+        </span>
+      </h1>
+      {(lineHtml || line) && (
+        <p class="dv-line">{lineHtml ? <Fragment set:html={lineHtml} /> : <Held text={line} />}</p>
+      )}
+    </div>
+  </header>
+) : (
+  <header class={`dv dv--${mode}${cls ? ` ${cls}` : ""}`}>
+    <div class="frame dv-grid">
+      <div class="dv-text">
+        <h1 class="ph-title dv-title">
+          <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
+            <Held text={up[0]} />
+          </a>
+          <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
+            /
+          </span>
+          <span class="ph-here">
+            <Held text={title} />
+          </span>
+        </h1>
+        {(lineHtml || line) && (
+          <p class="ph-lede">
+            {lineHtml ? <Fragment set:html={lineHtml} /> : <Held text={line} />}
+          </p>
+        )}
+        <DetailChips chips={chips} label={chipsLabel} />
+        {(actionsHtml || share) && (
+          <div class="dv-acts">
+            {actionsHtml && <Fragment set:html={actionsHtml} />}
+            {share && <ShareButton share={share} />}
+          </div>
+        )}
+      </div>
+      {mode === "side" && (
+        <figure class="dv-side">
+          {cover.yt ? (
+            <VideoButton
+              id={cover.yt}
+              title={title}
+              sizes="(min-width: 960px) 520px, 100vw"
+              priority
+            />
+          ) : cover.img ? (
+            <Img
+              key={cover.img}
+              alt={cover.alt ?? title}
+              sizes="(min-width: 960px) 520px, 100vw"
+              priority
+            />
+          ) : (
+            <GridArt label={cover.grid ?? ""} cells={20} large />
+          )}
+        </figure>
+      )}
+    </div>
+  </header>
+)}
+{mode === "behind" && (chips.length > 0 || actionsHtml || share) && (
+  <div class="frame dv-body">
+    <DetailChips chips={chips} label={chipsLabel} />
+    {(actionsHtml || share) && (
+      <div class="dv-acts">
+        {actionsHtml && <Fragment set:html={actionsHtml} />}
+        {share && <ShareButton share={share} />}
+      </div>
+    )}
+  </div>
+)}

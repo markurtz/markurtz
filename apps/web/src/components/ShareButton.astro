@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The one Share button on every page about one thing, and its menu: Copy link, Copy embed code
+// (for a photo or film with an embed page) and Copy credit line. After a copy the button says what
+// was copied for a moment (src/scripts/share.ts). Without scripts the menu never opens, so the
+// button stays hidden until the script shows it.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import type { ShareTarget } from "../lib/details";
+import { unmark } from "../lib/html";
+
+interface Props {
+  share: ShareTarget;
+}
+
+const { share } = Astro.props;
+const t = useTranslations();
+const id = `share-${(Astro.locals.shareIds = (Astro.locals.shareIds ?? 0) + 1)}`;
+const items: (readonly [string, string, string, string])[] = [
+  ["link", t("share.copyLink"), share.page, t("share.linkDone")],
+  ...(share.embed
+    ? ([["code", t("share.copyEmbed"), share.embed, t("share.embedDone")]] as const)
+    : []),
+  ["copy", t("share.copyCredit"), share.credit, t("share.creditDone")],
+];
+---
+
+<div class="share" data-share hidden>
+  <button
+    class="btn share-btn"
+    type="button"
+    aria-haspopup="menu"
+    aria-expanded="false"
+    aria-controls={id}
+    aria-label={fill("share.menuLabel", { label: unmark(share.label) })}
+  >
+    <Icon name="share" />
+    <span data-share-say>{t("share.button")}</span>
+  </button>
+  <div class="share-menu" id={id} role="menu" hidden>
+    {items.map(([icon, label, text, done]) => (
+      <button type="button" role="menuitem" data-share-copy={unmark(text)} data-done={done}>
+        <Icon name={icon} />
+        {label}
+      </button>
+    ))}
+  </div>
+</div>

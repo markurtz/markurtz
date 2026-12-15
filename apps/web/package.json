@@ -57,7 +57,7 @@
         "!dist/_astro/art-*.js",
         "!dist/_astro/search-dialog.*.js"
       ],
-      "limit": "25 kB"
+      "limit": "26 kB"
     },
     {
       "name": "Search dialog",

@@ -12,8 +12,7 @@ import CookToggle from "../../../components/CookToggle.astro";
 import CookTray from "../../../components/CookTray.astro";
 import Ext from "../../../components/Ext.astro";
 import Icon from "@markurtz/icons/Icon.astro";
-import Img from "../../../components/Img.astro";
-import PageHeader from "../../../components/PageHeader.astro";
+import DetailTop from "../../../components/DetailTop.astro";
 import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
 import ToolkitCard from "../../../components/ToolkitCard.astro";
@@ -22,9 +21,11 @@ import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { fill, recipeFactsLine } from "../../../lib/cards";
 import { content, pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
+import { absolute } from "../../../lib/config";
+import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
 import { searchWords } from "../../../lib/search";
-import { amountText, duration } from "../../../lib/recipe-units";
+import { amountText } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
 
 export const getStaticPaths = (() =>
@@ -49,17 +50,10 @@ const perCup = Object.fromEntries(
   }),
 );
 const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
-/** The facts as one quiet line in the header: a word and its value, or the value alone. The
- * servings scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves". */
-const facts: [string, string, boolean][] = [
-  [t("recipe.prep"), r.prep !== undefined ? duration(r.prep) : "", false],
-  [t("recipe.cook"), r.cook !== undefined ? duration(r.cook) : "", false],
-  [t("recipe.total"), r.total !== undefined ? duration(r.total) : "", false],
-  [r.yield ? "" : t("recipe.servings"), r.yield ?? String(r.servings), true],
-  ["", s[r.course] ?? r.course, false],
-  ["", r.cuisine ?? "", false],
-];
-const shownFacts = facts.filter(([, v]) => v);
+const page = absolute(`lab/recipes/${r.slug}/`);
+/** The one row of chips: its course, cuisine, times and servings. The servings scale with the
+ * recipe (src/scripts/recipe.ts); a yield stands without "Serves". */
+const chips = recipeChips(r, s[r.course] ?? r.course);
 ---
 
 <Base>
@@ -71,24 +65,16 @@ const shownFacts = facts.filter(([, v]) => v);
     data-servings={r.servings}
     {...searchWords([...r.tags, ...r.diet])}
   >
-    <PageHeader
-      trail={[
-        [t("nav.lab"), "lab/projects/"],
-        [t("nav.recipes"), "lab/recipes/"],
-      ]}
-      kicker={s["itemKicker"] ?? copy.kicker}
+    <DetailTop
+      up={[t("nav.recipes"), "lab/recipes/"]}
       title={r.title}
-      art="recipes"
-      cls="ph--detail ph--recipe"
+      mode="behind"
+      cover={{ img: photo, alt: r.title, art: "recipes" }}
+      chips={chips}
+      chipsLabel={t("recipe.factsLabel")}
+      share={{ page, credit: pageCredit(r.title, page), label: r.title }}
+      cls="dv--recipe"
     >
-      <Fragment slot="meta">
-        {shownFacts.map(([k, v, serves]) => (
-          <span class="rc-fact">
-            {k && <span class="rc-fact-k">{k} </span>}
-            <b data-rc-serves={serves ? "" : undefined}>{v}</b>
-          </span>
-        ))}
-      </Fragment>
       <div slot="actions" class="rc-acts" data-rc-aids hidden>
         <button class="btn btn--primary" type="button" data-rc-cook>
           <Icon name="recipes" />
@@ -105,28 +91,17 @@ const shownFacts = facts.filter(([, v]) => v);
         </label>
         <span class="vh" aria-live="polite" data-rc-live></span>
       </div>
-    </PageHeader>
-    {(r.video || photo) && (
+    </DetailTop>
+    {r.video && (
       <div class="frame">
-        {r.video ? (
-          <div class="detail-video">
-            <VideoButton
-              id={r.video}
-              title={r.title}
-              sizes="(min-width: 1000px) 1100px, 100vw"
-              priority
-            />
-          </div>
-        ) : (
-          <figure class="detail-media">
-            <Img
-              key={photo as string}
-              alt={r.title}
-              sizes="(min-width: 1200px) 1150px, 100vw"
-              priority
-            />
-          </figure>
-        )}
+        <div class="detail-video">
+          <VideoButton
+            id={r.video}
+            title={r.title}
+            sizes="(min-width: 1000px) 1100px, 100vw"
+            priority
+          />
+        </div>
       </div>
     )}
     <div class="frame rc-grid">

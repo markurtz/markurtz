@@ -1,0 +1,342 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* ---------- the details view: a page about one thing ---------- */
+/* One order everywhere: up link and title, one line, one row of chips, then the buttons on the
+   left. The cover sits behind the title (albums, recipes, posts), beside it (Lab projects), or
+   not at all (a photo's own page). */
+
+.dv-title {
+  max-width: 22ch;
+}
+
+/* cover behind the title */
+.dv--behind {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(66vh, 640px);
+  background: var(--palette-navy-950);
+  color: var(--palette-white);
+}
+.dv--art {
+  min-height: clamp(300px, 34vw, 440px);
+}
+.dv--behind > .dv-cover,
+.dv--behind > .pic.dv-cover,
+.dv--behind > .pic.dv-cover > img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dv--behind:not(.dv--art)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--palette-navy-950) 88%, transparent) 0%,
+    color-mix(in srgb, var(--palette-navy-950) 20%, transparent) 55%,
+    color-mix(in srgb, var(--palette-navy-950) 30%, transparent) 100%
+  );
+}
+/* A thing with no photo: its page drawing on the dark plate, in both themes, on the right half
+   and fading out toward the title. */
+html:root .dv-art.page-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: min(70%, 1100px);
+  color: var(--palette-slate-100);
+  --plate-ink: var(--palette-slate-100);
+  --plate-line: var(--palette-teal-400);
+  --mk: var(--palette-art-glow);
+  opacity: 0.85;
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--palette-black) 35%);
+  mask-image: linear-gradient(to right, transparent, var(--palette-black) 35%);
+}
+/* The still is drawn for a light page; on the dark plate it turns over, keeping its hues. */
+.dv-art.page-art > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
+  visibility: hidden;
+}
+.dv-head {
+  width: 100%;
+  padding-block: clamp(32px, 5vw, 64px);
+}
+.dv--behind .ph-title {
+  color: var(--palette-white);
+}
+.dv--behind .ph-up {
+  color: color-mix(in srgb, var(--palette-slate-100) 72%, transparent);
+}
+.dv--behind .ph-up:hover {
+  color: var(--palette-white);
+}
+.dv--behind .ph-sep {
+  color: color-mix(in srgb, var(--palette-slate-100) 45%, transparent);
+}
+.dv-line {
+  margin: 14px 0 0;
+  color: color-mix(in srgb, var(--palette-slate-100) 90%, transparent);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.dv-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding-top: clamp(20px, 2.5vw, 28px);
+}
+
+/* cover beside the title, or none */
+.dv--side,
+.dv--plain {
+  padding-block: clamp(28px, 3.5vw, 48px) clamp(12px, 2vw, 28px);
+}
+.dv-grid {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+}
+.dv-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.dv--plain .dv-title {
+  max-width: none;
+  font-size: clamp(1.6rem, 1.1rem + 1.6vw, 2.4rem);
+}
+.dv-side {
+  order: -1;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  aspect-ratio: 3 / 2;
+}
+.dv-side img,
+.dv-side .pic,
+.dv-side .grid-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (min-width: 960px) {
+  .dv--side .dv-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+    gap: clamp(32px, 5vw, 80px);
+  }
+  .dv-side {
+    order: 0;
+  }
+}
+
+/* the one row of chips */
+.dv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: 500 0.82rem/1.2 var(--font-display);
+  text-decoration: none;
+}
+a.dv-chip:hover {
+  border-color: var(--color-mark);
+  text-decoration: none;
+}
+/* A plain fact has no fill and no pointer, so it doesn't look clickable. */
+.dv-chip--fact {
+  background: none;
+  cursor: default;
+}
+.dv-chip .icon {
+  width: 14px;
+  height: 14px;
+}
+.dv-chip-k {
+  color: var(--color-ink-muted);
+}
+
+/* buttons: always under the title and chips, on the left */
+.dv-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* ---------- Share ---------- */
+.share {
+  position: relative;
+}
+.share[hidden] {
+  display: none;
+}
+.share-btn[aria-expanded="true"] {
+  border-color: var(--color-mark);
+}
+.share-btn .icon {
+  width: 18px;
+  height: 18px;
+}
+.share-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-overlay);
+}
+.share-menu[hidden] {
+  display: none;
+}
+.share-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 500 0.92rem/1.2 var(--font-body);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.share-menu button .icon {
+  width: 16px;
+  height: 16px;
+}
+.share-menu button:hover,
+.share-menu button:focus-visible {
+  background: var(--color-surface-hover);
+}
+.share-menu button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* ---------- a Lab project's parts ---------- */
+.dv-tabbar {
+  margin-top: clamp(24px, 3vw, 40px);
+  border-bottom: 1px solid var(--color-line);
+}
+.dv-tabs {
+  display: flex;
+  gap: clamp(16px, 3vw, 40px);
+  margin: 0 0 -1px;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+.dv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--color-ink-muted);
+  font: 600 1.15rem/1.2 var(--font-display);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dv-tab[aria-selected="true"],
+.dv-tab[data-first]:not([aria-selected]) {
+  border-bottom-color: var(--color-mark);
+  color: var(--color-ink);
+}
+.dv-tab .icon {
+  width: 20px;
+  height: 20px;
+}
+.dv-tab-n {
+  color: var(--color-ink-muted);
+  font: 500 0.8rem/1 var(--font-mono);
+}
+.dv-panels {
+  padding-bottom: clamp(56px, 7vw, 104px);
+}
+.dv-panel {
+  padding-block: clamp(20px, 2.5vw, 32px) 0;
+}
+.dv-panel[hidden] {
+  display: none;
+}
+.dv-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  max-width: 68ch;
+}
+.dv-list div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 12px;
+}
+.dv-list dt {
+  color: var(--color-ink-muted);
+}
+.dv-list dd {
+  margin: 0;
+}
+
+/* an album's story, right under its chips */
+.trip-intro--dv {
+  padding-top: clamp(20px, 2.5vw, 28px);
+}
+.dv-line a {
+  color: inherit;
+  text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.18em;
+}
+.dv-line a:hover {
+  color: var(--palette-white);
+}
+.dv-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
