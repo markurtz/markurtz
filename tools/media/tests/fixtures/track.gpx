@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->
+<!-- A walk along Ushuaia's waterfront on 2024-12-24, 13:00 to 14:00 UTC (10:00 to 11:00 local). -->
+<gpx version="1.1" creator="markurtz tests" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Ushuaia waterfront</name>
+    <trkseg>
+      <trkpt lat="-54.8070" lon="-68.3070"><time>2024-12-24T13:00:00Z</time></trkpt>
+      <trkpt lat="-54.8080" lon="-68.3040"><time>2024-12-24T13:20:00Z</time></trkpt>
+      <trkpt lat="-54.8090" lon="-68.3010"><time>2024-12-24T13:40:00Z</time></trkpt>
+      <trkpt lat="-54.8100" lon="-68.2980"><time>2024-12-24T14:00:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

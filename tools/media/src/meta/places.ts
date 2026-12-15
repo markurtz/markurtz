@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Where a file was taken: GPS tracks, distances, neighbors, and towns from exiftool's own
+ * offline geolocation database (towns of 2,000 or more people). Nothing is looked up online.
+ *
+ * @module
+ */
+
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExifTool } from "../shared/exiftool.ts";
+import { parseShift } from "./times.ts";
+
+/** A point on the earth. */
+export interface Point {
+  readonly lat: number;
+  readonly lon: number;
+}
+
+/** A point of a GPS track and when it was there, in ms. */
+export interface TrackPoint extends Point {
+  readonly at: number;
+}
+
+/** The longest gap a track may have around a time and still place it: exiftool's default. */
+export const TRACK_GAP_MS = 30 * 60_000;
+
+/** A town's name, region and country, as far as the database knows them. */
+export interface Town {
+  readonly town?: string;
+  readonly state?: string;
+  readonly country?: string;
+  readonly countryCode?: string;
+  /** The IANA time zone there. */
+  readonly timeZone?: string;
+  /** How far the town is from the point asked about, in km. */
+  readonly km?: number;
+  /** The town's center. */
+  readonly at?: Point;
+}
+
+/** How close a town must be to lend its name (km), and its region and country. */
+export const TOWN_KM = 50;
+export const REGION_KM = 250;
+
+/** A coordinate to six places, about 10 cm. */
+const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/** The points of a GPX file's tracks, in time order. */
+export const parseGpx = (xml: string): TrackPoint[] => {
+  const points: TrackPoint[] = [];
+  for (const m of xml.matchAll(/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g)) {
+    const [, attrs = "", body = ""] = m;
+    const lat = /\blat="([^"]+)"/.exec(attrs)?.[1];
+    const lon = /\blon="([^"]+)"/.exec(attrs)?.[1];
+    const time = /<time>([^<]+)<\/time>/.exec(body)?.[1];
+    const at = time ? Date.parse(time) : Number.NaN;
+    if (lat && lon && !Number.isNaN(at)) points.push({ lat: Number(lat), lon: Number(lon), at });
+  }
+  return points.toSorted((a, b) => a.at - b.at);
+};
+
+/** Where a track was at a time, between two points no more than TRACK_GAP_MS apart. */
+export const trackAt = (track: readonly TrackPoint[], at: number): Point | undefined => {
+  const firstPoint = track[0];
+  const lastPoint = track.at(-1);
+  if (!firstPoint || !lastPoint) return undefined;
+  if (at <= firstPoint.at) return firstPoint.at - at <= TRACK_GAP_MS ? firstPoint : undefined;
+  if (at >= lastPoint.at) return at - lastPoint.at <= TRACK_GAP_MS ? lastPoint : undefined;
+  const i = track.findIndex((p) => p.at >= at);
+  const b = track[i] as TrackPoint;
+  const a = track[i - 1] as TrackPoint;
+  if (b.at - a.at > TRACK_GAP_MS) return undefined;
+  const f = b.at === a.at ? 0 : (at - a.at) / (b.at - a.at);
+  return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(a.lon + (b.lon - a.lon) * f) };
+};
+
+/** The distance between two points, in meters. */
+export const meters = (a: Point, b: Point): number => {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+
+/** How close a neighbor must be, in time and in distance. */
+export interface Near {
+  readonly ms: number;
+  readonly meters: number;
+}
+
+/** The default for `--near`: 30 minutes, 2 km. */
+export const NEAR_DEFAULT: Near = { ms: 30 * 60_000, meters: 2000 };
+
+/** `--near 30m,2km` (a time, then a distance in m or km); nothing if it isn't one. */
+export const parseNear = (text: string): Near | undefined => {
+  const [time = "", dist = ""] = text.split(",").map((s) => s.trim());
+  const ms = parseShift(time);
+  const d = /^(\d+(?:\.\d+)?)(m|km)$/.exec(dist);
+  if (ms === undefined || ms <= 0 || !d) return undefined;
+  return { ms, meters: Number(d[1]) * (d[2] === "km" ? 1000 : 1) };
+};
+
+/** A placed thing and when it was taken. */
+export interface Placed extends Point {
+  readonly at: number;
+  readonly name: string;
+}
+
+/** Where a neighbor puts a file, and why. */
+export interface Lent extends Point {
+  readonly reason: string;
+}
+
+/** A time for people, in whole minutes. */
+const min = (ms: number): string => `${Math.round(ms / 60_000)} min`;
+
+/**
+ * The place a file's neighbors lend it: between the nearest placed files before and after it,
+ * if both are close enough in time and to each other; else the nearer one alone, if it is close
+ * enough in time.
+ */
+export const fromNeighbors = (
+  at: number,
+  placed: readonly Placed[],
+  near: Near,
+): Lent | undefined => {
+  const before = placed.findLast((p) => p.at <= at && at - p.at <= near.ms);
+  const after = placed.find((p) => p.at > at && p.at - at <= near.ms);
+  if (before && after && meters(before, after) <= near.meters) {
+    const f = (at - before.at) / (after.at - before.at);
+    return {
+      lat: round6(before.lat + (after.lat - before.lat) * f),
+      lon: round6(before.lon + (after.lon - before.lon) * f),
+      reason: `between ${before.name} (${min(at - before.at)} before) and ${after.name} (${min(after.at - at)} after)`,
+    };
+  }
+  const one =
+    before && after ? (at - before.at <= after.at - at ? before : after) : (before ?? after);
+  if (!one) return undefined;
+  const gap = Math.abs(one.at - at);
+  return {
+    lat: one.lat,
+    lon: one.lon,
+    reason: `from ${one.name}, ${min(gap)} ${one.at <= at ? "before" : "after"}`,
+  };
+};
+
+/** Asks exiftool's geolocation database, with a small file to ask through. */
+export class Gazetteer {
+  private readonly tool: ExifTool;
+  private readonly cache = new Map<string, Town | undefined>();
+  private probe: string | undefined;
+
+  constructor(tool: ExifTool) {
+    this.tool = tool;
+  }
+
+  private async ask(query: string): Promise<Town | undefined> {
+    if (this.cache.has(query)) return this.cache.get(query);
+    this.probe ??= join(mkdtempSync(join(tmpdir(), "media-geo-")), "probe.txt");
+    writeFileSync(this.probe, "probe\n");
+    const [row = {}] = await this.tool.json<Record<string, unknown>>([
+      "-n",
+      "-api",
+      `geolocation=${query}`,
+      "-Geolocation*",
+      this.probe,
+    ]);
+    const s = (k: string): string | undefined =>
+      typeof row[k] === "string" && row[k] !== "" ? (row[k] as string) : undefined;
+    const pos = s("GeolocationPosition")?.split(" ").map(Number);
+    const town: Town | undefined = s("GeolocationCity")
+      ? {
+          town: s("GeolocationCity") as string,
+          ...(s("GeolocationRegion") ? { state: s("GeolocationRegion") as string } : {}),
+          ...(s("GeolocationCountry") ? { country: s("GeolocationCountry") as string } : {}),
+          ...(s("GeolocationCountryCode")
+            ? { countryCode: s("GeolocationCountryCode") as string }
+            : {}),
+          ...(s("GeolocationTimeZone") ? { timeZone: s("GeolocationTimeZone") as string } : {}),
+          ...(typeof row["GeolocationDistance"] === "number"
+            ? { km: row["GeolocationDistance"] }
+            : {}),
+          ...(pos?.length === 2 ? { at: { lat: pos[0] as number, lon: pos[1] as number } } : {}),
+        }
+      : undefined;
+    this.cache.set(query, town);
+    return town;
+  }
+
+  /** The nearest town to a point, as far as the database knows it. */
+  nearest(p: Point): Promise<Town | undefined> {
+    return this.ask(`${p.lat.toFixed(4)},${p.lon.toFixed(4)}`);
+  }
+
+  /** A town by name, such as `Ushuaia` or `Paris,FR`. */
+  named(name: string): Promise<Town | undefined> {
+    return this.ask(name);
+  }
+}
