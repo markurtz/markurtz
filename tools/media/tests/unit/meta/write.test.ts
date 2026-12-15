@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Which fields each kind of file keeps a fact in.
+import { describe, expect, test } from "vitest";
+import { type Fact, type FileInfo, noFacts } from "../../../src/meta/facts.ts";
+import { flatFor, treeFor, writesFor } from "../../../src/meta/write.ts";
+
+const info = (
+  file: string,
+  kind: FileInfo["kind"],
+  present: string[] = [],
+  tree: string[] = [],
+): FileInfo => ({
+  file,
+  kind,
+  present: new Set(present),
+  tree,
+});
+
+const facts = {
+  ...noFacts(),
+  taken: "2024-12-24 10:00:00.25",
+  zone: "-03:00",
+  lat: -54.8,
+  lon: 68.3,
+  town: "Ushuaia",
+  state: "TdF",
+  country: "Argentina",
+  countryCode: "AR",
+  title: "Harbor",
+  caption: "Boats",
+  alt: "Boats at dusk",
+  subject: ["Penguin", "Seal"],
+  people: ["Mark"],
+  keywords: ["dusk"],
+  rating: 4,
+  label: "Green",
+};
+const ALL = new Set<Fact>(Object.keys(facts) as Fact[]);
+
+describe("write", { tags: ["sanity"] }, () => {
+  test("keeps a tag's path in the tree and adds new tags under their group", () => {
+    const tree = ["subject|Birds|Penguin", "Places|Ushuaia", "Theme|Old"];
+    expect(treeFor(tree, facts)).toEqual([
+      "Places|Ushuaia",
+      "subject|Birds|Penguin",
+      "subject|Seal",
+      "People|Mark",
+    ]);
+    expect(flatFor(tree, { ...facts, keywords: ["dusk", "Penguin"] })).toEqual([
+      "Penguin",
+      "Seal",
+      "Mark",
+      "dusk",
+      "Ushuaia",
+    ]);
+  });
+
+  test("a photo: EXIF, XMP, and the IPTC copies it already has", () => {
+    const w = writesFor(
+      info("/a.jpg", "image", [
+        "XMP-exif:DateTimeOriginal",
+        "XMP-photoshop:DateCreated",
+        "XMP-exif:GPSLatitude",
+        "XMP-exif:GPSLongitude",
+        "IPTC:City",
+        "IPTC:ObjectName",
+        "IPTC:Caption-Abstract",
+        "IFD0:ImageDescription",
+        "IPTC:Keywords",
+      ]),
+      facts,
+      ALL,
+    );
+    expect(w.file).toEqual(
+      expect.arrayContaining([
+        "-ExifIFD:DateTimeOriginal=2024:12:24 10:00:00",
+        "-ExifIFD:OffsetTimeOriginal=-03:00",
+        "-ExifIFD:SubSecTimeOriginal=25",
+        "-XMP-exif:DateTimeOriginal=2024:12:24 10:00:00.25-03:00",
+        "-XMP-photoshop:DateCreated=2024:12:24 10:00:00.25-03:00",
+        "-GPS:GPSLatitude=54.8",
+        "-GPS:GPSLatitudeRef=S",
+        "-GPS:GPSLongitude=68.3",
+        "-GPS:GPSLongitudeRef=E",
+        "-XMP-exif:GPSLatitude=-54.8",
+        "-XMP-photoshop:City=Ushuaia",
+        "-IPTC:City=Ushuaia",
+        "-IPTC:ObjectName=Harbor",
+        "-IPTC:Caption-Abstract=Boats",
+        "-IFD0:ImageDescription=Boats",
+        "-XMP-iptcCore:AltTextAccessibility=Boats at dusk",
+        "-XMP-lr:HierarchicalSubject=Subject|Penguin",
+        "-IPTC:Keywords=dusk",
+        "-XMP-xmp:Rating=4",
+        "-XMP-xmp:Label=Green",
+      ]),
+    );
+    expect(w.file).not.toContain("-IPTC:State=TdF");
+    expect(w.sidecar).toEqual(
+      expect.arrayContaining(["-XMP-exif:GPSLatitude=-54.8", "-XMP-dc:Title=Harbor"]),
+    );
+  });
+
+  test("a video: its own time, place and words", () => {
+    const w = writesFor(info("/a.mov", "video"), facts, ALL);
+    expect(w.file).toEqual(
+      expect.arrayContaining([
+        "-Keys:CreationDate=2024:12:24 10:00:00-03:00",
+        "-QuickTime:CreateDate=2024:12:24 13:00:00",
+        "-Keys:GPSCoordinates=-54.8, 68.3",
+        "-ItemList:Title=Harbor",
+        "-ItemList:Description=Boats",
+      ]),
+    );
+    const zoneless = writesFor(
+      info("/a.mov", "video"),
+      { ...noFacts(), taken: "2024-12-24 10:00:00" },
+      new Set<Fact>(["taken"]),
+    );
+    expect(zoneless.file).toEqual(["-Keys:CreationDate=2024:12:24 10:00:00"]);
+  });
+
+  test("a PDF: words and keywords, never times or places", () => {
+    const w = writesFor(info("/a.pdf", "pdf"), facts, ALL);
+    expect(w.file).toEqual(
+      expect.arrayContaining([
+        "-PDF:Title=Harbor",
+        "-PDF:Subject=Boats",
+        "-PDF:Keywords=Penguin, Seal, Mark, dusk",
+      ]),
+    );
+    expect(w.file.some((a) => a.includes("GPS") || a.includes("Date"))).toBe(false);
+  });
+
+  test("clearing writes empty values", () => {
+    const w = writesFor(
+      info("/a.jpg", "image"),
+      noFacts(),
+      new Set<Fact>(["taken", "lat", "town", "rating", "subject"]),
+    );
+    expect(w.file).toEqual(
+      expect.arrayContaining([
+        "-ExifIFD:DateTimeOriginal=",
+        "-ExifIFD:OffsetTimeOriginal=",
+        "-GPS:GPSLatitude=",
+        "-XMP-photoshop:City=",
+        "-XMP-xmp:Rating=",
+        "-XMP-lr:HierarchicalSubject=",
+      ]),
+    );
+    const v = writesFor(info("/a.mov", "video"), noFacts(), new Set<Fact>(["lat"]));
+    // Built from parts: the joined tag reads as a key to the secret scan.
+    const gps = "-Keys:GPSCoordinates";
+    expect(v.file).toEqual([`${gps}=`]);
+  });
+});

@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The fix engine on real files: reading with sidecars, filling times and places, pairing, and
+// writing.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, describe, expect, test } from "vitest";
+import {
+  FIX_KINDS,
+  type FixOptions,
+  type Plan,
+  planFix,
+  readFiles,
+  sidecarOf,
+  writePlan,
+} from "../../../src/meta/engine.ts";
+import { Gazetteer, NEAR_DEFAULT, parseGpx } from "../../../src/meta/places.ts";
+import { ExifTool } from "../../../src/shared/exiftool.ts";
+import {
+  CAMERA,
+  FIXTURES,
+  other,
+  pdf,
+  picture,
+  raw,
+  scratch,
+  sidecar,
+  tagsOf,
+  video,
+} from "../../helpers/media.ts";
+
+const tool = new ExifTool();
+afterAll(() => tool.close());
+const gazetteer = new Gazetteer(tool);
+const TRACK = parseGpx(readFileSync(join(FIXTURES, "track.gpx"), "utf8"));
+const options = (more: Partial<FixOptions> = {}): FixOptions => ({
+  only: new Set(FIX_KINDS),
+  track: [],
+  near: NEAR_DEFAULT,
+  tags: [],
+  ...more,
+});
+const quiet = { tick: () => {}, done: () => {} };
+const time = (t: string, sub?: string) => ({
+  "ExifIFD:DateTimeOriginal": t,
+  ...(sub ? { "ExifIFD:SubSecTimeOriginal": sub } : {}),
+});
+const changesOf = (plan: Plan, name: string): Record<string, string> =>
+  Object.fromEntries(plan.changes.filter((c) => c.file.endsWith(name)).map((c) => [c.field, c.to]));
+const fix = async (files: string[], more: Partial<FixOptions> = {}): Promise<Plan> =>
+  planFix((await readFiles(tool, files)).reads, options(more), gazetteer);
+
+const placedAt = (lat: number, lon: number) => ({
+  ...time("2024:12:24 10:00:00"),
+  "ExifIFD:OffsetTimeOriginal": "-03:00",
+  "GPS:GPSLatitude": Math.abs(lat),
+  "GPS:GPSLatitudeRef": lat < 0 ? "S" : "N",
+  "GPS:GPSLongitude": Math.abs(lon),
+  "GPS:GPSLongitudeRef": lon < 0 ? "W" : "E",
+});
+
+describe("engine", { tags: ["sanity"] }, () => {
+  test("reads RAW files with their Lightroom sidecars, and leaves other files", async () => {
+    const d = scratch();
+    const cr3 = raw(d, "IMG_0001.CR3", {
+      ...CAMERA,
+      ...time("2024:12:24 10:05:00", "25"),
+      "XMP-xmp:Rating": 1,
+    });
+    const xmp = sidecar(d, "IMG_0001.xmp");
+    const lone = raw(d, "IMG_0009.CR3");
+    const print = other(d, "part.3mf");
+    expect(sidecarOf(cr3)).toBe(xmp);
+    expect(sidecarOf(lone)).toBeUndefined();
+    const { reads, skipped } = await readFiles(tool, [cr3, xmp, lone, print]);
+    expect(skipped).toEqual([print]);
+    const r = reads.find((x) => x.info.file === cr3);
+    expect(r?.info.sidecar).toBe(xmp);
+    expect(r?.facts).toMatchObject({
+      rating: 4,
+      label: "Green",
+      subject: ["Penguin"],
+      taken: "2024-12-24 10:05:00.25",
+    });
+    expect(r?.sources.rating).toBe("sidecar XMP-xmp:Rating");
+    expect(r?.info.tree).toEqual(["Subject|Birds|Penguin", "Places|Antarctica"]);
+    const bare = raw(d, "IMG_0010.CR3", { "XMP-lr:HierarchicalSubject": "Subject|Seal" });
+    writeFileSync(
+      join(d, "IMG_0010.xmp"),
+      readFileSync(xmp, "utf8").replace(
+        /<lr:hierarchicalSubject>[\s\S]*<\/lr:hierarchicalSubject>/,
+        "",
+      ),
+    );
+    const again = await readFiles(tool, [bare]);
+    expect(again.reads[0]?.info.tree).toEqual(["Subject|Seal"]);
+  });
+
+  test("a trip: the track places photos, finds the zone, and originals get their exports' facts", async () => {
+    const d = scratch();
+    const o = join(d, "originals");
+    const e = join(d, "exports");
+    mkdirSync(o);
+    mkdirSync(e);
+    const files = [
+      raw(o, "IMG_0001.CR3", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
+      sidecar(o, "IMG_0001.xmp"),
+      raw(o, "IMG_0002.CR3", { ...CAMERA, ...time("2024:12:24 10:20:00", "50") }),
+      await picture(e, "Ushuaia-1.jpg", {
+        ...CAMERA,
+        ...time("2024:12:24 10:20:00", "50"),
+        "XMP-dc:Title": "Harbor",
+      }),
+      await picture(e, "IMG_0001.jpg", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
+      await picture(e, "IMG_0003.jpg", {
+        ...time("2024:12:24 10:40:00"),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      }),
+      video(e, "clip.mp4", { "QuickTime:CreateDate": "2024:12:24 13:30:00" }),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(plan.planned).toHaveLength(4);
+    expect(changesOf(plan, "exports/IMG_0001.jpg")).toMatchObject({
+      zone: "-03:00",
+      town: "Ushuaia",
+      countryCode: "AR",
+      rating: "4",
+      label: "Green",
+      subject: "Penguin",
+    });
+    expect(changesOf(plan, "originals/IMG_0002.CR3")).toMatchObject({
+      title: "Harbor",
+      zone: "-03:00",
+    });
+    expect(changesOf(plan, "exports/clip.mp4")).toMatchObject({
+      taken: "2024-12-24 10:30:00",
+      zone: "-03:00",
+      lat: "-54.8085",
+      lon: "-68.3025",
+    });
+    expect(plan.guesses.map((g) => g.reason)).toEqual([
+      "the track fits these photos' times at -03:00",
+      "the track fits these photos' times at -03:00",
+    ]);
+    expect(plan.gaps.map((g) => g.facts)).toEqual([["alt"], ["alt"], ["alt"], ["alt"]]);
+
+    const { written, failed } = await writePlan(tool, plan, false, quiet);
+    expect(failed).toEqual([]);
+    expect(written).toBe(plan.writes.length);
+    expect(
+      tagsOf(join(o, "IMG_0001.xmp"), "-XMP-photoshop:City", "-XMP-exif:DateTimeOriginal"),
+    ).toMatchObject({
+      "XMP-photoshop:City": "Ushuaia",
+      "XMP-exif:DateTimeOriginal": "2024:12:24 10:05:00.25-03:00",
+    });
+    expect(tagsOf(join(e, "clip.mp4"), "-Keys:CreationDate")["Keys:CreationDate"]).toBe(
+      "2024:12:24 10:30:00-03:00",
+    );
+    const second = await fix(files, { track: TRACK });
+    expect(second.changes).toEqual([]);
+  });
+
+  test("a camera clock an hour off, set right from the track", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "a.jpg", {
+        ...time("2024:12:24 12:05:00"),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      }),
+      await picture(d, "b.jpg", {
+        ...time("2024:12:24 12:35:00"),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      }),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(changesOf(plan, "a.jpg")).toMatchObject({
+      taken: "2024-12-24 10:05:00",
+      town: "Ushuaia",
+    });
+    expect(plan.guesses[0]?.reason).toBe(
+      "the camera clock looks -2h off: the track fits only after moving it",
+    );
+    const given = await fix(files, { track: TRACK, shiftMs: -7_200_000 });
+    expect(given.guesses).toEqual([]);
+    expect(changesOf(given, "b.jpg").taken).toBe("2024-12-24 10:35:00");
+  });
+
+  test("a zone, a shift, neighbors and a town by name, in that order", async () => {
+    const d = scratch();
+    const placed = {
+      "GPS:GPSLatitude": 54.8,
+      "GPS:GPSLatitudeRef": "S",
+      "GPS:GPSLongitude": 68.3,
+      "GPS:GPSLongitudeRef": "W",
+    };
+    const files = [
+      await picture(d, "a.jpg", { ...time("2024:12:24 10:00:00"), ...placed }),
+      await picture(d, "b.jpg", { ...time("2024:12:24 10:10:00") }),
+      await picture(d, "c.jpg", { ...time("2024:12:24 18:00:00") }),
+      await picture(d, "d.jpg"),
+      video(d, "v.mov", { "QuickTime:CreateDate": "2024:12:24 21:00:00" }),
+    ];
+    const plan = await fix(files, {
+      zone: "America/Argentina/Ushuaia",
+      shiftMs: 60_000,
+      place: {
+        name: "Puerto Williams",
+        lat: -54.9335,
+        lon: -67.6095,
+        town: "Puerto Williams",
+        country: "Chile",
+        countryCode: "CL",
+      },
+    });
+    expect(changesOf(plan, "a.jpg")).toMatchObject({
+      taken: "2024-12-24 10:01:00",
+      zone: "-03:00",
+      town: "Ushuaia",
+    });
+    expect(changesOf(plan, "b.jpg")).toMatchObject({ lat: "-54.8", town: "Ushuaia" });
+    expect(changesOf(plan, "c.jpg")).toMatchObject({
+      lat: "-54.9335",
+      town: "Puerto Williams",
+      country: "Chile",
+      state: "Region of Magallanes",
+    });
+    expect(changesOf(plan, "v.mov")).toMatchObject({
+      taken: "2024-12-24 18:01:00",
+      zone: "-03:00",
+      town: "Puerto Williams",
+    });
+    expect(plan.guesses.map((g) => `${g.file.split("/").at(-1)}: ${g.reason}`)).toEqual([
+      "b.jpg: from a.jpg, 10 min before",
+      "c.jpg: the center of Puerto Williams, from --place",
+      "d.jpg: the center of Puerto Williams, from --place",
+      "v.mov: the center of Puerto Williams, from --place",
+    ]);
+    expect(plan.gaps.find((g) => g.file.endsWith("d.jpg"))?.facts).toEqual([
+      "taken",
+      "zone",
+      "alt",
+    ]);
+  });
+
+  test("towns: a far one lends only its region and country, and none past 250 km", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "near.jpg", placedAt(-54.6, -68.3)),
+      await picture(d, "region.jpg", placedAt(-54.7, -64.2)),
+      await picture(d, "sea.jpg", placedAt(-64.8, -63.5)),
+      await picture(d, "kept.jpg", { ...placedAt(-54.8, -68.3), "XMP-photoshop:City": "My town" }),
+    ];
+    const plan = await fix(files);
+    expect(changesOf(plan, "near.jpg").town).toBe("Ushuaia");
+    expect(plan.guesses.map((g) => g.reason)).toEqual(["Ushuaia is the nearest town, 23 km away"]);
+    expect(changesOf(plan, "region.jpg").town).toBeUndefined();
+    expect(changesOf(plan, "region.jpg").country).toBe("Argentina");
+    expect(changesOf(plan, "sea.jpg")).toEqual({});
+    expect(plan.gaps.find((g) => g.file.endsWith("sea.jpg"))?.fix).toContain(
+      "no town within 250 km",
+    );
+    expect(changesOf(plan, "kept.jpg").town).toBeUndefined();
+  });
+
+  test("--only, tags and words, PDFs and format problems", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "a.jpg", {
+        ...time("2024:12:24 10:00:00"),
+        "XMP-lr:HierarchicalSubject": "Subject|Seal",
+      }),
+      pdf(d, "paper.pdf"),
+      await picture(d, "shot.png", {}, true),
+      raw(d, "lone.CR3"),
+    ];
+    writeFileSync(join(d, "fake.jpg"), readFileSync(files[2] as string));
+    files.push(join(d, "fake.jpg"));
+    const plan = await fix(files, {
+      only: new Set(["tags", "words", "format"]),
+      zone: "-03:00",
+      tags: [
+        { group: "subject", name: "Penguin" },
+        { group: "keywords", name: "ice" },
+      ],
+      title: "Title",
+      caption: "Caption",
+      alt: "Alt",
+    });
+    expect(changesOf(plan, "a.jpg")).toEqual({
+      subject: "Seal; Penguin",
+      keywords: "ice",
+      title: "Title",
+      caption: "Caption",
+      alt: "Alt",
+    });
+    expect(changesOf(plan, "paper.pdf")).toMatchObject({ author: "Mark Kurtz", title: "Title" });
+    expect(changesOf(plan, "shot.png")["color space"]).toBe("sRGB");
+    expect(plan.problems.map((p) => `${p.file.split("/").at(-1)} ${p.problem}`)).toEqual([
+      "fake.jpg is really PNG: rename it to .png",
+      "lone.CR3 is a RAW file with no export: export it from Lightroom (sync never uploads RAW)",
+    ]);
+    const words = await fix([files[1] as string], { only: new Set(["words"]) });
+    expect(words.gaps[0]?.facts).toEqual(["title"]);
+    expect(words.changes).toEqual([]);
+  });
+
+  test("writes keep a backup when asked, write sidecars, and name the files that fail", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "a.jpg", time("2024:12:24 10:00:00")),
+      raw(d, "IMG_1.CR3", time("2024:12:24 11:00:00")),
+      sidecar(d, "IMG_1.xmp"),
+      await picture(d, "b.jpg", time("2024:12:24 12:00:00")),
+    ];
+    const plan = await fix(files, { only: new Set(["words"]), alt: "Alt" });
+    const keep = [files[2], files[3]].map((f) => readFileSync(f as string));
+    writeFileSync(files[2] as string, "not xmp");
+    writeFileSync(files[3] as string, "not a jpeg");
+    const { written, failed } = await writePlan(tool, plan, false, quiet);
+    expect(written).toBe(1);
+    expect(failed.map((f) => f.file.split("/").at(-1))).toEqual(["b.jpg", "IMG_1.xmp"]);
+    expect(failed[0]?.error).toMatch(/JPEG|JPG/);
+    writeFileSync(files[2] as string, keep[0] as Buffer);
+    writeFileSync(files[3] as string, keep[1] as Buffer);
+    const ok = await writePlan(tool, plan, true, quiet);
+    expect(ok.failed).toEqual([]);
+    expect(existsSync(`${files[3] as string}_original`)).toBe(true);
+    expect(
+      tagsOf(files[2] as string, "-XMP-iptcCore:AltTextAccessibility")[
+        "XMP-iptcCore:AltTextAccessibility"
+      ],
+    ).toBe("Alt");
+  });
+});
