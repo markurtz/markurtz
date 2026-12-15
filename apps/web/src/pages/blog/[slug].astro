@@ -12,7 +12,7 @@ import PostStrip from "../../components/PostStrip.astro";
 import VideoButton from "../../components/VideoButton.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
-import { cap, fill, sectionName } from "../../lib/cards";
+import { fill } from "../../lib/cards";
 import { hostedSlug } from "../../lib/content/load";
 import { longDate, pageContext } from "../../lib/html";
 
@@ -36,7 +36,6 @@ const { Content } = await render(entry);
         [t("nav.blog"), "blog/"],
         [post.title, ""],
       ]}
-      kicker={`${sectionName(post.section)} · ${cap(post.sub)}`}
       title={post.title}
       lede={post.excerpt}
       meta={`${longDate(post.date)} · ${fill("post.readTime", { n: post.read ?? 4 })}`}

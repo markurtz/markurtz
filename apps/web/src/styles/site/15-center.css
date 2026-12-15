@@ -22,9 +22,6 @@
 .center-page .actions {
   justify-content: center;
 }
-.center-page .kicker::before {
-  display: none;
-}
 .edge-art {
   display: block;
   width: min(100%, 560px);
@@ -168,96 +165,6 @@
   padding-top: 0;
 }
 
-/* sub-page links right under the header: the section after them gets one normal gap, not two */
-.ph + .section--flush:has(> .frame > .subnav-cards):not(:has(+ .section--tint)) {
-  padding-bottom: 0;
-}
-
-/* Sub-page cards (Mark, 2026-11-24): light text cards with a hairline; the page-top art shows the page you point at */
-.sp-grid3 {
-  display: grid;
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (min-width: 760px) {
-  .sp-grid3 {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-.sp-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-bg);
-  transition:
-    border-color var(--duration-base),
-    box-shadow var(--duration-base);
-}
-.sp-card:hover,
-.sp-card:focus-within {
-  border-color: var(--color-mark);
-  box-shadow: 0 0 0 1px var(--color-mark);
-}
-.sp-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px 20px;
-}
-.sp-t {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.sp-t a {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.sp-d {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.95rem;
-  line-height: 1.45;
-}
-.sp-c {
-  margin: 2px 0 0;
-  font: 500 0.78rem/1.4 var(--font-mono);
-  letter-spacing: 0.02em;
-  color: var(--color-ink-muted);
-}
-.sp-ic {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-bg));
-  color: var(--color-ink);
-}
-.sp-ic .icon {
-  width: 20px;
-  height: 20px;
-}
-.sp-go {
-  margin-left: auto;
-  color: var(--color-link);
-  transition: transform var(--duration-base);
-}
-.sp-go .icon {
-  width: 18px;
-  height: 18px;
-}
-.sp-card:hover .sp-go {
-  transform: translateX(3px);
-}
 @media (max-width: 719px) {
   .ph {
     flex-direction: column;

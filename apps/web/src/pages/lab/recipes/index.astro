@@ -7,8 +7,8 @@
 // Each card can add its recipe to the cooking set, which the tray at the foot of the window opens
 // at /lab/recipes/cook/.
 import CookTray from "../../../components/CookTray.astro";
-import LabSwitch from "../../../components/LabSwitch.astro";
 import ListPage from "../../../components/ListPage.astro";
+import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { labels, pageCopy, recipes } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
@@ -31,12 +31,13 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
     names={names}
     countPlain
   >
-    <LabSwitch slot="before" />
+    <SectionTabs slot="before" section="lab" />
     <CookTray />
   </ListPage>
 </Base>
 
 <script>
   import { initCookSet } from "../../../scripts/cook";
-  initCookSet();
+  import { everyPage } from "../../../scripts/dom";
+  everyPage(initCookSet);
 </script>

@@ -1,12 +1,10 @@
 ---
 title: Projects
 description: "Furniture, prints and circuits I've built by hand, with the plans and code behind them."
-kicker: Woodworker · Builder · Maker
 lede: If I can't buy it, I build it.
 strings:
   noun: projects
   one: project
-  itemKicker: Woodworker · Builder · Maker
   soon: In the works
 rows:
   filters:

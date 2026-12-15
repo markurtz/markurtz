@@ -491,7 +491,11 @@ const paintSet = (): void => {
 
 /** Wires the Add to cook buttons and the tray on this page: once, whoever asks. */
 export const initCookSet = (): void => {
-  if (setWired) return;
+  if (setWired) {
+    // A page brought in by the tab band: the listeners are there, the page is new.
+    paintSet();
+    return;
+  }
   setWired = true;
   document.addEventListener("click", (e) => {
     const add = closest<HTMLButtonElement>(e, "[data-ck-add]");

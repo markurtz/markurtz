@@ -1,7 +1,6 @@
 ---
 title: About
 description: About me, and where to find me.
-kicker: Researcher · Woodworker · Photographer
 lede: By day I help AI run on less. The rest of the time I'm building furniture or chasing light somewhere far from home.
 strings:
   heading: Hi, I'm Mark.
