@@ -138,6 +138,16 @@ export const citesOf = (p: Paper): number | undefined =>
 export const compact = (n: number): string =>
   n >= 1000 ? `${(Math.round(n / 100) / 10).toString()}k` : String(n);
 
+/**
+ * A headline count rounded to the nearest 500, so it doesn't go stale between updates: 836 as "1K",
+ * 1,240 as "1K", 1,250 as "1.5K". Under 500 it stays exact, since rounding would make it 0.
+ */
+export const roughly = (n: number): string => {
+  if (n < 500) return n.toLocaleString("en-US");
+  const k = Math.round(n / 500) / 2;
+  return `${k.toLocaleString("en-US")}K`;
+};
+
 /** How many papers and patents are stored. */
 export const PAPERS: number = content.research.filter((p) => p.kind === "Paper").length;
 export const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
@@ -146,16 +156,16 @@ export const PATENTS: number = content.research.filter((p) => p.kind === "Patent
 export const filledHandle = (handle: string): string =>
   handle
     .replace("{papers}", PAPERS.toLocaleString("en-US"))
-    .replace("{citations}", CITATIONS.toLocaleString("en-US"));
+    .replace("{citations}", roughly(CITATIONS));
 
 /** The stats row on Home: each number and its label's key. */
 export const homeStats = (): readonly {
   value: string;
   label: "stats.stars" | "stats.papers" | "stats.patents" | "stats.talks";
-  n?: number;
+  n?: string;
 }[] => [
   { value: compact(STARS), label: "stats.stars" },
-  { value: String(PAPERS), label: "stats.papers", n: CITATIONS },
+  { value: String(PAPERS), label: "stats.papers", n: roughly(CITATIONS) },
   { value: String(PATENTS), label: "stats.patents" },
   { value: String(content.talks.length), label: "stats.talks" },
 ];

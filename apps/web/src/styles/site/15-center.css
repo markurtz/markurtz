@@ -3,7 +3,8 @@
 
 /* Ported from the mock's site.css; sections keep its order. */
 
-/* ---------- center pages: 404, link expired, sign-in ---------- */
+/* ---------- center pages: one message layout (MessageView) for 404, link expired and the client
+   page without a gallery ---------- */
 .center-page {
   padding-block: clamp(64px, 12vw, 144px);
   text-align: center;

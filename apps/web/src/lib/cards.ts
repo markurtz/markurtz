@@ -230,42 +230,51 @@ export const homeLevel = (r: {
   readonly pin?: boolean | undefined;
 }): number => r.priority ?? (r.pin ? 3 : 1);
 
-/**
- * The records a Home row shows: the highest level first (3, then 2, then 1), and the newest first
- * within a level, so a row only reaches down a level when the one above hasn't enough.
- *
- * @param kind The row's kind.
- * @param n How many it shows.
- * @returns Their ids, slugs or (for an external post) titles.
- */
-export const homePicks = (kind: HomeKind, n = 3): string[] => {
-  const top = <T extends Parameters<typeof homeLevel>[0]>(
-    list: readonly T[],
-    key: (r: T) => string,
-  ) =>
-    list
-      .map((r, i) => ({ r, i }))
-      .toSorted((a, b) => homeLevel(b.r) - homeLevel(a.r) || a.i - b.i)
-      .slice(0, n)
-      .map(({ r }) => key(r));
+/** A Home row's candidates, in list order, with the key each is named by. */
+const homeCandidates = (
+  kind: HomeKind,
+): readonly { readonly r: Parameters<typeof homeLevel>[0]; readonly key: string }[] => {
   switch (kind) {
     case "software":
-      return top(content.software, (r) => r.id);
+      return content.software.map((r) => ({ r, key: r.id }));
     case "talk":
-      return top(content.talks, (r) => r.id);
+      return content.talks.map((r) => ({ r, key: r.id }));
     case "paper":
-      return top(content.research, (r) => r.id);
+      return content.research.map((r) => ({ r, key: r.id }));
     case "project":
       // A project has an entry per part; its first part stands for it.
-      return top(
-        content.projects.filter((p) => p.sub === p.views[0]),
-        (r) => r.slug,
-      );
+      return content.projects.filter((p) => p.sub === p.views[0]).map((r) => ({ r, key: r.slug }));
     case "studio":
-      return top(content.studio, (r) => r.slug);
+      return content.studio.map((r) => ({ r, key: r.slug }));
     case "post":
-      return top(content.posts, (r) => r.slug ?? r.title);
+      return content.posts.map((r) => ({ r, key: r.slug ?? r.title }));
   }
+};
+
+/**
+ * The records a Home row shows. Home's own file names them by hand, in order; a row it doesn't name
+ * takes the highest level first (3, then 2, then 1) and the newest first within a level, so it only
+ * reaches down a level when the one above hasn't enough.
+ *
+ * @param kind The row's kind.
+ * @param picks The ids, slugs or post titles Home's file names for the row, if any.
+ * @param n How many a row shows when nothing is named.
+ * @returns Their ids, slugs or (for an external post) titles.
+ * @throws When a named record doesn't exist, so a typo fails the build.
+ */
+export const homePicks = (kind: HomeKind, picks?: readonly string[], n = 3): string[] => {
+  const all = homeCandidates(kind);
+  if (picks) {
+    const known = new Set(all.map((c) => c.key));
+    const missing = picks.filter((k) => !known.has(k));
+    if (missing.length > 0) throw new Error(`Home picks no ${kind} named ${missing.join(", ")}`);
+    return [...picks];
+  }
+  return all
+    .map((c, i) => ({ c, i }))
+    .toSorted((a, b) => homeLevel(b.c.r) - homeLevel(a.c.r) || a.i - b.i)
+    .slice(0, n)
+    .map(({ c }) => c.key);
 };
 
 /**

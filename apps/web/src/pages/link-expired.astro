@@ -3,9 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The page a turned-off share link lands on. Never indexed.
-import ArtPic from "../components/ArtPic.astro";
 import Btn from "../components/Btn.astro";
-import KickLine from "../components/KickLine.astro";
+import MessageView from "../components/MessageView.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext } from "../lib/html";
@@ -16,15 +15,14 @@ const copy = pageCopy("link-expired");
 ---
 
 <Base>
-  <section class="center-page">
-    <div class="frame stack-s">
-      <ArtPic kind="edge" name="link-expired" width={960} height={440} cls="edge-art" />
-      {copy.kicker && <KickLine text={copy.kicker} />}
-      <h1 class="h1">{copy.strings?.["heading"] ?? copy.title}</h1>
-      <p class="lede">{copy.lede}</p>
-      <div class="actions">
-        <Btn href={ctx.href("studio/")} label={copy.action ?? ""} kind="primary" />
-      </div>
+  <MessageView
+    art="link-expired"
+    kicker={copy.kicker}
+    title={copy.strings?.["heading"] ?? copy.title}
+    lede={copy.lede ?? ""}
+  >
+    <div class="actions">
+      <Btn href={ctx.href("studio/")} label={copy.action ?? ""} kind="primary" />
     </div>
-  </section>
+  </MessageView>
 </Base>

@@ -11,6 +11,7 @@
 // which have no gallery open, head themselves with an h2 styled the same.
 // `share` is the page a share link opens: the same gallery with every way to share taken away.
 import Icon from "@markurtz/icons/Icon.astro";
+import MessageView from "./MessageView.astro";
 import { pageCopy } from "../lib/content";
 
 interface Props {
@@ -38,9 +39,8 @@ const FACETS = [
     set:html={JSON.stringify(s).replace(/</g, "\\u003c")}
   />
   <noscript>
-    <section class="frame cg-page">
-      <h2 class="h1">{str("headingNone")}</h2>
-      <p class="lede">{str("needsJs")}</p>
+    <section class="cg-page">
+      <MessageView level={2} art="link-expired" title={str("headingNone")} lede={str("needsJs")} />
     </section>
   </noscript>
 
@@ -50,29 +50,25 @@ const FACETS = [
     </p>
   </section>
 
-  <section class="frame cg-page" data-view="retry" hidden>
-    <div class="center-page stack-s">
-      <h2 class="h1">{str("headingRetry")}</h2>
-      <p class="lede">{str("ledeRetry")}</p>
+  <section class="cg-page" data-view="retry" hidden>
+    <MessageView level={2} title={str("headingRetry")} lede={str("ledeRetry")}>
       <div class="actions">
         <button class="btn btn--primary" type="button" data-retry>
           {str("retry")}
         </button>
       </div>
-    </div>
+    </MessageView>
   </section>
 
   {!share && (
-    <section class="frame cg-page" data-view="none" hidden>
-      <div class="center-page stack-s">
-        <h2 class="h1">{str("headingNone")}</h2>
-        <p class="lede">{str("ledeNone")}</p>
+    <section class="cg-page" data-view="none" hidden>
+      <MessageView level={2} art="link-expired" title={str("headingNone")} lede={str("ledeNone")}>
         <div class="actions">
           <a class="btn btn--primary" href={ctx.href("studio/")}>
             {copy.action}
           </a>
         </div>
-      </div>
+      </MessageView>
     </section>
   )}
 

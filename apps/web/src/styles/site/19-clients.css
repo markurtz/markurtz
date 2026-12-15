@@ -8,7 +8,11 @@
   min-height: 60vh;
   padding-block: clamp(40px, 6vw, 80px);
 }
-.cg-page .lede {
+/* A message view brings its own space. */
+.cg-page:has(> .center-page) {
+  padding-block: 0;
+}
+.cg-page > .lede {
   max-width: 62ch;
   margin-bottom: 32px;
 }

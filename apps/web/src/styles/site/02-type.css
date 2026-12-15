@@ -52,9 +52,6 @@
   border-radius: 2px;
   background: var(--color-mark);
 }
-.kicker--wave::before {
-  display: none;
-}
 .eyebrow {
   font-size: 0.85rem;
   font-weight: 500;

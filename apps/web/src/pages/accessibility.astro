@@ -27,33 +27,35 @@ const h = (key: string): string => copy.sections?.[key]?.title ?? "";
     art="home"
   />
   <section class="section section--flush">
-    <div class="frame prose">
-      <h2 id="target">{h("target")}</h2>
-      <p>
-        <Held text={a.target} />
-      </p>
-      <h2 id="testing">{h("testing")}</h2>
-      <ul>
-        {a.testing.map((item) => (
-          <li>
-            <Held text={item} />
-          </li>
-        ))}
-      </ul>
-      <h2 id="limitations">{h("limitations")}</h2>
-      <ul>
-        {a.limitations.map((item) => (
-          <li>
-            <Held text={item} />
-          </li>
-        ))}
-      </ul>
-      <h2 id="report">{h("report")}</h2>
-      <p>
-        <Held text={a.report} />
-      </p>
-      <div class="actions">
-        <Btn href={ISSUE_FORM} label={a.issue} kind="primary" />
+    <div class="frame">
+      <div class="prose">
+        <h2 id="target">{h("target")}</h2>
+        <p>
+          <Held text={a.target} />
+        </p>
+        <h2 id="testing">{h("testing")}</h2>
+        <ul>
+          {a.testing.map((item) => (
+            <li>
+              <Held text={item} />
+            </li>
+          ))}
+        </ul>
+        <h2 id="limitations">{h("limitations")}</h2>
+        <ul>
+          {a.limitations.map((item) => (
+            <li>
+              <Held text={item} />
+            </li>
+          ))}
+        </ul>
+        <h2 id="report">{h("report")}</h2>
+        <p>
+          <Held text={a.report} />
+        </p>
+        <div class="actions">
+          <Btn href={ISSUE_FORM} label={a.issue} kind="primary" />
+        </div>
       </div>
     </div>
   </section>

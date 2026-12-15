@@ -1,6 +1,5 @@
 ---
 title: Mark Kurtz
-kicker: Researcher · Engineer · Creator
 lede: Efficient AI at Red Hat. Former CTO of Neural Magic, acquired by Red Hat. Published researcher and open-source creator. Woodworker, photographer and tinkerer on the side.
 cards:
   - name: Professional
@@ -41,4 +40,29 @@ sections:
   bench:
     title: Written between projects
     more: See all posts
+picks:
+  built:
+    - llm-compressor
+    - guidellm
+    - speculators
+  stage:
+    - what-survives-compression
+    - genai-at-scale
+    - cerebras-ai-day
+  pub:
+    - fp4-iclr-2026
+    - bf16-acl-2025
+    - activation-sparsity-icml-2020
+  made:
+    - entertainment-center
+    - queen-bed
+    - curved-bar-and-shelving
+  road:
+    - eclipse-cruise-2026
+    - egypt-2026
+    - iceland-2025
+  bench:
+    - "Speculators: Standardized, production-ready speculative decoding"
+    - "We ran over half a million evaluations on quantized LLMs, here's what we found"
+    - "LLM Compressor is here: Faster inference with vLLM"
 ---

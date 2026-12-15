@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Privacy: what the site collects, why, and for how long, and who else sees a visit.
+// Privacy: what the site collects, why, and for how long, and who else sees a visit, in one reading
+// column like every text page.
 import Ext from "../components/Ext.astro";
 import Held from "../components/Held.astro";
 import PageHeader from "../components/PageHeader.astro";
@@ -21,44 +22,44 @@ const rows = copy.rows?.["collected"] ?? [];
   <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede} art="home" />
   <section class="section section--flush">
     <div class="frame">
-      <div class="table-wrap card privacy-table">
-        <table>
-          <thead>
-            <tr>
-              {head.map((h) => (
-                <th scope="col">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr>
-                {row.map((cell) => {
-                  const link = /^\[(.+)\]\((https:\/\/[^)]+)\)$/.exec(cell);
-                  return (
-                    <td>
-                      {link ? (
-                        <a href={link[2]} rel="noopener">
-                          {link[1]}
-                          <Ext />
-                        </a>
-                      ) : (
-                        <Held text={cell} />
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
       <div class="prose">
+        <div class="table-wrap card privacy-table">
+          <table>
+            <thead>
+              <tr>
+                {head.map((h) => (
+                  <th scope="col">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr>
+                  {row.map((cell) => {
+                    const link = /^\[(.+)\]\((https:\/\/[^)]+)\)$/.exec(cell);
+                    return (
+                      <td>
+                        {link ? (
+                          <a href={link[2]} rel="noopener">
+                            {link[1]}
+                            <Ext />
+                          </a>
+                        ) : (
+                          <Held text={cell} />
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <Prose page="privacy" />
+        <p>{copy.strings?.["fonts"]}</p>
+        <p>{copy.strings?.["search"]}</p>
+        <p>{copy.strings?.["map"]}</p>
       </div>
-      <p class="note-line">{copy.strings?.["fonts"]}</p>
-      <p class="note-line">{copy.strings?.["search"]}</p>
-      <p class="note-line">{copy.strings?.["map"]}</p>
     </div>
   </section>
 </Base>
