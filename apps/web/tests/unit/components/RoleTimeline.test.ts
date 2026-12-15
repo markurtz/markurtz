@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Roles or schools as a timeline: a jump bar by start year, a current role
+// Roles or schools as a timeline: a rail by start year, a current role
 // marked Now, titles with their own dates, bullets, and a role's highlights as compact cards.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
@@ -14,9 +14,12 @@ const roles = async (list: unknown = content.roles): Promise<HTMLElement> =>
   mountSample("RoleTimeline.astro", { list }, "professional/");
 
 describe("RoleTimeline", { tags: ["sanity"] }, () => {
-  test("the roles get a jump bar and a rail each, by start year", async () => {
+  test("the roles get a rail each, by start year, and no jump bar of their own", async () => {
     const body = await roles();
-    expect(body.querySelector(".tl-row--solo nav")?.getAttribute("aria-label")).toBe("All roles");
+    expect(body.querySelector("nav.jump")).toBeNull();
+    expect(body.querySelector(".roles > section.rail .rail-y")?.textContent?.trim()).toMatch(
+      /^\d{4}$/,
+    );
     expect(body.querySelectorAll(".roles > section.rail")).toHaveLength(content.roles.length);
   });
 
@@ -30,20 +33,13 @@ describe("RoleTimeline", { tags: ["sanity"] }, () => {
     expect(body.querySelectorAll(".built .cp").length).toBeGreaterThan(0);
   });
 
-  test("schools have no bullets or highlights, and two have no jump bar", async () => {
+  test("schools have no bullets or highlights", async () => {
     const body = await roles(content.education);
-    expect(body.querySelector(".tl-row")).toBeNull();
     expect(body.querySelector(".tl-bullets")).toBeNull();
     expect(body.querySelector(".built")).toBeNull();
     expect([...body.querySelectorAll("section.rail")].map((s) => s.id).toSorted()).toEqual([
       "fontbonne-university",
       "washington-university-in-st-louis",
     ]);
-  });
-
-  test("roles starting the same year share one stop", async () => {
-    const [a, b, c] = content.roles;
-    const body = await roles([a, { ...b, when: a?.when }, c, { ...c, id: "again" }]);
-    expect(body.querySelectorAll("nav.jump a")).toHaveLength(0);
   });
 });

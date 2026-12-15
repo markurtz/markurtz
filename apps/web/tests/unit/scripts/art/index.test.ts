@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { artSubjects, initArt } from "../../../../src/scripts/art";
+import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
+import { artSubjects, initArt, tabArt } from "../../../../src/scripts/art";
 
 const page = (html: string): HTMLElement => {
   const root = document.createElement("div");
@@ -13,6 +13,15 @@ const page = (html: string): HTMLElement => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** A runtime that has already loaded, measuring only the given subjects (none: no table). */
+const loaded = (subjects?: Record<string, string>): Mock<() => void> => {
+  const init = vi.fn<() => void>();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("PageArt", { init });
+  if (subjects) vi.stubGlobal("SUBJ", subjects);
+  return init;
+};
 
 describe("the art loader", { tags: ["sanity"] }, () => {
   test("finds each subject a page shows once, in page order", () => {
@@ -31,6 +40,29 @@ describe("the art loader", { tags: ["sanity"] }, () => {
     await initArt(page('<div data-page-art="blog"></div>'));
     expect("PageArt" in window).toBe(false);
     expect("Field2" in window).toBe(false);
+  });
+
+  test("reads the drawings a tab band names for its other pages, keeping those with a script", () => {
+    const root = page('<nav data-tab-art="research nowhere speaking"></nav><nav></nav>');
+    expect(tabArt(root)).toEqual(["research", "speaking"]);
+  });
+
+  test("a page brought in later: the runtime looks again, and hosts it never measured stay still", async () => {
+    const init = loaded({ blog: "<g/>" });
+    const root = page('<div data-page-art="blog"></div><div data-page-art="studio"></div>');
+    await initArt(root);
+    expect(init).toHaveBeenCalledOnce();
+    const [blog, studio] = [...root.querySelectorAll<HTMLElement>("[data-page-art]")];
+    expect(blog?.dataset["pageArtReady"]).toBeUndefined();
+    expect(studio?.dataset["pageArtReady"]).toBe("1");
+  });
+
+  test("a runtime with no subjects measured leaves every host still", async () => {
+    const init = loaded();
+    const root = page('<div data-page-art="blog"></div>');
+    await initArt(root);
+    expect(init).toHaveBeenCalledOnce();
+    expect(root.querySelector<HTMLElement>("[data-page-art]")?.dataset["pageArtReady"]).toBe("1");
   });
 
   test("loads nothing on a page without art", async () => {

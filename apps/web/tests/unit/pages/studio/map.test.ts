@@ -9,11 +9,12 @@ import { renderRoute } from "../../../helpers/pages";
 import { withPlaces } from "../../../helpers/places";
 
 describe("studio/map.astro", { tags: ["sanity"] }, () => {
-  test("shows the switch, the count, the map and every place", async () => {
+  test("shows Studio's tabs, the count, the map and every place, and no page-top button", async () => {
     withPlaces();
     const { doc } = await renderRoute("studio/map.astro");
-    const current = doc.querySelector(".view-switch [aria-current=page]");
+    const current = doc.querySelector(".tab-band [aria-current=page]");
     expect(current?.textContent?.trim()).toBe("Map");
+    expect(doc.querySelector("header.ph .btn")).toBeNull();
     expect(doc.querySelector(".count")?.textContent).toContain("2 albums in 2 countries");
     expect(doc.querySelectorAll(".smap-pin")).toHaveLength(3);
     expect(doc.querySelector("#places-h")?.textContent?.trim()).toBe("Every place");
