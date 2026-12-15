@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A project's mark in a tile: its shape in one ink through a mask of its own, its color logo
-// beside it for hover, and a site icon when there's no logo to show.
+// beside it for hover (or teal for a one-color logo), and a site icon when there's no logo to show.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
 describe("LogoTile", { tags: ["sanity"] }, () => {
-  test("a logo draws its light version's shape in the text color, with the color logo hidden beside it", async () => {
+  test("a logo draws its shape in the text color, with the color logo hidden beside it", async () => {
     const tile = (await mountSample("LogoTile.astro")).querySelector(".ltile") as HTMLElement;
     expect(tile.className).toBe("ltile ltile--md");
     const mask = tile.querySelector("mask") as Element;
@@ -15,11 +15,18 @@ describe("LogoTile", { tags: ["sanity"] }, () => {
     expect(mask.id).toMatch(/^logo-mask-speculators-\d+$/);
     expect(tile.querySelector("rect")?.getAttribute("mask")).toBe(`url(#${mask.id})`);
     expect(tile.querySelector("rect")?.getAttribute("fill")).toBe("currentColor");
-    expect(mask.querySelector("image")?.getAttribute("href")).toBe(
-      tile.querySelector(".logo-light")?.getAttribute("src"),
-    );
+    expect(mask.querySelector("image")?.getAttribute("href")).toMatch(/speculators-ink/);
     expect(tile.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(tile.querySelector(".logo.ltile-col")).not.toBeNull();
+  });
+
+  test("a one-color logo has no color logo and is marked to turn teal", async () => {
+    const tile = (await mountSample("LogoTile.astro", { logo: "guidellm" })).querySelector(
+      ".ltile",
+    ) as HTMLElement;
+    expect(tile.className).toBe("ltile ltile--md ltile--mono");
+    expect(tile.querySelector("mask")).not.toBeNull();
+    expect(tile.querySelector(".logo")).toBeNull();
   });
 
   test("two tiles on one page get masks of their own", async () => {

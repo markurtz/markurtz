@@ -156,42 +156,14 @@
   background: var(--palette-lang-java);
 }
 
-/* A project's own logo: the theme picks its light or dark version */
+/* A project's own logo in its colors (Logo.astro): one square, the same in both themes */
 .logo {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-}
-.logo img {
   display: block;
-  max-width: 100%;
-  height: auto;
-}
-.logo-dark {
-  display: none !important;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .logo-light:has(+ .logo-dark) {
-    display: none;
-  }
-  :root:not([data-theme="light"]) .logo-dark {
-    display: block !important;
-  }
-  :root:not([data-theme="light"]) .logo--invert img {
-    filter: invert(1);
-  }
-}
-:root[data-theme="dark"] .logo-light:has(+ .logo-dark) {
-  display: none;
-}
-:root[data-theme="dark"] .logo-dark {
-  display: block !important;
-}
-:root[data-theme="dark"] .logo--invert img {
-  filter: invert(1);
+  flex: none;
 }
 
-/* A project's mark in a tile: its shape in one ink, its own colors while the card is hovered */
+/* A project's mark in a tile: its shape in one ink, its own colors while the card is hovered, or
+   teal for a one-color logo */
 .ltile {
   position: relative;
   flex: none;
@@ -216,28 +188,32 @@
 .ltile .logo {
   grid-area: 1 / 1;
 }
+.ltile-ink,
+.ltile .logo {
+  width: 32px;
+  height: 32px;
+}
 .ltile-ink {
   display: block;
-  width: 26px;
-  height: 26px;
-  transition: opacity var(--duration-base);
+  transition:
+    opacity var(--duration-base),
+    color var(--duration-base);
 }
 .ltile .logo {
   opacity: 0;
   transition: opacity var(--duration-base);
 }
-.ltile .logo img {
-  width: auto;
-  max-width: 28px;
-  max-height: 28px;
-}
 .card:hover .ltile .logo,
 .card:focus-within .ltile .logo {
   opacity: 1;
 }
-.card:hover .ltile-ink,
-.card:focus-within .ltile-ink {
+.card:hover .ltile:not(.ltile--mono) .ltile-ink,
+.card:focus-within .ltile:not(.ltile--mono) .ltile-ink {
   opacity: 0;
+}
+.card:hover .ltile--mono .ltile-ink,
+.card:focus-within .ltile--mono .ltile-ink {
+  color: var(--color-mark);
 }
 .ltile--icon {
   color: var(--color-ink-muted);
@@ -251,28 +227,19 @@
   height: 56px;
 }
 .ltile--lg .ltile-ink,
-.ltile--lg .logo img {
-  width: 32px;
-  max-width: 32px;
-  height: 32px;
-  max-height: 32px;
-}
-.ltile--lg .logo img {
-  width: auto;
-  height: auto;
+.ltile--lg .logo {
+  width: 42px;
+  height: 42px;
 }
 @media (max-width: 599px) {
   .repo .ltile {
     width: 36px;
     height: 36px;
   }
-  .repo .ltile-ink {
-    width: 20px;
-    height: 20px;
-  }
-  .repo .ltile .logo img {
-    max-width: 22px;
-    max-height: 22px;
+  .repo .ltile-ink,
+  .repo .ltile .logo {
+    width: 26px;
+    height: 26px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

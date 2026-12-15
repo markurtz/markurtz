@@ -77,8 +77,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub. |
 | `url` | no | an https address | Where it lives. |
-| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one, `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one. |
-| `logoFrom` | no | fields: `light`, `dark`, `keep` | Where `mise run //apps/web:logos` copies the logo from: the address of the version for light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the left part, that many pixels wide, for a logo whose mark sits beside its name. |
+| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a project without one. |
 
 ### research
 

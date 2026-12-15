@@ -2,28 +2,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A project's own logo, unchanged, in its light and dark versions; the theme picks one. A logo with
-// no dark version inverts on a dark background. Decoration beside the project's name, so alt="".
-import { logoImage } from "../lib/assets";
+// A project's logo in its own colors, the same in both themes, in the same square and at the same
+// optical size as its one-ink shape (LogoInk), so the two can crossfade. Nothing for a logo with one
+// color, which turns teal instead. Decoration beside the project's name, so a screen reader skips it.
+import { LOGO_BOX, logoFit, logoImage } from "../lib/assets";
 
 interface Props {
   /** The project record's `logo`. */
   name: string;
-  /** Its height in px; the width follows the file's shape. */
-  height: number;
   cls?: string;
 }
 
-const { name, height, cls = "" } = Astro.props;
-const logo = logoImage(name);
-const width = (m: { width: number; height: number }) => Math.round((m.width / m.height) * height);
+const { name, cls = "" } = Astro.props;
+const color = logoImage(name)?.color;
 ---
 
-{logo && (
-  <span class={`logo${logo.dark ? "" : " logo--invert"}${cls ? ` ${cls}` : ""}`}>
-    <img class="logo-light" src={logo.light.src} width={width(logo.light)} height={height} alt="" />
-    {logo.dark && (
-      <img class="logo-dark" src={logo.dark.src} width={width(logo.dark)} height={height} alt="" />
-    )}
-  </span>
+{color && (
+  <svg
+    class={`logo${cls ? ` ${cls}` : ""}`}
+    viewBox={`0 0 ${LOGO_BOX} ${LOGO_BOX}`}
+    aria-hidden="true"
+    focusable="false"
+  >
+    <image href={color.src} {...logoFit(color)} />
+  </svg>
 )}
