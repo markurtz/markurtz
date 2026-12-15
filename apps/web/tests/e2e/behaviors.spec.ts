@@ -3,7 +3,7 @@
 
 // The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
-// fading in over their blurred previews, cook mode and cooking several recipes at once; and the
+// fading in over their blurred previews, Cook and the dock with one recipe or several; and the
 // shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
@@ -233,14 +233,6 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     );
   });
 
-  test("cooking several recipes at once says it needs scripts, and points to the recipes", async ({
-    page,
-  }) => {
-    await page.goto("./lab/recipes/cook/");
-    await expect(page.getByText(/needs JavaScript/)).toBeVisible();
-    await expect(page.locator(".ck-together").getByRole("link", { name: "Recipes" })).toBeVisible();
-  });
-
   for (const path of [
     "professional/research/",
     "professional/software/",
@@ -399,91 +391,72 @@ test(
   },
 );
 test.describe("cooking", { tag: "@sanity" }, () => {
-  test("cook mode fills the window, scrolls a long step and keeps its timers running from step to step", async ({
+  test("Cook opens the dock over the page at the first step; Close leaves the bar with its step and timer", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 400 });
-    // A real recipe of five steps: the first has a 5 to 6 minute timer, the third two ingredients.
+    // A real recipe of five steps: the first has a 5 to 6 minute timer.
     await page.goto("./lab/recipes/refried-black-beans/");
-    await page.getByRole("button", { name: "Cook mode" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 400 });
-    await expect(dialog.getByText("Step 1 of 5")).toBeVisible();
+    const dock = page.getByRole("region", { name: "Cooking" });
+    await expect(dock).toBeHidden();
+    await page.getByRole("button", { name: "Cook", exact: true }).click();
+    await expect(dock.locator("[data-dock-sheet]")).toBeVisible();
+    await expect(dock.getByRole("heading", { name: "Cooking Refried black beans" })).toBeFocused();
+    await expect(
+      dock.getByText("Refried black beans · Step 1 of 5", { exact: true }),
+    ).toBeVisible();
+    await expect(dock.getByRole("button", { name: "Back" })).toBeDisabled();
 
-    // A timer keeps running in the strip after moving on with the arrow key.
-    await dialog.getByRole("button", { name: /^Start 5.6 minutes timer$/ }).click();
-    const strip = dialog.getByRole("group", { name: "Running timers" });
-    await expect(strip).toContainText("Step 1");
-    await expect(strip).toContainText(/5:\d\d|6:00/);
-    await page.keyboard.press("ArrowRight");
-    await expect(dialog.getByText("Step 2 of 5")).toBeVisible();
-    const before = await strip.textContent();
-    await expect.poll(() => strip.textContent()).not.toBe(before);
-    await expect(strip).toContainText("Step 1");
-
-    // The step list jumps to any step; a long one scrolls inside the window.
-    await dialog.getByRole("button", { name: "Steps" }).click();
-    await dialog.getByRole("button", { name: /^3 / }).click();
-    await expect(dialog.getByText("Step 3 of 5")).toBeVisible();
-    await expect(dialog.locator("[data-ck-ings] li")).toHaveCount(2);
+    // A timer from the step runs in the Timers card and on the page.
+    await dock.getByRole("button", { name: /^Start 5.6 minutes timer$/ }).click();
+    const runs = dock.locator("[data-dock-runs]");
+    await expect(runs).toContainText("Refried black beans, step 1");
+    await expect(runs).toContainText(/5:\d\d|6:00/);
+    await dock.getByRole("button", { name: "Next" }).click();
+    await expect(
+      dock.getByText("Refried black beans · Step 2 of 5", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".rc-step .rc-timer--on")).toHaveCount(1);
     expect(await axeViolations(page)).toEqual([]);
-    const main = dialog.locator("[data-ck-main]");
-    expect(
-      await main.evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-        return [el.scrollHeight > el.clientHeight, el.scrollTop > 0];
-      }),
-    ).toEqual([true, true]);
-    await expect(dialog.getByRole("button", { name: "Next" })).toBeInViewport();
 
-    // Esc leaves; the timer is still running on the page.
+    // Esc closes it to the bar, which shows the timer; the bar's button opens it again.
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(page.locator(".rc-timer--on")).toHaveCount(1);
+    const open = dock.getByRole("button", { name: "Open" });
+    await expect(open).toBeFocused();
+    await expect(dock.locator("[data-dock-status]")).toContainText(
+      /Refried black beans · timer \d:\d\d/,
+    );
+    await open.click();
+    await expect(
+      dock.getByText("Refried black beans · Step 2 of 5", { exact: true }),
+    ).toBeVisible();
   });
 
-  test("two recipes cook side by side, each at its own step, with one timer strip and one shopping list", async ({
+  test("two recipes cook together across pages, with one shopping list; Clear empties the dock", async ({
     page,
   }) => {
-    await page.goto("./lab/recipes/");
-    await page.getByRole("button", { name: "Add Refried black beans to cook" }).click();
-    await page.getByRole("button", { name: "Add Broccoli rabe to cook" }).click();
-    const tray = page.getByRole("region", { name: "Cooking together" });
-    await expect(tray.getByRole("listitem")).toHaveCount(2);
-    await tray.getByRole("link", { name: "Start cooking" }).click();
-    await expect(page).toHaveURL(/lab\/recipes\/cook\/$/);
-
-    const panels = page.locator("[data-ck-panel]");
-    await expect(panels).toHaveCount(2);
-    const [beans, rabe] = [panels.nth(0), panels.nth(1)];
-    await expect(beans).toBeVisible();
-    await expect(rabe).toBeVisible();
-    await beans.getByRole("button", { name: "Next" }).click();
-    await expect(beans.getByText("Step 2 of 5")).toBeVisible();
-    await expect(rabe.getByText(/^Step 1 of \d+$/)).toBeVisible();
-
-    await beans.getByRole("button", { name: /^Start 30 seconds timer$/ }).click();
-    await rabe.getByRole("button", { name: "Next" }).click();
-    await rabe
-      .getByRole("button", { name: /^Start .+ timer$/ })
-      .first()
-      .click();
-    const strip = page.getByRole("group", { name: "Running timers" });
-    await expect(strip.getByRole("listitem")).toHaveCount(2);
-    await expect(strip).toContainText("Refried black beans, step 2");
-    await expect(strip).toContainText("Broccoli rabe");
-    await expect(page.locator("[data-ck-shop] li").filter({ hasText: "garlic" })).toHaveCount(1);
-    // At the top, where the sticky site header covers nothing.
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.goto("./lab/recipes/refried-black-beans/");
+    await page.getByRole("button", { name: "Cook", exact: true }).click();
+    const dock = page.getByRole("region", { name: "Cooking" });
+    await dock.getByRole("link", { name: "Add another" }).click();
+    await expect(page).toHaveURL(/lab\/recipes\/$/);
+    // Still there on the recipes list, closed.
+    await expect(dock.locator("[data-dock-status] li")).toHaveCount(1);
+    await page.goto("./lab/recipes/broccoli-rabe/");
+    await page.getByRole("button", { name: "Cook", exact: true }).click();
+    await expect(dock.getByRole("heading", { name: "Cooking 2 recipes" })).toBeVisible();
+    const cards = dock.locator("[data-dock-panel]");
+    await expect(cards).toHaveCount(2);
+    await cards.nth(0).getByRole("button", { name: "Next" }).click();
+    await expect(cards.nth(0)).toContainText("Step 2 of 5");
+    await expect(cards.nth(1)).toContainText(/Step 1 of \d+/);
+    await expect(dock.locator("[data-dock-shop] li").filter({ hasText: "garlic" })).toHaveCount(1);
+    await expect(dock.getByText("All 2 recipes combined.")).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
 
-    // On a phone, one recipe at a time behind its button.
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(rabe).toBeHidden();
-    await page.getByRole("button", { name: "Broccoli rabe", exact: true }).click();
-    await expect(rabe).toBeVisible();
-    await expect(beans).toBeHidden();
+    await dock.getByRole("button", { name: "Clear" }).click();
+    await expect(dock).toBeHidden();
+    await page.reload();
+    await expect(dock).toBeHidden();
   });
 });
 

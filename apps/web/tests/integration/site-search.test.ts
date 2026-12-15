@@ -82,7 +82,7 @@ const PHOTO = /^studio\/[^/]+\/(?:\d+|film)\/$/;
 
 describe("the search index", { tags: ["smoke"] }, () => {
   test("finds each recipe by its title, under Lab", async () => {
-    // Cook mode is a tool, kept out of search; every recipe of its own is in.
+    // Every recipe page of its own is in.
     const recipes = PAGES.filter(
       (p) => /^lab\/recipes\/[^/]+\/$/.test(p.path) && p.doc.querySelector("[data-pagefind-body]"),
     );

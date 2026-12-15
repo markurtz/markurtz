@@ -121,14 +121,6 @@ export const routes: readonly PageMeta[] = [
     current: "lab/projects/",
     image: r.image ?? "",
   })),
-  // Cooking several recipes at once: picked in this browser, so nothing there for search engines.
-  {
-    path: "lab/recipes/cook/",
-    title: fill("recipe.cookTitle", {}),
-    description: fill("recipe.cookLede", {}),
-    current: "lab/projects/",
-    noindex: true,
-  },
   fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
@@ -220,7 +212,7 @@ export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
 );
 
 /** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/|lab\/recipes\/cook\/)/;
+const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
 
 /** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>

@@ -59,7 +59,7 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
       `${recipes.length} recipes`,
     );
     expect(doc.querySelectorAll("[data-list] .view--priority .gc")).toHaveLength(recipes.length);
-    expect(doc.querySelectorAll("[data-list] .gc .ck-add--round")).toHaveLength(recipes.length);
+    expect(doc.querySelector("[data-dock='cook']")?.hasAttribute("hidden")).toBe(true);
     const filters = [...doc.querySelectorAll("[data-list] .seg [data-param]")];
     expect(filters.every((a) => a.getAttribute("data-param") === "course")).toBe(true);
   });

@@ -82,6 +82,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       label: "About this album",
     },
   },
+  "CookDock.astro": { props: {}, path: "lab/recipes/" },
   "DetailTabs.astro": {
     props: {
       label: "Parts of this project",
@@ -235,6 +236,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },
     slots: { default: "<p>Body</p>" },
+  },
+  "Dock.astro": {
+    props: { kind: "pick", label: "Picked" },
+    slots: { bar: "<p>3 picked</p>", default: "<p>Everything picked</p>" },
   },
   "ShareButton.astro": {
     props: {
