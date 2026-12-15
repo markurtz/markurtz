@@ -58,7 +58,7 @@
   inset: var(--ph-pad) 0 var(--ph-pad) auto;
   z-index: -1;
   width: min(44%, 900px);
-  color: var(--color-ink);
+  color: var(--plate-ink);
   -webkit-mask-image:
     linear-gradient(
       to right,
