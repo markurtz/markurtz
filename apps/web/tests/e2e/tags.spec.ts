@@ -79,7 +79,14 @@ for (const theme of THEMES) {
       await expect(page.getByRole("combobox", { name: "Filter photos by tag" })).toHaveValue(
         "penguin",
       );
-      await expect(page.getByRole("region", { name: "Photos tagged penguin" })).toBeVisible();
+      // Not getByRole("region", { name }): Playwright 1.65's Firefox crashes when axe runs on a
+      // page where Playwright has worked out a region's name from aria-labelledby (1.66 doesn't).
+      // The role, the label's link to its heading and the heading's text say the same.
+      const set = page.locator("#tag-penguin");
+      await expect(set).toBeVisible();
+      await expect(set).toHaveRole("region");
+      await expect(set).toHaveAttribute("aria-labelledby", "tag-penguin-h");
+      await expect(page.locator("#tag-penguin-h")).toHaveText("Photos tagged penguin");
       await expect(page.locator("[data-ptl]")).toBeHidden();
       expect(await axeViolations(page)).toEqual([]);
     },
