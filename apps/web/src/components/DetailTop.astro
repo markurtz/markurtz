@@ -18,6 +18,8 @@ import VideoButton from "./VideoButton.astro";
 import { heroArt } from "../lib/art";
 import { artImage } from "../lib/assets";
 import type { DetailChip, ShareTarget } from "../lib/details";
+import { content } from "../lib/content";
+import { unmark } from "../lib/html";
 
 interface Props {
   /** The one way up: the list or album this belongs to, as words and a site path. */
@@ -46,6 +48,10 @@ interface Props {
 
 const { up, title, line, mode, cover = {}, chips, chipsLabel, share, cls = "" } = Astro.props;
 const { ctx } = Astro.locals;
+/** A real photo opens the viewer; a placeholder drawing stays put. */
+const photo = Boolean(
+  cover.img && !content.media.images.find((i) => i.key === cover.img)?.placeholder,
+);
 // The `line` slot takes markup in place of `line`, such as a link to where a post first ran.
 const lineHtml = Astro.slots.has("line") ? (await Astro.slots.render("line")).trim() : "";
 const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("actions")).trim() : "";
@@ -116,6 +122,21 @@ const still = artImage("heroes", artKey);
               sizes="(min-width: 960px) 520px, 100vw"
               priority
             />
+          ) : cover.img && photo ? (
+            <a
+              class="dv-side-open"
+              href={ctx.src(cover.img)}
+              data-full={ctx.src(cover.img)}
+              data-lightbox
+              data-caption={unmark(title)}
+            >
+              <Img
+                key={cover.img}
+                alt={cover.alt ?? title}
+                sizes="(min-width: 960px) 520px, 100vw"
+                priority
+              />
+            </a>
           ) : cover.img ? (
             <Img
               key={cover.img}

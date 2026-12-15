@@ -2,9 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The photo viewer: always dark, a filmstrip of the photos around the current one, arrow keys and swipe; a work's film is in the set.
- * Without JavaScript each photo links to its own page; the viewer shows the full-size file its link
- * names in `data-full`. A click the browser handles itself (a new tab) is left alone.
+ * The photo viewer: always dark, a filmstrip of the photos around the current one, arrow keys and
+ * swipe; a work's film is in the set. Any picture opens it on the page it is on: a gallery's photo
+ * with the rest of its gallery, a lone `data-lightbox` link or a picture in an article's words on
+ * its own, with no arrows or filmstrip. Without JavaScript each photo links to its own page; the
+ * viewer shows the full-size file its link names in `data-full`. A click the browser handles itself
+ * (a new tab) is left alone.
  *
  * A photo with a page of its own (`data-link`) gives the viewer its address: opening adds it to the
  * history, stepping swaps it, and Back or closing returns to the album where the visitor was. A
@@ -53,9 +56,47 @@ const SWIPE_PX = 40;
 const visible = (gallery: HTMLElement): HTMLAnchorElement[] =>
   $$<HTMLAnchorElement>("[data-lightbox]", gallery).filter((a) => !a.closest("[hidden]"));
 
+/** A viewer link's photo as the viewer shows it. */
+const itemOf = (a: HTMLAnchorElement): ViewItem => {
+  // Every viewer link wraps its photo (Gallery and PhotoTimeline write both).
+  const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
+  return {
+    kind: "photo",
+    src: a.dataset["full"] ?? a.href,
+    thumb: im.currentSrc || im.src,
+    alt: im.alt,
+    w: im.getAttribute("width"),
+    h: im.getAttribute("height"),
+    acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
+    page: pathOf(a.dataset["link"]),
+  };
+};
+
+/** A gallery's set: its film first, if it has one, then the photos it shows now. */
+const setOf = (gallery: HTMLElement): ViewItem[] => {
+  const set = visible(gallery).map(itemOf);
+  const film = gallery.dataset["film"];
+  if (film) {
+    const link = gallery.dataset["filmLink"];
+    const acts = link
+      ? ($$(".tile-acts").find((t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link) ??
+        null)
+      : null;
+    // A gallery with a film always names its poster.
+    set.unshift({
+      kind: "film",
+      src: film,
+      thumb: gallery.dataset["filmPoster"] as string,
+      acts,
+      page: pathOf(link),
+    });
+  }
+  return set;
+};
+
 /** Wires the viewer on pages with galleries. */
 export const initViewer = (): void => {
-  if (!$("[data-gallery]")) return;
+  if (!$("[data-gallery], [data-lightbox], .prose img")) return;
   const dlg = document.createElement("dialog");
   dlg.className = "pv";
   document.body.append(dlg);
@@ -108,40 +149,10 @@ export const initViewer = (): void => {
     if (pushed && it.page) history.replaceState({ viewer: true }, "", it.page);
   };
 
-  const open = (gallery: HTMLElement, start: number): void => {
-    items = visible(gallery).map((a): ViewItem => {
-      // Every gallery link wraps its photo (Gallery and PhotoTimeline write both).
-      const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
-      return {
-        kind: "photo",
-        src: a.dataset["full"] ?? a.href,
-        thumb: im.currentSrc || im.src,
-        alt: im.alt,
-        w: im.getAttribute("width"),
-        h: im.getAttribute("height"),
-        acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
-        page: pathOf(a.dataset["link"]),
-      };
-    });
-    const film = gallery.dataset["film"];
-    const offset = film ? 1 : 0;
-    if (film) {
-      const link = gallery.dataset["filmLink"];
-      const acts = link
-        ? ($$(".tile-acts").find(
-            (t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link,
-          ) ?? null)
-        : null;
-      // A gallery with a film always names its poster, and every gallery has its caption.
-      items.unshift({
-        kind: "film",
-        src: film,
-        thumb: gallery.dataset["filmPoster"] as string,
-        acts,
-        page: pathOf(link),
-      });
-    }
-    const caption = gallery.dataset["caption"] as string;
+  const open = (set: ViewItem[], start: number, caption: string): void => {
+    items = set;
+    const offset = items[0]?.kind === "film" ? 1 : 0;
+    const one = items.length === 1;
     const cap = esc(caption);
     const frame = (it: ViewItem): string =>
       it.kind === "film"
@@ -159,26 +170,40 @@ export const initViewer = (): void => {
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
 <button class="pv-ic pv-x" type="button" data-pv-close aria-label="${esc(uiText("viewer.close"))}">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
-<button class="pv-ic pv-l" type="button" data-step="-1" aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
-<button class="pv-ic pv-r" type="button" data-step="1" aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
-<div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list">${items.map(thumb).join("")}</ul></div>`;
+<button class="pv-ic pv-l" type="button" data-step="-1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
+<button class="pv-ic pv-r" type="button" data-step="1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
+<div class="pv-foot"><span class="pv-cap">${cap} <i data-pos></i></span><ul class="pv-strip" role="list"${one ? " hidden" : ""}>${items.map(thumb).join("")}</ul></div>`;
     frames = $$(".pv-frame", dlg);
     thumbs = $$(".pv-strip li", dlg);
-    const page = items[start + offset]?.page;
+    const page = items[start]?.page;
     if (page) {
       history.pushState({ viewer: true }, "", page);
       pushed = true;
     }
-    show(start + offset);
+    show(start);
     dlg.showModal();
   };
 
   document.addEventListener("click", (e) => {
+    if (ownClick(e)) return;
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
     const gallery = a?.closest<HTMLElement>("[data-gallery]");
-    if (!a || !gallery || ownClick(e)) return;
-    e.preventDefault();
-    open(gallery, visible(gallery).indexOf(a));
+    // A picture in an article's words, not already a link: on its own.
+    const pic = a ? null : closest<HTMLImageElement>(e, ".prose img");
+    if (a && gallery) {
+      const set = setOf(gallery);
+      const offset = set[0]?.kind === "film" ? 1 : 0;
+      e.preventDefault();
+      open(set, visible(gallery).indexOf(a) + offset, gallery.dataset["caption"] as string);
+    } else if (a) {
+      e.preventDefault();
+      open([itemOf(a)], 0, a.dataset["caption"] ?? "");
+    } else if (pic && !pic.closest("a")) {
+      const src = pic.currentSrc || pic.src;
+      const w = pic.getAttribute("width");
+      const h = pic.getAttribute("height");
+      open([{ kind: "photo", src, thumb: src, alt: pic.alt, w, h, acts: null }], 0, pic.alt);
+    }
   });
   dlg.addEventListener("click", (e) => {
     // The close button, or a click anywhere around the photo, closes the viewer.

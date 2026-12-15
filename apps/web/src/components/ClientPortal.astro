@@ -11,6 +11,7 @@
 // which have no gallery open, head themselves with an h2 styled the same.
 // `share` is the page a share link opens: the same gallery with every way to share taken away.
 import Icon from "@markurtz/icons/Icon.astro";
+import Dock from "./Dock.astro";
 import { pageCopy } from "../lib/content";
 
 interface Props {
@@ -103,12 +104,17 @@ const FACETS = [
         <div class="cg-acts">
           {!share && (
             <button class="btn btn--sm" type="button" data-share-view>
-              {str("share")}
+              <Icon name="share" />
+              <span data-share-label>{str("share")}</span>
             </button>
           )}
           <button class="btn btn--sm btn--primary" type="button" data-download-view hidden>
             <Icon name="download" />
             <span data-download-label>{str("downloadAll")}</span>
+          </button>
+          <button class="btn btn--sm" type="button" data-select aria-pressed="false">
+            <Icon name="check" />
+            {str("select")}
           </button>
           {!share && (
             <button class="btn btn--sm btn--quiet cg-on-dark" type="button" data-open-links>
@@ -200,18 +206,25 @@ const FACETS = [
     </section>
   )}
 
-  <div class="cg-selbar" data-selbar hidden>
-    <span data-sel-count></span>
-    <button class="cg-selclear" type="button" data-sel-clear>
-      {str("clear")}
+  <Dock kind="pick" label={str("selection")}>
+    <p slot="bar" class="dock-h">
+      <Icon name="check" />
+      <span data-sel-count></span>
+    </p>
+    <button slot="bar" class="btn btn--sm" type="button" data-sel-download hidden>
+      <Icon name="download" />
+      <span data-sel-download-label></span>
     </button>
     {!share && (
-      <button class="btn btn--sm" type="button" data-sel-share>
+      <button slot="bar" class="btn btn--sm" type="button" data-sel-share>
+        <Icon name="share" />
         {str("shareSelected")}
       </button>
     )}
-    <button class="btn btn--sm btn--primary" type="button" data-sel-download hidden></button>
-  </div>
+    <button slot="bar" class="btn btn--sm" type="button" data-sel-clear>
+      {str("clear")}
+    </button>
+  </Dock>
 
   {!share && (
     <dialog class="cg-sheet" data-sheet aria-labelledby="cg-sheet-h">

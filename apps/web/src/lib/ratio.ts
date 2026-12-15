@@ -21,3 +21,17 @@ export const RATIO_MAX = 60;
  */
 export const ratioClass = (ratio: number): string =>
   `r-${Math.min(RATIO_MAX, Math.max(RATIO_MIN, Math.round(ratio * RATIO_STEPS)))}`;
+
+/**
+ * A photo's place in an album's three-column grid, as classes: `pg-1` to `pg-3` columns wide (its
+ * priority; a portrait photo at most two), and `pg-l` or `pg-p` for its height (a landscape photo
+ * is as many rows tall as it is wide, a portrait one twice that). The rules are in 11-studio.css.
+ *
+ * @param ratio Width over height.
+ * @param priority 1 (the default), 2 or 3.
+ */
+export const gridClass = (ratio: number, priority = 1): string => {
+  const portrait = ratio < 1;
+  const wide = Math.min(Math.max(1, Math.round(priority)), portrait ? 2 : 3);
+  return `pg-${wide} ${portrait ? "pg-p" : "pg-l"}`;
+};

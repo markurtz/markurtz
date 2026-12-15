@@ -322,7 +322,7 @@ a.dv-chip:hover {
 
 /* an album's story, right under its chips */
 .trip-intro--dv {
-  padding-top: clamp(20px, 2.5vw, 28px);
+  padding-block: clamp(20px, 2.5vw, 28px) 0;
 }
 .dv-line a {
   color: inherit;
@@ -339,4 +339,8 @@ a.dv-chip:hover {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.dv-side-open {
+  display: block;
+  cursor: zoom-in;
 }

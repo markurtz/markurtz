@@ -543,6 +543,11 @@ const mediaFacts = {
     .optional(),
   /** Its files keep their exact location (media:studio --keep-gps); every other one has none. */
   exactLocation: z.literal(true).optional(),
+  /**
+   * How large it shows in its album's grid of three columns: 1 (the default) one column, 2 two,
+   * 3 the whole row. A portrait photo is at most two columns wide.
+   */
+  priority: priority.optional(),
 };
 
 /** The bytes a base64 string decodes to. */

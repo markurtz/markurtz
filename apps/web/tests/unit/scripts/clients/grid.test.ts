@@ -69,13 +69,28 @@ describe("selecting", { tags: ["regression"] }, () => {
     expect(pick("p2").getAttribute("aria-pressed")).toBe("true");
     const candid = q('.cg-pop .chip[data-f="kind"][data-v="Candid"]');
     candid.click();
-    expect(q("[data-selbar]").hidden).toBe(true);
+    expect(q("[data-dock='pick']").hidden).toBe(true);
     candid.click();
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
-    expect(q("[data-selbar]").hidden).toBe(true);
+    expect(q("[data-dock='pick']").hidden).toBe(true);
     pick("p4").click();
+    expect(q("[data-dock='pick']").hidden).toBe(false);
+    expect(document.documentElement).toHaveClass("has-dock");
     q("[data-sel-clear]").click();
-    expect(q("[data-selbar]").hidden).toBe(true);
+    expect(q("[data-dock='pick']").hidden).toBe(true);
+    expect(document.documentElement).not.toHaveClass("has-dock");
+  });
+
+  test("Select shows every photo's tick until pressed again", async () => {
+    await openPortal(fakeWorker());
+    const select = q("[data-select]");
+    const root = q("[data-portal]");
+    select.click();
+    expect(select.getAttribute("aria-pressed")).toBe("true");
+    expect(root).toHaveClass("is-picking");
+    select.click();
+    expect(select.getAttribute("aria-pressed")).toBe("false");
+    expect(root).not.toHaveClass("is-picking");
   });
 });
 

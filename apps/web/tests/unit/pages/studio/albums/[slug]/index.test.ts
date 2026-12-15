@@ -86,20 +86,33 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".story .tbd")?.textContent).toBe("two");
   });
 
-  test("an album taken in several places names each, linked to its page, and switches to its map", async () => {
+  test("an album taken in several places names each, linked to its page, and has a Map tab", async () => {
     withPlaces();
     const { doc } = await renderRoute(FILE, { slug: "italy-2023" });
     const places = [...doc.querySelectorAll('.dv-chips a[href*="studio/places/"]')];
     expect(places.map((a) => a.textContent?.trim())).toEqual(["Naples, Italy", "Rome, Italy"]);
     expect(places[0]?.getAttribute("href")).toMatch(/studio\/places\/italy\/naples\/$/);
-    const views = [...doc.querySelectorAll(".view-switch a")];
-    expect(views.map((a) => [a.textContent?.trim(), a.getAttribute("aria-current")])).toEqual([
-      ["Photos", "page"],
-      ["Map", null],
+    const tabs = [...doc.querySelectorAll(".dv-tab")];
+    expect(
+      tabs.map((a) => [a.getAttribute("href"), a.textContent?.replace(/\s+/g, " ").trim()]),
+    ).toEqual([
+      ["#timeline", expect.stringMatching(/^Timeline ?\d+$/)],
+      ["#map", "Map"],
     ]);
+    // The map panel pins its places and lists them.
+    const map = doc.querySelector("#map");
+    expect(map?.querySelectorAll(".smap-pin")).toHaveLength(2);
+    expect(map?.querySelectorAll(".place")).toHaveLength(2);
   });
 
-  test("an album in one country names the country, and one with no places has no place link or switch", async () => {
+  test("the photos sit in the album grid, each sized by its priority and shape", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "antarctica" });
+    const tiles = [...doc.querySelectorAll("#timeline .pg-box .gallery.pgrid li")];
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.every((li) => /pg-[123] pg-[lp]/.test(li.className))).toBe(true);
+  });
+
+  test("an album in one country names the country, and one with no places has no place link or tabs", async () => {
     withPlaces();
     const one = await renderRoute(FILE, { slug: "jordan-2026" });
     expect(one.doc.querySelector('.dv-chips a[href*="studio/places/"]')?.textContent?.trim()).toBe(
@@ -107,7 +120,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     );
     const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(none.doc.querySelector('.dv-chips a[href*="studio/places/"]')).toBeNull();
-    expect(none.doc.querySelector(".view-switch")).toBeNull();
+    expect(none.doc.querySelector(".dv-tabbar")).toBeNull();
+    expect(none.doc.querySelector("#map")).toBeNull();
   });
 
   test("every album renders", async () => {

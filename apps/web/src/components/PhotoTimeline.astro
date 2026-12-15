@@ -20,9 +20,11 @@ interface Props {
   links?: ((which: Which) => ItemLink) | undefined;
   story?: readonly string[];
   alt: (n: number) => string;
+  /** An album's grid rather than justified rows. */
+  grid?: boolean;
 }
 
-const { caption, moments, film = null, links, story = [], alt } = Astro.props;
+const { caption, moments, film = null, links, story = [], alt, grid = false } = Astro.props;
 const { ctx } = Astro.locals;
 const f = film ? ctx.film(film.key) : null;
 const marks = moments.map((m) => ({ id: m.id, label: m.label, at: m.at, n: m.items.length }));
@@ -48,8 +50,8 @@ const filmAttrs =
         <Held text={m.label} />
         {m.sub && <small>{m.sub}</small>}
       </h2>
-      <div>
-        <Gallery caption={caption} items={m.items} nested links={links} alt={alt} />
+      <div class:list={{ "pg-box": grid }}>
+        <Gallery caption={caption} items={m.items} nested links={links} alt={alt} grid={grid} />
         {story[i] && (
           <p class="lede story">
             <Held text={story[i]} />

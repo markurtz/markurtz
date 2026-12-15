@@ -233,8 +233,8 @@ Each of `sections`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation` | Every photo and picture. |
-| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation` | Every film. |
+| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation`, `priority` | Every photo and picture. |
+| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation`, `priority` | Every film. |
 
 Each of `images`:
 
@@ -258,6 +258,7 @@ Each of `images`:
 | `lens` | no | text | The lens it was taken with, from its EXIF. |
 | `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
 | `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
+| `priority` | no | `1` or `2` or `3` | How large it shows in its album's grid of three columns: 1 (the default) one column, 2 two, 3 the whole row. A portrait photo is at most two columns wide. |
 
 Each of `films`:
 
@@ -279,6 +280,7 @@ Each of `films`:
 | `lens` | no | text | The lens it was taken with, from its EXIF. |
 | `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
 | `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
+| `priority` | no | `1` or `2` or `3` | How large it shows in its album's grid of three columns: 1 (the default) one column, 2 two, 3 the whole row. A portrait photo is at most two columns wide. |
 
 ### Page files
 

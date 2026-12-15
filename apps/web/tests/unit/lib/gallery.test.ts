@@ -12,6 +12,7 @@ import {
   RATIO_MAX,
   RATIO_MIN,
   RATIO_STEPS,
+  gridClass,
   ratioClass,
 } from "../../../src/lib/gallery";
 import { csp } from "../../../src/lib/layout";
@@ -75,5 +76,20 @@ describe("embedFrame and creditLine", { tags: ["sanity"] }, () => {
     expect(line).toMatch(kind);
     expect(line).toContain("Ice");
     expect(line).toContain("https://x.test/a/");
+  });
+});
+
+describe("gridClass", { tags: ["sanity"] }, () => {
+  test("priority sets the columns and shape the rows; a portrait photo is at most two wide", () => {
+    expect(gridClass(1.5)).toBe("pg-1 pg-l");
+    expect(gridClass(1.5, 3)).toBe("pg-3 pg-l");
+    expect(gridClass(2 / 3, 2)).toBe("pg-2 pg-p");
+    expect(gridClass(2 / 3, 3)).toBe("pg-2 pg-p");
+    expect(gridClass(1, 0)).toBe("pg-1 pg-l");
+  });
+
+  test("every class it gives has a rule in the stylesheet", () => {
+    const css = readFileSync("src/styles/site/11-studio.css", "utf8");
+    for (const c of ["pg-2", "pg-3", "pg-p", "pg-l"]) expect(css).toContain(`.${c}`);
   });
 });

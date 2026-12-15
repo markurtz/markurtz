@@ -215,6 +215,7 @@
 .cg .gallery li:hover .pick,
 .cg .gallery li:focus-within .pick,
 .cg.has-sel .gallery li .pick,
+.cg.is-picking .gallery li .pick,
 .cg .pick[aria-pressed="true"],
 .cg .gallery li:hover .cg-tile-acts,
 .cg .gallery li:focus-within .cg-tile-acts {
@@ -253,35 +254,6 @@
 }
 
 /* The selection bar, the toast and the share sheet. */
-.cg-selbar {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  z-index: 70;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  max-width: calc(100vw - 24px);
-  padding: 10px 12px 10px 18px;
-  border-radius: 999px;
-  background: var(--palette-navy-950);
-  color: var(--palette-white);
-  font-size: 0.92rem;
-  box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-navy-950) 40%, transparent);
-  transform: translateX(-50%);
-}
-.cg-selbar .btn {
-  min-height: 36px;
-}
-.cg-selclear {
-  border: 0;
-  background: none;
-  color: var(--palette-slate-200);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
 .cg-toast {
   position: fixed;
   bottom: calc(20px + env(safe-area-inset-bottom));
@@ -298,7 +270,7 @@
   overflow-wrap: anywhere;
   transform: translateX(-50%);
 }
-/* Above the selection bar while there is one. */
+/* Above the selection's dock while there is one. */
 .cg.has-sel .cg-toast {
   bottom: calc(84px + env(safe-area-inset-bottom));
 }
@@ -335,15 +307,6 @@
   gap: 10px;
 }
 @media (width <= 600px) {
-  .cg-selbar {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    justify-content: center;
-    padding: 10px 12px;
-    border-radius: 16px;
-    transform: none;
-  }
   .cg.has-sel .cg-toast {
     bottom: calc(120px + env(safe-area-inset-bottom));
   }

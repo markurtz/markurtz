@@ -144,6 +144,9 @@ html.dock-shown {
   .dock-status {
     display: none;
   }
+  .dock-bar-in {
+    flex-wrap: wrap;
+  }
 }
 @media print {
   .dock {

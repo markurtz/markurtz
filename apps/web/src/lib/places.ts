@@ -10,7 +10,7 @@
  * @module
  */
 
-import { content, workPath, type Work } from "./content";
+import { content, type Work } from "./content";
 import { slug } from "./html";
 
 /** A pin: latitude, longitude. */
@@ -98,6 +98,3 @@ export const placesOf = (
 /** The page a place opens: its own when its country is split, else its country's. */
 export const placeHref = (country: Country, place: Place): string =>
   country.split ? placePath(country, place) : placePath(country);
-
-/** The path of an album's map. */
-export const albumMapPath = (w: Pick<Work, "slug">): string => `${workPath(w)}map/`;
