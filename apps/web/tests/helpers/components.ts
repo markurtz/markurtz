@@ -136,7 +136,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "MessageView.astro": {
     props: {
       art: "link-expired",
-      kicker: "Studio",
       title: "Gone, but not lost",
       lede: "Ask whoever sent it to you for a new one.",
     },

@@ -6,7 +6,6 @@
 // Not found, Link expired and the client page's views without a gallery all use it, so they read
 // as one kind of page.
 import ArtPic from "./ArtPic.astro";
-import KickLine from "./KickLine.astro";
 
 interface Props {
   /** The title. */
@@ -15,20 +14,17 @@ interface Props {
   lede: string;
   /** The edge drawing above the title, by name (`404`, `link-expired`); none when left out. */
   art?: string | undefined;
-  /** A short line above the title. */
-  kicker?: string | undefined;
   /** The title's level: 1 on a page of its own, 2 inside a page that has its own title. */
   level?: 1 | 2;
 }
 
-const { title, lede, art, kicker, level = 1 } = Astro.props;
+const { title, lede, art, level = 1 } = Astro.props;
 const Heading = level === 1 ? "h1" : "h2";
 ---
 
 <div class="center-page">
   <div class="frame stack-s">
     {art && <ArtPic kind="edge" name={art} width={960} height={440} cls="edge-art" />}
-    {kicker && <KickLine text={kicker} />}
     <Heading class="h1">{title}</Heading>
     <p class="lede">{lede}</p>
     <slot />
