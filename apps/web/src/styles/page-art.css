@@ -4,7 +4,8 @@
 /* Ported from the mock's page-art.css: colors for the page-art runtime. */
 
 /* page-art.css: colors for page-art.js. Ink = currentColor of the host (icon when finished),
-   --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). */
+   --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). In light mode
+   every drawing rests on the marker teal; in dark mode it rests on white. */
 .page-art {
   position: relative;
   overflow: hidden;
@@ -37,13 +38,13 @@
 }
 :root[data-theme="light"] .page-art,
 .light .page-art {
-  --plate-ink: var(--palette-navy-900);
+  --plate-ink: var(--palette-art-mark-light);
   --plate-line: var(--palette-art-line-light);
   --mk: var(--palette-art-mark-light);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .page-art {
-    --plate-ink: var(--palette-navy-900);
+    --plate-ink: var(--palette-art-mark-light);
     --plate-line: var(--palette-art-line-light);
     --mk: var(--palette-art-mark-light);
   }
@@ -64,13 +65,13 @@ html:root .art.page-art {
   --plate-line: var(--palette-teal-400);
   --mk: var(--palette-art-glow);
 }
-/* In light mode the cards take the page tops' colors: the card's own surface, navy ink, the light
-   field line and the light marker, with a hairline under the art. Dark mode keeps the navy plate. */
+/* In light mode the cards take the page tops' colors: the card's own surface, the light field line and
+   the light marker, with a hairline under the art. Dark mode keeps the navy plate. */
 :root[data-theme="light"] .art.page-art {
   border-bottom: 1px solid var(--color-line);
   background: var(--color-surface);
-  color: var(--palette-navy-900);
-  --plate-ink: var(--palette-navy-900);
+  color: var(--palette-art-mark-light);
+  --plate-ink: var(--palette-art-mark-light);
   --plate-line: var(--palette-art-line-light);
   --mk: var(--palette-art-mark-light);
 }
@@ -78,8 +79,8 @@ html:root .art.page-art {
   :root:not([data-theme="dark"]) .art.page-art {
     border-bottom: 1px solid var(--color-line);
     background: var(--color-surface);
-    color: var(--palette-navy-900);
-    --plate-ink: var(--palette-navy-900);
+    color: var(--palette-art-mark-light);
+    --plate-ink: var(--palette-art-mark-light);
     --plate-line: var(--palette-art-line-light);
     --mk: var(--palette-art-mark-light);
   }

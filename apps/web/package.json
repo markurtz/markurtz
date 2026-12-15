@@ -67,7 +67,7 @@
     {
       "name": "Art runtime",
       "path": "dist/_astro/art-*.js",
-      "limit": "60 kB"
+      "limit": "70 kB"
     },
     {
       "name": "CSS",

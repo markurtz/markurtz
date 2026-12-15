@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Gathering a run's files and telling their kinds.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { fixable, gather, kindOf, stemOf } from "../../../src/meta/files.ts";
+import { scratch } from "../../helpers/media.ts";
+
+describe("files", { tags: ["sanity"] }, () => {
+  test("kinds by extension, in any case", () => {
+    expect(kindOf("a/IMG_1.CR3")).toBe("raw");
+    expect(kindOf("a.JPG")).toBe("image");
+    expect(kindOf("a.heic")).toBe("image");
+    expect(kindOf("a.MOV")).toBe("video");
+    expect(kindOf("a.pdf")).toBe("pdf");
+    expect(kindOf("a.xmp")).toBe("sidecar");
+    expect(kindOf("a.3mf")).toBe("other");
+    expect(kindOf("README")).toBe("other");
+    expect(stemOf("/x/IMG_1.CR3")).toBe("IMG_1");
+    expect(fixable("raw")).toBe(true);
+    expect(fixable("sidecar")).toBe(false);
+    expect(fixable("other")).toBe(false);
+  });
+
+  test("walks folders, skips hidden ones, and lists each file once, sorted", () => {
+    const d = scratch();
+    mkdirSync(join(d, "a/b"), { recursive: true });
+    mkdirSync(join(d, ".hidden"));
+    for (const f of [
+      "a/2.jpg",
+      "a/b/1.jpg",
+      ".hidden/x.jpg",
+      "a/.DS_Store",
+      "a/2.jpg_original",
+      "top.pdf",
+    ])
+      writeFileSync(join(d, f), "");
+    expect(gather([d, join(d, "top.pdf")])).toEqual(
+      ["a/2.jpg", "a/b/1.jpg", "top.pdf"].map((f) => join(d, f)),
+    );
+  });
+});
