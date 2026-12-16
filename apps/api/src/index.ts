@@ -168,29 +168,47 @@ const sessionBody = (link: Link) => ({
   base: `${API}/t/${link.claims.id}/`,
 });
 
+/**
+ * A file from the bucket: its whole body, or for a HEAD request only what it is, so a page asking
+ * whether a zip exists never opens a stream of gigabytes it then leaves unread.
+ */
+const read = (
+  c: Ctx,
+  key: string,
+  options?: R2GetOptions,
+): Promise<R2Object | R2ObjectBody | null> =>
+  c.req.method === "HEAD" ? c.env.PHOTOS.head(key) : c.env.PHOTOS.get(key, options);
+
+/** An answer with a file, sized, so a download shows how much is left. */
 const object = (
-  body: R2ObjectBody,
+  file: R2Object | R2ObjectBody,
   type: string,
   extra: Record<string, string> = {},
   status = 200,
 ): Response =>
-  new Response(body.body, {
+  new Response("body" in file ? file.body : null, {
     status,
     headers: {
       "content-type": type,
+      "content-length": String(file.size),
       "cache-control": `private, max-age=${PHOTO_MAX_AGE}`,
-      etag: body.httpEtag,
+      etag: file.httpEtag,
       ...extra,
     },
   });
 
 /**
- * A film copy, whole or the byte range the player asked for (206, with its Content-Range).
+ * A film copy, whole or the byte range the player asked for (206, with its Content-Range). A range
+ * that runs past the end is cut at the end, as RFC 9110 says: `bytes=-n` with n past the size is
+ * the whole file.
  */
-const filmResponse = (body: R2ObjectBody): Response => {
+const filmResponse = (body: R2Object | R2ObjectBody): Response => {
   const r = body.range as { offset?: number; length?: number; suffix?: number } | undefined;
-  const start = r?.suffix === undefined ? (r?.offset ?? 0) : body.size - r.suffix;
-  const length = r?.suffix ?? r?.length ?? body.size - start;
+  const start =
+    r?.suffix === undefined
+      ? Math.min(r?.offset ?? 0, body.size)
+      : Math.max(0, body.size - r.suffix);
+  const length = Math.min(r?.suffix ?? r?.length ?? body.size, body.size - start);
   const partial = r !== undefined && (start > 0 || length < body.size);
   return object(
     body,
@@ -227,15 +245,23 @@ const shareClaims = (parent: Claims, id: string, download: boolean): Claims => (
 });
 
 /**
- * Whether a client link may make or delete one more share now. The listing settles the hour's
- * count but lags writes by up to a minute, so the rate limiter holds back a burst meanwhile.
+ * Whether a client link may make one more share now. The listing settles the hour's count but
+ * lags writes by up to a minute, so the rate limiter holds back a burst meanwhile.
  */
-const mayChangeShares = async (c: Ctx, link: Link): Promise<boolean> => {
+const mayMakeShare = async (c: Ctx, link: Link): Promise<boolean> => {
   const { success } = await c.env.LIMITER.limit({ key: `shares:${link.claims.id}` });
   if (!success) return false;
   const { recent } = await listShares(c.env.LINKS, link.claims.id);
   return recent < SHARES_PER_HOUR;
 };
+
+/**
+ * Whether a client link may delete one more share now. Only a burst is held back, on its own
+ * count: a share sent by mistake can always be stopped, however many were made this hour, and
+ * each share can be deleted once, so deletes never write more than shares made.
+ */
+const mayDeleteShare = async (c: Ctx, link: Link): Promise<boolean> =>
+  (await c.env.LIMITER.limit({ key: `revoke:${link.claims.id}` })).success;
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -273,7 +299,7 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   if (!entry) return refuse(c);
   if (size === "original") {
     if (!canDownload(link)) return refuse(c);
-    const body = await c.env.PHOTOS.get(keys.original(link.claims.gallery, photo));
+    const body = await read(c, keys.original(link.claims.gallery, photo));
     if (!body) return refuse(c);
     return object(body, body.httpMetadata?.contentType ?? "application/octet-stream", {
       "content-disposition": attachment(entry.file),
@@ -282,13 +308,19 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   const copy = filmCopyOf(entry, size);
   if (copy !== undefined) {
     // A player asks for a film in pieces, so it can start at once and seek.
-    const film = await c.env.PHOTOS.get(keys.film(link.claims.gallery, photo, copy), {
-      range: c.req.raw.headers,
-    });
+    let film: R2Object | R2ObjectBody | null;
+    try {
+      film = await read(c, keys.film(link.claims.gallery, photo, copy), {
+        range: c.req.raw.headers,
+      });
+    } catch {
+      // R2 refuses a range that starts past the end.
+      return c.body(null, 416);
+    }
     return film ? filmResponse(film) : refuse(c);
   }
   if (size !== "thumb" && size !== "web") return refuse(c);
-  const body = await c.env.PHOTOS.get(keys.size(link.claims.gallery, size, photo));
+  const body = await read(c, keys.size(link.claims.gallery, size, photo));
   return body ? object(body, SIZES[size].type) : refuse(c);
 });
 
@@ -296,7 +328,7 @@ app.get(`${API}/t/:id/zip`, async (c) => {
   const link = await linkFor(c);
   // The ready-made zip is the whole gallery, so only a link to the whole gallery may have it.
   if (!link || !canDownload(link) || link.record?.photos != null) return refuse(c);
-  const body = await c.env.PHOTOS.get(keys.zip(link.claims.gallery));
+  const body = await read(c, keys.zip(link.claims.gallery));
   // Too big for one, or a new one is on its way: the page then downloads photo by photo.
   if (!body) return c.json({ error: "This gallery has no zip." }, 404);
   return object(body, "application/zip", {
@@ -338,7 +370,8 @@ app.post(`${API}/t/:id/shares`, async (c) => {
   } catch {
     body = null;
   }
-  if (typeof body !== "object" || body === null)
+  // A list on its own names no photos: it is refused, never read as "the whole gallery".
+  if (typeof body !== "object" || body === null || Array.isArray(body))
     return c.json({ error: "Send the photos to share." }, 400);
   let photos: string[] | null = null;
   if (body.photos !== undefined && body.photos !== null) {
@@ -349,7 +382,7 @@ app.post(`${API}/t/:id/shares`, async (c) => {
     photos = link.gallery.photos.filter((p) => asked.has(p.id)).map((p) => p.id);
     if (photos.length === 0) return c.json({ error: "Pick at least one photo." }, 400);
   }
-  if (!(await mayChangeShares(c, link))) return c.json(TOO_MANY, 429);
+  if (!(await mayMakeShare(c, link))) return c.json(TOO_MANY, 429);
   // A share never gets more than the link it came from.
   const download = body.download === true && link.claims.download;
   const id = newLinkId();
@@ -375,7 +408,7 @@ app.delete(`${API}/t/:id/shares/:share`, async (c) => {
   const link = await linkFor(c);
   const share = c.req.param("share");
   if (!link || link.claims.kind !== "client" || !LINK_ID.test(share)) return refuse(c);
-  if (!(await mayChangeShares(c, link))) return c.json(TOO_MANY, 429);
+  if (!(await mayDeleteShare(c, link))) return c.json(TOO_MANY, 429);
   if (!(await deleteShare(c.env.LINKS, link.claims.id, share)))
     return c.json({ error: "Not found." }, 404);
   return c.body(null, 204);
@@ -391,9 +424,12 @@ app.get(`${SHARE}/:token/preview.jpg`, async (c) => {
   const link = await check(c.env, c.req.param("token"));
   if (!link || link.claims.kind !== "share") return refuse(c);
   const first = link.record?.photos ? link.view.photos[0]?.id : link.view.cover;
-  const body = first ? await c.env.PHOTOS.get(keys.size(link.claims.gallery, "crop", first)) : null;
+  const body = first ? await read(c, keys.size(link.claims.gallery, "crop", first)) : null;
   return body ? object(body, SIZES.crop.type) : refuse(c);
 });
+
+// A share address with a slash after it, as some apps add: the same page.
+app.get(`${SHARE}/:token{[^/]+}/`, (c) => c.redirect(`${SHARE}/${c.req.param("token")}`, 301));
 
 app.get(`${SHARE}/:token{[^/]+}`, async (c) => {
   const token = c.req.param("token");

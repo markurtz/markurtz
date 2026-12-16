@@ -9,7 +9,8 @@
  * again. No record holds a working link: a share's token is signed again when it is listed.
  *
  * The free plan allows 1,000 KV writes a day for the whole account, so each client link may make
- * and delete only so many shares an hour (SHARES_PER_HOUR).
+ * only so many shares an hour (SHARES_PER_HOUR), counting the ones it deleted. Deleting is never
+ * held back by that count: each share can be deleted once, so it never writes more than was made.
  *
  * KV is eventually consistent: a revocation reaches every location within about a minute, which
  * is also how long a location may keep a read (READ_TTL).
@@ -24,8 +25,8 @@ export const READ_TTL = 60;
 /** How many photo ids a share's listing carries, for the thumbnails in "Links you've made". */
 export const LISTED_PHOTOS = 3;
 
-/** How many shares one client link may make and delete in an hour, together. Near enough: KV's
- * listing lags, so a burst can pass it by what the rate limiter lets through in that minute. */
+/** How many shares one client link may make in an hour, counting the ones it deleted. Near enough:
+ * KV's listing lags, so a burst can pass it by what the rate limiter lets through in that minute. */
 export const SHARES_PER_HOUR = 30;
 /** How long a deleted share still counts toward the limit, in seconds. */
 const HOUR_S = 60 * 60;

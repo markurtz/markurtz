@@ -20,9 +20,9 @@
   // The KV namespace ids are OpenTofu's output links_namespace_ids (infra/clients.tf).
   "kv_namespaces": [{ "binding": "LINKS", "id": "4c5c4f385ab24e32b04eedd247792241" }],
   "services": [{ "binding": "SITE", "service": "markurtz-site" }],
-  // At most 30 a minute: refused requests from one address, and shares made or deleted by one
-  // client link. namespace_id is any number this account doesn't use for another limit, and each
-  // environment has its own, so dev's requests never count against production.
+  // At most 30 a minute: refused requests from one address, and shares made, and shares deleted,
+  // by one client link. namespace_id is any number this account doesn't use for another limit,
+  // and each environment has its own, so dev's requests never count against production.
   "ratelimits": [
     { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
   ],
