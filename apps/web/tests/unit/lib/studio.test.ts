@@ -52,7 +52,15 @@ describe("album tags", { tags: ["sanity"] }, () => {
         // Not in the album, so its tags are not either.
         photo("studio/b/01", { subject: ["aurora"] }),
       ],
-      films: [{ key: "studio/a/film", width: 10, height: 10, tags: { theme: ["expedition"] } }],
+      films: [
+        {
+          key: "studio/a/film",
+          width: 10,
+          height: 10,
+          copies: [1080],
+          tags: { theme: ["expedition"] },
+        },
+      ],
     };
     const album = {
       ...(content.studio[0] as Work),

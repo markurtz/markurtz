@@ -14,7 +14,7 @@ import {
   placeOf,
   shutterText,
   takenOf,
-  type Picture,
+  type Upload,
 } from "../../../src/sync/record.ts";
 
 const info = (extra: Partial<FileInfo> = {}): FileInfo => ({
@@ -25,7 +25,8 @@ const info = (extra: Partial<FileInfo> = {}): FileInfo => ({
   ...extra,
 });
 
-const pic = (facts: Partial<Facts> = {}, extra: Partial<Picture> = {}): Picture => ({
+const pic = (facts: Partial<Facts> = {}, extra: Partial<Upload> = {}): Upload => ({
+  kind: "image",
   file: "/x/a.jpg",
   name: "a.jpg",
   fingerprint: "f".repeat(64),
@@ -167,8 +168,8 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(entryFor(now, 2, MADE, before, "keep").tags).toEqual({ subject: ["ice"] });
     expect(entryFor(now, 2, MADE, before, "replace").tags).toEqual({ subject: ["penguin"] });
     expect(madeOf(entryFor(now, 2, MADE, before, "add"))).toEqual(MADE);
-    const sized = { ...before, priority: 2, bytes: 1234 } as RecordFile;
-    expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2, bytes: 1234 });
+    const sized = { ...before, priority: 2 } as RecordFile;
+    expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2 });
   });
 
   test("a picture with no alt text, or a draft before, stays a draft", () => {

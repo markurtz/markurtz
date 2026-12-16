@@ -15,6 +15,7 @@ import { useTranslations } from "../../i18n/utils.ts";
 import type {
   Accessibility,
   DocumentCollection,
+  Download,
   Film,
   Image,
   Labels,
@@ -46,8 +47,10 @@ import {
   itemPath,
   parseItemPath,
   shownFiles,
+  type ItemKind,
   type RecordFile,
 } from "@markurtz/media-contract/records";
+import { downloadFile } from "@markurtz/media-contract/files";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -231,9 +234,22 @@ export const assemble = (c: Collections): Content => {
     roles: ordered("roles", c.roles, (r) => r.id),
     education: ordered("education", c.education, (r) => r.id),
     software: ordered("software", c.software, (r) => r.id),
-    research: ordered("research", c.research, (r) => r.id),
-    talks: ordered("talks", c.talks, (r) => r.id),
-    projects: projects.map((w) => withCover(w, records)).flatMap(projectViews),
+    research: ordered("research", c.research, (r) => r.id).map((p) => {
+      const pdf = downloadsOf(records, "paper", p.id).find((d) => d.kind === "pdf");
+      return pdf ? Object.assign({}, p, { pdf: pdf.href }) : p;
+    }),
+    talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
+      const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
+      return slides ? Object.assign({}, k, { slides: slides.href }) : k;
+    }),
+    projects: projects
+      .map((w) => withCover(w, records))
+      .flatMap((w) => {
+        const downloads = downloadsOf(records, "project", w.slug);
+        return projectViews(w).map((v) =>
+          downloads.length ? Object.assign({}, v, { downloads }) : v,
+        );
+      }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
     posts: ordered("posts", c.posts),
     toolkit: c.toolkit,
@@ -288,12 +304,17 @@ export const assemble = (c: Collections): Content => {
     "studio",
     content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
   );
-  fail(
-    "talks",
-    content.talks
+  fail("talks", [
+    ...content.talks
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
-  );
+    ...content.talks
+      .filter((k) => !(k.yt ?? k.event ?? k.slides))
+      .map(
+        (k) =>
+          `${k.id}: a talk needs a video (yt), an event page (event) or slides (media sync <pdf> --to talk ${k.id})`,
+      ),
+  ]);
   return content;
 };
 
@@ -350,10 +371,43 @@ const imageOf = (path: string, f: RecordFile): Image => ({
   exposure: f.exposure,
 });
 
-/** A film as the pages see it; a film's size comes with its upload, 1080p until then. */
+/** A film as the pages see it: a film that is not a draft has its size, copies and length. */
 const filmOf = (path: string, f: RecordFile): Film => {
   const { widths: _widths, ...rest } = imageOf(path, f);
-  return { ...rest, width: f.width ?? 1920, height: f.height ?? 1080, duration: f.duration };
+  return { ...rest, copies: f.copies as number[], duration: f.duration };
+};
+
+/**
+ * Where the media host is: the deploy's PUBLIC_MEDIA_BASE, else the site's own. The content is
+ * read outside Astro too (the README's blocks), so it reads the variable itself.
+ */
+const mediaHost = (): string => {
+  const base = process.env["PUBLIC_MEDIA_BASE"]?.trim() || siteConfig.media;
+  return base.endsWith("/") ? base : `${base}/`;
+};
+
+/** An item's PDFs and other downloads, in page order, each with its address on the media host. */
+const downloadsOf = (
+  records: ReadonlyMap<string, MediaRecord>,
+  kind: ItemKind,
+  slug: string,
+): Download[] => {
+  const path = itemPath(kind, slug);
+  const record = records.get(path);
+  return (record ? shownFiles(record) : []).flatMap((f) =>
+    f.kind === "pdf" || f.kind === "file"
+      ? [
+          {
+            href: new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href,
+            name: f.name,
+            title: f.title,
+            kind: f.kind,
+            bytes: f.bytes as number,
+            pages: f.pages,
+          },
+        ]
+      : [],
+  );
 };
 
 /** The size of the drawing a project shows until it has a picture. */

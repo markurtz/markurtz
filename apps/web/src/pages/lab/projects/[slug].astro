@@ -4,7 +4,8 @@
 
 // One Lab project's page (src/content/projects/<slug>.md): the details view with its photo or video
 // on the right, then its parts as tabs: Overview (its words from the file's body), Guide (what it
-// took) and Downloads (its plans), each tab only when it has something; then more projects.
+// took) and Downloads (its plans, and the PDFs, 3D, CAD and data files from its media record),
+// each tab only when it has something; then more projects.
 import type { GetStaticPaths } from "astro";
 import { getEntry, render } from "astro:content";
 import Ext from "../../../components/Ext.astro";
@@ -16,7 +17,7 @@ import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { projectField, projectSmall } from "../../../lib/cards";
+import { downloadLine, projectField, projectSmall } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
 import type { Project } from "../../../lib/content";
 import { pageCredit, projectChips } from "../../../lib/details";
@@ -48,9 +49,10 @@ const guide = (
     [t("fact.plans"), plans?.plans === "soon" && t("lab.plansSoon")],
   ] as const
 ).filter((r): r is readonly [string, string] => Boolean(r[1]));
-/** What can be downloaded. */
+/** Its plans, where they live elsewhere, and its own files to download. */
 const downloads: [string, string][] =
   plans?.plans && plans.plans !== "soon" ? [[t("lab.getPlans"), plans.plans]] : [];
+const files = w.downloads ?? [];
 /** Its words: the first part's, then each later part's under its own heading. */
 const entry = await getEntry("projects", w.slug);
 if (!entry) throw new Error(`No project file: src/content/projects/${w.slug}.md`);
@@ -79,13 +81,13 @@ const related = labProjects()
         ...(guide.length > 0
           ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" }]
           : []),
-        ...(downloads.length > 0
+        ...(downloads.length + files.length > 0
           ? [
               {
                 id: "downloads",
                 label: t("lab.tab.downloads"),
                 icon: "download",
-                count: downloads.length,
+                count: downloads.length + files.length,
               },
             ]
           : []),
@@ -118,18 +120,32 @@ const related = labProjects()
           </dl>
         </section>
       )}
-      {downloads.length > 0 && (
+      {downloads.length + files.length > 0 && (
         <section class="dv-panel" id="downloads" aria-label={t("lab.tab.downloads")}>
-          <ul class="dv-downloads" role="list">
-            {downloads.map(([label, url]) => (
-              <li>
-                <a class="btn" href={url} rel="noopener">
-                  <Icon name="download" />
-                  <Held text={label} />
-                </a>
-              </li>
-            ))}
-          </ul>
+          {downloads.length > 0 && (
+            <ul class="dv-downloads" role="list">
+              {downloads.map(([label, url]) => (
+                <li>
+                  <a class="btn" href={url} rel="noopener">
+                    <Icon name="download" />
+                    <Held text={label} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {files.length > 0 && (
+            <ul class="downloads" role="list">
+              {files.map((d) => (
+                <li>
+                  <a href={d.href} download={d.name}>
+                    {d.title ?? d.name}
+                  </a>
+                  <span class="muted">{downloadLine(d)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </div>

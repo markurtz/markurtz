@@ -25,7 +25,7 @@ const media = (site: string, cwd: string, ...args: string[]) => {
 
 describe("media catalog", { tags: ["sanity"] }, () => {
   test("a new album and a changed record are what the site reads", async () => {
-    const site = siteCopy();
+    const site = siteCopy(true);
     const d = join(scratch(), "Patagonia");
     mkdirSync(d);
     await picture(d, "a.jpg", {
@@ -49,7 +49,8 @@ describe("media catalog", { tags: ["sanity"] }, () => {
       media(site, d, "catalog", "set", "studio/albums/antarctica", "1", "--tags", "penguin").code,
     ).toBe(0);
     expect(media(site, d, "catalog", "draft", "studio/albums/antarctica", "2").code).toBe(0);
-    expect(media(site, d, "catalog", "list", "--quiet").out).toBe("2 items.\n");
+    // With the talk's and the paper's records the site needs.
+    expect(media(site, d, "catalog", "list", "--quiet").out).toBe("4 items.\n");
 
     const c = readContent(join(site, "src/content"));
     const album = c.studio.find((a) => a.slug === "patagonia");

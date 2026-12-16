@@ -7,6 +7,29 @@
 .detail-video .player {
   border-radius: 12px;
 }
+/* A project's downloads: one row each, its name a link, what it is beside it. */
+.downloads {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-line);
+  list-style: none;
+}
+.downloads li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.downloads a {
+  font-weight: 600;
+}
+.dv-downloads + .downloads {
+  margin-top: 20px;
+}
 
 .rc-acts {
   display: flex;

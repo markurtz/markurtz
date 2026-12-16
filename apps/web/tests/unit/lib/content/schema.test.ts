@@ -4,7 +4,6 @@
 // @vitest-environment node
 import {
   cpSync,
-  existsSync,
   type Dirent,
   mkdirSync,
   mkdtempSync,
@@ -22,7 +21,7 @@ import { readContent, readPages } from "../../../../src/lib/content/files";
 import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
-import { HOSTED_PAPER, photosSchema, schemasFor } from "../../../../src/lib/content/schema";
+import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
 import { buildPost, buildRepo } from "../../../helpers/builders";
 
 const copies: string[] = [];
@@ -98,12 +97,12 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(error.message).toMatch(/both have order 1/);
   });
 
-  test("a talk needs a recording or an event page, and either one is enough", () => {
+  test("a talk needs a recording, an event page or slides, and any one is enough", () => {
     const error = errorOf(
       readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
     );
-    expect(error.message).toContain("talks/genai-at-scale.yaml");
-    expect(error.message).toMatch(/a video \(yt\), an event page \(event\) or slides/);
+    expect(error.message).toContain("genai-at-scale: a talk needs a video (yt), an event page");
+    expect(error.message).toContain("slides (media sync <pdf> --to talk genai-at-scale)");
     const read = readWith(
       "talks/genai-at-scale.yaml",
       changed({ yt: undefined, event: "https://example.com/event" }),
@@ -285,24 +284,19 @@ describe("images and public/", { tags: ["sanity"] }, () => {
       expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);
   });
 
-  test("every paper and slide deck the site hosts is in public/papers, and every file there is linked", () => {
-    // Papers link their PDFs, and a talk may host its slides the same way.
+  test("papers and slides the site hosts are PDFs on the media host, from their records", () => {
     const hosted = [
-      ...content.research.flatMap((p) => p.links.map((l) => l.url)),
+      ...content.research.flatMap((p) => (p.pdf ? [p.pdf] : [])),
       ...content.talks.flatMap((t) => (t.slides ? [t.slides] : [])),
-    ].filter((u) => HOSTED_PAPER.test(u));
+    ];
     expect(hosted.length).toBeGreaterThan(0);
-    for (const u of hosted) expect(existsSync(join("public", u))).toBe(true);
-    expect(
-      readdirSync("public/papers")
-        .map((f) => `papers/${f}`)
-        .toSorted(),
-    ).toEqual(hosted.toSorted());
+    for (const u of hosted)
+      expect(u).toMatch(/^https?:\/\/[^/]+\/professional\/.+\/\d{2,}\/[0-9a-f]{8}\/[\w.-]+\.pdf$/);
   });
 
   test("public/ holds only files that need a fixed address", () => {
     const FIXED =
-      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png|papers\/[\w-]+\.pdf)$/;
+      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png)$/;
     const files = (readdirSync("public", { recursive: true, withFileTypes: true }) as Dirent[])
       .filter((f) => f.isFile())
       .map((f) => relative("public", join(f.parentPath, f.name)));

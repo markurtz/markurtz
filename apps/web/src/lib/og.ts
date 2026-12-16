@@ -17,7 +17,14 @@ import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
 import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
-import { filmFile, imageFile, posterFile, versionOf } from "@markurtz/media-contract/files";
+import {
+  downloadFile,
+  filmFile,
+  imageFile,
+  posterFile,
+  versionOf,
+} from "@markurtz/media-contract/files";
+import { fileKey, shownFiles } from "@markurtz/media-contract/records";
 import { routes } from "./routes";
 
 /** Preview size. */
@@ -123,7 +130,10 @@ export const loadSource = async (
   return Buffer.from(await res.arrayBuffer());
 };
 
-/** Every real file a page points at on the media host: each photo size, each film and poster. */
+/**
+ * Every real file a page points at on the media host: each photo size, each film copy and poster,
+ * and each live item's PDFs (with their covers' sizes) and other downloads.
+ */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
     i.placeholder || localPhotoFile(i.key)
@@ -131,7 +141,20 @@ export const remoteMediaFiles = (): string[] => [
       : i.widths.map((w) => imageFile(i.key, versionOf(i), w)),
   ),
   ...content.media.films.flatMap((f) =>
-    f.placeholder ? [] : [filmFile(f.key, versionOf(f)), posterFile(f.key, versionOf(f))],
+    f.placeholder
+      ? []
+      : f.copies
+          .map((c) => filmFile(f.key, versionOf(f), c))
+          .concat(posterFile(f.key, versionOf(f))),
+  ),
+  ...[...content.records].flatMap(([path, r]) =>
+    shownFiles(r).flatMap((f) => {
+      if (f.kind !== "pdf" && f.kind !== "file") return [];
+      const key = fileKey(path, f.n);
+      return [downloadFile(key, f.version, f.name)].concat(
+        (f.widths ?? []).map((w) => imageFile(key, f.version, w)),
+      );
+    }),
   ),
 ];
 
