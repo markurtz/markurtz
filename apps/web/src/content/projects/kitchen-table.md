@@ -10,7 +10,8 @@ priority: 2
 gear:
   - Ryobi table saw
   - Ryobi miter saw
-  - Ryobi drills and sanders
+  - Ryobi drills
+  - Ryobi sanders
 build:
   materials: "SPF lumber, refinished"
 design:

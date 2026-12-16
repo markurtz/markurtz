@@ -54,9 +54,7 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
             <b>
               <Held text={value} />
             </b>
-            <span>
-              {n === undefined ? t(label) : fill(label, { n: n.toLocaleString("en-US") })}
-            </span>
+            <span>{n === undefined ? t(label) : fill(label, { n })}</span>
           </li>
         ))}
       </ul>
@@ -108,7 +106,11 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
     >
       <HomeRow
         kind={kind}
-        keys={kind === "studio" ? photosFirst(homePicks(kind), workBySlug) : homePicks(kind)}
+        keys={
+          kind === "studio"
+            ? photosFirst(homePicks(kind, copy.picks?.[key]), workBySlug)
+            : homePicks(kind, copy.picks?.[key])
+        }
       />
     </Section>
   ))}

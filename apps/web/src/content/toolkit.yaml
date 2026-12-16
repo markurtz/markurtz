@@ -1,116 +1,14 @@
-# Toolkit (/toolkit/): the gear I use, in sections named after the site's own. Each card opens to
-# show its groups. The Studio cards must agree with the Studio kit line and each album's camera facts.
+# Toolkit (/toolkit/): the gear I use, in three groups (Photography, Workshop, Computing), each a
+# run of kinds with their sub-groups. Every item is one tool: it's a chip on the page with its own
+# address, so a project, recipe or album names it by that name. The Photography kinds must agree
+# with Studio's kit line and each album's camera facts.
 updated: December 2026
 sections:
-  - id: professional
-    name: Professional
-    art: professional
-    cards:
-      - id: computers
-        name: Computers
-        art: laptop
-        summary: "A laptop, two AI machines and a home server."
-        groups:
-          - name: Laptop
-            items:
-              - {name: "MacBook Pro 14-inch", why: "M4 Max, 128 GB unified memory."}
-          - name: AI machines
-            items:
-              - {name: "GIGABYTE AI TOP ATOM", why: "NVIDIA Blackwell (DGX OS), 128 GB, 4 TB. My desk AI supercomputer."}
-              - {name: "GMKtec EVO-X2", why: "Ryzen AI Max+ 395, 128 GB, 2 TB."}
-          - name: Server
-            items:
-              - {name: "ZimaCube NAS server", why: "Six drive bays plus four NVMe slots, Intel i5-1235U, 64 GB DDR5, RTX PRO 2000 GPU, 10GbE and Thunderbolt 4, running Docker."}
-      - id: devices
-        name: Devices
-        art: devices
-        summary: "Tablets, a headset and what I carry every day."
-        groups:
-          - name: Tablets
-            items:
-              - {name: "iPad Pro 13-inch", why: "M4, 1 TB."}
-              - {name: "iPad mini", why: "A20 Pro, 512 GB."}
-          - name: Headset
-            items:
-              - {name: "Apple Vision Pro", why: "M5."}
-          - name: Every day
-            items:
-              - {name: "Google Pixel 11 Pro XL, Pixel Watch 5 and WHOOP"}
-      - id: software
-        name: Software
-        art: software
-        summary: "What I write code with, and the AI I use."
-        groups:
-          - name: Code
-            items:
-              - {name: "Visual Studio Code, Google Antigravity, iTerm2"}
-          - name: AI
-            items:
-              - {name: "Claude and Claude Code, Gemini"}
-          - name: Systems
-            items:
-              - {name: "macOS, Ubuntu, Android, iOS"}
-              - {name: "Chrome"}
-  - id: lab
-    name: Lab
-    art: lab
-    cards:
-      - id: woodworking
-        name: Woodworking
-        art: workshop
-        summary: "Saws, sanders, hand tools and clean air."
-        groups:
-          - name: Saws and machines
-            items:
-              - {name: "DeWalt power tools", why: "Drills, saws, routers, sanders, joiners, planers, nail and screw guns, all on 20V and FLEXVOLT batteries."}
-              - {name: "DeWalt DWE7491X table saw", why: "10-inch, 32½-inch rip capacity, on a scissor stand."}
-              - {name: "DeWalt DWS780 miter saw", why: "12-inch double-bevel sliding compound saw with the XPS shadow line."}
-              - {name: "DeWalt DW735X thickness planer", why: "13-inch, two-speed."}
-              - {name: "WEN 10-inch spiral benchtop jointer", why: "Extendable cast-iron table."}
-              - {name: "Festool sanders"}
-          - name: Hand tools
-            items:
-              - {name: "DeWalt hand tools and sockets"}
-              - {name: "REEKON tape measures and miter saw measuring tool"}
-              - {name: "Spider Tool Holster", why: "Quick-connect tool holsters, so drills and drivers clip on and off my belt."}
-          - name: Dust and air
-            items:
-              - {name: "DeWalt DXV06G wall-mounted shop vacs", why: "6-gallon wet/dry, paired with cyclone separators for dust collection."}
-              - {name: "Air filtration I built myself", why: "Custom filter housing and fan."}
-          - name: Past gear
-            past: true
-            items:
-              - {name: "Ryobi table saw"}
-              - {name: "Ryobi miter saw"}
-              - {name: "Ryobi circular saw"}
-              - {name: "Ryobi drills and sanders"}
-      - id: metal-and-3d-printing
-        name: Metal and 3D printing
-        art: designs
-        summary: "A welder, a plasma cutter and three printers."
-        groups:
-          - name: Metal
-            items:
-              - {name: "YESWELDER MIG-205DS PRO", why: "205A multiprocess welder (gas MIG, flux core, spool gun, lift TIG, stick)."}
-              - {name: "YESWELDER CUT-60DS PRO", why: "60A plasma cutter."}
-          - name: 3D printing
-            items:
-              - {name: "Snapmaker U1", why: "Four-toolhead toolchanger for multi-color, multi-material prints."}
-              - {name: "Bambu Lab P1S"}
-              - {name: "Bambu Lab A1 mini"}
-      # Kitchen gear comes later; the card stays hidden until then.
-      - id: kitchen
-        name: Kitchen
-        summary: "What I cook with."
-        hidden: true
-        groups: []
-  - id: studio
-    name: Studio
-    art: studio
+  - id: photography
+    name: Photography
     cards:
       - id: cameras
         name: Cameras
-        art: studio
         summary: "Canon bodies, action cameras and how I carry them."
         groups:
           - name: Canon bodies
@@ -120,7 +18,12 @@ sections:
               - {name: "EOS R50 V"}
           - name: Action and 360
             items:
-              - {name: "Insta360 X4, X5 and X6, GO 3S, GO Ultra and Luna Ultra"}
+              - {name: "Insta360 X4"}
+              - {name: "Insta360 X5"}
+              - {name: "Insta360 X6"}
+              - {name: "Insta360 GO 3S"}
+              - {name: "Insta360 GO Ultra"}
+              - {name: "Insta360 Luna Ultra"}
           - name: Carry and store
             items:
               - {name: "Memory", why: "SanDisk SD and microSD, Lexar CFexpress where the camera takes it."}
@@ -133,7 +36,6 @@ sections:
               - {name: "GoPro"}
       - id: lenses
         name: Lenses
-        art: lenses
         summary: "Wide to telephoto, all Canon."
         groups:
           - name: Wide
@@ -159,12 +61,121 @@ sections:
               - {name: "RF-S18-45mm F4.5-6.3 IS STM"}
       - id: editing-and-prints
         name: Editing and prints
-        art: prints
         summary: "From Lightroom to the photo printer."
         groups:
           - name: Editing
             items:
-              - {name: "Adobe Lightroom, Photoshop and Premiere Pro", why: "Plus Insta360 Studio to edit and export 360 footage for Adobe."}
+              - {name: "Adobe Lightroom"}
+              - {name: "Adobe Photoshop"}
+              - {name: "Adobe Premiere Pro"}
+              - {name: "Insta360 Studio", why: "To edit and export 360 footage for Adobe."}
           - name: Prints
             items:
               - {name: "Epson EcoTank Photo ET-8550", why: "Wide-format photo printer and scanner."}
+  - id: workshop
+    name: Workshop
+    cards:
+      - id: woodworking
+        name: Woodworking
+        summary: "Saws, sanders, hand tools and clean air."
+        groups:
+          - name: Saws and machines
+            items:
+              - {name: "DeWalt power tools", why: "Drills, saws, routers, sanders, joiners, planers, nail and screw guns, all on 20V and FLEXVOLT batteries."}
+              - {name: "DeWalt DWE7491X table saw", why: "10-inch, 32½-inch rip capacity, on a scissor stand."}
+              - {name: "DeWalt DWS780 miter saw", why: "12-inch double-bevel sliding compound saw with the XPS shadow line."}
+              - {name: "DeWalt DW735X thickness planer", why: "13-inch, two-speed."}
+              - {name: "WEN 10-inch spiral benchtop jointer", why: "Extendable cast-iron table."}
+              - {name: "Festool sanders"}
+          - name: Hand tools
+            items:
+              - {name: "DeWalt hand tools"}
+              - {name: "DeWalt sockets"}
+              - {name: "REEKON tape measures"}
+              - {name: "REEKON miter saw measuring tool"}
+              - {name: "Spider Tool Holster", why: "Quick-connect tool holsters, so drills and drivers clip on and off my belt."}
+          - name: Dust and air
+            items:
+              - {name: "DeWalt DXV06G wall-mounted shop vacs", why: "6-gallon wet/dry, paired with cyclone separators for dust collection."}
+              - {name: "Air filtration I built myself", why: "Custom filter housing and fan."}
+          - name: Past gear
+            past: true
+            items:
+              - {name: "Ryobi table saw"}
+              - {name: "Ryobi miter saw"}
+              - {name: "Ryobi circular saw"}
+              - {name: "Ryobi drills"}
+              - {name: "Ryobi sanders"}
+      - id: metal-and-3d-printing
+        name: Metal and 3D printing
+        summary: "A welder, a plasma cutter and three printers."
+        groups:
+          - name: Metal
+            items:
+              - {name: "YESWELDER MIG-205DS PRO", why: "205A multiprocess welder (gas MIG, flux core, spool gun, lift TIG, stick)."}
+              - {name: "YESWELDER CUT-60DS PRO", why: "60A plasma cutter."}
+          - name: 3D printing
+            items:
+              - {name: "Snapmaker U1", why: "Four-toolhead toolchanger for multi-color, multi-material prints."}
+              - {name: "Bambu Lab P1S"}
+              - {name: "Bambu Lab A1 mini"}
+      # Kitchen gear comes later; the card stays hidden until then.
+      - id: kitchen
+        name: Kitchen
+        summary: "What I cook with."
+        hidden: true
+        groups: []
+  - id: computing
+    name: Computing
+    cards:
+      - id: software
+        name: Software
+        summary: "What I write code with, and the AI I use."
+        groups:
+          - name: Code
+            items:
+              - {name: "Visual Studio Code"}
+              - {name: "Google Antigravity"}
+              - {name: "iTerm2"}
+          - name: AI
+            items:
+              - {name: "Claude"}
+              - {name: "Claude Code"}
+              - {name: "Gemini"}
+          - name: Systems
+            items:
+              - {name: "macOS"}
+              - {name: "Ubuntu"}
+              - {name: "Android"}
+              - {name: "iOS"}
+              - {name: "Chrome"}
+      - id: computers
+        name: Computers
+        summary: "A laptop, two AI machines and a home server."
+        groups:
+          - name: Laptop
+            items:
+              - {name: "MacBook Pro 14-inch", why: "M4 Max, 128 GB unified memory."}
+          - name: AI machines
+            items:
+              - {name: "GIGABYTE AI TOP ATOM", why: "NVIDIA Blackwell (DGX OS), 128 GB, 4 TB. My desk AI supercomputer."}
+              - {name: "GMKtec EVO-X2", why: "Ryzen AI Max+ 395, 128 GB, 2 TB."}
+          - name: Server
+            items:
+              - {name: "ZimaCube NAS server", why: "Six drive bays plus four NVMe slots, Intel i5-1235U, 64 GB DDR5, RTX PRO 2000 GPU, 10GbE and Thunderbolt 4, running Docker."}
+      - id: devices
+        name: Devices
+        summary: "Tablets, a headset and what I carry every day."
+        groups:
+          - name: Tablets
+            items:
+              - {name: "iPad Pro 13-inch", why: "M4, 1 TB."}
+              - {name: "iPad mini", why: "A20 Pro, 512 GB."}
+          - name: Headset
+            items:
+              - {name: "Apple Vision Pro", why: "M5."}
+          - name: Every day
+            items:
+              - {name: "Google Pixel 11 Pro XL"}
+              - {name: "Pixel Watch 5"}
+              - {name: "WHOOP"}

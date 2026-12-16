@@ -20,7 +20,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |
 | `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |
 | `src/content/labels.yaml` | The labels file: the only values filters may narrow by. |
-| `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show their groups. |
+| `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's three groups (sections), each a run of kinds (cards) with their sub-groups. |
 | `src/content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
 | `src/content/photos.yaml` | `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar, with each one's size, alt text and license. |
 | `src/content/pages/<lang>/<page>.md` | Each page's words: front matter for its head and short copy, the body for its prose. |
@@ -200,16 +200,15 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `updated` | yes | text | When it was last checked, as shown. |
-| `sections` | yes | a list of fields: `id`, `name`, `art`, `cards` |  |
+| `sections` | yes | a list of fields: `id`, `name`, `cards` |  |
 
 Each of `sections`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `id` | yes | text matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` | The card's link, such as `lenses` for `toolkit/#lenses`; a link to it opens it. |
+| `id` | yes | text matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` | The kind's link, such as `lenses` for `toolkit/#lenses`. |
 | `name` | yes | text | Its name, as shown. |
-| `art` | yes | text | The card's own drawing, once it has one; until then it shows its section's. |
-| `cards` | yes | a list of fields: `id`, `name`, `summary`, `art`, `hidden`, `groups` |  |
+| `cards` | yes | a list of fields: `id`, `name`, `summary`, `hidden`, `groups` |  |
 
 ### accessibility.yaml
 

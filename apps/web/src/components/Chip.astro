@@ -24,12 +24,14 @@ interface Props {
   sub?: string | undefined;
   /** Whether the link leaves the site. */
   external?: boolean | undefined;
+  /** The link's rel, when it needs more than `noopener` (About's profiles add `me`). */
+  rel?: string | undefined;
   /** The whole words, when long ones are cut short on the chip. */
   label?: string | undefined;
   cls?: string | undefined;
 }
 
-const { href, icon, logo, pic, sub, external = false, label, cls } = Astro.props;
+const { href, icon, logo, pic, sub, external = false, rel, label, cls } = Astro.props;
 const lead = Boolean(logo ?? pic);
 const classes = [
   "chip",
@@ -43,7 +45,12 @@ const classes = [
 const Tag = href ? "a" : "span";
 ---
 
-<Tag class={classes} href={href} rel={href && external ? "noopener" : undefined} title={label}>
+<Tag
+  class={classes}
+  href={href}
+  rel={href ? (rel ?? (external ? "noopener" : undefined)) : undefined}
+  title={label}
+>
   {logo ? (
     <LogoTile logo={logo} icon={pic ?? "book"} cls="chip-pic" />
   ) : pic ? (

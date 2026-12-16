@@ -49,6 +49,13 @@ describe("Chip", { tags: ["sanity"] }, () => {
     expect(c.lastElementChild?.className).toBe("vh");
   });
 
+  test("a link can say more in its rel, and a plain fact never has one", async () => {
+    const c = await chip({ href: "https://x.com/m", external: true, rel: "me noopener" });
+    expect(c.getAttribute("rel")).toBe("me noopener");
+    const f = await chip({ href: undefined, rel: "me" });
+    expect(f.hasAttribute("rel")).toBe(false);
+  });
+
   test("extra classes are kept", async () => {
     expect((await chip({ cls: "x" })).classList.contains("x")).toBe(true);
   });
