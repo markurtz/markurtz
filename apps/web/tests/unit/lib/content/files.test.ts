@@ -16,6 +16,7 @@ import {
   readHosted,
   readLabels,
   readPages,
+  readRecords,
   splitPage,
 } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
@@ -87,6 +88,12 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
     const root = copy();
     rmSync(join(root, "posts"), { recursive: true });
     expect(hostedFolders(root)).toEqual([]);
+  });
+});
+
+describe("readRecords", { tags: ["sanity"] }, () => {
+  test("a content folder with no media records has none", () => {
+    expect(readRecords(tempDir())).toEqual([]);
   });
 });
 
