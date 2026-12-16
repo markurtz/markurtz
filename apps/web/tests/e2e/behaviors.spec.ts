@@ -301,6 +301,24 @@ test(
   },
 );
 
+test(
+  "a tab one folder deeper leaves the kept header and footer linking where a fresh load does",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    const links = async (): Promise<string[]> =>
+      page
+        .locator(".site-head a[href], .site-foot a[href]")
+        .evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+    await page.goto("./studio/");
+    await page.locator("[data-tabs] a", { hasText: "Map" }).click();
+    await expect(page).toHaveURL(/\/studio\/map\/$/);
+    await expect(page.locator("[data-tabs] a[aria-current='page']")).toHaveText(/Map/);
+    const kept = await links();
+    await page.reload();
+    expect(kept).toEqual(await links());
+  },
+);
+
 test.describe("Lab's lists", { tag: "@sanity" }, () => {
   const LISTS = [
     ["lab/projects/", "Projects"],

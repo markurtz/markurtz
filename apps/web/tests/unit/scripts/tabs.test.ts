@@ -17,7 +17,9 @@ const BAND = `<nav class="tab-band" data-tabs><ul>
   <li><a href="/professional/research/">Research</a></li>
 </ul></nav>`;
 
-const HEAD = (current: string): string => `<header class="site-head"><nav>
+const HEAD = (
+  current: string,
+): string => `<header class="site-head" data-astro-transition-persist="site-head"><nav>
   <a href="/professional/" aria-current="page">Professional</a>
   <a href="/professional/software/"${current === "software" ? ' aria-current="page"' : ""}>Software</a>
   <a href="/professional/research/"${current === "research" ? ' aria-current="page"' : ""}>Research</a>
@@ -140,6 +142,20 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
     keepRootMarks(next);
     expect(next.documentElement.dataset["page"]).toBe("next");
     expect(next.documentElement.hasAttribute("lang")).toBe(false);
+  });
+
+  test("the kept header and footer take the incoming page's links, one folder deeper", async () => {
+    const { markHeader } = await load();
+    const chrome = (up: string): string =>
+      `<header data-astro-transition-persist="site-head"><a href="${up}">Home</a>` +
+      `<a href="${up}studio/">Studio</a></header><main><a href="${up}blog/">Blog</a></main>` +
+      `<footer data-astro-transition-persist="site-foot"><a href="${up}colophon/">Colophon</a></footer>`;
+    document.body.innerHTML = chrome("../");
+    const next = document.implementation.createHTMLDocument("next");
+    next.body.innerHTML = chrome("../../");
+    markHeader(next);
+    const hrefs = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["../../", "../../studio/", "../blog/", "../../colophon/"]);
   });
 
   test("a header link the incoming page lacks loses its mark", async () => {

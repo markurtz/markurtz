@@ -87,7 +87,9 @@ for (const theme of THEMES) {
       await expect(set).toHaveRole("region");
       await expect(set).toHaveAttribute("aria-labelledby", "tag-penguin-h");
       await expect(page.locator("#tag-penguin-h")).toHaveText("Photos tagged penguin");
-      await expect(page.locator("[data-ptl]")).toBeHidden();
+      const albums = page.locator("[data-groups]");
+      await expect(albums).toHaveCount(1);
+      await expect(albums).toBeHidden();
       expect(await axeViolations(page)).toEqual([]);
     },
   );

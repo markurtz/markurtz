@@ -543,6 +543,7 @@
 .rail[id],
 .ptl-m,
 .card[id],
+.tag-set[id],
 .tk-chips > li[id] {
   scroll-margin-top: 96px;
 }

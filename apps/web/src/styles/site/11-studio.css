@@ -1325,8 +1325,7 @@ a.tag-chip:hover {
   border-color: var(--color-mark);
 }
 
-.list.is-tagged [data-ptl],
-.list.is-tagged [data-pinned],
+.list.is-tagged [data-groups],
 .list.is-tagged .tl-links {
   display: none;
 }
