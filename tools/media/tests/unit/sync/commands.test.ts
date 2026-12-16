@@ -638,6 +638,33 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     const again = await run(["sync", d, "--to", ANT, "--yes"]);
     expect(again.out).not.toContain("new gear");
     expect(again.out).not.toContain("album's camera");
+
+    // Nothing to send, but Toolkit lost a camera and the album's fact was typed over: a run puts
+    // both back, after asking.
+    const kit = join(site, "src/content/toolkit.yaml");
+    writeFileSync(kit, after.replace('              - {name: "EOS R6 Mark II"}\n', ""));
+    const albumFile = join(site, "src/content/studio/antarctica.yaml");
+    writeFileSync(
+      albumFile,
+      content(site, "studio/antarctica.yaml").replace(/^camera: .*$/m, "camera: Typed by hand"),
+    );
+    const look = await run(["sync", d, "--to", ANT, "--dry-run"]);
+    expect(look.out).toContain(
+      "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+    );
+    expect(look.out).toContain(
+      "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+    );
+    expect(look.out).not.toContain("Pixel 9 Pro (not on Toolkit");
+    expect(look.out).toContain("Dry run: nothing was changed.");
+    expect(content(site, "toolkit.yaml")).not.toContain("EOS R6 Mark II");
+    expect((await run(["sync", d, "--to", ANT], false)).out).toContain("Nothing changed.");
+    expect(content(site, "toolkit.yaml")).not.toContain("EOS R6 Mark II");
+    const fixed = await run(["sync", d, "--to", ANT, "--yes"]);
+    expect(fixed.out).toContain("Its gear is up to date.");
+    expect(content(site, "toolkit.yaml")).toBe(after);
+    const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    expect(back["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
   });
 });
 

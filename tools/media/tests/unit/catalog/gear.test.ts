@@ -43,6 +43,8 @@ describe("where new gear goes", { tags: ["sanity"] }, () => {
     expect(homeOf("lens", "RF35mm F1.8 MACRO IS STM")?.group).toBe("Standard");
     expect(homeOf("lens", "RF100-400mm F5.6-8 IS USM")?.group).toBe("Telephoto");
     expect(homeOf("lens", "RF-S55-210mm F5-7.1 IS STM")?.group).toBe("APS-C");
+    expect(homeOf("lens", "Canon RF-S10-18mm F4.5-6.3 IS STM")?.group).toBe("APS-C");
+    expect(homeOf("lens", "Canon RF15-35mm F2.8 L IS USM")?.group).toBe("Wide");
     expect(homeOf("lens", "EF-S10-18mm f/4.5-5.6 IS STM")?.group).toBe("APS-C");
     expect(homeOf("lens", "Pixel 9 Pro back camera 6.9mm f/1.68")).toBeUndefined();
   });
@@ -128,6 +130,10 @@ describe("an album's gear", { tags: ["sanity"] }, () => {
       ]),
     ).toEqual({ camera: "EOS R5 Mark II and EOS R8", lenses: "RF24-240mm and RF100-500mm" });
     expect(albumGear([{}, { camera: "Pixel" }])).toEqual({ camera: "Pixel" });
+    // A file a partial run left alone still has the name its camera wrote: counted as Toolkit's.
+    expect(
+      albumGear([{ camera: "Canon EOS R8" }, { camera: "EOS R8" }, { camera: "EOS R5 Mark II" }]),
+    ).toEqual({ camera: "EOS R8 and EOS R5 Mark II" });
     expect(albumGear([])).toEqual({});
   });
 });

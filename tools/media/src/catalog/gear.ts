@@ -114,9 +114,10 @@ export const homeOf = (
     const maker = /^canon /i.test(name) ? "Canon" : undefined;
     return maker && { card: "cameras", group: `${maker} bodies` };
   }
-  if (!/^(RF|EF)/.test(name)) return undefined;
-  if (/^(RF|EF)-S/.test(name)) return { card: "lenses", group: "APS-C" };
-  const wide = Number(/^[A-Z-]+(\d+)/.exec(name)?.[1]);
+  const lens = name.replace(/^canon /i, "");
+  if (!/^(RF|EF)/.test(lens)) return undefined;
+  if (/^(RF|EF)-S/.test(lens)) return { card: "lenses", group: "APS-C" };
+  const wide = Number(/^[A-Z-]+(\d+)/.exec(lens)?.[1]);
   if (wide <= 16) return { card: "lenses", group: "Wide" };
   return { card: "lenses", group: wide >= 100 ? "Telephoto" : "Standard" };
 };
@@ -204,8 +205,9 @@ const byUse = (names: readonly (string | undefined)[]): string[] => {
  * @returns The facts, or none of a kind no file names.
  */
 export const albumGear = (shots: readonly Shot[]): { camera?: string; lenses?: string } => {
-  const cameras = byUse(shots.map((s) => s.camera));
-  const lenses = byUse(shots.map((s) => s.lens));
+  // A file a partial run left alone may still carry the name its camera wrote.
+  const cameras = byUse(shots.map((s) => recordName(s.camera)));
+  const lenses = byUse(shots.map((s) => recordName(s.lens)));
   return {
     ...(cameras.length ? { camera: andList(cameras) } : {}),
     ...(lenses.length ? { lenses: andList(lenses) } : {}),

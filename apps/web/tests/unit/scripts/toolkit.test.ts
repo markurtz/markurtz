@@ -53,6 +53,17 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("?for=studio/albums/a");
   });
 
+  test("a link that names a piece brings that piece's kind into view", () => {
+    const scroll = vi.fn<() => void>();
+    Element.prototype.scrollIntoView = scroll;
+    usedPage();
+    (document.querySelectorAll("#lenses li")[0] as HTMLElement).id = "lenses-rf24-240mm";
+    history.replaceState(null, "", "?for=studio/albums/a#lenses-rf24-240mm");
+    initToolkit();
+    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("lenses");
+    expect(location.hash).toBe("");
+  });
+
   test("Clear takes the marks and the line away and drops the page from the address", () => {
     usedPage();
     history.replaceState(null, "", "?for=lab/projects/b");

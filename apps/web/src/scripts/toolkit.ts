@@ -5,7 +5,7 @@
  * Toolkit's "From my toolkit" view. A link from a project, recipe or album
  * (`toolkit/?for=lab/projects/x#woodworking-ryobi-table-saw`) marks each piece of gear that page
  * used, shows the line at the top that says whose it is, with keyboard focus on it, and brings the
- * first piece into view; Clear puts the page back.
+ * piece the address names (else the first) into view; Clear puts the page back.
  *
  * @module
  */
@@ -36,12 +36,16 @@ const showFor = (): void => {
   const used = usedBy(key);
   for (const li of used) mark(li, true);
   line.hidden = false;
-  // The link names the first piece for browsers without scripts. Here the script scrolls to it
-  // itself, so its name comes off the address: otherwise the browser jumps to it once the page
-  // loads (Firefox after the load event too) and takes the focus off the line.
+  // The link names a piece (a photo's lens chip names that lens), the first one for browsers
+  // without scripts. Here the script scrolls to it itself, so its name comes off the address:
+  // otherwise the browser jumps to it once the page loads (Firefox after the load event too) and
+  // takes the focus off the line.
+  const named = location.hash
+    ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    : null;
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   const settle = (): void => {
-    used[0]?.closest(".tk-kind")?.scrollIntoView({ block: "start" });
+    (named ?? used[0])?.closest(".tk-kind")?.scrollIntoView({ block: "start" });
     line.focus({ preventScroll: true });
   };
   if (document.readyState === "complete") settle();
