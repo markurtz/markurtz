@@ -1,0 +1,26 @@
+# The site's own pictures, kept in the repo in src/assets/photos/: each one's size, alt text and
+# license. A placeholder has no file: it shows its drawing from src/assets/placeholders/. Every other
+# picture and film belongs to an item and is in its record under media/.
+images:
+  - key: site/talk-what-survives-compression
+    width: 1100
+    height: 619
+    widths:
+      - 1100
+    alt: "Title slide: What Survives Compression, MIT 6.S979 guest lecture, October 28, 2026"
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAkAA4BaJQBOgCHe1SoAAP7xGwfmxmUfplpyv/rQa61NQhN9EDqgAAA=
+  - key: site/avatar
+    width: 400
+    height: 400
+    widths:
+      - 400
+    alt: Mark Kurtz
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwAgCdASoQABAAAsBMJbACdAEVVW5eZPy3igD++LhurF+Y3M/vUrbEVKKa5EdQ7Vc+JcdWwJIe2iJgqU70KbTL2QKfEVzAthBG17DEGt0mBKdzjxLBpXL+wo9Ltq/8zBMbZco0le3H4wJwtzqAAA==
+  - key: site/coming-soon
+    width: 800
+    height: 533
+    widths:
+      - 800
+    placeholder: true

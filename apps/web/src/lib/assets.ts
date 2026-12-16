@@ -63,7 +63,7 @@ const photoFile = (key: string): string | undefined =>
  * A photo kept in this repo (`site/<name>` is src/assets/photos/<name>.webp), rather than on the
  * media host.
  *
- * @param key The photo's key in src/content/media.yaml.
+ * @param key The photo's key, such as `site/avatar`.
  * @returns The imported file, or undefined when the photo lives on the media host.
  */
 export const localPhoto = (key: string): ImageMetadata | undefined => {

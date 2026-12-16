@@ -95,3 +95,29 @@ export const ruleFromFlags = (
   };
   return Object.keys(rule).length ? rule : undefined;
 };
+
+/**
+ * A rule from its words, as ruleText writes them: "4+ stars, label Red or Green, keyword birds,
+ * not private". "every file" is the empty rule.
+ *
+ * @throws When a part is not one of those.
+ */
+export const parseRule = (text: string): Rule => {
+  const rule: { rating?: number; labels?: string[]; keywords?: string[]; notKeywords?: string[] } =
+    {};
+  for (const part of text.split(",").map((p) => p.trim())) {
+    if (part === "" || part === "every file") continue;
+    const stars = /^(\d)\+ stars?$/.exec(part)?.[1];
+    const word = /^(label|keyword|not) (.+)$/.exec(part);
+    if (stars !== undefined && parseRating(stars) !== undefined) rule.rating = Number(stars);
+    else if (word?.[1] === "label") rule.labels = (word[2] as string).split(/ or /);
+    else if (word?.[1] === "keyword") rule.keywords = [...(rule.keywords ?? []), word[2] as string];
+    else if (word?.[1] === "not")
+      rule.notKeywords = [...(rule.notKeywords ?? []), word[2] as string];
+    else
+      throw new Error(
+        `"${part}" is not part of a rule: use "N+ stars", "label <color>", "keyword <tag>" or "not <tag>"`,
+      );
+  }
+  return rule;
+};

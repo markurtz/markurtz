@@ -24,7 +24,7 @@ import { siteConfig } from "../../../src/site.config";
 import { PRIVATE_PATHS, csp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
 import { withCollections, withRecords } from "../../helpers/content";
-import { buildHostedEntry, buildPostEntry } from "../../helpers/builders";
+import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
 
 const xml = (text: string): Document => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
@@ -100,6 +100,23 @@ describe("machine files", { tags: ["sanity"] }, () => {
       expect(built.has(from)).toBe(false);
       expect(built.has(to)).toBe(true);
     }
+  });
+
+  test("_redirects sends a renamed item's old address, and all under it, to its new one", async () => {
+    const machine = await withRecords(
+      {
+        media: [
+          {
+            id: "studio/albums/brazil-2025",
+            data: buildRecord({ names: ["studio/albums/brasil"] }),
+          },
+        ],
+      },
+      () => import("../../../src/lib/machine"),
+    );
+    expect(machine.redirects()).toContain(
+      "/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
+    );
   });
 
   test("_headers gives the portal and shared links the strict CSP alone, each after the public one", () => {

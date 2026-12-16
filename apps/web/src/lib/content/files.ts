@@ -22,15 +22,17 @@ import {
   accessibilitySchema,
   DOCUMENTS,
   labelsSchema,
-  mediaSchema,
+  photosSchema,
   RECORDS,
   schemasFor,
   toolkitSchema,
   type DocumentCollection,
   type Labels,
+  type MediaRecord,
   type ProjectRecord,
   type RecordCollection,
 } from "./schema.ts";
+import { recordSchema } from "@markurtz/media-contract/records";
 import {
   assemble,
   ContentError,
@@ -56,7 +58,7 @@ export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
   toolkit: toolkitSchema,
   accessibility: accessibilitySchema,
-  media: mediaSchema,
+  photos: photosSchema,
 } as const satisfies Record<DocumentCollection, z.ZodType>;
 
 /** The labels file, which the record schemas are built from. */
@@ -78,10 +80,14 @@ const check = <S extends z.ZodType>(file: string, data: unknown, schema: S): z.i
   return result.data;
 };
 
-/** Parses a file's YAML, or throws a ContentError naming it. */
-const yamlOf = (file: string): unknown => {
+/**
+ * Parses a file's YAML, or throws a ContentError naming it.
+ *
+ * @param astro Read it as Astro's loader does, where an unquoted time is a date.
+ */
+const yamlOf = (file: string, astro = false): unknown => {
   try {
-    return parse(readFileSync(file, "utf8"));
+    return parse(readFileSync(file, "utf8"), astro ? { customTags: ["timestamp"] } : {});
   } catch (error) {
     // The YAML parser throws only Errors.
     throw new ContentError(file, [(error as Error).message]);
@@ -135,6 +141,22 @@ export const readProjects = (
       return { id: slug, data: { ...check(file, data, schemas.projects), slug, body }, body };
     });
 
+/** Where the items' media records live, inside the content folder: one per item, by page path. */
+export const MEDIA_DIR = "media";
+
+/** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
+export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] => {
+  const dir = join(root, MEDIA_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".yaml"))
+    .toSorted()
+    .map((f) => ({
+      id: f.replace(/\.yaml$/, ""),
+      data: check(`${root}/${MEDIA_DIR}/${f}`, yamlOf(join(dir, f), true), recordSchema),
+    }));
+};
+
 /**
  * Reads and checks every collection.
  *
@@ -171,6 +193,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
   return {
     ...(collections as unknown as Pick<Collections, RecordCollection>),
     ...(documents as Pick<Collections, DocumentCollection>),
+    media: readRecords(root),
   };
 };
 

@@ -3,7 +3,6 @@ order: 8
 title: Entertainment center with a mounted TV
 desc: "My landlord said no to mounting the TV on the wall, so I built a wall."
 year: 2019
-img: lab/projects/entertainment-center/01
 tags:
   - furniture
   - time-lapse

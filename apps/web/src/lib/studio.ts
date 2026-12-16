@@ -34,13 +34,13 @@ export const studioItemsOf = (s: Work): Which[] =>
 
 /**
  * An item's part of its address: `film`, or a photo's permanent number, the last part of its media
- * key (`studio/<album>/07` is `07`), which never changes when photos are added, removed or
+ * key (`studio/albums/<album>/07` is `07`), which never changes when photos are added, removed or
  * reordered. A photo kept elsewhere on the media host falls back to its place in the album.
  */
 export const itemSlug = (s: Work, which: Which): string => {
   if (which === "film") return "film";
-  const own = (s.photos[which - 1] ?? "").slice(`studio/${s.slug}/`.length);
-  return (s.photos[which - 1] ?? "").startsWith(`studio/${s.slug}/`) && /^\d+$/.test(own)
+  const own = (s.photos[which - 1] ?? "").slice(`studio/albums/${s.slug}/`.length);
+  return (s.photos[which - 1] ?? "").startsWith(`studio/albums/${s.slug}/`) && /^\d+$/.test(own)
     ? own
     : String(which);
 };
@@ -156,7 +156,7 @@ const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
- * A trip's photos as days. A photo with a capture time in media.yaml goes under
+ * A trip's photos as days. A photo with a capture time in its record goes under
  * the calendar day it was taken where it was taken (its own offset), numbered from the trip's
  * earliest such day ("Day 1", "Day 3" after a day with none), in time order within the day. A trip
  * across time zones can take a later photo on an earlier local day, so days come from the dates and

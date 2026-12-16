@@ -8,10 +8,10 @@ import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildFilm, withMedia } from "../../helpers/builders";
+import { addPlannedFilm, buildFilm, withMedia } from "../../helpers/builders";
 
 const P = [
-  "studio/antarctica/01",
+  "studio/albums/antarctica/01",
   "lab/projects/coffee-table/01",
   "lab/projects/pet-shelf/01",
   "lab/projects/kitchen-table/01",
@@ -47,7 +47,7 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
   test("a film still to come leads with its poster and no preview", async () => {
     const c = await card({
       photos: P.slice(0, 2),
-      film: { key: "studio/antarctica/film", dur: "1:00" },
+      film: { key: addPlannedFilm(), dur: "1:00" },
     });
     expect(c.className).toBe("card gc gc--video");
     expect(c.querySelector(".vlead")?.hasAttribute("data-hoverplay")).toBe(false);

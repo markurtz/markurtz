@@ -3,7 +3,6 @@ order: 10
 title: Queen-sized bed
 desc: "A queen bed with wide side rails and a lit headboard, built with only a circular saw and a drill."
 year: 2019
-img: lab/projects/queen-bed/01
 tags:
   - furniture
 priority: 3

@@ -3,7 +3,6 @@ order: 1
 title: Roof deck sectional
 desc: An L-shaped outdoor sectional for our roof deck.
 year: 2024
-img: lab/projects/roof-deck-sectional/01
 tags:
   - furniture
 priority: 1

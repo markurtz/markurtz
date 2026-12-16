@@ -11,7 +11,7 @@
 import { getCollection } from "astro:content";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
-import { readRecipes, readWeights } from "./recipes";
+import { readRecipes, readWeights, withPhotos } from "./recipes";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -35,7 +35,7 @@ export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
 
 /** A record collection's entries. */
-const entries = async (name: RecordCollection) =>
+const entries = async (name: RecordCollection | "media") =>
   (await getCollection(name)).map(({ id, data }) => ({ id, data }));
 
 /** A single-document collection's document. */
@@ -61,14 +61,18 @@ export const content = assemble({
   labels: await document("labels"),
   toolkit: await document("toolkit"),
   accessibility: await document("accessibility"),
-  media: await document("media"),
+  photos: await document("photos"),
+  media: await entries("media"),
 } as Collections);
 
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
 
 /** Every recipe, in course order, newest first in each (src/content/recipes/). */
-export const recipes = readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit));
+export const recipes = withPhotos(
+  readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
+  content,
+);
 
 /** Grams in a cup, by ingredient (src/content/weights.yaml). */
 export const weights = readWeights(CONTENT_DIR);
