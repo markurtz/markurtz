@@ -511,10 +511,6 @@
   font-weight: 600;
 }
 
-.rc-cite {
-  margin-left: auto;
-}
-
 /* Client gallery filters */
 .facet {
   display: grid;

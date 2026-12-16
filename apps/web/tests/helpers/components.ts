@@ -205,6 +205,14 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
+  "RowCard.astro": {
+    props: { cls: "x", title: "A row", href: "x/", id: "a-row" },
+    slots: {
+      top: "<span>Facts</span>",
+      desc: '<p class="row-desc">One line.</p>',
+      action: "<button>Cite</button>",
+    },
+  },
   "RoleTimeline.astro": { props: { list: content.roles } },
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },

@@ -557,12 +557,6 @@ images:
     widths:
       - 800
     placeholder: true
-  - key: lab/recipes/taco-night/01
-    width: 800
-    height: 450
-    widths:
-      - 800
-    placeholder: true
   - key: lab/recipes/truffle-garlic-mayo/01
     width: 800
     height: 450

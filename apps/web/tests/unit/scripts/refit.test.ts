@@ -98,6 +98,17 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     expect(mains?.querySelector(":scope > h2")?.textContent).toBe("Mains");
   });
 
+  test("an even list keeps every item a third, three to a row", () => {
+    const box = document.createElement("div");
+    refitTimeline(box, [card("a", 1, 3), card("b", 1), card("c", 1, 2), card("d", 1)], TIME, true);
+    expect([...box.querySelectorAll("li")].map((li) => li.dataset["w"])).toEqual([
+      "2",
+      "2",
+      "2",
+      "2",
+    ]);
+  });
+
   test("a list with a priority timeline fits it again whenever its filters change", () => {
     document.body.innerHTML = `<div data-list data-view="priority"><input id="q"><div data-groups>
 <section data-group><ul>
@@ -110,6 +121,15 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     const shown = [...document.querySelectorAll<HTMLElement>("[data-groups] section li")];
     expect(shown.map((li) => [li.textContent, li.dataset["w"]])).toEqual([["Egypt", "3"]]);
     expect(document.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(false);
+    // The list marked even fits its items as thirds.
+    document.querySelector("[data-list]")?.setAttribute("data-even", "");
+    history.replaceState(null, "", location.pathname);
+    initList();
+    expect(
+      [...document.querySelectorAll<HTMLElement>("[data-groups] section li")].map(
+        (li) => li.dataset["w"],
+      ),
+    ).toEqual(["2", "2"]);
     history.replaceState(null, "", location.pathname);
   });
 });

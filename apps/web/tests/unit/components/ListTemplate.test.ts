@@ -205,6 +205,19 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("an even priority timeline gives every item a third, and says so for the browser", async () => {
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      view: "priority",
+      even: true,
+      items: [item(2024, { priority: 3 }), item(2024), item(2024, { priority: 2 })],
+    });
+    expect((body.querySelector("[data-list]") as HTMLElement).hasAttribute("data-even")).toBe(true);
+    expect([...body.querySelectorAll("li[data-w]")].map((li) => li.getAttribute("data-w"))).toEqual(
+      ["2", "2", "2"],
+    );
+  });
+
   test("a sub-group's items without a label sit first, under the group's heading alone", async () => {
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
