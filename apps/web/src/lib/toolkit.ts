@@ -8,6 +8,7 @@
  * @module
  */
 
+import { gearKey } from "@markurtz/media-contract/gear";
 import type { Toolkit } from "./content/schema";
 
 type Section = Toolkit["sections"][number];
@@ -56,16 +57,9 @@ export const gearId = (card: string, name: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "")}`;
 
-/** A gear name as it's matched: lower case, single spaces, a camera's "Canon" left off. */
-const norm = (name: string): string =>
-  name
-    .toLowerCase()
-    .replaceAll(/\s+/g, " ")
-    .trim()
-    .replace(/^canon /, "");
-
 /**
- * Every piece of gear on Toolkit's page, by its name as it's matched, in the page's order.
+ * Every piece of gear on Toolkit's page, by its name as it's matched (gearKey), in the page's
+ * order. An item's `exif` names, such as a phone's own name for itself, find it too.
  *
  * @param toolkit The toolkit file.
  * @returns The gear, by name.
@@ -75,10 +69,15 @@ export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
     toolkitSections(toolkit).flatMap((s) =>
       s.cards.flatMap((c) =>
         c.groups.flatMap((g) =>
-          g.items.map((it): [string, Gear] => [
-            norm(it.name),
-            { name: it.name, card: c.id, id: gearId(c.id, it.name), past: g.past === true },
-          ]),
+          g.items.flatMap((it): [string, Gear][] => {
+            const gear = {
+              name: it.name,
+              card: c.id,
+              id: gearId(c.id, it.name),
+              past: g.past === true,
+            };
+            return [it.name, ...(it.exif ?? [])].map((n) => [gearKey(n), gear]);
+          }),
         ),
       ),
     ),
@@ -92,8 +91,8 @@ export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
  * @returns The gear.
  */
 export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string[]): Gear[] => {
-  const wanted = new Set(names.map(norm));
-  return [...index].filter(([k]) => wanted.has(k)).map(([, g]) => g);
+  const wanted = new Set(names.map(gearKey));
+  return [...new Set([...index].filter(([k]) => wanted.has(k)).map(([, g]) => g))];
 };
 
 /**
@@ -105,7 +104,7 @@ export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string
  */
 export const gearIssues = (index: ReadonlyMap<string, Gear>, names: readonly string[]): string[] =>
   names
-    .filter((n) => !index.has(norm(n)))
+    .filter((n) => !index.has(gearKey(n)))
     .map((n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`);
 
 /**

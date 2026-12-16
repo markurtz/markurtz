@@ -10,6 +10,7 @@
  */
 
 import { content, recipes, workPath } from "./content";
+import { gearKey } from "@markurtz/media-contract/gear";
 import { albumGearNames, gearFor, gearIndex, type Gear } from "./toolkit";
 
 /** One page that uses gear from Toolkit. */
@@ -60,3 +61,11 @@ export const gearUses: readonly GearUse[] = [
  * @returns Its use, or undefined.
  */
 export const gearUse = (path: string): GearUse | undefined => gearUses.find((u) => u.path === path);
+
+/**
+ * The gear Toolkit lists under a name, as a photo records it.
+ *
+ * @param name A camera's or lens's name, such as `Canon EOS R5m2`.
+ * @returns The gear, or undefined when Toolkit doesn't list it.
+ */
+export const gearNamed = (name: string): Gear | undefined => GEAR.get(gearKey(name));

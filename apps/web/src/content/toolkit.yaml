@@ -1,5 +1,8 @@
 # Toolkit (/toolkit/): the gear I use, in sections named after the site's own. Each card opens to
 # show its groups. The Studio cards must agree with the Studio kit line and each album's camera facts.
+# `media sync` names each photo's camera and lens as this file does, and adds a camera or lens it
+# doesn't list yet. `exif` lists the names a camera writes into its photos, where they differ from
+# the item's, so those photos find it.
 updated: December 2026
 sections:
   - id: professional
@@ -35,7 +38,7 @@ sections:
               - {name: "Apple Vision Pro", why: "M5."}
           - name: Every day
             items:
-              - {name: "Google Pixel 11 Pro XL, Pixel Watch 5 and WHOOP"}
+              - {name: "Google Pixel 11 Pro XL, Pixel Watch 5 and WHOOP", exif: ["Google Pixel 11 Pro XL"]}
       - id: software
         name: Software
         art: software
@@ -120,7 +123,7 @@ sections:
               - {name: "EOS R50 V"}
           - name: Action and 360
             items:
-              - {name: "Insta360 X4, X5 and X6, GO 3S, GO Ultra and Luna Ultra"}
+              - {name: "Insta360 X4, X5 and X6, GO 3S, GO Ultra and Luna Ultra", exif: ["Insta360 X4", "Insta360 X5", "Insta360 X6", "Insta360 GO 3S", "Insta360 GO Ultra", "Insta360 Luna Ultra"]}
           - name: Carry and store
             items:
               - {name: "Memory", why: "SanDisk SD and microSD, Lexar CFexpress where the camera takes it."}

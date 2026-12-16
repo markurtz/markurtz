@@ -26,9 +26,11 @@ import { readFiles } from "../meta/engine.ts";
 import type { Read } from "../meta/facts.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
-import { count, EXIT } from "../shared/output.ts";
+import { andList, count, EXIT } from "../shared/output.ts";
 import { paths, text, withExifTool } from "../shared/run.ts";
 import { contentDir } from "../shared/site.ts";
+import { cameraOf } from "../sync/record.ts";
+import { recordName } from "./gear.ts";
 import { itemFileOf, lastOrder, writeItemFile } from "./items.ts";
 import { emptyRecord, readRecord, recordPath, withRun, writeRecord } from "./records.ts";
 
@@ -113,8 +115,8 @@ export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts
     first: timed[0]?.facts.taken,
     last: timed.at(-1)?.facts.taken,
     towns: [...towns.values()],
-    cameras: distinct(reads.map((r) => r.info.model)),
-    lenses: distinct(reads.map((r) => r.info.lens)),
+    cameras: distinct(reads.map((r) => recordName(cameraOf(r.info)))),
+    lenses: distinct(reads.map((r) => recordName(r.info.lens))),
     videos: reads.filter((r) => r.info.kind === "video").length,
     cover: cover ? basename(cover.info.file) : undefined,
     tags: [...tagCount].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
@@ -137,10 +139,6 @@ export const datesText = (first: string, last: string): string => {
   if (a.m !== b.m) return `${a.m} ${a.d}–${b.m} ${b.d}, ${a.y}`;
   return a.d === b.d ? `${a.m} ${a.d}, ${a.y}` : `${a.m} ${a.d}–${b.d}, ${a.y}`;
 };
-
-/** A list as words: `A`, `A and B`, `A, B and C`. */
-export const andList = (items: readonly string[]): string =>
-  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 /**
  * Which part of the world a country is in, for Studio's region filter: its countries' two-letter

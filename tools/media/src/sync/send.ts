@@ -34,6 +34,8 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { folderTitle, newCommand, slugOf } from "../catalog/new.ts";
+import { albumGear, learnGear, newGearText, type Shot } from "../catalog/gear.ts";
+import { editFacts, itemFileOf, readFacts } from "../catalog/items.ts";
 import { learnTags } from "../catalog/labels.ts";
 import {
   allRecords,
@@ -50,7 +52,7 @@ import { Gazetteer } from "../meta/places.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { count, EXIT } from "../shared/output.ts";
+import { andList, count, EXIT } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
 import { paths, text, withExifTool } from "../shared/run.ts";
 import { clientFromEnv } from "../shared/client.ts";
@@ -62,7 +64,16 @@ import { makeCover, MADE_PDF } from "./make/pdf.ts";
 import { MADE_VIDEO, makeFilm, type Probe } from "./make/video.ts";
 import { changes, diffItem, matchItem, uploads, type Diff, type Step } from "./match.ts";
 import { readFolder } from "./read.ts";
-import { entryFor, fileTags, gapsOf, madeOf, type Made, type Upload } from "./record.ts";
+import {
+  cameraOf,
+  entryFor,
+  fileTags,
+  gapsOf,
+  isShot,
+  madeOf,
+  type Made,
+  type Upload,
+} from "./record.ts";
 import { passes, ruleFor, ruleText, SELECT_FLAGS } from "./select.ts";
 
 const HINT = "media sync --help";
@@ -158,6 +169,8 @@ interface ItemResult {
   readonly notPassing: number[];
   readonly gaps: Record<string, string[]>;
   readonly newTags: string[];
+  /** Cameras and lenses Toolkit didn't list: added to it, or to add by hand. */
+  readonly newGear: string[];
   readonly kept: string[];
   readonly sent: boolean;
   /** Whether it stopped on gaps. */
@@ -320,6 +333,11 @@ const sendItem = async (
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
   );
+  const shots: Shot[] = todo
+    .map((s) => s.candidate as Upload)
+    .filter((u) => isShot(u.kind))
+    .map((u) => ({ camera: cameraOf(u.info), lens: u.info?.lens }));
+  const newGear = learnGear(shots, true).map(newGearText);
   const result = (sent: boolean, stopped = false): ItemResult => ({
     path: path as string,
     rule: `${ruleText(rule)} (${from})`,
@@ -328,6 +346,7 @@ const sendItem = async (
     notPassing: diff.notPassing.map((f) => f.n),
     gaps,
     newTags,
+    newGear,
     kept,
     sent,
     stopped,
@@ -341,6 +360,7 @@ const sendItem = async (
   for (const s of diff.steps) if (s.outcome !== "same") output.line(stepLine(s));
   for (const k of kept) output.line(`  kept    ${k}`);
   if (newTags.length) output.line(`  new tags: ${newTags.join(", ")}`);
+  for (const g of newGear) output.line(`  new gear: ${g}`);
   for (const f of diff.notPassing)
     output.error(
       `${path}: ${fileNumber(f.n)} ${f.name} is on the site but no longer passes the rule; to take it off: media sync remove ${path} ${fileNumber(f.n)}`,
@@ -348,7 +368,7 @@ const sendItem = async (
   const gapNames = Object.keys(gaps);
   if (gapNames.length) {
     const all = [...new Set(Object.values(gaps).flat())];
-    for (const name of gapNames) output.error(`${name}: no ${andText(gaps[name] as string[])}`);
+    for (const name of gapNames) output.error(`${name}: no ${andList(gaps[name] as string[])}`);
     if (flags["allow-gaps"] !== true) {
       output.error(
         [
@@ -383,6 +403,7 @@ const sendItem = async (
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     false,
   );
+  learnGear(shots, false);
   let current: MediaRecord = item;
   const save = (f: RecordFile): void => {
     current = withFile(current, f);
@@ -404,6 +425,7 @@ const sendItem = async (
   const counts = countsOf(diff.steps);
   const ran = withRun(current, ctx.line ?? "media sync", [
     ...(newTags.length ? [`new tags: ${newTags.join(", ")}`] : []),
+    ...newGear.map((g) => `new gear: ${g}`),
     ...(gapNames.length ? [`sent with gaps: ${gapNames.join(", ")}`] : []),
   ]);
   const [run, ...older] = ran.runs;
@@ -418,15 +440,27 @@ const sendItem = async (
       ...older,
     ],
   });
+  if (item.kind === "album") fillAlbumGear(ctx, path, current);
   output.summary(
     `${path}: ${countsText(counts)}. Sent ${count(up.length, "file")}. Commit its record, and the site shows them on its next deploy.`,
   );
   return result(true);
 };
 
-/** A list as words: "time, place and alt text". */
-const andText = (items: readonly string[]): string =>
-  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+/**
+ * An album's camera and lenses facts, from what its files were taken with, so they are never typed.
+ * A fact no file names (a phone that writes no lens) stays as it was.
+ */
+const fillAlbumGear = (ctx: Context, path: string, record: MediaRecord): void => {
+  const file = itemFileOf({ kind: "album", slug: (parseItemPath(path) as { slug: string }).slug });
+  if (!file || !existsSync(file)) return;
+  const facts = albumGear(record.files);
+  const was = readFacts(file);
+  const changed = Object.fromEntries(Object.entries(facts).filter(([k, v]) => was[k] !== v));
+  if (!Object.keys(changed).length) return;
+  editFacts(file, changed);
+  for (const [k, v] of Object.entries(changed)) ctx.output.line(`  album's ${k}: ${String(v)}`);
+};
 
 const run = async (ctx: Context): Promise<number> => {
   const { output, flags } = ctx;

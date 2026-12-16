@@ -368,8 +368,15 @@ export const schemasFor = (labels: Labels) => {
 /** A link name inside a page: lower case, words joined by hyphens. */
 const anchor = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
-/** One thing in a toolkit group: its name, and what it is or why I use it. */
-const toolkitItem = z.strictObject({ name: text, why: text.optional() });
+/**
+ * One thing in a toolkit group: its name, what it is or why I use it, and `exif`, other names its
+ * photos give it (a phone's name for itself), so they find it here.
+ */
+const toolkitItem = z.strictObject({
+  name: text,
+  why: text.optional(),
+  exif: z.array(text).optional(),
+});
 
 /**
  * `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show

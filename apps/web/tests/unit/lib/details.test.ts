@@ -105,6 +105,9 @@ describe("photoChips", { tags: ["sanity"] }, () => {
       "penguin",
       "aurora",
     ]);
+    // Toolkit lists the camera, so it opens there with the album's gear marked; the lens it doesn't.
+    expect(chips[2]?.href).toMatch(/^toolkit\/\?for=studio\/albums\/[^#]+#cameras-eos-r8$/);
+    expect(chips[3]?.href).toBeUndefined();
     expect(chips.at(-2)?.href).toBe("studio/?tag=penguin#tag-penguin");
     expect(chips.at(-1)?.href).toBeUndefined();
   });

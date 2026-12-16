@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Cameras and lenses by name, as Toolkit lists them and as photos record them. A camera writes its
+ * own short name into each photo ("Canon EOS R5m2" for the EOS R5 Mark II), so the media command
+ * and the site turn both sides into one key before they compare them.
+ *
+ * @module
+ */
+
+const MARKS = ["", "", "II", "III", "IV", "V"];
+
+/**
+ * A camera's or lens's name as people write it: Canon's short Mark (`EOS R5m2`) spelled out, and
+ * spaces made single.
+ *
+ * @param raw The name, as a photo or a list gives it.
+ * @returns The name, the maker kept as given.
+ */
+export const gearName = (raw: string): string =>
+  raw
+    .trim()
+    .replaceAll(/\s+/g, " ")
+    .replace(
+      /^((?:Canon )?EOS \S+?)m(\d)$/i,
+      (_, model: string, mark: string) => `${model} Mark ${MARKS[Number(mark)] ?? mark}`,
+    );
+
+/**
+ * The key two names are compared by: the name as gearName writes it, in lower case, without
+ * Canon's name in front (Toolkit's Canon card says it once for every body and lens).
+ *
+ * @param name A camera's or lens's name.
+ * @returns Its key.
+ */
+export const gearKey = (name: string): string =>
+  gearName(name)
+    .toLowerCase()
+    .replace(/^canon /, "");

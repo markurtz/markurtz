@@ -137,7 +137,8 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       n: 3,
       name: "a.jpg",
       version: "0123abcd",
-      camera: "Canon EOS R8",
+      // Toolkit's name for the camera; a lens it doesn't list keeps its own.
+      camera: "EOS R8",
       lens: "RF24-105mm",
       exposure: { focal: 35, aperture: 8, shutter: "1/500", iso: 100 },
       title: "Gentoo",

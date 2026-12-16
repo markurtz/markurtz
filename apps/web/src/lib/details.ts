@@ -9,7 +9,7 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import { gearUse, type GearUse } from "./gear";
+import { gearNamed, gearUse, type GearUse } from "./gear";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute } from "./config";
 import type { Post, Project, Recipe, Work } from "./content";
@@ -111,6 +111,19 @@ export const albumChips = (
   ]);
 };
 
+/**
+ * A photo's camera or lens as a chip: Toolkit's name for it, opening Toolkit at it with the album's
+ * gear marked, or the name as recorded when Toolkit doesn't list it.
+ */
+const gearChip = (ctx: PageContext, s: Work, name: string | undefined): DetailChip => {
+  const gear = name ? gearNamed(name) : undefined;
+  return {
+    text: gear?.name ?? name ?? "",
+    href: gear && ctx.href(`toolkit/?for=${workPath(s).replace(/\/$/, "")}#${gear.id}`),
+    icon: "camera",
+  };
+};
+
 /** The exposure settings of a photo in one chip's words, such as "1/1000 s · f/8 · ISO 200". */
 const settingsOf = (record: Parameters<typeof photoDetails>[0]): string =>
   record?.exposure ? photoDetails({ exposure: record.exposure }).join(" · ") : "";
@@ -133,8 +146,8 @@ export const photoChips = (
   return shown([
     { text: stPlace(s, false), icon: "pin" },
     { text: taken ?? s.dates },
-    { text: record?.camera ?? "", icon: "camera" },
-    { text: record?.lens ?? "", icon: "camera" },
+    gearChip(ctx, s, record?.camera),
+    gearChip(ctx, s, record?.lens),
     { text: settingsOf(record) },
     ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) => ({
       text: tag.name,
