@@ -608,6 +608,9 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(dry.out).toContain(
       'new gear: Google Pixel 9 Pro (not on Toolkit: add {name: "Google Pixel 9 Pro"}',
     );
+    expect(dry.out).toContain(
+      "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+    );
     expect(content(site, "toolkit.yaml")).toBe(toolkit);
 
     expect(await run(["sync", d, "--to", ANT, "--yes"])).toMatchObject({ code: 0 });
@@ -631,7 +634,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(album["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
     expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
     expect(record(ANT).runs[0]).toMatchObject({
-      notes: expect.arrayContaining([expect.stringContaining("new gear: EOS R6 Mark II")]),
+      notes: expect.arrayContaining([
+        expect.stringContaining("new gear: EOS R6 Mark II"),
+        "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+      ]),
     });
 
     // Run again: nothing is new, and the album's facts already say it.
@@ -671,6 +677,16 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
     const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
     expect(back["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
+
+    // Taking out the only R6 picture takes the R6 off the album's facts.
+    const removed = await run(["sync", "remove", ANT, "3", "--yes"]);
+    expect(removed.out).toContain("album's camera: EOS R5 Mark II and Google Pixel 9 Pro");
+    expect(record(ANT).runs[0]).toMatchObject({
+      notes: [
+        "album's camera: EOS R5 Mark II and Google Pixel 9 Pro",
+        "album's lenses: RF100-500mm F4.5-7.1 L IS USM",
+      ],
+    });
   });
 });
 

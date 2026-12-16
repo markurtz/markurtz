@@ -45,7 +45,8 @@ const showFor = (): void => {
     : null;
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   const settle = (): void => {
-    (named ?? used[0])?.closest(".tk-kind")?.scrollIntoView({ block: "start" });
+    if (named) named.scrollIntoView({ block: "center" });
+    else used[0]?.closest(".tk-kind")?.scrollIntoView({ block: "start" });
     line.focus({ preventScroll: true });
   };
   if (document.readyState === "complete") settle();

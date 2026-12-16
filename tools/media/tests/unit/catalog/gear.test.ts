@@ -45,6 +45,10 @@ describe("where new gear goes", { tags: ["sanity"] }, () => {
     expect(homeOf("lens", "RF-S55-210mm F5-7.1 IS STM")?.group).toBe("APS-C");
     expect(homeOf("lens", "Canon RF-S10-18mm F4.5-6.3 IS STM")?.group).toBe("APS-C");
     expect(homeOf("lens", "Canon RF15-35mm F2.8 L IS USM")?.group).toBe("Wide");
+    expect(homeOf("lens", "RF 15-35mm F2.8 L IS USM")?.group).toBe("Wide");
+    expect(homeOf("lens", "EF 100-400mm f/4.5-5.6L IS II USM")?.group).toBe("Telephoto");
+    // A Canon file with no Make tag names only its model.
+    expect(homeOf("camera", "EOS R6 Mark II")?.group).toBe("Canon bodies");
     expect(homeOf("lens", "EF-S10-18mm f/4.5-5.6 IS STM")?.group).toBe("APS-C");
     expect(homeOf("lens", "Pixel 9 Pro back camera 6.9mm f/1.68")).toBeUndefined();
   });
@@ -84,6 +88,8 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     const bare = mkdtempSync(join(tmpdir(), "media-bare-"));
     vi.stubEnv("MEDIA_SITE", bare);
     expect(recordName("Canon EOS R5m2")).toBe("EOS R5 Mark II");
+    // Nowhere to add it: it is only listed, and sync goes on.
+    expect(learnGear([{ camera: "Canon EOS R5m2" }], false)).toEqual([{ name: "EOS R5 Mark II" }]);
     rmSync(bare, { recursive: true });
   });
 

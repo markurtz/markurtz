@@ -10,6 +10,7 @@
  */
 
 import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
+import { albumFactsFor, factNotes, showFacts, writeFacts } from "../catalog/album-gear.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
@@ -80,6 +81,9 @@ const run = async (ctx: Context): Promise<number> => {
   if (!record) throw new Error(`${item.path} has no record, so it has no files to remove`);
   const gone = named(record, rest, item.path);
   for (const f of gone) output.line(`  removed  ${fileNumber(f.n)}  ${f.name}`);
+  const kept = without(record, gone);
+  const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files) : undefined;
+  if (facts) showFacts(ctx, facts);
   const result = { path: item.path, removed: gone.map((f) => f.n) };
   if (!(await goAhead(ctx, `Remove ${count(gone.length, "file")} from ${item.path}?`))) {
     output.summary(
@@ -88,7 +92,8 @@ const run = async (ctx: Context): Promise<number> => {
     output.result({ ...result, written: false });
     return EXIT.ok;
   }
-  const ran = withRun(without(record, gone), ctx.line ?? "media sync remove", []);
+  writeFacts(facts);
+  const ran = withRun(kept, ctx.line ?? "media sync remove", factNotes(facts));
   const [latest, ...older] = ran.runs;
   writeRecord(item.path, {
     ...ran,

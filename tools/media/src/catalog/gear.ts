@@ -14,7 +14,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isMap, isSeq, parseDocument, Scalar, type Document, type YAMLMap } from "yaml";
+import { Document, isMap, isSeq, parseDocument, Scalar, type YAMLMap } from "yaml";
 import { gearKey, gearName } from "@markurtz/media-contract/gear";
 import { andList } from "../shared/output.ts";
 import { contentDir } from "../shared/site.ts";
@@ -112,13 +112,14 @@ export const homeOf = (
 ): { card: string; group: string } | undefined => {
   if (kind === "camera") {
     if (ACTION.test(name)) return { card: "cameras", group: "Action and 360" };
-    const maker = /^canon /i.test(name) ? "Canon" : undefined;
+    // A Canon body, named with its maker or (with no Make tag) as just its EOS model.
+    const maker = /^(canon )?eos /i.test(name) || /^canon /i.test(name) ? "Canon" : undefined;
     return maker && { card: "cameras", group: `${maker} bodies` };
   }
   const lens = name.replace(/^canon /i, "");
   if (!/^(RF|EF)/.test(lens)) return undefined;
   if (/^(RF|EF)-S/.test(lens)) return { card: "lenses", group: "APS-C" };
-  const wide = Number(/^[A-Z-]+(\d+)/.exec(lens)?.[1]);
+  const wide = Number(/^[A-Z-]+\s*(\d+)/.exec(lens)?.[1]);
   if (wide <= 16) return { card: "lenses", group: "Wide" };
   return { card: "lenses", group: wide >= 100 ? "Telephoto" : "Standard" };
 };
@@ -157,7 +158,8 @@ const CARD_NAMES: Record<string, string> = { cameras: "Cameras", lenses: "Lenses
  * @returns The new gear, in the order it was found.
  */
 export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
-  const doc = open();
+  // A site with no Toolkit file only hears of its gear.
+  const doc = existsSync(file()) ? open() : new Document({});
   const known = new Set(toolkitNames(doc).keys());
   const fresh: NewGear[] = [];
   const seen = (kind: "camera" | "lens", raw: string | undefined): void => {

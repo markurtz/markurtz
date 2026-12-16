@@ -34,9 +34,9 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { folderTitle, newCommand, slugOf } from "../catalog/new.ts";
-import { albumGear, learnGear, newGearText, type Shot } from "../catalog/gear.ts";
+import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
+import { albumFactsFor, factNotes, showFacts, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { editFacts, itemFileOf, readFacts } from "../catalog/items.ts";
 import { learnTags } from "../catalog/labels.ts";
 import {
   allRecords,
@@ -395,8 +395,22 @@ const sendItem = async (
     }
   }
   const up = todo.filter((s) => uploads(s.outcome));
+  // The album's facts, from its record as this run leaves it: changed files as they are now.
+  const facts =
+    item.kind === "album"
+      ? albumFactsFor(
+          path,
+          diff.steps.flatMap((s): Shot[] => {
+            const u = s.candidate as Upload | undefined;
+            if (u && changes(s.outcome))
+              return isShot(u.kind)
+                ? [{ camera: recordName(cameraOf(u.info)), lens: recordName(u.info?.lens) }]
+                : [];
+            return s.before ? [s.before] : [];
+          }),
+        )
+      : undefined;
   if (!todo.length) {
-    const facts = item.kind === "album" ? albumFactsFor(path, item) : undefined;
     if (!newGear.length && !facts) {
       output.summary(`${path}: ${countsText(countsOf(diff.steps))}. Nothing to send.`);
       return result(false);
@@ -405,12 +419,12 @@ const sendItem = async (
     const done = await goAhead(ctx, `No files to send. Bring ${path}'s gear up to date?`);
     if (done) {
       learnGear(shots, false);
-      if (facts) editFacts(facts.file, facts.changed);
+      writeFacts(facts);
       writeRecord(
         path,
         withRun(item, ctx.line ?? "media sync", [
           ...newGear.map((g) => `new gear: ${g}`),
-          ...Object.entries(facts?.changed ?? {}).map(([k, v]) => `album's ${k}: ${v}`),
+          ...factNotes(facts),
         ]),
       );
     }
@@ -419,6 +433,7 @@ const sendItem = async (
     );
     return result(false);
   }
+  if (facts) showFacts(ctx, facts);
   const question = up.length
     ? `Send ${count(up.length, "file")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its record` : ""}?`
     : `Update ${count(todo.length, "file")} in ${path}'s record?`;
@@ -434,7 +449,6 @@ const sendItem = async (
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     false,
   );
-  learnGear(shots, false);
   let current: MediaRecord = item;
   const save = (f: RecordFile): void => {
     current = withFile(current, f);
@@ -453,10 +467,14 @@ const sendItem = async (
     bar.tick(u.name);
   });
   bar.done();
+  // Toolkit and the album's facts change once every file is sent, with the run that says so.
+  learnGear(shots, false);
+  writeFacts(facts);
   const counts = countsOf(diff.steps);
   const ran = withRun(current, ctx.line ?? "media sync", [
     ...(newTags.length ? [`new tags: ${newTags.join(", ")}`] : []),
     ...newGear.map((g) => `new gear: ${g}`),
+    ...factNotes(facts),
     ...(gapNames.length ? [`sent with gaps: ${gapNames.join(", ")}`] : []),
   ]);
   const [run, ...older] = ran.runs;
@@ -471,41 +489,10 @@ const sendItem = async (
       ...older,
     ],
   });
-  const facts = item.kind === "album" ? albumFactsFor(path, current) : undefined;
-  if (facts) {
-    editFacts(facts.file, facts.changed);
-    showFacts(ctx, facts);
-  }
   output.summary(
     `${path}: ${countsText(counts)}. Sent ${count(up.length, "file")}. Commit its record, and the site shows them on its next deploy.`,
   );
   return result(true);
-};
-
-/** An album file's camera and lenses facts that its files say otherwise. */
-interface AlbumFacts {
-  readonly file: string;
-  readonly changed: Record<string, string>;
-}
-
-/**
- * An album's camera and lenses facts, from what its files were taken with, so they are never typed.
- * A fact no file names (a phone that writes no lens) stays as it was.
- *
- * @returns The facts that differ from the album file's, or undefined when none do.
- */
-const albumFactsFor = (path: string, record: MediaRecord): AlbumFacts | undefined => {
-  const file = itemFileOf({ kind: "album", slug: (parseItemPath(path) as { slug: string }).slug });
-  if (!file || !existsSync(file)) return undefined;
-  const was = readFacts(file);
-  const changed = Object.fromEntries(
-    Object.entries(albumGear(record.files)).filter(([k, v]) => was[k] !== v),
-  );
-  return Object.keys(changed).length ? { file, changed } : undefined;
-};
-
-const showFacts = (ctx: Context, facts: AlbumFacts): void => {
-  for (const [k, v] of Object.entries(facts.changed)) ctx.output.line(`  album's ${k}: ${v}`);
 };
 
 const run = async (ctx: Context): Promise<number> => {

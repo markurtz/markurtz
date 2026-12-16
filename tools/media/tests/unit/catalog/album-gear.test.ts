@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { albumFactsFor, factNotes, writeFacts } from "../../../src/catalog/album-gear.ts";
+import { content, siteCopy } from "../../helpers/site.ts";
+
+const ANT = "studio/albums/antarctica";
+
+beforeEach(() => {
+  vi.stubEnv("MEDIA_SITE", siteCopy());
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
+  test("follow its files, most used first", () => {
+    const facts = albumFactsFor(ANT, [
+      { camera: "EOS R6 Mark II", lens: "RF15-35mm" },
+      { camera: "EOS R6 Mark II", lens: "RF15-35mm" },
+      { camera: "Pixel" },
+    ]);
+    expect(facts?.changed).toEqual({ camera: "EOS R6 Mark II and Pixel", lenses: "RF15-35mm" });
+    expect(factNotes(facts)).toEqual([
+      "album's camera: EOS R6 Mark II and Pixel",
+      "album's lenses: RF15-35mm",
+    ]);
+    writeFacts(facts);
+    expect(
+      albumFactsFor(ANT, [{ camera: "EOS R6 Mark II", lens: "RF15-35mm" }, { camera: "Pixel" }]),
+    ).toBeUndefined();
+    writeFacts(undefined);
+    expect(factNotes(undefined)).toEqual([]);
+  });
+
+  test("keep the names they give while a file names no gear at all", () => {
+    // Antarctica's facts say an EOS R8 and the RF24-240mm; one of its files was never read.
+    const facts = albumFactsFor(ANT, [{ camera: "EOS R6 Mark II", lens: "RF15-35mm" }, {}]);
+    expect(facts?.changed).toEqual({
+      camera: "EOS R6 Mark II and EOS R8",
+      lenses: "RF15-35mm and RF24-240mm F4-6.3 IS USM",
+    });
+    expect(content(process.env["MEDIA_SITE"] as string, "studio/antarctica.yaml")).toContain(
+      "camera: Canon EOS R8",
+    );
+  });
+
+  test("an album with no file of its own, or no gear named, changes nothing", () => {
+    expect(albumFactsFor("studio/albums/nowhere", [{ camera: "EOS R8" }])).toBeUndefined();
+    expect(albumFactsFor(ANT, [{}])).toBeUndefined();
+  });
+});
