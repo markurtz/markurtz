@@ -58,11 +58,11 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                      | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
 | `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                     | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
 | `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                 | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply` |
-| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and its own `gallery`                   |
+| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and the `media` command                 |
 | `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
 | `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                         | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
 
-Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`, `mise run //tools/media:gallery`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
+Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`, `mise run //apps/web:logos`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
 
 Key locations:
 
@@ -90,7 +90,7 @@ Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. `gallery` and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. The `media` command and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable                                                                     | What it does                                                                                                                                                                                                                                       |
 | :--------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -164,6 +164,101 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 2. **The client Worker**, per environment: deploy it (`pnpm --dir apps/api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
 3. **Production's site** is on, since the cut-over from GitHub Pages ([Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages)).
 
+## Photos and films
+
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures, films, PDFs and downloads up and records them. Each runs as `media <group> <command>` anywhere in the repo; `media` alone prints the groups, and every command takes `--help`, `--dry-run`, `--yes`, `--json` and `--quiet`. Nothing keeps state on your machine: sync matches a folder with its record by the files' pixels.
+
+### Set up the bucket (once)
+
+1. **Create the bucket.** In the Cloudflare dashboard, open R2 and create a bucket named `markurtz-media` (Standard storage, automatic location). Leave its `r2.dev` public address turned off.
+
+2. **Connect the domain.** In the bucket's Settings, under Custom Domains, connect `media.markurtz.com`. This needs markurtz.com's DNS on Cloudflare. Wait until the domain shows Active.
+
+3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
+
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and `media` refuses to upload when `CI` is set.
+
+   ```bash
+   MEDIA_DRIVER=r2
+   R2_ACCOUNT_ID=<account id>
+   R2_BUCKET=markurtz-media
+   R2_ACCESS_KEY_ID=<access key id>
+   R2_SECRET_ACCESS_KEY=<secret access key>
+   PUBLIC_MEDIA_BASE=https://media.markurtz.com/
+   R2_CLIENT_BUCKET=markurtz-clients
+   ```
+
+5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
+
+### Items and their records
+
+```bash
+media catalog new album --from ~/Pictures/antarctica   # the album's file and its empty record
+media catalog show studio/albums/antarctica      # its facts and numbered files
+media catalog set studio/albums/antarctica --cover 7
+media catalog draft studio/albums/antarctica 5   # one file off the site; live puts it back
+```
+
+A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels. A PDF or other download keeps its own name under its version, `<item>/<number>/<version>/<name>`, and a PDF's cover sits beside it like a picture's copies.
+
+A draft item, or a draft file, is left off every page, search, the sitemap and feeds. `media catalog set --name` gives an item a new short name before its files go up, and the old address redirects.
+
+A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once `media sync <pdf> --to talk <id>` (or `--to paper <id>`) has sent it; a Lab project lists its PDFs and other files under Downloads.
+
+Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
+
+The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+
+### Tag photos in Lightroom
+
+Tags say what a photo shows, who is in it and what it belongs to.
+
+1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
+2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
+3. `media catalog tags` lists every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; `tags rename`, `tags merge` and `tags retire` change them in every record and in the lists.
+
+Tags are public: the pages show them, though the web copies themselves carry none. To keep someone private, leave them untagged.
+
+### Fix the facts in your files
+
+`media meta` works on your files where they are and never uploads. `media meta fix <folder>` fills each file's capture time and zone, a place for files with none (from `--track <gpx>`, then nearby photos, then `--place <town>`), and its town, state and country. Name an originals folder and an exports folder in one run, and each original and its exports get the same facts; where they disagree, the export's win. `media meta show <file>` prints every fact and where it came from.
+
+For alt text, captions and tags in bulk, `media meta sheet <folder> -o edits.csv` writes one row per picture (CSV, or YAML by its extension), and `media meta apply edits.csv` writes the sheet back into the files: a blank cell leaves a fact alone and a single `-` clears it. `--dry-run` shows what any of them would change.
+
+### Send pictures, films and files
+
+1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
+
+2. **Fill the gaps** with `media meta` ([Fix the facts in your files](#fix-the-facts-in-your-files)). sync stops on a picture with no time, zone, place or alt text and prints the command that fills it.
+
+3. **Send them**, looking first:
+
+   ```bash
+   media sync ~/Exports/antarctica --to studio/albums/antarctica --dry-run
+   media sync ~/Exports/antarctica --to studio/albums/antarctica
+   ```
+
+   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item (`media catalog set --select`) or the run (`--rating 4+`, `--label Green`, `--keyword`, `--not-keyword`, `--all`) says otherwise. The default rule is in `tools/media/select.yaml`.
+
+4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
+
+Films, PDFs and 3D, CAD or data files go the same way, from the same folder or their own: the select rule picks pictures only, so every film and file the item takes goes. Films are made into 1080p (and 4K) H.264 copies with a poster, which takes a while for a long film; PDFs get a cover from their first page.
+
+A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
+
+Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
+
+### Keep the host tidy
+
+```bash
+media catalog hosts                  # files a record names but the host lacks, and strays
+media catalog clean --dry-run        # old copies no release still uses
+media catalog fill                   # previews, map pins and licenses a record lacks
+media catalog remove studio/albums/old-trip
+```
+
+`hosts` lists each missing file with the sync command that puts it back, and each stray file (one no record, main's records or a recent release uses); `--delete-stray` deletes those after asking. `clean` deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so clean deletes nothing until the first release with records is out. `remove` takes a whole item away: its record and its own file in the site go, and its copies wait for `clean`. `fill` makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
+
 ## Client galleries
 
 A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `media sync` and `media catalog`, which refuse to run in CI.
@@ -179,7 +274,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
    env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
 
-   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The gallery tool drops it the same way.
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. `media` drops it the same way when it calls wrangler.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>
@@ -234,7 +329,7 @@ A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip,
 
 ### Check the whole flow on dev
 
-Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` makes a sample gallery on the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
+Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample gallery to the dev bucket through `media sync --dev`, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
 
 ### Limits
 
@@ -243,95 +338,6 @@ Workers KV's free plan allows 1,000 writes a day across the whole account, count
 ### Rotate the signing secret
 
 If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then make each live gallery's client links again (`media catalog links` lists them) and send them out. Old links, and the shares made from them, stop at once.
-
-## Photos and films
-
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures, films, PDFs and downloads up and records them.
-
-### Set up the bucket (once)
-
-1. **Create the bucket.** In the Cloudflare dashboard, open R2 and create a bucket named `markurtz-media` (Standard storage, automatic location). Leave its `r2.dev` public address turned off.
-
-2. **Connect the domain.** In the bucket's Settings, under Custom Domains, connect `media.markurtz.com`. This needs markurtz.com's DNS on Cloudflare. Wait until the domain shows Active.
-
-3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for 0.2's client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
-
-4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the helper refuses to upload when `CI` is set.
-
-   ```bash
-   MEDIA_DRIVER=r2
-   R2_ACCOUNT_ID=<account id>
-   R2_BUCKET=markurtz-media
-   R2_ACCESS_KEY_ID=<access key id>
-   R2_SECRET_ACCESS_KEY=<secret access key>
-   PUBLIC_MEDIA_BASE=https://media.markurtz.com/
-   R2_CLIENT_BUCKET=markurtz-clients
-   ```
-
-5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
-
-### Items and their records
-
-```bash
-media catalog new album --from ~/Pictures/antarctica   # the album's file and its empty record
-media catalog show studio/albums/antarctica      # its facts and numbered files
-media catalog set studio/albums/antarctica --cover 7
-media catalog draft studio/albums/antarctica 5   # one file off the site; live puts it back
-```
-
-A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels. A PDF or other download keeps its own name under its version, `<item>/<number>/<version>/<name>`, and a PDF's cover sits beside it like a picture's copies.
-
-A draft item, or a draft file, is left off every page, search, the sitemap and feeds. `media catalog set --name` gives an item a new short name before its files go up, and the old address redirects.
-
-A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once `media sync <pdf> --to talk <id>` (or `--to paper <id>`) has sent it; a Lab project lists its PDFs and other files under Downloads.
-
-Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
-
-The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
-
-### Send pictures, films and files
-
-1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
-
-2. **Fill the gaps** with `media meta fix <folder>` (time, zone and place) and `media meta sheet <folder> -o edits.csv` then `media meta apply edits.csv` (alt text). sync stops on a picture without them and prints the command.
-
-3. **Send them**, looking first:
-
-   ```bash
-   media sync ~/Exports/antarctica --to studio/albums/antarctica --dry-run
-   media sync ~/Exports/antarctica --to studio/albums/antarctica
-   ```
-
-   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item (`media catalog set --select`) or the run (`--rating 4+`, `--label Green`, `--keyword`, `--not-keyword`, `--all`) says otherwise. The default rule is in `tools/media/select.yaml`.
-
-4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
-
-Films, PDFs and 3D, CAD or data files go the same way, from the same folder or their own: the select rule picks pictures only, so every film and file the item takes goes. Films are made into 1080p (and 4K) H.264 copies with a poster, which takes a while for a long film; PDFs get a cover from their first page.
-
-A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
-
-Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
-
-### Keep the host tidy
-
-```bash
-media catalog hosts                  # files a record names but the host lacks, and strays
-media catalog clean --dry-run        # old copies no release still uses
-media catalog fill                   # previews, map pins and licenses a record lacks
-media catalog remove studio/albums/old-trip
-```
-
-`hosts` lists each missing file with the sync command that puts it back, and each stray file (one no record, main's records or a recent release uses); `--delete-stray` deletes those after asking. `clean` deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so clean deletes nothing until the first release with records is out. `remove` takes a whole item away: its record and its own file in the site go, and its copies wait for `clean`. `fill` makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
-
-### Tag photos in Lightroom
-
-Tags say what a photo shows, who is in it and what it belongs to.
-
-1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
-2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
-3. `media catalog tags` lists every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; `tags rename`, `tags merge` and `tags retire` change them in every record and in the lists.
-
-Tags are public: the pages show them, though the web copies themselves carry none. To keep someone private, leave them untagged.
 
 ## Domain and page counts
 

@@ -26,8 +26,8 @@ posts:
   section: [professional, lab, studio]
   sub: [software, research, projects, recipes, experiments, travel]
 # Photo and film tags, one list per group. In Lightroom, file each keyword
-# under a top-level keyword named Subject, People or Theme; media:studio stops on any keyword
-# not listed here. Subjects and themes are lower case; people keep their names' capitals.
+# under a top-level keyword named Subject, People or Theme; media sync adds a keyword it
+# hasn't seen to its list here. Subjects and themes are lower case; people keep their names' capitals.
 media:
   subject: []
   people: []
