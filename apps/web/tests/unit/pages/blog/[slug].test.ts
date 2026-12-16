@@ -37,7 +37,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
     expect(doc.querySelector(".prose strong")?.textContent).toBe("world");
     expect(doc.querySelector(".dv-line")?.textContent).toBe("January 5, 2026 · 3 min read");
-    expect([...doc.querySelectorAll(".dv-chip")].map((c) => c.textContent?.trim())).toEqual([
+    expect([...doc.querySelectorAll(".chip")].map((c) => c.textContent?.trim())).toEqual([
       "Lab",
       "Projects",
     ]);

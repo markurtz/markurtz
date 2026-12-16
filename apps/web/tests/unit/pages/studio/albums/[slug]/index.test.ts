@@ -34,7 +34,7 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     const album = await renderRoute(FILE, { slug: "antarctica" });
     expect(album.body).toContain("EOS R8");
     expect(
-      album.doc.querySelector('.dv-chip[href*="toolkit/?for=studio/albums/antarctica#"]'),
+      album.doc.querySelector('.chip[href*="toolkit/?for=studio/albums/antarctica#"]'),
     ).not.toBeNull();
     expect(album.body).not.toContain("[confirm");
     expect(album.head).toMatch(/content="[^"]*: moments from my trip to /);

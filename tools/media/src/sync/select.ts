@@ -10,6 +10,9 @@
  * @module
  */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parse } from "yaml";
 import { type Facts, TAG_GROUPS } from "../meta/facts.ts";
 import type { Flag } from "../shared/args.ts";
 
@@ -120,4 +123,35 @@ export const parseRule = (text: string): Rule => {
       );
   }
   return rule;
+};
+
+/** Where the default rule lives: tools/media/select.yaml, set once in Lightroom's terms. */
+export const SELECT_FILE = resolve(import.meta.dirname, "../../select.yaml");
+
+/**
+ * The default rule, from select.yaml.
+ *
+ * @throws When the file has no rule, or one that isn't a rule.
+ */
+export const defaultRule = (file = SELECT_FILE): Rule => {
+  const data = parse(readFileSync(file, "utf8")) as { rule?: unknown } | null;
+  if (typeof data?.rule !== "string")
+    throw new Error(`${file} needs a rule, such as "rule: 3+ stars, not private"`);
+  return parseRule(data.rule);
+};
+
+/**
+ * The rule a run uses, and where it came from: the run's flags first, then the item's own rule,
+ * then the default. `--all`, or a rule of "every file", lets every file through.
+ */
+export const ruleFor = (
+  flags: Readonly<Record<string, string | boolean | string[] | undefined>>,
+  itemRule: string | undefined,
+  file = SELECT_FILE,
+): { readonly rule: Rule; readonly from: string } => {
+  if (flags["all"] === true) return { rule: {}, from: "--all" };
+  const typed = ruleFromFlags(flags);
+  if (typed) return { rule: typed, from: "this run's flags" };
+  if (itemRule !== undefined) return { rule: parseRule(itemRule), from: "the item's own rule" };
+  return { rule: defaultRule(file), from: "the default rule (tools/media/select.yaml)" };
 };

@@ -44,7 +44,7 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
 
   test("its chips, Share, and only the tabs that have something", async () => {
     const { doc } = await renderRoute(FILE, { slug: "kitchen-table" });
-    const chips = [...doc.querySelectorAll(".dv-chip")].map((c) => c.textContent?.trim());
+    const chips = [...doc.querySelectorAll(".chip")].map((c) => c.textContent?.trim());
     expect(chips[0]).toBe("2024");
     expect(chips.at(-1)).toBe(t("lab.finished"));
     expect(doc.querySelector(".dv-text [data-share]")).not.toBeNull();
