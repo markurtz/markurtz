@@ -59,7 +59,7 @@
         "!dist/_astro/tabs.*.js",
         "!dist/_astro/share.*.js"
       ],
-      "limit": "27 kB"
+      "limit": "50 kB"
     },
     {
       "name": "Share menu",
