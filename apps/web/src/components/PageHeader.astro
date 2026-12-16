@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The page header, styled after the share banners: the three-part line, a large title with its
+// The page header, styled after the share banners: a large title with its
 // parent as a link before it, a muted line, and the page's art on the right. The art host holds a
 // plain still, so the art runtime sets it up once; the art is decoration (alt="").
 import Held from "./Held.astro";
@@ -12,8 +12,6 @@ import { artImage } from "../lib/assets";
 interface Props {
   /** The way up: the last entry with a path becomes the link before the title. */
   trail?: readonly (readonly [string, string])[] | undefined;
-  /** The three-part line over the title. */
-  kicker?: string | undefined;
   title: string;
   /** The muted line under the title; the `lede` slot takes markup instead. */
   lede?: string | undefined;
@@ -24,7 +22,7 @@ interface Props {
   cls?: string;
 }
 
-const { trail, kicker, title, lede, meta, art, cls = "" } = Astro.props;
+const { trail, title, lede, meta, art, cls = "" } = Astro.props;
 const { ctx } = Astro.locals;
 const key = heroArt(ctx.path, art);
 const still = artImage("heroes", key);
@@ -40,17 +38,6 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
   </div>
   <div class="frame">
     <div class="ph-text">
-      {kicker && (
-        <div class="ph-trail" data-pagefind-ignore>
-          <ol role="list">
-            <li>
-              <span>
-                <Held text={kicker} />
-              </span>
-            </li>
-          </ol>
-        </div>
-      )}
       <h1 class="ph-title">
         {up ? (
           <>

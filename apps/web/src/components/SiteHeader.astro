@@ -39,7 +39,7 @@ const groups = [links.filter((l) => !l.around), links.filter((l) => l.around)];
 const browse = links.filter((l) => !l.around || l.id === "blog");
 ---
 
-<header class="site-head">
+<header class="site-head" data-astro-transition-persist="site-head">
   <div class="frame head-in">
     <Lockup />
     <nav class="primary" aria-label={t("nav.primary")}>

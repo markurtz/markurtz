@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Studio, one page for public and client work: a client's own galleries on top (drawn in the
-// browser from what it saved, so the page holds nothing private), then the public albums under
-// Travels in a timeline fitted to each album's priority, then the camera gear.
-import Btn from "../../components/Btn.astro";
+// Studio, one page for public and client work: Studio's tabs, a client's own galleries (drawn in the
+// browser from what it saved, so the page holds nothing private), then the public albums in a
+// timeline fitted to each album's priority, then the camera gear.
 import Held from "../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ListPage from "../../components/ListPage.astro";
 import Section from "../../components/Section.astro";
-import ViewSwitch from "../../components/ViewSwitch.astro";
+import SectionTabs from "../../components/SectionTabs.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy, workPath, type Work } from "../../lib/content";
@@ -39,21 +38,8 @@ const albumAttrs = (w: Work): Record<string, string> => {
 ---
 
 <Base>
-  <ListPage
-    ownPages
-    copy={copy}
-    items={studioItems(ctx, content.studio)}
-    view="priority"
-    heading={s["travels"]}
-  >
-    <ViewSwitch
-      slot="switch"
-      label={s["travels"] ?? ""}
-      views={[
-        [t("map.timeline"), ctx.href("studio/"), true],
-        [t("map.map"), ctx.href("studio/map/"), false],
-      ]}
-    />
+  <ListPage ownPages copy={copy} items={studioItems(ctx, content.studio)} view="priority">
+    <SectionTabs slot="before" section="studio" />
     {tags.length > 0 && (
       <div class="select tag-pick" slot="tools">
         <label class="vh" for="tag">
@@ -106,12 +92,6 @@ const albumAttrs = (w: Work): Record<string, string> => {
         ))}
       </div>
     )}
-    <Btn
-      slot="actions"
-      href={ctx.href("toolkit/#studio")}
-      label={copy.action ?? ""}
-      lead="camera"
-    />
     <section
       slot="before"
       class="section saved-gals"
@@ -185,8 +165,11 @@ const albumAttrs = (w: Work): Record<string, string> => {
 </Base>
 
 <script>
+  import { everyPage } from "../../scripts/dom";
   import { initSavedGalleries } from "../../scripts/saved-galleries";
   import { initTagFilter } from "../../scripts/tags";
-  initSavedGalleries();
-  initTagFilter();
+  everyPage(() => {
+    initSavedGalleries();
+    initTagFilter();
+  });
 </script>

@@ -1,0 +1,41 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The tab band under a page top: a section's pages, or the parts of one thing, as large
+// underlined tabs across the full width. A section with its own first page puts that page first,
+// set apart by a rule. Lists show their counts. On a phone the band scrolls sideways. Between a
+// section's pages the band switches in place (scripts/tabs.ts); without script each tab is a link.
+import Icon from "@markurtz/icons/Icon.astro";
+import type { Tab } from "../lib/tabs";
+
+interface Props {
+  /** The band's name, for assistive technology. */
+  label: string;
+  /** The tab for the section's own first page, when it has one. */
+  lead?: Tab | undefined;
+  tabs: readonly Tab[];
+  /** The drawings the tabs' pages show, loaded up front so each page the band brings in moves. */
+  art?: readonly string[];
+}
+
+const { label, lead, tabs, art = [] } = Astro.props;
+const { ctx } = Astro.locals;
+const all: readonly (Tab & { first?: boolean })[] = lead
+  ? [{ ...lead, first: true }, ...tabs]
+  : tabs;
+---
+
+<nav class="tab-band" aria-label={label} data-tabs data-tab-art={art.join(" ") || undefined}>
+  <ul class="frame" role="list">
+    {all.map(({ label: text, icon, path, count, first }) => (
+      <li class={first ? "tab-lead" : undefined}>
+        <a href={ctx.href(path)} aria-current={ctx.path === path ? "page" : undefined}>
+          <Icon name={icon} />
+          {text}
+          {count !== undefined && <i>{count}</i>}
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

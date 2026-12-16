@@ -8,7 +8,6 @@ import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "../../../../components/Img.astro";
-import KickLine from "../../../../components/KickLine.astro";
 import LinkBtn from "../../../../components/LinkBtn.astro";
 import Pager from "../../../../components/Pager.astro";
 import StudioUp from "../../../../components/StudioUp.astro";
@@ -25,7 +24,6 @@ import {
   itemSlug,
   photoDetails,
   studioItemsOf,
-  workKick,
   workPath,
   workWhen,
   type Which,
@@ -71,7 +69,6 @@ const tags = key ? tagsOfPhoto(key) : [];
 <Base>
   <article class="item-page">
     <div class="frame item-head">
-      <KickLine text={workKick(s)} />
       <h1 class="h2 item-title">
         <StudioUp />
         <a class="ph-up" href={workHref}>

@@ -63,67 +63,6 @@
   text-align: right;
 }
 
-/* ---------- Lab: its switch, and the empty Experiments list ---------- */
-/* Lab's three lists as root tabs under the page header: larger, underlined and full width, so
-   they read as where you are, apart from the list's own filter pills below */
-.root-tabs {
-  border-bottom: 1px solid var(--color-line);
-}
-.root-tabs ul {
-  display: flex;
-  gap: clamp(20px, 4vw, 40px);
-  margin-top: 0;
-  margin-bottom: 0;
-  overflow-x: auto;
-  list-style: none;
-  scrollbar-width: none;
-}
-.root-tabs a {
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
-  padding: 14px 2px 16px;
-  color: var(--color-ink-muted);
-  font-size: 1.125rem;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-  box-shadow: inset 0 -3px 0 transparent;
-  transition:
-    color var(--duration-fast),
-    box-shadow var(--duration-fast);
-}
-.root-tabs a:hover {
-  color: var(--color-ink);
-  box-shadow: inset 0 -3px 0 var(--color-line);
-}
-.root-tabs a[aria-current="page"] {
-  color: var(--color-ink);
-  box-shadow: inset 0 -3px 0 var(--color-mark);
-}
-.root-tabs .icon {
-  width: 22px;
-  height: 22px;
-}
-.root-tabs i {
-  color: var(--color-ink-muted);
-  font: 500 0.8rem/1 var(--font-mono);
-  font-style: normal;
-}
-@media (max-width: 600px) {
-  .root-tabs a {
-    gap: 8px;
-    font-size: 1rem;
-  }
-  .root-tabs .icon {
-    width: 18px;
-    height: 18px;
-  }
-}
-.root-tabs + .section {
-  padding-top: 32px;
-}
-
 /* ---------- recipe page ---------- */
 /* The header carries the facts as one quiet line and the few actions, Cook mode first; scale,
    servings and units sit at the top of the ingredients, the only thing they change. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Lab's Projects: the root tabs above the list, one card per project, and what's coming.
+// Lab's Projects: the tab band above the list, one card per project, and what's coming.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../../helpers/pages";
 import { labProjects } from "../../../../../src/lib/items";
@@ -9,9 +9,9 @@ import { labProjects } from "../../../../../src/lib/items";
 const FILE = "lab/projects/index.astro";
 
 describe("lab/projects/index.astro", { tags: ["sanity"] }, () => {
-  test("the root tabs sit above the list, apart from its filters, with Projects current", async () => {
+  test("the tab band sit above the list, apart from its filters, with Projects current", async () => {
     const { doc } = await renderRoute(FILE);
-    const tabs = doc.querySelector("nav.root-tabs") as HTMLElement;
+    const tabs = doc.querySelector("nav.tab-band") as HTMLElement;
     expect(tabs.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
       "../../lab/projects/",
     );

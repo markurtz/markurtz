@@ -19,7 +19,7 @@ import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { projectField, projectSmall } from "../../../lib/cards";
-import { pageCopy, type Project } from "../../../lib/content";
+import type { Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
 import { searchWords } from "../../../lib/search";
@@ -31,7 +31,6 @@ const { w } = Astro.props as { w: Project };
 const ctx = pageContext(`lab/projects/${w.slug}/`);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
-const copy = pageCopy("projects");
 /** Its plans and code, below the build. */
 const parts = projectParts(w);
 const plans = [w, ...parts].find((p) => p.sub === "designs");
@@ -51,7 +50,6 @@ const related = labProjects()
         [t("nav.lab"), "lab/projects/"],
         [t("nav.projects"), "lab/projects/"],
       ]}
-      kicker={copy.strings?.["itemKicker"] ?? copy.kicker}
       title={projectField(w, "title")}
       lede={projectField(w, "desc")}
       art="projects"
