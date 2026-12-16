@@ -18,9 +18,9 @@ if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
  {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","laptop","devices","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
- {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","rec-grinder","rec-whisk","experiments","workshop","builds","designs","code","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope"]},
- {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints"]},
- {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code"]}];
+ {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","workshop","builds","designs","code","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle"]},
+ {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints","ph-frame","ph-instant","ph-view"]},
+ {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
    variant, the resting phase, fixed corners */
 const CFG={
@@ -32,8 +32,7 @@ const CFG={
  builds:{jout:[1615,515.63]}};
 /* pictures that tell their own small story (page tops and recipe card placeholders): each subject's script brings its
    settings and its motion, MOT[k](stage, phase, q), which takes the place of the working loop. Its settings replace the
-   table above, and may add env (points the picture reaches while it moves, so field rows stop around them), jin and
-   host (part -> the part it rides with). */
+   table above, and may add env (points the picture reaches while it moves, so field rows stop around them) and jin. */
 const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
@@ -94,7 +93,7 @@ function plan(r,jin,jout,cfg,U){
     else{o.rev=dist(pen,i.b)<dist(pen,i.a);if(p===last||(!last&&p===jout.p&&!left.length))o.rev=dist([jout.x,jout.y],i.a)<dist([jout.x,jout.y],i.b);pen=o.rev?i.a:i.b;}
     segs.push(o);}
   const side=p=>{const i=info(p);return {p,L:LEN.get(p),rev:!i.closed&&i.a[0]>i.b[0],s0:0,closed:i.closed,kids:[]};};
-  for(const k of kids){let h=segs[0],bd=1e9;for(const o of segs){const d=near(o.p,k.c).d;if(d<bd){bd=d;h=o;}}const hk=cfg.host&&cfg.host[r.parts.indexOf(k)];if(hk!=null)h=segs.find(o=>o.p===r.parts[hk])||h;const ko=side(k);if(!ko.closed&&!h.closed){const hs=h.rev?info(h.p).b:info(h.p).a,i=info(k);ko.rev=dist(hs,i.b)<dist(hs,i.a);}h.kids.push(ko);}
+  for(const k of kids){let h=segs[0],bd=1e9;for(const o of segs){const d=near(o.p,k.c).d;if(d<bd){bd=d;h=o;}}const ko=side(k);if(!ko.closed&&!h.closed){const hs=h.rev?info(h.p).b:info(h.p).a,i=info(k);ko.rev=dist(hs,i.b)<dist(hs,i.a);}h.kids.push(ko);}
   let tot=0;segs.forEach(o=>{o.E=o.split?o.L/2:o.L;o.a0=tot;tot+=o.E;o.a1=tot;});segs.forEach(o=>{o.a0/=tot||1;o.a1/=tot||1;});segs.len=tot;
   segs.content=r.parts.filter((p,i)=>skip.includes(i)).map(side);return segs;
 }
