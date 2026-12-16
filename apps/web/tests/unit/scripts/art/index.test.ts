@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
 import { artSubjects, initArt, tabArt } from "../../../../src/scripts/art";
+import { withScript } from "../../../../src/scripts/art/art-subjects";
 
 const page = (html: string): HTMLElement => {
   const root = document.createElement("div");
@@ -31,8 +32,11 @@ describe("the art loader", { tags: ["sanity"] }, () => {
     expect(artSubjects(root)).toEqual(["blog", "studio"]);
   });
 
-  test("skips a subject with no script", () => {
-    expect(artSubjects(page('<div data-page-art="nowhere"></div>'))).toEqual([]);
+  test("keeps only subjects with a script, and loads nothing when none has one", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(withScript(["blog", "nowhere", "talk-mic"])).toEqual(["blog", "talk-mic"]);
+    await initArt(page('<div data-page-art="nowhere"></div>'));
+    expect("Field2" in window).toBe(false);
   });
 
   test("loads nothing for a visitor who asked for less motion: the stills stay", async () => {
@@ -42,8 +46,8 @@ describe("the art loader", { tags: ["sanity"] }, () => {
     expect("Field2" in window).toBe(false);
   });
 
-  test("reads the drawings a tab band names for its other pages, keeping those with a script", () => {
-    const root = page('<nav data-tab-art="research nowhere speaking"></nav><nav></nav>');
+  test("reads the drawings a tab band names for its other pages", () => {
+    const root = page('<nav data-tab-art="research speaking"></nav><nav></nav>');
     expect(tabArt(root)).toEqual(["research", "speaking"]);
   });
 

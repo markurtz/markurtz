@@ -210,6 +210,8 @@ export const ui = {
     "lab.finished": "Done",
     "lab.relatedTitle": "More from the lab",
     "lab.seeAll": "More projects",
+    "download.pages": "{n} pages",
+    "download.page": "1 page",
     "recipe.serves": "Serves {n}",
     "recipe.prep": "Prep",
     "recipe.cook": "Cook",
@@ -334,7 +336,6 @@ export const ui = {
     "studio.photos": "{n} photos",
     "studio.photosSoon": "No photos posted yet",
     "studio.video": "Video",
-    "art.grid": "A grid of storage modules",
     "lab.plansSoon": "Plans not posted yet",
   },
 } as const;

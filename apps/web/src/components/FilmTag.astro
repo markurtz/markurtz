@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A film player, or the placeholder image while the film has no file.
+// A film player, or the placeholder image while the film has no file. A film with a 4K copy
+// plays it on screens wider than 1920 px, and its 1080p copy everywhere else.
 import { fill } from "../lib/cards";
 import type { FilmSource } from "../lib/html";
-import { unmark } from "../lib/html";
+import { BIG_SCREEN, unmark } from "../lib/html";
 
 interface Props {
   film: FilmSource;
@@ -21,15 +22,22 @@ const name = unmark(label);
 ---
 
 {film.src ? (
-  <video
-    controls
-    playsinline
-    preload="none"
-    poster={film.poster}
-    src={film.src}
-    {...size}
-    aria-label={name}
-  />
+  film.big ? (
+    <video controls playsinline preload="none" poster={film.poster} {...size} aria-label={name}>
+      <source src={film.big} type="video/mp4" media={BIG_SCREEN} />
+      <source src={film.src} type="video/mp4" />
+    </video>
+  ) : (
+    <video
+      controls
+      playsinline
+      preload="none"
+      poster={film.poster}
+      src={film.src}
+      {...size}
+      aria-label={name}
+    />
+  )
 ) : (
   <img src={film.poster} {...size} alt={fill("studio.soon", { label: name })} decoding="async" />
 )}

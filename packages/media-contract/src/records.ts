@@ -15,7 +15,7 @@
  */
 
 import { z } from "zod";
-import { MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
+import { FILM_COPIES, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
 
 /** Where the records live, from the site's folder (apps/web). */
 export const RECORDS_DIR = "src/content/media";
@@ -179,6 +179,8 @@ export const recordFileSchema = z.strictObject({
   height: z.number().int().positive().optional(),
   /** The widths of its web copies. */
   widths: z.array(z.number().int().positive()).min(1).optional(),
+  /** A film's copies, by their short side in pixels: 1080, and 2160 for a 4K film. */
+  copies: z.array(z.literal(FILM_COPIES)).min(1).optional(),
   /** A film's length, as m:ss. */
   duration: z
     .string()
@@ -186,8 +188,13 @@ export const recordFileSchema = z.strictObject({
     .optional(),
   /** A PDF's page count. */
   pages: z.number().int().positive().optional(),
-  /** Its size in bytes, for a download. */
+  /** Its size in bytes, for a PDF or other download. */
   bytes: z.number().int().positive().optional(),
+  /** A download's media type, such as `model/3mf`. */
+  type: z
+    .string()
+    .regex(/^[a-z]+\/[a-z0-9.+-]+$/, "a media type, such as model/3mf")
+    .optional(),
   /** When it was taken: local time with its offset, such as 2024-12-28T09:25:01-03:00. */
   taken: z
     .string()
@@ -224,6 +231,22 @@ export const runSchema = z.strictObject({
   /** What else changed, one line each. */
   notes: z.array(text).optional(),
 });
+
+/** What each kind of file needs before a page shows it. */
+const NEEDS = {
+  image: ["width", "height", "widths", "preview", "alt", "license"],
+  video: ["width", "height", "copies", "duration", "preview", "alt", "license"],
+  pdf: ["width", "height", "widths", "preview", "pages", "bytes"],
+  file: ["bytes", "type"],
+} as const satisfies Record<FileKind, readonly (keyof z.output<typeof recordFileSchema>)[]>;
+
+/** Each kind of file in words. */
+const NAMES: Readonly<Record<FileKind, string>> = {
+  image: "picture",
+  video: "film",
+  pdf: "PDF",
+  file: "download",
+};
 
 /** One item's media record. */
 export const recordSchema = z
@@ -265,13 +288,13 @@ export const recordSchema = z
           path: ["files", i, "kind"],
           message: `a ${r.kind} takes no ${f.kind} files`,
         });
-      if (f.kind === "image" && !f.draft)
-        for (const key of ["width", "height", "widths", "preview", "alt", "license"] as const)
+      if (!f.draft)
+        for (const key of NEEDS[f.kind])
           if (f[key] === undefined)
             ctx.addIssue({
               code: "custom",
               path: ["files", i, key],
-              message: `a ${key} for every picture that is not a draft`,
+              message: `every ${NAMES[f.kind]} that is not a draft needs its ${key}`,
             });
     });
     if (r.cover !== undefined && !seen.has(r.cover))

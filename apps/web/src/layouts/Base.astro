@@ -19,17 +19,8 @@ import {
   absolute,
 } from "../lib/config";
 import { plain, unmark } from "../lib/html";
-import {
-  THEME_SCRIPT,
-  banner,
-  csp,
-  cspKindOf,
-  mediaUrl,
-  ogImageKey,
-  personLd,
-} from "../lib/layout";
-import { filmFile, flatKey, versionOf } from "@markurtz/media-contract/files";
-import { content } from "../lib/content";
+import { THEME_SCRIPT, banner, csp, cspKindOf, ogImageKey, personLd } from "../lib/layout";
+import { flatKey } from "@markurtz/media-contract/files";
 import { routeMeta, type PageMeta } from "../lib/routes";
 import { isTabbed } from "../lib/tabs";
 import { hasSearch, searchGroup, searchable } from "../lib/search";
@@ -55,10 +46,9 @@ const ogKey = ogImageKey({ image: p.image, film: p.film });
 const ogImg = ogKey
   ? absolute(`media/og/${flatKey(ogKey)}.jpg`)
   : absolute(`og/${banner(ctx.path)}.png`);
+// Link previews play the 1080p copy, which is already a full address on the media host.
 const filmSrc = p.film ? ctx.film(p.film.key).src : null;
-const filmRecord = content.media.films.find((f) => f.key === p.film?.key);
-const filmUrl =
-  filmRecord && filmSrc ? mediaUrl(filmFile(filmRecord.key, versionOf(filmRecord))) : "";
+const filmUrl = filmSrc ?? "";
 // A post hosted here is an article; every other page (hubs, lists, albums, About) is the website's.
 const ogType = /^blog\/[^/]+\/$/.test(ctx.path) ? "article" : "website";
 // A page with no photo of its own previews its section's banner, which says the page's name.

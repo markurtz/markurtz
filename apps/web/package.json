@@ -78,8 +78,22 @@
     },
     {
       "name": "Art runtime",
-      "path": "dist/_astro/art-*.js",
-      "limit": "70 kB"
+      "path": [
+        "dist/_astro/art-field2.*.js",
+        "dist/_astro/art-motion.*.js",
+        "dist/_astro/art-page.*.js"
+      ],
+      "limit": "30 kB"
+    },
+    {
+      "name": "Art drawings (all, each loaded only where it shows)",
+      "path": [
+        "dist/_astro/art-*.js",
+        "!dist/_astro/art-field2.*.js",
+        "!dist/_astro/art-motion.*.js",
+        "!dist/_astro/art-page.*.js"
+      ],
+      "limit": "90 kB"
     },
     {
       "name": "CSS",

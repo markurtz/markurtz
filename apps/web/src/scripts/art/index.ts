@@ -16,12 +16,6 @@
  */
 const RUNTIME = import.meta.glob("./*.js");
 
-/** One script per subject, so a page loads only the subjects it shows. */
-const SUBJECTS = import.meta.glob("./subj/*.js");
-
-/** A subject's script. */
-const subjectFile = (subject: string): string => `./subj/art-${subject}.js`;
-
 import { reducedMotion } from "../dom";
 
 /** The elements that name an art subject. */
@@ -37,8 +31,7 @@ export const artSubjects = (root: ParentNode): string[] => [
   ...new Set(
     [...root.querySelectorAll<HTMLElement>(HOSTS)]
       // Every host names one (the selector needs it).
-      .map((el) => el.dataset["pageArt"] as string)
-      .filter((k) => subjectFile(k) in SUBJECTS),
+      .map((el) => el.dataset["pageArt"] as string),
   ),
 ];
 
@@ -47,13 +40,12 @@ export const artSubjects = (root: ParentNode): string[] => [
  * the runtime measures every subject once, when it loads, and knows no others.
  *
  * @param root Where to look.
- * @returns Each subject with a script.
+ * @returns Each subject named.
  */
 export const tabArt = (root: ParentNode): string[] =>
   [...root.querySelectorAll<HTMLElement>("[data-tab-art]")]
     // Every band names its subjects (the selector needs it).
-    .flatMap((el) => (el.dataset["tabArt"] as string).split(" "))
-    .filter((k) => subjectFile(k) in SUBJECTS);
+    .flatMap((el) => (el.dataset["tabArt"] as string).split(" "));
 
 /** The runtime, once loaded: its setup and the subjects it has measured. */
 type ArtWindow = Window & {
@@ -84,11 +76,11 @@ export const initArt = async (root: ParentNode = document): Promise<void> => {
     art.PageArt.init();
     return;
   }
+  const { withScript, loadSubjects } = await import("./art-subjects");
+  const drawn = withScript(subjects);
+  if (drawn.length === 0) return;
   await load("art-field2.js");
-  // artSubjects and tabArt keep only subjects with a script.
-  await Promise.all(
-    subjects.map(async (k) => (SUBJECTS[subjectFile(k)] as () => Promise<unknown>)()),
-  );
+  await loadSubjects(drawn);
   await load("art-motion.js");
   await load("art-page.js");
 };

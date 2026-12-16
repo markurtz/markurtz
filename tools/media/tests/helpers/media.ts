@@ -5,7 +5,7 @@
 // camera, a phone and Lightroom would tag them: JPEG and PNG exports, a Canon RAW (a minimal
 // CR3: its file type box, a Canon box and an empty movie), a short MP4 or MOV, and a one-page PDF.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -125,21 +125,46 @@ export const sidecar = (dir: string, name: string, tags: Tags = {}): string => {
   return tag(file, tags);
 };
 
-/** A fifth of a second of video, MP4 or MOV by its extension. */
-export const video = (dir: string, name: string, tags: Tags = {}): string => {
+/** A fifth of a second of video (or as long as asked), MP4 or MOV by its extension. */
+export const video = (
+  dir: string,
+  name: string,
+  tags: Tags = {},
+  look: { color?: string; width?: number; height?: number; seconds?: number } = {},
+): string => {
   const file = join(dir, name);
+  const size = `${look.width ?? 64}x${look.height ?? 36}`;
   execFileSync("ffmpeg", [
     "-v",
     "error",
     "-f",
     "lavfi",
     "-i",
-    "color=c=teal:s=64x36:d=0.2",
+    `color=c=${look.color ?? "teal"}:s=${size}:d=${look.seconds ?? 0.2}`,
     "-pix_fmt",
     "yuv420p",
     file,
   ]);
   return tag(file, tags);
+};
+
+/**
+ * A stand-in for poppler's pdftoppm, for MEDIA_PDFTOPPM: it "draws" any PDF's first page as the
+ * same 300 by 400 picture, so PDF covers can be tested where poppler isn't installed.
+ *
+ * @returns The stand-in's path.
+ */
+export const fakePdftoppm = async (): Promise<string> => {
+  const dir = scratch();
+  const png = join(dir, "page.png");
+  await sharp({ create: { width: 300, height: 400, channels: 3, background: "#f4f1ea" } })
+    .png()
+    .toFile(png);
+  const script = join(dir, "pdftoppm");
+  // Its last word is where the PNG goes, without the .png.
+  writeFileSync(script, `#!/bin/sh\nfor last; do :; done\ncp '${png}' "$last.png"\n`);
+  chmodSync(script, 0o755);
+  return script;
 };
 
 /** A one-page PDF with a sound cross-reference table. */

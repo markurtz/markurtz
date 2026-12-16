@@ -40,7 +40,7 @@ I lead open-source work on efficient AI: compressing models, benchmarking deploy
 ## Talks
 
 <!-- >>> site:talks -->
-- [What Survives Compression](https://markurtz.com/papers/what-survives-compression-2026.pdf), MIT 6.S979 · Guest lecture, 2026
+- [What Survives Compression](https://media.markurtz.com/professional/speaking/what-survives-compression/01/b1fef91c/what-survives-compression-2026.pdf), MIT 6.S979 · Guest lecture, 2026
 - [GenAI at Scale: What It Enables, What It Costs, and How To Reduce the Pain](https://www.youtube.com/watch?v=NRHyMDSTU5A), InfoQ Dev Summit Boston, 2025
 - [Neural Magic keynote at Cerebras AI Day](https://www.youtube.com/watch?v=lpAQRSVkGfY), Cerebras AI Day, 2024
 - [Fastest YOLOv5 CPU Inference with Sparsity and DeepSparse](https://www.youtube.com/watch?v=5HiYlF8Gxy8), Ultralytics YOLO Vision, 2022

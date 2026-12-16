@@ -3,7 +3,15 @@
 
 // The sync group in memory, on a scratch copy of the site's content, uploading to its local
 // media folder.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
@@ -11,7 +19,17 @@ import { main } from "../../../src/cli.ts";
 import { Output } from "../../../src/shared/output.ts";
 import { removeCommand } from "../../../src/sync/remove.ts";
 import { sendCommand } from "../../../src/sync/send.ts";
-import { other, photo, raw, scratch, video, type Tags } from "../../helpers/media.ts";
+import {
+  fakePdftoppm,
+  other,
+  pdf,
+  photo,
+  raw,
+  scratch,
+  tagsOf,
+  video,
+  type Tags,
+} from "../../helpers/media.ts";
 import { content, putRecord, siteCopy } from "../../helpers/site.ts";
 import { sink } from "../shared/output.test.ts";
 
@@ -56,6 +74,15 @@ const good = (when: string, extra: Tags = {}): Tags => ({
   ...extra,
 });
 
+/** A film's facts as `media meta fix` leaves them. */
+const FILM: Tags = {
+  "Keys:CreationDate": "2024:12:28 10:30:00-03:00",
+  "XMP-photoshop:City": "Ushuaia",
+  "XMP-photoshop:Country": "Argentina",
+  "XMP-iptcCore:CountryCode": "AR",
+  "XMP-iptcCore:AltTextAccessibility": "Penguins on the shore",
+};
+
 /** A folder named Antarctica, with three pictures that pass and one that doesn't. */
 const folder = async (): Promise<string> => {
   const d = join(scratch(), "2024-12 Antarctica");
@@ -89,7 +116,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     const dry = await run(["sync", d, "--dry-run"]);
     expect(dry).toMatchObject({ code: 0 });
-    expect(dry.out).toContain("no item has these pictures, so it becomes a new album");
+    expect(dry.out).toContain("no item has these files, so it becomes a new album");
     expect(dry.out).toContain("it left out 1 picture");
     expect(dry.out).toMatch(/new +01 +a\.jpg\n +new +02 +b\.jpg\n +new +03 +c\.jpg/);
     expect(dry.out).toContain("new tags: subject|seal");
@@ -104,7 +131,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const sent = await run(["sync", d, "--yes"]);
     expect(sent).toMatchObject({
       code: 0,
-      out: expect.stringContaining(`${ANT}: 3 new. Sent 3 pictures.`),
+      out: expect.stringContaining(`${ANT}: 3 new. Sent 3 files.`),
     });
     const r = record(ANT);
     expect(r.next).toBe(4);
@@ -303,24 +330,30 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 
   test(
-    "RAW files, films and other files stay, and the rule's flags choose",
+    "RAW files and kinds the item doesn't take stay, and the rule's flags choose pictures",
     { timeout: 60_000 },
     async () => {
       const d = await folder();
       raw(d, "IMG_9.CR3");
-      video(d, "film.mp4");
+      video(d, "film.mp4", FILM, { color: "navy" });
       other(d, "notes.txt");
+      writeFileSync(join(d, "Thumbs.db"), "x");
+      writeFileSync(join(d, "empty.csv"), "");
       putRecord(site, ANT, { kind: "album", select: "5+ stars" });
       const own = await run(["sync", d, "--to", ANT, "--dry-run"]);
-      expect(own.out).toContain("rule: 5+ stars, from the item's own rule; it left out 4 pictures");
+      expect(own.out).toContain(
+        "rule for pictures: 5+ stars, from the item's own rule; it left out 4 pictures",
+      );
       expect(own.out).toContain("IMG_9.CR3: a RAW file never goes up; export it from Lightroom");
-      expect(own.out).toContain("film.mp4: sync sends pictures only so far, so it stays");
-      expect(own.out).toContain("notes.txt: not a picture, so it stays");
-      expect(own.out).toContain(`${ANT}: no pictures. Nothing to send.`);
+      expect(own.out).toContain("notes.txt: an album takes no 3D, CAD or data files, so it stays");
+      expect(own.out).toContain("empty.csv: it is empty, so it stays");
+      expect(own.out).not.toContain("Thumbs.db");
+      // The rule picks pictures only: the film goes whatever it is rated.
+      expect(own.out).toContain(`${ANT}: 1 new. Dry run: nothing was sent.`);
       const all = await run(["sync", d, "--to", ANT, "--all", "--dry-run", "--quiet"]);
-      expect(all.out).toBe(`${ANT}: 4 new. Dry run: nothing was sent.\n`);
+      expect(all.out).toBe(`${ANT}: 5 new. Dry run: nothing was sent.\n`);
       const asked = await run(["sync", d, "--to", ANT, "--rating", "4+"], false);
-      expect(asked.out).toContain(`${ANT}: 3 new. Nothing sent.`);
+      expect(asked.out).toContain(`${ANT}: 4 new. Nothing sent.`);
       const kept = await run(["sync", d, "--to", ANT, "--all", "--tags-mode", "keep", "--yes"]);
       expect(kept.code).toBe(0);
     },
@@ -375,8 +408,8 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     putRecord(site, "professional/research/a-paper", { kind: "paper" });
     expect(await run(["sync", d, "--to", "professional/research/a-paper"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("a paper takes no pictures"),
+      code: 0,
+      out: expect.stringContaining("a.jpg: a paper takes no pictures, so it stays"),
     });
     expect(await run(["sync", d])).toMatchObject({ code: 3 });
     expect(await run(["sync"])).toMatchObject({
@@ -387,6 +420,138 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       code: 2,
       err: expect.stringContaining("name the files or folders"),
     });
+  });
+});
+
+/** Every file on the local host under an item, of any kind. */
+const everything = (path: string): string[] => {
+  const dir = join(site, "public/media", path);
+  return existsSync(dir)
+    ? (readdirSync(dir, { recursive: true, encoding: "utf8" }) as string[])
+        .filter((f) => /\.\w+$/.test(f))
+        .map((f) => f.replace(/[0-9a-f]{8}/, "<v>"))
+        .toSorted()
+    : [];
+};
+
+describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () => {
+  const PROJECT = "lab/projects/bench";
+  const TALK = "professional/speaking/a-talk";
+
+  beforeEach(async () => {
+    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+  });
+
+  test("each goes up its own way, and the record keeps what the site shows", async () => {
+    const d = join(scratch(), "Bench");
+    mkdirSync(d);
+    video(d, "build.mov", FILM, { width: 128, height: 72, seconds: 1 });
+    pdf(d, "Bench Plans.pdf", { "PDF:Title": "Bench plans" });
+    other(d, "leg.3mf");
+    await photo(d, "done.jpg", good("2024:12:28 09:00:00"));
+    putRecord(site, PROJECT, { kind: "project" });
+    const sent = await run(["sync", d, "--to", PROJECT, "--yes"]);
+    expect(sent).toMatchObject({ code: 0, err: "" });
+    expect(sent.out).toContain(`${PROJECT}: 4 new. Sent 4 files.`);
+    const [still, film, plans, leg] = record(PROJECT).files;
+    expect(still).toMatchObject({ kind: "image", name: "done.jpg" });
+    expect(film).toMatchObject({
+      kind: "video",
+      name: "build.mov",
+      // Never made larger than the film.
+      width: 128,
+      height: 72,
+      copies: [1080],
+      duration: "0:01",
+      taken: "2024-12-28T10:30:00-03:00",
+      place: { town: "Ushuaia", country: "Argentina", code: "AR" },
+      alt: "Penguins on the shore",
+      license: "CC BY-NC 4.0",
+      credit: "Mark Kurtz",
+    });
+    expect(film?.["preview"]).toMatch(/^data:image\/webp;base64,/);
+    expect(plans).toMatchObject({
+      kind: "pdf",
+      name: "Bench Plans.pdf",
+      title: "Bench plans",
+      pages: 1,
+      width: 300,
+      height: 400,
+      widths: [300],
+    });
+    expect(plans?.["license"]).toBeUndefined();
+    expect(plans?.["draft"]).toBeUndefined();
+    expect(leg).toMatchObject({ kind: "file", name: "leg.3mf", bytes: 21, type: "model/3mf" });
+    expect(everything(PROJECT)).toEqual([
+      "01/48-<v>.webp",
+      "02/poster-<v>.jpg",
+      "02/video-1080p-<v>.mp4",
+      "03/300-<v>.webp",
+      "03/<v>/bench-plans.pdf",
+      "04/<v>/leg.3mf",
+    ]);
+    // A film's copies carry no metadata: no place, no time, no words.
+    const copy = join(
+      site,
+      "public/media",
+      PROJECT,
+      "02",
+      readdirSync(join(site, "public/media", PROJECT, "02")).find((f) =>
+        f.endsWith(".mp4"),
+      ) as string,
+    );
+    const tags = tagsOf(copy, "-XMP:all", "-Keys:all", "-UserData:all", "-ItemList:all");
+    expect(Object.keys(tags).filter((k) => k !== "SourceFile")).toEqual([]);
+
+    // Nothing changed: all the same. A new name for a download is a new address.
+    expect((await run(["sync", d, "--to", PROJECT, "--yes", "--quiet"])).out).toBe(
+      `${PROJECT}: 4 same. Nothing to send.\n`,
+    );
+    renameSync(join(d, "leg.3mf"), join(d, "Leg v2.3mf"));
+    const renamed = await run(["sync", d, "--to", PROJECT, "--yes"]);
+    expect(renamed.out).toContain("repaired         04  Leg v2.3mf");
+    expect(everything(PROJECT)).toContain("04/<v>/leg-v2.3mf");
+  });
+
+  test("a 4K film gets a 4K copy too", { timeout: 120_000 }, async () => {
+    const d = join(scratch(), "Big");
+    mkdirSync(d);
+    video(d, "big.mp4", FILM, { width: 3840, height: 2160, seconds: 0.1 });
+    putRecord(site, ANT, { kind: "album" });
+    expect((await run(["sync", d, "--to", ANT, "--yes"])).code).toBe(0);
+    expect(record(ANT).files[0]).toMatchObject({ copies: [1080, 2160], width: 1920 });
+    expect(everything(ANT)).toEqual([
+      "01/poster-<v>.jpg",
+      "01/video-1080p-<v>.mp4",
+      "01/video-2160p-<v>.mp4",
+    ]);
+  });
+
+  test("a talk's slides are all rights reserved; a film with gaps stops", async () => {
+    const d = join(scratch(), "Talk");
+    mkdirSync(d);
+    pdf(d, "slides.pdf");
+    putRecord(site, TALK, { kind: "talk" });
+    expect((await run(["sync", d, "--to", TALK, "--yes"])).code).toBe(0);
+    expect(record(TALK).files[0]).toMatchObject({ kind: "pdf", license: "All rights reserved" });
+    video(d, "talk.mp4");
+    const stopped = await run(["sync", d, "--to", TALK, "--yes"]);
+    expect(stopped.code).toBe(1);
+    expect(stopped.err).toContain("talk.mp4: no time, place and alt text");
+  });
+
+  test("a PDF with no pages, or one that can't be drawn, stays or stops", async () => {
+    const d = join(scratch(), "Papers");
+    mkdirSync(d);
+    writeFileSync(join(d, "broken.pdf"), "%PDF-1.4 not really");
+    pdf(d, "paper.pdf");
+    putRecord(site, "professional/research/a-paper", { kind: "paper" });
+    vi.stubEnv("MEDIA_PDFTOPPM", join(scratch(), "no-such-pdftoppm"));
+    const failed = await run(["sync", d, "--to", "professional/research/a-paper", "--yes"]);
+    expect(failed.out).toMatch(
+      /broken\.pdf: (exiftool found no pages in it|exiftool could not read it)/,
+    );
+    expect(failed).toMatchObject({ code: 1, err: expect.stringContaining("could not draw") });
   });
 });
 
@@ -454,7 +619,7 @@ describe("sync remove", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { ...record(ANT), order: "time", list: undefined });
     const back = await run(["sync", d, "--to", ANT, "--yes", "--quiet"]);
     expect(back.out).toBe(
-      `${ANT}: 3 new. Sent 3 pictures. Commit its record, and the site shows them on its next deploy.\n`,
+      `${ANT}: 3 new. Sent 3 files. Commit its record, and the site shows them on its next deploy.\n`,
     );
     expect(record(ANT).files.map((f) => f.n)).toEqual([4, 5, 6]);
     await run(["catalog", "set", ANT, "--cover", "6"]);
