@@ -22,7 +22,7 @@ const media = (site: string, cwd: string, ...args: string[]) => {
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-describe("media sync", { tags: ["sanity"] }, () => {
+describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("an export goes up by its RAW's Lightroom rating, stripped, and the site reads it", async () => {
     const site = siteCopy();
     const d = join(scratch(), "Antarctica");

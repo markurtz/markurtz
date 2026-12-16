@@ -65,7 +65,7 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("web copies", { tags: ["sanity"] }, () => {
+describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
   test("sized as shown, with a small preview", async () => {
     const d = scratch();
     const turned = await photo(

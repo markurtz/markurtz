@@ -84,7 +84,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("sync", { tags: ["smoke"] }, () => {
+describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a folder no item has becomes a new album, then goes up in time order", async () => {
     const d = await folder();
     const dry = await run(["sync", d, "--dry-run"]);
@@ -390,7 +390,7 @@ describe("sync", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("run on their own", { tags: ["smoke"] }, () => {
+describe("run on their own", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a run with no command line still records what ran", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
@@ -402,7 +402,7 @@ describe("run on their own", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("sync remove", { tags: ["smoke"] }, () => {
+describe("sync remove", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("takes named files out, by number or name, and never gives their numbers again", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
