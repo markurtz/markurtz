@@ -13,8 +13,6 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { FILM_COPIES } from "@markurtz/media-contract/files";
@@ -206,10 +204,10 @@ export interface FilmCopies {
  *
  * @param file The film.
  * @param p What ffprobe said of it.
+ * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
  */
-export const makeFilm = async (file: string, p: Probe): Promise<FilmCopies> => {
+export const makeFilm = async (file: string, p: Probe, dir: string): Promise<FilmCopies> => {
   const ffmpeg = process.env["MEDIA_FFMPEG"] ?? "ffmpeg";
-  const dir = mkdtempSync(join(tmpdir(), "media-film-"));
   const copies = [];
   for (const copy of copiesFor(p)) {
     const out = join(dir, `${copy}p.mp4`);

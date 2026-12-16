@@ -183,6 +183,8 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
       secretAccessKey: need("R2_SECRET_ACCESS_KEY"),
       // Private: nothing in it has a public address; the Worker serves it.
       publicUrl: "https://invalid.example/",
+      // gallery.json and runs.json are rewritten, and nothing in it is for a shared cache.
+      cacheControl: "private, no-store",
     }),
   };
   /* v8 ignore stop */

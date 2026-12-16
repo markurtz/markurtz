@@ -116,7 +116,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       tags: [["ice", 1]],
     });
     expect(albumFacts("iceland", "Iceland", f, 3)).toMatchObject({
-      region: "Americas",
+      region: "Europe",
       place: "Vík and Reykjavík, Iceland",
       year: 2024,
       shown: "2024–25",

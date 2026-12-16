@@ -108,18 +108,23 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
     );
     const tool = new ExifTool();
     try {
-      const copies = await makeCopies(tool, file, {
-        ...noFacts(),
-        taken: "2024-12-28 09:25:01",
-        zone: "-03:00",
-        town: "Ushuaia",
-        state: "Tierra del Fuego",
-        country: "Argentina",
-        countryCode: "AR",
-        title: "Gentoo",
-        caption: "On the ice",
-        alt: "A penguin",
-      });
+      const copies = await makeCopies(
+        tool,
+        file,
+        {
+          ...noFacts(),
+          taken: "2024-12-28 09:25:01",
+          zone: "-03:00",
+          town: "Ushuaia",
+          state: "Tierra del Fuego",
+          country: "Argentina",
+          countryCode: "AR",
+          title: "Gentoo",
+          caption: "On the ice",
+          alt: "A penguin",
+        },
+        d,
+      );
       expect(copies).toMatchObject({ width: 1000, height: 500 });
       expect(copies.files.map((f) => f.width)).toEqual([480, 960]);
       const tags = tagsOf((copies.files[0] as { file: string }).file, "-a");
@@ -143,7 +148,7 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
     const d = scratch();
     const file = await photo(d, "a.jpg");
     const tool = { run: async () => ({ out: "", err: "Error: no way\n" }) } as unknown as ExifTool;
-    await expect(makeCopies(tool, file, noFacts())).rejects.toThrow(
+    await expect(makeCopies(tool, file, noFacts(), d)).rejects.toThrow(
       /a\.jpg's copies: Error: no way/,
     );
   });

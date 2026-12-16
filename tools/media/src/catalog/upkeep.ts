@@ -86,17 +86,15 @@ export interface Release {
   readonly at: number;
 }
 
-/** Every release tag (`v…`), oldest first. */
-export const releasesOf = (git: Git): Release[] =>
-  (
-    git([
-      "for-each-ref",
-      "refs/tags/v*",
-      "--sort=creatordate",
-      "--format=%(refname:short) %(creatordate:unix)",
-    ]) ?? ""
-  )
-    .split("\n")
+/** Every release tag (`v…`), oldest first; undefined when git can't list them. */
+export const releasesOf = (git: Git): Release[] | undefined =>
+  git([
+    "for-each-ref",
+    "refs/tags/v*",
+    "--sort=creatordate",
+    "--format=%(refname:short) %(creatordate:unix)",
+  ])
+    ?.split("\n")
     .filter(Boolean)
     .map((line) => {
       const [tag, at] = line.split(" ");
@@ -128,8 +126,11 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   if (!files.length) return undefined;
   return keysOf(
     files.map((f) => {
+      const body = git(["show", `${ref}:${f}`]);
+      // A record git lists but can't read would hide the files it names: never guess.
+      if (body === undefined) throw new Error(`git can't read ${f} at ${ref}`);
       // Read loosely: an older release's records may lack fields the schema wants today.
-      const record = parse(git(["show", `${ref}:${f}`]) ?? "") as Pick<MediaRecord, "files"> | null;
+      const record = parse(body) as Pick<MediaRecord, "files"> | null;
       return {
         path: f.slice(dir.length + 1, -".yaml".length),
         record: { files: record?.files ?? [] },
@@ -141,14 +142,27 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
 /** What the host must keep: the keys in use, or why that can't be told. */
 export type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
 
-/** The keys the current records, main's records and the kept releases use. */
+/**
+ * The keys the current records, main's records and the kept releases use.
+ *
+ * It fails closed: with no repository, no main with records or no release tags (a shallow clone,
+ * tags not fetched), what is in use can't be told, and nothing may be deleted.
+ */
 export const inUse = (git: Git, now: number): InUse => {
+  if (git(["rev-parse", "--git-dir"]) === undefined)
+    return { unknown: "the site's folder is not a git repository git can read" };
   const used = keysOf(allRecords());
+  let main = false;
   for (const ref of ["origin/main", "main"]) {
     const at = keysAt(git, ref);
     if (at) for (const k of at) used.add(k);
+    main ||= at !== undefined;
   }
-  for (const r of keptReleases(releasesOf(git), now)) {
+  if (!main) return { unknown: "neither origin/main nor main has media records here; fetch main" };
+  const releases = releasesOf(git);
+  if (!releases?.length)
+    return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
+  for (const r of keptReleases(releases, now)) {
     const at = keysAt(git, r.tag);
     if (!at)
       return {
@@ -201,7 +215,7 @@ const galleryHosts = async (ctx: Context): Promise<number> => {
     `${path}: ${count(gallery.photos.length, "photo")}, ${missing.length} missing files, ${count(strays.length, "stray file")}.`,
   );
   output.result({ path, missing: missing.map((p) => p.file), strays });
-  return EXIT.ok;
+  return missing.length ? EXIT.failed : EXIT.ok;
 };
 
 const hostsRun = async (ctx: Context, git: Git = siteGit, now = Date.now()): Promise<number> => {

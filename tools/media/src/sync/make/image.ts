@@ -15,8 +15,6 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import sharp from "sharp";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
@@ -179,9 +177,14 @@ export const webCopies = async (input: string, dir: string): Promise<Copies> => 
  * @param tool The run's exiftool.
  * @param file The picture.
  * @param facts Its facts, as the record will have them.
+ * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
  */
-export const makeCopies = async (tool: ExifTool, file: string, facts: Facts): Promise<Copies> => {
-  const dir = mkdtempSync(join(tmpdir(), "media-sync-"));
+export const makeCopies = async (
+  tool: ExifTool,
+  file: string,
+  facts: Facts,
+  dir: string,
+): Promise<Copies> => {
   const input = readable(file, dir);
   const copies = await webCopies(input, dir);
   // -m: sharp's WebP has no EXIF yet, which exiftool would otherwise warn about.

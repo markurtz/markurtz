@@ -55,7 +55,7 @@ import { goAhead } from "../shared/ask.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { andList, count, EXIT } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
-import { paths, text, withExifTool } from "../shared/run.ts";
+import { paths, text, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
 import { sendGallery } from "./gallery.ts";
@@ -237,8 +237,25 @@ export const sendFile = async (
   before: RecordFile | undefined,
 ): Promise<Made> => {
   const version = versionFor(u.fingerprint, MADE_BY[u.kind]);
+  if (u.kind === "file") {
+    await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
+    return { version, bytes: u.bytes, type: u.type as string };
+  }
+  return withScratch("media-sync", (dir) => sendMade(tool, storage, key, u, before, version, dir));
+};
+
+/** Makes a film's, picture's or PDF's copies in a scratch folder and puts them on the host. */
+const sendMade = async (
+  tool: ExifTool,
+  storage: Storage,
+  key: string,
+  u: Upload,
+  before: RecordFile | undefined,
+  version: string,
+  dir: string,
+): Promise<Made> => {
   if (u.kind === "video") {
-    const film = await makeFilm(u.file, u.probe as Probe);
+    const film = await makeFilm(u.file, u.probe as Probe, dir);
     for (const c of film.copies)
       // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
       await storage.put(filmFile(key, version, c.copy), { path: c.file }, "video/mp4");
@@ -259,14 +276,12 @@ export const sendFile = async (
       const w = u.facts[k] ?? before?.[k];
       if (w !== undefined) facts[k] = w;
     }
-    const copies = await makeCopies(tool, u.file, facts);
+    const copies = await makeCopies(tool, u.file, facts, dir);
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
-  const type = u.kind === "pdf" ? "application/pdf" : (u.type as string);
-  await storage.put(downloadFile(key, version, u.name), { path: u.file }, type);
-  if (u.kind === "file") return { version, bytes: u.bytes, type };
-  const cover = await makeCover(u.file);
+  await storage.put(downloadFile(key, version, u.name), { path: u.file }, "application/pdf");
+  const cover = await makeCover(u.file, dir);
   await putWidths(storage, key, version, cover);
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
@@ -521,7 +536,16 @@ const run = async (ctx: Context): Promise<number> => {
       HINT,
     );
   const files = gather(paths(target.words, HINT));
+  if (!files.length) throw new UsageError(`no files in ${target.words.join(", ")}`, HINT);
   if (gallery) {
+    // A gallery's photos are matched by file name, so they come from one folder: two
+    // subfolders' p1.jpg would be one photo.
+    const folders = [...new Set(files.map((f) => dirname(f)))];
+    if (folders.length > 1)
+      throw new UsageError(
+        `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => shown(f)).join(", ")}`,
+        HINT,
+      );
     const client = clientFromEnv(flags["dev"] === true);
     const r = await withExifTool((tool) =>
       sendGallery(ctx, tool, client, files, target.path as string),

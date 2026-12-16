@@ -174,7 +174,7 @@ export const albumFacts = (
   const countries = distinct(f.towns.map((t) => t.country));
   return {
     slug,
-    region: regionOf(f.towns[0]?.code),
+    region: regionOf(f.towns.find((t) => t.code !== undefined)?.code),
     title,
     place: f.towns.length
       ? andList(f.towns.map((t) => t.town)) +

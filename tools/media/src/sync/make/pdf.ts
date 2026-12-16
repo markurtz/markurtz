@@ -12,8 +12,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { type Copies, QUALITY, webCopies, WIDTHS } from "./image.ts";
 
@@ -57,8 +56,9 @@ export const drawCover = (pdf: string, dir: string, platform = process.platform)
   /* v8 ignore stop */
 };
 
-/** Makes a PDF's cover copies and preview, with no metadata in them. */
-export const makeCover = async (pdf: string): Promise<Copies> => {
-  const dir = mkdtempSync(join(tmpdir(), "media-cover-"));
-  return webCopies(drawCover(pdf, dir), dir);
-};
+/**
+ * Makes a PDF's cover copies and preview, with no metadata in them, in a scratch folder the caller
+ * deletes once they are sent.
+ */
+export const makeCover = async (pdf: string, dir: string): Promise<Copies> =>
+  webCopies(drawCover(pdf, dir), dir);

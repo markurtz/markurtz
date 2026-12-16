@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import sharp from "sharp";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -45,6 +46,7 @@ import { type Client, readJson, runsKey, writeJson } from "../shared/client.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
+import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { readFolder } from "./read.ts";
@@ -303,17 +305,27 @@ export interface Sent {
  * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
  * the photo, a film's from its poster frame, after its 1080p (and 4K) copies.
  */
-export const sendPhoto = async (
+export const sendPhoto = (
   storage: Storage,
   gallery: string,
   photo: string,
   u: Pick<Upload, "file" | "kind" | "probe">,
+): Promise<Sent> =>
+  withScratch("media-gallery", (dir) => sendPhotoIn(storage, gallery, photo, u, dir));
+
+/** {@link sendPhoto}, with a film's copies made in a scratch folder the caller deletes. */
+const sendPhotoIn = async (
+  storage: Storage,
+  gallery: string,
+  photo: string,
+  u: Pick<Upload, "file" | "kind" | "probe">,
+  dir: string,
 ): Promise<Sent> => {
   const { file } = u;
   let film: (Film & { w: number; h: number }) | undefined;
   let still = file;
   if (u.kind === "video") {
-    const made = await makeFilm(file, u.probe as Probe);
+    const made = await makeFilm(file, u.probe as Probe, dir);
     for (const c of made.copies)
       // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
       await storage.put(keys.film(gallery, photo, c.copy), { path: c.file }, "video/mp4");
@@ -505,14 +517,28 @@ export const sendGallery = async (
   );
   const yaml = readYaml(folder) ?? defaultYaml(folder, shots);
   // Checked before anything goes up: a bad gallery.yaml stops the run here.
-  galleryOf(id, yaml, shots, previous, today);
+  const checked = galleryOf(id, yaml, shots, previous, today);
   const todo = steps.filter((s) => s.outcome !== "same" && s.outcome !== "missing");
   const up = todo.filter((s) => sends(s.outcome));
-  if (!todo.length && previous && hosted.has(keys.zip(id))) {
+  // A gallery.yaml edit (a title, a part, a cover) changes gallery.json with no photo sent.
+  const details = previous !== undefined && !isDeepStrictEqual(checked, previous);
+  // "Download all" needs every photo in the folder and a zip small enough for one upload; a
+  // gallery that can't have one isn't asked about again on every run.
+  const bytes = uploads.reduce((n, u) => n + statSync(u.file).size, 0);
+  const zipFits = !missing.length && bytes <= ZIP_LIMIT_BYTES;
+  const wantsZip = zipFits && !hosted.has(keys.zip(id));
+  if (details) output.line(`  details  ${GALLERY_YAML} changed the gallery's details`);
+  if (!todo.length && previous && !details && !wantsZip) {
     output.summary(`${path}: ${countsText(steps)}. Nothing to send.`);
     return result(false);
   }
-  const question = `Send ${count(up.length, "photo")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its gallery` : ""}?`;
+  const updates = [
+    ...(details ? ["its details"] : []),
+    ...(wantsZip ? ['its "Download all" zip'] : []),
+  ].join(" and ");
+  const question = todo.length
+    ? `Send ${count(up.length, "photo")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its gallery` : ""}?`
+    : `Update ${path}: ${updates}?`;
   if (!(await goAhead(ctx, question))) {
     output.summary(
       `${path}: ${countsText(steps)}. ${flags["dry-run"] === true ? "Dry run: nothing was sent." : "Nothing sent."}`,
@@ -548,6 +574,7 @@ export const sendGallery = async (
     if (missing.length)
       zipNote = ` "Download all" goes photo by photo until the folder has every photo again.`;
     else if (
+      !zipFits ||
       !(await sendZip(
         storage,
         id,

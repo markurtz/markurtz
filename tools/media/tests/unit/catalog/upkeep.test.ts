@@ -75,17 +75,27 @@ const hosted = (key: string): boolean => existsSync(join(site, "public/media", k
 /** git with no repository at all. */
 const noGit: Git = () => undefined;
 
-/** git with releases whose records name some keys. */
+/** main's records in the fake git: one record that names no files. */
+const MAIN = { [ANT]: { files: [] } };
+
+/** git with releases whose records name some keys, and main's records. */
 const fakeGit =
-  (releases: Record<string, { at: number; files?: Record<string, unknown> }>): Git =>
+  (
+    releases: Record<string, { at: number; files?: Record<string, unknown> }>,
+    mainFiles: Record<string, unknown> | null = MAIN,
+  ): Git =>
   (args) => {
+    const refs: Record<string, { files?: Record<string, unknown> } | undefined> = {
+      ...releases,
+      main: mainFiles ? { files: mainFiles } : undefined,
+    };
     if (args[0] === "for-each-ref")
       return Object.entries(releases)
         .map(([tag, r]) => `${tag} ${r.at / 1000}`)
         .join("\n");
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
-      const files = releases[args[3] as string]?.files;
+      const files = refs[args[3] as string]?.files;
       return files
         ? Object.keys(files)
             .map((f) => `apps/web/src/content/media/${f}.yaml`)
@@ -94,7 +104,8 @@ const fakeGit =
     }
     const [ref, file] = (args[1] as string).split(":");
     const path = (file as string).slice("apps/web/src/content/media/".length, -5);
-    const body = releases[ref as string]?.files?.[path];
+    const body = refs[ref as string]?.files?.[path];
+    if (body === undefined) return undefined;
     return body === null ? "" : JSON.stringify(body);
   };
 
@@ -131,7 +142,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       },
       v2: { at: NOW - 5 * DAY },
     });
-    expect(releasesOf(git).map((r) => r.tag)).toEqual(["v1", "v2"]);
+    expect(releasesOf(git)?.map((r) => r.tag)).toEqual(["v1", "v2"]);
     expect([...(keysAt(git, "v1") as Set<string>)]).toEqual([
       imageFile(`${ANT}/01`, "0123abcd", 480),
     ]);
@@ -139,8 +150,24 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(inUse(git, NOW)).toEqual({
       unknown: expect.stringContaining("release v2 predates the media records"),
     });
-    expect(releasesOf(noGit)).toEqual([]);
+    expect(releasesOf(noGit)).toBeUndefined();
     expect(siteGit(["status"])).toBeUndefined();
+  });
+
+  test("fails closed when git can't tell what is in use", () => {
+    const v1 = { v1: { at: NOW - DAY, files: MAIN } };
+    expect(inUse(noGit, NOW)).toEqual({ unknown: expect.stringContaining("not a git repository") });
+    expect(inUse(fakeGit(v1, null), NOW)).toEqual({
+      unknown: expect.stringContaining("neither origin/main nor main"),
+    });
+    expect(inUse(fakeGit({}), NOW)).toEqual({
+      unknown: expect.stringContaining("git fetch --tags"),
+    });
+    const noTags: Git = (args) => (args[0] === "for-each-ref" ? undefined : fakeGit(v1)(args));
+    expect(inUse(noTags, NOW)).toEqual({ unknown: expect.stringContaining("git fetch --tags") });
+    const unreadable: Git = (args) => (args[0] === "show" ? undefined : fakeGit(v1)(args));
+    expect(() => inUse(unreadable, NOW)).toThrow(/git can't read .* at main/);
+    expect("keys" in inUse(fakeGit(v1), NOW)).toBe(true);
   });
 
   test("real git: main's records and a release's", () => {
@@ -169,7 +196,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       imageFile(`${ANT}/01`, "0123abcd", 480),
       imageFile(`${ANT}/02`, "0123abcd", 480),
     ]);
-    expect(releasesOf(siteGit).map((r) => r.tag)).toEqual(["v9"]);
+    expect(releasesOf(siteGit)?.map((r) => r.tag)).toEqual(["v9"]);
   });
 });
 
@@ -186,7 +213,8 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     host(imageFile(`${ANT}/02`, "0123abcd", 480));
     const stray = host(imageFile(`${ANT}/01`, "deadbeef", 480));
     const old = host("lab/projects/bench/01/v-1.pdf");
-    const r = await upkeep("hosts", [], {}, noGit);
+    const git = fakeGit({ v1: { at: NOW - DAY, files: MAIN } });
+    const r = await upkeep("hosts", [], {}, git);
     expect(r.code).toBe(1);
     expect(r.out).toContain(
       `missing  ${ANT} 02 IMG_0002.jpg (2 copies): put it back with media sync <its folder> --to ${ANT}`,
@@ -195,13 +223,13 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(r.out).toContain(`stray    ${old}`);
     expect(r.out).toContain("1 item checked: 1 file missing, 2 stray files.");
 
-    const one = await upkeep("hosts", [ANT], { "delete-stray": true }, noGit, true);
+    const one = await upkeep("hosts", [ANT], { "delete-stray": true }, git, true);
     expect(one.out).toContain("1 deleted");
     expect(hosted(stray)).toBe(false);
     expect(hosted(old)).toBe(true);
-    expect(
-      (await upkeep("hosts", [ANT], { "delete-stray": true }, noGit, false)).out,
-    ).not.toContain("deleted");
+    expect((await upkeep("hosts", [ANT], { "delete-stray": true }, git, false)).out).not.toContain(
+      "deleted",
+    );
   });
 
   test("keeps strays a recent release uses, and refuses to judge before records existed", async () => {
@@ -245,6 +273,7 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     rmSync(join(bucket, keys.size("lee", "crop", "p1")));
     writeFileSync(join(bucket, "galleries/lee/stray.txt"), "x");
     const r = await run(["catalog", "hosts", G]);
+    expect(r.code).toBe(1);
     expect(r.out).toContain(`missing  p1.jpg: put it back with media sync <its folder> --to ${G}`);
     expect(r.out).toContain("stray    galleries/lee/stray.txt");
     expect((await run(["catalog", "hosts", G, "--delete-stray"], false)).out).toContain(
@@ -302,6 +331,10 @@ describe("media catalog clean", { tags: ["smoke"] }, () => {
     expect((await upkeep("clean", [], {}, fakeGit({ v1: { at: NOW } }))).out).toContain(
       "Nothing deleted: release v1 predates",
     );
+    const blind = [noGit, fakeGit({}), fakeGit({ v4: { at: NOW } }, null)];
+    for (const r of await Promise.all(blind.map((g) => upkeep("clean", [], { yes: true }, g))))
+      expect(r.out).toContain("Nothing deleted:");
+    expect(hosted(now)).toBe(true);
   });
 
   test("runs as a command", async () => {
