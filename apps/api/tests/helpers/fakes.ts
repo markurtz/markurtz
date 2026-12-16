@@ -16,11 +16,30 @@ export const SECRET = "test-secret-test-secret-test-secret-0123";
 
 export const fakeBucket = (files: Record<string, string>): R2Bucket =>
   ({
-    async get(key: string) {
+    async get(key: string, options?: { range?: Headers }) {
       const text = files[key];
       if (text === undefined) return null;
+      // Ranges as R2 reads them from a Range header: `bytes=a-b`, `bytes=a-` or `bytes=-n`.
+      const m = /^bytes=(\d*)-(\d*)$/.exec(options?.range?.get("range") ?? "");
+      const range =
+        m === null
+          ? undefined
+          : m[1] === ""
+            ? { suffix: Number(m[2]) }
+            : {
+                offset: Number(m[1]),
+                length: (m[2] === "" ? text.length - 1 : Number(m[2])) - Number(m[1]) + 1,
+              };
+      const part =
+        range === undefined
+          ? text
+          : "suffix" in range
+            ? text.slice(text.length - range.suffix)
+            : text.slice(range.offset, range.offset + range.length);
       return {
-        body: new Response(text).body,
+        body: new Response(part).body,
+        size: text.length,
+        ...(range === undefined ? {} : { range }),
         httpEtag: `"${key.length}"`,
         httpMetadata: {},
         json: async () => JSON.parse(text),

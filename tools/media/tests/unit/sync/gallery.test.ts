@@ -25,7 +25,7 @@ import {
 } from "../../../src/sync/gallery.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
-import { photo, scratch, video } from "../../helpers/media.ts";
+import { other, photo, scratch, video } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { sink } from "../shared/output.test.ts";
 
@@ -398,14 +398,52 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
   test("keeps what a gallery doesn't take, and sends nothing when nothing is left", async () => {
     const d = join(scratch(), "Lee");
     mkdirSync(d);
-    video(d, "clip.mp4");
+    other(d, "plans.3mf");
     await photo(d, "notime.jpg");
     renameSync(await photo(d, "phone.jpg", at("2026:06:14 18:00:00")), join(d, "phone.heic"));
     const r = await run(["sync", d, "--to", G, "--yes"]);
-    expect(r.out).toContain("clip.mp4: a client gallery takes pictures only, so it stays");
+    expect(r.out).toContain(
+      "plans.3mf: a client gallery takes pictures and films only, so it stays",
+    );
     expect(r.out).toContain("notime.jpg: it has no capture time; set one with media meta fix");
     expect(r.out).toContain("phone.heic: export it as a JPEG to send it");
     expect(r.out).toContain("no photos to send.");
+  });
+
+  test("a film goes up as 1080p (and 4K) copies, its sizes made from its poster", async () => {
+    const d = await party();
+    video(
+      d,
+      "toast.mp4",
+      { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" },
+      { color: "#884422", width: 64, height: 36 },
+    );
+    const r = await run(["sync", d, "--to", G, "--yes"]);
+    expect(r.out).toContain("4 new. Sent 4 photos.");
+    const film = galleryJson().photos.find((p) => p.file === "toast.mp4") as Photo;
+    expect(film).toMatchObject({
+      id: "toast",
+      w: 64,
+      h: 36,
+      film: { copies: [1080], duration: "0:01" },
+    });
+    expect(has(keys.film("lee-party", "toast", 1080))).toBe(true);
+    for (const k of ["thumb", "web", "crop"] as const)
+      expect(has(keys.size("lee-party", k, "toast"))).toBe(true);
+    expect(has(keys.original("lee-party", "toast"))).toBe(true);
+    // A film kept as it was stays a film; one taken out loses its copies too.
+    expect((await run(["sync", d, "--to", G])).out).toContain("4 same. Nothing to send.");
+    rmSync(join(bucket, keys.film("lee-party", "toast", 1080)));
+    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/repaired +toast\.mp4/);
+    expect(galleryJson().photos.find((p) => p.id === "toast")?.film).toEqual({
+      copies: [1080],
+      duration: "0:01",
+    });
+    rmSync(join(d, "toast.mp4"));
+    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/missing +toast\.mp4/);
+    expect(galleryJson().photos.find((p) => p.id === "toast")?.film).toBeDefined();
+    expect((await run(["sync", "remove", G, "toast.mp4", "--yes"])).code).toBe(0);
+    expect(has(keys.film("lee-party", "toast", 1080))).toBe(false);
   });
 
   test("--dev uses the dev bucket where there is one", async () => {

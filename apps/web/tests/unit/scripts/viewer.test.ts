@@ -117,6 +117,26 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
     expect(pos()).toBe("3 / 3");
   });
 
+  test("a tile can be a film of its own, playing its 4K copy on a wide screen", () => {
+    const g = document.createElement("ul");
+    g.dataset["gallery"] = "";
+    g.dataset["caption"] = "Lee";
+    g.innerHTML = `<li><a href="/w/a.webp" data-lightbox data-film="/f/a-1080" data-film-big="/f/a-2160"><img src="/t/a.webp" alt="Film 1"></a></li><li><a href="/w/b.webp" data-lightbox data-film="/f/b-1080"><img src="/t/b.webp" alt="Film 2"></a></li>`;
+    document.body.append(g);
+    const src = (wide: boolean, n: number): string | null | undefined => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && q.includes("1921px") }));
+      press(g.querySelectorAll("a")[n] as HTMLElement);
+      const got = dlg.querySelectorAll("video")[n]?.getAttribute("src");
+      expect(dlg.querySelectorAll("video")[n]?.getAttribute("poster")).toMatch(/\/t\/[ab]\.webp$/);
+      dlg.close();
+      vi.unstubAllGlobals();
+      return got;
+    };
+    expect(src(true, 0)).toBe("/f/a-2160");
+    expect(src(false, 0)).toBe("/f/a-1080");
+    expect(src(true, 1)).toBe("/f/b-1080");
+  });
+
   test("a film with a 4K copy plays it on a screen wider than 1920 px", () => {
     const big = document.createElement("ul");
     big.dataset["gallery"] = "";

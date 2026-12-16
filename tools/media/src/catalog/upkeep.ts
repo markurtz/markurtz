@@ -23,7 +23,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { entryFiles, keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
@@ -45,7 +45,6 @@ import { siteDir } from "../shared/site.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
 import { makePreview } from "../sync/make/image.ts";
 import { copiesOf } from "../sync/match.ts";
-import { photoFiles } from "../sync/gallery.ts";
 import { licenseFor } from "../sync/record.ts";
 import { galleryOf } from "./links.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
@@ -173,7 +172,7 @@ const galleryStrays = (gallery: Gallery, files: readonly string[]): string[] => 
     keys.zip(gallery.id),
     ledgerKey(gallery.id),
     runsKey(gallery.id),
-    ...gallery.photos.flatMap((p) => photoFiles(gallery.id, p.id)),
+    ...gallery.photos.flatMap((p) => entryFiles(gallery.id, p)),
   ]);
   return files.filter((f) => !known.has(f));
 };
@@ -187,7 +186,7 @@ const galleryHosts = async (ctx: Context): Promise<number> => {
   if (!gallery) throw new Error(`${path} has no gallery in ${client.name}`);
   const files = await client.storage.list(`galleries/${id}/`);
   const have = new Set(files);
-  const missing = gallery.photos.filter((p) => photoFiles(id, p.id).some((k) => !have.has(k)));
+  const missing = gallery.photos.filter((p) => entryFiles(id, p).some((k) => !have.has(k)));
   const strays = galleryStrays(gallery, files);
   for (const p of missing)
     output.line(`  missing  ${p.file}: put it back with media sync <its folder> --to ${path}`);

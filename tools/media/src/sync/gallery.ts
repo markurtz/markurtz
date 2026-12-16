@@ -26,9 +26,11 @@ import sharp from "sharp";
 import { parse } from "yaml";
 import { z } from "zod";
 import {
+  entryFiles,
   keys,
   SIZES,
   type Delivery,
+  type Film,
   type Gallery,
   type Photo,
 } from "@markurtz/media-contract/gallery";
@@ -44,6 +46,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
 import type { Storage } from "../storage.ts";
+import { makeFilm, type Probe } from "./make/video.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
 import { passes, ruleFromFlags, ruleText, type Rule } from "./select.ts";
@@ -71,6 +74,9 @@ const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
   ".tiff": "image/tiff",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
 };
 /** Pictures sharp can't read, so they need exporting first. */
 const UNSIZED = /\.(?:hei[cf]|dng)$/i;
@@ -107,6 +113,8 @@ export interface Shot {
   /** Its pixel size, once known. */
   readonly w: number;
   readonly h: number;
+  /** A film's copies and length, once known. */
+  readonly film?: Film | undefined;
   /** The gallery's photo it was. */
   readonly before?: Photo | undefined;
 }
@@ -224,6 +232,7 @@ export const galleryOf = (
         file: shot.file,
         fp: shot.fp,
       },
+      shot.film ? { film: shot.film } : {},
       t.who?.length ? { who: t.who } : {},
       t.where ? { where: t.where } : {},
       t.kind ? { kind: t.kind } : {},
@@ -240,12 +249,6 @@ export const galleryOf = (
     photos,
   });
 };
-
-/** A photo's own files in the bucket. */
-export const photoFiles = (gallery: string, photo: string): string[] => [
-  keys.original(gallery, photo),
-  ...(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((s) => keys.size(gallery, s, photo)),
-];
 
 /** One file's place in a gallery run. */
 export interface GalleryStep {
@@ -276,7 +279,7 @@ export const galleryDiff = (
     const before = sameFp && !used.has(sameFp.id) ? sameFp : byName.get(u.name);
     if (!before || used.has(before.id)) return { outcome: "new", upload: u };
     used.add(before.id);
-    const whole = photoFiles((previous as Gallery).id, before.id).every((k) => hosted.has(k));
+    const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
     if (before.fp === undefined) return { outcome: "details changed", upload: u, before };
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
     if (!whole) return { outcome: "repaired", upload: u, before };
@@ -289,14 +292,40 @@ export const galleryDiff = (
 /** Whether an outcome sends the photo's files. */
 const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
 
-/** Makes a photo's three sizes and puts them, with its original, in the bucket. Gives its size. */
+/** What sending an entry learns: its pixel size, and a film's copies and length. */
+export interface Sent {
+  readonly w: number;
+  readonly h: number;
+  readonly film?: Film;
+}
+
+/**
+ * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
+ * the photo, a film's from its poster frame, after its 1080p (and 4K) copies.
+ */
 export const sendPhoto = async (
   storage: Storage,
   gallery: string,
   photo: string,
-  file: string,
-): Promise<{ w: number; h: number }> => {
-  const image = sharp(file).rotate();
+  u: Pick<Upload, "file" | "kind" | "probe">,
+): Promise<Sent> => {
+  const { file } = u;
+  let film: (Film & { w: number; h: number }) | undefined;
+  let still = file;
+  if (u.kind === "video") {
+    const made = await makeFilm(file, u.probe as Probe);
+    for (const c of made.copies)
+      // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
+      await storage.put(keys.film(gallery, photo, c.copy), { path: c.file }, "video/mp4");
+    film = {
+      copies: made.copies.map((c) => c.copy),
+      duration: made.duration,
+      w: made.width,
+      h: made.height,
+    };
+    still = made.poster;
+  }
+  const image = sharp(still).rotate();
   const [thumb, web, crop] = await Promise.all([
     image
       .clone()
@@ -322,6 +351,7 @@ export const sendPhoto = async (
     { path: file },
     ORIGINAL_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
   );
+  if (film) return { w: film.w, h: film.h, film: { copies: film.copies, duration: film.duration } };
   const meta = await sharp(file).metadata();
   const sideways = (meta.orientation ?? 1) >= 5;
   return {
@@ -411,8 +441,8 @@ export const sendGallery = async (
   const left: string[] = [...read.kept];
   const uploads: Upload[] = [];
   for (const u of read.uploads)
-    if (u.kind !== "image")
-      left.push(`${shown(u.file)}: a client gallery takes pictures only, so it stays`);
+    if (u.kind !== "image" && u.kind !== "video")
+      left.push(`${shown(u.file)}: a client gallery takes pictures and films only, so it stays`);
     else if (UNSIZED.test(u.name)) left.push(`${shown(u.file)}: export it as a JPEG to send it`);
     else if (!u.facts.taken)
       left.push(`${shown(u.file)}: it has no capture time; set one with media meta fix`);
@@ -460,6 +490,7 @@ export const sendGallery = async (
           fp: s.upload.fingerprint,
           w: s.before?.w ?? 0,
           h: s.before?.h ?? 0,
+          film: s.before?.film,
           before: s.before,
         }
       : {
@@ -468,6 +499,7 @@ export const sendGallery = async (
           fp: (s.before as Photo).fp ?? "",
           w: (s.before as Photo).w,
           h: (s.before as Photo).h,
+          film: (s.before as Photo).film,
           before: s.before,
         },
   );
@@ -491,12 +523,12 @@ export const sendGallery = async (
   // New photos get their ids from the gallery, then their files go up before gallery.json does,
   // so the Worker never lists a photo whose files aren't there yet.
   const planned = galleryOf(id, yaml, shots, previous, today);
-  const sized = new Map<string, { w: number; h: number }>();
+  const sized = new Map<string, Sent>();
   const bar = output.progress(up.length, "sent");
   await pool(up, POOL, async (s) => {
     const u = s.upload as Upload;
     const photo = planned.photos.find((p) => p.file === u.name) as Photo;
-    sized.set(u.name, await sendPhoto(storage, id, photo.id, u.file));
+    sized.set(u.name, await sendPhoto(storage, id, photo.id, u));
     bar.tick(u.name);
   });
   bar.done();
@@ -595,7 +627,7 @@ export const removePhotos = async (
     deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
     photos,
   });
-  await pool([keys.zip(id), ...gone.flatMap((p) => photoFiles(id, p.id))], POOL, (k) =>
+  await pool([keys.zip(id), ...gone.flatMap((p) => entryFiles(id, p))], POOL, (k) =>
     storage.delete(k),
   );
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];

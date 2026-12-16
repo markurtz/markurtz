@@ -464,3 +464,64 @@ describe("share page", { tags: ["sanity"] }, () => {
     expect((await call(env, `/s/${owner.token}`)).status).toBe(302);
   });
 });
+
+/** The sample gallery with its last photo a film, in a gallery of its own. */
+const filmEnv = () => {
+  const files = sampleFiles();
+  const photos = GALLERY.photos.map((p) =>
+    p.id === "p6"
+      ? Object.assign({}, p, {
+          file: "clip.mov",
+          film: { copies: [1080, 2160], duration: "0:05" },
+        })
+      : p,
+  );
+  files[keys.gallery("films")] = JSON.stringify({ ...GALLERY, id: "films", photos });
+  files[keys.film("films", "p6", 1080)] = "0123456789";
+  files[keys.film("films", "p6", 2160)] = "big film";
+  return makeEnv(files);
+};
+
+describe("films", { tags: ["sanity"] }, () => {
+  it("plays a film's copies, whole or by the byte ranges a player asks for", async () => {
+    const env = filmEnv();
+    const viewer = await clientLink(false, { gallery: "films" });
+    const whole = await call(env, ...photo(viewer.id, "p6", "film-1080", viewer.token));
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("content-type")).toBe("video/mp4");
+    expect(whole.headers.get("accept-ranges")).toBe("bytes");
+    expect(await whole.text()).toBe("0123456789");
+    const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
+    const part = await call(env, path, { ...init, headers: { range: "bytes=2-5" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(part.headers.get("content-length")).toBe("4");
+    expect(await part.text()).toBe("2345");
+    const tail = await call(env, path, { ...init, headers: { range: "bytes=-3" } });
+    expect(tail.headers.get("content-range")).toBe("bytes 7-9/10");
+    expect(await tail.text()).toBe("789");
+    const all = await call(env, path, { ...init, headers: { range: "bytes=0-" } });
+    expect(all.status).toBe(200);
+    expect(
+      await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
+    ).toBe("big film");
+  });
+
+  it("refuses a copy the film doesn't have, and a film address for a photo", async () => {
+    const env = filmEnv();
+    const viewer = await clientLink(false, { gallery: "films" });
+    expect((await call(env, ...photo(viewer.id, "p6", "film-720", viewer.token))).status).toBe(403);
+    expect((await call(env, ...photo(viewer.id, "p1", "film-1080", viewer.token))).status).toBe(
+      403,
+    );
+    const files = sampleFiles();
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p6" ? Object.assign({}, p, { film: { copies: [1080], duration: "0:05" } }) : p,
+    );
+    files[keys.gallery("gone")] = JSON.stringify({ ...GALLERY, id: "gone", photos });
+    const missing = await clientLink(false, { gallery: "gone" });
+    expect(
+      (await call(makeEnv(files), ...photo(missing.id, "p6", "film-1080", missing.token))).status,
+    ).toBe(403);
+  });
+});
