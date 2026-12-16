@@ -21,7 +21,14 @@
 
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { keys, PHOTO_ID, SIZES, viewOf, type Gallery } from "@markurtz/media-contract/gallery";
+import {
+  filmCopyOf,
+  keys,
+  PHOTO_ID,
+  SIZES,
+  viewOf,
+  type Gallery,
+} from "@markurtz/media-contract/gallery";
 import {
   importSecret,
   LINK_ID,
@@ -161,8 +168,14 @@ const sessionBody = (link: Link) => ({
   base: `${API}/t/${link.claims.id}/`,
 });
 
-const object = (body: R2ObjectBody, type: string, extra: Record<string, string> = {}): Response =>
+const object = (
+  body: R2ObjectBody,
+  type: string,
+  extra: Record<string, string> = {},
+  status = 200,
+): Response =>
   new Response(body.body, {
+    status,
     headers: {
       "content-type": type,
       "cache-control": `private, max-age=${PHOTO_MAX_AGE}`,
@@ -170,6 +183,26 @@ const object = (body: R2ObjectBody, type: string, extra: Record<string, string> 
       ...extra,
     },
   });
+
+/**
+ * A film copy, whole or the byte range the player asked for (206, with its Content-Range).
+ */
+const filmResponse = (body: R2ObjectBody): Response => {
+  const r = body.range as { offset?: number; length?: number; suffix?: number } | undefined;
+  const start = r?.suffix === undefined ? (r?.offset ?? 0) : body.size - r.suffix;
+  const length = r?.suffix ?? r?.length ?? body.size - start;
+  const partial = r !== undefined && (start > 0 || length < body.size);
+  return object(
+    body,
+    "video/mp4",
+    {
+      "accept-ranges": "bytes",
+      "content-length": String(length),
+      ...(partial ? { "content-range": `bytes ${start}-${start + length - 1}/${body.size}` } : {}),
+    },
+    partial ? 206 : 200,
+  );
+};
 
 /**
  * A Content-Disposition header that downloads under this name: in full for every current browser
@@ -245,6 +278,14 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
     return object(body, body.httpMetadata?.contentType ?? "application/octet-stream", {
       "content-disposition": attachment(entry.file),
     });
+  }
+  const copy = filmCopyOf(entry, size);
+  if (copy !== undefined) {
+    // A player asks for a film in pieces, so it can start at once and seek.
+    const film = await c.env.PHOTOS.get(keys.film(link.claims.gallery, photo, copy), {
+      range: c.req.raw.headers,
+    });
+    return film ? filmResponse(film) : refuse(c);
   }
   if (size !== "thumb" && size !== "web") return refuse(c);
   const body = await c.env.PHOTOS.get(keys.size(link.claims.gallery, size, photo));

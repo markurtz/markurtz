@@ -243,6 +243,25 @@
 .cg-num {
   left: 12px;
 }
+/* A film's tile: a play mark and its length, in the middle of its poster. */
+.cg-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: var(--palette-white);
+  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
+  font: 500 0.75rem/1 var(--font-mono);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.cg-play[hidden] {
+  display: none;
+}
 .cg-time {
   right: 12px;
 }

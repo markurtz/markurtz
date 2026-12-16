@@ -13,7 +13,9 @@ import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-c
 import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
+import { clientFromEnv } from "../shared/client.ts";
 import { count, EXIT } from "../shared/output.ts";
+import { removePhotos } from "./gallery.ts";
 
 const HINT = "media sync remove --help";
 
@@ -58,6 +60,22 @@ const run = async (ctx: Context): Promise<number> => {
   const { output, words } = ctx;
   const [word, ...rest] = words;
   const item = itemOf(word, HINT);
+  if (item.kind === "gallery") {
+    const gone = await removePhotos(ctx, clientFromEnv(ctx.flags["dev"] === true), item.path, rest);
+    output.summary(
+      gone
+        ? `Removed ${count(gone.length, "photo")} from ${item.path}; their files are deleted. Make the zip again with a sync of the folder.`
+        : ctx.flags["dry-run"] === true
+          ? "Dry run: nothing was removed."
+          : "Nothing removed.",
+    );
+    output.result({
+      path: item.path,
+      removed: gone?.map((p) => p.file) ?? [],
+      written: Boolean(gone),
+    });
+    return EXIT.ok;
+  }
   const record = readRecord(item.path);
   if (!record) throw new Error(`${item.path} has no record, so it has no files to remove`);
   const gone = named(record, rest, item.path);
@@ -95,6 +113,12 @@ export const removeCommand: Command = {
   summary: "Take named files out of an item (shows them and asks)",
   usage: "<item> <numbers or file names…>",
   flags: {},
-  more: ["Example:", "  media sync remove studio/albums/antarctica 03 IMG_0412.jpg"],
+  more: [
+    "A client gallery's photos are named by file name, and their files are deleted at once.",
+    "",
+    "Examples:",
+    "  media sync remove studio/albums/antarctica 03 IMG_0412.jpg",
+    "  media sync remove studio/clients/alex-and-sam DSC_0101.jpg",
+  ],
   run,
 };

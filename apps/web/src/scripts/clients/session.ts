@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Gallery } from "@markurtz/media-contract/gallery";
+import type { FilmCopy, Gallery } from "@markurtz/media-contract/gallery";
 
 /** The Worker's answer to a link. */
 export interface Session {
@@ -50,5 +50,8 @@ export const openSession = async (token: string): Promise<Session | undefined> =
 };
 
 /** A photo's address for the open link. */
-export const photoUrl = (s: Session, id: string, size: "thumb" | "web" | "original"): string =>
-  `${s.base}photo/${id}/${size}`;
+export const photoUrl = (
+  s: Session,
+  id: string,
+  size: "thumb" | "web" | "original" | `film-${FilmCopy}`,
+): string => `${s.base}photo/${id}/${size}`;

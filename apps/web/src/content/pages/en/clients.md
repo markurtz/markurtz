@@ -22,6 +22,7 @@ strings:
   downloadN: Download {n} photos
   downloadOne: Download 1 photo
   downloadPhoto: Download this photo
+  downloadFilm: Download this film
   sharePhoto: Share this photo
   linksMade: Links you've made · {n}
   search: Search photos
@@ -48,6 +49,7 @@ strings:
   noteClient: These photos are yours to keep and share for personal use. Photos by Mark Kurtz.
   noteShare: Shared with you for personal use. Photos by Mark Kurtz.
   alt: Photo {n} of {title}
+  altFilm: Film {n} of {title}
   pick: Select photo {n}
   selected: "{n} selected"
   shareSelected: Share

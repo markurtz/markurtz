@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/media
 
-Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, its `catalog` group makes items and changes their records, and its `sync` group sends pictures to the media host), and the older tool that makes client galleries and their links. How to use the gallery tool is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
+Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, its `catalog` group makes items and changes their records, and its `sync` group sends pictures, films and files to the media host and client galleries to the private bucket), and the older gallery tool, which the `media` command replaces. How to deliver a client gallery is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
 
 ## The media command
 
@@ -61,6 +61,15 @@ media sync remove studio/albums/antarctica 03 IMG_0412.jpg           # take name
 - **Outcomes.** Each file is new, re-edited (new pixels), renamed, details changed (the record changes and nothing is sent), repaired (a copy the host lacks is sent again), same, or missing (gone from the folder, and left alone). A picture on the site that no longer passes the rule is listed with the command that takes it off.
 - **Gaps.** A picture or film with no time, zone, place or alt text stops the run, with the `media meta` command that fills it. `--allow-gaps` sends it anyway; one with no alt text stays a draft.
 - **Where it uploads.** With `MEDIA_DRIVER=r2` and the `R2_*` keys in your `.env`, to the media bucket; otherwise to `apps/web/public/media/`, to try a run. It refuses to upload from CI.
+- **Client galleries.** `media sync <folder> --to gallery <name>` sends every photo (unless the run passes a rule) to the private bucket: a grid size, a viewer size, the 600×315 share crop and the original, a zip for "Download all", and `gallery.json`, which keeps each photo's fingerprint. Nothing about a client enters the repo. New photos join a new dated delivery; a photo gone from the folder stays until `media sync remove` names it, which deletes its files at once. Galleries take pictures and films (1080p and 4K copies, sized from the poster, played in the portal's viewer through byte-range requests). `--dev` works on the dev bucket; without `MEDIA_DRIVER=r2` galleries go to `tools/media/.clients/` (or `MEDIA_CLIENT_DIR`), with KV in a file there.
+
+## Client links and upkeep
+
+- `media catalog link <gallery> [--download] [--expires days] [--note]` makes a signed client link; `links [gallery]` lists them, live or not, with the shares each made; `revoke <id>` stops one, and its shares, for good.
+- `media catalog remove <item>` shows what goes and asks. A public item loses its record and its own file, and its copies wait for `clean`; a gallery's links are revoked and its files deleted at once.
+- `media catalog hosts [item] [--delete-stray]` lists files a record names but the host lacks, with the sync command that restores them, and stray files no record or recent release uses (deleted only with the flag).
+- `media catalog clean` deletes old copies 30 days after the newest release stopped using them, reading each release tag's records with git. It deletes nothing while a release it must keep predates the records.
+- `media catalog fill` adds what a record lacks and can get without the originals: previews from the host's smallest copy, map pins from towns, licenses by kind.
 
 ## Tasks
 
@@ -79,11 +88,11 @@ From this folder, `mise run gallery` works too, and a folder you name is read fr
 | `bin/media`           | The `media` command: runs `src/cli.ts` with this folder's node and exiftool, from wherever it was typed                                                                                                                              |
 | `src/cli.ts`          | Routes `media <group> <command>`, prints help, and sets the exit code                                                                                                                                                                |
 | `src/meta/`           | The meta group: `fix`, `show`, `sheet` and `apply`, and the times, places, pairs, tags and fields they share                                                                                                                         |
-| `src/catalog/`        | The catalog group: `new`, `list`, `show`, `set`, `live`, `draft`, `history` and `tags`, and the records, items' own files and tag lists they share                                                                                   |
-| `src/sync/`           | The sync group: `send` (what `media sync <folder>` runs) and `remove`, the select rule, matching by fingerprint, the records' files, and `make/image.ts`, which makes the stripped web copies                                        |
+| `src/catalog/`        | The catalog group: `new`, `list`, `show`, `set`, `live`, `draft`, `history`, `tags`, `link`, `links`, `revoke`, `remove`, `hosts`, `clean` and `fill`, and the records, items' own files and tag lists they share                    |
+| `src/sync/`           | The sync group: `send` (what `media sync <folder>` runs) and `remove`, the select rule, matching by fingerprint, the records' files, `make/` (each kind's web copies) and `gallery.ts` (client galleries)                            |
 | `select.yaml`         | The default select rule                                                                                                                                                                                                              |
-| `src/shared/`         | What every command shares: flags and help, output and progress bars, jobs a few at a time, and one long-running exiftool                                                                                                             |
-| `src/gallery.ts`      | `media:gallery`: client galleries, and their links                                                                                                                                                                                   |
+| `src/shared/`         | What every command shares: flags and help, output and progress bars, jobs a few at a time, one long-running exiftool, and where client galleries live (`client.ts`)                                                                  |
+| `src/gallery.ts`      | `media:gallery`, the older gallery tool, which `media sync` and `media catalog` replace                                                                                                                                              |
 | `src/storage.ts`      | Where files go: the R2 buckets, or a local folder                                                                                                                                                                                    |
 | `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens                                                                                                                                                                            |
 | `tests/`              | Unit tests, the tools run as commands (`bin/media` included), and a by-hand end-to-end run on the dev bucket; `tests/fixtures/` holds a GPX track and a Lightroom sidecar, and `tests/helpers/media.ts` makes the other sample files |

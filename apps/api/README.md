@@ -19,13 +19,13 @@ mise run build --block api   # the bundle a deploy would send, in apps/api/dist
 
 ## Files
 
-| File                 | What it holds                                                                                              |
-| :------------------- | :--------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`       | The routes: opening a link, its photos and zip, making, listing and deleting shares, and the share page    |
-| `src/links.ts`       | The client links, revoked links and shares in KV, and the limit on new shares                              |
-| `src/page.ts`        | The share page: the site's own page with the gallery's preview written into its head                       |
-| `wrangler.jsonc`     | The Worker's bindings, for production and dev                                                              |
-| `tests/unit/`        | Every route against an in-memory bucket and KV namespace                                                   |
-| `.mise/`             | Its tasks: the shared TypeScript ones in `config.toml`, and `build` and `serve` in `tasks/`                |
+| File             | What it holds                                                                                                                  |
+| :--------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`   | The routes: opening a link, its photos, films (by byte range) and zip, making, listing and deleting shares, and the share page |
+| `src/links.ts`   | The client links, revoked links and shares in KV, and the limit on new shares                                                  |
+| `src/page.ts`    | The share page: the site's own page with the gallery's preview written into its head                                           |
+| `wrangler.jsonc` | The Worker's bindings, for production and dev                                                                                  |
+| `tests/unit/`    | Every route against an in-memory bucket and KV namespace                                                                       |
+| `.mise/`         | Its tasks: the shared TypeScript ones in `config.toml`, and `build` and `serve` in `tasks/`                                    |
 
 Links are signed and galleries described in [`packages/media-contract`](../../packages/media-contract/README.md), which the gallery tool shares.

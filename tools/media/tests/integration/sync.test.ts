@@ -122,3 +122,32 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
   });
 });
+
+describe("media sync to a client gallery", { tags: ["sanity"], timeout: 60_000 }, () => {
+  test("sends to the private bucket, makes a link the Worker's token check accepts, and removes it all", async () => {
+    const { importSecret, verifyToken } = await import("@markurtz/media-contract/token");
+    const { LOCAL_SECRET } = await import("../../src/shared/client.ts");
+    const site = siteCopy();
+    const bucket = scratch();
+    const env = { MEDIA_CLIENT_DIR: bucket, CI: "" };
+    const d = join(scratch(), "Lee party");
+    mkdirSync(d);
+    await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
+    await photo(d, "p2.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" });
+    const G = "studio/clients/lee-party";
+    const sent = media(site, d, "sync", ".", "--to", "gallery", "lee-party", "--yes", env);
+    expect(sent).toMatchObject({ code: 0, out: expect.stringContaining("2 new. Sent 2 photos.") });
+    expect(existsSync(join(bucket, "galleries/lee-party/all.zip"))).toBe(true);
+    const link = media(site, d, "catalog", "link", G, "--json", env);
+    const url = (JSON.parse(link.out) as { url: string }).url;
+    const claims = await verifyToken(url.split("#")[1] as string, await importSecret(LOCAL_SECRET));
+    expect(claims).toMatchObject({ gallery: "lee-party", kind: "client" });
+    expect(media(site, d, "catalog", "hosts", G, env)).toMatchObject({ code: 0 });
+    expect(media(site, d, "catalog", "remove", G, "--yes", env)).toMatchObject({ code: 0 });
+    const left = readdirSync(join(bucket, "galleries/lee-party"), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    expect(left.filter((e) => e.isFile())).toEqual([]);
+  });
+});

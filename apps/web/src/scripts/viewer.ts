@@ -63,9 +63,16 @@ const visible = (gallery: HTMLElement): HTMLAnchorElement[] =>
 const itemOf = (a: HTMLAnchorElement): ViewItem => {
   // Every viewer link wraps its photo (Gallery and PhotoTimeline write both).
   const im = $<HTMLImageElement>("img:not(.pic-blur)", a) as HTMLImageElement;
+  // A client gallery's film is one of its tiles, with its poster as the tile's picture.
+  const film = a.dataset["film"];
+  const big = a.dataset["filmBig"];
   return {
-    kind: "photo",
-    src: a.dataset["full"] ?? a.href,
+    kind: film ? "film" : "photo",
+    src: film
+      ? big && matchMedia(BIG_SCREEN).matches
+        ? big
+        : film
+      : (a.dataset["full"] ?? a.href),
     thumb: im.currentSrc || im.src,
     alt: im.alt,
     w: im.getAttribute("width"),

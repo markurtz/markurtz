@@ -43,7 +43,16 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   a.href = photoUrl(s, photo.id, "web");
   a.dataset["full"] = photoUrl(s, photo.id, "web");
   a.dataset["caption"] = title;
-  const img = image(photoUrl(s, photo.id, "thumb"), p.t("alt", { n, title }));
+  const { film } = photo;
+  if (film) {
+    // The viewer plays it: the 1080p copy, or the 4K one on a wide screen.
+    a.dataset["film"] = photoUrl(s, photo.id, "film-1080");
+    if (film.copies.includes(2160)) a.dataset["filmBig"] = photoUrl(s, photo.id, "film-2160");
+    const play = $<HTMLElement>(".cg-play", li) as HTMLElement;
+    play.hidden = false;
+    ($("span", play) as HTMLElement).textContent = film.duration;
+  }
+  const img = image(photoUrl(s, photo.id, "thumb"), p.t(film ? "altFilm" : "alt", { n, title }));
   img.width = photo.w;
   img.height = photo.h;
   a.append(img);
@@ -58,7 +67,7 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   if (p.canDownload()) {
     download.href = photoUrl(s, photo.id, "original");
     download.download = photo.file;
-    download.setAttribute("aria-label", p.t("downloadPhoto"));
+    download.setAttribute("aria-label", p.t(film ? "downloadFilm" : "downloadPhoto"));
   }
   ($(".cg-num", li) as HTMLElement).textContent = String(n).padStart(2, "0");
   ($(".cg-time", li) as HTMLElement).textContent = clock(photo.taken);
