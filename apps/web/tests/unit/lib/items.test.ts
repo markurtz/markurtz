@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Each kind of record as a list item: its card, the words search matches and its filter values.
+import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { content, labels, recipes, type Recipe } from "../../../src/lib/content";
 import {
   NOT_PUBLIC,
   RECIPE_ART,
+  courseArt,
   byCount,
   byList,
   roleFilters,
@@ -178,24 +180,42 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
     expect(hasRecipePhoto({ image: undefined })).toBe(false);
   });
 
-  test("take turns with the three drawings in the order the cards sit, by course then sub-group", () => {
+  test("each course takes its own three drawings in turn, in the order the cards sit", () => {
     const art = recipeArt(recipes, courses, groups);
     const order = recipes.toSorted(
       (a, b) =>
         courses.indexOf(a.course) - courses.indexOf(b.course) ||
         (a.group ? groups.indexOf(a.group) : -1) - (b.group ? groups.indexOf(b.group) : -1),
     );
+    const turn = new Map<string, number>();
     expect(order.map((r) => art.get(r.slug))).toEqual(
-      order.map((_, i) => RECIPE_ART[i % RECIPE_ART.length]),
+      order.map((r) => {
+        const n = turn.get(r.course) ?? 0;
+        turn.set(r.course, n + 1);
+        return RECIPE_ART[r.course as keyof typeof RECIPE_ART][n % 3];
+      }),
     );
+  });
+
+  test("every course has three drawings that ship; a course with none takes the mains'", () => {
+    expect(Object.keys(RECIPE_ART).toSorted()).toEqual([...courses].toSorted());
+    for (const k of Object.values(RECIPE_ART).flat())
+      expect([
+        existsSync(`src/scripts/art/subj/art-${k}.js`),
+        existsSync(`src/assets/art/covers/${k}.svg`),
+      ]).toEqual([true, true]);
+    expect(courseArt("brunch")).toEqual(RECIPE_ART.main);
   });
 
   test("a recipe with its own photo shows it, and the next card takes its turn", () => {
     const [a, b] = recipes as [Recipe, Recipe];
-    const list = [{ ...a, image: photo }, b];
+    const list = [
+      { ...a, course: "side", image: photo },
+      { ...b, course: "side" },
+    ];
     expect(recipeArt(list, courses).has(a.slug)).toBe(false);
     const items = recipeItems(list, courses, groups);
-    expect(items.map((i) => (i.card as { art?: string }).art)).toEqual([undefined, "rec-pot"]);
+    expect(items.map((i) => (i.card as { art?: string }).art)).toEqual([undefined, "sd-sheet"]);
   });
 });
 
