@@ -23,7 +23,7 @@ describe("ProjectCard", { tags: ["sanity"] }, () => {
   test("a project with a photo and a badge shows both, and can leave out its id", async () => {
     const c = (
       await mountSample("ProjectCard.astro", {
-        project: buildProject({ img: "studio/antarctica/01", badge: "New" }),
+        project: buildProject({ img: "studio/albums/antarctica/01", badge: "New" }),
         withId: false,
       })
     ).querySelector("article") as HTMLElement;

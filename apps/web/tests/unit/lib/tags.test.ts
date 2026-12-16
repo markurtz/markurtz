@@ -144,7 +144,7 @@ describe("byAlbum", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("keeps Studio's order even when the later album's photo comes first in media.yaml", async () => {
+  test("keeps Studio's order even when the later album's photo comes first in the media list", async () => {
     const lib = await withLabels();
     const reversed: Media = { ...media, images: media.images.toReversed() };
     const penguin = lib.photoTags([south, north], reversed).find((t) => t.name === "penguin");

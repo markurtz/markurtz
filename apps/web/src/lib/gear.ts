@@ -23,7 +23,7 @@ export interface GearUse {
 /** Toolkit's gear, by name. */
 const GEAR = gearIndex(content.toolkit);
 
-/** The keys of the photos media.yaml has, with what took them. */
+/** The pictures the pages show, by key, with what took them. */
 const PHOTOS = new Map(content.media.images.map((m) => [m.key, m]));
 
 /** Every page that uses gear from Toolkit: projects, then recipes, then albums. */

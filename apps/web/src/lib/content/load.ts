@@ -15,9 +15,13 @@ import { useTranslations } from "../../i18n/utils.ts";
 import type {
   Accessibility,
   DocumentCollection,
+  Film,
+  Image,
   Labels,
   Media,
+  MediaRecord,
   Paper,
+  Photos,
   ExternalPost,
   HostedPost,
   Post,
@@ -30,10 +34,20 @@ import type {
   Talk,
   Toolkit,
   Work,
+  WorkPlace,
+  WorkRecord,
 } from "./schema.ts";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
+import {
+  fileKey,
+  coverFile,
+  itemPath,
+  parseItemPath,
+  shownFiles,
+  type RecordFile,
+} from "@markurtz/media-contract/records";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -49,12 +63,14 @@ export interface Collections {
   readonly research: readonly Entry<Paper>[];
   readonly talks: readonly Entry<Talk>[];
   readonly projects: readonly Entry<ProjectRecord>[];
-  readonly studio: readonly Entry<Work>[];
+  readonly studio: readonly Entry<WorkRecord>[];
   readonly posts: readonly Entry<Post>[];
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
-  readonly media: Media;
+  readonly photos: Photos;
+  /** Each item's media record, by its page path. */
+  readonly media: readonly Entry<MediaRecord>[];
 }
 
 /** The site's identity with its English words, as the pages read it. */
@@ -80,8 +96,16 @@ export interface Content {
   readonly posts: readonly Post[];
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
+  /** Every picture and film the pages show: the site's own photos and the live items' files. */
   readonly media: Media;
+  /** Each live item's media record, by its page path. Drafts are left out. */
+  readonly records: ReadonlyMap<string, MediaRecord>;
+  /** The page paths of draft records, whose items no page shows. */
+  readonly drafts: ReadonlySet<string>;
 }
+
+/** Where the items' media records are, for error messages. */
+export const MEDIA_RECORDS = "src/content/media/";
 
 /** Where a collection's files are, for error messages. */
 export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
@@ -184,12 +208,24 @@ const site = (): Site => {
 
 /**
  * Puts the collections together and checks the references between them: a role's highlights, a
- * project's or work's images, a work's film and a talk's video must all exist.
+ * project's or album's media record, a post's image and a talk's video must all exist. Albums and
+ * projects take their pictures, places and film from their media records; a draft record leaves
+ * its item out of every page.
  *
  * @param c Every collection, checked against its schema.
  * @returns The content pages read.
  */
 export const assemble = (c: Collections): Content => {
+  const drafts = new Set(c.media.filter((e) => e.data.draft).map((e) => e.id));
+  const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
+  failMedia(recordIssues(c));
+  const studio = ordered("studio", c.studio, (r) => r.slug).filter(
+    (w) => !drafts.has(itemPath("album", w.slug)),
+  );
+  const projects = ordered("projects", c.projects, (r) => r.slug).filter(
+    (w) => !drafts.has(itemPath("project", w.slug)),
+  );
+  const media = mediaOf(c.photos, records, projects);
   const content: Content = {
     site: site(),
     roles: ordered("roles", c.roles, (r) => r.id),
@@ -197,37 +233,34 @@ export const assemble = (c: Collections): Content => {
     software: ordered("software", c.software, (r) => r.id),
     research: ordered("research", c.research, (r) => r.id),
     talks: ordered("talks", c.talks, (r) => r.id),
-    projects: ordered("projects", c.projects, (r) => r.slug).flatMap(projectViews),
-    studio: ordered("studio", c.studio, (r) => r.slug),
+    projects: projects.map((w) => withCover(w, records)).flatMap(projectViews),
+    studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
     posts: ordered("posts", c.posts),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
-    media: c.media,
+    media,
+    records,
+    drafts,
   };
-  const seen = new Set<string>();
-  fail(
-    "media",
-    [...content.media.images, ...content.media.films]
-      .map((m) => m.key)
-      .filter((k) => (seen.has(k) ? true : (seen.add(k), false)))
-      .map((k) => `"${k}" is used twice`),
-  );
   // Every tag is one from its group's list.
-  fail(
-    "media",
-    [...content.media.images, ...content.media.films].flatMap((m) =>
-      TAG_GROUPS.flatMap((g) =>
-        (m.tags?.[g] ?? [])
-          .filter((t) => !c.labels.media[g].includes(t))
-          .map((t) => `${m.key}: unknown ${g} tag "${t}"; add it to src/content/labels.yaml`),
+  failMedia(
+    c.media.flatMap((e) =>
+      e.data.files.flatMap((f) =>
+        TAG_GROUPS.flatMap((g) =>
+          (f.tags?.[g] ?? [])
+            .filter((t) => !c.labels.media[g].includes(t))
+            .map(
+              (t) =>
+                `${e.id}.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to src/content/labels.yaml`,
+            ),
+        ),
       ),
     ),
   );
 
-  const keys = new Set(content.media.images.map((m) => m.key));
-  // A `yt-` key is YouTube's own thumbnail, so it needs no entry in media.yaml.
+  const keys = new Set(media.images.map((m) => m.key));
+  // A `yt-` key is YouTube's own thumbnail, so it needs no picture of its own.
   const images = { has: (key: string): boolean => keys.has(key) || ytThumb(key) !== undefined };
-  const films = new Set(content.media.films.map((m) => m.key));
   const ids = {
     software: new Set(content.software.map((r) => r.id)),
     research: new Set(content.research.map((r) => r.id)),
@@ -245,44 +278,134 @@ export const assemble = (c: Collections): Content => {
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),
     ...c.projects.flatMap((e) => gearIssues(gear, e.data.gear).map((m) => `${e.data.slug}: ${m}`)),
-    ...content.projects
-      .filter((w) => w.img && !images.has(w.img))
-      .map((w) => `${w.slug}: no image "${w.img}" in media.yaml`),
     // A project's views share its record, so its id is checked once.
     ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
       badVideo(slug, yt),
     ),
   ]);
   fail("posts", postIssues(c.posts, images));
-  const pending = new Set(content.media.images.filter((m) => m.placeholder).map((m) => m.key));
-  fail("studio", [
-    ...content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
-    // An album lists only its own photos, and only once they are uploaded: a planned photo stays
-    // out of the album file, so the album shows the coming-soon picture until it has a real one.
-    ...content.studio.flatMap((w) =>
-      w.photos.flatMap((k) =>
-        pending.has(k)
-          ? [`${w.slug}: "${k}" has no uploaded file yet; leave it out until it does`]
-          : k.startsWith("studio/") && !k.startsWith(`studio/${w.slug}/`)
-            ? [`${w.slug}: "${k}" belongs to another album`]
-            : [],
-      ),
-    ),
-    ...content.studio.flatMap((w) =>
-      w.photos.filter((k) => !images.has(k)).map((k) => `${w.slug}: no image "${k}" in media.yaml`),
-    ),
-    ...content.studio
-      .filter((w) => w.film && !films.has(w.film.key))
-      .map((w) => `${w.slug}: no film "${w.film?.key}" in media.yaml`),
-  ]);
+  fail(
+    "studio",
+    content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
+  );
   fail(
     "talks",
     content.talks
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
   );
-  return { ...content, studio: content.studio.map((w) => withMedia(w, content.media)) };
+  return content;
 };
+
+/** Throws when the media records' checks found problems. */
+const failMedia = (issues: string[]): void => {
+  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
+};
+
+/**
+ * What is wrong with the records as a whole: each must sit at a page path of its own kind, for an
+ * item the site has. Client galleries' records live in the private bucket, never here, and Lab
+ * experiments have no pages yet.
+ */
+const recordIssues = (c: Collections): string[] => {
+  const has: Partial<Record<MediaRecord["kind"], ReadonlySet<string>>> = {
+    album: new Set(c.studio.map((e) => e.data.slug)),
+    project: new Set(c.projects.map((e) => e.data.slug)),
+    talk: new Set(c.talks.map((e) => e.data.id)),
+    paper: new Set(c.research.map((e) => e.data.id)),
+    post: new Set(c.posts.flatMap((e) => (e.data.slug ? [e.data.slug] : []))),
+  };
+  return c.media.flatMap(({ id, data }) => {
+    const at = parseItemPath(id);
+    if (!at) return [`${id}.yaml: not at an item's page path, such as studio/albums/<name>`];
+    if (at.kind !== data.kind)
+      return [`${id}.yaml: is a ${data.kind} record at a ${at.kind}'s path`];
+    if (at.kind === "gallery")
+      return [`${id}.yaml: client galleries' records live in the private bucket`];
+    if (at.kind === "experiment") return [`${id}.yaml: Lab experiments have no pages yet`];
+    // A recipe is checked against the recipes, which are read apart from these collections.
+    const items = has[at.kind];
+    return items && !items.has(at.slug) ? [`${id}.yaml: no ${at.kind} "${at.slug}"`] : [];
+  });
+};
+
+/** How a picture or film looks to the pages, from its file in an item's record. */
+const imageOf = (path: string, f: RecordFile): Image => ({
+  key: fileKey(path, f.n),
+  // A picture that is not a draft has its size, widths, preview, alt text and license.
+  width: f.width as number,
+  height: f.height as number,
+  widths: f.widths as number[],
+  preview: f.preview,
+  version: f.version,
+  taken: f.taken,
+  tags: f.tags,
+  place: f.place,
+  alt: f.alt,
+  credit: f.credit,
+  license: f.license,
+  caption: f.caption,
+  camera: f.camera,
+  lens: f.lens,
+  exposure: f.exposure,
+});
+
+/** A film as the pages see it; a film's size comes with its upload, 1080p until then. */
+const filmOf = (path: string, f: RecordFile): Film => {
+  const { widths: _widths, ...rest } = imageOf(path, f);
+  return { ...rest, width: f.width ?? 1920, height: f.height ?? 1080, duration: f.duration };
+};
+
+/** The size of the drawing a project shows until it has a picture. */
+/** A placeholder picture: its key, and the size of the coming-soon drawing. */
+const placeholder = (key: string): Image => ({
+  key,
+  placeholder: true,
+  width: 800,
+  height: 534,
+  widths: [800],
+});
+
+/** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
+const projectImage = (
+  w: Pick<ProjectRecord, "slug" | "yt">,
+  records: ReadonlyMap<string, MediaRecord>,
+): string => {
+  const path = itemPath("project", w.slug);
+  const record = records.get(path);
+  const cover = record && coverFile(record);
+  if (cover) return fileKey(path, cover.n);
+  return w.yt ? `yt-${w.yt}` : fileKey(path, 1);
+};
+
+/**
+ * Every picture and film the pages show: the site's own photos, each live item's shown files, and
+ * the placeholder drawing of each project with no picture yet.
+ */
+const mediaOf = (
+  photos: Photos,
+  records: ReadonlyMap<string, MediaRecord>,
+  projects: readonly ProjectRecord[],
+): Media => {
+  const files = [...records].flatMap(([path, r]) => shownFiles(r).map((f) => ({ path, f })));
+  const placeholders = projects
+    .filter((w) => !records.has(itemPath("project", w.slug)) && !w.yt)
+    .map((w) => placeholder(projectImage(w, records)));
+  return {
+    images: [
+      ...photos.images,
+      ...files.filter(({ f }) => f.kind === "image").map(({ path, f }) => imageOf(path, f)),
+      ...placeholders,
+    ],
+    films: files.filter(({ f }) => f.kind === "video").map(({ path, f }) => filmOf(path, f)),
+  };
+};
+
+/** A project with its picture. */
+const withCover = (
+  w: ProjectRecord,
+  records: ReadonlyMap<string, MediaRecord>,
+): ProjectRecord & { img: string } => ({ ...w, img: projectImage(w, records) });
 
 /** A record's video id that YouTube's thumbnail address can't be made from. */
 const badVideo = (owner: string, yt: string | undefined): string[] =>
@@ -312,7 +435,7 @@ const postIssues = (
   return [
     ...posts
       .filter(({ data }) => data.img && !images.has(data.img))
-      .map(({ id, data }) => `${id}: no image "${data.img}" in media.yaml`),
+      .map(({ id, data }) => `${id}: no image "${data.img}"`),
     ...twice(
       (p) => (p.hosted ? p.slug : undefined),
       (slug, a, b) => `${a} and ${b} would both be blog/${slug}/`,
@@ -382,7 +505,7 @@ export const projectProse = (
 };
 
 /** A project's pages: one for each of its build, design and code, in that order. */
-const projectViews = (r: ProjectRecord): Project[] => {
+const projectViews = (r: ProjectRecord & { readonly img: string }): Project[] => {
   const { build, design, code, body: _body, ...shared } = r;
   const views = viewsOf(r);
   const { texts } = projectProse(r);
@@ -409,19 +532,44 @@ const projectViews = (r: ProjectRecord): Project[] => {
 export const COMING_SOON = "site/coming-soon";
 
 /**
- * An album as its pages show it: its photos, which the checks hold to uploaded ones, and its film
- * once that is uploaded. One shown as a YouTube video with no photo of its own shows the video's
- * thumbnail; one with nothing shows a single coming-soon placeholder. Only an album with a film can
- * have no photos: its pages lead with the film.
+ * An album as its pages show it: its photos, places and film from its media record. One shown as a
+ * YouTube video with no photo of its own shows the video's thumbnail; one with nothing shows a
+ * single coming-soon placeholder. Only an album with a film can have no photos: its pages lead
+ * with the film.
  */
-const withMedia = (w: Work, media: Content["media"]): Work => {
-  const planned = media.films.find((m) => m.key === w.film?.key)?.placeholder === true;
-  const film = planned ? undefined : w.film;
-  const { photos } = w;
-  const { film: _, ...rest } = w;
+const withMedia = (w: WorkRecord, record: MediaRecord | undefined): Work => {
+  const path = itemPath("album", w.slug);
+  const shown = record ? shownFiles(record) : [];
+  const pictures = shown.filter((f) => f.kind === "image");
+  const cover = record && coverFile(record);
+  // The cover leads; the rest follow in the record's order.
+  const lead = cover ? [cover, ...pictures.filter((f) => f !== cover)] : pictures;
+  const photos = lead.map((f) => fileKey(path, f.n));
+  const video = shown.find((f) => f.kind === "video");
+  const film = video && { key: fileKey(path, video.n), dur: video.duration ?? "0:00" };
   return {
-    ...rest,
+    ...w,
     ...(film ? { film } : {}),
+    ...(pictures.some((f) => f.place?.town) ? { places: placesIn(path, pictures) } : {}),
     photos: photos.length || film ? photos : w.yt ? [`yt-${w.yt}`] : [COMING_SOON],
   };
+};
+
+/** Where an album's photos were taken: one entry per town, in the order the photos first reach it. */
+const placesIn = (path: string, pictures: readonly RecordFile[]): WorkPlace[] => {
+  const byTown = new Map<string, WorkPlace & { photos: string[] }>();
+  for (const f of pictures) {
+    const town = f.place?.town;
+    if (!town) continue;
+    const name = `${town}\u0000${f.place?.country ?? ""}`;
+    const place = byTown.get(name) ?? {
+      name: town,
+      country: f.place?.country,
+      pin: f.place?.pin,
+      photos: [],
+    };
+    byTown.set(name, place);
+    place.photos.push(fileKey(path, f.n));
+  }
+  return [...byTown.values()];
 };

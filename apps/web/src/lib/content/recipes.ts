@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 
-import { ContentError } from "./load.ts";
+import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
+import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
@@ -62,9 +63,6 @@ export const recipeFacts = (labels: Labels) => {
     tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
     /** How large its card is in the list, as for Studio's albums. */
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-    image: text.optional(),
-    /** Photo numbers media:studio --prune removed, which it never gives out again. */
-    retired: z.array(z.number().int().positive()).optional(),
     video: text.optional(),
     /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
     gear: z.array(text).default([]),
@@ -142,6 +140,8 @@ export interface Recipe extends Omit<
   readonly notes: readonly string[];
   /** The line search results and link previews use, made from the facts. */
   readonly line: string;
+  /** Its photo's key, from its media record's cover; none shows a drawing. */
+  readonly image?: string | undefined;
 }
 
 /** A number as the parser gives it: plain, or a fraction such as 1 1/2. */
@@ -386,4 +386,37 @@ export const readWeights = (root: string): Record<string, number> => {
       checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
     );
   return checked.data;
+};
+
+/**
+ * The recipes with their photos: each one's cover from its media record
+ * (`src/content/media/lab/recipes/<slug>.yaml`). A draft record leaves its recipe out.
+ *
+ * @param list The recipes.
+ * @param content The live records, and the page paths of the draft ones.
+ * @throws When a recipe record names no recipe.
+ */
+export const withPhotos = (
+  list: readonly Recipe[],
+  content: Pick<Content, "records" | "drafts">,
+): Recipe[] => {
+  const slugs = new Set(list.map((r) => r.slug));
+  const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
+    const at = parseItemPath(path);
+    return at?.kind === "recipe" && !slugs.has(at.slug);
+  });
+  if (stray.length)
+    throw new ContentError(
+      MEDIA_RECORDS,
+      stray.map((path) => `${path}.yaml: no recipe "${path.slice(path.lastIndexOf("/") + 1)}"`),
+    );
+  const out: Recipe[] = [];
+  for (const r of list) {
+    const path = itemPath("recipe", r.slug);
+    if (content.drafts.has(path)) continue;
+    const record = content.records.get(path);
+    const cover = record && coverFile(record);
+    out.push(cover ? { ...r, image: fileKey(path, cover.n) } : r);
+  }
+  return out;
 };

@@ -4,7 +4,6 @@ title: Morphing wing RC glider
 desc: An RC glider that steers by bending its wings instead of moving flaps.
 year: 2014
 type: electronics
-img: yt-W6Tmg3MJHWk
 yt: W6Tmg3MJHWk
 tags:
   - video

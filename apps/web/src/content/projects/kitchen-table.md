@@ -4,7 +4,6 @@ title: Kitchen table
 desc: "A Japandi kitchen table with angled legs, sized to fit our kitchen."
 year: 2024
 type: woodworking
-img: lab/projects/kitchen-table/01
 tags:
   - furniture
 priority: 2

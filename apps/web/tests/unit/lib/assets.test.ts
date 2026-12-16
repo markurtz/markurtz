@@ -73,7 +73,7 @@ describe("localPhoto and localPhotoFile", { tags: ["sanity"] }, () => {
   test("a site/ photo is its file in src/assets/photos, and any other key has none", () => {
     expect(localPhoto("site/avatar")?.width).toBeGreaterThan(0);
     expect(existsSync(localPhotoFile("site/avatar") ?? "")).toBe(true);
-    expect(localPhoto("studio/antarctica/01")).toBeUndefined();
-    expect(localPhotoFile("studio/antarctica/01")).toBeUndefined();
+    expect(localPhoto("studio/albums/antarctica/01")).toBeUndefined();
+    expect(localPhotoFile("studio/albums/antarctica/01")).toBeUndefined();
   });
 });

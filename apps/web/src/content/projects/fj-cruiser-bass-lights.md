@@ -4,7 +4,6 @@ title: FJ Cruiser bass lights
 desc: Console lights in my FJ Cruiser that pulse to the bass.
 year: 2011
 type: electronics
-img: lab/projects/fj-cruiser-bass-lights/01
 tags:
   - video
 priority: 1
