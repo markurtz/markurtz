@@ -372,37 +372,33 @@ const anchor = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const toolkitItem = z.strictObject({ name: text, why: text.optional() });
 
 /**
- * `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show
- * their groups. The page is built from this file alone, so new gear is a line in a group.
+ * `toolkit.yaml`: Toolkit's three groups (sections), each a run of kinds (cards) with their
+ * sub-groups. The page is built from this file alone, so new gear is a line in a sub-group.
  */
 export const toolkitSchema = z.strictObject({
   updated: text,
   sections: z
     .array(
       z.strictObject({
-        /** The section's link, such as `lab` for `toolkit/#lab`. It never follows the name. */
+        /** The group's link, such as `workshop` for `toolkit/#workshop`. It never follows the name. */
         id: anchor,
         name: text,
-        /** The site section whose drawing its cards borrow until they have their own. */
-        art: text,
         cards: z
           .array(
             z.strictObject({
-              /** The card's link, such as `lenses` for `toolkit/#lenses`; a link to it opens it. */
+              /** The kind's link, such as `lenses` for `toolkit/#lenses`. */
               id: anchor,
               name: text,
-              /** One line on what's inside, shown on the closed card. */
+              /** One line on what's inside, beside its name. */
               summary: text,
-              /** The card's own drawing, once it has one; until then it shows its section's. */
-              art: text.optional(),
-              /** Hidden cards stay in the file but not on the page; the others share the row. */
+              /** Hidden kinds stay in the file but not on the page. */
               hidden: z.literal(true).optional(),
-              /** Up to five groups, each a heading over its list. */
+              /** Up to five sub-groups, each a small label over its chips. */
               groups: z
                 .array(
                   z.strictObject({
                     name: text,
-                    /** Gear I no longer use: the card's last group, in a quieter style. */
+                    /** Gear I no longer use: the kind's last sub-group, in a quieter style. */
                     past: z.literal(true).optional(),
                     items: z.array(toolkitItem).min(1),
                   }),

@@ -543,7 +543,7 @@
 .rail[id],
 .ptl-m,
 .card[id],
-.tk-items > li[id] {
+.tk-chips > li[id] {
   scroll-margin-top: 96px;
 }
 /* A link to one role, paper, talk, project or piece of gear lands on it, marked. */
@@ -552,10 +552,9 @@
   border-color: var(--color-mark);
   box-shadow: 0 0 0 2px var(--color-mark);
 }
-.tk-items > li:target {
-  border-radius: var(--radius-md);
-  outline: 2px solid var(--color-mark);
-  outline-offset: 4px;
+.tk-chips > li:target .chip {
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 2px var(--color-mark);
 }
 .roles + .jump,
 .section .jump:first-child {

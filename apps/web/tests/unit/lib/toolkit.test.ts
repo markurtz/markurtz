@@ -21,7 +21,6 @@ const TOOLKIT: Toolkit = {
     {
       id: "studio",
       name: "Studio",
-      art: "studio",
       cards: [
         {
           id: "cameras",
@@ -44,7 +43,6 @@ const TOOLKIT: Toolkit = {
     {
       id: "kitchen",
       name: "Kitchen",
-      art: "lab",
       cards: [{ id: "pans", name: "Pans", summary: "None.", groups: [] }],
     },
   ],

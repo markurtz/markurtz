@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Toolkit: the gear cards from src/content/toolkit.yaml.
+// Toolkit: the gear from src/content/toolkit.yaml, in three groups of kinds, every tool a chip.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { pageCopy } from "../../../src/lib/content";
@@ -10,8 +10,37 @@ import { gearUses } from "../../../src/lib/gear";
 const FILE = "toolkit.astro";
 
 describe("toolkit.astro", { tags: ["sanity"] }, () => {
-  test("lists the gear", async () => {
-    expect((await renderRoute(FILE)).doc.querySelectorAll("main li").length).toBeGreaterThan(3);
+  test("lists the gear in three groups, every tool a chip with its own address", async () => {
+    const { doc } = await renderRoute(FILE);
+    const groups = [...doc.querySelectorAll<HTMLElement>("main .section")].filter((s) =>
+      s.querySelector(".tk-kinds"),
+    );
+    expect(groups.map((g) => g.querySelector("h2")?.textContent?.trim())).toEqual([
+      "Photography",
+      "Workshop",
+      "Computing",
+    ]);
+    const chips = [...doc.querySelectorAll<HTMLElement>(".tk-chips > li")];
+    expect(chips.length).toBeGreaterThan(40);
+    for (const li of chips) {
+      expect(li.id).not.toBe("");
+      expect(li.querySelector(".chip")).not.toBeNull();
+    }
+    expect(new Set(chips.map((li) => li.id)).size).toBe(chips.length);
+    // No folding: nothing to open or close, and no card art.
+    expect(doc.querySelector(".tk-toggle, [data-open-all], .tk-art")).toBeNull();
+    expect(doc.querySelector(".tl-row .count")?.textContent).toMatch(/^\d+ kinds in 3 groups$/);
+    expect([...doc.querySelectorAll(".jump a")].map((a) => a.getAttribute("href"))).toEqual([
+      "#photography",
+      "#workshop",
+      "#computing",
+    ]);
+  });
+
+  test("a tool with a note keeps it in the chip's title", async () => {
+    const { doc } = await renderRoute(FILE);
+    const memory = doc.querySelector("#cameras-memory .chip");
+    expect(memory?.getAttribute("title")).toMatch(/^Memory: SanDisk/);
   });
 
   test("writes Apple's system as macOS", async () => {
@@ -42,11 +71,11 @@ describe("toolkit.astro", { tags: ["sanity"] }, () => {
     expect(album?.textContent).toMatch(/Showing what I used for .+Back to .+Clear/s);
     expect(album?.querySelector("a")?.getAttribute("href")).toBe("../studio/albums/antarctica/");
     const r8 = [...doc.querySelectorAll<HTMLElement>("[data-used]")].find(
-      (li) => li.querySelector("b")?.textContent?.trim() === "EOS R8",
+      (li) => li.querySelector(".chip")?.textContent?.trim() === "EOS R8",
     );
     expect(r8?.dataset["used"]?.split(" ")).toContain("studio/albums/antarctica");
     expect(r8?.querySelector(".tk-used")?.textContent?.trim()).toBe("Used here");
-    expect(r8?.closest(".tk-group--past")).not.toBeNull();
+    expect(r8?.closest(".tk-sub--past")).not.toBeNull();
     // Each piece has its own address, the one a page's gear chip opens.
     expect(r8?.id).toBe("cameras-eos-r8");
   });
