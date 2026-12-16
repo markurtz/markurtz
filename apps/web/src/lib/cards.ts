@@ -28,6 +28,7 @@ import {
   type Work,
 } from "./content";
 import { HOSTED_PAPER } from "./content/schema";
+import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -299,7 +300,10 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const r = repoById(key);
       return {
         href: ctx.href(`professional/software/#${r.id}`),
-        media: r.logo === "none" ? cover("software") : { ...cover("software"), logo: r.logo },
+        media:
+          r.logo === "none"
+            ? { cover: placeholder("software", i) }
+            : { ...cover("software"), logo: r.logo },
         tag: r.lang ? { text: r.lang } : undefined,
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
@@ -309,7 +313,11 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const k = talkById(key);
       return {
         href: ctx.href(`professional/speaking/#${k.id}`),
-        media: k.yt ? { img: `yt-${k.yt}` } : cover("speaking"),
+        media: k.yt
+          ? { img: `yt-${k.yt}` }
+          : k.img
+            ? { img: k.img }
+            : { cover: placeholder("talk", i) },
         play: Boolean(k.yt),
         eye: `${talkKind(k)} · ${talkWhen(k)}`,
         title: k.title,
@@ -320,7 +328,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const cites = citesOf(p);
       return {
         href: ctx.href(`professional/research/#${p.id}`),
-        media: cover("research"),
+        media: { cover: placeholder(researchSet(p.kind), i) },
         tag: { text: p.kind },
         eye: [venueOf(p), cites ? fill("card.citations", { n: cites }) : ""]
           .filter(Boolean)
@@ -332,7 +340,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const w = projectBySlug(key);
       return {
         href: ctx.href(`lab/projects/${w.slug}/`),
-        media: w.img ? { img: w.img } : {},
+        media: ownPicture(w.img) ? { img: w.img } : { cover: placeholder(projectSet(w.type), i) },
         tag: w.badge ? { text: w.badge } : undefined,
         eye: projectField(w, "year"),
         title: projectField(w, "title"),

@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The drawings cards show when their record has no picture: three per kind, taking turns.
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { content } from "../../../src/lib/content";
+import {
+  CARD_ART,
+  ownPicture,
+  placeholder,
+  placeholderTurns,
+  projectSet,
+  researchSet,
+} from "../../../src/lib/card-art";
+
+const names = Object.values(CARD_ART).flat();
+
+describe("card drawings", { tags: ["sanity"] }, () => {
+  test("each name ships a drawing, a still and a place in its section's field motif", () => {
+    const page = readFileSync("src/scripts/art/art-page.js", "utf8");
+    for (const n of names) {
+      expect([
+        existsSync(`src/scripts/art/subj/art-${n}.js`),
+        existsSync(`src/assets/art/covers/${n}.svg`),
+        page.includes(`"${n}"`),
+      ]).toEqual([true, true, true]);
+      // A trailing digit would be read as a variant number and dropped.
+      expect(n).not.toMatch(/-\d$/);
+    }
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test("a row takes the three in turn, then starts over", () => {
+    expect([0, 1, 2, 3].map((i) => placeholder("talk", i))).toEqual([
+      "talk-podium",
+      "talk-mic",
+      "talk-audience",
+      "talk-podium",
+    ]);
+  });
+
+  test("each kind keeps its own count, so mixed rows still take turns per kind", () => {
+    const turns = placeholderTurns(["a", "b", "c", "d"], (k) => (k === "b" ? "patent" : "paper"));
+    expect([...turns]).toEqual([
+      ["a", "paper-curve"],
+      ["b", "patent-gear"],
+      ["c", "paper-columns"],
+      ["d", "paper-journal"],
+    ]);
+    expect(placeholderTurns(["x"], "software").get("x")).toBe("sw-install");
+  });
+
+  test("each Lab project type has its own drawings; any other type takes woodworking's", () => {
+    expect(["woodworking", "3d-printing", "electronics", "other"].map(projectSet)).toEqual([
+      "woodworking",
+      "3d-printing",
+      "electronics",
+      "woodworking",
+    ]);
+  });
+
+  test("patents have their own drawings; papers and reports share the paper set", () => {
+    expect(researchSet("Patent")).toBe("patent");
+    expect(researchSet("Paper")).toBe("paper");
+    expect(researchSet("Report")).toBe("paper");
+  });
+});
+
+describe("ownPicture", { tags: ["sanity"] }, () => {
+  test("a video thumbnail or an uploaded photo counts; a stand-in drawing or nothing doesn't", () => {
+    const real = content.media.images.find((m) => !m.placeholder);
+    const stand = content.media.images.find((m) => m.placeholder);
+    expect(ownPicture("yt-abcdefghijk")).toBe(true);
+    expect(ownPicture(real?.key)).toBe(true);
+    expect(ownPicture(stand?.key)).toBe(false);
+    expect(ownPicture("not/a/photo")).toBe(false);
+    expect(ownPicture(null)).toBe(false);
+    expect(ownPicture(undefined)).toBe(false);
+  });
+});
