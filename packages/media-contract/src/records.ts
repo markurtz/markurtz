@@ -65,7 +65,11 @@ export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * @returns Its kind and short name, or undefined when it names no item.
  */
 export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | undefined => {
-  const clean = path.replace(/^\/+|\/+$/g, "");
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === "/") start++;
+  while (end > start && path[end - 1] === "/") end--;
+  const clean = path.slice(start, end);
   const at = clean.lastIndexOf("/");
   const folder = clean.slice(0, Math.max(at, 0));
   const slug = clean.slice(at + 1);
