@@ -60,6 +60,7 @@ beforeEach(() => {
   vi.stubEnv("MEDIA_SITE", siteCopy());
   vi.stubEnv("MEDIA_DRIVER", "");
   vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("CI", "");
 });
 
 afterEach(() => {

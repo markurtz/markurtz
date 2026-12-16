@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.stubEnv("MEDIA_SITE", site);
   vi.stubEnv("MEDIA_DRIVER", "");
   vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("CI", "");
 });
 
 afterEach(() => {

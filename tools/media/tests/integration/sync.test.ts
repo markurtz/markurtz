@@ -129,7 +129,7 @@ describe("media sync to a client gallery", { tags: ["sanity"], timeout: 60_000 }
     const { LOCAL_SECRET } = await import("../../src/shared/client.ts");
     const site = siteCopy();
     const bucket = scratch();
-    const env = { MEDIA_CLIENT_DIR: bucket };
+    const env = { MEDIA_CLIENT_DIR: bucket, CI: "" };
     const d = join(scratch(), "Lee party");
     mkdirSync(d);
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
