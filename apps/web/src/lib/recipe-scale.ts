@@ -90,15 +90,53 @@ export const scaleForServings = (text: string, base: number): number | undefined
  */
 export const plain = (n: number): string => String(Math.round(n * 100) / 100);
 
+/** A count as a yield writes it: "4", "1.5", "1/2", "1½", "2 1/4" or "1 ½". */
+const COUNT = String.raw`\d+(?:\.\d+)?(?:\s+\d+\s*\/\s*\d+|\s*[⅛¼⅓⅜½⅝⅔¾⅞])?|\d+\s*\/\s*\d+|[⅛¼⅓⅜½⅝⅔¾⅞]`;
+
+/** A yield that starts with a count or a range of them, after an "About" or "Makes". */
+const YIELD = new RegExp(
+  String.raw`^(\s*(?:(?:about|makes|enough for(?: about)?)\s+)?)(${COUNT})(?:(\s*(?:to|[–-])\s*)(${COUNT}))?(?=\s|$)(\s+cups?\b)?`,
+  "i",
+);
+
+/** A scaled count as a yield writes it: whole when it's large, else to a common fraction. */
+const countText = (v: number, fractions: boolean): string => {
+  if (v >= 10 || !fractions) return String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+  const whole = Math.floor(v + 1 / 16);
+  const rest = v - whole;
+  const marks: [number, string][] = [
+    [0, ""],
+    [1 / 4, "1/4"],
+    [1 / 3, "1/3"],
+    [1 / 2, "1/2"],
+    [2 / 3, "2/3"],
+    [3 / 4, "3/4"],
+    [1, ""],
+  ];
+  const [at, mark] = marks.reduce((a, b) =>
+    Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a,
+  );
+  const n = whole + (at === 1 ? 1 : 0);
+  if (!mark) return String(n);
+  return n > 0 ? `${n} ${mark}` : mark;
+};
+
 /**
- * The servings fact scaled: a plain number, or text that starts with one such as "24 cookies".
- * Anything else, such as "About 1 cup", stays as written.
+ * The servings or yield fact scaled: a count, or a range of them, at the start, after an "About"
+ * or "Makes" if there is one, such as "24 cookies", "4 to 6 servings" or "About 2 1/4 cups".
+ * Fractions stay fractions, and a cup becomes cups as it grows. Anything else, such as "One
+ * 12-inch flatbread", stays as written.
  *
  * @param text The fact as the page writes it at 1×.
  * @param scale How many times the recipe.
  */
 export const scaleCount = (text: string, scale: number): string =>
-  text.replace(/^(\s*)(\d+(?:\.\d+)?)(?=\s|$)/, (_, pad: string, n: string) => {
-    const v = Number(n) * scale;
-    return `${pad}${String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10)}`;
+  text.replace(YIELD, (_, pad: string, from: string, sep?: string, to?: string, cup?: string) => {
+    const fractions = /[/⅛¼⅓⅜½⅝⅔¾⅞]/.test(from + (to ?? "")) || Boolean(cup);
+    const a = (parseQuantity(from) ?? 0) * scale;
+    const b = to === undefined ? undefined : (parseQuantity(to) ?? 0) * scale;
+    const range = b === undefined ? "" : `${sep ?? " to "}${countText(b, fractions)}`;
+    const last = b ?? a;
+    const unit = cup ? cup.replace(/cups?/i, last > 1 ? "cups" : "cup") : "";
+    return `${pad}${countText(a, fractions)}${range}${unit}`;
   });

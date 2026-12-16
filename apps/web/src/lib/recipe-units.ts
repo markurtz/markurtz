@@ -157,16 +157,41 @@ export const amountText = (a: Amount, metric = false): string => {
   return unit ? `${value} ${unit}` : value;
 };
 
+/** A temperature or a range of them, in one scale: "350", "130-135", "70 to 90". */
+const degrees = (scale: "F" | "C"): string =>
+  String.raw`\d{1,3}(?:\s*(?:[–-]|to)\s*\d{1,3})?\s?°${scale}`;
+
+/** A Fahrenheit temperature followed by the Celsius the recipe already gives for it. */
+const BOTH = new RegExp(
+  String.raw`${degrees("F")}(?:\s*\(\s*(${degrees("C")})\s*\)|,\s*or\s+(${degrees("C")}))`,
+  "g",
+);
+
+/** A Fahrenheit temperature, or range, with no Celsius beside it. */
+const FAHRENHEIT = new RegExp(degrees("F"), "g");
+
 /**
- * Oven temperatures in a step's words, switched to Celsius for metric.
+ * One Fahrenheit temperature in Celsius: an oven's to the nearest five, as ovens are set, and a
+ * thermometer's (under 300°F) to the degree.
+ */
+const toCelsius = (f: number): number => {
+  const c = ((f - 32) * 5) / 9;
+  return f >= 300 ? Math.round(c / 5) * 5 : Math.round(c);
+};
+
+/**
+ * Temperatures in a step's words, switched to Celsius for metric. Where the recipe gives the
+ * Celsius beside the Fahrenheit, as in "350°F (175°C)" or "110°F, or 43°C", its own Celsius stays
+ * and the Fahrenheit goes; a range keeps both ends.
  *
  * @param text A step's words, such as "Bake at 350°F".
  */
 export const celsius = (text: string): string =>
-  text.replace(
-    /(\d{3})\s?°F/g,
-    (_, f: string) => `${Math.round(((Number(f) - 32) * 5) / 9 / 5) * 5}°C`,
-  );
+  text
+    .replace(BOTH, (_, inBrackets?: string, afterOr?: string) => inBrackets ?? afterOr ?? "")
+    .replace(FAHRENHEIT, (found) =>
+      found.replace(/\s?°F$/, "°C").replace(/\d{1,3}/g, (f) => String(toCelsius(Number(f)))),
+    );
 
 /**
  * Minutes as a cook reads them: "45 min", "1 hr 15 min".

@@ -161,6 +161,20 @@ describe("units", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("weights", { tags: ["sanity"] }, () => {
+  test("the page's grams in a cup are Cook's, so a swap's ingredient converts too", () => {
+    for (const slug of Object.keys(pages)) {
+      const root = open(slug);
+      const cook = JSON.parse(root.querySelector("[data-cook-recipe]")?.textContent ?? "{}") as {
+        weights: Record<string, number>;
+        swaps: unknown;
+      };
+      expect(JSON.parse(root.dataset["weights"] ?? "")).toEqual(cook.weights);
+      expect(JSON.parse(root.dataset["swaps"] ?? "")).toEqual(cook.swaps);
+    }
+  });
+});
+
 describe("swaps", { tags: ["sanity"] }, () => {
   test("a swap renames the ingredient everywhere, changes its amount and shows its note", () => {
     open();
@@ -180,7 +194,9 @@ describe("swaps", { tags: ["sanity"] }, () => {
     expect(amount(0)).toBe("2 lb");
     expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
     expect(note.hidden).toBe(true);
-    expect(saved()).toMatchObject({ swaps: { 0: -1 } });
+    expect(saved()).toEqual(expect.objectContaining({ swaps: {} }));
+    expect(sel.value).toBe("");
+    expect(sel.selectedIndex).toBe(0);
   });
 
   test("an ingredient that is another recipe loses its link while swapped, and gets it back", () => {
@@ -261,6 +277,15 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     expect(el('[data-rc-note="0"]').hidden).toBe(false);
     expect(el('[data-rc-units="metric"]').getAttribute("aria-pressed")).toBe("true");
     expect(el<HTMLInputElement>("[data-rc-servings-in]").value).toBe("12");
+  });
+
+  test("a swap saved as reset by an older visit shows the recipe's own ingredient", () => {
+    localStorage.setItem("recipe.weeknight-chili", JSON.stringify({ swaps: { 0: -1 } }));
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="0"]');
+    expect(sel.value).toBe("");
+    expect(sel.selectedIndex).toBe(0);
+    expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
   });
 
   test("a bad saved value starts over at 1×", () => {

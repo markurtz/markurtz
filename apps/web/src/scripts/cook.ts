@@ -105,7 +105,7 @@ export const removeFromDock = (slug: string): void => {
   write(AT_KEY, at);
   write(
     TIMERS_KEY,
-    Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !id.startsWith(`${slug}-t`))),
+    Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !timerOf(slug, id))),
   );
 };
 
@@ -163,15 +163,29 @@ export const clock = (ms: number): string => {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 
+/** The one sound player the page keeps, made at the first beep; browsers allow only a few. */
+let audio: AudioContext | undefined;
+
 /** A short beep for a timer that's done, where the browser allows sound. */
 const beep = (): void => {
   try {
-    const ac = new AudioContext();
+    audio ??= new AudioContext();
+    const ac = audio;
+    void ac.resume();
     const o = ac.createOscillator();
+    const gain = ac.createGain();
+    const end = ac.currentTime + 0.6;
     o.frequency.value = 880;
-    o.connect(ac.destination);
+    // Fades out rather than stopping at full volume, which clicks.
+    gain.gain.setValueAtTime(1, ac.currentTime);
+    gain.gain.linearRampToValueAtTime(0, end);
+    o.connect(gain).connect(ac.destination);
     o.start();
-    o.stop(ac.currentTime + 0.6);
+    o.stop(end);
+    o.addEventListener("ended", () => {
+      o.disconnect();
+      gain.disconnect();
+    });
   } catch {
     // No sound; the announcement and the dock still say it.
   }
@@ -469,6 +483,16 @@ const stepAt = (r: CookRecipe, at: Record<string, number>): number =>
 const timerId = (slug: string, k: number): string => `${slug}-t${k}`;
 
 /**
+ * Whether a timer is one of a recipe's: its id is the slug, "-t" and a number, so "chili" doesn't
+ * claim "chili-tacos"'s timers.
+ *
+ * @param slug The recipe's slug.
+ * @param id The timer's id.
+ */
+export const timerOf = (slug: string, id: string): boolean =>
+  id.startsWith(`${slug}-t`) && /^\d+$/.test(id.slice(slug.length + 2));
+
+/**
  * One step's words, with each ingredient's name and amount, its tools and its timers.
  *
  * @param first The number of the step's first timer among the recipe's timers.
@@ -606,11 +630,25 @@ export const initDock = (): Dock | undefined => {
   let list: CookRecipe[] = [];
   let shopping = "";
   let sleep = noop;
+  /** Puts the focus back on the page when the dock empties under it: its Cook button, or main. */
+  const backToPage = (): void => {
+    $<HTMLElement>("[data-rc-cook]")?.focus();
+    if (sheet?.contains(document.activeElement) || document.activeElement === document.body) {
+      const main = $<HTMLElement>("main");
+      if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
+      main?.focus();
+    }
+  };
   /** Lets the page under the open sheet be used again. */
   let wake = noop;
-  /** Esc closes the open sheet wherever focus is. */
+  /**
+   * Esc closes the open sheet wherever focus is, unless it closes something over it first: the
+   * search box or the header's menu, which stay usable while the sheet is open.
+   */
   const onEscape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const at = e.target instanceof Element ? e.target : null;
+    if ($("dialog[open]") || (at && !sheet?.contains(at) && at.closest(".site-head"))) return;
     e.preventDefault();
     api.close();
   };
@@ -622,7 +660,7 @@ export const initDock = (): Dock | undefined => {
       ...list.map((r) => {
         const li = document.createElement("li");
         const ends = Object.entries(timers)
-          .filter(([id, t]) => id.startsWith(`${r.slug}-t`) && t.end > now)
+          .filter(([id, t]) => timerOf(r.slug, id) && t.end > now)
           .map(([, t]) => t.end);
         const next = ends.length ? Math.min(...ends) : undefined;
         li.textContent = `${r.title} · ${
@@ -711,7 +749,8 @@ export const initDock = (): Dock | undefined => {
       drop.addEventListener("click", () => {
         removeFromDock(r.slug);
         api.render();
-        heading?.focus();
+        // The last recipe out closes the dock, which puts the focus back on the page.
+        if (!root.hidden) heading?.focus();
       });
     }
     show(stepAt(r, readAt()));
@@ -783,7 +822,8 @@ export const initDock = (): Dock | undefined => {
       wake();
       wake = noop;
       document.removeEventListener("keydown", onEscape);
-      if (inside && !root.hidden) openBtn?.focus();
+      if (inside && root.hidden) backToPage();
+      else if (inside) openBtn?.focus();
     },
   };
 

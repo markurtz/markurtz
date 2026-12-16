@@ -42,14 +42,8 @@ const photo =
     ? r.image
     : undefined;
 const related = recipes.filter((o) => o.slug !== r.slug).slice(0, 3);
-/** Grams in a cup for this recipe's ingredients: the shared table, then the recipe's own. */
-const perCup = Object.fromEntries(
-  r.ingredients.flatMap((i) => {
-    const g = r.weights[i.name] ?? weights[i.name];
-    return g ? [[i.name, g]] : [];
-  }),
-);
-const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
+/** The recipe as Cook carries it; its grams in a cup cover each swap's ingredient too. */
+const cook = cookRecipe(r, weights);
 const page = absolute(`lab/recipes/${r.slug}/`);
 /** The one row of chips: its course, cuisine, times and servings. The servings scale with the
  * recipe (src/scripts/recipe.ts); a yield stands without "Serves". */
@@ -60,8 +54,8 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
   <article
     class="detail recipe"
     data-recipe={r.slug}
-    data-weights={JSON.stringify(perCup)}
-    data-swaps={JSON.stringify(swaps)}
+    data-weights={JSON.stringify(cook.weights)}
+    data-swaps={JSON.stringify(cook.swaps)}
     data-servings={r.servings}
     {...searchWords([...r.tags, ...r.diet])}
   >
@@ -180,7 +174,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
                   {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
                 </span>
               </label>
-              {(swaps[k] ?? []).length > 0 && (
+              {(cook.swaps[k] ?? []).length > 0 && (
                 <select
                   class="rc-swap"
                   data-rc-swap={k}
@@ -188,7 +182,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
                   hidden
                 >
                   <option value="">{i.name}</option>
-                  {(swaps[k] ?? []).map((sw, n) => (
+                  {(cook.swaps[k] ?? []).map((sw, n) => (
                     <option value={String(n)}>{sw.use}</option>
                   ))}
                 </select>
@@ -299,7 +293,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
     <script
       type="application/json"
       data-cook-recipe
-      set:html={JSON.stringify(cookRecipe(r, weights)).replace(/</g, "\\u003c")}
+      set:html={JSON.stringify(cook).replace(/</g, "\\u003c")}
     />
   </article>
   {photo && (

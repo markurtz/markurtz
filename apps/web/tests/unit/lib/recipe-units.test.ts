@@ -146,8 +146,24 @@ describe("celsius", { tags: ["sanity"] }, () => {
     expect(celsius("Heat to 425 °F, then 375°F.")).toBe("Heat to 220°C, then 190°C.");
   });
 
+  test("switches a range at both ends, and a thermometer's reading to the degree", () => {
+    expect(celsius("Smoke at 225-250°F until 195 to 205°F inside.")).toBe(
+      "Smoke at 107-121°C until 91 to 96°C inside.",
+    );
+    expect(celsius("Pull it at 130°F.")).toBe("Pull it at 54°C.");
+  });
+
+  test("keeps the Celsius a recipe already gives, and drops the Fahrenheit", () => {
+    expect(celsius("Sear to 130-135°F (54-57°C) inside.")).toBe("Sear to 54-57°C inside.");
+    expect(celsius("Heat to 350°F (175°C) to 365°F (185°C).")).toBe("Heat to 175°C to 185°C.");
+    expect(celsius("Milk (warmed to 110°F, or 43°C)")).toBe("Milk (warmed to 43°C)");
+    expect(celsius("water (70 to 90°F, or 21 to 32°C)")).toBe("water (21 to 32°C)");
+    expect(celsius("Bake at 500-550°F (260-290°C).")).toBe("Bake at 260-290°C.");
+  });
+
   test("leaves other words alone", () => {
     expect(celsius("Rest 10 minutes.")).toBe("Rest 10 minutes.");
+    expect(celsius("Bake at 200°C.")).toBe("Bake at 200°C.");
   });
 });
 
