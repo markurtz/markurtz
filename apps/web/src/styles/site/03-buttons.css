@@ -115,6 +115,75 @@
   width: 14px;
   height: 14px;
 }
+/* A chip that points somewhere: teal on hover, a ring on focus. A plain fact has no fill and no
+   hover. */
+a.chip--link:hover {
+  color: var(--color-link);
+}
+a.chip--link:focus-visible {
+  outline: none;
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 2px var(--color-mark);
+}
+.chip--fact {
+  background: transparent;
+  cursor: default;
+}
+.chip--fact:hover {
+  border-color: var(--color-line);
+}
+.chip-n {
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* With a logo or picture in a round tile (Built here on a role) */
+.chip--lead {
+  min-height: 40px;
+  padding: 0 14px 0 6px;
+  gap: 8px;
+  font-weight: 600;
+}
+.chip-pic {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
+  color: var(--color-link);
+}
+.chip-pic.ltile {
+  border-radius: var(--radius-full);
+}
+/* Card size, with a second line (About, Toolkit) */
+.chip--card {
+  min-height: 60px;
+  padding: 8px 20px 8px 8px;
+  gap: 12px;
+  font-size: 1rem;
+}
+.chip--card .chip-pic {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+}
+.chip--card .chip-pic .icon {
+  width: 20px;
+  height: 20px;
+}
+.chip-t {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.chip-t small {
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
 .ext .icon {
   display: inline;
   width: 13px;

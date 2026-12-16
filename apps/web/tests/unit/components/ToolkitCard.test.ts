@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// "From my toolkit": the gear a page used, by its names in Toolkit, and a link that opens Toolkit
+// "From my toolkit": the gear a page used, each a chip that opens Toolkit at that piece, and a link that opens Toolkit
 // at the first card holding it; nothing at all for a page that used none.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
@@ -14,7 +14,15 @@ describe("ToolkitCard", { tags: ["sanity"] }, () => {
       "EOS R8",
       "RF24-240mm F4-6.3 IS USM",
     ]);
-    const link = card?.querySelector("a");
+    expect(
+      [...(card?.querySelectorAll<HTMLAnchorElement>("li a.chip") ?? [])].map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual([
+      "../../../toolkit/?for=studio/albums/antarctica#cameras-eos-r8",
+      "../../../toolkit/?for=studio/albums/antarctica#lenses-rf24-240mm-f4-6-3-is-usm",
+    ]);
+    const link = card?.querySelector(".tk-from-link");
     expect(link?.textContent?.trim()).toBe("See these in my toolkit");
     expect(link?.getAttribute("href")).toBe(
       "../../../toolkit/?for=studio/albums/antarctica#cameras",

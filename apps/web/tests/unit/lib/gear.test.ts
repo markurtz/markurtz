@@ -13,8 +13,13 @@ describe("gearUses", { tags: ["sanity"] }, () => {
       path: "studio/albums/antarctica/",
       title: content.studio.find((s) => s.slug === "antarctica")?.title,
       gear: [
-        { name: "EOS R8", card: "cameras", past: true },
-        { name: "RF24-240mm F4-6.3 IS USM", card: "lenses", past: false },
+        { name: "EOS R8", card: "cameras", id: "cameras-eos-r8", past: true },
+        {
+          name: "RF24-240mm F4-6.3 IS USM",
+          card: "lenses",
+          id: "lenses-rf24-240mm-f4-6-3-is-usm",
+          past: false,
+        },
       ],
     });
   });
