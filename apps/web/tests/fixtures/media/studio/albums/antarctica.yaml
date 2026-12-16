@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # A sample record the tests read with the real ones (tests/helpers/astro-content.ts): Antarctica's
 # album with one photo and one film. It never reaches the site.
 kind: album
