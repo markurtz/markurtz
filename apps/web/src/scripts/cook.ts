@@ -2,30 +2,38 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Cooking: step timers that keep running wherever you are, cook mode on a recipe page (one large
- * step at a time, full screen, the screen kept on), and cooking several recipes at once. Recipes
- * join a cooking set with their Add to cook buttons; the set lives in this browser and a small tray
- * opens it at /lab/recipes/cook/, where each recipe has its own panel and current step, every timer
- * shares one strip and the shopping lists merge into one.
+ * Cooking: step timers that keep running wherever you are, and the dock. Cook on a recipe adds it
+ * to the dock and opens it. The dock holds one recipe or several and keeps them, their steps and
+ * their timers in this browser, so it is still there on the recipes list, on another recipe or
+ * after a reload. Closed, it is a bar at the foot of the window with where each recipe is and its
+ * next timer; open, it covers the page with each recipe's current step, every timer and one
+ * shopping list for all of them.
  *
  * @module
  */
 
 import { $, $$, closest } from "./dom";
 import { uiText } from "./strings";
+import type { CookRecipe, Swap } from "../lib/cook-data";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 
-/* ---------- the cooking set and each recipe's saved choices ---------- */
+export type { CookIngredient, CookPart, CookRecipe, Swap } from "../lib/cook-data";
 
-/** Where the cooking set is kept: the recipes' slugs, in the order they were added. */
+/* ---------- what the dock keeps ---------- */
+
+/** The recipes in the dock: their slugs, in the order they were added. */
 export const SET_KEY = "cook.set";
-/** Where each recipe's current step in the combined view is kept, by slug. */
-const AT_KEY = "cook.at";
+/** Each recipe in the dock, as its page carried it, by slug. */
+export const DATA_KEY = "cook.recipes";
+/** Each recipe's current step in the dock, by slug. */
+export const AT_KEY = "cook.at";
+/** Every timer started, by id: what it times and when it ends. */
+export const TIMERS_KEY = "cook.timers";
 
 const read = <T>(key: string, fallback: T): T => {
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? "null") as unknown;
-    return v === null ? fallback : (v as T);
+    return v === null || typeof v !== typeof fallback ? fallback : (v as T);
   } catch {
     return fallback;
   }
@@ -38,27 +46,53 @@ const write = (key: string, value: unknown): void => {
   }
 };
 
-/** The cooking set's slugs. */
+/** The dock's slugs. */
 export const readSet = (): string[] => {
   const v = read<unknown>(SET_KEY, []);
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 };
 
-/** Puts a recipe in the set, or takes it out. */
-const toggleInSet = (slug: string, on: boolean): string[] => {
-  const set = readSet().filter((s) => s !== slug);
-  if (on) set.push(slug);
-  write(SET_KEY, set);
-  return set;
+const readData = (): Record<string, CookRecipe> => read<Record<string, CookRecipe>>(DATA_KEY, {});
+const readAt = (): Record<string, number> => read<Record<string, number>>(AT_KEY, {});
+
+/** The recipes in the dock, in the order they were added. */
+export const dockRecipes = (): CookRecipe[] => {
+  const data = readData();
+  return readSet().flatMap((s) => (data[s] ? [data[s]] : []));
 };
 
-/** A swap a recipe offers for one ingredient. */
-export interface Swap {
-  readonly use: string;
-  readonly ratio: number;
-  readonly unit?: string | undefined;
-  readonly note?: string | undefined;
-}
+/** Keeps a recipe's latest copy, so the dock shows it as its page is now. */
+const remember = (r: CookRecipe): void => write(DATA_KEY, { ...readData(), [r.slug]: r });
+
+/** Puts a recipe in the dock, last, unless it is already there. */
+export const addToDock = (r: CookRecipe): void => {
+  remember(r);
+  const set = readSet();
+  if (!set.includes(r.slug)) write(SET_KEY, [...set, r.slug]);
+};
+
+/** Takes a recipe out of the dock, with its step and its timers. */
+export const removeFromDock = (slug: string): void => {
+  write(
+    SET_KEY,
+    readSet().filter((s) => s !== slug),
+  );
+  const data = readData();
+  delete data[slug];
+  write(DATA_KEY, data);
+  const at = readAt();
+  delete at[slug];
+  write(AT_KEY, at);
+  write(
+    TIMERS_KEY,
+    Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !id.startsWith(`${slug}-t`))),
+  );
+};
+
+/** Empties the dock: every recipe, step and timer. */
+export const clearDock = (): void => {
+  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) write(key, key === SET_KEY ? [] : {});
+};
 
 /** A recipe's choices as its page saved them: scale, units and swaps. */
 export interface Choices {
@@ -103,7 +137,7 @@ const two = (n: number): string => String(n).padStart(2, "0");
 
 /** Time left as a clock: 4:05, or 1:04:05 past an hour. */
 export const clock = (ms: number): string => {
-  const s = Math.ceil(ms / 1000);
+  const s = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
@@ -119,68 +153,88 @@ const beep = (): void => {
     o.start();
     o.stop(ac.currentTime + 0.6);
   } catch {
-    // No sound; the announcement and the strip still say it.
+    // No sound; the announcement and the dock still say it.
   }
 };
 
-/** One running or finished timer. */
-interface Run {
-  readonly id: string;
-  /** What it times, such as "Step 3" or "Chili, step 3". */
+/** One timer: what it times, such as "Chili, step 3", and when it ends. */
+export interface Timer {
   readonly what: string;
   readonly end: number;
-  done: boolean;
 }
 
-/** Every timer started on this page, by id. They count to an end time, so a hidden tab can't slow them. */
-const runs = new Map<string, Run>();
+/** Every timer, by id, with anything unreadable left out. */
+export const readTimers = (): Record<string, Timer> =>
+  Object.fromEntries(
+    Object.entries(read<Record<string, unknown>>(TIMERS_KEY, {})).filter(
+      ([, t]) =>
+        typeof t === "object" &&
+        t !== null &&
+        typeof (t as Timer).what === "string" &&
+        typeof (t as Timer).end === "number",
+    ),
+  ) as Record<string, Timer>;
+
+/** Timers whose end this page has already announced, or that had ended before it opened. */
+const rang = new Set<string>();
 let ticking = 0;
 /** Nothing to do, or nothing to undo. */
 const noop = (): void => {};
-
-/** Where the page announces a finished timer: set by whichever view starts the timers. */
+/** Where the page announces a finished timer. */
 let announce: (text: string) => void = noop;
-/** The strips that show the timers. */
-const strips = new Set<HTMLElement>();
+/** Whatever else shows the timers: the dock. */
+const painters = new Set<(now: number, timers: Record<string, Timer>) => void>();
 
 const tick = (): void => {
   const now = Date.now();
-  for (const run of runs.values())
-    if (!run.done && run.end <= now) {
-      run.done = true;
+  const timers = readTimers();
+  for (const [id, t] of Object.entries(timers))
+    if (t.end <= now && !rang.has(id)) {
+      rang.add(id);
       beep();
       navigator.vibrate?.([200, 100, 200]);
-      announce(uiText("recipe.timeUp", { step: run.what }));
+      announce(uiText("recipe.timeUp", { step: t.what }));
     }
-  if (![...runs.values()].some((r) => !r.done)) {
+  if (!Object.values(timers).some((t) => t.end > now)) {
     clearInterval(ticking);
     ticking = 0;
   }
   paint();
 };
 
+/** Counts down while any timer runs. */
+const keepTicking = (): void => {
+  const now = Date.now();
+  if (!ticking && Object.values(readTimers()).some((t) => t.end > now))
+    ticking = window.setInterval(tick, 250);
+};
+
 const startTimer = (id: string, what: string, ms: number): void => {
-  runs.set(id, { id, what, end: Date.now() + ms, done: false });
-  if (!ticking) ticking = window.setInterval(tick, 250);
+  rang.delete(id);
+  write(TIMERS_KEY, { ...readTimers(), [id]: { what, end: Date.now() + ms } });
+  keepTicking();
   paint();
 };
 
 const stopTimer = (id: string): void => {
-  runs.delete(id);
+  const timers = readTimers();
+  delete timers[id];
+  write(TIMERS_KEY, timers);
   paint();
 };
 
-/** Brings every timer button and strip up to date. */
+/** Brings every timer button, and the dock, up to date. */
 const paint = (): void => {
   const now = Date.now();
+  const timers = readTimers();
   for (const b of $$<HTMLButtonElement>(".rc-timer[data-timer]")) {
-    const run = runs.get(b.dataset["timer"] ?? "");
+    const t = timers[b.dataset["timer"] as string];
     const label = $<HTMLElement>("span", b);
-    const base = b.dataset["base"] ?? "";
-    const on = Boolean(run && !run.done);
+    const base = b.dataset["base"] as string;
+    const on = Boolean(t && t.end > now);
     b.classList.toggle("rc-timer--on", on);
-    b.classList.toggle("rc-timer--done", Boolean(run?.done));
-    const shown = run && on ? uiText("recipe.timerLeft", { time: clock(run.end - now) }) : base;
+    b.classList.toggle("rc-timer--done", Boolean(t && !on));
+    const shown = t && on ? uiText("recipe.timerLeft", { time: clock(t.end - now) }) : base;
     if (label) label.textContent = shown;
     // The name starts with the words on the button, as speech input expects.
     b.setAttribute(
@@ -190,72 +244,44 @@ const paint = (): void => {
         : uiText("recipe.timer", { time: base }),
     );
   }
-  for (const strip of strips) paintStrip(strip, now);
+  for (const p of painters) p(now, timers);
 };
 
-/** One strip: a button for each timer, which stops it (or, once done, clears it). */
-const paintStrip = (strip: HTMLElement, now: number): void => {
-  const list = $<HTMLElement>("[data-ck-runs]", strip) ?? strip;
-  const have = new Map(
-    $$<HTMLButtonElement>("[data-ck-run]", list).map((b) => [b.dataset["ckRun"], b]),
-  );
-  for (const [id, b] of have) if (!runs.has(id ?? "")) b.closest("li")?.remove();
-  for (const run of runs.values()) {
-    let b = have.get(run.id);
-    if (!b) {
-      const li = document.createElement("li");
-      b = document.createElement("button");
-      b.type = "button";
-      b.className = "ck-run";
-      b.dataset["ckRun"] = run.id;
-      const what = document.createElement("span");
-      what.className = "ck-run-what";
-      what.textContent = run.what;
-      const left = document.createElement("b");
-      left.className = "ck-run-left";
-      const stop = document.createElement("span");
-      stop.className = "vh";
-      stop.textContent = `. ${uiText("recipe.timerStop", { what: run.what })}`;
-      b.append(what, left, stop);
-      li.append(b);
-      list.append(li);
-    }
-    b.classList.toggle("ck-run--done", run.done);
-    const left = $<HTMLElement>(".ck-run-left", b);
-    if (left) left.textContent = run.done ? uiText("recipe.timerDone") : clock(run.end - now);
-  }
-  strip.hidden = runs.size === 0;
-};
-
-/** Shows the page's timers in a strip. */
-const mountStrip = (strip: HTMLElement): void => {
-  strips.add(strip);
-  strip.addEventListener("click", (e) => {
-    const b = closest<HTMLButtonElement>(e, "[data-ck-run]");
-    if (b) stopTimer(b.dataset["ckRun"] ?? "");
-  });
-  paint();
-};
-
-/** Readies one timer button: its words at rest, and its id. */
-const prepTimer = (b: HTMLButtonElement, id: string): void => {
+/** Readies one timer button: its words at rest, its id and what it times. */
+const prepTimer = (b: HTMLButtonElement, id: string, what: string): void => {
   b.dataset["base"] ??= amountText(amountFrom(b));
   b.dataset["timer"] ??= id;
+  b.dataset["what"] ??= what;
 };
 
-/**
- * Starts or stops a timer when one of its buttons in `scope` is pressed.
- *
- * @param what What a button's timer times, for the strip and the announcement.
- */
-const wireTimers = (scope: HTMLElement, what: (b: HTMLButtonElement) => string): void => {
-  scope.addEventListener("click", (e) => {
+/** What a recipe's timer times, for the dock and the announcement. */
+const timerWhat = (title: string, n: number | string): string =>
+  `${title}, ${uiText("recipe.stepShort", { n }).toLowerCase()}`;
+
+let wired = false;
+
+/** Starts and stops timers from any button on the page, and follows other tabs: once. */
+const wire = (): void => {
+  if (wired) return;
+  wired = true;
+  // Timers that ended before this page opened show as done, without a beep.
+  const now = Date.now();
+  for (const [id, t] of Object.entries(readTimers())) if (t.end <= now) rang.add(id);
+  document.addEventListener("click", (e) => {
     const b = closest<HTMLButtonElement>(e, ".rc-timer[data-timer]");
-    if (!b) return;
-    const id = b.dataset["timer"] ?? "";
-    if (runs.get(id)?.done === false) stopTimer(id);
-    else startTimer(id, what(b), timerMs(amountFrom(b)));
+    const run = closest<HTMLButtonElement>(e, "[data-dock-run]");
+    if (b) {
+      const id = b.dataset["timer"] as string;
+      if ((readTimers()[id]?.end ?? 0) > Date.now()) stopTimer(id);
+      else startTimer(id, b.dataset["what"] ?? "", timerMs(amountFrom(b)));
+    } else if (run) stopTimer(run.dataset["dockRun"] as string);
   });
+  window.addEventListener("storage", (e) => {
+    if (e.key === TIMERS_KEY) keepTicking();
+    if (e.key === SET_KEY || e.key === DATA_KEY) dock?.render();
+    paint();
+  });
+  keepTicking();
 };
 
 /* ---------- keeping the screen on ---------- */
@@ -290,281 +316,7 @@ export const keepAwake = (): (() => void) => {
   };
 };
 
-/* ---------- moving through steps ---------- */
-
-/** Whether a key press belongs to a form field rather than to the steps. */
-const typing = (e: KeyboardEvent): boolean =>
-  e.altKey ||
-  e.ctrlKey ||
-  e.metaKey ||
-  (e.target instanceof HTMLElement && Boolean(e.target.closest("input, select, textarea")));
-
-/** A step's words alone, without the amounts beside its ingredients, for the step list. */
-const wordsOf = (p: Element | null | undefined): string => {
-  if (!p) return "";
-  const copy = p.cloneNode(true) as Element;
-  for (const amt of copy.querySelectorAll(".amt")) amt.remove();
-  return copy.textContent ?? "";
-};
-
-/** The overview's jump buttons: a number and the step's first words. */
-const fillOverview = (ol: HTMLElement, texts: readonly string[], go: (i: number) => void): void => {
-  ol.replaceChildren(
-    ...texts.map((text, i) => {
-      const li = document.createElement("li");
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "ck-jump";
-      b.dataset["ckJump"] = String(i);
-      const n = document.createElement("span");
-      n.className = "ck-jump-n";
-      n.textContent = String(i + 1);
-      const words = document.createElement("span");
-      words.className = "ck-jump-text";
-      words.textContent = text.replace(/\s+/g, " ").trim();
-      b.append(n, words);
-      b.addEventListener("click", () => go(i));
-      li.append(b);
-      return li;
-    }),
-  );
-};
-
-/** Marks the overview's current step and keeps it in view. */
-const markOverview = (ol: HTMLElement, at: number): void => {
-  for (const b of $$<HTMLButtonElement>("[data-ck-jump]", ol)) {
-    const here = Number(b.dataset["ckJump"]) === at;
-    if (here) b.setAttribute("aria-current", "step");
-    else b.removeAttribute("aria-current");
-    if (here && ol.offsetParent) b.scrollIntoView({ block: "nearest" });
-  }
-};
-
-/* ---------- cook mode on a recipe page ---------- */
-
-/** Cook mode: the recipe full screen, one large step at a time. */
-const initCookMode = (root: HTMLElement, say: (text: string) => void): void => {
-  const dialog = $<HTMLDialogElement>("[data-ck-dialog]", root);
-  const open = $<HTMLButtonElement>("[data-rc-cook]", root);
-  if (!dialog || !open) return;
-  const steps = $$<HTMLElement>(".rc-step", root);
-  const main = $<HTMLElement>("[data-ck-main]", dialog);
-  const body = $<HTMLElement>("[data-ck-step]", dialog);
-  const ings = $<HTMLElement>("[data-ck-ings]", dialog);
-  const count = $<HTMLElement>("[data-ck-count]", dialog);
-  const ov = $<HTMLElement>("[data-ck-ov]", dialog);
-  const prev = $<HTMLButtonElement>("[data-ck-prev]", dialog);
-  const next = $<HTMLButtonElement>("[data-ck-next]", dialog);
-  const toggle = $<HTMLButtonElement>("[data-ck-toggle]", dialog);
-  const live = $<HTMLElement>("[data-ck-live]", dialog);
-  const strip = $<HTMLElement>("[data-ck-timers]", dialog);
-  if (strip) mountStrip(strip);
-  announce = (text) => (dialog.open && live ? (live.textContent = text) : say(text));
-  let at = 0;
-  let sleep = noop;
-
-  /** Shows or hides the step list, on screens too narrow to show it beside the step. */
-  const showList = (on: boolean): void => {
-    dialog.classList.toggle("ck--ov", on);
-    toggle?.setAttribute("aria-expanded", String(on));
-  };
-
-  const show = (): void => {
-    const st = steps[at];
-    if (!st) return;
-    if (count) count.textContent = uiText("recipe.step", { n: at + 1, total: steps.length });
-    const p = $<HTMLElement>("p", st)?.cloneNode(true) as HTMLElement | undefined;
-    if (body && p) {
-      p.className = "ck-big";
-      body.replaceChildren(p);
-    }
-    if (ings)
-      ings.replaceChildren(
-        ...(st.dataset["uses"] ?? "")
-          .split(" ")
-          .filter(Boolean)
-          .map((i) => {
-            const row = $<HTMLElement>(`[data-rc-ing="${i}"]`, root);
-            const li = document.createElement("li");
-            const amt = [".amt", ".amt-words"]
-              .map((s) => (row ? $<HTMLElement>(s, row)?.textContent : "") ?? "")
-              .filter(Boolean)
-              .join(" ");
-            if (amt) {
-              const b = document.createElement("b");
-              b.className = "amt";
-              b.textContent = amt;
-              li.append(b, " ");
-            }
-            li.append(row ? ($<HTMLElement>(".ing-name", row)?.textContent ?? "") : "");
-            return li;
-          }),
-      );
-    $<HTMLElement>("[data-ck-ings-h]", dialog)?.toggleAttribute(
-      "hidden",
-      !(st.dataset["uses"] ?? "").trim(),
-    );
-    if (prev) prev.disabled = at === 0;
-    if (next) next.disabled = at === steps.length - 1;
-    if (ov) markOverview(ov, at);
-    if (main) main.scrollTop = 0;
-    paint();
-  };
-  const go = (i: number): void => {
-    // Moving on crosses off the step you leave, as a tap on it does on the page.
-    if (i > at) steps[at]?.classList.add("rc-done");
-    at = Math.max(0, Math.min(steps.length - 1, i));
-    showList(false);
-    show();
-  };
-
-  open.addEventListener("click", () => {
-    // Pick up at the first step not yet crossed off.
-    const first = steps.findIndex((s) => !s.classList.contains("rc-done"));
-    at = first < 0 ? 0 : first;
-    if (ov)
-      fillOverview(
-        ov,
-        steps.map((s) => wordsOf($<HTMLElement>("p", s))),
-        go,
-      );
-    showList(false);
-    show();
-    dialog.showModal();
-    document.documentElement.classList.add("ck-open");
-    sleep = keepAwake();
-    next?.focus();
-  });
-  dialog.addEventListener("close", () => {
-    sleep();
-    document.documentElement.classList.remove("ck-open");
-  });
-  dialog.addEventListener("keydown", (e) => {
-    if (typing(e)) return;
-    if (e.key === "ArrowRight") go(at + 1);
-    else if (e.key === "ArrowLeft") go(at - 1);
-    else return;
-    e.preventDefault();
-  });
-  prev?.addEventListener("click", () => go(at - 1));
-  next?.addEventListener("click", () => go(at + 1));
-  toggle?.addEventListener("click", () => showList(!dialog.classList.contains("ck--ov")));
-  $<HTMLButtonElement>("[data-ck-close]", dialog)?.addEventListener("click", () => dialog.close());
-};
-
-/* ---------- the Add to cook buttons and the tray ---------- */
-
-let setWired = false;
-
-/** Brings every Add to cook button and the tray up to date with the set. */
-const paintSet = (): void => {
-  const set = readSet();
-  for (const b of $$<HTMLButtonElement>("[data-ck-add]")) {
-    b.hidden = false;
-    b.setAttribute("aria-pressed", String(set.includes(b.dataset["ckAdd"] ?? "")));
-  }
-  for (const tray of $$<HTMLElement>("[data-ck-tray]")) {
-    const known = JSON.parse(tray.dataset["recipes"] ?? "{}") as Record<string, [string, string]>;
-    const mine = set.filter((s) => known[s]);
-    tray.hidden = mine.length === 0;
-    const n = $<HTMLElement>("[data-ck-count]", tray);
-    if (n) n.textContent = String(mine.length);
-    $<HTMLElement>("[data-ck-tray-list]", tray)?.replaceChildren(
-      ...mine.map((slug) => {
-        const [title, href] = known[slug] ?? ["", ""];
-        const li = document.createElement("li");
-        const a = document.createElement("a");
-        a.href = href;
-        a.textContent = title;
-        const x = document.createElement("button");
-        x.type = "button";
-        x.className = "ck-drop";
-        x.dataset["ckDrop"] = slug;
-        x.setAttribute("aria-label", uiText("recipe.cookRemove", { title }));
-        x.textContent = "×";
-        li.append(a, x);
-        return li;
-      }),
-    );
-  }
-};
-
-/** Wires the Add to cook buttons and the tray on this page: once, whoever asks. */
-export const initCookSet = (): void => {
-  if (setWired) {
-    // A page brought in by the tab band: the listeners are there, the page is new.
-    paintSet();
-    return;
-  }
-  setWired = true;
-  document.addEventListener("click", (e) => {
-    const add = closest<HTMLButtonElement>(e, "[data-ck-add]");
-    const drop = closest<HTMLButtonElement>(e, "[data-ck-drop]");
-    const clear = closest<HTMLButtonElement>(e, "[data-ck-clear]");
-    if (add) {
-      e.preventDefault();
-      toggleInSet(add.dataset["ckAdd"] ?? "", add.getAttribute("aria-pressed") !== "true");
-    } else if (drop) toggleInSet(drop.dataset["ckDrop"] ?? "", false);
-    else if (clear) write(SET_KEY, []);
-    else return;
-    paintSet();
-  });
-  // Another tab changed the set.
-  window.addEventListener("storage", (e) => {
-    if (e.key === SET_KEY) paintSet();
-  });
-  paintSet();
-};
-
-/* ---------- a recipe page ---------- */
-
-/**
- * Everything cooking on one recipe page: its timers, cook mode and its Add to cook button.
- *
- * @param root The recipe's element.
- * @param say Announces a line to screen readers on the page.
- */
-export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): void => {
-  const slug = root.dataset["recipe"] ?? "";
-  $$<HTMLButtonElement>(".rc-timer", root).forEach((b, i) => prepTimer(b, `${slug}-${i}`));
-  wireTimers(root, (b) => uiText("recipe.stepShort", { n: b.dataset["step"] ?? "" }));
-  announce = say;
-  initCookMode(root, say);
-  initCookSet();
-  paint();
-};
-
-/* ---------- cooking several at once ---------- */
-
-/** One ingredient as the combined view's data carries it. */
-export interface CookIngredient {
-  readonly name: string;
-  readonly amount?: Amount | undefined;
-  readonly words?: string | undefined;
-}
-
-/** One piece of a step, as on the recipe's page. */
-export type CookPart =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "ingredient"; readonly index: number }
-  | { readonly kind: "tool"; readonly name: string }
-  | { readonly kind: "timer"; readonly amount: Amount };
-
-/** One recipe, as the combined view's data carries it. */
-export interface CookRecipe {
-  readonly slug: string;
-  readonly title: string;
-  /** Grams in a cup, by ingredient (and by each swap's ingredient). */
-  readonly weights: Readonly<Record<string, number>>;
-  /** Each ingredient's swaps, by its number. */
-  readonly swaps: readonly (readonly Swap[])[];
-  readonly ingredients: readonly CookIngredient[];
-  readonly steps: readonly {
-    readonly n: number;
-    readonly parts: readonly CookPart[];
-    readonly uses: readonly number[];
-  }[];
-}
+/* ---------- amounts and the shopping list ---------- */
 
 /** An ingredient's name and amount with a recipe's choices applied. */
 export const ingredientAs = (
@@ -579,7 +331,7 @@ export const ingredientAs = (
   const ing = r.ingredients[i];
   if (!ing) return { name: "" };
   const pick = c.swaps[String(i)] ?? -1;
-  const sw = pick >= 0 ? r.swaps[i]?.[pick] : undefined;
+  const sw: Swap | undefined = pick >= 0 ? r.swaps[i]?.[pick] : undefined;
   const name = sw?.use ?? ing.name;
   const base = ing.amount;
   if (!base) return { name, words: ing.words };
@@ -593,6 +345,10 @@ export const ingredientAs = (
     : base;
   return { name, amount: convert(a, c.scale, c.system, r.weights[name]), words: ing.words };
 };
+
+/** An ingredient's amount as words: "2 cups", "a pinch", or both. */
+const amountOf = (ing: ReturnType<typeof ingredientAs>): string =>
+  [ing.amount && amountText(ing.amount, ing.amount.metric), ing.words].filter(Boolean).join(" ");
 
 /** One line of the merged shopping list. */
 export interface ShopLine {
@@ -665,250 +421,366 @@ export const shoppingList = (
   }));
 };
 
-/** The combined view at /lab/recipes/cook/. */
-export const initCookTogether = (): void => {
-  const root = $<HTMLElement>("[data-ck-together]");
-  const data = $<HTMLScriptElement>("[data-ck-data]");
-  if (!root || !data) return;
-  const all = JSON.parse(data.textContent || "[]") as CookRecipe[];
-  const bySlug = new Map(all.map((r) => [r.slug, r]));
-  const tpl = $<HTMLTemplateElement>("[data-ck-panel-tpl]", root);
-  const clockTpl = $<HTMLTemplateElement>("[data-ck-clock-tpl]", root);
-  const panels = $<HTMLElement>("[data-ck-panels]", root);
-  const tabs = $<HTMLElement>("[data-ck-tabs]", root);
-  const live = $<HTMLElement>("[data-ck-live]", root);
-  const say = (text: string): void => {
+/* ---------- the dock ---------- */
+
+/** The dock on this page. */
+export interface Dock {
+  /** Shows what is in it now; hides it when it's empty. */
+  render(): void;
+  open(): void;
+  close(): void;
+}
+
+let dock: Dock | undefined;
+/** The element the dock was readied on, and how to let it go. */
+let dockRoot: HTMLElement | undefined;
+let dropDock = noop;
+
+/** Where a recipe is in the dock: its step's index, kept in range. */
+const stepAt = (r: CookRecipe, at: Record<string, number>): number =>
+  Math.min(Math.max(0, Math.trunc(at[r.slug] ?? 0)), Math.max(0, r.steps.length - 1));
+
+/** The id of a recipe's timer, counted across all its steps as its page counts them. */
+const timerId = (slug: string, k: number): string => `${slug}-t${k}`;
+
+/**
+ * One step's words, with each ingredient's name and amount, its tools and its timers.
+ *
+ * @param first The number of the step's first timer among the recipe's timers.
+ * @param clockTpl The clock icon, for the timer buttons.
+ */
+const stepNode = (
+  r: CookRecipe,
+  c: Choices,
+  s: CookRecipe["steps"][number],
+  first: number,
+  clockTpl: HTMLTemplateElement | null,
+): HTMLElement => {
+  const p = document.createElement("p");
+  p.className = "dock-big";
+  let k = first;
+  for (const part of s.parts) {
+    if (part.kind === "text") {
+      const span = document.createElement("span");
+      span.className = "rc-words";
+      span.textContent = c.system === "metric" ? celsius(part.text) : part.text;
+      p.append(span);
+    } else if (part.kind === "tool") p.append(part.name);
+    else if (part.kind === "timer") {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "rc-timer";
+      b.dataset["from"] = String(part.amount.from);
+      if (part.amount.to !== undefined) b.dataset["to"] = String(part.amount.to);
+      b.dataset["unit"] = part.amount.unit;
+      const label = document.createElement("span");
+      if (clockTpl) b.append(clockTpl.content.cloneNode(true));
+      b.append(label);
+      prepTimer(b, timerId(r.slug, k++), timerWhat(r.title, s.n));
+      label.textContent = b.dataset["base"] as string;
+      p.append(b);
+    } else {
+      const ing = ingredientAs(r, part.index, c);
+      const span = document.createElement("span");
+      span.className = "ing";
+      const name = document.createElement("b");
+      name.className = "ing-name";
+      name.textContent = ing.name;
+      span.append(name);
+      if (ing.amount) {
+        const amt = document.createElement("span");
+        amt.className = "amt amt--step";
+        amt.textContent = amountText(ing.amount, ing.amount.metric);
+        span.append(amt);
+      }
+      p.append(span);
+    }
+  }
+  return p;
+};
+
+/** How many timers a recipe's steps before step `i` hold. */
+const timersBefore = (r: CookRecipe, i: number): number =>
+  r.steps.slice(0, i).reduce((n, s) => n + s.parts.filter((p) => p.kind === "timer").length, 0);
+
+/** The dock's own words: "Cooking Chili", or "Cooking 2 recipes". */
+const dockTitle = (list: readonly CookRecipe[]): string =>
+  list.length === 1
+    ? uiText("recipe.dockOne", { title: (list[0] as CookRecipe).title })
+    : uiText("recipe.dockMany", { n: list.length });
+
+/**
+ * Readies the dock on this page, if it has one: once for each dock, so a page a tab band brings in
+ * gets its own and the one it replaced lets go of its timers' painters and the screen.
+ */
+export const initDock = (): Dock | undefined => {
+  const root = $<HTMLElement>("[data-dock='cook']") ?? undefined;
+  if (dock && root === dockRoot) return dock;
+  dropDock();
+  dock = undefined;
+  dockRoot = root;
+  if (!root) return undefined;
+  wire();
+  const sheet = $<HTMLElement>("[data-dock-sheet]", root);
+  const openBtn = $<HTMLButtonElement>("[data-dock-open]", root);
+  const heading = $<HTMLElement>("[data-dock-heading]", root);
+  const status = $<HTMLElement>("[data-dock-status]", root);
+  const panels = $<HTMLElement>("[data-dock-panels]", root);
+  const runs = $<HTMLElement>("[data-dock-runs]", root);
+  const quiet = $<HTMLElement>("[data-dock-quiet]", root);
+  const tpl = $<HTMLTemplateElement>("[data-dock-panel-tpl]", root);
+  const clockTpl = $<HTMLTemplateElement>("[data-dock-clock-tpl]", root);
+  const live = $<HTMLElement>("[data-dock-live]", root);
+  announce = (text) => {
     if (live) live.textContent = text;
   };
-  announce = say;
-  for (const el of $$<HTMLElement>("[data-ck-nojs]", root)) el.hidden = true;
-  const strip = $<HTMLElement>("[data-ck-timers]", root);
-  if (strip) mountStrip(strip);
-  wireTimers(root, (b) => b.dataset["what"] ?? "");
-
-  // Keeping the screen on: on by default here, where you came to cook.
-  const awake = $<HTMLInputElement>("[data-ck-awake]", root);
-  let sleep = noop;
-  if (awake && "wakeLock" in navigator) {
-    const row = $<HTMLElement>("[data-ck-awake-row]", root);
-    if (row) row.hidden = false;
-    awake.checked = true;
-    sleep = keepAwake();
-    awake.addEventListener("change", () => {
-      sleep();
-      sleep = awake.checked ? keepAwake() : noop;
-    });
-  }
-
-  const at = read<Record<string, number>>(AT_KEY, {});
-  let active = 0;
-  /** Each shown recipe's own step mover, in panel order. */
-  let movers: ((by: number) => void)[] = [];
-  /** The shopping list as text, for the copy button. */
+  let list: CookRecipe[] = [];
   let shopping = "";
+  let sleep = noop;
 
-  /** One step's words, with each ingredient's name and amount, its tools and its timers. */
-  const stepNode = (r: CookRecipe, c: Choices, s: CookRecipe["steps"][number]): HTMLElement => {
-    const p = document.createElement("p");
-    p.className = "ck-big";
-    let k = 0;
-    for (const part of s.parts) {
-      if (part.kind === "text") {
-        const span = document.createElement("span");
-        span.className = "rc-words";
-        span.textContent = c.system === "metric" ? celsius(part.text) : part.text;
-        p.append(span);
-      } else if (part.kind === "tool") p.append(part.name);
-      else if (part.kind === "timer") {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "rc-timer";
-        b.dataset["from"] = String(part.amount.from);
-        if (part.amount.to !== undefined) b.dataset["to"] = String(part.amount.to);
-        b.dataset["unit"] = part.amount.unit;
-        b.dataset["what"] = `${r.title}, ${uiText("recipe.stepShort", { n: s.n }).toLowerCase()}`;
-        const label = document.createElement("span");
-        if (clockTpl) b.append(clockTpl.content.cloneNode(true));
-        b.append(label);
-        prepTimer(b, `${r.slug}-${s.n}-${k++}`);
-        label.textContent = b.dataset["base"] ?? "";
-        p.append(b);
-      } else {
-        const ing = ingredientAs(r, part.index, c);
-        const span = document.createElement("span");
-        span.className = "ing";
-        const name = document.createElement("b");
-        name.className = "ing-name";
-        name.textContent = ing.name;
-        span.append(name);
-        if (ing.amount) {
-          const amt = document.createElement("span");
-          amt.className = "amt amt--step";
-          amt.textContent = amountText(ing.amount, ing.amount.metric);
-          span.append(amt);
-        }
-        p.append(span);
-      }
-    }
-    return p;
-  };
-
-  /** Shows one panel and its tab, on screens too narrow to show them all. */
-  const choose = (i: number): void => {
-    active = i;
-    $$<HTMLElement>("[data-ck-panel]", root).forEach((p, n) =>
-      p.classList.toggle("ck-panel--on", n === i),
-    );
-    $$<HTMLButtonElement>("[data-ck-tab]", root).forEach((b, n) =>
-      b.setAttribute("aria-pressed", String(n === i)),
-    );
-  };
-
-  const build = (): void => {
-    const set = readSet().filter((s) => bySlug.has(s));
-    const chosen = set.map((s) => bySlug.get(s) as CookRecipe);
-    const empty = $<HTMLElement>("[data-ck-empty]", root);
-    const multi = $<HTMLElement>("[data-ck-multi]", root);
-    if (empty) empty.hidden = chosen.length > 0;
-    if (multi) multi.hidden = chosen.length === 0;
-    root.style.setProperty("--ck-panels", String(Math.max(1, chosen.length)));
-    movers = [];
-    tabs?.replaceChildren(
-      ...chosen.map((r, i) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.dataset["ckTab"] = String(i);
-        b.textContent = r.title;
-        b.addEventListener("click", () => choose(i));
-        return b;
-      }),
-    );
-    if (tabs) tabs.hidden = chosen.length < 2;
-    panels?.replaceChildren(
-      ...chosen.map((r) => {
-        const c = choicesOf(r.slug);
-        const panel = (tpl?.content.firstElementChild?.cloneNode(true) ??
-          document.createElement("section")) as HTMLElement;
-        // The page draws each recipe's link itself, so no address is built here from data.
-        const title = $<HTMLElement>("[data-ck-title]", panel);
-        const link = $$<HTMLAnchorElement>("[data-ck-link]").find(
-          (a) => a.dataset["ckLink"] === r.slug,
-        );
-        if (title && link) title.replaceWith(link.cloneNode(true));
-        else if (title) title.textContent = r.title;
-        const ov = $<HTMLElement>("[data-ck-ov]", panel);
-        let n = Math.min(Math.max(0, at[r.slug] ?? 0), r.steps.length - 1);
-        const show = (): void => {
-          const s = r.steps[n];
-          if (!s) return;
-          const count = $<HTMLElement>("[data-ck-count]", panel);
-          if (count) count.textContent = uiText("recipe.step", { n: n + 1, total: r.steps.length });
-          $<HTMLElement>("[data-ck-step]", panel)?.replaceChildren(stepNode(r, c, s));
-          $<HTMLElement>("[data-ck-ings-h]", panel)?.toggleAttribute("hidden", s.uses.length === 0);
-          $<HTMLElement>("[data-ck-ings]", panel)?.replaceChildren(
-            ...s.uses.map((i) => {
-              const ing = ingredientAs(r, i, c);
-              const li = document.createElement("li");
-              const amt = [ing.amount && amountText(ing.amount, ing.amount.metric), ing.words]
-                .filter(Boolean)
-                .join(" ");
-              if (amt) {
-                const b = document.createElement("b");
-                b.className = "amt";
-                b.textContent = amt;
-                li.append(b, " ");
-              }
-              li.append(ing.name);
-              return li;
-            }),
-          );
-          const prev = $<HTMLButtonElement>("[data-ck-prev]", panel);
-          const next = $<HTMLButtonElement>("[data-ck-next]", panel);
-          if (prev) prev.disabled = n === 0;
-          if (next) next.disabled = n === r.steps.length - 1;
-          if (ov) markOverview(ov, n);
-          paint();
-        };
-        const go = (i: number): void => {
-          n = Math.max(0, Math.min(r.steps.length - 1, i));
-          at[r.slug] = n;
-          write(AT_KEY, at);
-          show();
-        };
-        if (ov)
-          fillOverview(
-            ov,
-            r.steps.map((s) => wordsOf(stepNode(r, c, s))),
-            (i) => {
-              go(i);
-              const d = ov.closest("details");
-              if (d) d.open = false;
-            },
-          );
-        $<HTMLButtonElement>("[data-ck-prev]", panel)?.addEventListener("click", () => go(n - 1));
-        $<HTMLButtonElement>("[data-ck-next]", panel)?.addEventListener("click", () => go(n + 1));
-        const drop = $<HTMLButtonElement>("[data-ck-remove]", panel);
-        if (drop) {
-          drop.setAttribute("aria-label", uiText("recipe.cookRemove", { title: r.title }));
-          drop.addEventListener("click", () => {
-            toggleInSet(r.slug, false);
-            build();
-          });
-        }
-        movers.push((by) => go(n + by));
-        show();
-        return panel;
-      }),
-    );
-    choose(Math.min(active, Math.max(0, chosen.length - 1)));
-    // The panels are in the page now, so their timer buttons can be brought up to date.
-    paint();
-
-    // One shopping list for all of them.
-    const lines = shoppingList(
-      chosen.flatMap((r) => {
-        const c = choicesOf(r.slug);
-        return r.ingredients.map((_, i) => ({ ...ingredientAs(r, i, c), recipe: r.title }));
-      }),
-    );
-    $<HTMLElement>("[data-ck-shop]", root)?.replaceChildren(
-      ...lines.map((l) => {
+  /** The bar's line for each recipe: its next timer, or its step. */
+  const paintStatus = (now: number, timers: Record<string, Timer>): void => {
+    const at = readAt();
+    status?.replaceChildren(
+      ...list.map((r) => {
         const li = document.createElement("li");
-        if (l.amount) {
-          const b = document.createElement("b");
-          b.className = "amt";
-          b.textContent = l.amount;
-          li.append(b, " ");
-        }
-        li.append(l.name);
-        if (l.recipes.length > 1) {
-          const who = document.createElement("span");
-          who.className = "muted ck-shop-for";
-          who.textContent = l.recipes.join(", ");
-          li.append(" ", who);
-        }
+        const ends = Object.entries(timers)
+          .filter(([id, t]) => id.startsWith(`${r.slug}-t`) && t.end > now)
+          .map(([, t]) => t.end);
+        const next = ends.length ? Math.min(...ends) : undefined;
+        li.textContent = `${r.title} · ${
+          next === undefined
+            ? uiText("recipe.step", {
+                n: stepAt(r, at) + 1,
+                total: r.steps.length,
+              }).toLowerCase()
+            : uiText("recipe.dockTimer", { time: clock(next - now) })
+        }`;
         return li;
       }),
     );
-    shopping = lines.map((l) => [l.amount, l.name].filter(Boolean).join(" ")).join("\n");
   };
 
-  $<HTMLButtonElement>("[data-ck-copy]", root)?.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(shopping).then(() => say(uiText("recipe.copied")));
-  });
+  /** The timers card: a button for each timer, soonest first, which stops or clears it. */
+  const paintRuns = (now: number, timers: Record<string, Timer>): void => {
+    const all = Object.entries(timers).toSorted(([, a], [, b]) => a.end - b.end);
+    runs?.replaceChildren(
+      ...all.map(([id, t]) => {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "dock-run";
+        b.dataset["dockRun"] = id;
+        const done = t.end <= now;
+        b.classList.toggle("dock-run--done", done);
+        const left = document.createElement("b");
+        left.className = "dock-run-left";
+        left.textContent = done ? uiText("recipe.timerDone") : clock(t.end - now);
+        const what = document.createElement("span");
+        what.textContent = t.what;
+        const stop = document.createElement("span");
+        stop.className = "vh";
+        stop.textContent = `. ${uiText("recipe.timerStop", { what: t.what })}`;
+        b.append(left, what, stop);
+        li.append(b);
+        return li;
+      }),
+    );
+    if (quiet) quiet.hidden = all.length > 0;
+  };
+  const painter = (now: number, timers: Record<string, Timer>): void => {
+    paintStatus(now, timers);
+    paintRuns(now, timers);
+  };
+  painters.add(painter);
 
-  // The arrow keys move the recipe you're in: the one holding focus, else the one shown.
-  document.addEventListener("keydown", (e) => {
-    if (typing(e) || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
-    const here = document.activeElement?.closest("[data-ck-panel]");
-    const i = here ? $$<HTMLElement>("[data-ck-panel]", root).indexOf(here as HTMLElement) : active;
-    const move = movers[i];
-    if (!move) return;
-    move(e.key === "ArrowRight" ? 1 : -1);
+  /** One recipe's card: where it is, the step in large type, what it uses, Back and Next. */
+  const panelFor = (r: CookRecipe): HTMLElement => {
+    const c = choicesOf(r.slug);
+    const panel = (tpl?.content.firstElementChild?.cloneNode(true) ??
+      document.createElement("article")) as HTMLElement;
+    const prev = $<HTMLButtonElement>("[data-dock-prev]", panel);
+    const next = $<HTMLButtonElement>("[data-dock-next]", panel);
+    const show = (n: number): void => {
+      const s = r.steps[n];
+      const count = $<HTMLElement>("[data-dock-count]", panel);
+      if (count)
+        count.textContent = `${r.title} · ${uiText("recipe.step", { n: n + 1, total: r.steps.length })}`;
+      $<HTMLElement>("[data-dock-step]", panel)?.replaceChildren(
+        ...(s ? [stepNode(r, c, s, timersBefore(r, n), clockTpl)] : []),
+      );
+      const uses = $<HTMLElement>("[data-dock-uses]", panel);
+      if (uses) {
+        const words = (s?.uses ?? []).map((i) => {
+          const ing = ingredientAs(r, i, c);
+          return [ing.name, amountOf(ing)].filter(Boolean).join(" ");
+        });
+        uses.textContent = words.length ? uiText("recipe.uses", { list: words.join(", ") }) : "";
+        uses.hidden = words.length === 0;
+      }
+      if (prev) prev.disabled = n === 0;
+      if (next) next.disabled = n >= r.steps.length - 1;
+      paint();
+    };
+    const go = (by: number): void => {
+      const at = readAt();
+      at[r.slug] = Math.min(Math.max(0, stepAt(r, at) + by), Math.max(0, r.steps.length - 1));
+      write(AT_KEY, at);
+      show(at[r.slug] as number);
+    };
+    prev?.addEventListener("click", () => go(-1));
+    next?.addEventListener("click", () => go(1));
+    const drop = $<HTMLButtonElement>("[data-dock-remove]", panel);
+    if (drop) {
+      drop.setAttribute("aria-label", uiText("recipe.cookRemove", { title: r.title }));
+      drop.addEventListener("click", () => {
+        removeFromDock(r.slug);
+        api.render();
+        heading?.focus();
+      });
+    }
+    show(stepAt(r, readAt()));
+    return panel;
+  };
+
+  const api: Dock = {
+    render() {
+      list = dockRecipes();
+      root.hidden = list.length === 0;
+      document.documentElement.classList.toggle("has-dock", list.length > 0);
+      if (!list.length) api.close();
+      for (const el of $$<HTMLElement>("[data-dock-title]", root)) el.textContent = dockTitle(list);
+      panels?.replaceChildren(...list.map(panelFor));
+      panels?.classList.toggle("dock-panels--one", list.length === 1);
+      const lines = shoppingList(
+        list.flatMap((r) => {
+          const c = choicesOf(r.slug);
+          return r.ingredients.map((_, i) => ({ ...ingredientAs(r, i, c), recipe: r.title }));
+        }),
+      );
+      const shopH = $<HTMLElement>("[data-dock-shop-h]", root);
+      if (shopH) shopH.textContent = uiText("recipe.shopCount", { n: lines.length });
+      const note = $<HTMLElement>("[data-dock-shop-note]", root);
+      if (note) {
+        note.textContent = uiText("recipe.shopAll", { n: list.length });
+        note.hidden = list.length < 2;
+      }
+      $<HTMLElement>("[data-dock-shop]", root)?.replaceChildren(
+        ...lines.map((l) => {
+          const li = document.createElement("li");
+          if (l.amount) {
+            const b = document.createElement("b");
+            b.className = "amt";
+            b.textContent = l.amount;
+            li.append(b, " ");
+          }
+          li.append(l.name);
+          return li;
+        }),
+      );
+      shopping = lines.map((l) => [l.amount, l.name].filter(Boolean).join(" ")).join("\n");
+      paint();
+    },
+    open() {
+      if (!sheet || !list.length) return;
+      sheet.hidden = false;
+      root.classList.add("dock--open");
+      document.documentElement.classList.add("dock-shown");
+      openBtn?.setAttribute("aria-expanded", "true");
+      sleep();
+      sleep = keepAwake();
+      heading?.focus();
+    },
+    close() {
+      if (!sheet || sheet.hidden) return;
+      const inside = sheet.contains(document.activeElement);
+      sheet.hidden = true;
+      root.classList.remove("dock--open");
+      document.documentElement.classList.remove("dock-shown");
+      openBtn?.setAttribute("aria-expanded", "false");
+      sleep();
+      sleep = noop;
+      if (inside && !root.hidden) openBtn?.focus();
+    },
+  };
+
+  openBtn?.addEventListener("click", () => (sheet?.hidden === false ? api.close() : api.open()));
+  $<HTMLButtonElement>("[data-dock-close]", root)?.addEventListener("click", () => api.close());
+  $<HTMLButtonElement>("[data-dock-clear]", root)?.addEventListener("click", () => {
+    clearDock();
+    api.render();
+  });
+  $<HTMLButtonElement>("[data-dock-copy]", root)?.addEventListener("click", () => {
+    void navigator.clipboard?.writeText(shopping).then(() => announce(uiText("recipe.copied")));
+  });
+  sheet?.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
     e.preventDefault();
+    api.close();
   });
-  window.addEventListener("storage", (e) => {
-    if (e.key === SET_KEY) build();
-  });
-  build();
+  dock = api;
+  dropDock = () => {
+    painters.delete(painter);
+    sleep();
+    sleep = noop;
+    dropDock = noop;
+  };
+  api.render();
+  return api;
+};
+
+/* ---------- a recipe page ---------- */
+
+/**
+ * Cooking on one recipe page: its timers, and Cook, which adds it to the dock and opens it.
+ *
+ * @param root The recipe's element.
+ * @param say Announces a line to screen readers on the page.
+ */
+export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): void => {
+  const slug = root.dataset["recipe"] ?? "";
+  let data: CookRecipe | undefined;
+  try {
+    data = JSON.parse($<HTMLScriptElement>("[data-cook-recipe]", root)?.textContent ?? "") as
+      | CookRecipe
+      | undefined;
+  } catch {
+    data = undefined;
+  }
+  const title = data?.title ?? "";
+  $$<HTMLButtonElement>(".rc-timer", root).forEach((b, i) =>
+    prepTimer(b, timerId(slug, i), timerWhat(title, b.dataset["step"] ?? "")),
+  );
+  // The page may have changed since it went in the dock.
+  if (data && readSet().includes(slug)) remember(data);
+  announce = say;
+  wire();
+  const d = initDock();
+  const cook = $<HTMLButtonElement>("[data-rc-cook]", root);
+  if (cook && data) {
+    const r = data;
+    cook.addEventListener("click", () => {
+      addToDock(r);
+      d?.render();
+      d?.open();
+    });
+  } else if (cook) cook.hidden = true;
+  paint();
+};
+
+/** The dock on a page with no recipe of its own, such as the recipes list. */
+export const initCookDock = (): void => {
+  initDock();
+};
+
+/** Forgets the page's dock and timers (for tests). */
+export const resetCook = (): void => {
+  dock = undefined;
+  dockRoot = undefined;
+  dropDock = noop;
+  painters.clear();
+  rang.clear();
+  clearInterval(ticking);
+  ticking = 0;
+  announce = noop;
 };

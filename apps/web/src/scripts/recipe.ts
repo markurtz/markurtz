@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The cooking aids on a recipe page: scale, US or metric, swaps, crossing off, timers, cook mode, the
- * shopping list, keeping the screen on and print. Every amount on the page is rewritten from its own
+ * The cooking aids on a recipe page: scale, US or metric, swaps, crossing off, timers, Cook (the
+ * dock), the shopping list and print. Every amount on the page is rewritten from its own
  * data, so the list, the steps and the shopping list always agree. The choices are remembered in
  * this browser, per recipe.
  *
@@ -225,19 +225,7 @@ const initOne = (root: HTMLElement): void => {
       .then(() => say(uiText("recipe.copied", {})));
   });
 
-  // Keeping the screen on, where the browser can.
-  const awake = $<HTMLInputElement>("[data-rc-awake]", root);
-  let lock: WakeLockSentinel | undefined;
-  if (awake && "wakeLock" in navigator) {
-    const row = $<HTMLElement>("[data-rc-awake-row]", root);
-    if (row) row.hidden = false;
-    awake.addEventListener("change", async () => {
-      if (awake.checked) lock = await navigator.wakeLock.request("screen").catch(() => undefined);
-      else await lock?.release();
-    });
-  }
-
-  // Timers, cook mode and the Add to cook button (src/scripts/cook.ts).
+  // Timers, and Cook, which adds the recipe to the dock (src/scripts/cook.ts).
   initRecipeCook(root, say);
 
   const print = $<HTMLButtonElement>("[data-rc-print]", root);

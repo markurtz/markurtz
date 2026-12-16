@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* ---------- the dock: a bar at the foot of the window, a sheet over the page when open ---------- */
+
+/* Room under the page for the bar, so it never covers the footer. */
+html.has-dock body {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+html.dock-shown {
+  overflow: hidden;
+}
+.dock {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+}
+.dock-bar {
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  background: var(--palette-navy-950);
+  color: var(--palette-white);
+}
+/* Dark pages: the bar is the page's own color with a thin line on top. */
+:root[data-theme="dark"] .dock-bar {
+  border-top: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dock-bar {
+    border-top: 1px solid var(--color-line);
+    background: var(--color-bg);
+    color: var(--color-ink);
+  }
+}
+.dock-bar-in {
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 40px;
+}
+.dock-h {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-weight: 700;
+}
+.dock-h .icon {
+  width: 20px;
+  height: 20px;
+}
+.dock-bar .btn {
+  margin-left: auto;
+  background: var(--palette-white);
+  border-color: transparent;
+  color: var(--palette-navy-900);
+}
+.dock-bar .btn + .btn {
+  margin-left: 0;
+}
+:root[data-theme="dark"] .dock-bar .btn {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dock-bar .btn {
+    border-color: var(--color-line);
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+}
+.dock-open .icon {
+  transform: rotate(180deg);
+}
+.dock--open .dock-bar {
+  display: none;
+}
+
+/* Open: covers the page under the site header; Close returns to the bar. */
+.dock-sheet {
+  position: fixed;
+  inset: 69px 0 0;
+  z-index: 45;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 0 calc(40px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+.dock-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.dock-sheet-h {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.dock-sheet-h:focus {
+  outline: none;
+}
+.dock-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dock-grid {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+}
+@media (min-width: 760px) {
+  .dock-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dock-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.dock-k {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.dock-card .btn {
+  justify-self: start;
+}
+
+@media (max-width: 759px) {
+  .dock-status {
+    display: none;
+  }
+}
+@media print {
+  .dock {
+    display: none !important;
+  }
+  html.has-dock body {
+    padding-bottom: 0;
+  }
+}

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The cooking aids on a recipe's page, run on the page as the build renders it: scale, servings,
-// units, swaps, crossing off, the shopping list, keeping the screen on, print and the saved choices.
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
+// units, swaps, crossing off, the shopping list, print and the saved choices.
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { SCALE_MAX } from "../../../src/lib/recipe-scale";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
@@ -236,48 +236,6 @@ describe("the shopping list", { tags: ["sanity"] }, () => {
     expect(() => {
       el<HTMLButtonElement>("[data-rc-copy]").click();
     }).not.toThrow();
-  });
-});
-
-/** Lets the page's pending promises finish. */
-const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
-
-/** A browser with the screen wake lock; `got` is what it gives. */
-const withWakeLock = (got: Promise<unknown>): Mock<(type: string) => Promise<unknown>> => {
-  const request = vi.fn<(type: string) => Promise<unknown>>(() => got);
-  Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
-  return request;
-};
-
-describe("keeping the screen on", { tags: ["sanity"] }, () => {
-  test("stays hidden where the browser can't", () => {
-    open();
-    expect(el("[data-rc-awake-row]").hidden).toBe(true);
-  });
-
-  test("asks for the lock when ticked and lets it go when unticked", async () => {
-    const release = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-    const request = withWakeLock(Promise.resolve({ release }));
-    open();
-    expect(el("[data-rc-awake-row]").hidden).toBe(false);
-    const box = el<HTMLInputElement>("[data-rc-awake]");
-    box.click();
-    expect(request).toHaveBeenCalledWith("screen");
-    await settle();
-    box.click();
-    expect(release).toHaveBeenCalledOnce();
-  });
-
-  test("carries on when the browser refuses the lock", async () => {
-    const request = withWakeLock(Promise.reject(new Error("refused")));
-    open();
-    const box = el<HTMLInputElement>("[data-rc-awake]");
-    box.click();
-    expect(request).toHaveBeenCalled();
-    await settle();
-    box.click();
-    await settle();
-    expect(box.checked).toBe(false);
   });
 });
 

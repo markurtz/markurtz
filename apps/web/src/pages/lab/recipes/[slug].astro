@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One recipe: the header with its facts on one line and Cook mode first among a few actions, its
+// One recipe: the details view with its chips, then Cook (which adds it to the dock) and Print, its
 // photo or video if it has one, then the ingredients (with scale, servings and units at their top,
 // since those change only the amounts) beside the steps, notes, the credit and more recipes. Without
 // scripts it's the whole recipe as written, at 1× in US units; the aids appear once the script runs
 // (src/scripts/recipe.ts).
 import type { GetStaticPaths } from "astro";
-import CookToggle from "../../../components/CookToggle.astro";
-import CookTray from "../../../components/CookTray.astro";
+import CookDock from "../../../components/CookDock.astro";
 import Ext from "../../../components/Ext.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import DetailTop from "../../../components/DetailTop.astro";
@@ -27,6 +26,7 @@ import { pageContext } from "../../../lib/html";
 import { searchWords } from "../../../lib/search";
 import { amountText } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
+import { cookRecipe } from "../../../lib/cook-data";
 
 export const getStaticPaths = (() =>
   recipes.map((r) => ({ params: { slug: r.slug }, props: { r } }))) satisfies GetStaticPaths;
@@ -77,18 +77,13 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
     >
       <div slot="actions" class="rc-acts" data-rc-aids hidden>
         <button class="btn btn--primary" type="button" data-rc-cook>
-          <Icon name="recipes" />
-          {t("recipe.cookMode")}
+          <Icon name="play" />
+          {t("recipe.cook")}
         </button>
-        <CookToggle slug={r.slug} title={r.title} />
-        <button class="btn btn--sm rc-quiet" type="button" data-rc-print hidden>
+        <button class="btn" type="button" data-rc-print hidden>
           <Icon name="printer" />
           {t("recipe.print")}
         </button>
-        <label class="rc-awake" data-rc-awake-row hidden>
-          <input type="checkbox" data-rc-awake />
-          {t("recipe.awake")}
-        </label>
         <span class="vh" aria-live="polite" data-rc-live></span>
       </div>
     </DetailTop>
@@ -301,57 +296,11 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
         <ToolkitCard path={`lab/recipes/${r.slug}/`} />
       </section>
     </div>
-    <dialog class="ck" data-ck-dialog aria-labelledby="ck-h">
-      <div class="ck-in">
-        <div class="ck-top">
-          <div class="ck-head">
-            <p class="eyebrow" data-ck-count></p>
-            <h2 class="ck-title" id="ck-h">
-              {r.title}
-            </h2>
-          </div>
-          <button
-            class="btn btn--sm ck-toggle"
-            type="button"
-            data-ck-toggle
-            aria-expanded="false"
-            aria-controls="ck-ov"
-          >
-            {t("recipe.steps")}
-          </button>
-          <button class="btn btn--sm" type="button" data-ck-close>
-            <Icon name="x" />
-            {t("recipe.close")}
-          </button>
-        </div>
-        <div class="ck-body">
-          <nav class="ck-ov" id="ck-ov" aria-label={t("recipe.steps")}>
-            <ol class="ck-ov-list" role="list" data-ck-ov></ol>
-          </nav>
-          <div class="ck-main" data-ck-main tabindex="0">
-            <div data-ck-step></div>
-            <h3 class="ck-sub" data-ck-ings-h>
-              {t("recipe.stepIngs")}
-            </h3>
-            <ul class="ck-ings" role="list" data-ck-ings></ul>
-          </div>
-        </div>
-        <div class="ck-timers" role="group" aria-label={t("recipe.timers")} data-ck-timers hidden>
-          <ul class="ck-runs" role="list" data-ck-runs></ul>
-        </div>
-        <div class="ck-nav">
-          <button class="btn ck-go" type="button" data-ck-prev>
-            <Icon name="arrow-left" />
-            {t("recipe.prev")}
-          </button>
-          <button class="btn btn--primary ck-go" type="button" data-ck-next>
-            {t("recipe.next")}
-            <Icon name="arrow-right" />
-          </button>
-        </div>
-        <span class="vh" aria-live="polite" data-ck-live></span>
-      </div>
-    </dialog>
+    <script
+      type="application/json"
+      data-cook-recipe
+      set:html={JSON.stringify(cookRecipe(r, weights)).replace(/</g, "\\u003c")}
+    />
   </article>
   {photo && (
     <script
@@ -380,7 +329,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
       ))}
     </ul>
   </Section>
-  <CookTray />
+  <CookDock />
 </Base>
 
 <script>
