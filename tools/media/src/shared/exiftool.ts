@@ -53,6 +53,10 @@ export class ExifTool {
       this.waiting = undefined;
     };
     this.proc.on("error", (e) => end(new Error(`exiftool could not start: ${e.message}`)));
+    // Writing to a program that has stopped fails with EPIPE; its exit, which always follows,
+    // fails the command it was on, so the write's own error has nothing to add.
+    /* v8 ignore next -- only when the program stops between two writes */
+    this.proc.stdin.on("error", () => undefined);
     this.proc.on("exit", (code) => end(new Error(`exiftool stopped (exit ${code ?? "signal"})`)));
   }
 

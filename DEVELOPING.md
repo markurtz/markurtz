@@ -51,16 +51,16 @@ File paths limit `format`, `lint` and `check`, such as `mise run format README.m
 
 The tasks run in three tiers. A root verb runs the same-named task of `repo` and of every project, each in its own folder; such a task runs its own tools and calls the node tasks its files need, passing its paths. Every project keeps its tools and tasks in a `.mise/` of its own beside its code.
 
-| Block      | Kind                 | What it holds                                                                                                                                              | Tasks                                                                                        |
-| :--------- | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
-| `repo`     | The root's own block | Every file no project owns: the top-level Markdown, the workflows, `.config/` and `.mise/`, with their tests in `.github/tests/` and `.mise/tests/`         | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                           |
-| `web`      | App                  | The Astro site in `apps/web/` (`src/`, `src/content/`, `tests/`)                                                                                           | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                         |
-| `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                        | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                         |
-| `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                       | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                           |
-| `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                   | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply`  |
-| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                               | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and its own `gallery`       |
-| `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                          |
-| `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                           | `setup`, `format`, `clean`, `lint`, `scan`                                                   |
+| Block      | Kind                 | What it holds                                                                                                                                            | Tasks                                                                                       |
+| :--------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| `repo`     | The root's own block | Every file no project owns: the top-level Markdown, the workflows, `.config/` and `.mise/`, with their tests in `.github/tests/` and `.mise/tests/`      | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
+| `web`      | App                  | The Astro site in `apps/web/` (`src/`, `src/content/`, `tests/`)                                                                                         | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
+| `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                      | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
+| `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                     | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
+| `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                 | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply` |
+| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and its own `gallery`                   |
+| `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
+| `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                         | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
 
 Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`, `mise run //tools/media:gallery`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
 
@@ -78,13 +78,13 @@ Each folder has a short README: [.config](.config/README.md) (which tool reads w
 
 ## Where code goes
 
-| Folder         | What goes there                                                                                                                                                 |
-| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/`        | Everything that is deployed, one folder each: the site in `apps/web/`, with its words and data in `apps/web/src/content/`, and the client Worker in `apps/api/` |
-| `packages/`    | Code that two or more of the others import. It never runs by itself                                                                                             |
-| `tools/`       | Full packages that are run but never deployed or imported. A tool imports only from `packages/`                                                                 |
-| `infra/`       | The Cloudflare account                                                                                                                                          |
-| `tests/`       | The tests that need two projects at once: the client Worker with the site's build                                                                              |
+| Folder      | What goes there                                                                                                                                                 |
+| :---------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/`     | Everything that is deployed, one folder each: the site in `apps/web/`, with its words and data in `apps/web/src/content/`, and the client Worker in `apps/api/` |
+| `packages/` | Code that two or more of the others import. It never runs by itself                                                                                             |
+| `tools/`    | Full packages that are run but never deployed or imported. A tool imports only from `packages/`                                                                 |
+| `infra/`    | The Cloudflare account                                                                                                                                          |
+| `tests/`    | The tests that need two projects at once: the client Worker with the site's build                                                                               |
 
 Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/` and `tests/`. Only code that two of them share becomes a package. The lint checks these rules (`apps/web/tests/unit/source/` and `.mise/tests/unit/rules/`).
 
@@ -101,10 +101,10 @@ mise loads a local `.env` (ignored by git) if you keep one. `gallery` and the in
 | `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview.                                                                                          |
 | `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
-| `MEDIA_DRIVER`, `R2_*`                                                       | Where `media:gallery` uploads: see [Photos and films](#photos-and-films).                                                                                                                                                                           |
+| `MEDIA_DRIVER`, `R2_*`                                                       | Where `media sync` and `media:gallery` upload: see [Photos and films](#photos-and-films).                                                                                                                                                          |
 | `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `media:gallery` signs links with and uploads to: see [Client galleries](#client-galleries).                                                                                                                                                   |
-| `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                                   |
-| `WEB_PREVIEW_PORT`, `WEB_DEV_PORT` | The ports the site's browser tests serve the build on (4173) and start the dev server on for the one test that opens it (4322), so two runs on one machine can keep apart. |
+| `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                               |
+| `WEB_PREVIEW_PORT`, `WEB_DEV_PORT`                                           | The ports the site's browser tests serve the build on (4173) and start the dev server on for the one test that opens it (4322), so two runs on one machine can keep apart.                                                                         |
 
 `ASTRO_TELEMETRY_DISABLED` is always on, so the Astro CLI sends no usage data of its own while it builds.
 
@@ -123,12 +123,12 @@ Every Cloudflare resource the site uses is defined in `infra/` and changed with 
 
 One thing is managed in the dashboard: the media bucket's domain, media.markurtz.com ([Set up the bucket](#set-up-the-bucket-once)).
 
-| Task                   | What it does                                                                                                                                                         | Needs                                                               |
-| :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| `mise run lint --block infra`  | Validates the files. Part of `mise run lint`                                                                                                                         | Nothing                                                             |
-| `mise run test --block infra`  | `--unit` checks the files with a fake provider, `--int` makes a read-only plan and fails on a change nobody expects, and `--e2e` checks what the live domains answer | Nothing for `--unit` and `--e2e`; `infra:plan`'s tokens for `--int` |
-| `mise run //infra:plan`  | Shows what would change in the account and saves the plan to `infra/dist/tfplan`. `--drift` exits 2 when anything would                                              | The read-only token and the state token                             |
-| `mise run //infra:apply` | Applies `infra/dist/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on                                                | The write token and the state token                                 |
+| Task                          | What it does                                                                                                                                                         | Needs                                                               |
+| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| `mise run lint --block infra` | Validates the files. Part of `mise run lint`                                                                                                                         | Nothing                                                             |
+| `mise run test --block infra` | `--unit` checks the files with a fake provider, `--int` makes a read-only plan and fails on a change nobody expects, and `--e2e` checks what the live domains answer | Nothing for `--unit` and `--e2e`; `infra:plan`'s tokens for `--int` |
+| `mise run //infra:plan`       | Shows what would change in the account and saves the plan to `infra/dist/tfplan`. `--drift` exits 2 when anything would                                              | The read-only token and the state token                             |
+| `mise run //infra:apply`      | Applies `infra/dist/tfplan`, exactly as the plan showed it. OpenTofu refuses a saved plan once the state has moved on                                                | The write token and the state token                                 |
 
 Resources that hold data (the zones and the buckets) are marked so OpenTofu refuses to destroy them. A resource that already exists in the account gets an `import` block in `infra/imports.tf`, and its first plan must show it as an import with nothing to add, change or destroy.
 
@@ -245,7 +245,7 @@ If a secret might have leaked, every link signed with it can be forged. Set a ne
 
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, and `media catalog` makes items and changes their records.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures up and records them.
 
 ### Set up the bucket (once)
 
@@ -278,7 +278,7 @@ media catalog set studio/albums/antarctica --cover 7
 media catalog draft studio/albums/antarctica 5   # one file off the site; live puts it back
 ```
 
-A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the original and the way its files are made, so a replaced photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-<version>.mp4`, with a poster `poster-<version>.jpg` beside it.
+A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-<version>.mp4`, with a poster `poster-<version>.jpg` beside it.
 
 A draft item, or a draft file, is left off every page, search, the sitemap and feeds. `media catalog set --name` gives an item a new short name before its files go up, and the old address redirects.
 
@@ -286,15 +286,36 @@ Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide W
 
 The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
 
+### Send pictures
+
+1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
+
+2. **Fill the gaps** with `media meta fix <folder>` (time, zone and place) and `media meta sheet <folder> -o edits.csv` then `media meta apply edits.csv` (alt text). sync stops on a picture without them and prints the command.
+
+3. **Send them**, looking first:
+
+   ```bash
+   media sync ~/Exports/antarctica --to studio/albums/antarctica --dry-run
+   media sync ~/Exports/antarctica --to studio/albums/antarctica
+   ```
+
+   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item (`media catalog set --select`) or the run (`--rating 4+`, `--label Green`, `--keyword`, `--not-keyword`, `--all`) says otherwise. The default rule is in `tools/media/select.yaml`.
+
+4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
+
+A rerun sends only what changed: new pictures, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
+
+Each web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine.
+
 ### Tag photos in Lightroom
 
 Tags say what a photo shows, who is in it and what it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
-2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`). `media catalog set --tags` adds a new tag to its list for you.
+2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
 3. `media catalog tags` lists every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; `tags rename`, `tags merge` and `tags retire` change them in every record and in the lists.
 
-Names stay in the public files: anyone can read the keywords in a photo on the site. To keep someone private, leave them untagged.
+Tags are public: the pages show them, though the web copies themselves carry none. To keep someone private, leave them untagged.
 
 ## Domain and page counts
 

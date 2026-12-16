@@ -335,7 +335,7 @@ const run = async (ctx: Context): Promise<number> => {
     ]),
   );
   output.summary(
-    `Made ${path}${draft ? " as a draft" : ""}. Its files go up with: media sync ${from ?? "<folder>"} --to ${kind} ${path}`,
+    `Made ${path}${draft ? " as a draft" : ""}. Its files go up with: media sync ${from ?? "<folder>"} --to ${path}`,
   );
   output.result({ ...result, made: true });
   return EXIT.ok;

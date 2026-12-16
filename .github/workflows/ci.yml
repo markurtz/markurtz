@@ -5,8 +5,10 @@
 # that have that verb (.github/scripts/blocks.mjs reads .github/filters.yml and
 # `mise tasks ls`), so a new block needs no change here. The stages (quality,
 # functional, build, e2e) chain through `stage-*` gates, which pass when all
-# their jobs pass or skip and fail when anything before them failed. Tests run
-# alongside the quality jobs, and the functional gate waits for both.
+# their jobs pass or skip and fail when anything before them failed. Tests and
+# builds run alongside the quality jobs, and e2e starts once quality passes and
+# the build is made, beside the tests rather than after them; the e2e gate still
+# needs every gate before it, so the run passes only when everything passed.
 name: CI
 
 on:
@@ -258,10 +260,11 @@ jobs:
         run: exit 1
 
   # ---------------------------------------------------------------- build
+  # Builds start with the quality jobs too: a build takes seconds, and e2e needs it.
   build:
     name: Build
-    needs: [changes, stage-functional]
-    if: ${{ !cancelled() && needs.stage-functional.result == 'success' && needs.changes.outputs.build != '[]' }}
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.build != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -313,10 +316,13 @@ jobs:
         run: exit 1
 
   # ---------------------------------------------------------------- e2e
+  # E2E waits for the quality jobs and the build, not the unit tests, so the run's two longest
+  # jobs (the site's unit tests and its browser tests) overlap. A build that skipped (no block
+  # to build) still lets infra's e2e run.
   e2e:
     name: E2E
-    needs: [changes, stage-build]
-    if: ${{ !cancelled() && needs.stage-build.result == 'success' && needs.changes.outputs.e2e != '[]' }}
+    needs: [changes, stage-quality, build]
+    if: ${{ !cancelled() && needs.stage-quality.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && needs.changes.outputs.e2e != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
