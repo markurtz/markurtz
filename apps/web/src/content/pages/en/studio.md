@@ -1,13 +1,10 @@
 ---
 title: Studio
 description: Photos and films from my travels to places I've been lucky enough to reach, from Antarctica to Black Rock City.
-kicker: Photographer · Creator · Traveler
 lede: Photos and films from the places I've been lucky enough to reach, Antarctica to Black Rock City.
-action: See my toolkit
 strings:
   noun: albums
   label: Albums
-  travels: Travels
   galleries: Your galleries
   galleriesNote: Private · Saved on this browser only
   showAll: Show all

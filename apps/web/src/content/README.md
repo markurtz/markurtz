@@ -285,7 +285,6 @@ Each of `films`:
 |---|---|---|---|
 | `title` | yes | text | Its title, as shown. |
 | `description` | no | text | The page's description for search results and link previews. |
-| `kicker` | no | text | The small line above the title. |
 | `lede` | no | text | The paragraph under the title. |
 | `meta` | no | text | The small line under the lede. |
 | `action` | no | text | The button under the header. |

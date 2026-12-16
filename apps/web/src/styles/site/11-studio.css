@@ -1123,22 +1123,8 @@
 :root[data-galleries] .saved-none {
   display: none;
 }
-.list-h {
-  margin: 0 0 18px;
-}
 
 /* ---------- Studio map and place pages ---------- */
-.list-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  margin-bottom: 20px;
-}
-.list-head .list-h {
-  margin: 0;
-}
 .view-switch {
   margin: 0;
 }

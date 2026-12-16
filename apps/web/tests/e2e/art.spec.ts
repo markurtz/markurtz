@@ -53,36 +53,25 @@ test.describe("the art", { tag: "@sanity" }, () => {
       expect(errors).toEqual([]);
     });
 
-  for (const path of ["professional/"])
-    test(`/${path} keeps its page-top art while a sub-page card is pointed at or focused`, async ({
-      page,
-    }) => {
-      await page.goto(`./${path}`);
-      const art = page.locator(".ph .ph-art");
-      const subject = await art.getAttribute("data-page-art");
-      // It plays once, on load: wait for the finished drawing.
-      const svg = art.locator("svg");
-      const last = await finished(svg);
-      await art.evaluate((el) => {
-        (el as HTMLElement & { kept?: boolean }).kept = true;
-      });
-      const cards = page.locator(".subnav-cards .sp-card");
-      const count = await cards.count();
-      expect(count).toBeGreaterThan(0);
-      /* oxlint-disable no-await-in-loop -- one pointer and one focus: each card in turn */
-      for (let i = 0; i < count; i++) {
-        await cards.nth(i).hover();
-        await cards.nth(i).locator("a").focus();
-      }
-      /* oxlint-enable no-await-in-loop */
-      await page.mouse.move(0, 0);
-      await page.locator("body").focus();
-      // Longer than the old swap's 0.9 s return, so a swap and its return would both have run.
-      await page.waitForTimeout(1200);
-      await expect(art).toHaveAttribute("data-page-art", subject as string);
-      expect(await art.evaluate((el) => (el as HTMLElement & { kept?: boolean }).kept)).toBe(true);
-      expect(await svg.innerHTML()).toBe(last);
+  test("a tab switches in place, and the page-top art changes with the tab and plays", async ({
+    page,
+  }) => {
+    await page.goto("./professional/");
+    await finished(page.locator(".ph .ph-art svg"));
+    await page.evaluate(() => {
+      (window as Window & { kept?: boolean }).kept = true;
     });
+    await page
+      .getByRole("navigation", { name: "Professional" })
+      .getByRole("link", { name: /Software/ })
+      .click();
+    await expect(page).toHaveURL(/professional\/software\/$/);
+    const art = page.locator(".ph .ph-art");
+    await expect(art).toHaveAttribute("data-page-art", "software");
+    // The new page's drawing plays to its end, and no reload happened on the way.
+    await finished(art.locator("svg"));
+    expect(await page.evaluate(() => (window as Window & { kept?: boolean }).kept)).toBe(true);
+  });
 
   test("hovering a talk card plays that card's own art and leaves the page-top art finished", async ({
     page,

@@ -31,6 +31,7 @@ import {
 import { filmFile, flatKey, versionOf } from "@markurtz/media-contract/files";
 import { content } from "../lib/content";
 import { routeMeta, type PageMeta } from "../lib/routes";
+import { isTabbed } from "../lib/tabs";
 import { hasSearch, searchGroup, searchable } from "../lib/search";
 import { dark, light } from "@markurtz/tokens";
 import { siteConfig } from "../site.config";
@@ -136,6 +137,12 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
       href={ctx.href("blog/feed.json")}
     />
     <script is:inline set:html={THEME_SCRIPT} />
+    {isTabbed(ctx.path) && (
+      <>
+        <meta name="astro-view-transitions-enabled" content="true" />
+        <meta name="astro-view-transitions-fallback" content="swap" />
+      </>
+    )}
     {p.home && (
       <script
         type="application/ld+json"
@@ -176,11 +183,23 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     />
     <script>
       import { initArt } from "../scripts/art";
-      import { initSite } from "../scripts/site";
+      import { $ } from "../scripts/dom";
+      import { initPage, initSite } from "../scripts/site";
       initSite();
       // The art is decoration: a load cut short, because the visitor moved on or the network
       // dropped, leaves the still drawing in place rather than an error.
       initArt().catch(() => undefined);
+      // A tabbed section's page loads the switch in place, and sets up each page it brings in.
+      // Without it, a load cut short, the tabs still work as plain links.
+      if ($("[data-tabs]"))
+        import("../scripts/tabs")
+          .then(({ startTabs }) =>
+            startTabs(() => {
+              initPage();
+              initArt().catch(() => undefined);
+            }),
+          )
+          .catch(() => undefined);
     </script>
   </body>
 </html>

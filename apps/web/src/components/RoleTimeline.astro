@@ -2,42 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Roles or schools as a timeline: a jump bar by start year, then each one as a card beside the
-// year it started in the rail.
+// Roles or schools as a timeline: each one as a card beside the year it started in the rail.
 import CompactCard from "./CompactCard.astro";
 import Held from "./Held.astro";
-import JumpBar from "./JumpBar.astro";
 import { useTranslations } from "../i18n/utils";
 import { builtCards, startYear } from "../lib/cards";
 import type { Role, School } from "../lib/content";
 import { slug, t as rich, unmark } from "../lib/html";
-import { yearMarks } from "../lib/list";
 
 interface Props {
   list: readonly (Role | School)[];
-  /** The jump bar's name. */
-  label: string;
 }
 
-const { list, label } = Astro.props;
+const { list } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const anchor = (r: Role | School): string => r.id ?? slug(r.org);
-const seen = new Map<number, { id: string; year: number; n: number }>();
-for (const r of list) {
-  const y = startYear(r);
-  const found = seen.get(y);
-  if (found) found.n++;
-  else seen.set(y, { id: anchor(r), year: y, n: 1 });
-}
-const marks = yearMarks([...seen.values()]);
 ---
 
-{marks.length >= 3 && (
-  <div class="tl-row tl-row--solo">
-    <JumpBar marks={marks} label={label} />
-  </div>
-)}
 <div class="roles">
   {list.map((r) => {
     const built = "built" in r ? builtCards(ctx, r.built) : [];
