@@ -4,7 +4,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { initViewer, stripStart } from "../../../src/scripts/viewer";
+import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
@@ -22,6 +22,11 @@ const pos = (): string => dlg.querySelector("[data-pos]")?.textContent ?? "";
 const press = (el: Element | null | undefined): void => {
   el?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 };
+/** Presses a key on an element; false when the page took it. */
+const keyOn = (el: Element | null, k: string): boolean =>
+  (el as Element).dispatchEvent(
+    new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }),
+  );
 const key = (k: string): void => {
   dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 };
@@ -127,6 +132,8 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
       vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && q.includes("1921px") }));
       press(g.querySelectorAll("a")[n] as HTMLElement);
       const got = dlg.querySelectorAll("video")[n]?.getAttribute("src");
+      // A film tile is one of the gallery's own, so the viewer opens on it, not the next.
+      expect(dlg.querySelectorAll(".pv-frame")[n]).toHaveClass("on");
       expect(dlg.querySelectorAll("video")[n]?.getAttribute("poster")).toMatch(/\/t\/[ab]\.webp$/);
       dlg.close();
       vi.unstubAllGlobals();
@@ -431,6 +438,26 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(dlg.open).toBe(true);
     expect(dlg.querySelector("img[data-src], .pv-frame img")?.getAttribute("alt")).toBe("A bench");
     expect(dlg.querySelector<HTMLElement>(".pv-strip")?.hidden).toBe(true);
+  });
+
+  test("a picture in an article's words takes the keyboard and opens with Enter or Space", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="prose"><img id="inline" src="/t/p.jpg" alt="A bench"><a href="/x/"><img id="linked" src="/t/q.jpg" alt=""></a><p id="words" tabindex="0">Words</p></div>`,
+    );
+    markPictures();
+    const pic = document.getElementById("inline") as HTMLImageElement;
+    expect(pic.tabIndex).toBe(0);
+    expect(pic.getAttribute("role")).toBe("button");
+    expect(document.getElementById("linked")?.hasAttribute("role")).toBe(false);
+    expect(keyOn(pic, "a")).toBe(true);
+    expect(keyOn(document.getElementById("words"), "Enter")).toBe(true);
+    expect(dlg.open).toBe(false);
+    expect(keyOn(pic, "Enter")).toBe(false);
+    expect(dlg.open).toBe(true);
+    dlg.close();
+    keyOn(pic, " ");
+    expect(dlg.open).toBe(true);
   });
 
   test("a page with no picture gets no viewer", () => {

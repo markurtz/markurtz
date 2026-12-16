@@ -120,6 +120,8 @@ describe("a share link", { tags: ["sanity"] }, () => {
     expect(q("[data-sheet]")).toBeNull();
     expect(document.querySelectorAll("[data-photo-share]:not([hidden])")).toHaveLength(0);
     expect(document.querySelectorAll(".pick:not([hidden])")).toHaveLength(0);
+    // No ticks to show, so no Select.
+    expect(q("[data-select]").hidden).toBe(true);
     expect(worker.seen).toEqual(["POST /clients/api/session"]);
     expect(loadSaved()).toEqual([]);
   });

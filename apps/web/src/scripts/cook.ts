@@ -32,17 +32,18 @@ export const TIMERS_KEY = "cook.timers";
 
 /**
  * What this visit wrote, for when the browser won't store it (a private window, a full store): the
- * dock and its timers then still work until the page is left.
+ * dock and its timers then still work until the page is left. Only the keys it couldn't save are
+ * read from here; the rest still come from the store, as saved or as another tab changed them.
  */
 const kept = new Map<string, string>();
-let storing = true;
+const unsaved = new Set<string>();
 
 const raw = (key: string): string | null => {
-  if (storing)
+  if (!unsaved.has(key))
     try {
       return localStorage.getItem(key);
     } catch {
-      storing = false;
+      // A store that won't even read: only this visit's own writes are left.
     }
   return kept.get(key) ?? null;
 };
@@ -57,12 +58,12 @@ const read = <T>(key: string, fallback: T): T => {
 const write = (key: string, value: unknown): void => {
   const text = JSON.stringify(value);
   kept.set(key, text);
-  if (storing)
-    try {
-      localStorage.setItem(key, text);
-    } catch {
-      storing = false;
-    }
+  try {
+    localStorage.setItem(key, text);
+    unsaved.delete(key);
+  } catch {
+    unsaved.add(key);
+  }
 };
 
 /** The dock's slugs. */
@@ -866,7 +867,7 @@ export const resetCook = (): void => {
   dockRoot = undefined;
   dropDock = noop;
   kept.clear();
-  storing = true;
+  unsaved.clear();
   painters.clear();
   rang.clear();
   clearInterval(ticking);

@@ -85,6 +85,7 @@ describe("selecting", { tags: ["regression"] }, () => {
     await openPortal(fakeWorker());
     const select = q("[data-select]");
     const root = q("[data-portal]");
+    expect(select.hidden).toBe(false);
     select.click();
     expect(select.getAttribute("aria-pressed")).toBe("true");
     expect(root).toHaveClass("is-picking");

@@ -106,6 +106,16 @@ const setOf = (gallery: HTMLElement): ViewItem[] => {
   return set;
 };
 
+/** Has each picture in an article's words that isn't already a link take the keyboard, as a button. */
+export const markPictures = (root: ParentNode = document): void => {
+  for (const pic of $$<HTMLImageElement>(".prose img", root))
+    if (!pic.closest("a")) {
+      pic.tabIndex = 0;
+      pic.setAttribute("role", "button");
+      pic.dataset["pvPic"] = "";
+    }
+};
+
 /** Wires the viewer on pages with galleries. */
 export const initViewer = (): void => {
   if (!$("[data-gallery], [data-lightbox], .prose img")) return;
@@ -161,9 +171,9 @@ export const initViewer = (): void => {
     if (pushed && it.page) history.replaceState({ viewer: true }, "", it.page);
   };
 
-  const open = (set: ViewItem[], start: number, caption: string): void => {
+  /** Opens on `set[start]`; `offset` is how many items come before the gallery's own tiles. */
+  const open = (set: ViewItem[], start: number, caption: string, offset = 0): void => {
     items = set;
-    const offset = items[0]?.kind === "film" ? 1 : 0;
     const one = items.length === 1;
     const cap = esc(caption);
     const frame = (it: ViewItem): string =>
@@ -196,6 +206,15 @@ export const initViewer = (): void => {
     dlg.showModal();
   };
 
+  /** Opens a picture in an article's words on its own. */
+  const openPic = (pic: HTMLImageElement): void => {
+    const src = pic.currentSrc || pic.src;
+    const w = pic.getAttribute("width");
+    const h = pic.getAttribute("height");
+    open([{ kind: "photo", src, thumb: src, alt: pic.alt, w, h, acts: null }], 0, pic.alt);
+  };
+  markPictures();
+
   document.addEventListener("click", (e) => {
     if (ownClick(e)) return;
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
@@ -203,19 +222,27 @@ export const initViewer = (): void => {
     // A picture in an article's words, not already a link: on its own.
     const pic = a ? null : closest<HTMLImageElement>(e, ".prose img");
     if (a && gallery) {
-      const set = setOf(gallery);
-      const offset = set[0]?.kind === "film" ? 1 : 0;
+      // Only a gallery's own film comes before its tiles; a film tile is one of them.
+      const offset = gallery.dataset["film"] ? 1 : 0;
       e.preventDefault();
-      open(set, visible(gallery).indexOf(a) + offset, gallery.dataset["caption"] as string);
+      open(
+        setOf(gallery),
+        visible(gallery).indexOf(a) + offset,
+        gallery.dataset["caption"] as string,
+        offset,
+      );
     } else if (a) {
       e.preventDefault();
       open([itemOf(a)], 0, a.dataset["caption"] ?? "");
-    } else if (pic && !pic.closest("a")) {
-      const src = pic.currentSrc || pic.src;
-      const w = pic.getAttribute("width");
-      const h = pic.getAttribute("height");
-      open([{ kind: "photo", src, thumb: src, alt: pic.alt, w, h, acts: null }], 0, pic.alt);
-    }
+    } else if (pic && !pic.closest("a")) openPic(pic);
+  });
+  // A picture in an article's words opens from the keyboard too.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const pic = closest<HTMLImageElement>(e, ".prose img[data-pv-pic]");
+    if (!pic) return;
+    e.preventDefault();
+    openPic(pic);
   });
   dlg.addEventListener("click", (e) => {
     // The close button, or a click anywhere around the photo, closes the viewer.
