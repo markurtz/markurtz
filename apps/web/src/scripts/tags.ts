@@ -23,8 +23,10 @@ export const initTagFilter = (): void => {
   const count = $("[data-count]", list);
   const empty = $("[data-empty]", list);
   const menu = $<HTMLSelectElement>("select[name=tag]", list);
-  // The list's filter pills, by their params (ListTemplate writes them).
-  const keys = new Set($$(".seg a[data-param]", list).map((a) => a.dataset["param"] as string));
+  // The list's filter groups, by their params (ListTemplate writes them).
+  const keys = new Set(
+    $$("[data-filters] [data-param]", list).map((b) => b.dataset["param"] as string),
+  );
   const show = (params: URLSearchParams): HTMLElement | undefined => {
     const value = params.get("tag") ?? "";
     let n = 0;

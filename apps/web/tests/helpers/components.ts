@@ -122,7 +122,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "professional/software/",
   },
   "ListTemplate.astro": {
-    props: { noun: "post", items: postItems(ctx).slice(0, 4) },
+    props: { noun: "post", items: postItems().slice(0, 4) },
     path: "blog/",
   },
   "Lockup.astro": { props: {} },
@@ -130,7 +130,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
   "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
-  "Logo.astro": { props: { name: "speculators", height: 24 } },
+  "Logo.astro": { props: { name: "speculators" } },
   "PlaceList.astro": {
     props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
     path: "studio/map/",

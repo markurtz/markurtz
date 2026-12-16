@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A project's mark in a small square tile: the logo's own shape in one ink, the page's text
-// color, which crossfades to the logo's real colors while its card is hovered or focused. A
+// color, which crossfades to the logo's own colors while its card is hovered or focused, or turns
+// teal for a logo with one color. A
 // project with no logo, or one that isn't public, shows a site icon in the same tile. Decoration
 // beside the project's name, so it says nothing to a screen reader.
 import Icon from "@markurtz/icons/Icon.astro";
@@ -25,11 +26,13 @@ const { logo, icon = "book", size = "md", cls = "" } = Astro.props;
 const image = logoImage(logo);
 ---
 
-<span class={`ltile ltile--${size}${image ? "" : " ltile--icon"}${cls ? ` ${cls}` : ""}`}>
+<span
+  class={`ltile ltile--${size}${image ? (image.color ? "" : " ltile--mono") : " ltile--icon"}${cls ? ` ${cls}` : ""}`}
+>
   {image ? (
     <>
       <LogoInk logo={logo} />
-      <Logo name={logo} height={32} cls="ltile-col" />
+      <Logo name={logo} cls="ltile-col" />
     </>
   ) : (
     <Icon name={icon} />

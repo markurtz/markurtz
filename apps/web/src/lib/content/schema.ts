@@ -23,8 +23,10 @@ export const labelsSchema = z.strictObject({
   }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
+  /** Projects: their parts; their types, in the order the By type sort lists them; tags; badges. */
   projects: z.strictObject({
     sub: z.array(z.string()),
+    type: z.array(z.string()).min(1),
     tag: z.array(z.string()),
     badge: z.array(z.string()),
   }),
@@ -127,6 +129,11 @@ export const schemasFor = (labels: Labels) => {
       lang: oneOf(labels.software.lang, "language").optional(),
       year,
       status: oneOf(labels.software.status, "software status"),
+      /**
+       * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
+       * count. Left out for a project not on GitHub.
+       */
+      stars: z.number().int().nonnegative().optional(),
       tags: z.array(text),
       org,
       /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
@@ -136,22 +143,11 @@ export const schemasFor = (labels: Labels) => {
       closed: z.boolean().optional(),
       url: url.optional(),
       /**
-       * Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one,
-       * `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one.
+       * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
+       * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
+       * project without one.
        */
       logo: text,
-      /**
-       * Where `mise run //apps/web:logos` copies the logo from: the address of the version for
-       * light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the
-       * left part, that many pixels wide, for a logo whose mark sits beside its name.
-       */
-      logoFrom: z
-        .strictObject({
-          light: url,
-          dark: url.optional(),
-          keep: z.number().int().positive().optional(),
-        })
-        .optional(),
     })
     .refine((r) => !r.closed || Boolean(r.url), {
       error: "a closed-source project needs a url to link to",
@@ -264,6 +260,8 @@ export const schemasFor = (labels: Labels) => {
       desc: text,
       year,
       yt: text.optional(),
+      /** What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. */
+      type: oneOf(labels.projects.type, "project type"),
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
       priority: priority.optional(),
@@ -590,6 +588,8 @@ export interface Project {
   readonly year: number;
   readonly img: string | null;
   readonly yt?: string | undefined;
+  /** What kind of making it is: woodworking, 3D printing, electronics. */
+  readonly type: string;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
   /** The gear it was made with, by its names in toolkit.yaml. */

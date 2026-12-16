@@ -3,6 +3,7 @@ order: 9
 title: Coffee table
 desc: A two-tone coffee table with offset tiers.
 year: 2019
+type: woodworking
 tags:
   - furniture
 priority: 1

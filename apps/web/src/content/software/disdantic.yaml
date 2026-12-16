@@ -7,6 +7,7 @@ role: Author
 lang: Python
 year: 2026
 status: Active
+stars: 1
 tags:
   - pydantic
 org: personal

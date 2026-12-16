@@ -9,50 +9,141 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import {
-  postExternal,
-  postUrl,
-  repoUrl,
-  researchLink,
-  talkWhen,
-  stPlace,
-  venueOf,
-  projectSmall,
-} from "./cards";
-import { content, workPath, type Post, type Project, type Recipe, type Work } from "./content";
-import { month, plain, type PageContext } from "./html";
-import type { ListItem } from "./list";
+import { fillIn } from "./cards";
+import { content, type Post, type Project, type Recipe, type Work } from "./content";
+import { plain } from "./html";
+import type { Filter, ListItem, OwnSort, SortKey } from "./list";
+import { citesOf, compact, starsOf } from "./metrics";
 
 const t = useTranslations();
+
+/** Words for a list's values, by value: a filter's labels, such as `{ talk: "Talks" }`. */
+export type Words = Readonly<Record<string, string>>;
+
+/** A param's labels from a page's filter rows. */
+export const wordsOf = (filters: readonly Filter[], param: string): Record<string, string> =>
+  Object.fromEntries(filters.filter(([p]) => p === param).map(([, v, label]) => [v, label]));
+
+/**
+ * A place under a sort that groups by a fixed list of values, the first listed highest.
+ *
+ * @param rank Its place within its group.
+ */
+export const byList = (
+  order: readonly string[],
+  value: string,
+  words: Words,
+  rank: number,
+): SortKey => ({
+  group: order.length - Math.max(0, order.indexOf(value)),
+  label: words[value] ?? value,
+  rank,
+});
+
+/**
+ * A place under a count sort: in the highest band its count reaches, most first within it.
+ *
+ * @param bands The bands' floors, highest first; below the last is "fewer".
+ * @param band The heading of a band, with `{n}`; `few` heads the counts under every band.
+ */
+export const byCount = (
+  n: number,
+  bands: readonly number[],
+  band: string,
+  few: string,
+): SortKey => {
+  const floor = bands.find((b) => n >= b);
+  const last = bands.at(-1) ?? 0;
+  return {
+    group: floor ?? 0,
+    label:
+      floor === undefined ? fillIn(few, { n: compact(last) }) : fillIn(band, { n: compact(floor) }),
+    rank: -n,
+  };
+};
+
+/** Software's own sort. */
+export const STARS_SORT: OwnSort = {
+  id: "stars",
+  label: t("sort.stars"),
+  phrase: t("sort.starsFirst"),
+};
+/** Research's own sort. */
+export const CITED_SORT: OwnSort = {
+  id: "cited",
+  label: t("sort.cited"),
+  phrase: t("sort.citedFirst"),
+};
+/** Speaking's own sort. */
+export const KIND_SORT: OwnSort = {
+  id: "kind",
+  label: t("sort.kind"),
+  phrase: t("sort.kindFirst"),
+};
+/** Lab projects' own sort. */
+export const TYPE_SORT: OwnSort = {
+  id: "type",
+  label: t("sort.type"),
+  phrase: t("sort.typeFirst"),
+};
+/** Recipes' own sort, which the list opens on, keeping what each course is made of. */
+export const COURSE_SORT: OwnSort = {
+  id: "course",
+  label: t("sort.course"),
+  phrase: t("sort.courseFirst"),
+  subs: true,
+  first: true,
+};
+/** Studio's own sort. */
+export const PLACE_SORT: OwnSort = {
+  id: "place",
+  label: t("sort.place"),
+  phrase: t("sort.placeFirst"),
+};
+/** Blog's own sort. */
+export const TOPIC_SORT: OwnSort = {
+  id: "topic",
+  label: t("sort.topic"),
+  phrase: t("sort.topicFirst"),
+};
+
+/** The bands of the Most stars and Most cited sorts. */
+const STAR_BANDS = [10_000, 1000, 100] as const;
+const CITE_BANDS = [100, 50, 10] as const;
+
+/** Each role's organization by id, and mine for work on my own: "Built at" filter options. */
+export const roleFilters = (ids: readonly string[]): Filter[] =>
+  [...new Set(ids)].map((id): Filter => [
+    "role",
+    id,
+    content.roles.find((r) => r.id === id)?.org ?? t("filter.ownWork"),
+  ]);
 
 /** The kind facet value of software that isn't open source. */
 export const NOT_PUBLIC = "not-public";
 
-/** Software as list items; a closed-source project goes in its own group. */
-export const softwareItems = (): ListItem[] =>
-  content.software.map((r) => ({
+/** Software as list items; closed-source projects share one time group at the end. */
+export const softwareItems = (): ListItem[] => {
+  const closed = content.software.filter((r) => r.closed).map((r) => r.year);
+  /** The closed-source group's heading: its years, such as 2015 or 2015–2016. */
+  const closedYears = closed.length
+    ? [...new Set([Math.min(...closed), Math.max(...closed)])].join("–")
+    : "";
+  return content.software.map((r) => ({
     card: { kind: "repo", repo: r },
-    compact: {
-      kind: "compact",
-      card: {
-        href: repoUrl(r),
-        eye: `${r.owner} · ${r.role}`,
-        title: r.name,
-        iconName: "code",
-        logo: r.logo === "none" ? undefined : r.logo,
-        external: true,
-      },
-    },
     year: r.year,
+    name: r.name,
     text: `${r.owner} ${r.name} ${r.desc} ${r.lang ?? ""} ${r.tags.join(" ")}`,
     facets: {
       status: [r.status],
       kind: r.closed ? [r.kind, NOT_PUBLIC] : [r.kind],
       role: [r.org],
+      ...(r.lang && { lang: [r.lang] }),
     },
-    pinned: r.pin,
-    closed: r.closed,
+    ...(r.closed && { time: { group: 0, label: closedYears } }),
+    own: byCount(starsOf(r) ?? 0, STAR_BANDS, t("sort.starBand"), t("sort.starFew")),
   }));
+};
 
 /** Research kinds for the filters: patents, student reports, preprints (arXiv) and conference papers. */
 const rsKind = (p: { kind: string; venue: string }): string =>
@@ -65,41 +156,29 @@ const rsKind = (p: { kind: string; venue: string }): string =>
         : "conference";
 
 /** Papers and patents as list items. */
-export const researchItems = (ctx: PageContext): ListItem[] =>
+export const researchItems = (): ListItem[] =>
   content.research.map((p) => ({
     card: { kind: "paper", paper: p },
-    compact: {
-      kind: "compact",
-      card: {
-        href: researchLink(ctx, p)?.href ?? `#${p.id}`,
-        eye: [venueOf(p), p.kind === "Patent" ? String(p.year) : ""].filter(Boolean).join(" · "),
-        title: plain(p.title),
-        iconName: "file",
-        external: researchLink(ctx, p)?.external ?? false,
-      },
-    },
     year: p.year,
+    name: plain(p.title),
     text: `${plain(p.title)} ${plain(p.authors)} ${p.venue} ${p.tags.join(" ")}`,
     facets: { kind: [rsKind(p)], topic: p.tags, role: [p.org] },
-    pinned: p.pin,
+    own: byCount(citesOf(p) ?? 0, CITE_BANDS, t("sort.citeBand"), t("sort.citeFew")),
   }));
 
-/** Talks as list items. */
-export const talkItems = (): ListItem[] =>
-  content.talks.map((k) => ({
+/**
+ * Talks as list items.
+ *
+ * @param kinds The kinds' words, by kind, for the By kind sort's headings.
+ */
+export const talkItems = (kinds: Words = {}): ListItem[] =>
+  content.talks.map((k, i) => ({
     card: { kind: "talk", talk: k },
-    compact: {
-      kind: "compact",
-      card: {
-        href: `#${k.id}`,
-        eye: `${k.venue} · ${talkWhen(k)}`,
-        title: k.title,
-        iconName: "mic",
-      },
-    },
     year: k.year,
+    name: k.title,
     text: `${k.title} ${k.venue} ${k.tags.join(" ")}`,
     facets: { kind: k.tags, role: [k.org], ...(k.slides ? { slides: ["with-slides"] } : {}) },
+    own: byList(Object.keys(kinds), k.tags[0] as string, kinds, i),
     priority: k.priority,
   }));
 
@@ -110,61 +189,64 @@ export const labProjects = (): Project[] => content.projects.filter((w) => w.sub
 export const projectParts = (w: Project): Project[] =>
   content.projects.filter((o) => o.slug === w.slug && o.sub !== w.sub);
 
-/** Lab's projects as list items. */
+/** The badges of a project still being made, which the time sort lists first. */
+const IN_THE_WORKS = new Set(["In progress", "Coming soon"]);
+
+/**
+ * Lab's projects as list items: under time, those still being made come first, as In the works.
+ *
+ * @param types The types' words, by type, for the By type sort's headings.
+ * @param works The words for the In the works group.
+ */
 export const projectItems = (
-  ctx: PageContext,
   list: readonly Project[] = labProjects(),
+  types: Words = {},
+  works = "",
 ): ListItem[] =>
-  list.map((w) => {
+  list.map((w, i) => {
     const parts = [w, ...projectParts(w)];
     const plans = parts.some((p) => p.sub === "designs");
+    const badge = w.badge ?? "Finished";
     return {
       card: { kind: "project", project: w },
-      compact: { kind: "small", card: projectSmall(ctx, w) },
-      small: true,
       year: w.year,
+      name: w.title,
       text: `${w.title} ${w.desc} ${w.tags.join(" ")}`,
       facets: {
+        type: [w.type],
         tag: w.tags,
-        status: [w.badge ?? "Finished"],
+        status: [badge],
         ...(plans ? { plans: ["with-plans"] } : {}),
       },
+      ...(IN_THE_WORKS.has(badge) && { time: { group: 9999, label: works } }),
+      own: byList(Object.keys(types), w.type, types, i),
       priority: w.priority,
     };
   });
 
 /**
- * Recipes as list items, grouped by course, and within a course by group (what it's made of) when
- * a recipe has one.
+ * Recipes as list items: by course, and within a course by group (what it's made of) when a recipe
+ * has one.
  *
  * @param courses The courses in order, from the labels file.
  * @param groups The groups in order, from the labels file.
- * @param words The page's words for the groups, by label.
+ * @param words The page's words for the courses and groups, by label.
  */
 export const recipeItems = (
-  ctx: PageContext,
   list: readonly Recipe[],
   courses: readonly string[],
   groups: readonly string[] = [],
-  words: Readonly<Record<string, string>> = {},
+  words: Words = {},
 ): ListItem[] => {
   const art = recipeArt(list, courses, groups);
-  return list.map((r) => ({
+  return list.map((r, i) => ({
     card: { kind: "recipe", recipe: r, art: art.get(r.slug) },
-    compact: {
-      kind: "compact",
-      card: {
-        href: ctx.href(`lab/recipes/${r.slug}/`),
-        eye: r.course,
-        title: r.title,
-        iconName: "recipes",
-      },
-    },
-    // Courses take the place of years: the first course is the highest, so it comes first.
-    year: COURSE_TOP - courses.indexOf(r.course),
+    year: r.year,
+    name: r.title,
     ...(r.group && { sub: { label: words[r.group] ?? r.group, rank: groups.indexOf(r.group) } }),
-    text: `${r.title} ${r.course} ${r.cuisine ?? ""} ${r.tags.join(" ")} ${r.diet.join(" ")} ${r.ingredients.map((i) => i.name).join(" ")}`,
+    text: `${r.title} ${r.course} ${r.cuisine ?? ""} ${r.tags.join(" ")} ${r.diet.join(" ")} ${r.ingredients.map((x) => x.name).join(" ")}`,
     facets: { course: [r.course], tag: r.tags, diet: r.diet },
+    own: byList(courses, r.course, words, i),
     priority: r.priority,
   }));
 };
@@ -194,25 +276,22 @@ export const recipeArt = (
   return new Map(order.map((r, i) => [r.slug, RECIPE_ART[i % RECIPE_ART.length] as string]));
 };
 
-/** The number the first course stands for in a recipe timeline. */
-export const COURSE_TOP = 100;
-
-/** Studio works as list items. */
-export const studioItems = (ctx: PageContext, list: readonly Work[] = content.studio): ListItem[] =>
-  list.map((s) => ({
+/**
+ * Studio works as list items.
+ *
+ * @param regions The regions' words, by region, in order, for the By place sort's headings.
+ */
+export const studioItems = (
+  list: readonly Work[] = content.studio,
+  regions: Words = {},
+): ListItem[] =>
+  list.map((s, i) => ({
     card: { kind: "studio", work: s },
-    compact: {
-      kind: "compact",
-      card: {
-        href: ctx.href(workPath(s)),
-        eye: `${stPlace(s)} · ${s.shown ?? s.year}`,
-        title: s.title,
-        iconName: s.film || s.yt ? "film" : "camera",
-      },
-    },
     year: s.year,
+    name: s.title,
     text: `${s.title} ${s.place} ${s.region}`,
     facets: { region: [s.region] },
+    own: byList(Object.keys(regions), s.region, regions, i),
     priority: s.priority,
   }));
 
@@ -231,23 +310,17 @@ export const blogListPath = (l: BlogList): string => (l === "posts" ? "blog/" : 
 export const postsIn = (l: BlogList, list: readonly Post[] = content.posts): Post[] =>
   list.filter((p) => blogListOf(p) === l);
 
-/** Posts as list items. */
-export const postItems = (ctx: PageContext, list: readonly Post[] = content.posts): ListItem[] =>
-  list.map((p) => ({
+/**
+ * Posts as list items.
+ *
+ * @param topics The topics' words, by sub-section, in order, for the By topic sort's headings.
+ */
+export const postItems = (list: readonly Post[] = content.posts, topics: Words = {}): ListItem[] =>
+  list.map((p, i) => ({
     card: { kind: "post", post: p },
-    compact: {
-      kind: "compact",
-      card: {
-        href: postUrl(ctx, p),
-        // An external post always names its source (the schema needs one).
-        eye: `${month(p.date)} · ${p.hosted ? t("post.here") : (p.source as string)}`,
-        title: p.title,
-        iconName: "pen",
-        external: postExternal(p),
-      },
-    },
     year: Number(p.date.slice(0, 4)),
+    name: p.title,
     text: `${p.title} ${p.section} ${p.sub} ${p.source ?? ""}`,
     facets: { section: [p.section], sub: [p.sub] },
-    pinned: p.pin,
+    own: byList(Object.keys(topics), p.sub, topics, i),
   }));

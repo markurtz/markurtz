@@ -2,50 +2,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A list page: the page header, the `before` slot, then the shared list template (pinned band
-// first), then the foot slot. The header's `meta` and `actions` slots pass
-// through.
+// A list page: the page header, the `before` slot, then the shared list template, then the foot
+// slot. The header's `meta` and `actions` slots pass through. The page's filters are its
+// `filters` rows plus any it adds (Built at, from the items' roles); each filter group's heading
+// is its `filter-<param>` string, and how a chosen option reads as a chip its `chip-<param>`.
 import ListTemplate from "./ListTemplate.astro";
 import PageHeader from "./PageHeader.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill } from "../lib/cards";
 import type { PageCopy } from "../lib/content";
 import { unmark } from "../lib/html";
-import type { Filter, Group, ListItem } from "../lib/list";
+import type { Filter, ListItem, OwnSort } from "../lib/list";
 
 interface Props {
   copy: PageCopy;
-  trail?: readonly (readonly [string, string])[] | undefined;
   items: readonly ListItem[];
-  groups?: readonly Group[];
+  /** Filters before the page's own rows, such as Built at. */
+  more?: readonly Filter[];
+  /** The list's own sort. */
+  own?: OwnSort | undefined;
   view?: string;
-  /** Names for a priority timeline's groups, when they aren't years. */
-  names?: Readonly<Record<string, string>> | undefined;
   noCount?: boolean;
-  countPlain?: boolean;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean;
+  /** The icon the list's empty view shows. */
+  icon?: string | undefined;
 }
 
-const {
-  copy,
-  trail,
-  items,
-  groups,
-  view,
-  names,
-  noCount = false,
-  countPlain = false,
-  ownPages = false,
-} = Astro.props;
+const { copy, items, more = [], own, view, noCount = false, ownPages = false, icon } = Astro.props;
 const t = useTranslations();
 const s = copy.strings ?? {};
-const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
-const empty: readonly [string, string] | undefined =
-  s["empty"] && s["emptyHint"] ? [s["empty"], s["emptyHint"]] : undefined;
+const filters = [...more, ...((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[])];
+/** The page's strings whose names start with `prefix`, by the rest of their names. */
+const byParam = (prefix: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(s).flatMap(([k, v]) =>
+      k.startsWith(prefix) ? [[k.slice(prefix.length), v]] : [],
+    ),
+  );
 ---
 
-<PageHeader trail={trail} title={copy.title} lede={copy.lede}>
+<PageHeader title={copy.title} lede={copy.lede}>
   {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
   {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
 </PageHeader>
@@ -56,18 +53,16 @@ const empty: readonly [string, string] | undefined =
 >
   <div class="frame">
     <ListTemplate
-      noun={s["noun"] ?? ""}
+      noun={s["noun"] ?? t("list.noun")}
       one={s["one"]}
-      filterLabel={s["filter"]}
       items={items}
       filters={filters}
-      groups={groups}
+      filterLabels={byParam("filter-")}
+      filterChips={byParam("chip-")}
+      own={own}
       view={view}
-      names={names}
-      pinLabel={s["pinned"] ?? t("list.pinned")}
       noCount={noCount}
-      countPlain={countPlain}
-      empty={empty}
+      icon={icon}
       ownPages={ownPages}
     >
       {Astro.slots.has("tools") && <slot name="tools" slot="tools" />}

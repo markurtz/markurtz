@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Lab's Recipes: the switch to Lab's other lists, then the recipes in the priority timeline,
-// grouped by course rather than year, and within a course by group (chicken, beef) on the rail.
+// Lab's Recipes: Lab's tabs, then the recipes in the priority timeline, opening by course, and
+// within a course by group (chicken, beef) on the rail; they sort by time or name too.
 // Each card can add its recipe to the cooking set, which the tray at the foot of the window opens
 // at /lab/recipes/cook/.
 import CookTray from "../../../components/CookTray.astro";
@@ -12,24 +12,23 @@ import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { labels, pageCopy, recipes } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
-import { COURSE_TOP, recipeItems } from "../../../lib/items";
+import { COURSE_SORT, recipeItems } from "../../../lib/items";
 
 const ctx = pageContext("lab/recipes/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("recipes");
 const s = copy.strings ?? {};
 const courses = labels.recipes.course;
-const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), s[c] ?? c]));
 ---
 
 <Base>
   <ListPage
     ownPages
     copy={copy}
-    items={recipeItems(ctx, recipes, courses, labels.recipes.group, s)}
+    items={recipeItems(recipes, courses, labels.recipes.group, s)}
+    own={COURSE_SORT}
+    icon="recipes"
     view="priority"
-    names={names}
-    countPlain
   >
     <SectionTabs slot="before" section="lab" />
     <CookTray />

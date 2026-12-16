@@ -4,10 +4,13 @@
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { describe, expect, test } from "vitest";
 import { content, labels, recipes, type Recipe } from "../../../src/lib/content";
-import { pageContext } from "../../../src/lib/html";
 import {
   NOT_PUBLIC,
   RECIPE_ART,
+  byCount,
+  byList,
+  roleFilters,
+  wordsOf,
   hasRecipePhoto,
   postItems,
   recipeArt,
@@ -20,31 +23,69 @@ import {
 } from "../../../src/lib/items";
 import { buildPost } from "../../helpers/builders";
 
-const ctx = pageContext("professional/");
-
 describe("softwareItems", { tags: ["sanity"] }, () => {
-  test("one item per repo; a closed one is also not public", () => {
+  test("one item per repo; a closed one is also not public, in its own time group at the end", () => {
     const items = softwareItems();
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
       expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
       expect(items[i]?.text).toContain(r.name);
+      expect(items[i]?.time?.group).toBe(r.closed ? 0 : undefined);
+      expect(items[i]?.own?.label).toMatch(/stars$/);
     });
   });
 });
 
+describe("byCount, byList, wordsOf and roleFilters", { tags: ["sanity"] }, () => {
+  test("a count falls in the highest band it reaches, most first; under every band it is fewer", () => {
+    expect(byCount(12_400, [10_000, 1000], "{n}+ stars", "Under {n} stars")).toEqual({
+      group: 10_000,
+      label: "10k+ stars",
+      rank: -12_400,
+    });
+    expect(byCount(3, [10_000, 1000], "{n}+ stars", "Under {n} stars")).toEqual({
+      group: 0,
+      label: "Under 1k stars",
+      rank: -3,
+    });
+  });
+
+  test("a fixed list puts its first value highest; a value it lacks goes last, under its own name", () => {
+    const words = { talk: "Talks", podcast: "Podcasts" };
+    expect(byList(["talk", "podcast"], "talk", words, 4)).toEqual({
+      group: 2,
+      label: "Talks",
+      rank: 4,
+    });
+    expect(byList(["talk", "podcast"], "panel", words, 0)).toMatchObject({
+      group: 2,
+      label: "panel",
+    });
+  });
+
+  test("a param's words come from the filter rows; roles name their organization, or my own work", () => {
+    expect(
+      wordsOf(
+        [
+          ["kind", "talk", "Talks"],
+          ["slides", "with-slides", "With slides"],
+        ],
+        "kind",
+      ),
+    ).toEqual({ talk: "Talks" });
+    const [nm, own] = roleFilters(["neural-magic", "personal", "neural-magic"]);
+    expect(nm).toEqual(["role", "neural-magic", "Neural Magic"]);
+    expect(own?.[2]).toBe("On my own");
+  });
+});
+
 describe("researchItems", { tags: ["sanity"] }, () => {
-  test("each entry's kind facet, and a link or its own anchor", () => {
-    const items = researchItems(ctx);
+  test("each entry's kind facet and its citation band", () => {
+    const items = researchItems();
     const kinds = new Set(items.flatMap((i) => i.facets["kind"] ?? []));
     for (const kind of kinds)
       expect(["patent", "report", "preprint", "conference"]).toContain(kind);
-    // A paper with no link opens its own entry; one with a link goes there.
-    const wrong = content.research.filter((p, i) => {
-      const card = (items[i]?.compact as { card: { href: string } } | undefined)?.card;
-      return (card?.href === `#${p.id}`) !== !p.links[0];
-    });
-    expect(wrong.map((p) => p.id)).toEqual([]);
+    for (const i of items) expect(i.own?.label).toMatch(/citations$/);
   });
 
   test.each([
@@ -72,53 +113,52 @@ describe("researchItems", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/items"),
     );
-    const item = items.researchItems(ctx).find((i) => i.text.startsWith("Extra"));
+    const item = items.researchItems().find((i) => i.text.startsWith("Extra"));
     expect(item?.facets["kind"]).toEqual([kind]);
-    expect(
-      (item?.compact as { card: { href: string; external: boolean } } | undefined)?.card,
-    ).toMatchObject({
-      href: "#extra",
-      external: false,
-    });
   });
 });
 
 describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => {
   test("one item each, with their filter values", () => {
     expect(talkItems().map((i) => i.facets["role"])).toEqual(content.talks.map((k) => [k.org]));
-    const projects = projectItems(ctx);
+    const projects = projectItems();
     expect(projects.every((i) => (i.facets["status"]?.length ?? 0) === 1)).toBe(true);
-    expect(projectItems(ctx, [])).toEqual([]);
-    const icons = studioItems(ctx).map(
-      (i) => (i.compact as { card: { iconName: string } }).card.iconName,
+    expect(projectItems([])).toEqual([]);
+    expect(studioItems().map((i) => i.facets["region"])).toEqual(
+      content.studio.map((s) => [s.region]),
     );
-    expect(icons).toEqual(content.studio.map((s) => (s.film || s.yt ? "film" : "camera")));
+    expect(studioItems(content.studio, { Polar: "Polar" })[0]?.own?.group).toBe(1);
   });
 
-  test("a project with no badge is finished", () => {
-    const w = content.projects.find((p) => !p.badge);
-    expect(w && projectItems(ctx, [w])[0]?.facets["status"]).toEqual(["Finished"]);
+  test("a project with no badge is finished; one still being made is In the works under time", () => {
+    const w = content.projects.find((p) => !p.badge) as (typeof content.projects)[number];
+    expect(projectItems([w])[0]?.facets["status"]).toEqual(["Finished"]);
+    expect(projectItems([w])[0]?.time).toBeUndefined();
+    const [made] = projectItems([{ ...w, badge: "In progress" }], {}, "In the works");
+    expect(made?.time).toEqual({ group: 9999, label: "In the works" });
   });
 });
 
 describe("postItems", { tags: ["sanity"] }, () => {
-  test("a hosted post is here; an external one names its source", () => {
-    const [hosted, external] = postItems(ctx, [
-      buildPost({ hosted: true, slug: "a", url: undefined, source: undefined, date: "2026-01-05" }),
-      buildPost({ source: "Medium" }),
-    ]);
-    expect((hosted?.compact as { card: { eye: string } } | undefined)?.card.eye).toBe(
-      "Jan 2026 · Posted here",
+  test("a post's words, year and topic", () => {
+    const [hosted, external] = postItems(
+      [
+        buildPost({
+          hosted: true,
+          slug: "a",
+          url: undefined,
+          source: undefined,
+          date: "2026-01-05",
+        }),
+        buildPost({ source: "Medium" }),
+      ],
+      { software: "Software" },
     );
     expect(hosted?.text).toBe("A post professional software ");
     expect(hosted?.year).toBe(2026);
-    expect(
-      (external?.compact as { card: { eye: string; external: boolean } } | undefined)?.card,
-    ).toMatchObject({
-      eye: "Jan 2024 · Medium",
-      external: true,
-    });
-    expect(postItems(ctx)).toHaveLength(content.posts.length);
+    expect(external?.text).toContain("Medium");
+    expect(hosted?.own).toEqual({ group: 1, label: "Software", rank: 0 });
+    expect(postItems()).toHaveLength(content.posts.length);
   });
 });
 
@@ -150,7 +190,7 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
     const [a, b] = recipes as [Recipe, Recipe];
     const list = [{ ...a, image: photo }, b];
     expect(recipeArt(list, courses).has(a.slug)).toBe(false);
-    const items = recipeItems(pageContext("lab/recipes/"), list, courses, groups);
+    const items = recipeItems(list, courses, groups);
     expect(items.map((i) => (i.card as { art?: string }).art)).toEqual([undefined, "rec-pot"]);
   });
 });

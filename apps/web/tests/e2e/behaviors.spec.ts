@@ -100,7 +100,7 @@ test(
 
 test("search and filters narrow a list from the address", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("./professional/research/?q=sparse");
-  await expect(page.locator("[data-count]")).toContainText("for “sparse”");
+  await expect(page.locator("[data-count]")).toContainText(" of ");
   const shown = await page.locator("[data-item]:visible").count();
   expect(shown).toBeGreaterThan(0);
   expect(shown).toBeLessThan(await page.locator("[data-item]").count());
@@ -127,16 +127,23 @@ test(
   async ({ page }) => {
     await page.goto("./lab/recipes/");
     await expect(page.locator("[data-list][data-enhanced]")).toBeAttached();
-    await expect(page.locator("[data-ptl] .rail-y")).toHaveText(COURSES);
-    await expect(page.locator("#y-100 .rail-s")).toHaveText(MAIN_GROUPS);
+    await expect(page.locator("[data-groups] .rail-y")).toHaveText(COURSES);
+    await expect(page.locator("#g-mains .rail-s")).toHaveText(MAIN_GROUPS);
     await page.locator("#q").fill("carnitas");
-    await expect(page.locator("[data-ptl] .rail-y:visible")).toHaveText(["Mains"]);
-    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(["Pork"]);
+    await expect(page.locator("[data-groups] .rail-y:visible")).toHaveText(["Mains"]);
+    await expect(page.locator("#g-mains .rail-s:visible")).toHaveText(["Pork"]);
     await page.locator("#q").fill("");
-    await page.locator('.seg a[data-value="salad"]').click();
-    await expect(page.locator("[data-ptl] .rail-s:visible")).toHaveCount(0);
-    await page.locator('.seg a[data-value="main"]').click();
-    await expect(page.locator("#y-100 .rail-s:visible")).toHaveText(MAIN_GROUPS);
+    /** Picks one course in the Filters panel, in place of any picked before. */
+    const course = async (value: string): Promise<void> => {
+      await page.locator("[data-filters-open]").click();
+      await page.locator("[data-filters-clear]").click();
+      await page.locator(`[data-filters] [data-param="course"][data-value="${value}"]`).click();
+      await page.locator("[data-filters-show]").click();
+    };
+    await course("salad");
+    await expect(page.locator("[data-groups] .rail-s:visible")).toHaveCount(0);
+    await course("main");
+    await expect(page.locator("#g-mains .rail-s:visible")).toHaveText(MAIN_GROUPS);
   },
 );
 

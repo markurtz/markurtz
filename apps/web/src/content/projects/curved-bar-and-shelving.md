@@ -3,6 +3,7 @@ order: 2
 title: Curved bar and shelving
 desc: Bar pieces and shelves bent into curves with kerf cuts and steam.
 year: 2024
+type: woodworking
 tags:
   - furniture
 priority: 2
