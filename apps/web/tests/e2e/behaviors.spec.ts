@@ -474,10 +474,10 @@ test(
   async ({ page }) => {
     await page.goto("./studio/albums/antarctica/");
     const link = page.locator(".dv-chips").getByRole("link", { name: "EOS R8" });
-    // Without scripts the link lands on the first card; with them the card's name comes off.
+    // Without scripts the link lands on the camera itself; with them the address comes off.
     await expect(link).toHaveAttribute(
       "href",
-      /toolkit\/\?for=studio\/albums\/antarctica#cameras$/,
+      /toolkit\/\?for=studio\/albums\/antarctica#cameras-eos-r8$/,
     );
     await link.click();
     await expect(page).toHaveURL(/\/toolkit\/\?for=studio\/albums\/antarctica$/);
