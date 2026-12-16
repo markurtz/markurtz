@@ -77,10 +77,12 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".tile-desc")).toBeNull();
   });
 
-  test("grid art stands in for a photo; no photos and no count shows nothing", async () => {
+  test("a drawing stands in for a photo; no photos and no count shows nothing", async () => {
     expect(
-      (await card({ gridArt: "Grid" })).querySelector(".grid-art")?.getAttribute("aria-label"),
-    ).toBe("Grid");
+      (await card({ art: "talk-mic" }))
+        .querySelector("[data-page-art]")
+        ?.getAttribute("data-page-art"),
+    ).toBe("talk-mic");
     const bare = await card({ photos: [], count: "" });
     expect(bare.querySelector(".gc-main")?.children).toHaveLength(0);
     expect(bare.querySelector(".shot-count")).toBeNull();

@@ -3,8 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A talk card, on the sized card base with no frame: its recording's real thumbnail with a play
-// button; or, for a talk with no recording, its own picture (a title slide) or the Speaking
-// drawing. The whole card follows its link: a recording plays in place, else the event page or
+// button; or, for a talk with no recording, its own picture (a title slide) or one of the
+// talk drawings. The whole card follows its link: a recording plays in place, else the event page or
 // the slides open. A talk with slides gets a button that opens them, and a talk with an event
 // links its event page under the venue.
 import Icon from "@markurtz/icons/Icon.astro";
@@ -16,6 +16,7 @@ import VideoButton from "./VideoButton.astro";
 import { useTranslations } from "../i18n/utils";
 import { eventLabel, talkKind, talkWhen } from "../lib/cards";
 import type { Talk } from "../lib/content";
+import { talkArt } from "../lib/items";
 
 interface Props {
   talk: Talk;
@@ -49,7 +50,7 @@ const to = k.event ?? slides;
       {k.img ? (
         <Img key={k.img} sizes={sizes} />
       ) : (
-        <ArtPic kind="covers" name="speaking" width={640} height={360} lazy />
+        <ArtPic kind="covers" name={talkArt(k.id)} width={640} height={360} lazy />
       )}
     </div>
   )}

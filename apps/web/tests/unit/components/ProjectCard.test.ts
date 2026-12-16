@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Lab project card: its photo or the grid art, its badge, its page.
+// A Lab project card: its photo or one of its type's drawings, its badge, its page.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
 
-const t = useTranslations();
 import { buildProject } from "../../helpers/builders";
 
 describe("ProjectCard", { tags: ["sanity"] }, () => {
-  test("a project with no photo shows the grid art and its section line", async () => {
+  test("a project with no photo shows one of its type's drawings", async () => {
     const c = (await mountSample("ProjectCard.astro", { project: buildProject() })).querySelector(
       "article",
     ) as HTMLElement;
     expect(c.id).toBe("a-project");
-    expect(c.querySelector(".grid-art")?.getAttribute("aria-label")).toBe(t("art.grid"));
+    expect(c.querySelector("[data-page-art]")?.getAttribute("data-page-art")).toMatch(
+      /^(ww|p3|el)-/,
+    );
     expect(c.querySelector("a")?.getAttribute("href")).toBe("lab/projects/a-project/");
     expect(c.querySelector(".tile-badge")).toBeNull();
   });

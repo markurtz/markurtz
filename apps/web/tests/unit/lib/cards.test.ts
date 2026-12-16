@@ -33,6 +33,7 @@ import {
   homePicks,
   type HomeKind,
 } from "../../../src/lib/cards";
+import { ownPicture } from "../../../src/lib/card-art";
 import { content as data, type Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
@@ -262,6 +263,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           buildProjectRecord({
             slug: "no-photo",
             title: "No photo",
+            type: "electronics",
             build: { status: "Soon" },
             body: "Built.",
             order: 9001,
@@ -290,7 +292,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     const card = (kind: Parameters<typeof cards.homeCard>[1], key: string, i = 0) =>
       cards.homeCard(ctx, kind, key, i);
     expect(card("talk", "no-video", 4)).toMatchObject({
-      media: { cover: "speaking-2" },
+      media: { cover: "talk-mic" },
       play: false,
     });
     expect(card("paper", "no-cites")).toMatchObject({
@@ -298,8 +300,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       title: "A paper",
       tag: { text: "Paper" },
     });
-    expect(card("project", "no-photo")).toMatchObject({
-      media: {},
+    expect(card("project", "no-photo", 1)).toMatchObject({
+      media: { cover: "el-breadboard" },
       tag: { text: "Soon" },
       eye: "2020",
     });
@@ -321,7 +323,9 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     const repo = content.software[0];
     const talk = content.talks.find((k) => k.yt);
     const paper = content.research.find((p) => p.kind === "Paper" && p.cites);
-    const project = content.projects.find((w) => w.img && !w.badge && w.sub === w.views[0]);
+    const project = content.projects.find(
+      (w) => ownPicture(w.img) && !w.badge && w.sub === w.views[0],
+    );
     const work = content.studio.find((s) => !s.film);
     const post = content.posts.find((p) => !p.hosted && !p.img && p.source);
     const card = (kind: Parameters<typeof cards.homeCard>[1], key = "") =>

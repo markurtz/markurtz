@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // What a visitor does, start to finish, on the built site: search a list; filter it and pick a
-// year; clear a search that found nothing; open a list from an address with odd parameters; cycle
+// year; follow a chip to what it names; clear a search that found nothing; open a list from an address with odd parameters; cycle
 // the theme; play a video under the page's CSP; read the 404, link-expired and embed pages with
 // assistive technology; print the Professional page from the dark theme; meet a photo that fails
 // to load; see photos without JavaScript; and browse the site built under /dev/.
@@ -87,6 +87,33 @@ test.describe("lists", { tag: "@sanity" }, () => {
       await first.click({ position: { x: 40, y: 40 } });
       await expect(page).toHaveURL(to);
     });
+
+  test("a role's chip lands on its card, and All software opens the list filtered to the role", async ({
+    page,
+  }) => {
+    await page.goto("./professional/");
+    const chip = page.locator(".built-chips a.chip").first();
+    const href = (await chip.getAttribute("href")) as string;
+    const id = new URL(href, page.url()).hash.slice(1);
+    await chip.click();
+    await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
+    await page.goto("./professional/");
+    const all = page.locator(".built-all a").first();
+    const role = new URL((await all.getAttribute("href")) as string, page.url()).searchParams.get(
+      "role",
+    );
+    await all.click();
+    await expect(page).toHaveURL(new RegExp(`[?&]role=${role}`));
+    await expect(page.locator("[data-groups] .card:visible").first()).toBeVisible();
+  });
+
+  test("a project's gear chip opens Toolkit at that piece, marked", async ({ page }) => {
+    await page.goto("./lab/projects/kitchen-table/");
+    await page.locator(".tk-from-list a.chip").first().click();
+    await expect(page).toHaveURL(/toolkit\/\?for=lab\/projects\/kitchen-table#/);
+    const id = new URL(page.url()).hash.slice(1);
+    await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
+  });
 
   test("a search that finds nothing says so, and its clear button brings every item back", async ({
     page,

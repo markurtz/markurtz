@@ -101,6 +101,9 @@ if is "$E2E"; then
 			' lighthouserc.json "$rc"
 		fi
 		lhci=(lhci autorun "--config=$rc")
+		# Pull requests (sanity) measure each page once; main and later take the median of lhci's
+		# default three runs, which the performance score needs to hold steady.
+		if [ "$LEVEL" = "sanity" ]; then lhci+=(--collect.numberOfRuns=1); fi
 		step lighthouse pnpm exec "${lhci[@]}"
 	fi
 fi

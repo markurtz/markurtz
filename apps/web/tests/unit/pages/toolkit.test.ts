@@ -47,5 +47,7 @@ describe("toolkit.astro", { tags: ["sanity"] }, () => {
     expect(r8?.dataset["used"]?.split(" ")).toContain("studio/albums/antarctica");
     expect(r8?.querySelector(".tk-used")?.textContent?.trim()).toBe("Used here");
     expect(r8?.closest(".tk-group--past")).not.toBeNull();
+    // Each piece has its own address, the one a page's gear chip opens.
+    expect(r8?.id).toBe("cameras-eos-r8");
   });
 });

@@ -207,8 +207,6 @@ export const schemasFor = (labels: Labels) => {
     materials: text.optional(),
     /** How long it took, as shown, such as "2 weekends". */
     time: text.optional(),
-    /** What I made it with, as shown, such as "Table saw, miter saw and drill". */
-    tools: text.optional(),
     /** Its size, as shown, such as "72 × 36 × 30 in". */
     dims: text.optional(),
     /** What it cost, as shown, such as "About $300". */
@@ -257,11 +255,13 @@ export const schemasFor = (labels: Labels) => {
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
       priority: priority.optional(),
-      /** The gear it was made with, by its names in toolkit.yaml: its page links to them there. */
+      /**
+       * What I made it with, by the gear's names in toolkit.yaml: its page links each to it there.
+       */
       gear: z.array(text).default([]),
       /**
        * How I built it, its words in the body: `status` (a project status label; Done when left
-       * out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link`
+       * out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link`
        * (`label` and `url`, a button). `{}` for a build with no facts.
        */
       build: buildView.optional(),
@@ -599,7 +599,6 @@ export interface Project {
   readonly badge?: string | undefined;
   readonly materials?: string | undefined;
   readonly time?: string | undefined;
-  readonly tools?: string | undefined;
   readonly dims?: string | undefined;
   readonly cost?: string | undefined;
   readonly ext?: { readonly label: string; readonly url: string } | undefined;

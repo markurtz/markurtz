@@ -3,6 +3,7 @@
 
 // The tabbed sections: each one's tabs, counts and drawings, and which pages switch in place.
 import { describe, expect, test } from "vitest";
+import { CARD_ART } from "../../../src/lib/card-art";
 import { POST_ART } from "../../../src/lib/cards";
 import { content, recipes } from "../../../src/lib/content";
 import { RECIPE_ART, labProjects, postsIn } from "../../../src/lib/items";
@@ -18,7 +19,14 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
       ["professional/research/", content.research.length],
       ["professional/speaking/", content.talks.length],
     ]);
-    expect(art).toEqual(["professional", "software", "research", "speaking", ...POST_ART]);
+    expect(art).toEqual([
+      "professional",
+      "software",
+      "research",
+      "speaking",
+      ...POST_ART,
+      ...CARD_ART.talk,
+    ]);
   });
 
   test("Lab's lists are equals, with no lead; its drawings include the recipe cards'", () => {
@@ -26,6 +34,8 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
     expect(lead).toBeUndefined();
     expect(tabs.map((t) => t.count)).toEqual([labProjects().length, recipes.length, 0]);
     for (const k of RECIPE_ART) expect(art).toContain(k);
+    for (const k of [...CARD_ART.woodworking, ...CARD_ART["3d-printing"], ...CARD_ART.electronics])
+      expect(art).toContain(k);
   });
 
   test("Studio's two views have no counts; Blog's three lists count their posts", () => {
