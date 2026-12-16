@@ -4,7 +4,7 @@
 
 // Toolkit: the gear I use, in three groups (src/content/toolkit.yaml), each a run of kinds. A kind's
 // name and one line sit on the left; its sub-groups, each a small label over its chips, on the
-// right. Every tool is a chip with its own address (`toolkit/#<kind>-<tool>`), so a link to one
+// right. Every tool is a chip, its note (if any) as the chip's second line, with its own address (`toolkit/#<kind>-<tool>`), so a link to one
 // lands on it. Opened from a project, recipe or album's "From my toolkit" link
 // (`toolkit/?for=<its path>`), src/scripts/toolkit.ts marks each piece that page used and shows the
 // line drawn here that says whose they are, with a way back and a way to clear it.
@@ -100,7 +100,7 @@ const usedBy = (card: string, name: string): string =>
                         id={gearId(card.id, it.name)}
                         data-used={usedBy(card.id, it.name) || undefined}
                       >
-                        <Chip label={it.why ? `${it.name}: ${it.why}` : undefined}>{it.name}</Chip>
+                        <Chip sub={it.why}>{it.name}</Chip>
                         {usedBy(card.id, it.name) && (
                           <span class="tk-used vh" hidden>
                             {t("toolkit.used")}

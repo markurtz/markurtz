@@ -158,6 +158,18 @@
   padding-block: 6px;
   line-height: 1.25;
 }
+/* A tool with a note: the note as a small second line, kept short in width so it wraps */
+.tk-chips .chip--card {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+}
+.tk-chips .chip-t small {
+  max-width: 34ch;
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
 /* Past gear: the kind's last sub-group, quieter */
 .tk-sub--past .chip {
   color: var(--color-ink-muted);

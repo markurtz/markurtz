@@ -37,10 +37,11 @@ describe("toolkit.astro", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("a tool with a note keeps it in the chip's title", async () => {
+  test("a tool's note shows as its chip's second line, readable without a mouse", async () => {
     const { doc } = await renderRoute(FILE);
     const memory = doc.querySelector("#cameras-memory .chip");
-    expect(memory?.getAttribute("title")).toMatch(/^Memory: SanDisk/);
+    expect(memory?.querySelector(".chip-t small")?.textContent).toMatch(/^SanDisk/);
+    expect(doc.querySelector("#cameras-eos-r8 .chip small")).toBeNull();
   });
 
   test("writes Apple's system as macOS", async () => {
