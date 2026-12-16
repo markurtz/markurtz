@@ -11,6 +11,7 @@
  */
 
 import { initDetailTabs } from "./detail-tabs";
+import { $ } from "./dom";
 import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
@@ -18,7 +19,6 @@ import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
 import { initSearch } from "./search";
-import { initShare } from "./share";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer } from "./viewer";
@@ -42,7 +42,9 @@ export const initSite = (): void => {
   initMedia();
   initViewer();
   initMore();
-  initShare();
+  // The Share menu is only on single-thing pages, so it loads there; until then it stays hidden.
+  if ($("[data-share]"))
+    void import("./share").then(({ initShare }) => initShare()).catch(() => undefined);
   initDetailTabs();
   initToolkit();
   initSearch();
