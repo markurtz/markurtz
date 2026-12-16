@@ -185,6 +185,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       ],
     },
   },
+  "Chip.astro": {
+    props: { href: "software/#guidellm", logo: "guidellm", label: "GuideLLM" },
+    slots: { default: "GuideLLM" },
+  },
   "LogoInk.astro": { props: { logo: "speculators" } },
   "LogoTile.astro": { props: { logo: "speculators" } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },

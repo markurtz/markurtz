@@ -10,11 +10,11 @@ describe("DetailChips", { tags: ["sanity"] }, () => {
   test("a chip with somewhere to go is a link; the rest are plain facts", async () => {
     const ul = (await mountSample("DetailChips.astro")).querySelector("ul") as HTMLElement;
     expect(ul.getAttribute("aria-label")).toBe("About this album");
-    const chips = [...ul.querySelectorAll(".dv-chip")];
+    const chips = [...ul.querySelectorAll(".chip")];
     expect(chips.map((c) => c.tagName)).toEqual(["A", "SPAN", "SPAN"]);
     expect(chips[0]?.getAttribute("href")).toBe("studio/places/united-states/");
     expect(chips[0]?.querySelector("svg")).not.toBeNull();
-    expect(chips[1]?.classList.contains("dv-chip--fact")).toBe(true);
+    expect(chips[1]?.classList.contains("chip--fact")).toBe(true);
     expect(chips[2]?.textContent?.replace(/\s+/g, " ").trim()).toBe("Serves 6");
     expect(chips[2]?.querySelector("[data-rc-serves]")?.textContent).toBe("6");
   });

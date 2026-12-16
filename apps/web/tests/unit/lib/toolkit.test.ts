@@ -9,6 +9,7 @@ import type { Toolkit } from "../../../src/lib/content/schema";
 import {
   albumGearNames,
   gearFor,
+  gearId,
   gearIndex,
   gearIssues,
   toolkitSections,
@@ -60,10 +61,20 @@ describe("toolkit gear", { tags: ["sanity"] }, () => {
 
   test("the index holds each piece by its name, with its card and whether it's past gear", () => {
     expect([...INDEX.values()]).toEqual([
-      { name: "EOS R5 Mark II", card: "cameras", past: false },
-      { name: "EOS R8", card: "cameras", past: true },
-      { name: "RF24-240mm F4-6.3 IS USM", card: "lenses", past: false },
+      { name: "EOS R5 Mark II", card: "cameras", id: "cameras-eos-r5-mark-ii", past: false },
+      { name: "EOS R8", card: "cameras", id: "cameras-eos-r8", past: true },
+      {
+        name: "RF24-240mm F4-6.3 IS USM",
+        card: "lenses",
+        id: "lenses-rf24-240mm-f4-6-3-is-usm",
+        past: false,
+      },
     ]);
+  });
+
+  test("a piece's address is its card and its name, in lower case with dashes", () => {
+    expect(gearId("woodworking", "Ryobi table saw")).toBe("woodworking-ryobi-table-saw");
+    expect(gearId("lenses", " RF 50mm F1.8 ")).toBe("lenses-rf-50mm-f1-8");
   });
 
   test("names match in any case, with Canon left off and spaces evened, in Toolkit's order, each once", () => {

@@ -57,8 +57,8 @@ export const pageCredit = (title: string, page: string): string =>
   fill("share.pageCredit", { title, url: page });
 
 /**
- * The gear a page names from Toolkit, as chips: each opens Toolkit at its card, with everything the
- * page used marked there.
+ * The gear a page names from Toolkit, as chips: each opens Toolkit at that piece, with everything
+ * the page used marked there.
  *
  * @param path The page's path, such as `lab/projects/kitchen-table/`.
  * @param icon The glyph before each.
@@ -72,7 +72,7 @@ export const gearChips = (
 ): DetailChip[] =>
   (use?.gear ?? []).map((g) => ({
     text: g.name,
-    href: ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${g.card}`),
+    href: ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${g.id}`),
     icon,
   }));
 
@@ -160,8 +160,8 @@ export const listOf = (text: string | undefined): string[] =>
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
 
 /**
- * A Lab project's chips: its year, what kind of build it is, its tools (the ones Toolkit lists link
- * there) and materials, its status.
+ * A Lab project's chips: its year, what kind of build it is, the gear it was made with (each linked
+ * to its piece in Toolkit), its materials and its status.
  *
  * @param use Its gear in Toolkit (for tests).
  */
@@ -170,11 +170,10 @@ export const projectChips = (
   w: Project,
   use: GearUse | undefined = gearUse(`lab/projects/${w.slug}/`),
 ): DetailChip[] => {
-  const gear = gearChips(ctx, `lab/projects/${w.slug}/`, "hammer", use);
   return shown([
     { text: String(w.year) },
     ...w.tags.map((tag) => ({ text: cap(tag) })),
-    ...(gear.length > 0 ? gear : listOf(w.tools).map((tool) => ({ text: tool, icon: "hammer" }))),
+    ...gearChips(ctx, `lab/projects/${w.slug}/`, "hammer", use),
     ...listOf(w.materials).map((m) => ({ text: m })),
     { text: w.badge ?? t("lab.finished") },
   ]);

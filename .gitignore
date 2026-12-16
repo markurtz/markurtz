@@ -334,7 +334,7 @@ apps/*/test-results/
 packages/*/dist/
 infra/dist/
 
-# media:studio without MEDIA_DRIVER=r2 writes here, for trying it out locally.
+# media sync without MEDIA_DRIVER=r2 writes here, for trying it out locally.
 apps/web/public/media/
 
 

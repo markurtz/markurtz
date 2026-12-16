@@ -24,7 +24,7 @@ import { pageContext, unmark } from "../../../src/lib/html";
 import type { PhotoTag } from "../../../src/lib/tags";
 
 const ctx = pageContext("");
-const saw = { name: "Table saw", card: "woodworking", past: false };
+const saw = { name: "Table saw", card: "woodworking", id: "woodworking-table-saw", past: false };
 const texts = (chips: readonly { text: string }[]): string[] => chips.map((c) => c.text);
 
 describe("albumChips", { tags: ["sanity"] }, () => {
@@ -50,11 +50,11 @@ describe("albumChips", { tags: ["sanity"] }, () => {
     const use = {
       path: "studio/albums/hawaii/",
       title: "Hawaii",
-      gear: [{ ...saw, name: "EOS R8", card: "cameras" }],
+      gear: [{ ...saw, name: "EOS R8", card: "cameras", id: "cameras-eos-r8" }],
     };
     const chips = albumChips(ctx, s, use);
     expect(texts(chips)).toEqual(["A place", "Jan 1–7, 2024", "EOS R8", "An editor"]);
-    expect(chips[2]?.href).toBe("toolkit/?for=studio/albums/hawaii#cameras");
+    expect(chips[2]?.href).toBe("toolkit/?for=studio/albums/hawaii#cameras-eos-r8");
     // The real Antarctica album's camera is in Toolkit.
     const antarctica = content.studio.find((w) => w.slug === "antarctica") as Work;
     expect(albumChips(ctx, antarctica).some((c) => c.href?.startsWith("toolkit/"))).toBe(true);
@@ -135,20 +135,20 @@ describe("projectChips", { tags: ["sanity"] }, () => {
   test("its year, kinds, gear (linked to Toolkit), materials and status", () => {
     const chips = projectChips(
       ctx,
-      buildProject({ tags: ["furniture"], materials: "pine and oak", tools: "a saw" }),
+      buildProject({ tags: ["furniture"], materials: "pine and oak" }),
       { path: "lab/projects/a-project/", title: "A project", gear: [saw] },
     );
     expect(texts(chips)).toEqual(["2024", "Furniture", "Table saw", "Pine", "Oak", "Done"]);
     expect(chips[2]).toEqual({
       text: "Table saw",
-      href: "toolkit/?for=lab/projects/a-project#woodworking",
+      href: "toolkit/?for=lab/projects/a-project#woodworking-table-saw",
       icon: "hammer",
     });
   });
 
-  test("with no gear named, its tools as written, and its own status", () => {
-    const chips = projectChips(ctx, buildProject({ tools: "saw, drill and sander", badge: "WIP" }));
-    expect(texts(chips)).toEqual(["2024", "Saw", "Drill", "Sander", "WIP"]);
+  test("with no gear named, only its year and its own status", () => {
+    const chips = projectChips(ctx, buildProject({ badge: "WIP" }));
+    expect(texts(chips)).toEqual(["2024", "WIP"]);
   });
 
   test("listOf splits a list written as text", () => {

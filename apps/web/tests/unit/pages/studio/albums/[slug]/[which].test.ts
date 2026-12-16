@@ -24,7 +24,7 @@ describe("studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
     expect([...doc.querySelectorAll("h1 a")].map((a) => a.getAttribute("href"))).toEqual([
       "../../../../studio/albums/antarctica/",
     ]);
-    const chips = [...doc.querySelectorAll(".dv-chip")].map((c) => c.textContent?.trim());
+    const chips = [...doc.querySelectorAll(".chip")].map((c) => c.textContent?.trim());
     expect(chips.slice(0, 2)).toEqual(["The Antarctic Peninsula", "Dec 28, 2024"]);
     const share = doc.querySelectorAll("[data-share-copy]");
     expect(share).toHaveLength(3);
@@ -46,11 +46,11 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     const pages = await withTaggedPhotos(3, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
     const tags = doc.querySelector(`.dv-chips[aria-label="${t("item.factsLabel")}"]`);
-    expect(tags?.querySelector("a.dv-chip")?.getAttribute("href")).toBe(
+    expect(tags?.querySelector("a.chip")?.getAttribute("href")).toBe(
       "../../../../studio/?tag=penguin#tag-penguin",
     );
-    expect(tags?.querySelector("a.dv-chip")?.textContent?.trim()).toBe("penguin");
-    const plain = [...(tags?.querySelectorAll("span.dv-chip--fact") ?? [])].at(-1);
+    expect(tags?.querySelector("a.chip")?.textContent?.trim()).toBe("penguin");
+    const plain = [...(tags?.querySelectorAll("span.chip--fact") ?? [])].at(-1);
     expect(plain?.textContent?.trim()).toBe("aurora");
     expect(tags?.querySelectorAll("a")).toHaveLength(1);
   });
@@ -59,7 +59,7 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     const pages = await withTaggedPhotos(2, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
     expect(
-      [...doc.querySelectorAll(".dv-chips span.dv-chip--fact")]
+      [...doc.querySelectorAll(".dv-chips span.chip--fact")]
         .slice(-2)
         .map((s) => s.textContent?.trim()),
     ).toEqual(["penguin", "aurora"]);
