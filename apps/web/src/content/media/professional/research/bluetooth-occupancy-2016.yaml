@@ -7,7 +7,7 @@ files:
     name: bluetooth-occupancy-dynamics-2016.pdf
     fingerprint: 3ee79a6d026210519847ccece865cc73ff372075dd95c63c6f6dcaf0cd26e71e
     version: 9f26bcca
-    width: 1855
+    width: 1854
     height: 2400
     widths:
       - 480
@@ -16,8 +16,14 @@ files:
     pages: 11
     bytes: 795874
     title: Bluetooth Sensor Node Occupancy Dynamics
-    preview: data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAABQAwCdASoQABUAPtFWo0uoJKMhsAgBABoJaTuAABMIARq+4AD+8ORQ2B5Ou9BjOLveRYgX+6ggqT2Z3kA9Lr+xfXG0Uc0bUzZYAAAA
+    preview: data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAABwAwCdASoQABUAPtFUo0uoJKMhsAgBABoJaTuAABMIJy1zOAAA/vDkUNgeTrvQYzi73kWIEu3uxB5hoflrarZ1BPi8ba81iiLNlgAAAAA=
 runs:
+  - at: "2026-12-16T18:01:12Z"
+    command: media sync /var/folders/v7/1tndhbjj2v7bsq9hxbr6mr1h0000gn/T/tmp.A2Bu1cKq2r/paper --to professional/research/bluetooth-occupancy-2016 --yes
+    counts:
+      repaired: 1
+    files:
+      "01": repaired
   - at: "2026-12-16T17:17:30Z"
     command: media sync /tmp/p2 --to professional/research/bluetooth-occupancy-2016 --yes
     counts:

@@ -8,7 +8,7 @@ files:
     fingerprint: 0e366cc3855d1de1582166975cea24984d99a8f3f87eb5350c596dafae45b6a5
     version: b1fef91c
     width: 2400
-    height: 1351
+    height: 1350
     widths:
       - 480
       - 960
@@ -17,8 +17,14 @@ files:
     pages: 73
     bytes: 4667097
     license: All rights reserved
-    preview: data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoQAAkAAsBMJYwCdAEPBMF6YAD+9F6Ix8LMDxI32jj+dZoSzmYLNzQlXq8yDRgA
+    preview: data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoQAAkAAsBMJYwCdAEPBPIHigAA/vReiMfCzAh9gY3i5LPm0VL671Aq0mkXHuAA
 runs:
+  - at: "2026-12-16T18:01:10Z"
+    command: media sync /var/folders/v7/1tndhbjj2v7bsq9hxbr6mr1h0000gn/T/tmp.A2Bu1cKq2r/talk --to professional/speaking/what-survives-compression --yes
+    counts:
+      repaired: 1
+    files:
+      "01": repaired
   - at: "2026-12-16T17:17:29Z"
     command: media sync /tmp/p1 --to professional/speaking/what-survives-compression --yes
     counts:
