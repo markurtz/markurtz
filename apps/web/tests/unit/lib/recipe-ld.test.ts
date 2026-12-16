@@ -16,7 +16,7 @@ const bySlug = (slug: string): Recipe => {
 
 /** A recipe's block on its own page, with its own photo. */
 const ldOf = (r: Recipe): Record<string, unknown> =>
-  recipeLd(r, pageContext(`lab/recipes/${r.slug}/`), r.image ?? "");
+  recipeLd(r, pageContext(`lab/recipes/${r.slug}/`), r.image ?? "site/avatar");
 
 /** A small recipe of one part, with every kind of step piece. */
 const SMALL: Recipe = {

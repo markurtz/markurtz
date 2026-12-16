@@ -118,7 +118,7 @@ describe("Base", { tags: ["smoke"] }, () => {
     const { head } = await base(
       {
         title: "Photo",
-        image: "studio/antarctica/01",
+        image: "studio/albums/antarctica/01",
         imageAlt: "Ice",
         film: { key: buildFilm().key },
       },
@@ -128,15 +128,16 @@ describe("Base", { tags: ["smoke"] }, () => {
     expect(meta(head, "og:image:type")).toBe("image/jpeg");
     expect(meta(head, "og:image:alt")).toBe("Ice");
     expect(meta(head, "og:video")).toMatch(/\.mp4$/);
-    const plain = await base({ title: "Pic", image: "studio/antarctica/01" }, "studio/a/2/");
-    expect(meta(plain.head, "og:image")).toMatch(/\/media\/og\/studio-antarctica-01\.jpg$/);
+    const plain = await base({ title: "Pic", image: "studio/albums/antarctica/01" }, "studio/a/2/");
+    expect(meta(plain.head, "og:image")).toMatch(/\/media\/og\/studio-albums-antarctica-01\.jpg$/);
     expect(meta(plain.head, "og:image:alt")).toBe("Pic");
     expect(meta(plain.head, "og:video")).toBeNull();
   });
 
   test("a film still to come has no video in its preview", async () => {
+    withMedia({ films: [buildFilm({ key: "studio/albums/an-album/film", placeholder: true })] });
     const { head } = await base(
-      { title: "Film", film: { key: "studio/antarctica/film" } },
+      { title: "Film", film: { key: "studio/albums/an-album/film" } },
       "studio/a/film/",
     );
     expect(meta(head, "og:video")).toBeNull();

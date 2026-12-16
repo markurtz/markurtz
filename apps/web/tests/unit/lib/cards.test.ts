@@ -34,7 +34,7 @@ import {
 import { content as data, type Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
-  buildFilm,
+  filmRecord,
   buildPost,
   buildTalk,
   buildWork,
@@ -241,12 +241,11 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             order: 9001,
           }),
         ],
-        media: { films: [buildFilm({ key: "studio/filmed/film" })] },
+        media: [filmRecord("filmed")],
         studio: [
           buildWork({
             slug: "filmed",
             photos: [],
-            film: { key: "studio/filmed/film", dur: "1:00" },
             order: 9001,
           }),
           buildWork({ slug: "on-youtube", photos: [], yt: "aaaaaaaaaaa", order: 9002 }),
@@ -279,7 +278,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       eye: "2020",
     });
     expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
-    expect(card("studio", "filmed").media).toEqual({ img: "studio/filmed/film-poster" });
+    expect(card("studio", "filmed").media).toEqual({ img: "studio/albums/filmed/01-poster" });
     expect(card("studio", "on-youtube").media).toEqual({ img: "yt-aaaaaaaaaaa" });
     expect(card("studio", "empty").media).toEqual({ img: "site/coming-soon" });
     expect(card("post", "hosted")).toMatchObject({

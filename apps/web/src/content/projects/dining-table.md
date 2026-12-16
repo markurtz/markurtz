@@ -4,7 +4,6 @@ title: Dining room table
 desc: "A rustic dining table with oversized legs, built in the room it lived in."
 year: 2019
 type: woodworking
-img: lab/projects/dining-table/01
 tags:
   - furniture
 priority: 1

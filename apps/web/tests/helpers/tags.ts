@@ -4,9 +4,8 @@
 // Photo tags for page tests: two fixture albums added to the repo's own, their photos tagged
 // penguin (and one aurora), and labels.yaml listing those tags. The fixtures live only here; the
 // site's own photos carry no tags yet, so a built site shows nothing about tags.
-import type { Image, Work } from "../../src/lib/content";
 import { getCollection } from "./astro-content";
-import { buildImage, buildWork } from "./builders";
+import { buildRecord, buildRecordFile, buildWork } from "./builders";
 import { entriesOf, withCollections } from "./content";
 
 /** The fixture albums: South comes first in Studio's order, though it is named second. */
@@ -15,11 +14,11 @@ export const TAG_ALBUMS = {
   south: buildWork({ slug: "tag-south", title: "Tag South", region: "Polar", order: 900 }),
 } as const;
 
-/** Every photo the fixtures may tag, by key, with its tags. */
-const PHOTOS: readonly [key: string, subject: readonly string[]][] = [
-  ["studio/tag-north/01", ["penguin", "aurora"]],
-  ["studio/tag-south/01", ["penguin"]],
-  ["studio/tag-south/02", ["penguin"]],
+/** Every photo the fixtures may tag, by album and number, with its tags. */
+const PHOTOS: readonly [album: string, n: number, subject: readonly string[]][] = [
+  ["tag-north", 1, ["penguin", "aurora"]],
+  ["tag-south", 1, ["penguin"]],
+  ["tag-south", 2, ["penguin"]],
 ];
 
 /**
@@ -30,30 +29,32 @@ const PHOTOS: readonly [key: string, subject: readonly string[]][] = [
  * @param load Imports the module, such as `() => import("./pages")`.
  */
 export const withTaggedPhotos = async <T>(penguins: number, load: () => Promise<T>): Promise<T> => {
-  const photos = PHOTOS.map(([key, subject], i): Image =>
-    buildImage({
-      key,
-      alt: `A fixture photo, ${key}.`,
-      tags: { subject: subject.filter((s) => s !== "penguin" || i < penguins) },
+  const records = Object.values(TAG_ALBUMS).map((w) => ({
+    id: `studio/albums/${w.slug}`,
+    data: buildRecord({
+      files: PHOTOS.flatMap(([album, n, subject], i) =>
+        album === w.slug
+          ? [
+              buildRecordFile({
+                n,
+                alt: `A fixture photo, studio/albums/${album}/0${n}.`,
+                tags: { subject: subject.filter((s) => s !== "penguin" || i < penguins) },
+              }),
+            ]
+          : [],
+      ),
     }),
-  );
-  const albums: Work[] = Object.values(TAG_ALBUMS).map((w) =>
-    buildWork({
-      ...w,
-      photos: photos.map((p) => p.key).filter((k) => k.startsWith(`studio/${w.slug}/`)),
-    }),
-  );
-  const [studio, [media], [labels]] = await Promise.all([
+  }));
+  const [studio, media, [labels]] = await Promise.all([
     getCollection("studio"),
     getCollection("media"),
     getCollection("labels"),
   ]);
-  const real = media?.data as { images: Image[] };
   const own = labels?.data as { media: Record<string, string[]> };
   return withCollections(
     {
-      studio: [...studio, ...entriesOf(albums, (w) => w.slug)],
-      media: { ...real, images: [...real.images, ...photos] },
+      studio: [...studio, ...entriesOf(Object.values(TAG_ALBUMS), (w) => w.slug)],
+      media: [...media, ...records],
       labels: { ...own, media: { ...own.media, subject: ["penguin", "aurora"] } },
     },
     load,

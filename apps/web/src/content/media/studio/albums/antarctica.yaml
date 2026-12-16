@@ -1,0 +1,26 @@
+# studio/albums/antarctica: its files and history, written by the media command (media catalog, media sync).
+kind: album
+next: 2
+files:
+  - n: 1
+    kind: image
+    name: 20241228-IMG_5294-2-2.jpg
+    fingerprint: ed9644e9912a23524af101b04a342ea88be24ad0276a0f895ecda7af94053a63
+    version: ed9644e9
+    width: 5623
+    height: 3749
+    widths:
+      - 480
+      - 960
+      - 1600
+      - 2400
+    taken: "2024-12-28T09:25:01-03:00"
+    alt: Penguins swimming in the Antarctic Ocean around Petermann Island
+    credit: Mark Kurtz
+    license: CC BY-NC 4.0
+    preview: data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoQAAsAAsBMJZQCdAEPEJk26wbzAAD+8ldg+un8w7Py2ZeHBXxCJ10zP2gW7jeAwkO6fUziIo6NJ0jAAAA=
+runs:
+  - at: "2026-12-16T00:30:00Z"
+    command: written by hand
+    notes:
+      - "file 01: the album's first photo, uploaded 2026-12-10 as studio/antarctica/01"

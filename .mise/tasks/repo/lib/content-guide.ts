@@ -158,7 +158,7 @@ export const SHARED: Readonly<Record<string, string>> = {
   pin: "Shown first, with a pin, on its page.",
   featured: "Shown first, with a pin, on its page.",
   tags: "What it's about: its filters on the site.",
-  img: "Its picture's key in media.yaml.",
+  img: "Its picture's key: a site picture in photos.yaml, such as site/avatar.",
   yt: "Its YouTube video's id.",
   url: "Where it lives.",
   excerpt: "A short summary shown in lists.",
@@ -169,7 +169,7 @@ export const SHARED: Readonly<Record<string, string>> = {
   lang: "Its language.",
   kind: "What kind of record it is.",
   status: "Where it stands, shown as a badge.",
-  key: "Its folder on the media host, such as studio/antarctica/01.",
+  key: "Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp.",
   width: "Its width in pixels.",
   height: "Its height in pixels.",
   widths: "The widths it's stored at on the media host.",
@@ -220,7 +220,7 @@ export const WALKTHROUGHS: readonly string[] = [
   "1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
   "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
   "3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
-  "4. `img` is its cover's key in `media.yaml`, or `null` for the grid drawing. `mise run //tools/media:studio <folder> --project <slug>` uploads the photos, fills `img` and adds the rest to `photos`, leaving the write-up as it is.",
+  "4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media command keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
   "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
   "",
   "### Add a recipe",
@@ -314,6 +314,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     ),
     "| `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |",
     "| `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |",
+    "| `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |",
     ...DOCUMENTS.map(
       (name) =>
         `| \`src/content/${name}.yaml\` | ${cell(docs.variables.get(`${name}Schema`) ?? "")} |`,
@@ -385,7 +386,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "## Media and tags",
     "",
-    "`media.yaml` lists every photo and film by key, a folder on the media host such as `studio/antarctica/01`. A placeholder has no file yet and shows the placeholder image. The media helper (`mise run //tools/media:studio <folder>`) adds real photos: it sizes them, uploads them and writes their entries, with each photo's capture time and its tags from Lightroom keywords. Tags come from `labels.yaml`'s `media` lists. DEVELOPING.md has the steps.",
+    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The `media` command keeps the records (`media catalog`, tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
     ...WALKTHROUGHS,
     "",
   );

@@ -11,7 +11,7 @@ import { buildWork } from "./builders";
 type Places = NonNullable<Work["places"]>;
 
 /** A photo key the media list has, for a place's photos. */
-export const PLACE_PHOTO = "studio/antarctica/01";
+export const PLACE_PHOTO = "studio/albums/antarctica/01";
 
 const ROME = { name: "Rome", country: "Italy", pin: [41.89, 12.51] as [number, number] };
 const NAPLES = { name: "Naples", country: "Italy", pin: [40.85, 14.27] as [number, number] };

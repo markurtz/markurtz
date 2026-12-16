@@ -4,7 +4,6 @@ title: Curved bar and shelving
 desc: Bar pieces and shelves bent into curves with kerf cuts and steam.
 year: 2024
 type: woodworking
-img: lab/projects/curved-bar-and-shelving/01
 tags:
   - furniture
 priority: 2

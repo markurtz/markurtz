@@ -35,7 +35,7 @@ describe("PostEntry", { tags: ["sanity"] }, () => {
       source: undefined,
       url: undefined,
       excerpt: "Short.",
-      img: "studio/antarctica/01",
+      img: "studio/albums/antarctica/01",
     });
     expect(c.className).toBe("card row bc row--aside");
     expect(c.querySelector(".badge--paper")?.textContent?.trim()).toBe(t("post.here"));
