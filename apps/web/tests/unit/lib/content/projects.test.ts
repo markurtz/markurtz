@@ -31,7 +31,7 @@ const withProject = (slug: string, text: string): string => {
 
 /** A project file: its front matter lines, then its body. */
 const file = (facts: string, body = ""): string =>
-  `---\norder: 9001\ntitle: A stool\ndesc: A stool.\nyear: 2024\nimg: null\ntags: []\n${facts}\n---\n${body}`;
+  `---\norder: 9001\ntitle: A stool\ndesc: A stool.\nyear: 2024\ntype: woodworking\ntags: []\n${facts}\n---\n${body}`;
 
 describe("project files", { tags: ["sanity"] }, () => {
   test("every project is a Markdown file named after its slug, its body kept", () => {

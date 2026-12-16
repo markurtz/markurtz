@@ -19,19 +19,19 @@ const card = async (props: Record<string, unknown>, withId = true): Promise<HTML
 describe("RepoCard", { tags: ["sanity"] }, () => {
   test("a public repo links GitHub and shows its role, language, status and year", async () => {
     const c = await card({});
-    expect(c.className).toBe("card repo");
+    expect(c.className).toBe("card row repo row--logo");
     expect(c.id).toBe("a-repo");
     expect(c.querySelector("a")?.getAttribute("href")).toBe("https://github.com/someone/a-repo");
-    expect(c.querySelector(".repo-eye")?.textContent?.trim()).toBe("someone · Creator");
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe("someone · Creator");
     expect(c.querySelector(".dot")?.className).toBe("dot dot--python");
     expect(c.querySelector(".status")?.className).toBe("status status--active");
     expect(c.textContent).toContain(fill("repo.since", { year: 2024 }));
     expect(c.querySelector(".badge, .repo-foot")).toBeNull();
     // The name stands alone on its line; the owner leads the line above it.
-    expect(c.querySelector(".repo-name a")?.textContent?.replace(/\s+/g, "")).toBe(
+    expect(c.querySelector(".row-title a.stretch")?.textContent?.replace(/\s+/g, "")).toBe(
       "someone/a-repo(goestoanothersite)",
     );
-    expect(c.querySelector(".repo-name .vh")?.textContent).toBe("someone/");
+    expect(c.querySelector(".row-title .vh")?.textContent).toBe("someone/");
     expect(c.querySelector(".ext")).not.toBeNull();
   });
 
@@ -47,10 +47,10 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
 
   test("a closed repo says Not public, links its page elsewhere, and has no GitHub mark", async () => {
     const c = await card({ closed: true, url: "https://x.test/", lang: "Go Lang" }, false);
-    expect(c.className).toBe("card repo repo--closed");
+    expect(c.className).toBe("card row repo repo--closed row--logo");
     expect(c.hasAttribute("id")).toBe(false);
     expect(c.querySelector("a")?.getAttribute("href")).toBe("https://x.test/");
-    expect(c.querySelector(".repo-eye")?.textContent?.trim()).toBe(
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
       `someone · ${t("repo.closedBadge")}`,
     );
     expect(c.querySelector(".ltile--icon .icon-lock")).not.toBeNull();

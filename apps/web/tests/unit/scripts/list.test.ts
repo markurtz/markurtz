@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { beforeEach, describe, expect, test } from "vitest";
+// The list's script: search, sort and filters in the address; the Filters panel, its chips and its
+// count; the rail and jump row regrouped under each sort.
+import { afterEach, describe, expect, test } from "vitest";
 import ListTemplate from "../../../src/components/ListTemplate.astro";
-import { pageContext } from "../../../src/lib/html";
-import { postItems } from "../../../src/lib/items";
-import { describe as words, initList, matches } from "../../../src/scripts/list";
+import { TOPIC_SORT, postItems } from "../../../src/lib/items";
+import {
+  facetsOf,
+  groupId,
+  initList,
+  keyOf,
+  matches,
+  rebuildJumps,
+  regroup,
+  sortItems,
+  type SortInfo,
+} from "../../../src/scripts/list";
 import { buildPost } from "../../helpers/builders";
 import { mount } from "../../helpers/render";
 
@@ -16,83 +27,136 @@ const item = (attrs: Record<string, string>): HTMLElement => {
 };
 
 /** The facets these samples filter on. */
-const KEYS: ReadonlySet<string> = new Set(["kind"]);
+const KEYS: ReadonlySet<string> = new Set(["kind", "role"]);
+
+afterEach(() => {
+  history.replaceState(null, "", "/");
+  document.body.innerHTML = "";
+});
 
 describe("list filters", { tags: ["sanity"] }, () => {
-  test("search, year and facets narrow together", () => {
+  test("search and facets narrow together; picks in one group widen it", () => {
     const el = item({
       "data-text": "sparse llama on gpus",
-      "data-year": "2024",
       "data-f-kind": "paper preprint",
+      "data-f-role": "red-hat",
     });
     expect(matches(el, new URLSearchParams("q=Sparse"), KEYS)).toBe(true);
-    expect(matches(el, new URLSearchParams("q=sparse&year=2023"), KEYS)).toBe(false);
+    expect(matches(el, new URLSearchParams("q=dense"), KEYS)).toBe(false);
     expect(matches(el, new URLSearchParams("kind=preprint"), KEYS)).toBe(true);
     expect(matches(el, new URLSearchParams("kind=patent"), KEYS)).toBe(false);
+    expect(matches(el, new URLSearchParams("kind=patent&kind=paper"), KEYS)).toBe(true);
+    expect(matches(el, new URLSearchParams("kind=paper&role=neural-magic"), KEYS)).toBe(false);
+    expect(matches(item({}), new URLSearchParams("kind=paper"), KEYS)).toBe(false);
   });
 
   test.each(["utm_source=newsletter&utm_medium=email", "fbclid=aaaaaaaaaaa", "gclid=aaaaaaaaaaa"])(
     "a parameter that names no facet filters nothing: %s",
     (query) => {
-      const el = item({ "data-text": "sparse", "data-year": "2024", "data-f-kind": "paper" });
+      const el = item({ "data-text": "sparse", "data-f-kind": "paper" });
       expect(matches(el, new URLSearchParams(query), KEYS)).toBe(true);
       expect(matches(el, new URLSearchParams(`${query}&kind=patent`), KEYS)).toBe(false);
-      expect(words(new URLSearchParams(query), KEYS)).toEqual([]);
+      expect([...facetsOf(new URLSearchParams(query), KEYS)]).toEqual([]);
     },
   );
 
-  test("the count line says what narrowed the list", () => {
-    expect(words(new URLSearchParams("kind=not-public&year=2021&q=bert"), KEYS)).toEqual([
-      "kind not public",
-      "year 2021",
-      "“bert”",
+  test("each param's values, in the order given", () => {
+    expect([...facetsOf(new URLSearchParams("kind=a&q=x&kind=b&role=c"), KEYS)]).toEqual([
+      ["kind", ["a", "b"]],
+      ["role", ["c"]],
     ]);
   });
 });
 
-describe("the list on a page", { tags: ["sanity"] }, () => {
-  beforeEach(() => {
-    history.replaceState(null, "", "/?q=bert");
-    document.body.innerHTML = `<div data-list data-noun="papers">
-      <input id="q"><p data-count></p><p data-empty hidden>None</p>
-      <section data-group><ul>
-        <li data-item data-text="obert" data-year="2022"></li>
-        <li data-item data-text="sparse llama" data-year="2024"></li>
-      </ul></section>
-    </div>`;
+/** A sort as the template writes it. */
+const sortOf = (id: string, names: Record<string, string>, more: Partial<SortInfo> = {}) =>
+  ({ id, name: id, phrase: "", subs: false, time: false, names, ...more }) as SortInfo;
+
+describe("sorting in the browser", { tags: ["sanity"] }, () => {
+  test("an item's place under a sort; a missing one is the lowest", () => {
+    expect(keyOf(item({ "data-k-az": "96 2" }), "az")).toEqual([96, 2]);
+    expect(keyOf(item({}), "az")).toEqual([0, 0]);
   });
 
-  test("applies the address on load and updates as you type", () => {
-    initList();
-    const [a, b] = [...document.querySelectorAll<HTMLElement>("[data-item]")];
-    expect(a?.hidden).toBe(false);
-    expect(b?.hidden).toBe(true);
-    expect(document.querySelector("[data-count]")?.textContent).toBe("1 papers for “bert”");
-    const input = document.querySelector<HTMLInputElement>("#q");
-    if (!input) throw new Error("no input");
-    input.value = "nothing";
-    input.dispatchEvent(new Event("input"));
-    expect(document.querySelector<HTMLElement>("[data-empty]")?.hidden).toBe(false);
-    expect(location.search).toBe("?q=nothing");
+  test("anchors match the build's", () => {
+    expect([groupId("2024"), groupId("Africa and Middle East"), groupId("10k+ stars")]).toEqual([
+      "y-2024",
+      "g-africa-and-middle-east",
+      "g-10k-stars",
+    ]);
+  });
+
+  test("items sort by group, then sub-group when the sort keeps them, then rank", () => {
+    const els = [
+      item({ id: "c", "data-k-own": "9 0", "data-sr": "1" }),
+      item({ id: "a", "data-k-own": "9 1" }),
+      item({ id: "b", "data-k-own": "8 0" }),
+    ];
+    const ids = (s: SortInfo): string[] => sortItems(els, s).map((el) => el.id);
+    expect(ids(sortOf("own", {}))).toEqual(["c", "a", "b"]);
+    expect(ids(sortOf("own", {}, { subs: true }))).toEqual(["a", "c", "b"]);
+  });
+
+  test("regroup makes one section per group in the list's view, the hidden ones held apart", () => {
+    const box = document.createElement("div");
+    const gone = item({ id: "gone", "data-k-az": "97 0" });
+    gone.hidden = true;
+    const els = [
+      item({ id: "s", "data-k-az": "83 2" }),
+      item({ id: "d", "data-k-az": "96 0" }),
+      gone,
+      item({ id: "d2", "data-k-az": "96 1" }),
+    ];
+    regroup(box, els, sortOf("az", { "96": "D", "83": "S" }), "rc");
+    const sections = [...box.querySelectorAll("section")];
+    expect(sections.map((s) => [s.id, s.querySelector("h2")?.textContent])).toEqual([
+      ["g-d", "D"],
+      ["g-s", "S"],
+    ]);
+    expect(sections[0]?.querySelector("ul")?.className).toBe("view rc-one");
+    expect([...(sections[0] as HTMLElement).querySelectorAll("li")].map((li) => li.id)).toEqual([
+      "d",
+      "d2",
+    ]);
+    expect((box.lastElementChild as HTMLElement).hidden).toBe(true);
+    regroup(box, els, sortOf("az", {}), "grid");
+    expect(box.querySelector("section")?.getAttribute("aria-label")).toBe("96");
+    expect(box.querySelector("ul")?.className).toBe("view view--grid");
+  });
+
+  test("the jump row follows the rail's headings and hides with fewer than three", () => {
+    const box = document.createElement("div");
+    box.innerHTML = `<section data-group id="g-a" aria-label="A"></section><section data-group id="g-b" aria-label="B"></section>`;
+    const nav = document.createElement("nav");
+    nav.innerHTML = `<span class="tl-links-l">Jump to</span><a data-jump="y-2024">2024</a>`;
+    rebuildJumps(nav, box);
+    expect(
+      [...nav.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]),
+    ).toEqual([
+      ["#g-a", "A"],
+      ["#g-b", "B"],
+    ]);
+    expect(nav.querySelector(".tl-links-l")).not.toBeNull();
+    expect(nav.hidden).toBe(true);
+    box.insertAdjacentHTML("beforeend", `<section data-group id="g-c" aria-label="C"></section>`);
+    const bare = document.createElement("nav");
+    rebuildJumps(bare, box);
+    expect(bare.hidden).toBe(false);
+    expect(bare.children).toHaveLength(3);
   });
 });
-
-const pill = (value: string): HTMLElement =>
-  document.querySelector(`:is(.seg, .seg-row) a[data-value="${value}"]`) as HTMLElement;
-
-/** The row of a section's topics. */
-const row = (section: string): HTMLElement =>
-  document.querySelector(`.seg-row[data-for="${section}"]`) as HTMLElement;
 
 const shown = (): string[] =>
   [...document.querySelectorAll<HTMLElement>("[data-item]")]
     .filter((li) => !li.hidden)
-    .map((li) => li.dataset["year"] ?? "");
+    .map((li) => (li.dataset["text"] ?? "").split(" ")[0] ?? "");
 
 const count = (): string => document.querySelector("[data-count]")?.textContent ?? "";
+const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector(s) as T;
+const pick = (param: string, value: string): HTMLButtonElement =>
+  $(`[data-filters] [data-param="${param}"][data-value="${value}"]`);
 
 describe("the list template with its script", { tags: ["sanity"] }, () => {
-  const ctx = pageContext("blog/");
   const posts = [
     buildPost({ title: "Pruning", date: "2024-03-01", section: "professional", sub: "research" }),
     buildPost({ title: "Serving", date: "2023-03-01", section: "professional", sub: "software" }),
@@ -101,154 +165,204 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
   const FILTERS = [
     ["section", "professional", "Professional"],
     ["section", "lab", "Lab"],
-    ["sub", "research", "Research", "professional"],
-    ["sub", "software", "Software", "professional"],
+    ["sub", "research", "Research"],
+    ["sub", "software", "Software"],
+    ["sub", "projects", "Projects"],
   ] as const;
+  const topics = { research: "Research", software: "Software", projects: "Projects" };
 
   /** The template over these posts, with its script running, at an address. */
   const open = async (search = "", more: Record<string, unknown> = {}): Promise<void> => {
     history.replaceState(null, "", `/blog/${search}`);
     await mount(
       ListTemplate,
-      { noun: "posts", items: postItems(ctx, posts), filters: FILTERS, ...more },
+      {
+        noun: "posts",
+        one: "post",
+        items: postItems(posts, topics),
+        filters: FILTERS,
+        filterLabels: { section: "Section", sub: "Topic" },
+        filterChips: { sub: "About {value}" },
+        own: TOPIC_SORT,
+        view: "rc",
+        ...more,
+      },
       "blog/",
     );
     initList();
   };
 
-  test("a pill sets its filter, and choosing it again clears it", async () => {
+  test("shows Sort and Filters, and counts what the address leaves", async () => {
+    expect($("[data-filters-open]")).toBeNull();
     await open();
+    expect($(".tb-sort").hidden).toBe(false);
+    expect($("[data-filters-open]").hidden).toBe(false);
     expect(count()).toBe("3 posts, newest first");
-    pill("lab").click();
-    expect(location.search).toBe("?section=lab");
-    expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for Lab");
-    expect(pill("lab").getAttribute("aria-current")).toBe("true");
-    pill("lab").click();
-    expect(location.search).toBe("");
-    expect(shown()).toHaveLength(3);
-    expect(document.querySelector(".seg a:not([data-param])")?.getAttribute("aria-current")).toBe(
-      "true",
-    );
-  });
-
-  test("a pill clicked with Cmd, Ctrl, Shift or Alt is left to the browser to open in a new tab", async () => {
-    await open();
-    for (const held of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
-      const click = new MouseEvent("click", { bubbles: true, cancelable: true, [held]: true });
-      pill("lab").dispatchEvent(click);
-      expect(click.defaultPrevented).toBe(false);
-    }
-    expect(location.search).toBe("");
-    expect(shown()).toHaveLength(3);
-  });
-
-  test("a shared link's tracking parameters leave the list whole, and filters still apply", async () => {
-    await open("?utm_source=newsletter&fbclid=aaaaaaaaaaa");
-    expect(shown()).toHaveLength(3);
-    expect(count()).toBe("3 posts, newest first");
-    expect(document.querySelector(".seg a:not([data-param])")?.getAttribute("aria-current")).toBe(
-      "true",
-    );
-    await open("?section=lab&gclid=aaaaaaaaaaa");
-    expect(shown()).toEqual(["2022"]);
-    expect(count()).toBe("1 post for Lab");
-  });
-
-  test("a section's topics open in their own row under the switch, which never changes", async () => {
-    await open();
-    expect([...document.querySelectorAll(".seg a")].map((a) => a.textContent?.trim())).toEqual([
-      "All3",
-      "Professional2",
-      "Lab1",
-    ]);
-    expect(row("professional").hasAttribute("data-open")).toBe(false);
-    expect(row("professional").inert).toBe(true);
-    pill("professional").click();
-    expect(row("professional").hasAttribute("data-open")).toBe(true);
-    expect(row("professional").inert).toBe(false);
-    pill("research").click();
-    expect(new URLSearchParams(location.search).get("section")).toBe("professional");
-    expect(new URLSearchParams(location.search).get("sub")).toBe("research");
-    expect(shown()).toEqual(["2024"]);
-    expect(count()).toBe("1 post for Professional, Research");
-    expect(document.querySelectorAll(".seg a")).toHaveLength(3);
-    pill("lab").click();
-    expect(location.search).toBe("?section=lab");
-    expect(row("professional").hasAttribute("data-open")).toBe(false);
-  });
-
-  test("a filter leaves Featured above it in place", async () => {
-    const pinned = [buildPost({ ...posts[0], pin: true }), ...posts.slice(1)];
-    history.replaceState(null, "", "/blog/");
-    await mount(
-      ListTemplate,
-      { noun: "posts", items: postItems(ctx, pinned), filters: FILTERS },
-      "blog/",
-    );
-    initList();
-    pill("lab").click();
-    const band = document.querySelector<HTMLElement>("[data-pinned]");
-    expect(band).not.toBeNull();
-    expect(band?.hidden).toBe(false);
-    expect(document.querySelector("[data-list]")?.classList.contains("is-narrowed")).toBe(true);
-  });
-
-  test("All and the clear button reset the list", async () => {
-    await open("?section=lab&q=nothing");
-    expect(document.querySelector<HTMLElement>("[data-empty]")?.hidden).toBe(false);
-    (document.querySelector("[data-clear]") as HTMLElement).click();
-    expect(location.search).toBe("");
     await open("?section=lab");
-    (document.querySelector(".seg a:not([data-param])") as HTMLElement).click();
-    expect(shown()).toHaveLength(3);
+    expect(shown()).toEqual(["a"]);
+    expect(count()).toBe("1 of 3 posts, newest first");
   });
 
-  test("choosing a year updates the address and the list; the search box never submits", async () => {
+  test("the panel stages picks, says how many they give, and applies them on Show", async () => {
     await open();
-    const year = document.querySelector<HTMLSelectElement>("#year") as HTMLSelectElement;
-    year.value = "2023";
-    year.dispatchEvent(new Event("change"));
-    expect(location.search).toBe("?year=2023");
-    expect(shown()).toEqual(["2023"]);
-    expect(count()).toBe("1 post for year 2023");
-    year.value = "";
-    year.dispatchEvent(new Event("change"));
+    const button = $<HTMLButtonElement>("[data-filters-open]");
+    button.click();
+    expect($("[data-filters]").hidden).toBe(false);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    pick("section", "professional").click();
+    expect(pick("section", "professional").getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-filters-show]").textContent).toBe("Show 2 posts");
+    pick("sub", "software").click();
+    expect($("[data-filters-show]").textContent).toBe("Show 1 post");
+    // Nothing changes until Show.
     expect(location.search).toBe("");
-    const submit = new Event("submit", { cancelable: true });
-    document.querySelector("[data-search]")?.dispatchEvent(submit);
-    expect(submit.defaultPrevented).toBe(true);
+    $("[data-filters-show]").click();
+    expect($("[data-filters]").hidden).toBe(true);
+    expect(location.search).toBe("?section=professional&sub=software");
+    expect(shown()).toEqual(["serving"]);
+    expect($("[data-filters-n]").textContent).toBe("2");
+    const chips = [...document.querySelectorAll<HTMLElement>("[data-chips] button")];
+    expect(chips.map((c) => [c.textContent, c.getAttribute("aria-label")])).toEqual([
+      ["Professional", "Remove filter: Professional"],
+      ["About Software", "Remove filter: About Software"],
+    ]);
+    expect($("[data-list]").classList.contains("is-narrowed")).toBe(true);
   });
 
-  test("typing keeps what is typed while the address follows", async () => {
+  test("a second pick in a group widens; picking again drops it; Clear all empties the panel", async () => {
     await open();
-    const input = document.querySelector<HTMLInputElement>("#q") as HTMLInputElement;
+    $("[data-filters-open]").click();
+    pick("sub", "research").click();
+    pick("sub", "projects").click();
+    expect($("[data-filters-show]").textContent).toBe("Show 2 posts");
+    pick("sub", "projects").click();
+    expect($("[data-filters-show]").textContent).toBe("Show 1 post");
+    $("[data-filters-clear]").click();
+    expect(pick("sub", "research").getAttribute("aria-pressed")).toBe("false");
+    expect($("[data-filters-show]").textContent).toBe("Show 3 posts");
+  });
+
+  test("closing the panel without Show, by its button or Escape, keeps the list as it was", async () => {
+    await open("?section=lab");
+    const button = $<HTMLButtonElement>("[data-filters-open]");
+    button.click();
+    expect(pick("section", "lab").getAttribute("aria-pressed")).toBe("true");
+    pick("section", "professional").click();
+    button.click();
+    expect($("[data-filters]").hidden).toBe(true);
+    expect(location.search).toBe("?section=lab");
+    button.click();
+    expect(pick("section", "professional").getAttribute("aria-pressed")).toBe("false");
+    $("[data-filters]").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect($("[data-filters]").hidden).toBe(false);
+    $("[data-filters]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect($("[data-filters]").hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  test("a chip removes its own filter and keeps the rest", async () => {
+    await open("?section=professional&sub=research&sub=software&q=e");
+    expect(shown()).toHaveLength(2);
+    $<HTMLButtonElement>('[data-drop="sub=research"]').click();
+    expect(location.search).toBe("?section=professional&q=e&sub=software");
+    expect(shown()).toEqual(["serving"]);
+  });
+
+  test("the sort menu regroups the rail and the jump row, and only a sort other than the first is kept", async () => {
+    await open();
+    const menu = $<HTMLSelectElement>("#sort");
+    expect(menu.value).toBe("new");
+    expect([...document.querySelectorAll("[data-groups] > section")].map((s) => s.id)).toEqual([
+      "y-2024",
+      "y-2023",
+      "y-2022",
+    ]);
+    menu.value = "az";
+    menu.dispatchEvent(new Event("change"));
+    expect(location.search).toBe("?sort=az");
+    expect(count()).toBe("3 posts, A to Z");
+    expect([...document.querySelectorAll("[data-groups] > section")].map((s) => s.id)).toEqual([
+      "g-a",
+      "g-p",
+      "g-s",
+    ]);
+    expect([...document.querySelectorAll("[data-jumps] a")].map((a) => a.textContent)).toEqual([
+      "A",
+      "P",
+      "S",
+    ]);
+    menu.value = "topic";
+    menu.dispatchEvent(new Event("change"));
+    expect(
+      [...document.querySelectorAll("[data-groups] > section")].map((s) =>
+        s.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Research", "Software", "Projects"]);
+    menu.value = "new";
+    menu.dispatchEvent(new Event("change"));
+    expect(location.search).toBe("");
+    await open("?sort=nonsense");
+    expect($<HTMLSelectElement>("#sort").value).toBe("new");
+  });
+
+  test("the empty view clears search and filters but keeps the sort", async () => {
+    await open("?section=lab&q=nothing&sort=az");
+    expect($("[data-empty]").hidden).toBe(false);
+    expect(count()).toBe("0 of 3 posts, A to Z");
+    $("[data-clear]").click();
+    expect(location.search).toBe("?sort=az");
+    expect(shown()).toHaveLength(3);
+    expect($("[data-empty]").hidden).toBe(true);
+  });
+
+  test("typing keeps what is typed while the address follows; the search box never submits", async () => {
+    await open();
+    const input = $<HTMLInputElement>("#q");
     input.focus();
     input.value = "  Serv ";
     input.dispatchEvent(new Event("input"));
     expect(input.value).toBe("  Serv ");
     expect(location.search).toBe("?q=Serv");
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    expect(location.search).toBe("");
+    const submit = new Event("submit", { cancelable: true });
+    $("[data-search]").dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
   });
 
-  test("a plain count and a list with no year groups", async () => {
-    await open("", { countPlain: true, groups: [["All", () => true]] });
-    expect(count()).toBe("3 posts");
-    expect(document.querySelectorAll("[data-group]")).toHaveLength(1);
-  });
-
-  test("a click outside the pills does nothing", async () => {
+  test("a click asking for a new tab, or outside the controls, does nothing", async () => {
     await open();
-    (document.querySelector("[data-count]") as HTMLElement).click();
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+    $("[data-filters-open]").dispatchEvent(click);
+    expect($("[data-filters]").hidden).toBe(true);
+    $("[data-count]").click();
     expect(location.search).toBe("");
   });
 
-  test("hand-made markup with no noun, no count and no inputs still filters", () => {
+  test("a shared link's tracking parameters leave the list whole, and filters still apply", async () => {
+    await open("?utm_source=newsletter&fbclid=aaaaaaaaaaa");
+    expect(shown()).toHaveLength(3);
+    await open("?section=lab&gclid=aaaaaaaaaaa");
+    expect(shown()).toHaveLength(1);
+  });
+
+  test("a priority list fits its timeline again under each sort", async () => {
+    await open("?sort=az", { view: "priority" });
+    const groups = [...document.querySelectorAll("[data-groups] > section")];
+    expect(groups.map((s) => s.getAttribute("aria-label"))).toEqual(["A · S"]);
+    expect(groups[0]?.querySelectorAll("li[data-w]")).toHaveLength(3);
+  });
+
+  test("hand-made markup with no noun, no count, no panel and no inputs still filters", () => {
     history.replaceState(null, "", "/?q=x&kind=a");
-    // A facet filters only when a pill names it.
-    document.body.innerHTML = `<div data-list><div class="seg"><a data-param="kind" data-value="a"></a></div><ul><li data-item></li><li data-item data-text="x" data-f-kind="a"></li><li data-item data-text="x"></li></ul></div>`;
+    // A facet filters only when a pick names it.
+    document.body.innerHTML = `<div data-list><div data-groups></div><button data-param="kind" data-value="a"></button><ul><li data-item id="a"></li><li data-item id="b" data-text="x" data-f-kind="a"></li><li data-item id="c" data-text="x"></li></ul></div>`;
     initList();
     expect(
-      [...document.querySelectorAll<HTMLElement>("[data-item]")].map((li) => li.hidden),
+      ["a", "b", "c"].map((id) => (document.getElementById(id) as HTMLElement).hidden),
     ).toEqual([true, false, true]);
     document.body.innerHTML = "";
     expect(() => initList()).not.toThrow();

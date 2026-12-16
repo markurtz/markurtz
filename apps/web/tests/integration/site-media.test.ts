@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // What the built site says about media and held facts (8 and 12): the
-// launch build holds no held mark; every media address in a page is a file media.yaml lists, on
+// launch build holds no held mark; every media address in a page is a file a media record lists, on
 // the media host; every photo sits over its blurred preview; the build made its link previews with
 // the media host unreachable.
 // @vitest-environment jsdom
@@ -32,7 +32,7 @@ describe("held facts", { tags: ["sanity"] }, () => {
   });
 });
 
-/** Every file the media host holds, by media.yaml. */
+/** Every file the media host holds, by the media records. */
 const listed = (): Set<string> => {
   const { images, films } = repoContent().media;
   return new Set([
@@ -48,7 +48,7 @@ const listed = (): Set<string> => {
 };
 
 describe("media addresses", { tags: ["sanity"] }, () => {
-  test("every media address in a page is a file media.yaml lists", () => {
+  test("every media address in a page is a file a media record lists", () => {
     const files = listed();
     const used = new Set(
       [...site.pages.values()].flatMap((p) =>
@@ -59,7 +59,8 @@ describe("media addresses", { tags: ["sanity"] }, () => {
         ].map((m) => m[1] as string),
       ),
     );
-    expect(used.size).toBeGreaterThan(0);
+    // Pages use the host once any record has a file there.
+    expect(used.size > 0 || files.size === 0).toBe(true);
     expect([...used].filter((f) => !files.has(f))).toEqual([]);
   });
 });

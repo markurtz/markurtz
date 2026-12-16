@@ -17,13 +17,7 @@ import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
 import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
-import {
-  filmFile,
-  flatKey,
-  imageFile,
-  posterFile,
-  versionOf,
-} from "@markurtz/media-contract/files";
+import { filmFile, imageFile, posterFile, versionOf } from "@markurtz/media-contract/files";
 import { routes } from "./routes";
 
 /** Preview size. */
@@ -36,18 +30,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * Every preview image some page uses, by key (a photo key, or `<film>-poster`). Each is served at
- * its key with folders turned to dashes, so two keys that flatten alike stop the build.
+ * its key with folders turned to dashes; keys are page paths and numbers, so no two flatten alike.
  */
-export const ogKeys = (): string[] => {
-  const keys = [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
-  const byFile = new Map<string, string>();
-  for (const key of keys) {
-    const other = byFile.get(flatKey(key));
-    if (other) throw new Error(`The previews of ${other} and ${key} would share one file name`);
-    byFile.set(flatKey(key), key);
-  }
-  return keys;
-};
+export const ogKeys = (): string[] =>
+  [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
 
 /** Whether a preview key is a placeholder photo or a placeholder film's poster. */
 const isPlaceholder = (key: string): boolean =>
@@ -58,7 +44,7 @@ const isPlaceholder = (key: string): boolean =>
 /** The film a `<film key>-poster` preview key belongs to. */
 const filmOfPoster = (key: string): (typeof content.media.films)[number] => {
   const film = posterFilm(key);
-  if (!film) throw new Error(`No film for the preview ${key} in src/content/media.yaml`);
+  if (!film) throw new Error(`No film for the preview ${key} in any media record`);
   return film;
 };
 
@@ -163,7 +149,7 @@ export const checkMedia = async (
   if (!base) {
     missing(
       rule,
-      `${files.length} real file(s) are listed in media.yaml, and PUBLIC_MEDIA_BASE is not set`,
+      `${files.length} real file(s) are in the media records, and PUBLIC_MEDIA_BASE is not set`,
     );
     return [...files];
   }

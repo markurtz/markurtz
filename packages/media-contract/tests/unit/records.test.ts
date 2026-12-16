@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Items' media records: page paths, addresses, the schema both sides check, and page order.
+import { describe, expect, test } from "vitest";
+import {
+  coverFile,
+  fileKey,
+  itemPath,
+  parseItemPath,
+  recordFile,
+  recordSchema,
+  shownFiles,
+  type MediaRecordInput,
+} from "../../src/records";
+
+const picture = (n: number, extra: Record<string, unknown> = {}) => ({
+  n,
+  kind: "image" as const,
+  name: `IMG_${n}.jpg`,
+  fingerprint: "a".repeat(64),
+  version: "0123abcd",
+  width: 1600,
+  height: 1067,
+  widths: [480, 1600],
+  preview: "data:image/webp;base64,UklGRg==",
+  alt: "A penguin",
+  license: "CC BY-NC 4.0",
+  ...extra,
+});
+
+/** The messages a record's problems give, by path. */
+const problems = (r: unknown): string[] => {
+  const checked = recordSchema.safeParse(r);
+  return checked.success
+    ? []
+    : checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+};
+
+describe("page paths and addresses", { tags: ["smoke"] }, () => {
+  test("a page path names a kind and a short name", () => {
+    expect(parseItemPath("studio/albums/antarctica")).toEqual({
+      kind: "album",
+      slug: "antarctica",
+    });
+    expect(parseItemPath("/lab/projects/coffee-table/")).toEqual({
+      kind: "project",
+      slug: "coffee-table",
+    });
+    expect(parseItemPath("studio/antarctica")).toBeUndefined();
+    expect(parseItemPath("antarctica")).toBeUndefined();
+    expect(parseItemPath("studio/albums/Antarctica")).toBeUndefined();
+    expect(itemPath("talk", "x")).toBe("professional/speaking/x");
+    expect(recordFile("lab/recipes/chili")).toBe("src/content/media/lab/recipes/chili.yaml");
+    expect([fileKey("studio/albums/a", 1), fileKey("studio/albums/a", 112)]).toEqual([
+      "studio/albums/a/01",
+      "studio/albums/a/112",
+    ]);
+  });
+});
+
+describe("the record's schema", { tags: ["sanity"] }, () => {
+  test("fills defaults, and passes drafts with less", () => {
+    expect(recordSchema.parse({ kind: "album" })).toEqual({
+      kind: "album",
+      order: "time",
+      next: 1,
+      files: [],
+      runs: [],
+    });
+    const draft = {
+      n: 1,
+      kind: "image",
+      name: "a.jpg",
+      fingerprint: "b".repeat(64),
+      version: "0123abcd",
+      draft: true,
+    };
+    expect(problems({ kind: "album", next: 2, files: [draft] })).toEqual([]);
+    expect(
+      problems({
+        kind: "album",
+        next: 3,
+        cover: 1,
+        order: "list",
+        list: [2, 1],
+        files: [
+          picture(1, {
+            taken: "2024-12-28T09:25:01-03:00",
+            place: { town: "Ushuaia", code: "AR", pin: [-54.8, -68.3] },
+            exposure: { focal: 24, aperture: 4, shutter: "1/500", iso: 100 },
+            tags: { subject: ["penguin"] },
+          }),
+          {
+            n: 2,
+            kind: "video",
+            name: "f.mp4",
+            fingerprint: "c".repeat(64),
+            version: "0123abce",
+            duration: "2:14",
+          },
+        ],
+        runs: [
+          {
+            at: "2026-12-15T10:00:00Z",
+            command: "media sync",
+            counts: { new: 2 },
+            files: { "1": "new" },
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  test("names what's wrong", () => {
+    expect(
+      problems({
+        kind: "paper",
+        next: 2,
+        cover: 9,
+        order: "list",
+        files: [
+          picture(1, { alt: undefined }),
+          picture(1, { preview: `data:image/webp;base64,${"A".repeat(900)}` }),
+          picture(3, { taken: "2024-12-28 09:25" }),
+        ],
+      }),
+    ).toEqual([
+      "files.1.preview: at most 600 bytes",
+      "files.2.taken: local time with its offset, such as 2024-12-28T09:25:01-03:00",
+      "files.0.kind: a paper takes no image files",
+      "files.0.alt: a alt for every picture that is not a draft",
+      "files.1.n: 1 is used twice",
+      "files.1.kind: a paper takes no image files",
+      "files.2.n: 3 is not below next (2)",
+      "files.2.kind: a paper takes no image files",
+      "cover: no file 9",
+      "list: order: list needs a list",
+    ]);
+    expect(problems({ kind: "album", next: 2, files: [picture(1)], list: [4] })).toEqual([
+      "list: no file 4",
+    ]);
+  });
+});
+
+describe("page order", { tags: ["sanity"] }, () => {
+  const files = [
+    picture(1, { name: "c.jpg", taken: "2024-12-28T10:00:00-03:00" }),
+    picture(2, { name: "a.jpg" }),
+    picture(3, { name: "b.jpg", taken: "2024-12-28T12:00:00+00:00" }),
+    picture(4, { name: "a.jpg", taken: "2024-12-28T12:00:00" }),
+    { ...picture(5, { name: "d.jpg" }), draft: true as const },
+    {
+      n: 6,
+      kind: "video" as const,
+      name: "f.mp4",
+      fingerprint: "c".repeat(64),
+      version: "0123abce",
+    },
+  ];
+  const record = (extra: Partial<MediaRecordInput>) =>
+    recordSchema.parse({ kind: "album", next: 7, files, ...extra });
+  const order = (extra: Partial<MediaRecordInput>) => shownFiles(record(extra)).map((f) => f.n);
+
+  test("by time, name or list, drafts left out", () => {
+    expect(order({})).toEqual([3, 4, 1, 2, 6]);
+    expect(order({ order: "name" })).toEqual([2, 4, 3, 1, 6]);
+    expect(order({ order: "list", list: [6, 2] })).toEqual([6, 2, 1, 3, 4]);
+  });
+
+  test("the cover, else the first picture shown", () => {
+    expect(coverFile(record({ cover: 2 }))?.n).toBe(2);
+    expect(coverFile(record({ cover: 5 }))?.n).toBe(3);
+    expect(coverFile(record({ cover: 6 }))?.n).toBe(3);
+    expect(coverFile(recordSchema.parse({ kind: "album" }))).toBeUndefined();
+  });
+});

@@ -143,7 +143,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
     for (const name of RECORDS) expect(guide).toContain(`\n### ${name}\n`);
     for (const heading of [
       "### Hosted posts",
-      "### media.yaml",
+      "### photos.yaml",
       "Each of `images`:",
       "### Page files",
     ])

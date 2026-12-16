@@ -3,12 +3,12 @@
 
 /**
  * Where each photo and film file sits on the media host: one folder per
- * photo, inside its section and album, named by its key (`studio/antarctica/01`). Every file name
+ * photo, inside its section and album, named by its key (`studio/albums/antarctica/01`). Every file name
  * carries the version, 8 hex characters from the source file's sha256 and the way the file was
  * made, so a replaced or remade photo gets a new address and the one-year immutable cache stays
  * correct.
  *
- * The site reads these names and the Studio tool (tools/media/src/studio.ts) writes them, so this module imports nothing and runs under plain Node.
+ * The site reads these names and the media command writes them, so this module imports nothing and runs under plain Node.
  *
  * @module
  */
@@ -17,12 +17,12 @@
 export const MEDIA_SECTIONS = ["site", "studio", "lab", "professional", "blog"] as const;
 
 /**
- * A media key: a folder under a section, such as `studio/antarctica/01`,
+ * A media key: a folder under a section, such as `studio/albums/antarctica/01`,
  * `lab/projects/coffee-table/01` or `site/avatar`.
  */
 export const MEDIA_KEY = new RegExp(`^(${MEDIA_SECTIONS.join("|")})(/[a-z0-9][a-z0-9-]*)+$`);
 
-/** A version: 8 hex characters (tools/media/src/studio.ts versionFor). */
+/** A version: 8 hex characters from the source file's sha256 and the way the file was made. */
 export const MEDIA_VERSION = /^[0-9a-f]{8}$/;
 
 /** The most bytes a photo's blurred preview may take. */
@@ -51,7 +51,7 @@ export const versionOf = (m: {
 }): string => {
   if (!m.version)
     throw new Error(
-      `${m.key} in apps/web/src/content/media.yaml has no version: upload it with media:studio`,
+      `${m.key} has no version, so it isn't on the media host: only photos.yaml's pictures are kept in the repo`,
     );
   return m.version;
 };

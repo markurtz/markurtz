@@ -4,8 +4,9 @@
 /**
  * The content collections. Records are one YAML file each in `src/content/<collection>/`, except the
  * posts, which stay one list, and Lab's projects, one Markdown file each (front matter, then its
- * words); the labels, kit, accessibility statement and media list are single
- * documents; each page's words are a Markdown file in `src/content/pages/<lang>/`. A file that breaks
+ * words); the labels, kit, accessibility statement and the site's own photos are single
+ * documents; each item's media record is one YAML file under `src/content/media/`, named by its
+ * page path; each page's words are a Markdown file in `src/content/pages/<lang>/`. A file that breaks
  * its schema fails the build with its name and key.
  *
  * @module
@@ -14,6 +15,7 @@
 /* v8 ignore file -- Astro's loader wiring, run by every build; the parsers it uses are tested through files.ts */
 
 import { defineCollection } from "astro:content";
+import { RECORDS_DIR, recordSchema } from "@markurtz/media-contract/records";
 import { file, glob } from "astro/loaders";
 
 import {
@@ -64,7 +66,16 @@ export const collections = {
   labels: document("labels"),
   toolkit: document("toolkit"),
   accessibility: document("accessibility"),
-  media: document("media"),
+  photos: document("photos"),
+  /** Each item's media record, by its page path (`studio/albums/antarctica`). */
+  media: defineCollection({
+    loader: glob({
+      pattern: "**/*.yaml",
+      base: `./${RECORDS_DIR}`,
+      generateId: ({ entry }) => entry.replace(/\.yaml$/, ""),
+    }),
+    schema: recordSchema,
+  }),
   /** Hosted posts, one MDX file in a folder each; a folder starting with `_` is a template. */
   hosted: defineCollection({
     loader: glob({

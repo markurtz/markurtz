@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The catalog's parts: names, dates, look-alike tags, items' own files, records and tag lists.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Document } from "yaml";
+import type { Read } from "../../../src/meta/facts.ts";
+import {
+  editFacts,
+  itemFileOf,
+  lastOrder,
+  readFacts,
+  renameItemFile,
+  writeItemFile,
+} from "../../../src/catalog/items.ts";
+import { readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
+import { fileLine } from "../../../src/catalog/list.ts";
+import {
+  albumFacts,
+  andList,
+  datesText,
+  folderFacts,
+  folderTitle,
+  projectFacts,
+  regionOf,
+  slugOf,
+} from "../../../src/catalog/new.ts";
+import {
+  allRecords,
+  emptyRecord,
+  itemOf,
+  quoteAmbiguous,
+  recordText,
+  withRun,
+} from "../../../src/catalog/records.ts";
+import { joinTags } from "../../../src/catalog/set.ts";
+import { fold, lookAlike, tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
+import { siteDir } from "../../../src/shared/site.ts";
+import { parseRule, ruleText } from "../../../src/sync/select.ts";
+import { imageEntry, siteCopy } from "../../helpers/site.ts";
+
+let site = "";
+
+beforeEach(() => {
+  site = siteCopy();
+  vi.stubEnv("MEDIA_SITE", site);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** A file's read, as meta's engine gives it. */
+const read = (file: string, facts: Partial<Read["facts"]>, info: Partial<Read["info"]> = {}) =>
+  ({
+    info: { file, kind: "jpeg", ...info },
+    facts: { subject: [], people: [], theme: [], keywords: [], ...facts },
+  }) as unknown as Read;
+
+describe("names and dates", { tags: ["smoke"] }, () => {
+  test("a folder's title and short name", () => {
+    expect(folderTitle("2025-08 Burning Man - edits")).toBe("Burning Man");
+    expect(folderTitle("Antarctica 2024")).toBe("Antarctica");
+    expect(folderTitle("20240101_Iceland")).toBe("Iceland");
+    expect(folderTitle("2024")).toBe("");
+    expect(slugOf("Ísafjörður & the Westfjords!")).toBe("isafjordur-the-westfjords");
+  });
+
+  test("dates, lists and regions as the site writes them", () => {
+    expect(datesText("2024-12-23 10:00:00", "2025-01-03 09:00:00")).toBe(
+      "Dec 23, 2024–Jan 3, 2025",
+    );
+    expect(datesText("2026-08-31 10:00:00", "2026-09-07 09:00:00")).toBe("Aug 31–Sep 7, 2026");
+    expect(datesText("2025-01-04 10:00:00", "2025-01-05 09:00:00")).toBe("Jan 4–5, 2025");
+    expect(datesText("2025-01-04 10:00:00", "2025-01-04 19:00:00")).toBe("Jan 4, 2025");
+    expect([andList([]), andList(["A"]), andList(["A", "B", "C"])]).toEqual([
+      "",
+      "A",
+      "A, B and C",
+    ]);
+    expect([
+      regionOf("AQ"),
+      regionOf("IS"),
+      regionOf("KE"),
+      regionOf("US"),
+      regionOf(undefined),
+    ]).toEqual(["Polar", "Europe", "Africa and Middle East", "Americas", "Americas"]);
+  });
+
+  test("a folder's facts, and an album's and a project's from them", () => {
+    const f = folderFacts("/p/Iceland", [
+      read(
+        "/p/Iceland/b.jpg",
+        { taken: "2025-01-02 10:00:00", town: "Reykjavík", country: "Iceland", countryCode: "IS" },
+        { model: "R8", lens: "RF24" },
+      ),
+      read(
+        "/p/Iceland/a.mp4",
+        { taken: "2024-12-30 10:00:00", town: "Vík", subject: ["ice"] },
+        { kind: "video" },
+      ),
+      read("/p/Iceland/c.jpg", { town: "Reykjavík" }),
+    ]);
+    expect(f).toMatchObject({
+      title: "Iceland",
+      files: 3,
+      first: "2024-12-30 10:00:00",
+      last: "2025-01-02 10:00:00",
+      towns: [{ town: "Vík" }, { town: "Reykjavík", country: "Iceland", code: "IS" }],
+      cameras: ["R8"],
+      lenses: ["RF24"],
+      videos: 1,
+      cover: "b.jpg",
+      tags: [["ice", 1]],
+    });
+    expect(albumFacts("iceland", "Iceland", f, 3)).toMatchObject({
+      region: "Americas",
+      place: "Vík and Reykjavík, Iceland",
+      year: 2024,
+      shown: "2024–25",
+      camera: "R8",
+      lenses: "RF24",
+      kinds: ["photo", "video"],
+      order: 4,
+    });
+    const bare = folderFacts("/p/x", [
+      read("/p/x/a.mp4", { taken: "2025-01-02 10:00:00" }, { kind: "video" }),
+    ]);
+    expect(albumFacts("x", "X", bare, 0)).toMatchObject({
+      place: "[confirm place]",
+      camera: "[confirm camera]",
+      kinds: ["video"],
+    });
+    expect(albumFacts("x", "X", bare, 0)).not.toHaveProperty("lenses");
+    expect(folderFacts("/p/x", [read("/p/x/a.jpg", { town: "Oslo" })])).toMatchObject({
+      towns: [{ town: "Oslo" }],
+      cover: "a.jpg",
+    });
+    expect(folderFacts("/p/x", [])).toMatchObject({ cover: undefined, towns: [] });
+    expect(projectFacts("Desk", f, ["plans"], 2)).toMatchObject({
+      order: 3,
+      year: 2024,
+      tags: ["plans"],
+    });
+    expect(projectFacts("Desk", undefined, [], 0)).toMatchObject({
+      year: new Date().getFullYear(),
+    });
+  });
+});
+
+describe("tags", { tags: ["smoke"] }, () => {
+  test("typed tags and near-identical ones", () => {
+    expect(tagOf("penguin")).toEqual({ group: "subject", name: "penguin" });
+    expect(tagOf(" People | Mark Kurtz ")).toEqual({ group: "people", name: "Mark Kurtz" });
+    expect(() => tagOf("subject|")).toThrow("is not a tag");
+    expect(tagText({ group: "theme", name: "ice" })).toBe("theme|ice");
+    expect(fold("Sea-Lions")).toBe("sealion");
+    expect(fold("boxes")).toBe("box");
+    expect(lookAlike("penguin", "Penguins")).toBe(true);
+    expect(lookAlike("penguin", "puffin")).toBe(false);
+    expect(lookAlike("glacier", "glaciar")).toBe(true);
+    expect(lookAlike("kayak", "kayaks2")).toBe(false);
+    expect(lookAlike("iceberg", "icebergs")).toBe(true);
+    expect(lookAlike("seal", "teal")).toBe(true);
+    expect(lookAlike("ice", "ace")).toBe(false);
+    expect(lookAlike("mountain", "mountains peak")).toBe(false);
+    expect(lookAlike("elephant", "elephnt")).toBe(true);
+    expect(lookAlike("elephnt", "elephant")).toBe(true);
+  });
+
+  test("counts carry the list's spelling", () => {
+    const counts = tagCounts(
+      [
+        {
+          record: {
+            ...emptyRecord("album", false),
+            files: [imageEntry(1, { tags: { subject: ["Penguin"] } })],
+          } as never,
+        },
+      ],
+      { subject: ["penguin"], people: [], theme: [] },
+    );
+    expect([...counts.subject]).toEqual([["penguin", 1]]);
+  });
+
+  test("joining tags to a file's own", () => {
+    const f = imageEntry(1, { tags: { subject: ["seal"] } }) as never;
+    const t = [{ group: "theme", name: "ice" }] as const;
+    expect(joinTags(f, t, "add")).toMatchObject({ tags: { subject: ["seal"], theme: ["ice"] } });
+    expect(joinTags(f, [{ group: "subject", name: "Seal" }], "add")).toMatchObject({
+      tags: { subject: ["seal"] },
+    });
+    expect(joinTags(f, [], "replace")).not.toHaveProperty("tags");
+  });
+
+  test("rules round trip through their words", () => {
+    const rule = parseRule(
+      "4+ stars, label Red or Green, keyword birds, keyword sky, not private, not x",
+    );
+    expect(ruleText(rule)).toBe(
+      "4+ stars, label Red or Green, keyword birds, keyword sky, not private, not x",
+    );
+    expect(parseRule("every file")).toEqual({});
+    expect(() => parseRule("9+ stars")).toThrow('"9+ stars" is not part of a rule');
+    expect(() => parseRule("loud")).toThrow("is not part of a rule");
+  });
+});
+
+describe("items' own files", { tags: ["sanity"] }, () => {
+  test("where each kind's file is", () => {
+    const c = join(site, "src/content");
+    expect(itemFileOf({ kind: "album", slug: "x" })).toBe(join(c, "studio/x.yaml"));
+    expect(itemFileOf({ kind: "recipe", slug: "x" })).toBe(join(c, "recipes/x.cook"));
+    expect(itemFileOf({ kind: "gallery", slug: "x" })).toBeUndefined();
+    expect(itemFileOf({ kind: "post", slug: "nope" })).toBeUndefined();
+    mkdirSync(join(c, "posts/2026-12-my-post"));
+    writeFileSync(join(c, "posts/2026-12-my-post/index.mdx"), "---\ntitle: Mine\n---\n\nWords.\n");
+    expect(itemFileOf({ kind: "post", slug: "my-post" })).toBe(
+      join(c, "posts/2026-12-my-post/index.mdx"),
+    );
+    rmSync(join(c, "posts"), { recursive: true });
+    expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
+  });
+
+  test("edits facts in place, keeping comments and the body", () => {
+    const c = join(site, "src/content");
+    const post = join(c, "posts/2026-12-my-post/index.mdx");
+    mkdirSync(join(c, "posts/2026-12-my-post"));
+    writeFileSync(post, "---\n# a comment\ntitle: Mine\nexcerpt: Old\n---\n\nWords.\n");
+    editFacts(post, { title: "Yours", excerpt: null });
+    expect(readFileSync(post, "utf8")).toBe("---\n# a comment\ntitle: Yours\n---\n\nWords.\n");
+    const moved = renameItemFile(
+      { kind: "post", slug: "my-post", path: "blog/posts/my-post" },
+      "our-post",
+    );
+    expect(moved).toBe(join(c, "posts/2026-12-our-post/index.mdx"));
+    writeFileSync(join(c, "projects/bare.md"), "---\ntitle: Bare\n---");
+    expect(readFacts(join(c, "projects/bare.md"))).toEqual({ title: "Bare" });
+    writeFileSync(join(c, "projects/none.md"), "title: none");
+    expect(() => readFacts(join(c, "projects/none.md"))).toThrow(
+      "no front matter between --- lines",
+    );
+    writeFileSync(join(c, "studio/list.yaml"), "- a\n");
+    expect(readFacts(join(c, "studio/list.yaml"))).toEqual({});
+    expect(() => editFacts(join(c, "studio/list.yaml"), { a: 1 })).toThrow(
+      "its facts are not a map",
+    );
+    rmSync(join(c, "studio/list.yaml"));
+    writeItemFile(join(c, "talks/new-talk.yaml"), { id: "new-talk" });
+    expect(readFileSync(join(c, "talks/new-talk.yaml"), "utf8")).toBe("id: new-talk\n");
+    const talk = renameItemFile(
+      { kind: "talk", slug: "new-talk", path: "professional/speaking/new-talk" },
+      "old-talk",
+    );
+    expect(readFileSync(talk, "utf8")).toBe("id: old-talk\n");
+    writeItemFile(join(c, "talks/b.yaml"), { id: "b" });
+    expect(() =>
+      renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
+    ).toThrow("is there already");
+    writeItemFile(join(c, "recipes/r.cook"), { title: "R" });
+    renameItemFile({ kind: "recipe", slug: "r", path: "lab/recipes/r" }, "s");
+    expect(readFileSync(join(c, "recipes/s.cook"), "utf8")).toBe("---\ntitle: R\n---\n\n\n");
+    writeFileSync(join(c, "studio/odd.yaml"), "title: no order\n");
+    expect(lastOrder("album")).toBeGreaterThan(0);
+  });
+});
+
+describe("records and tag lists", { tags: ["sanity"] }, () => {
+  test("records' text, runs and listing", () => {
+    expect(allRecords()).toEqual([]);
+    const r = withRun(
+      emptyRecord("album", true),
+      "media catalog new",
+      [],
+      new Date("2026-12-15T10:00:00.123Z"),
+    );
+    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media catalog new" }]);
+    expect(recordText("studio/albums/x", { ...r, order: "name" })).toBe(
+      '# studio/albums/x: its files and history, written by the media command (media catalog, media sync).\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: media catalog new\n',
+    );
+    expect(
+      quoteAmbiguous(new Document({ a: "yes", b: "2026-01-02", c: "2026", d: 1 })).toString(),
+    ).toBe('a: yes\nb: "2026-01-02"\nc: "2026"\nd: 1\n');
+    expect(itemOf("/lab/projects/desk/", "h")).toEqual({
+      kind: "project",
+      slug: "desk",
+      path: "lab/projects/desk",
+    });
+    expect(siteDir()).toBe(site);
+    vi.unstubAllEnvs();
+    expect(siteDir()).toMatch(/apps\/web$/);
+  });
+
+  test("tag lists in a labels file with none", () => {
+    writeFileSync(join(site, "src/content/labels.yaml"), "# labels\nother: 1\n");
+    expect(readTagLists()).toEqual({ subject: [], people: [], theme: [] });
+    writeTagLists({ subject: ["seal"], people: [], theme: [] });
+    expect(readFileSync(join(site, "src/content/labels.yaml"), "utf8")).toBe(
+      "# labels\nother: 1\nmedia:\n  subject:\n    - seal\n  people: []\n  theme: []\n",
+    );
+  });
+
+  test("a file's line in show", () => {
+    expect(
+      fileLine({ ...imageEntry(7), draft: true, place: { country: "Chile" } } as never, false),
+    ).toBe(" 07  image  draft         IMG_0007.jpg    Chile");
+  });
+});

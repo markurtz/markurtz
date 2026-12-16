@@ -11,11 +11,13 @@
  */
 
 import { commandHelp, type Group, groupHelp, parse, toolHelp, UsageError } from "./shared/args.ts";
+import { catalogGroup } from "./catalog/index.ts";
 import { metaGroup } from "./meta/index.ts";
+import { terminalAsk, Unanswered } from "./shared/ask.ts";
 import { EXIT, Output, type Sink } from "./shared/output.ts";
 
 /** Every group, in the order help lists them. */
-export const GROUPS: readonly Group[] = [metaGroup];
+export const GROUPS: readonly Group[] = [metaGroup, catalogGroup];
 
 const isHelp = (word: string | undefined): boolean =>
   word === undefined || word === "--help" || word === "-h" || word === "help";
@@ -25,6 +27,7 @@ export const main = async (
   args: readonly string[],
   out: Sink = process.stdout,
   err: Sink = process.stderr,
+  ask: (question: string) => Promise<boolean | undefined> = terminalAsk,
 ): Promise<number> => {
   const json = args.includes("--json");
   const output = new Output({ json, quiet: args.includes("--quiet") }, out, err);
@@ -56,11 +59,15 @@ export const main = async (
       out.write(`${commandHelp(group, command)}\n`);
       return EXIT.ok;
     }
-    return await command.run({ ...parsed, output });
+    return await command.run({ ...parsed, output, ask, line: ["media", ...args].join(" ") });
   } catch (error) {
     if (error instanceof UsageError) {
       err.write(`media: ${error.message}\nSee \`${error.hint}\`.\n`);
       return EXIT.usage;
+    }
+    if (error instanceof Unanswered) {
+      err.write(`media: ${error.message}\n`);
+      return EXIT.unanswered;
     }
     err.write(`media: ${(error as Error).message}\n`);
     return EXIT.failed;

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A talk card: its recording, or the Speaking cover linking its event; a
-// talk with both links its event under the venue.
+// A talk card, on the sized card base with no frame: its recording, or its picture; the whole card
+// follows its link (the recording plays, else the event page opens); a talk with both links its
+// event under the venue.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { buildTalk } from "../../helpers/builders";
-import { eventLabel, fill } from "../../../src/lib/cards";
 
 const card = async (props: Record<string, unknown>, withId = true): Promise<HTMLElement> =>
   (await mountSample("TalkCard.astro", { talk: buildTalk(props), withId })).querySelector(
-    "article.talk",
+    "article.gc--bare",
   ) as HTMLElement;
 
 describe("TalkCard", { tags: ["sanity"] }, () => {
@@ -19,18 +19,29 @@ describe("TalkCard", { tags: ["sanity"] }, () => {
     expect(c.id).toBe("a-talk");
     expect(c.querySelector("a.video[data-yt]")?.getAttribute("data-yt")).toBe("abcdefghijk");
     expect(c.querySelector(".talk-event")).toBeNull();
+    // The title plays the same video, and without script leads to it on YouTube.
+    const title = c.querySelector(".tile-title a.stretch") as HTMLElement;
+    expect(title.hasAttribute("data-plays")).toBe(true);
+    expect(title.getAttribute("href")).toBe("https://www.youtube.com/watch?v=abcdefghijk");
   });
 
-  test("a talk with no recording links its event from the cover", async () => {
-    const talk = { yt: undefined, event: "https://event.test/" };
-    const c = await card(talk, false);
+  test("a talk with no recording leads to its event from the whole card", async () => {
+    const c = await card({ yt: undefined, event: "https://event.test/" }, false);
     expect(c.hasAttribute("id")).toBe(false);
-    const a = c.querySelector("a.video--event") as HTMLElement;
+    expect(c.querySelector(".video--event a, a.video")).toBeNull();
+    const a = c.querySelector(".tile-title a.stretch") as HTMLElement;
     expect(a.getAttribute("href")).toBe("https://event.test/");
-    expect(a.getAttribute("aria-label")).toBe(
-      fill("talk.openEvent", { label: eventLabel(buildTalk(talk)), title: "A talk" }),
-    );
+    expect(a.hasAttribute("data-plays")).toBe(false);
     expect(c.querySelector(".talk-event a")?.getAttribute("href")).toBe("https://event.test/");
+  });
+
+  test("a talk with only slides leads to them; one with nowhere to go is not a link", async () => {
+    const slides = await card({ yt: undefined, slides: "papers/a.pdf" });
+    expect(slides.querySelector(".tile-title a")?.getAttribute("href")).toContain("papers/a.pdf");
+    expect(slides.querySelector(".talk-soon")).not.toBeNull();
+    const none = await card({ yt: undefined });
+    expect(none.querySelector(".tile-title a")).toBeNull();
+    expect(none.querySelector(".tile-title")?.textContent?.trim()).toBe("A talk");
   });
 
   test("a keynote shows its video; one with both links its event under the venue", async () => {

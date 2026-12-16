@@ -36,7 +36,7 @@ describe("BlogListPage", { tags: ["sanity"] }, () => {
     expect(root.querySelector(".tab-band [aria-current=page]")?.textContent?.trim()).toMatch(
       /^Posts/,
     );
-    expect(root.querySelector(".empty-state")).toBeNull();
+    expect(root.querySelector(".empty-state:not([data-empty])")).toBeNull();
     expect(root.querySelectorAll("article").length).toBeGreaterThan(20);
   });
 });

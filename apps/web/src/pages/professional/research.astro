@@ -2,23 +2,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Research list, with the Professional blog strip at its foot.
+// The Research list, sorted by time, name or citations, with the latest research posts at its
+// foot.
 import ListPage from "../../components/ListPage.astro";
 import PostStrip from "../../components/PostStrip.astro";
 import ProfileButtons from "../../components/ProfileButtons.astro";
 import SectionTabs from "../../components/SectionTabs.astro";
 import Base from "../../layouts/Base.astro";
-import { pageCopy } from "../../lib/content";
+import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { researchItems } from "../../lib/items";
+import { CITED_SORT, researchItems, roleFilters } from "../../lib/items";
 
 Astro.locals.ctx = pageContext("professional/research/");
 const copy = pageCopy("research");
-// The header's button opens the Google Scholar profile in a new tab.
 ---
 
 <Base>
-  <ListPage copy={copy} items={researchItems(Astro.locals.ctx)} view="rc">
+  <ListPage
+    copy={copy}
+    items={researchItems()}
+    more={roleFilters(content.research.map((p) => p.org))}
+    own={CITED_SORT}
+    icon="research"
+    view="rc"
+  >
     <ProfileButtons slot="actions" />
     <SectionTabs slot="before" section="professional" />
     <PostStrip section="professional" sub="research" />

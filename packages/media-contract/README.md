@@ -10,11 +10,12 @@ What the media tools write and the site and the client Worker read: names, shape
 ```ts
 import { keys, viewOf } from "@markurtz/media-contract/gallery";
 import { signToken, verifyToken } from "@markurtz/media-contract/token";
+import { recordSchema, shownFiles } from "@markurtz/media-contract/records";
 ```
 
 ## Development
 
-Plain functions with no dependencies, so they run in a browser, a Worker and Node alike. Its tests run in `mise run test --block packages`. A change here can change how files already in a bucket, or links already sent, are read: keep the old ones working.
+Plain functions that run in a browser, a Worker and Node alike; only `records.ts` has a dependency (zod, for the records' schema). Its tests run in `mise run test --block packages`. A change here can change how files already in a bucket, or links already sent, are read: keep the old ones working.
 
 ## Files
 
@@ -23,4 +24,5 @@ Plain functions with no dependencies, so they run in a browser, a Worker and Nod
 | `src/files.ts` | The names of a photo's and a film's files on the media host |
 | `src/gallery.ts` | A client gallery's shape, its files' places in the private bucket, and the part of it one link sees |
 | `src/token.ts` | Signing and checking client and share links |
+| `src/records.ts` | Items' media records (`src/content/media/<page path>.yaml`): page paths, file numbers and keys, the record's schema, and the order an item's page shows its files in |
 | `tests/` | Each file's tests |

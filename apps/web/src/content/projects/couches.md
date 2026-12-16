@@ -3,7 +3,7 @@ order: 7
 title: Couches
 desc: IKEA couches rebuilt with wooden side frames and shelves.
 year: 2019
-img: lab/projects/couches/01
+type: woodworking
 tags:
   - furniture
 priority: 1

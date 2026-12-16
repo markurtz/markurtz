@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A photo by key: a local photo through astro:assets, a placeholder,
-// YouTube's thumbnail, or the media host; its alt from the page or else media.yaml. A photo with a
+// YouTube's thumbnail, or the media host; its alt from the page or else its record. A photo with a
 // blurred preview sits over it in a .pic wrapper.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
@@ -13,11 +13,11 @@ import { localPhoto } from "../../../src/lib/assets";
 const PHOTO = "img:not(.pic-blur)";
 
 describe("Img", { tags: ["sanity"] }, () => {
-  test("a photo on the media host takes media.yaml's alt and loads lazily", async () => {
+  test("a photo on the media host takes its record's alt and loads lazily", async () => {
     const img = (await mountSample("Img.astro", { alt: undefined })).querySelector(
       PHOTO,
     ) as HTMLElement;
-    expect(img.getAttribute("alt")).toBe(imageByKey("studio/antarctica/01").alt);
+    expect(img.getAttribute("alt")).toBe(imageByKey("studio/albums/antarctica/01").alt);
     expect(img.getAttribute("srcset")).toBeTruthy();
     expect(img.getAttribute("sizes")).toBe("100vw");
     expect(img.getAttribute("loading")).toBe("lazy");
@@ -52,7 +52,7 @@ describe("Img", { tags: ["sanity"] }, () => {
     expect(img.closest(".pic")).toBeNull();
   });
 
-  test.each(["studio/antarctica/01", "site/avatar"])(
+  test.each(["studio/albums/antarctica/01", "site/avatar"])(
     "%s sits over its blurred preview, hidden from assistive tech",
     async (key) => {
       const body = await mountSample("Img.astro", { key, alt: "A photo", cls: "" });
@@ -92,7 +92,7 @@ describe("Img", { tags: ["sanity"] }, () => {
     },
   );
 
-  test("a photo kept in the repo that media.yaml marks a placeholder shows the placeholder", async () => {
+  test("a photo kept in the repo that photos.yaml marks a placeholder shows the placeholder", async () => {
     const avatar = imageByKey("site/avatar") as {
       placeholder?: boolean;
       preview?: string | undefined;

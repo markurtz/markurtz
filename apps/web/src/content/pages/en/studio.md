@@ -5,6 +5,7 @@ lede: Photos and films from the places I've been lucky enough to reach, Antarcti
 strings:
   noun: albums
   label: Albums
+  filter-region: Region
   galleries: Your galleries
   galleriesNote: Private · Saved on this browser only
   showAll: Show all

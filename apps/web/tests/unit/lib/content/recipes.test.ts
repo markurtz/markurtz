@@ -11,11 +11,13 @@ import { tempDir } from "@markurtz/testing/fs";
 import { readCollections, readLabels } from "../../../../src/lib/content/files";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
+import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 import {
   linkRecipes,
   readRecipe,
   readRecipes,
   readWeights,
+  withPhotos,
   type Recipe,
 } from "../../../../src/lib/content/recipes";
 
@@ -212,9 +214,11 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     expect(() => readRecipes(root, labels, gear)).toThrow(/A spoon/);
   });
 
-  test("photo numbers media:studio --prune retired are allowed in the facts", () => {
-    expect(read("Toast @bread{2}.", `${FACTS}\nretired: [1, 3]`).retired).toEqual([1, 3]);
-    expect(issuesOf("Toast @bread{2}.", `${FACTS}\nretired: [0]`)[0]).toMatch(/^retired\.0: /);
+  test("a recipe's photo and retired numbers are its media record's, not its facts'", () => {
+    expect(issuesOf("Toast @bread{2}.", `${FACTS}\nretired: [1, 3]`)[0]).toMatch(/retired/);
+    expect(issuesOf("Toast @bread{2}.", `${FACTS}\nimage: lab/recipes/toast/01`)[0]).toMatch(
+      /image/,
+    );
   });
 
   test("a recipe's own cup weights are kept, and default to none", () => {
@@ -310,5 +314,44 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
     const empty = tempDir();
     writeFileSync(join(empty, "weights.yaml"), "");
     expect(readWeights(empty)).toEqual({});
+  });
+});
+
+/** Two of the real recipes. */
+const list = () => readRecipes("src/content", readLabels()).slice(0, 2);
+/** A recipe record whose cover is picture n. */
+const record = (n: number) =>
+  buildRecord({ kind: "recipe", files: [buildRecordFile({ n })], cover: n });
+/** withPhotos with a stray recipe record, live or draft. */
+const stray = (live: boolean) => () =>
+  withPhotos(list(), {
+    records: new Map(live ? [["lab/recipes/nowhere", record(1)]] : []),
+    drafts: new Set(live ? [] : ["lab/recipes/nowhere"]),
+  });
+
+describe("withPhotos", { tags: ["sanity"] }, () => {
+  test("a recipe takes its photo from its record's cover; one with none has no photo", () => {
+    const [a, b] = list();
+    const path = `lab/recipes/${a?.slug}`;
+    const out = withPhotos(list(), { records: new Map([[path, record(3)]]), drafts: new Set() });
+    expect(out[0]?.image).toBe(`${path}/03`);
+    expect(out[1]?.slug).toBe(b?.slug);
+    expect(out[1]?.image).toBeUndefined();
+  });
+
+  test("a draft record leaves its recipe out", () => {
+    const [a] = list();
+    const out = withPhotos(list(), {
+      records: new Map(),
+      drafts: new Set([`lab/recipes/${a?.slug}`]),
+    });
+    expect(out.map((r) => r.slug)).not.toContain(a?.slug);
+  });
+
+  test("a recipe record for no recipe fails and names it, live or draft", () => {
+    for (const live of [true, false]) {
+      expect(stray(live)).toThrow(ContentError);
+      expect(stray(live)).toThrow(/lab\/recipes\/nowhere\.yaml: no recipe "nowhere"/);
+    }
   });
 });

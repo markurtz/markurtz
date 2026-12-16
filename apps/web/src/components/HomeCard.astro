@@ -8,6 +8,7 @@ import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
+import Logo from "./Logo.astro";
 import LogoInk from "./LogoInk.astro";
 import TagLabel from "./TagLabel.astro";
 import { artImage } from "../lib/assets";
@@ -36,6 +37,7 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
         <img class="hm-fl" src={FIELD_LIGHT.src} width={640} height={384} alt="" loading="lazy" />
         <img class="hm-fd" src={FIELD.src} width={640} height={384} alt="" loading="lazy" />
         <LogoInk logo={media.logo} cls="hm-logo" />
+        <Logo name={media.logo} cls="hm-logo hm-logo-col" />
       </div>
     )}
     {play && (
