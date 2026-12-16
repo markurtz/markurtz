@@ -237,6 +237,10 @@
   padding: 0;
   list-style: none;
 }
+/* Card-size chips (About's profiles, Toolkit) sit further apart */
+.chips--cards {
+  gap: 12px;
+}
 .chip--off {
   min-height: 28px;
   padding: 0 10px;

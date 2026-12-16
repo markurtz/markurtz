@@ -86,7 +86,7 @@ export const ui = {
     "viewer.film": "Film",
     "viewer.photo": "Photo {n}",
     "viewer.filmOf": "{caption} film",
-    "contact.linkedin": "Get in touch on LinkedIn",
+    "contact.touch": "Get in touch",
     "footer.licenses": "Code Apache-2.0 · Photos CC BY-NC · Writing and brand © Mark Kurtz",
     "feed.rss": "Blog",
     "feed.atom": "Blog (Atom)",
