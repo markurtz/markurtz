@@ -81,12 +81,15 @@ export const placeOf = (p: Picture): RecordFile["place"] => {
 export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
   TAG_GROUPS.flatMap((group) => facts[group].map((name) => ({ group, name })));
 
-/** What a picture lacks that the site needs: a time and its zone, a place, and alt text. */
-export const gapsOf = (p: Picture): string[] => [
+/**
+ * What a picture lacks that the site needs: a time and its zone, a place, and alt text (which
+ * the record may have already, from `media catalog set --alt`).
+ */
+export const gapsOf = (p: Picture, before?: RecordFile): string[] => [
   ...(p.facts.taken ? [] : ["time"]),
   ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
   ...(p.facts.town || p.facts.country ? [] : ["place"]),
-  ...(p.facts.alt ? [] : ["alt text"]),
+  ...(p.facts.alt || before?.alt ? [] : ["alt text"]),
 ];
 
 /** A picture's web copies as the record keeps them. */

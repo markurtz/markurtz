@@ -107,6 +107,10 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
     expect(
       gapsOf(pic({ taken: "2024-12-28 09:25:01", zone: "-03:00", town: "Ushuaia", alt: "Ice" })),
     ).toEqual([]);
+    const before = { alt: "From the record" } as RecordFile;
+    expect(
+      gapsOf(pic({ country: "Chile", taken: "2024-12-28 09:25:01", zone: "Z" }), before),
+    ).toEqual([]);
   });
 });
 

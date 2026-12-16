@@ -217,7 +217,7 @@ const sendItem = async (
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const gaps: Record<string, string[]> = {};
   for (const s of todo) {
-    const g = gapsOf(s.candidate as Picture);
+    const g = gapsOf(s.candidate as Picture, s.before);
     if (g.length) gaps[(s.candidate as Picture).name] = g;
   }
   const newTags = learnTags(
