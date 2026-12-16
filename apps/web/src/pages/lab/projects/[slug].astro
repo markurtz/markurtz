@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One Lab project's page (src/content/projects/<slug>.md): its photo or video, its words from the
-// file's body with its plans and code below the build, its facts and more projects.
+// file's body with its plans and code below the build, its downloads (PDFs, 3D, CAD and data files
+// from its media record), its facts and more projects.
 import type { GetStaticPaths } from "astro";
 import { getEntry, render } from "astro:content";
 import Ext from "../../../components/Ext.astro";
@@ -18,7 +19,7 @@ import ToolkitCard from "../../../components/ToolkitCard.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { projectField, projectSmall } from "../../../lib/cards";
+import { downloadLine, projectField, projectSmall } from "../../../lib/cards";
 import type { Project } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
@@ -109,6 +110,21 @@ const related = labProjects()
               <Ext />
             </a>
           </p>
+        )}
+        {w.downloads && (
+          <>
+            <h2>{t("lab.downloads")}</h2>
+            <ul class="downloads" role="list">
+              {w.downloads.map((d) => (
+                <li>
+                  <a href={d.href} download={d.name}>
+                    {d.title ?? d.name}
+                  </a>
+                  <span class="muted">{downloadLine(d)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
       <aside class="detail-side" aria-label={t("lab.facts")}>

@@ -2,14 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Matching a folder's pictures with an item's record, by fingerprint, so no state is kept on the
+ * Matching a folder's files with an item's record, by fingerprint, so no state is kept on the
  * Mac. Each file gets one outcome:
  *
- * - new: a picture the item has never had; it takes the next free number.
- * - re-edited: a picture of the same name with new pixels; new web copies go up.
+ * - new: a file the item has never had; it takes the next free number.
+ * - re-edited: a file of the same name with new pixels (or bytes); new web copies go up.
  * - renamed: a new name for pixels already published.
  * - details changed: the same pixels with new facts; the record changes and nothing goes up.
- * - repaired: the same pixels, but the host lacks a web copy (or the copies are made a new way).
+ * - repaired: the same pixels, but the host lacks a web copy (or the copies are made a new way,
+ *   or a download's new name needs a new address).
  * - same: nothing changed.
  * - missing: in the record, gone from the folder; reported and left alone.
  *
@@ -18,7 +19,7 @@
  * @module
  */
 
-import { imageFile } from "@markurtz/media-contract/files";
+import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
   type MediaRecord,
@@ -26,13 +27,13 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 
-/** A picture in the folder, read and fingerprinted. */
+/** A file in the folder, read and fingerprinted. */
 export interface Candidate {
-  /** The picture that goes up. */
+  /** The file that goes up. */
   readonly file: string;
   /** Its file name. */
   readonly name: string;
-  /** A sha256 of its pixels. */
+  /** A sha256 of its pixels (pictures and films) or of the whole file. */
   readonly fingerprint: string;
   /** Its capture time, `YYYY-MM-DD HH:MM:SS`, for numbering new files in time order. */
   readonly taken?: string | undefined;
@@ -45,7 +46,7 @@ export interface Step<C extends Candidate = Candidate> {
   readonly outcome: Outcome;
   /** Its number in the item: a new file's is given here. */
   readonly n: number;
-  /** The picture in the folder; none for a missing file. */
+  /** The file in the folder; none for a missing file. */
   readonly candidate?: C;
   /** The record's file before the run; none for a new file. */
   readonly before?: RecordFile;
@@ -53,7 +54,7 @@ export interface Step<C extends Candidate = Candidate> {
 
 /** What a run would do to one item. */
 export interface Diff<C extends Candidate = Candidate> {
-  /** Every file's outcome: the folder's pictures that pass, then the record's missing files. */
+  /** Every file's outcome: the folder's files that pass, then the record's missing files. */
   readonly steps: readonly Step<C>[];
   /** Published files whose picture no longer passes the rule. */
   readonly notPassing: readonly RecordFile[];
@@ -69,16 +70,28 @@ export const stable = (value: unknown): string =>
       : v,
   );
 
-/** The host keys of a file's web copies. */
-export const copiesOf = (path: string, f: RecordFile): string[] =>
-  (f.widths ?? []).map((w) => imageFile(fileKey(path, f.n), f.version, w));
+/**
+ * The host keys of a file's web copies: a picture's widths; a film's copies and poster; a PDF
+ * itself and its cover's widths; a download itself.
+ */
+export const copiesOf = (path: string, f: RecordFile): string[] => {
+  const key = fileKey(path, f.n);
+  const widths = (f.widths ?? []).map((w) => imageFile(key, f.version, w));
+  if (f.kind === "video")
+    return [
+      ...(f.copies ?? []).map((c) => filmFile(key, f.version, c)),
+      posterFile(key, f.version),
+    ];
+  if (f.kind === "image") return widths;
+  return [downloadFile(key, f.version, f.name), ...widths];
+};
 
 /**
- * Matches a folder's pictures with an item's record.
+ * Matches a folder's files with an item's record.
  *
  * @param path The item's page path.
  * @param record Its record.
- * @param candidates The folder's pictures, passing the rule or not.
+ * @param candidates The folder's files, passing the rule or not.
  * @param on What the run must know of a known file: the version its copies should have, the
  *   record's file as the run would write it (to see if its details changed), and whether the
  *   host has its copies.
@@ -124,7 +137,9 @@ export const diffItem = <C extends Candidate>(
     const outcome: Outcome =
       before.fingerprint !== c.fingerprint
         ? "re-edited"
-        : before.version !== on.version(c) || copiesOf(path, before).some((k) => !on.hosted(k))
+        : before.version !== on.version(c) ||
+            // A download's address carries its name, so a new name must go up too.
+            copiesOf(path, on.entry(c, before)).some((k) => !on.hosted(k))
           ? "repaired"
           : before.name !== c.name
             ? "renamed"

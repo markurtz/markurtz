@@ -334,8 +334,8 @@ describe("items take their pictures from their media records", { tags: ["sanity"
             n: 2,
             kind: "video",
             duration: "0:30",
-            width: undefined,
-            height: undefined,
+            widths: undefined,
+            copies: [1080],
           }),
         ],
       },
@@ -346,8 +346,7 @@ describe("items take their pictures from their media records", { tags: ["sanity"
       widths: [480, 960, 1600, 2400],
     });
     expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).toMatchObject({
-      width: 1920,
-      height: 1080,
+      copies: [1080],
       duration: "0:30",
     });
     expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).not.toHaveProperty("widths");
@@ -396,6 +395,96 @@ describe("items take their pictures from their media records", { tags: ["sanity"
       width: 800,
     });
     expect(c.media.images.some((m) => m.key === "lab/projects/coffee-table/01")).toBe(false);
+  });
+});
+
+/** A PDF in a record. */
+const doc = (n: number, name: string, more: Record<string, unknown> = {}) =>
+  buildRecordFile({
+    n,
+    kind: "pdf",
+    name,
+    version: "0123abcd",
+    pages: 3,
+    bytes: 1200,
+    widths: [480],
+    ...more,
+  });
+
+describe("PDFs and downloads come from the media records", { tags: ["sanity"] }, () => {
+  test("a project lists its PDFs and files; a paper and a talk take their first PDF", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media.filter((e) => e.data.kind !== "talk" && e.data.kind !== "paper"),
+          {
+            id: "lab/projects/coffee-table",
+            data: buildRecord({
+              kind: "project",
+              next: 4,
+              files: [
+                buildRecordFile({ n: 1 }),
+                doc(2, "Table Plans.pdf", { title: "The plans" }),
+                buildRecordFile({
+                  n: 3,
+                  kind: "file",
+                  name: "top.3mf",
+                  bytes: 90,
+                  type: "model/3mf",
+                  widths: undefined,
+                }),
+              ],
+            }),
+          },
+          {
+            id: "professional/research/bluetooth-occupancy-2016",
+            data: buildRecord({ kind: "paper", next: 2, files: [doc(1, "paper.pdf")] }),
+          },
+          {
+            id: "professional/speaking/what-survives-compression",
+            data: buildRecord({ kind: "talk", next: 2, files: [doc(1, "deck.pdf")] }),
+          },
+        ],
+      }),
+    );
+    const views = c.projects.filter((w) => w.slug === "coffee-table");
+    expect(views.length).toBeGreaterThan(0);
+    for (const w of views)
+      expect(w.downloads).toEqual([
+        {
+          href: "https://media.markurtz.com/lab/projects/coffee-table/02/0123abcd/table-plans.pdf",
+          name: "Table Plans.pdf",
+          title: "The plans",
+          kind: "pdf",
+          bytes: 1200,
+          pages: 3,
+        },
+        {
+          href: "https://media.markurtz.com/lab/projects/coffee-table/03/0123abcd/top.3mf",
+          name: "top.3mf",
+          title: undefined,
+          kind: "file",
+          bytes: 90,
+          pages: undefined,
+        },
+      ]);
+    expect(c.projects.find((w) => w.slug === "pet-shelf")?.downloads).toBeUndefined();
+    expect(c.research.find((p) => p.id === "bluetooth-occupancy-2016")?.pdf).toBe(
+      "https://media.markurtz.com/professional/research/bluetooth-occupancy-2016/01/0123abcd/paper.pdf",
+    );
+    expect(c.talks.find((k) => k.id === "what-survives-compression")?.slides).toMatch(
+      /\/professional\/speaking\/what-survives-compression\/01\/0123abcd\/deck\.pdf$/,
+    );
+  });
+
+  test("a talk with no recording, event page or slides fails", () => {
+    expect(
+      issuesOf(
+        collections({
+          media: REAL.media.filter((e) => e.data.kind !== "talk"),
+        }),
+      ).issues,
+    ).toEqual([expect.stringContaining("what-survives-compression: a talk needs a video (yt)")]);
   });
 });
 

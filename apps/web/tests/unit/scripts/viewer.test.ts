@@ -117,6 +117,27 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
     expect(pos()).toBe("3 / 3");
   });
 
+  test("a film with a 4K copy plays it on a screen wider than 1920 px", () => {
+    const big = document.createElement("ul");
+    big.dataset["gallery"] = "";
+    big.dataset["caption"] = "Iceland";
+    big.dataset["film"] = "/media/v-1080p.mp4";
+    big.dataset["filmBig"] = "/media/v-2160p.mp4";
+    big.dataset["filmPoster"] = "/t/v.jpg";
+    big.innerHTML = photo(8);
+    document.body.append(big);
+    const src = (wide: boolean): string | null | undefined => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && q.includes("1921px") }));
+      press(big.querySelector("a"));
+      const got = dlg.querySelector("video")?.getAttribute("src");
+      dlg.close();
+      vi.unstubAllGlobals();
+      return got;
+    };
+    expect(src(true)).toBe("/media/v-2160p.mp4");
+    expect(src(false)).toBe("/media/v-1080p.mp4");
+  });
+
   test("closes from its close button", () => {
     press(gallery.querySelector("a"));
     press(dlg.querySelector("[data-pv-close]"));
