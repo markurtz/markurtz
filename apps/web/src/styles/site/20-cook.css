@@ -4,11 +4,14 @@
 /* ---------- cooking: the dock as it holds recipes ---------- */
 
 /* The bar: where each recipe is, or its next timer. */
+/* One line however many recipes, so the bar keeps its height; the sheet shows them all. */
 .dock-status {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
   gap: 4px 24px;
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   margin: 0;
   padding: 0;
   list-style: none;

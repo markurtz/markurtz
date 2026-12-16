@@ -37,6 +37,11 @@ const initSet = (set: HTMLElement): void => {
     }
     if (focus) pick.focus();
   };
+  /** Shows a tab the visitor chose, and names it in the address so a reload or a link opens it. */
+  const choose = (pick: HTMLElement, focus = false): void => {
+    show(pick, focus);
+    history.replaceState(history.state, "", `#${pick.getAttribute("aria-controls") ?? ""}`);
+  };
   for (const tab of tabs) {
     tab.setAttribute("role", "tab");
     tab.parentElement?.setAttribute("role", "presentation");
@@ -45,15 +50,14 @@ const initSet = (set: HTMLElement): void => {
     panel?.setAttribute("aria-labelledby", tab.id);
     tab.addEventListener("click", (e) => {
       e.preventDefault();
-      show(tab);
-      history.replaceState(history.state, "", `#${tab.getAttribute("aria-controls") ?? ""}`);
+      choose(tab);
     });
     tab.addEventListener("keydown", (e) => {
       const to = tabFor(e.key, tabs.indexOf(tab), tabs.length);
       if (to === undefined) return;
       e.preventDefault();
       // tabFor stays inside the list.
-      show(tabs[to] as HTMLElement, true);
+      choose(tabs[to] as HTMLElement, true);
     });
   }
   const asked = tabs.find((tab) => `#${tab.getAttribute("aria-controls") ?? ""}` === location.hash);

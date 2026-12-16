@@ -278,6 +278,53 @@
   height: 100%;
   cursor: zoom-in;
 }
+
+/* An album's grid: three columns; a photo's priority sets how many it spans, its shape how tall
+   it is (landscape as many rows as columns, portrait twice that), and later photos fill any gap.
+   Rows are two thirds of a column, so a one-column landscape photo is 3:2. On a narrow album the
+   grid has two columns. Classes from gridClass() in src/lib/ratio.ts. */
+.pg-box {
+  container-type: inline-size;
+}
+.gallery.pgrid {
+  --pg-gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  grid-auto-rows: calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3);
+  gap: var(--pg-gap);
+}
+.gallery.pgrid::after {
+  content: none;
+}
+.pgrid .pg-2 {
+  grid-column: span 2;
+}
+.pgrid .pg-3 {
+  grid-column: span 3;
+}
+.pgrid .pg-1.pg-p,
+.pgrid .pg-2.pg-l {
+  grid-row: span 2;
+}
+.pgrid .pg-3.pg-l {
+  grid-row: span 3;
+}
+.pgrid .pg-2.pg-p {
+  grid-row: span 4;
+}
+@container (max-width: 560px) {
+  .gallery.pgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: calc((100cqi - var(--pg-gap)) / 2 * 2 / 3);
+  }
+  .pgrid .pg-3 {
+    grid-column: span 2;
+  }
+  .pgrid .pg-3.pg-l {
+    grid-row: span 2;
+  }
+}
 .gallery img:not(:where(.pic > img)),
 .gallery span:where(.pic),
 .gallery .art.page-art {
@@ -1262,12 +1309,6 @@
   }
 }
 
-/* An album's Photos and Map switch, above its photos */
-.album-views {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 16px;
-}
 /* Tags: Studio's tag filter and a photo's tags */
 .tag-chip {
   display: inline-flex;

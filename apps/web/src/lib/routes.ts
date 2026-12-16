@@ -12,9 +12,8 @@
 import { fill } from "./cards";
 import { content, pageCopy, recipes, type PageCopy } from "./content";
 import { labProjects } from "./items";
-import { albumMapPath, countriesOf, placePath, placesOf } from "./places";
+import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
-import { useTranslations } from "../i18n/utils";
 import {
   itemAlt,
   itemDescription,
@@ -67,11 +66,11 @@ const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): 
 });
 
 /**
- * Studio's place pages and album maps, from the albums' places as they are now: the places come
+ * Studio's place pages, from the albums' places as they are now: the places come
  * from uploaded photos, so they're worked out each time rather than kept.
  */
-const placeRoutes = (): PageMeta[] => [
-  ...countriesOf().flatMap((c): PageMeta[] => {
+const placeRoutes = (): PageMeta[] =>
+  countriesOf().flatMap((c): PageMeta[] => {
     const country: PageMeta = {
       path: placePath(c),
       title: c.name,
@@ -88,17 +87,7 @@ const placeRoutes = (): PageMeta[] => [
           }))
         : [],
     );
-  }),
-  ...content.studio
-    .filter((s) => placesOf(s).length > 0)
-    .map((s): PageMeta => ({
-      path: albumMapPath(s),
-      title: `${s.title}: ${useTranslations()("map.map")}`,
-      description: workDescription(s),
-      current: "studio/",
-      image: s.photos[0] ?? "",
-    })),
-];
+  });
 
 /** Every page built with the site's layout, in site-map order. */
 export const routes: readonly PageMeta[] = [
@@ -132,15 +121,6 @@ export const routes: readonly PageMeta[] = [
     current: "studio/",
     image: s.photos[0] ?? "",
   })),
-  ...content.studio
-    .filter((s) => placesOf(s).length > 0)
-    .map((s): PageMeta => ({
-      path: albumMapPath(s),
-      title: `${s.title}: ${useTranslations()("map.map")}`,
-      description: workDescription(s),
-      current: "studio/",
-      image: s.photos[0] ?? "",
-    })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({
       path: itemPath(s, which),

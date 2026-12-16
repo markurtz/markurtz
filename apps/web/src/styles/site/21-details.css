@@ -243,6 +243,12 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 .dv-panel[hidden] {
   display: none;
 }
+/* On paper every part prints, one after another, as the tabs don't. */
+@media print {
+  .dv-panel[hidden] {
+    display: block !important;
+  }
+}
 .dv-list {
   display: grid;
   gap: 10px;
@@ -263,7 +269,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 
 /* an album's story, right under its chips */
 .trip-intro--dv {
-  padding-top: clamp(20px, 2.5vw, 28px);
+  padding-block: clamp(20px, 2.5vw, 28px) 0;
 }
 .dv-line a {
   color: inherit;
@@ -280,4 +286,8 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.dv-side-open {
+  display: block;
+  cursor: zoom-in;
 }

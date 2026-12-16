@@ -78,10 +78,11 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector("#guide")?.textContent).toContain(t("fact.materials"));
   });
 
-  test("a project with no words shows no heading", async () => {
+  test("a project with no words or links has no Overview", async () => {
     const { doc } = await renderRoute(FILE, { slug: "pyro-board" });
+    expect(doc.querySelector("#overview")).toBeNull();
     expect(doc.querySelector(".prose h2")).toBeNull();
-    expect(doc.querySelector(".prose")?.textContent?.trim()).toBe("");
+    expect(doc.querySelector('[href="#overview"]')).toBeNull();
   });
 
   test("a project with files in its record lists them to download", async () => {
@@ -118,7 +119,8 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
       () => import("../../../../helpers/pages"),
     );
     const { doc } = await pages.renderRoute(FILE, { slug: "pyro-board" });
-    expect(doc.querySelector('[href="#downloads"] .dv-tab-n')?.textContent).toBe("2");
+    // Its only part, so it shows without a tab bar.
+    expect(doc.querySelector("[data-detail-tabs]")).toBeNull();
     const rows = [...doc.querySelectorAll(".downloads li")].map((li) => [
       li.querySelector("a")?.getAttribute("href"),
       li.querySelector("a")?.getAttribute("download"),

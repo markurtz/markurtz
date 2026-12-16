@@ -10,6 +10,7 @@ import {
   filmRecord,
 } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
+import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
 import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
@@ -87,5 +88,13 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       image: "site/avatar",
       description: "Has a photo.",
     });
+  });
+});
+
+describe("place pages", { tags: ["sanity"] }, () => {
+  test("are worked out from the albums' places as they are now", () => {
+    expect(() => routeMeta("studio/places/italy/naples/")).toThrow(/No route/);
+    withPlaces();
+    expect(routeMeta("studio/places/italy/naples/").title).toBe("Naples");
   });
 });

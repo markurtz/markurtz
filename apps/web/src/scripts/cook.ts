@@ -30,20 +30,39 @@ export const AT_KEY = "cook.at";
 /** Every timer started, by id: what it times and when it ends. */
 export const TIMERS_KEY = "cook.timers";
 
+/**
+ * What this visit wrote, for when the browser won't store it (a private window, a full store): the
+ * dock and its timers then still work until the page is left.
+ */
+const kept = new Map<string, string>();
+let storing = true;
+
+const raw = (key: string): string | null => {
+  if (storing)
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      storing = false;
+    }
+  return kept.get(key) ?? null;
+};
 const read = <T>(key: string, fallback: T): T => {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? "null") as unknown;
+    const v = JSON.parse(raw(key) ?? "null") as unknown;
     return v === null || typeof v !== typeof fallback ? fallback : (v as T);
   } catch {
     return fallback;
   }
 };
 const write = (key: string, value: unknown): void => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Private windows may refuse; the page still works for this visit.
-  }
+  const text = JSON.stringify(value);
+  kept.set(key, text);
+  if (storing)
+    try {
+      localStorage.setItem(key, text);
+    } catch {
+      storing = false;
+    }
 };
 
 /** The dock's slugs. */
@@ -277,8 +296,13 @@ const wire = (): void => {
     } else if (run) stopTimer(run.dataset["dockRun"] as string);
   });
   window.addEventListener("storage", (e) => {
-    if (e.key === TIMERS_KEY) keepTicking();
-    if (e.key === SET_KEY || e.key === DATA_KEY) dock?.render();
+    if (e.key === TIMERS_KEY) {
+      // A timer another tab started again rings here again when it ends.
+      const at = Date.now();
+      for (const [id, t] of Object.entries(readTimers())) if (t.end > at) rang.delete(id);
+      keepTicking();
+    }
+    if (e.key === SET_KEY || e.key === DATA_KEY || e.key === AT_KEY) dock?.render();
     paint();
   });
   keepTicking();
@@ -503,6 +527,50 @@ const stepNode = (
 const timersBefore = (r: CookRecipe, i: number): number =>
   r.steps.slice(0, i).reduce((n, s) => n + s.parts.filter((p) => p.kind === "timer").length, 0);
 
+/**
+ * Makes everything on the page but `el` and the site header inert while `el` covers it, so focus
+ * can't move behind it.
+ *
+ * @returns A function that gives the page back.
+ */
+export const coverAround = (el: HTMLElement): (() => void) => {
+  const made: HTMLElement[] = [];
+  for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement)
+    for (const sib of at.parentElement?.children ?? [])
+      if (
+        sib !== at &&
+        sib instanceof HTMLElement &&
+        !sib.inert &&
+        !sib.matches(".site-head, script, template, [aria-live]") &&
+        !sib.querySelector(".site-head")
+      ) {
+        sib.inert = true;
+        made.push(sib);
+      }
+  return () => {
+    for (const m of made) m.inert = false;
+  };
+};
+
+/** A timer's row: a button that stops it, or clears it once done. */
+const rowFor = (id: string, t: Timer): HTMLLIElement => {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "dock-run";
+  b.dataset["dockRun"] = id;
+  const left = document.createElement("b");
+  left.className = "dock-run-left";
+  const what = document.createElement("span");
+  what.textContent = t.what;
+  const stop = document.createElement("span");
+  stop.className = "vh";
+  stop.textContent = `. ${uiText("recipe.timerStop", { what: t.what })}`;
+  b.append(left, what, stop);
+  li.append(b);
+  return li;
+};
+
 /** The dock's own words: "Cooking Chili", or "Cooking 2 recipes". */
 const dockTitle = (list: readonly CookRecipe[]): string =>
   list.length === 1
@@ -537,6 +605,14 @@ export const initDock = (): Dock | undefined => {
   let list: CookRecipe[] = [];
   let shopping = "";
   let sleep = noop;
+  /** Lets the page under the open sheet be used again. */
+  let wake = noop;
+  /** Esc closes the open sheet wherever focus is. */
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    api.close();
+  };
 
   /** The bar's line for each recipe: its next timer, or its step. */
   const paintStatus = (now: number, timers: Record<string, Timer>): void => {
@@ -561,31 +637,29 @@ export const initDock = (): Dock | undefined => {
     );
   };
 
+  /** Each timer's row in the timers card, by id, kept from tick to tick so focus stays on it. */
+  const rows = new Map<string, HTMLLIElement>();
   /** The timers card: a button for each timer, soonest first, which stops or clears it. */
   const paintRuns = (now: number, timers: Record<string, Timer>): void => {
     const all = Object.entries(timers).toSorted(([, a], [, b]) => a.end - b.end);
-    runs?.replaceChildren(
-      ...all.map(([id, t]) => {
-        const li = document.createElement("li");
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "dock-run";
-        b.dataset["dockRun"] = id;
-        const done = t.end <= now;
-        b.classList.toggle("dock-run--done", done);
-        const left = document.createElement("b");
-        left.className = "dock-run-left";
-        left.textContent = done ? uiText("recipe.timerDone") : clock(t.end - now);
-        const what = document.createElement("span");
-        what.textContent = t.what;
-        const stop = document.createElement("span");
-        stop.className = "vh";
-        stop.textContent = `. ${uiText("recipe.timerStop", { what: t.what })}`;
-        b.append(left, what, stop);
-        li.append(b);
-        return li;
-      }),
-    );
+    for (const id of rows.keys()) if (!(id in timers)) rows.delete(id);
+    const order = all.map(([id, t]) => {
+      const li = rows.get(id) ?? rowFor(id, t);
+      rows.set(id, li);
+      const b = li.firstElementChild as HTMLButtonElement;
+      const done = t.end <= now;
+      b.classList.toggle("dock-run--done", done);
+      (b.firstElementChild as HTMLElement).textContent = done
+        ? uiText("recipe.timerDone")
+        : clock(t.end - now);
+      return li;
+    });
+    // Rows move only when the timers change, not on every tick.
+    if (
+      runs &&
+      (runs.children.length !== order.length || order.some((li, i) => runs.children[i] !== li))
+    )
+      runs.replaceChildren(...order);
     if (quiet) quiet.hidden = all.length > 0;
   };
   const painter = (now: number, timers: Record<string, Timer>): void => {
@@ -682,6 +756,8 @@ export const initDock = (): Dock | undefined => {
       paint();
     },
     open() {
+      // The recipe's page may have changed its scale, units or swaps since the dock last drew.
+      api.render();
       if (!sheet || !list.length) return;
       sheet.hidden = false;
       root.classList.add("dock--open");
@@ -689,6 +765,9 @@ export const initDock = (): Dock | undefined => {
       openBtn?.setAttribute("aria-expanded", "true");
       sleep();
       sleep = keepAwake();
+      wake();
+      wake = coverAround(sheet);
+      document.addEventListener("keydown", onEscape);
       heading?.focus();
     },
     close() {
@@ -700,6 +779,9 @@ export const initDock = (): Dock | undefined => {
       openBtn?.setAttribute("aria-expanded", "false");
       sleep();
       sleep = noop;
+      wake();
+      wake = noop;
+      document.removeEventListener("keydown", onEscape);
       if (inside && !root.hidden) openBtn?.focus();
     },
   };
@@ -713,16 +795,14 @@ export const initDock = (): Dock | undefined => {
   $<HTMLButtonElement>("[data-dock-copy]", root)?.addEventListener("click", () => {
     void navigator.clipboard?.writeText(shopping).then(() => announce(uiText("recipe.copied")));
   });
-  sheet?.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    api.close();
-  });
   dock = api;
   dropDock = () => {
     painters.delete(painter);
     sleep();
     sleep = noop;
+    wake();
+    wake = noop;
+    document.removeEventListener("keydown", onEscape);
     dropDock = noop;
   };
   api.render();
@@ -764,6 +844,13 @@ export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): 
       d?.render();
       d?.open();
     });
+    // A timer started on the page means you're cooking it: the dock shows it, so the timer can be
+    // found again from any page.
+    root.addEventListener("click", (e) => {
+      if (!closest(e, ".rc-timer") || readSet().includes(r.slug)) return;
+      addToDock(r);
+      d?.render();
+    });
   } else if (cook) cook.hidden = true;
   paint();
 };
@@ -778,6 +865,8 @@ export const resetCook = (): void => {
   dock = undefined;
   dockRoot = undefined;
   dropDock = noop;
+  kept.clear();
+  storing = true;
   painters.clear();
   rang.clear();
   clearInterval(ticking);

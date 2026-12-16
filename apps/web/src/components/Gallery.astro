@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Photos in justified rows: each photo grows by its aspect ratio, so rows end flush. Each opens the
+// Photos in justified rows: each photo grows by its aspect ratio, so rows end flush; or, with
+// `grid`, in an album's three-column grid sized by each photo's priority and shape. Each opens the
 // photo viewer, which shows the file in data-full; without JavaScript a photo links to its own page
 // (or to its file, where it has no page). A work's film joins the viewer's set first. `nested`
 // leaves the viewer set to the timeline around it.
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
-import { ratioClass, type GalleryItem } from "../lib/gallery";
+import { gridClass, ratioClass, type GalleryItem } from "../lib/gallery";
+import { content } from "../lib/content";
 import { dims, unmark } from "../lib/html";
 import type { ItemLink, Which } from "../lib/studio";
 
@@ -20,6 +22,8 @@ interface Props {
   alt?: (n: number) => string;
   film?: { readonly key: string } | null;
   links?: ((which: Which) => ItemLink) | undefined;
+  /** An album's grid rather than justified rows. */
+  grid?: boolean;
 }
 
 const {
@@ -29,7 +33,11 @@ const {
   alt = (n: number) => fill("gallery.alt", { caption, n: n + 1 }),
   film = null,
   links,
+  grid = false,
 } = Astro.props;
+/** Each photo's priority in the grid, by key. */
+const priorityOf = (key: string): number =>
+  content.media.images.find((i) => i.key === key)?.priority ?? 1;
 const { ctx } = Astro.locals;
 const f = film ? ctx.film(film.key) : null;
 const filmAttrs =
@@ -44,7 +52,7 @@ const filmAttrs =
 ---
 
 <ul
-  class="gallery"
+  class:list={["gallery", { pgrid: grid }]}
   role="list"
   data-gallery={nested ? undefined : ""}
   data-caption={nested ? undefined : unmark(caption)}
@@ -55,7 +63,11 @@ const filmAttrs =
     const link = links?.(n + 1);
     const full = ctx.src(key);
     return (
-      <li class={ratioClass(w / h)}>
+      <li
+        class={
+          grid ? `${ratioClass(w / h)} ${gridClass(w / h, priorityOf(key))}` : ratioClass(w / h)
+        }
+      >
         <a
           href={link?.local ?? full}
           data-full={full}

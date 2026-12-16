@@ -405,13 +405,35 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect((dlg.querySelector("[data-pv-acts]") as HTMLElement).hidden).toBe(true);
   });
 
-  test("a photo link outside any gallery opens nothing, and a page with no gallery gets no viewer", () => {
+  test("a photo link outside any gallery opens on its own, with no arrows or strip", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<a id="stray" href="/media/z.jpg" data-lightbox>Z</a>`,
+      `<a id="stray" href="/media/z.jpg" data-caption="Z" data-lightbox><img src="/t/z.jpg" alt="Zion"></a>`,
     );
     press(document.getElementById("stray"));
+    expect(dlg.open).toBe(true);
+    expect(pos()).toBe("1 / 1");
+    expect(dlg.querySelector<HTMLElement>(".pv-l")?.hidden).toBe(true);
+    expect(dlg.querySelector<HTMLElement>(".pv-r")?.hidden).toBe(true);
+    expect(dlg.querySelector<HTMLElement>(".pv-strip")?.hidden).toBe(true);
+    key("ArrowRight");
+    expect(pos()).toBe("1 / 1");
+  });
+
+  test("a picture in an article's words opens on its own; one inside a link is left to the link", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="prose"><img id="inline" src="/t/p.jpg" alt="A bench" width="40" height="30"><a href="/x/"><img id="linked" src="/t/q.jpg" alt=""></a></div>`,
+    );
+    press(document.getElementById("linked"));
     expect(dlg.open).toBe(false);
+    press(document.getElementById("inline"));
+    expect(dlg.open).toBe(true);
+    expect(dlg.querySelector("img[data-src], .pv-frame img")?.getAttribute("alt")).toBe("A bench");
+    expect(dlg.querySelector<HTMLElement>(".pv-strip")?.hidden).toBe(true);
+  });
+
+  test("a page with no picture gets no viewer", () => {
     const before = document.querySelectorAll("dialog.pv").length;
     const saved = [...document.body.childNodes];
     document.body.replaceChildren();
