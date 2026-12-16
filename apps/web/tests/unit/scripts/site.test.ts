@@ -20,6 +20,21 @@ describe("initSite", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("a Share menu that fails to load stays hidden, and the page goes on", async () => {
+    vi.resetModules();
+    vi.doMock("../../../src/scripts/share", () => {
+      throw new Error("offline");
+    });
+    const site = await import("../../../src/scripts/site");
+    document.body.innerHTML = `<main><div data-share hidden></div></main>`;
+    expect(() => site.initSite()).not.toThrow();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(document.querySelector("[data-share]")?.hasAttribute("hidden")).toBe(true);
+    vi.doUnmock("../../../src/scripts/share");
+  });
+
   test("a page brought in by a tab band sets up its list again", () => {
     document.body.innerHTML = `<main><section data-list data-noun="posts"><p data-count></p></section></main>`;
     initPage();
