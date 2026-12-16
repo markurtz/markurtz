@@ -106,8 +106,16 @@ export const proxy = ({ allowed, refused }: Options): Server => {
     req.pipe(upstream);
   });
   server.on("connect", (req: IncomingMessage, client: Socket, head: Buffer) => {
-    const { host, port } = target(req.url ?? "");
     client.on("error", () => client.destroy());
+    let host: string;
+    let port: number;
+    try {
+      ({ host, port } = target(req.url ?? ""));
+    } catch {
+      // Not a host and port: answered, never a crash that takes every job's network down.
+      client.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
+      return;
+    }
     if (!allows(host)) {
       refused(host);
       const body = refusal(host);
