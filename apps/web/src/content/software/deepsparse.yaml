@@ -7,6 +7,7 @@ role: Co-creator
 lang: Python
 year: 2021
 status: Archived
+stars: 3152
 tags:
   - sparsity
   - inference
@@ -14,5 +15,3 @@ org: neural-magic
 size: s
 order: 8
 logo: deepsparse
-logoFrom:
-  light: https://neuralmagic.com/wp-content/uploads/2024/03/icon_DeepSparse-005.png

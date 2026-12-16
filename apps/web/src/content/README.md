@@ -18,10 +18,11 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
 | `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
 | `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |
+| `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |
 | `src/content/labels.yaml` | The labels file: the only values filters may narrow by. |
 | `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's sections, named after the site's own, each with cards that open to show their groups. |
 | `src/content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
-| `src/content/media.yaml` | `media.yaml`: every image and film, with its size, alt text, credit and license. |
+| `src/content/photos.yaml` | `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar, with each one's size, alt text and license. |
 | `src/content/pages/<lang>/<page>.md` | Each page's words: front matter for its head and short copy, the body for its prose. |
 
 ## Held facts
@@ -71,14 +72,14 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `lang` | no | one of the language labels | Its main language. Left out for a project that isn't code, such as model releases. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `status` | yes | one of the software status labels | Where it stands, shown as a badge. |
+| `stars` | no | a whole number | Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current count. Left out for a project not on GitHub. |
 | `tags` | yes | a list of text | What it's about: its filters on the site. |
 | `org` | yes | one of the org labels | The organization it was for. |
 | `size` | yes | `f`, `s` | Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub. |
 | `url` | no | an https address | Where it lives. |
-| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/` (`<logo>-light` and, if it has one, `<logo>-dark`, as SVG or PNG), copied from its own repository. `none` for a project without one. |
-| `logoFrom` | no | fields: `light`, `dark`, `keep` | Where `mise run //apps/web:logos` copies the logo from: the address of the version for light backgrounds, and of the one for dark ones if there is one. `keep` keeps only the left part, that many pixels wide, for a logo whose mark sits beside its name. |
+| `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a project without one. |
 
 ### research
 
@@ -125,10 +126,8 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `title` | yes | text | Its title, as shown. |
 | `desc` | yes | text | One or two lines on what it is, shown on its card. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
-| `img` | yes | text or nothing (`null`) | Its cover picture's key in media.yaml, or null for the grid drawing. |
-| `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
-| `retired` | no | a list of a whole number | Photo numbers media:studio --prune removed, which it never gives out again. |
 | `yt` | no | text | Its YouTube video's id. |
+| `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
 | `gear` | no | a list of text | The gear it was made with, by its names in toolkit.yaml: its page links to them there. |
@@ -157,10 +156,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `moment` | yes | text | One line on the trip, under the title. |
 | `story` | yes | text | The trip in my words. |
 | `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
-| `photos` | no | a list of text | Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. |
-| `retired` | no | a list of a whole number | Photo numbers --prune removed, which media:studio never gives out again, so an address never comes back for a different photo. |
-| `places` | no | a list of fields: `name`, `country`, `pin`, `photos` | Where its photos were taken, from media:studio: each place's name, country and the pin of its town (never a photo's own spot), with the keys of the photos taken there. Only the upload writes it, so an album with no photos up yet has none. |
-| `film` | no | fields: `key`, `dur` | Its film: the key in media.yaml and its length. |
 | `yt` | no | text | Its YouTube video's id. |
 
 ### posts
@@ -177,7 +172,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `monthOnly` | no | `true` or `false` | Only the month is known: the date shows as "Mar 2021". |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `excerpt` | no | text | A short summary shown in lists. |
-| `img` | no | text | Its picture's key in media.yaml. |
+| `img` | no | text | Its picture's key: a site picture in photos.yaml, such as site/avatar. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
 
@@ -193,7 +188,7 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 | `section` | yes | one of the post section labels | The blog section it's listed under. |
 | `sub` | yes | one of the post sub-section labels | The sub-section it's listed under. |
 | `excerpt` | no | text | A short summary shown in lists. |
-| `img` | no | text | Its picture's key in media.yaml. |
+| `img` | no | text | Its picture's key: a site picture in photos.yaml, such as site/avatar. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
@@ -229,58 +224,26 @@ Each of `sections`:
 | `report` | yes | text | How to report a problem. |
 | `issue` | yes | text | The report button's words. |
 
-### media.yaml
+### photos.yaml
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation`, `priority` | Every photo and picture. |
-| `films` | yes | a list of fields: `key`, `width`, `height`, `placeholder`, `version`, `source`, `taken`, `tags`, `alt`, `credit`, `license`, `caption`, `camera`, `lens`, `exposure`, `exactLocation`, `priority` | Every film. |
+| `images` | yes | a list of fields: `key`, `width`, `height`, `widths`, `placeholder`, `preview`, `alt`, `credit`, `license`, `caption` |  |
 
 Each of `images`:
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `key` | yes | text matching `^(site\|studio\|lab\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
+| `key` | yes | text matching `^site\/[a-z0-9]+(?:-[a-z0-9]+)*$` | Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp. |
 | `width` | yes | a whole number | Its width in pixels. |
 | `height` | yes | a whole number | Its height in pixels. |
 | `widths` | yes | a list of a whole number | The widths it's stored at on the media host. |
-| `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
+| `placeholder` | no | `true` | No file yet: the placeholder image is shown instead. |
 | `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads. |
-| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
-| `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
-| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
 | `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
 | `credit` | no | text | Who made it. |
-| `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
+| `license` | no | text | Its license, such as "All rights reserved". |
 | `caption` | no | text | A line shown under it where a page shows captions. |
-| `camera` | no | text | The camera it was taken with, from its EXIF. |
-| `lens` | no | text | The lens it was taken with, from its EXIF. |
-| `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
-| `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
-| `priority` | no | `1` or `2` or `3` | How large it shows in its album's grid of three columns: 1 (the default) one column, 2 two, 3 the whole row. A portrait photo is at most two columns wide. |
-
-Each of `films`:
-
-| Field | Required | Takes | What it is |
-|---|---|---|---|
-| `key` | yes | text matching `^(site\|studio\|lab\|professional\|blog)(\/[a-z0-9][a-z0-9-]*)+$` | Its folder on the media host, such as studio/antarctica/01. |
-| `width` | yes | a whole number | Its width in pixels. |
-| `height` | yes | a whole number | Its height in pixels. |
-| `placeholder` | no | `true` or `false` | No file yet: the placeholder image is shown instead. |
-| `version` | no | text matching `^[0-9a-f]{8}$` | The first 8 hex characters of the source's sha256, in every file name. |
-| `source` | no | fields: `name`, `sha256` | What it was uploaded from. |
-| `taken` | no | text matching `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$` | When it was taken: local time with its offset from the photo's EXIF, such as `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it. |
-| `tags` | no | fields: `subject`, `people`, `theme` | What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it (src/lib/tags.ts). |
-| `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
-| `credit` | no | text | Who made it. |
-| `license` | no | text | Its license, such as "All rights reserved" or "CC BY-NC 4.0". |
-| `caption` | no | text | A line shown under it where a page shows captions. |
-| `camera` | no | text | The camera it was taken with, from its EXIF. |
-| `lens` | no | text | The lens it was taken with, from its EXIF. |
-| `exposure` | no | fields: `focal`, `aperture`, `shutter`, `iso` | The settings it was taken with: focal length in mm, f-number, shutter and ISO. |
-| `exactLocation` | no | `true` | Its files keep their exact location (media:studio --keep-gps); every other one has none. |
-| `priority` | no | `1` or `2` or `3` | How large it shows in its album's grid of three columns: 1 (the default) one column, 2 two, 3 the whole row. A portrait photo is at most two columns wide. |
 
 ### Page files
 
@@ -311,6 +274,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `research.topic` | quantization, speculative decoding, sparsity, pruning |
 | `talks.kind` | talk, lecture, webinar, podcast |
 | `projects.sub` | builds, designs, code |
+| `projects.type` | woodworking, 3d-printing, electronics |
 | `projects.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
 | `projects.badge` | In progress, Coming soon, Done (for now) |
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
@@ -327,7 +291,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 
 ## Media and tags
 
-`media.yaml` lists every photo and film by key, a folder on the media host such as `studio/antarctica/01`. A placeholder has no file yet and shows the placeholder image. The media helper (`mise run //tools/media:studio <folder>`) adds real photos: it sizes them, uploads them and writes their entries, with each photo's capture time and its tags from Lightroom keywords. Tags come from `labels.yaml`'s `media` lists. DEVELOPING.md has the steps.
+Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The `media` command keeps the records (`media catalog`, tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
 
 ## Walkthroughs
 
@@ -347,7 +311,7 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.
 2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.
 3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
-4. `img` is its cover's key in `media.yaml`, or `null` for the grid drawing. `mise run //tools/media:studio <folder> --project <slug>` uploads the photos, fills `img` and adds the rest to `photos`, leaving the write-up as it is.
+4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media command keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
 5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.
 
 ### Add a recipe

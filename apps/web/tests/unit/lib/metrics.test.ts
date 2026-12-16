@@ -125,6 +125,9 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
       http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
     ]);
     expect(m.STARS).toBe(100_000 * (repos.length - 1));
+    // A repository not fetched keeps its stored stars; the others take their fetched ones.
+    expect(m.starsOf(broken as (typeof repos)[number])).toBe(broken?.stars);
+    expect(m.starsOf(repos.at(1) as (typeof repos)[number])).toBe(100_000);
     expect(printed.warn).toContainEqual(
       expect.stringMatching(
         new RegExp(`^metrics: stars of ${broken?.owner}/${broken?.name} not fetched`),

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A project's logo in one ink: the shape of its light version, filled with the text color, so it
-// takes whatever color its place sets. Its mask gets an id of its own on the page. Decoration, so
-// a screen reader skips it.
-import { logoImage } from "../lib/assets";
+// A project's logo in one ink: its shape, filled with the text color, so it takes whatever color
+// its place sets. Every logo sits in the same square at the same optical size. Its mask gets an id
+// of its own on the page. Decoration, so a screen reader skips it.
+import { LOGO_BOX, logoFit, logoImage } from "../lib/assets";
 
 interface Props {
   /** The project record's `logo`; it must have one. */
@@ -14,16 +14,18 @@ interface Props {
 }
 
 const { logo, cls = "ltile-ink" } = Astro.props;
-// The light version's shape: some dark versions sit on a disc of their own.
-const light = logoImage(logo)?.light.src;
+const ink = logoImage(logo)?.ink;
 const n = (Astro.locals.logoTiles ?? 0) + 1;
 Astro.locals.logoTiles = n;
 const id = `logo-mask-${logo}-${n}`;
+const at = ink ? logoFit(ink) : undefined;
 ---
 
-<svg class={cls} viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-  <mask id={id} mask-type="alpha">
-    <image href={light} width="100" height="100" preserveAspectRatio="xMidYMid meet" />
-  </mask>
-  <rect width="100" height="100" fill="currentColor" mask={`url(#${id})`} />
-</svg>
+{ink && at && (
+  <svg class={cls} viewBox={`0 0 ${LOGO_BOX} ${LOGO_BOX}`} aria-hidden="true" focusable="false">
+    <mask id={id} mask-type="alpha">
+      <image href={ink.src} {...at} />
+    </mask>
+    <rect width={LOGO_BOX} height={LOGO_BOX} fill="currentColor" mask={`url(#${id})`} />
+  </svg>
+)}

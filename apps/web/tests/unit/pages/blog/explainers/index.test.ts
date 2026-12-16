@@ -30,7 +30,7 @@ describe("blog/explainers/index.astro", { tags: ["sanity"] }, () => {
     const pages = await withRecords({ posts: [post] }, () => import("../../../../helpers/pages"));
     const { head, doc } = await pages.renderRoute(FILE);
     expect(head).not.toContain("noindex");
-    expect(doc.querySelector(".empty-state")).toBeNull();
+    expect(doc.querySelector(".empty-state:not([data-empty])")).toBeNull();
     expect(doc.body.textContent).toContain("What is pruning?");
   });
 });

@@ -63,7 +63,7 @@ const photoFile = (key: string): string | undefined =>
  * A photo kept in this repo (`site/<name>` is src/assets/photos/<name>.webp), rather than on the
  * media host.
  *
- * @param key The photo's key in src/content/media.yaml.
+ * @param key The photo's key, such as `site/avatar`.
  * @returns The imported file, or undefined when the photo lives on the media host.
  */
 export const localPhoto = (key: string): ImageMetadata | undefined => {
@@ -77,13 +77,14 @@ export const localPhotoFile = (key: string): string | undefined => {
   return file ? `${ASSETS_DIR}/photos/${file.replace(/^.*\//, "")}` : undefined;
 };
 
-const LOGOS = import.meta.glob<ImageModule>("../assets/logos/*.{svg,png}", { eager: true });
+const LOGOS = import.meta.glob<ImageModule>("../assets/logos/*.svg", { eager: true });
 
-/** A project's logo, for light and dark backgrounds. */
+/** A project's logo: its shape in one ink, and its own colors when it has more than one. */
 export interface Logo {
-  readonly light: ImageMetadata;
-  /** The version for dark backgrounds, when the project has one; otherwise the light one inverts. */
-  readonly dark?: ImageMetadata | undefined;
+  /** The shape, drawn in currentColor: how every logo rests. */
+  readonly ink: ImageMetadata;
+  /** The logo in its own colors, shown on hover; a one-color logo has none and turns teal. */
+  readonly color?: ImageMetadata | undefined;
 }
 
 /**
@@ -95,10 +96,38 @@ export interface Logo {
  */
 export const logoImage = (name: string): Logo | undefined => {
   if (name === "none") return undefined;
-  const find = (mode: string) =>
-    Object.entries(LOGOS).find(([p]) => p.replace(/^.*\/|\.\w+$/g, "") === `${name}-${mode}`)?.[1]
-      .default;
-  const light = find("light");
-  if (!light) throw new Error(`No logo at src/assets/logos/${name}-light.svg or .png`);
-  return { light, dark: find("dark") };
+  const find = (kind: string) =>
+    Object.entries(LOGOS).find(([p]) => p.endsWith(`/${name}-${kind}.svg`))?.[1].default;
+  const ink = find("ink");
+  if (!ink) throw new Error(`No logo at src/assets/logos/${name}-ink.svg`);
+  return { ink, color: find("color") };
+};
+
+/** A number to two decimals, for SVG attributes. */
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** The side of the square every logo is placed in; a logo's own size is 100 of it. */
+export const LOGO_BOX = 130;
+
+/**
+ * Where a logo sits in its square, so every logo looks the same size: each takes the same area
+ * (the square root of width times height is 100), its longest side at most 130, centered.
+ *
+ * @param m The logo file's size.
+ * @returns Its place in a {@link LOGO_BOX} square.
+ */
+export const logoFit = (m: {
+  width: number;
+  height: number;
+}): { x: number; y: number; width: number; height: number } => {
+  const r = Math.sqrt(m.width / m.height);
+  const k = Math.min(1, LOGO_BOX / (100 * Math.max(r, 1 / r)));
+  const width = 100 * r * k;
+  const height = (100 / r) * k;
+  return {
+    x: round2((LOGO_BOX - width) / 2),
+    y: round2((LOGO_BOX - height) / 2),
+    width: round2(width),
+    height: round2(height),
+  };
 };

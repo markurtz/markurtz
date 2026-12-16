@@ -71,7 +71,7 @@ SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
-# Each project's own logo, copied from its repository by //apps/web:logos: the logo
+# Each project's own logo, cleaned up from its official files: the logo
 # and its marks belong to the project's owners, and the site shows it to name the project.
 path = ["apps/web/src/assets/logos/**"]
 precedence = "override"

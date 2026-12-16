@@ -39,6 +39,10 @@ export interface Parsed {
 /** What a command needs to run. */
 export interface Context extends Parsed {
   readonly output: Output;
+  /** The command as typed, such as `media catalog set …`, for a record's history. */
+  readonly line?: string;
+  /** Asks a yes-or-no question; undefined when no one is there to answer. */
+  readonly ask?: (question: string) => Promise<boolean | undefined>;
 }
 
 /** One command of a group. */
@@ -113,9 +117,7 @@ export const commandHelp = (group: Group, command: Command): string =>
     "",
     command.summary,
     "",
-    "Flags:",
-    ...flagLines(command.flags),
-    "",
+    ...(Object.keys(command.flags).length ? ["Flags:", ...flagLines(command.flags), ""] : []),
     "Every command also takes:",
     ...flagLines(SHARED_FLAGS),
     ...(command.more?.length ? ["", ...command.more] : []),

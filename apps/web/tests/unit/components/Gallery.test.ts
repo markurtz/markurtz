@@ -24,7 +24,7 @@ describe("Gallery", { tags: ["sanity"] }, () => {
     expect(ul.dataset["caption"]).toBe(filmed.title);
     expect(ul.hasAttribute("data-film")).toBe(false);
     const li = ul.querySelector("li") as HTMLElement;
-    const [w, h] = dims("studio/antarctica/01");
+    const [w, h] = dims("studio/albums/antarctica/01");
     expect(li.className).toBe(ratioClass(w / h));
     expect(li.querySelector("a")?.hasAttribute("data-lightbox")).toBe(true);
     expect(li.querySelector("a")?.dataset["link"]).toBeTruthy();

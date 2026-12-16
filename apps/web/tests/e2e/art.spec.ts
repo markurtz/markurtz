@@ -81,7 +81,7 @@ test.describe("the art", { tag: "@sanity" }, () => {
     const topDone = await finished(top);
     // The first talk with drawn art: a talk with a picture of its own has none.
     const card = page
-      .locator("article.talk")
+      .locator("article.gc--bare")
       .filter({ has: page.locator('[data-page-art-mode="hover"]') })
       .first();
     const art = card.locator('[data-page-art-mode="hover"] svg');

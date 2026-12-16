@@ -116,7 +116,7 @@ describe("imgAttrs", { tags: ["sanity"] }, () => {
     expect(imgAttrs(ctx, YT)).toMatchObject({ srcset: undefined, ...YT_THUMB_SIZE });
   });
 
-  test("a photo kept in the repo that media.yaml marks a placeholder is the placeholder everywhere", () => {
+  test("a photo kept in the repo that photos.yaml marks a placeholder is the placeholder everywhere", () => {
     const avatar = imageByKey("site/avatar") as { placeholder?: boolean };
     avatar.placeholder = true;
     onTestFinished(() => void delete avatar.placeholder);
@@ -213,9 +213,9 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     expect(() => dims("studio/none-poster")).toThrow(/studio\/none-poster/);
   });
 
-  test("throws on an image or film that media.yaml does not list", () => {
+  test("throws on an image or film that no record or photos.yaml has", () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
-    expect(() => ctx.film("no-such-film")).toThrow(/media\.yaml/);
+    expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);
   });
 });

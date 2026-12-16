@@ -20,12 +20,12 @@ const entry = async (props: Record<string, unknown>): Promise<HTMLElement> =>
 describe("PostEntry", { tags: ["sanity"] }, () => {
   test("an external post names its source and where its link goes", async () => {
     const c = await entry({});
-    expect(c.className).toBe("card rc bc");
+    expect(c.className).toBe("card row bc");
     expect(c.querySelector(".badge")?.textContent?.trim()).toBe("A blog");
     expect(c.querySelector("time")?.getAttribute("datetime")).toBe("2024-01-02");
-    expect(c.querySelector("a")?.getAttribute("rel")).toBe("noopener");
+    expect(c.querySelector("a.stretch")?.getAttribute("rel")).toBe("noopener");
     expect(c.querySelector(".bc-go")?.textContent?.trim()).toBe(postLinkText(buildPost()));
-    expect(c.querySelector(".bc-excerpt")).toBeNull();
+    expect(c.querySelector(".row-desc")).toBeNull();
   });
 
   test("a hosted post says Posted here, its read time and Read it, with its cover", async () => {
@@ -35,15 +35,15 @@ describe("PostEntry", { tags: ["sanity"] }, () => {
       source: undefined,
       url: undefined,
       excerpt: "Short.",
-      img: "studio/antarctica/01",
+      img: "studio/albums/antarctica/01",
     });
-    expect(c.className).toBe("card rc bc bc--img");
+    expect(c.className).toBe("card row bc row--aside");
     expect(c.querySelector(".badge--paper")?.textContent?.trim()).toBe(t("post.here"));
     expect(c.textContent).toContain(fill("post.readTime", { n: 4 }));
     expect(c.querySelector("a")?.hasAttribute("rel")).toBe(false);
     expect(c.querySelector(".bc-go")?.textContent?.trim()).toBe(t("post.read"));
-    expect(c.querySelector(".bc-excerpt")?.textContent?.trim()).toBe("Short.");
-    expect(c.querySelector(".bc-thumb img")).not.toBeNull();
+    expect(c.querySelector(".row-desc")?.textContent?.trim()).toBe("Short.");
+    expect(c.querySelector(".row-aside img")).not.toBeNull();
     expect((await entry({ hosted: true, slug: "b", read: 9 })).textContent).toContain(
       fill("post.readTime", { n: 9 }),
     );
@@ -67,7 +67,7 @@ describe("PostEntry", { tags: ["sanity"] }, () => {
 
   test("a post with no source shows an empty badge", async () => {
     expect(
-      (await entry({ source: undefined })).querySelector(".rc-top .badge")?.textContent?.trim(),
+      (await entry({ source: undefined })).querySelector(".row-top .badge")?.textContent?.trim(),
     ).toBe("");
   });
 });

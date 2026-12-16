@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Speaking: talk cards show kind and month, name their links, and link the event
-// page for a talk with no recording.
+// Speaking: talk cards show kind and month, name their links, and lead to the event page for a
+// talk with no recording.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 import { siteConfig } from "../../../../src/site.config";
@@ -21,10 +21,10 @@ describe("professional/speaking.astro", { tags: ["sanity"] }, () => {
     expect(body).toMatch(/1744402216627001ABKC" rel="noopener">Session page/);
   });
 
-  test("a talk with no recording links its event page; one with both links it under the venue", async () => {
+  test("a talk with no recording leads to its event page; one with both links it under the venue", async () => {
     const { body } = await renderRoute(FILE);
     expect(body).toMatch(
-      /<a class="video video--event"[^>]*href="https:\/\/changelog\.com\/practicalai\/221"/,
+      /<a class="stretch" href="https:\/\/changelog\.com\/practicalai\/221" rel="noopener"/,
     );
     expect(body).toMatch(
       /<p class="talk-event"><a href="https:\/\/www\.redhat\.com\/en\/events\/webinar\/redhat-ai-day-of-learning/,

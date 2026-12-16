@@ -30,8 +30,9 @@ describe("studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
     expect(share).toHaveLength(3);
   });
 
-  test("a film still to come has no page, so nothing points at a missing MP4", async () => {
-    expect(await hasRoute(FILE, { slug: "antarctica", which: "film" })).toBe(false);
+  test("only an album with an uploaded film has a film page", async () => {
+    expect(await hasRoute(FILE, { slug: "antarctica", which: "film" })).toBe(true);
+    expect(await hasRoute(FILE, { slug: "brazil-2025", which: "film" })).toBe(false);
   });
 });
 

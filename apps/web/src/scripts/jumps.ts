@@ -28,8 +28,12 @@ export const syncJumps = (): void => {
   }
 };
 
+/** What watches the parts the jump bars point at, so a list that rebuilds its bar starts over. */
+let watching: IntersectionObserver | undefined;
+
 /** Watches the parts each jump bar points at. */
 export const initJumps = (): void => {
+  watching?.disconnect();
   const links = $$("[data-jump]");
   if (!links.length || !("IntersectionObserver" in window)) return;
   const seen = new Set<string>();
@@ -53,6 +57,7 @@ export const initJumps = (): void => {
     },
     { rootMargin: "-90px 0px -55% 0px" },
   );
+  watching = observer;
   for (const a of links) {
     const target = document.getElementById(a.dataset["jump"] as string);
     if (target) observer.observe(target);

@@ -112,7 +112,7 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
   });
 
   test("a photo's address keeps its permanent number, whatever its place in the album", () => {
-    const kept = buildWork({ photos: ["studio/an-album/07", "studio/an-album/02"] });
+    const kept = buildWork({ photos: ["studio/albums/an-album/07", "studio/albums/an-album/02"] });
     expect(itemPath(kept, 1)).toBe(`${workPath(kept)}07/`);
     expect(itemPath(kept, 2)).toBe(`${workPath(kept)}02/`);
     expect(itemSlug(kept, "film")).toBe("film");
@@ -239,7 +239,7 @@ describe("a trip's days", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("by default the times come from media.yaml", () => {
+  test("by default the times come from the media records", () => {
     const timed = content.media.images.find((i) => i.taken);
     expect(timed).toBeDefined();
     expect(storyDays([timed?.key ?? ""], 1)[0]?.label).toBe("Day 1");

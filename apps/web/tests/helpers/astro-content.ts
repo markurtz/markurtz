@@ -8,11 +8,22 @@ import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readCollections, readHosted, readPages } from "../../src/lib/content/files";
+import { readCollections, readHosted, readPages, readRecords } from "../../src/lib/content/files";
 import { MARKDOWN } from "../../src/lib/markdown";
 
 /** The site's content, wherever the tests run from (the repo's README tests run from the root). */
 const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/content");
+
+/** The sample media records the tests read with the real ones (tests/fixtures/media/). */
+const SAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
+
+/** The repo's collections, with the sample media records joined to its own. */
+const withSamples = (
+  c: ReturnType<typeof readCollections>,
+): ReturnType<typeof readCollections> => ({
+  ...c,
+  media: [...c.media, ...readRecords(SAMPLES)],
+});
 
 /**
  * What every fresh import of this module shares: the repo's collections, read once, and the ones a
@@ -20,7 +31,7 @@ const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/cont
  * tests that re-import modules re-import this one too.
  */
 const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {
-  collections: readCollections(CONTENT),
+  collections: withSamples(readCollections(CONTENT)),
   pages: readPages(CONTENT),
   overrides: {},
 });
