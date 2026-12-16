@@ -139,7 +139,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     slots: { default: '<div class="actions"><a href="studio/">Go to Studio</a></div>' },
   },
   "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
-  "Logo.astro": { props: { name: "speculators", height: 24 } },
+  "Logo.astro": { props: { name: "speculators" } },
   "PlaceList.astro": {
     props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
     path: "studio/map/",
