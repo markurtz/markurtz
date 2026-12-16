@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media sync <files or folders…> [--to <item>]`: sends a folder's pictures to its item. It
- * matches the pictures with the item's record by their pixels' fingerprints (so the Mac keeps no
- * state), applies the select rule, shows what changes, asks, then makes each picture's web copies
- * with only the published facts in them, uploads them four at a time and writes the record after
- * each, so a rerun picks up where one stopped.
+ * `media sync <files or folders…> [--to <item>]`: sends a folder's files to its item. It matches
+ * the files with the item's record by their fingerprints (so the Mac keeps no state), applies the
+ * select rule to the pictures, shows what changes, asks, then makes each file's web copies (a
+ * picture's WebP sizes with only the published facts in them, a film's 1080p and 4K copies and
+ * poster, a PDF's cover) and uploads them with the PDFs and other downloads as they are, four at a
+ * time, writing the record after each, so a rerun picks up where one stopped.
  *
  * Each folder is its own item: the one whose record shares its pictures, the album named after
  * the folder, or a new album made the way `media catalog new` makes one. `--to` sends everything
@@ -17,7 +18,7 @@
 
 import { existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { imageFile } from "@markurtz/media-contract/files";
+import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
   fileNumber,
@@ -27,6 +28,7 @@ import {
   OUTCOMES,
   parseItemPath,
   SLUG,
+  type FileKind,
   type MediaRecord,
   type Outcome,
   type RecordFile,
@@ -52,16 +54,35 @@ import { count, EXIT } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
 import { paths, text, withExifTool } from "../shared/run.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
-import { makeCopies, versionFor } from "./make/image.ts";
+import { MADE_FILE } from "./make/file.ts";
+import { MADE, makeCopies, versionFor, type Copies } from "./make/image.ts";
+import { makeCover, MADE_PDF } from "./make/pdf.ts";
+import { MADE_VIDEO, makeFilm, type Probe } from "./make/video.ts";
 import { changes, diffItem, matchItem, uploads, type Diff, type Step } from "./match.ts";
 import { readFolder } from "./read.ts";
-import { entryFor, fileTags, gapsOf, madeOf, type Picture } from "./record.ts";
+import { entryFor, fileTags, gapsOf, madeOf, type Made, type Upload } from "./record.ts";
 import { passes, ruleFor, ruleText, SELECT_FLAGS } from "./select.ts";
 
 const HINT = "media sync --help";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
+
+/** How each kind of file's web copies are made, which its version comes from. */
+export const MADE_BY: Readonly<Record<FileKind, string>> = {
+  image: MADE,
+  video: MADE_VIDEO,
+  pdf: MADE_PDF,
+  file: MADE_FILE,
+};
+
+/** Each kind of file in words, for the run's lines. */
+const KIND_WORDS: Readonly<Record<FileKind, string>> = {
+  image: "pictures",
+  video: "films",
+  pdf: "PDFs",
+  file: "3D, CAD or data files",
+};
 
 /** The item `--to` names: a page path, or a kind and then a page path or short name. */
 export const targetOf = (
@@ -98,7 +119,7 @@ export const groupsOf = (files: readonly string[], to: string | undefined): stri
 const WIDTH = Math.max(...OUTCOMES.map((o) => o.length));
 
 /** One step as a line of the diff. */
-export const stepLine = (s: Step<Picture>): string =>
+export const stepLine = (s: Step<Upload>): string =>
   `  ${s.outcome.padEnd(WIDTH)}  ${fileNumber(s.n)}  ${(s.candidate ?? (s.before as RecordFile)).name}${
     s.outcome === "renamed" ? ` (was ${(s.before as RecordFile).name})` : ""
   }`;
@@ -114,7 +135,7 @@ export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number
 export const countsText = (counts: Partial<Record<Outcome, number>>): string =>
   OUTCOMES.filter((o) => counts[o])
     .map((o) => `${counts[o]} ${o}`)
-    .join(", ") || "no pictures";
+    .join(", ") || "no files";
 
 /** The commands that fill a folder's gaps. */
 export const gapFixes = (folder: string, gaps: readonly string[]): string[] => [
@@ -156,7 +177,7 @@ const albumFor = async (
   const path = itemPath("album", slugOf(folderTitle(basename(folder))));
   const known = readRecord(path);
   if (known) return { path, record: known };
-  ctx.output.line(`${shown(folder)}: no item has these pictures, so it becomes a new album.`);
+  ctx.output.line(`${shown(folder)}: no item has these files, so it becomes a new album.`);
   const flags = Object.fromEntries(
     ["yes", "dry-run"].filter((f) => ctx.flags[f] === true).map((f) => [f, true]),
   );
@@ -171,7 +192,70 @@ const albumFor = async (
   return ctx.flags["dry-run"] === true ? { path, record: emptyRecord("album", false) } : undefined;
 };
 
-/** Sends one item's pictures. */
+/** A picture's or PDF cover's copies as the record keeps them. */
+const madeFromCopies = (version: string, c: Copies): Made => ({
+  version,
+  width: c.width,
+  height: c.height,
+  widths: c.files.map((f) => f.width),
+  preview: c.preview,
+});
+
+/** Puts a picture's or PDF cover's WebP copies on the host. */
+const putWidths = async (storage: Storage, key: string, version: string, c: Copies) => {
+  for (const f of c.files)
+    // oxlint-disable-next-line no-await-in-loop -- one file's copies go up in turn
+    await storage.put(imageFile(key, version, f.width), { path: f.file }, "image/webp");
+};
+
+/**
+ * Makes one file's web copies and puts them on the host.
+ *
+ * @returns Its web copies as the record keeps them.
+ */
+export const sendFile = async (
+  tool: ExifTool,
+  storage: Storage,
+  key: string,
+  u: Upload,
+  before: RecordFile | undefined,
+): Promise<Made> => {
+  const version = versionFor(u.fingerprint, MADE_BY[u.kind]);
+  if (u.kind === "video") {
+    const film = await makeFilm(u.file, u.probe as Probe);
+    for (const c of film.copies)
+      // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
+      await storage.put(filmFile(key, version, c.copy), { path: c.file }, "video/mp4");
+    await storage.put(posterFile(key, version), { path: film.poster }, "image/jpeg");
+    return {
+      version,
+      width: film.width,
+      height: film.height,
+      copies: film.copies.map((c) => c.copy),
+      duration: film.duration,
+      preview: film.preview,
+    };
+  }
+  if (u.kind === "image") {
+    // The words the record keeps where the file has none go into the copies too.
+    const facts = { ...u.facts };
+    for (const k of ["title", "caption", "alt"] as const) {
+      const w = u.facts[k] ?? before?.[k];
+      if (w !== undefined) facts[k] = w;
+    }
+    const copies = await makeCopies(tool, u.file, facts);
+    await putWidths(storage, key, version, copies);
+    return madeFromCopies(version, copies);
+  }
+  const type = u.kind === "pdf" ? "application/pdf" : (u.type as string);
+  await storage.put(downloadFile(key, version, u.name), { path: u.file }, type);
+  if (u.kind === "file") return { version, bytes: u.bytes, type };
+  const cover = await makeCover(u.file);
+  await putWidths(storage, key, version, cover);
+  return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
+};
+
+/** Sends one item's files. */
 const sendItem = async (
   ctx: Context,
   tool: ExifTool,
@@ -185,9 +269,9 @@ const sendItem = async (
   const mode = (text(flags, "tags-mode") ?? "add") as (typeof TAG_MODES)[number];
   const folder = dirname(files[0] as string);
 
-  // Which item: the one named, else the one sharing these pictures, else the folder's album.
-  const read = await readFolder(tool, files, places);
-  let path = to ?? matchItem(allRecords(), read.pictures);
+  // Which item: the one named, else the one sharing these files, else the folder's album.
+  const read = await readFolder({ tool, places }, files);
+  let path = to ?? matchItem(allRecords(), read.uploads);
   let record = path === undefined ? undefined : readRecord(path);
   if (to !== undefined && !record)
     throw new Error(
@@ -202,26 +286,36 @@ const sendItem = async (
     ({ path, record } = album);
   }
   const item = record as MediaRecord;
-  if (!ITEMS[item.kind].takes.includes("image"))
-    throw new Error(`a ${item.kind} takes no pictures: ${path} gets its PDF another way`);
+  const takes = ITEMS[item.kind].takes;
 
   const { rule, from } = ruleFor(flags, item.select);
-  const kept = read.kept;
-  const pictures = read.pictures.map((p) => Object.assign(p, { passes: passes(rule, p.facts) }));
+  const kept = [
+    ...read.kept,
+    ...read.uploads
+      .filter((u) => !takes.includes(u.kind))
+      .map(
+        (u) =>
+          `${shown(u.file)}: ${/^[aeiou]/.test(item.kind) ? "an" : "a"} ${item.kind} takes no ${KIND_WORDS[u.kind]}, so it stays`,
+      ),
+  ].toSorted();
+  // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
+  const candidates = read.uploads
+    .filter((u) => takes.includes(u.kind))
+    .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
   const hosted = new Set(await storage.list(`${path}/`));
-  const diff: Diff<Picture> = diffItem(path, item, pictures, {
-    version: (c) => versionFor(c.fingerprint),
-    entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode),
+  const diff: Diff<Upload> = diffItem(path, item, candidates, {
+    version: (c) => versionFor(c.fingerprint, MADE_BY[c.kind]),
+    entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
   });
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const gaps: Record<string, string[]> = {};
   for (const s of todo) {
-    const g = gapsOf(s.candidate as Picture, s.before);
-    if (g.length) gaps[(s.candidate as Picture).name] = g;
+    const g = gapsOf(s.candidate as Upload, s.before);
+    if (g.length) gaps[(s.candidate as Upload).name] = g;
   }
   const newTags = learnTags(
-    todo.flatMap((s) => fileTags((s.candidate as Picture).facts)),
+    todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
   );
   const result = (sent: boolean, stopped = false): ItemResult => ({
@@ -238,9 +332,10 @@ const sendItem = async (
   });
 
   output.line(`${path} ← ${shown(folder)}`);
-  output.line(
-    `  rule: ${ruleText(rule)}, from ${from}; it left out ${count(diff.leftOut, "picture")}`,
-  );
+  if (candidates.some((u) => u.kind === "image"))
+    output.line(
+      `  rule for pictures: ${ruleText(rule)}, from ${from}; it left out ${count(diff.leftOut, "picture")}`,
+    );
   for (const s of diff.steps) if (s.outcome !== "same") output.line(stepLine(s));
   for (const k of kept) output.line(`  kept    ${k}`);
   if (newTags.length) output.line(`  new tags: ${newTags.join(", ")}`);
@@ -255,9 +350,9 @@ const sendItem = async (
     if (flags["allow-gaps"] !== true) {
       output.error(
         [
-          `${path}: ${count(gapNames.length, "picture")} lack facts the site needs. Fill them with:`,
+          `${path}: ${count(gapNames.length, "file")} lack facts the site needs. Fill them with:`,
           ...gapFixes(shown(folder), all).map((c) => `  ${c}`),
-          "or add --allow-gaps to send them anyway (a picture with no alt text stays a draft).",
+          "or add --allow-gaps to send them anyway (a picture or film with no alt text stays a draft).",
         ].join("\n"),
       );
       output.summary(
@@ -272,8 +367,8 @@ const sendItem = async (
     return result(false);
   }
   const question = up.length
-    ? `Send ${count(up.length, "picture")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its record` : ""}?`
-    : `Update ${count(todo.length, "picture")} in ${path}'s record?`;
+    ? `Send ${count(up.length, "file")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its record` : ""}?`
+    : `Update ${count(todo.length, "file")} in ${path}'s record?`;
   if (!(await goAhead(ctx, question))) {
     output.summary(
       `${path}: ${countsText(countsOf(diff.steps))}. ${dry ? "Dry run: nothing was sent." : "Nothing sent."}`,
@@ -283,7 +378,7 @@ const sendItem = async (
 
   // The record is written after each file, so a run that stops can be run again.
   learnTags(
-    todo.flatMap((s) => fileTags((s.candidate as Picture).facts)),
+    todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     false,
   );
   let current: MediaRecord = item;
@@ -294,41 +389,14 @@ const sendItem = async (
   for (const s of todo)
     if (!uploads(s.outcome)) {
       const before = s.before as RecordFile;
-      save(entryFor(s.candidate as Picture, s.n, madeOf(before), before, mode));
+      save(entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind));
     }
   const bar = output.progress(up.length, "sent");
   await pool(up, UPLOADS, async (s) => {
-    const p = s.candidate as Picture;
-    const version = versionFor(p.fingerprint);
-    // The words the record keeps where the file has none go into the copies too.
-    const word = (k: "title" | "caption" | "alt"): string | undefined =>
-      p.facts[k] ?? s.before?.[k];
-    const facts = { ...p.facts };
-    for (const k of ["title", "caption", "alt"] as const) {
-      const w = word(k);
-      if (w !== undefined) facts[k] = w;
-    }
-    const copies = await makeCopies(tool, p.file, facts);
-    const key = fileKey(path as string, s.n);
-    for (const c of copies.files)
-      // oxlint-disable-next-line no-await-in-loop -- one picture's copies go up in turn
-      await storage.put(imageFile(key, version, c.width), { path: c.file }, "image/webp");
-    save(
-      entryFor(
-        p,
-        s.n,
-        {
-          version,
-          width: copies.width,
-          height: copies.height,
-          widths: copies.files.map((c) => c.width),
-          preview: copies.preview,
-        },
-        s.before,
-        mode,
-      ),
-    );
-    bar.tick(p.name);
+    const u = s.candidate as Upload;
+    const made = await sendFile(tool, storage, fileKey(path as string, s.n), u, s.before);
+    save(entryFor(u, s.n, made, s.before, mode, item.kind));
+    bar.tick(u.name);
   });
   bar.done();
   const counts = countsOf(diff.steps);
@@ -349,7 +417,7 @@ const sendItem = async (
     ],
   });
   output.summary(
-    `${path}: ${countsText(counts)}. Sent ${count(up.length, "picture")}. Commit its record, and the site shows them on its next deploy.`,
+    `${path}: ${countsText(counts)}. Sent ${count(up.length, "file")}. Commit its record, and the site shows them on its next deploy.`,
   );
   return result(true);
 };
@@ -392,7 +460,7 @@ const run = async (ctx: Context): Promise<number> => {
 
 export const sendCommand: Command = {
   name: "send",
-  summary: "Send a folder's pictures to its item: match, select, show, ask, upload, record",
+  summary: "Send a folder's files to its item: match, select, show, ask, upload, record",
   usage: "<files or folders…> [--to <item>]",
   flags: {
     to: {
@@ -404,11 +472,17 @@ export const sendCommand: Command = {
       value: "mode",
       help: "How the files' tags join the record's: add (default), keep or replace",
     },
-    "allow-gaps": { help: "Send pictures that lack a time, place or alt text, and list them" },
+    "allow-gaps": {
+      help: "Send pictures and films that lack a time, place or alt text, and list them",
+    },
   },
   more: [
-    "Each folder is its own item: the one whose record shares its pictures, the album named",
+    "Each folder is its own item: the one whose record shares its files, the album named",
     "after the folder, or a new album. Nothing is removed: see media sync remove.",
+    "",
+    "Pictures go up as WebP at the site's widths; films as 1080p and 4K H.264 with a poster;",
+    "PDFs as they are, with a cover; 3D, CAD and data files as they are. The select rule",
+    "picks pictures only. Each item takes only its own kinds of file.",
     "",
     "Examples:",
     "  media sync ~/Pictures/Exports/Antarctica --to studio/albums/antarctica --dry-run",

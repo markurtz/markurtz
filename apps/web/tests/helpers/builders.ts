@@ -206,7 +206,9 @@ export const buildRecord = (overrides: Partial<MediaRecord> = {}): MediaRecord =
 /** An album's record holding one film and nothing else, as a collection entry. */
 export const filmRecord = (slug: string, duration = "1:00") => ({
   id: `studio/albums/${slug}`,
-  data: buildRecord({ files: [buildRecordFile({ kind: "video", duration })] }),
+  data: buildRecord({
+    files: [buildRecordFile({ kind: "video", duration, widths: undefined, copies: [1080] })],
+  }),
 });
 
 /** A photo on the media host. */
@@ -227,6 +229,7 @@ export const buildFilm = (overrides: Partial<Film> = {}): Film => ({
   key: "studio/an-album/film",
   width: 1920,
   height: 1080,
+  copies: [1080],
   version: "0123abcd",
   ...overrides,
 });
@@ -241,7 +244,7 @@ export const PLANNED_FILM = "studio/albums/antarctica/film";
 export const addPlannedFilm = (): string => {
   const films = content.media.films as Film[];
   if (!films.some((f) => f.key === PLANNED_FILM))
-    films.push({ key: PLANNED_FILM, width: 960, height: 540, placeholder: true });
+    films.push({ key: PLANNED_FILM, width: 960, height: 540, copies: [], placeholder: true });
   return PLANNED_FILM;
 };
 

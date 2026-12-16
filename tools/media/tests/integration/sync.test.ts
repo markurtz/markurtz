@@ -9,22 +9,38 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
-import { photo, raw, scratch, sidecar, tagsOf } from "../helpers/media.ts";
+import {
+  fakePdftoppm,
+  other,
+  pdf,
+  photo,
+  raw,
+  scratch,
+  sidecar,
+  tagsOf,
+  video,
+} from "../helpers/media.ts";
 import { putRecord, siteCopy } from "../helpers/site.ts";
 
 const BIN = resolve("tools/media/bin/media");
 const ANT = "studio/albums/antarctica";
 
 /** Runs bin/media on a site, with no R2 keys: it uploads to the site's own media folder. */
-const media = (site: string, cwd: string, ...args: string[]) => {
+const media = (site: string, cwd: string, ...args: (string | Record<string, string>)[]) => {
   const { MEDIA_DRIVER: _driver, ...env } = process.env;
-  const r = spawnSync(BIN, args, { cwd, encoding: "utf8", env: { ...env, MEDIA_SITE: site } });
+  const extra = args.filter((a): a is Record<string, string> => typeof a !== "string");
+  const words = args.filter((a): a is string => typeof a === "string");
+  const r = spawnSync(BIN, words, {
+    cwd,
+    encoding: "utf8",
+    env: { ...env, ...Object.assign({}, ...extra), MEDIA_SITE: site },
+  });
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
 describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("an export goes up by its RAW's Lightroom rating, stripped, and the site reads it", async () => {
-    const site = siteCopy();
+    const site = siteCopy(true);
     const d = join(scratch(), "Antarctica");
     mkdirSync(d);
     const facts = {
@@ -67,5 +83,42 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
       out: `${ANT}: 1 same. Nothing to send.\n`,
     });
     expect(existsSync(join(site, "public/media", ANT, "02"))).toBe(false);
+  });
+
+  test("a project's film, PDF and 3MF go up, and the site lists them", async () => {
+    const site = siteCopy(true);
+    const d = join(scratch(), "Coffee table");
+    mkdirSync(d);
+    video(
+      d,
+      "build.mp4",
+      {
+        "Keys:CreationDate": "2024:06:01 10:00:00-05:00",
+        "XMP-photoshop:City": "Boston",
+        "XMP-photoshop:Country": "United States",
+        "XMP-iptcCore:AltTextAccessibility": "Gluing up the top",
+      },
+      { width: 160, height: 90 },
+    );
+    pdf(d, "Table plans.pdf");
+    other(d, "leg.3mf");
+    const project = "lab/projects/coffee-table";
+    putRecord(site, project, { kind: "project" });
+    const env = { MEDIA_PDFTOPPM: await fakePdftoppm() };
+    const sent = media(site, d, env, "sync", ".", "--to", project, "--yes");
+    expect(sent).toMatchObject({ code: 0, err: "" });
+    expect(sent.out).toContain(`${project}: 3 new. Sent 3 files.`);
+
+    const c = readContent(join(site, "src/content"));
+    const table = c.projects.find((w) => w.slug === "coffee-table");
+    expect(table?.downloads?.map((x) => [x.name, x.kind])).toEqual([
+      // Files with no time take their numbers in name order.
+      ["leg.3mf", "file"],
+      ["Table plans.pdf", "pdf"],
+    ]);
+    expect(c.media.films.find((f) => f.key === `${project}/01`)).toMatchObject({
+      copies: [1080],
+      alt: "Gluing up the top",
+    });
   });
 });

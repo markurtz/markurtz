@@ -4,11 +4,10 @@
 
 // The sized card, one base for talks, Lab projects, albums and recipes; a list's priority sets its
 // width. Framed (photo, then a panel with eyebrow, title and one line), with `over` the title on
-// the photo, or with `bare` no frame (a talk). The whole card follows its link. Three or more photos make a mosaic; a film leads it. With `gridArt`, a
-// pattern stands in for a photo; with `art`, an animated drawing does. The `action` slot puts a control over the photo, above the card's link.
+// the photo, or with `bare` no frame (a talk). The whole card follows its link. Three or more photos make a mosaic; a film leads it.
+// With `art`, an animated drawing stands in for a photo. The `action` slot puts a control over the photo, above the card's link.
 import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
-import GridArt from "./GridArt.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
@@ -26,8 +25,6 @@ interface Props {
   over?: boolean;
   priority?: boolean;
   hover?: boolean;
-  /** The words for the pattern that stands in when there is no photo yet. */
-  gridArt?: string | undefined;
   /** The animated drawing (a page-art subject) that stands in when there is no photo yet. */
   art?: string | undefined;
   /** No frame: the picture, then the words under it (a talk). */
@@ -55,7 +52,6 @@ const {
   over = false,
   priority = false,
   hover = true,
-  gridArt,
   art: drawing,
   bare = false,
   external = false,
@@ -70,7 +66,7 @@ const play = hover && f !== null && f.src !== null;
 const tiles = film ? photos.slice(0, 2) : photos.slice(0, 3);
 const shown = (film ? 1 : 0) + tiles.length;
 const rest = (film ? 1 : 0) + photos.length - shown;
-const art = Boolean(gridArt) || Boolean(drawing);
+const art = Boolean(drawing);
 const mosaic = !art && shown >= 3;
 const [a, b, d] = film ? [undefined, ...tiles] : tiles;
 ---
@@ -85,11 +81,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
     ) : (
       <div class={`gc-main${mosaic ? " gc-mos" : ""}`}>
         {art ? (
-          drawing ? (
-            <ArtPic kind="covers" name={drawing} width={640} height={384} lazy />
-          ) : (
-            <GridArt label={gridArt ?? ""} cells={12} />
-          )
+          <ArtPic kind="covers" name={drawing ?? ""} width={640} height={384} lazy />
         ) : (
           <>
             {film && f ? (

@@ -245,7 +245,7 @@ If a secret might have leaked, every link signed with it can be forged. Set a ne
 
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures up and records them.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures, films, PDFs and downloads up and records them.
 
 ### Set up the bucket (once)
 
@@ -278,15 +278,17 @@ media catalog set studio/albums/antarctica --cover 7
 media catalog draft studio/albums/antarctica 5   # one file off the site; live puts it back
 ```
 
-A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-<version>.mp4`, with a poster `poster-<version>.jpg` beside it.
+A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels. A PDF or other download keeps its own name under its version, `<item>/<number>/<version>/<name>`, and a PDF's cover sits beside it like a picture's copies.
 
 A draft item, or a draft file, is left off every page, search, the sitemap and feeds. `media catalog set --name` gives an item a new short name before its files go up, and the old address redirects.
+
+A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once `media sync <pdf> --to talk <id>` (or `--to paper <id>`) has sent it; a Lab project lists its PDFs and other files under Downloads.
 
 Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
 
 The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
 
-### Send pictures
+### Send pictures, films and files
 
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
 
@@ -303,9 +305,11 @@ The deploy build checks that every recorded file is on the media host, fails if 
 
 4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
 
-A rerun sends only what changed: new pictures, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
+Films, PDFs and 3D, CAD or data files go the same way, from the same folder or their own: the select rule picks pictures only, so every film and file the item takes goes. Films are made into 1080p (and 4K) H.264 copies with a poster, which takes a while for a long film; PDFs get a cover from their first page.
 
-Each web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine.
+A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
+
+Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
 
 ### Tag photos in Lightroom
 

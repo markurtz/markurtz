@@ -2,21 +2,45 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A picture's file in its item's record, from its facts: its time with its zone, its town (never
- * its own spot), its camera and exposure, its words and its tags. The file's words win; where it
- * has none, the record keeps its own (set with `media catalog set`). Tags join by the run's mode.
+ * A file's entry in its item's record, from its facts. A picture or film keeps its time with its
+ * zone, its town (never its own spot), its camera, its words and its tags, and a picture its
+ * exposure; a PDF its pages, size and title; any other download its size and media type. The
+ * file's words win; where it has none, the record keeps its own (set with `media catalog set`).
+ * Tags join by the run's mode.
  *
  * @module
  */
 
-import { TAG_GROUPS, type RecordFile, type TagGroup } from "@markurtz/media-contract/records";
+import {
+  TAG_GROUPS,
+  type FileKind,
+  type ItemKind,
+  type RecordFile,
+  type TagGroup,
+} from "@markurtz/media-contract/records";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { OWNER } from "../meta/engine.ts";
 import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
+import type { Probe } from "./make/video.ts";
 
-/** The license public pictures carry. */
+/** The license public pictures and films carry. */
 export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+
+/** The license a talk's slides carry. */
+export const SLIDES_LICENSE = "All rights reserved";
+
+/**
+ * The license a file starts with: public pictures and films carry CC BY-NC, a talk's slides all
+ * rights reserved; papers stay as published and Lab downloads carry their project's own, so they
+ * start with none.
+ */
+export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string | undefined =>
+  kind === "image" || kind === "video"
+    ? PUBLIC_LICENSE
+    : item === "talk" && kind === "pdf"
+      ? SLIDES_LICENSE
+      : undefined;
 
 /** The settings a picture was taken with, as exiftool gives them. */
 export interface Exposure {
@@ -27,22 +51,36 @@ export interface Exposure {
   readonly iso?: number;
 }
 
-/** A picture ready to sync: matched by its fingerprint, with all it says about itself. */
-export interface Picture extends Candidate {
+/** A file ready to sync: matched by its fingerprint, with all it says about itself. */
+export interface Upload extends Candidate {
+  readonly kind: FileKind;
+  /** Its facts; a download that is neither picture, film nor PDF has none. */
   readonly facts: Facts;
-  readonly info: FileInfo;
+  /** What exiftool said of the file; none for a download. */
+  readonly info?: FileInfo | undefined;
   readonly exposure: Exposure;
   /** Its town's center, for the map. */
   readonly pin?: readonly [number, number] | undefined;
+  /** What ffprobe said of a film. */
+  readonly probe?: Probe | undefined;
+  /** A PDF's page count. */
+  readonly pages?: number | undefined;
+  /** A PDF's or download's size in bytes. */
+  readonly bytes?: number | undefined;
+  /** A download's media type. */
+  readonly type?: string | undefined;
 }
+
+/** Whether a kind of file is shot with a camera: a picture or a film. */
+export const isShot = (kind: FileKind): boolean => kind === "image" || kind === "video";
 
 /** A capture time as the record keeps it: `2024-12-28T09:25:01-03:00`. */
 export const takenOf = (facts: Facts): string | undefined =>
   facts.taken ? `${facts.taken.slice(0, 19).replace(" ", "T")}${facts.zone ?? ""}` : undefined;
 
 /** The camera's name: its model, with the maker in front when the model lacks it. */
-export const cameraOf = (info: FileInfo): string | undefined => {
-  const { make, model } = info;
+export const cameraOf = (info: FileInfo | undefined): string | undefined => {
+  const { make, model } = info ?? {};
   if (!model) return make;
   return make && !model.toLowerCase().startsWith(make.toLowerCase()) ? `${make} ${model}` : model;
 };
@@ -65,7 +103,7 @@ export const exposureOf = (e: Exposure): RecordFile["exposure"] => {
 };
 
 /** Where a picture was taken, at town level, or nothing when it doesn't say. */
-export const placeOf = (p: Picture): RecordFile["place"] => {
+export const placeOf = (p: Upload): RecordFile["place"] => {
   const f = p.facts;
   const out = {
     ...(f.town ? { town: f.town } : {}),
@@ -82,24 +120,48 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
   TAG_GROUPS.flatMap((group) => facts[group].map((name) => ({ group, name })));
 
 /**
- * What a picture lacks that the site needs: a time and its zone, a place, and alt text (which
- * the record may have already, from `media catalog set --alt`).
+ * What a picture or film lacks that the site needs: a time and its zone, a place, and alt text
+ * (which the record may have already, from `media catalog set --alt`). A PDF or download needs
+ * none of them.
  */
-export const gapsOf = (p: Picture, before?: RecordFile): string[] => [
+export const gapsOf = (p: Upload, before?: RecordFile): string[] =>
+  isShot(p.kind) ? shotGaps(p, before) : [];
+
+const shotGaps = (p: Upload, before?: RecordFile): string[] => [
   ...(p.facts.taken ? [] : ["time"]),
   ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
   ...(p.facts.town || p.facts.country ? [] : ["place"]),
   ...(p.facts.alt || before?.alt ? [] : ["alt text"]),
 ];
 
-/** A picture's web copies as the record keeps them. */
+/**
+ * A file's web copies as the record keeps them: a picture's widths, a film's copies and length, a
+ * PDF's cover widths, pages and size, a download's size and type.
+ */
 export interface Made {
   readonly version: string;
-  readonly width: number;
-  readonly height: number;
-  readonly widths: readonly number[];
-  readonly preview: string;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+  readonly widths?: readonly number[] | undefined;
+  readonly preview?: string | undefined;
+  readonly copies?: RecordFile["copies"];
+  readonly duration?: string | undefined;
+  readonly pages?: number | undefined;
+  readonly bytes?: number | undefined;
+  readonly type?: string | undefined;
 }
+
+/** The fields of Made, in the record's order. */
+const MADE_FIELDS = [
+  "width",
+  "height",
+  "widths",
+  "copies",
+  "duration",
+  "pages",
+  "bytes",
+  "type",
+] as const;
 
 /** The fields sync works out for a picture each run; any other field is left as it was. */
 const SET_BY_SYNC = new Set([
@@ -112,6 +174,11 @@ const SET_BY_SYNC = new Set([
   "width",
   "height",
   "widths",
+  "copies",
+  "duration",
+  "pages",
+  "bytes",
+  "type",
   "taken",
   "place",
   "camera",
@@ -135,57 +202,61 @@ const some = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V
   value === undefined ? {} : ({ [key]: value } as { [P in K]: V });
 
 /**
- * A picture's file in the record.
+ * A file's entry in the record.
  *
- * @param p The picture.
+ * @param p The file.
  * @param n Its number.
  * @param made Its web copies: new ones, or the record's when nothing went up.
  * @param before The record's file before the run, if it had one.
- * @param mode How the picture's tags join the record's.
+ * @param mode How the file's tags join the record's.
+ * @param item The kind of item it goes in, for its license.
  */
 export const entryFor = (
-  p: Picture,
+  p: Upload,
   n: number,
   made: Made,
   before: RecordFile | undefined,
   mode: (typeof TAG_MODES)[number],
+  item?: ItemKind,
 ): RecordFile => {
   const word = (k: "title" | "caption" | "alt"): string | undefined => p.facts[k] ?? before?.[k];
   const alt = word("alt");
+  const shot = isShot(p.kind);
+  const license = before?.license ?? licenseFor(item, p.kind);
   const base: RecordFile = {
     // What sync doesn't set, such as a size set by hand, stays as the record had it.
     ...kept(before),
     n,
-    kind: "image",
+    kind: p.kind,
     name: p.name,
     fingerprint: p.fingerprint,
     version: made.version,
-    // A picture with no alt text stays off the site until it has some.
-    ...(before?.draft || !alt ? { draft: true as const } : {}),
-    width: made.width,
-    height: made.height,
-    widths: [...made.widths],
-    ...some("taken", takenOf(p.facts)),
-    ...some("place", placeOf(p)),
-    ...some("camera", cameraOf(p.info)),
-    ...some("lens", p.info.lens),
-    ...some("exposure", exposureOf(p.exposure)),
+    // A picture or film with no alt text stays off the site until it has some.
+    ...(before?.draft || (shot && !alt) ? { draft: true as const } : {}),
+    ...Object.fromEntries(
+      MADE_FIELDS.flatMap((k) =>
+        made[k] === undefined ? [] : [[k, Array.isArray(made[k]) ? [...made[k]] : made[k]]],
+      ),
+    ),
+    ...some("taken", shot ? takenOf(p.facts) : undefined),
+    ...some("place", shot ? placeOf(p) : undefined),
+    ...some("camera", shot ? cameraOf(p.info) : undefined),
+    ...some("lens", shot ? p.info?.lens : undefined),
+    ...some("exposure", p.kind === "image" ? exposureOf(p.exposure) : undefined),
     ...some("title", word("title")),
     ...some("caption", word("caption")),
     ...some("alt", alt),
     ...some("tags", before?.tags),
-    credit: before?.credit ?? OWNER,
-    license: before?.license ?? PUBLIC_LICENSE,
-    preview: made.preview,
+    ...some("credit", before?.credit ?? (shot ? OWNER : undefined)),
+    ...some("license", license),
+    ...some("preview", made.preview),
   };
-  return joinTags(base, fileTags(p.facts), before ? mode : "replace");
+  return shot ? joinTags(base, fileTags(p.facts), before ? mode : "replace") : base;
 };
 
 /** A record file's web copies, to keep when nothing goes up. */
 export const madeOf = (f: RecordFile): Made => ({
   version: f.version,
-  width: f.width as number,
-  height: f.height as number,
-  widths: f.widths as number[],
-  preview: f.preview as string,
+  ...Object.fromEntries(MADE_FIELDS.flatMap((k) => (f[k] === undefined ? [] : [[k, f[k]]]))),
+  ...some("preview", f.preview),
 });
