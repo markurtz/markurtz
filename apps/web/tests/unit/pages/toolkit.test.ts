@@ -20,11 +20,13 @@ describe("toolkit.astro", { tags: ["sanity"] }, () => {
     expect(text).not.toMatch(/MacOS/);
   });
 
-  test("is called Toolkit, and Studio's button says See my toolkit while Lab's lists have none", async () => {
+  test("is called Toolkit, and Studio's gear section links it while no page-top button does", async () => {
     expect(pageCopy("toolkit").title).toBe("Toolkit");
-    expect(pageCopy("studio").action).toBe("See my toolkit");
     expect(pageCopy("studio").sections?.["kit"]?.more).toBe("See my toolkit");
-    for (const list of ["projects", "recipes", "experiments"])
+    const { doc } = await renderRoute(FILE);
+    // A plain page: its links load pages as usual.
+    expect(doc.querySelector('meta[name="astro-view-transitions-enabled"]')).toBeNull();
+    for (const list of ["studio", "projects", "recipes", "experiments"])
       expect(pageCopy(list).action).toBeUndefined();
   });
 

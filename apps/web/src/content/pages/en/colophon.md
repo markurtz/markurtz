@@ -1,7 +1,6 @@
 ---
 title: Colophon
 description: The type, colors and tools behind this site, which I built by hand like the furniture.
-kicker: Designer · Engineer · Maker
 lede: Built by hand, like the furniture.
 sections:
   type:

@@ -23,7 +23,6 @@ import {
   photosFirst,
   studioItemsOf,
   workDescription,
-  workKick,
   workMeta,
   workPath,
   workWhen,
@@ -122,38 +121,20 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
 
 describe("a work's lines", { tags: ["sanity"] }, () => {
   test.each([
-    [
-      "photos",
-      buildWork({ photos: ["a", "b"] }),
-      "Photographer · Creator · Traveler",
-      "A place · Jan 1–7, 2024 · 2 photos",
-    ],
-    [
-      "one photo",
-      buildWork({ photos: ["a"], area: "Short" }),
-      "Photographer · Creator · Traveler",
-      "A place · Jan 1–7, 2024 · 1 photo",
-    ],
+    ["photos", buildWork({ photos: ["a", "b"] }), "A place · Jan 1–7, 2024 · 2 photos"],
+    ["one photo", buildWork({ photos: ["a"], area: "Short" }), "A place · Jan 1–7, 2024 · 1 photo"],
     [
       "a film",
       buildWork({ photos: ["a", "b"], film: { key: "k", dur: "1:00" } }),
-      "Filmmaker · Creator · Traveler",
       "A place · Jan 1–7, 2024 · Film and 2 photos",
     ],
-    [
-      "a YouTube work",
-      buildWork({ yt: "abc" }),
-      "Filmmaker · Creator · Traveler",
-      "A place · Jan 1–7, 2024 · Film",
-    ],
+    ["a YouTube work", buildWork({ yt: "abc" }), "A place · Jan 1–7, 2024 · Film"],
     [
       "coming soon",
       buildWork({ photos: [COMING_SOON] }),
-      "Photographer · Creator · Traveler",
       "A place · Jan 1–7, 2024 · No photos posted yet",
     ],
-  ])("%s", (_name, work, kick, meta) => {
-    expect(workKick(work)).toBe(kick);
+  ])("%s", (_name, work, meta) => {
     expect(workMeta(work)).toBe(meta);
     expect(workWhen(work)).toBe("Jan 1–7, 2024");
   });

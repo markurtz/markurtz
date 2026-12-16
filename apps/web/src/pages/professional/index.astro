@@ -2,50 +2,58 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Professional: the three lists as cards, then experience and education as timelines.
-import Ext from "../../components/Ext.astro";
-import Held from "../../components/Held.astro";
-import Icon from "@markurtz/icons/Icon.astro";
+// Professional: the section's tabs with its own page first, then experience and education as
+// timelines, with a count line and a jump row over them.
+import JumpBar from "../../components/JumpBar.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import PostStrip from "../../components/PostStrip.astro";
+import ProfileButtons from "../../components/ProfileButtons.astro";
 import RoleTimeline from "../../components/RoleTimeline.astro";
 import Section from "../../components/Section.astro";
-import SubnavCards from "../../components/SubnavCards.astro";
+import SectionTabs from "../../components/SectionTabs.astro";
+import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
+import { fill } from "../../lib/cards";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { profileOf } from "../../lib/cards";
 
 Astro.locals.ctx = pageContext("professional/");
+const t = useTranslations();
 const copy = pageCopy("professional");
 const sections = copy.sections ?? {};
-// The page's way to get in touch: its button opens the LinkedIn profile in a new tab.
-const profile = profileOf("LinkedIn");
+const roles = content.roles.length;
+const schools = content.education.length;
+const marks = [
+  { id: "exp-h", label: sections["exp"]?.title ?? "", at: 0 },
+  { id: "edu-h", label: sections["edu"]?.title ?? "", at: 1 },
+];
 ---
 
 <Base>
-  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
-    <a slot="actions" class="btn" href={profile.url} target="_blank" rel="noopener">
-      <Icon name={profile.icon} /> <Held text={copy.action} />
-      <Ext />
-    </a>
+  <PageHeader title={copy.title} lede={copy.lede}>
+    <ProfileButtons slot="actions" />
   </PageHeader>
-  <SubnavCards
-    cards={copy.cards ?? []}
-    counts={{
-      "professional/software/": content.software.length,
-      "professional/research/": {
-        papers: content.research.filter((p) => p.kind === "Paper").length,
-        patents: content.research.filter((p) => p.kind === "Patent").length,
-      },
-      "professional/speaking/": content.talks.length,
-    }}
-  />
+  <SectionTabs section="professional" />
+  <div class="tab-sum">
+    <div class="frame">
+      <div class="tl-row">
+        <p class="count">
+          {fill("pro.count", {
+            roles,
+            schools,
+            r: roles === 1 ? "" : "s",
+            s: schools === 1 ? "" : "s",
+          })}
+        </p>
+        <JumpBar marks={marks} label={t("list.jump")} min={2} />
+      </div>
+    </div>
+  </div>
   <Section id="exp-h" title={sections["exp"]?.title ?? ""}>
-    <RoleTimeline list={content.roles} label={sections["exp"]?.more ?? ""} />
+    <RoleTimeline list={content.roles} />
   </Section>
   <Section id="edu-h" title={sections["edu"]?.title ?? ""}>
-    <RoleTimeline list={content.education} label={sections["edu"]?.more ?? ""} />
+    <RoleTimeline list={content.education} />
   </Section>
   <PostStrip section="professional" />
 </Base>

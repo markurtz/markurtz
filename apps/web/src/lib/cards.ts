@@ -277,6 +277,9 @@ export const homePicks = (kind: HomeKind, n = 3): string[] => {
 export const postCover = (p: Pick<Post, "sub">): string =>
   p.sub === "software" ? "post-code" : p.sub === "builds" ? "post-photo" : "post-text";
 
+/** Every drawing a post card can show, as postCover picks them. */
+export const POST_ART = ["post-text", "post-photo", "post-code"] as const;
+
 /**
  * The home card for one record.
  *

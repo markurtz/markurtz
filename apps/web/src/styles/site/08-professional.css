@@ -4,18 +4,6 @@
 /* Ported from the mock's site.css; sections keep its order. */
 
 /* ---------- professional ---------- */
-.subnav-cards {
-  display: grid;
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (min-width: 820px) {
-  .subnav-cards {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
 .profile-icon {
   display: grid;
   place-items: center;

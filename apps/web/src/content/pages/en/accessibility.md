@@ -1,6 +1,5 @@
 ---
 title: Accessibility
-kicker: Engineer · Builder · Maintainer
 meta: Last reviewed {reviewed}
 sections:
   target:

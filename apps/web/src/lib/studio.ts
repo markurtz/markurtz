@@ -94,10 +94,6 @@ export const photoDetails = (
   ].filter((part): part is string => Boolean(part));
 };
 
-/** A Studio work's three-part line. */
-export const workKick = (s: Work): string =>
-  t(s.yt || s.film ? "studio.kickFilm" : "studio.kickPhoto");
-
 /** When a work was shot: its dates. */
 export const workWhen = (s: Work): string => s.dates;
 

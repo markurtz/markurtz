@@ -1,0 +1,16 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A tabbed section's band: Professional, Lab, Studio or Blog, with the page showing marked.
+import TabBand from "./TabBand.astro";
+import { tabsOf, type Tabbed } from "../lib/tabs";
+
+interface Props {
+  section: Tabbed;
+}
+
+const { label, lead, tabs, art } = tabsOf(Astro.props.section);
+---
+
+<TabBand label={label} lead={lead} tabs={tabs} art={art} />

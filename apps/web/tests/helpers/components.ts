@@ -49,7 +49,6 @@ export const YT = first(content.talks, (k) => Boolean(k.yt), "recorded talk").yt
 
 const links = itemLinks(pageContext(workPath(filmed)), filmed);
 const items = softwareItems();
-const cards = pageCopy("professional").cards ?? [];
 
 /** Every component in src/components, by file name. */
 export const COMPONENTS: readonly ComponentName[] = readdirSync("src/components")
@@ -109,8 +108,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       ],
     },
   },
-  "KickLine.astro": { props: { text: "Studio · 2024" } },
-  "LabSwitch.astro": { props: {}, path: "lab/recipes/" },
   "LinkBtn.astro": {
     props: {
       copy: "https://markurtz.com/x/",
@@ -133,7 +130,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
   "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
-  "BlogSwitch.astro": { props: { here: "explainers" }, path: "blog/explainers/" },
   "Logo.astro": { props: { name: "speculators", height: 24 } },
   "PlaceList.astro": {
     props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
@@ -175,7 +171,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "PageHeader.astro": {
     props: {
       trail: [["Professional", "professional/"]],
-      kicker: "Kick",
       title: "Software",
       lede: "Lede",
     },
@@ -209,7 +204,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
-  "RoleTimeline.astro": { props: { list: content.roles, label: "All roles" } },
+  "RoleTimeline.astro": { props: { list: content.roles } },
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },
     slots: { default: "<p>Body</p>" },
@@ -219,7 +214,19 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "SmallCard.astro": { props: { card: projectSmall(ctx, first(content.projects)) } },
   "StudioCard.astro": { props: { work: photos, withId: true } },
   "StudioUp.astro": { props: {} },
-  "SubnavCards.astro": { props: { cards, counts: {} }, path: "professional/" },
+  "ProfileButtons.astro": { props: {} },
+  "SectionTabs.astro": { props: { section: "lab" }, path: "lab/recipes/" },
+  "TabBand.astro": {
+    props: {
+      label: "Professional",
+      lead: { label: "Professional", icon: "professional", path: "professional/" },
+      tabs: [
+        { label: "Software", icon: "code", path: "professional/software/", count: 11 },
+        { label: "Research", icon: "research", path: "professional/research/" },
+      ],
+    },
+    path: "professional/software/",
+  },
   "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
   "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
   "ToolkitCard.astro": {
