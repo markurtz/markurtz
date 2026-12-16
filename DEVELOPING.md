@@ -101,8 +101,8 @@ mise loads a local `.env` (ignored by git) if you keep one. `gallery` and the in
 | `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview.                                                                                          |
 | `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
-| `MEDIA_DRIVER`, `R2_*`                                                       | Where `media sync` and `media:gallery` upload: see [Photos and films](#photos-and-films).                                                                                                                                                          |
-| `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What `media:gallery` signs links with and uploads to: see [Client galleries](#client-galleries).                                                                                                                                                   |
+| `MEDIA_DRIVER`, `R2_*`                                                       | Where `media sync` uploads, client galleries included: see [Photos and films](#photos-and-films).                                                                                                                                                  |
+| `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What client galleries are signed with and uploaded to: see [Client galleries](#client-galleries).                                                                                                                                                  |
 | `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                               |
 | `WEB_PREVIEW_PORT`, `WEB_DEV_PORT`                                           | The ports the site's browser tests serve the build on (4173) and start the dev server on for the one test that opens it (4322), so two runs on one machine can keep apart.                                                                         |
 
@@ -166,7 +166,7 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `mise run //tools/media:gallery`, which refuses to run in CI.
+A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `media sync` and `media catalog`, which refuse to run in CI.
 
 ### Set up (once)
 
@@ -191,7 +191,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Put the photos in a folder with a `gallery.yaml` beside them (git ignores the name everywhere):
+Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`) with links that open on the local dev server. A folder needs no more than its photos: the gallery is titled after the folder, dated by its first photo, and has one part. For parts of the day, tags or another title, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam
@@ -213,23 +213,24 @@ photos: # optional: a range or one photo overrides its part
 Tags (`who`, `where`, `kind`) are never required: a gallery with none works, and a facet with no tags is left out of the Filter menu. Then:
 
 ```bash
-mise run //tools/media:gallery --make ~/Pictures/smith-wedding     # upload; run again to add a delivery
-mise run //tools/media:gallery --mint smith-wedding --download     # print the client link
+media sync ~/Pictures/smith-wedding --to gallery smith-wedding          # shows what goes, asks, uploads
+media catalog link studio/clients/smith-wedding --download --note "for Alex and Sam"
 ```
 
-Running `--make` again on the same folder with more photos adds them as a new dated delivery; photos already there keep theirs. A photo taken out of the folder leaves the gallery, with its files. A photo edited under the same name isn't sent again: give it a new name. Photos are JPEG, TIFF or PNG; export HEIC first. A part whose first photo isn't there yet waits for the delivery that has it. The gallery's id is the folder's name unless `gallery.yaml` sets `id`.
+Every photo in the folder goes unless you pass a rule (`--rating 4+` and the rest, as for any sync). Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out with `media sync remove studio/clients/smith-wedding DSC_0042.jpg`, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and nothing else. A part whose first photo isn't there yet waits for the delivery that has it.
 
-| Command              | What it does                                                                                                                                                        |
-| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--make <folder>`    | Sizes every new photo (grid, viewer and a small preview crop), uploads them with the originals, zips the whole gallery for "Download all" and writes `gallery.json` |
-| `--mint <gallery>`   | Prints a new client link. `--download` lets it download originals and the zip; `--expires <days>` ends it                                                           |
-| `--links <gallery>`  | Every client link minted for it, live or not, and the shares each has made                                                                                          |
-| `--revoke <id>`      | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                              |
-| `--remove <gallery>` | Deletes its files and revokes its links, after asking (`--yes` skips the question)                                                                                  |
+| Command                                   | What it does                                                                                                                                                    |
+| :---------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `media sync <folder> --to gallery <name>` | Sizes every new photo (grid, viewer and the 600×315 share crop), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
+| `media catalog link <gallery>`            | Prints a new client link. `--download` lets it download originals and the zip; `--expires <days>` ends it; `--note` says what it is for                         |
+| `media catalog links [gallery]`           | Every client link, live or not, and the shares each has made                                                                                                    |
+| `media catalog revoke <id>`               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                          |
+| `media catalog remove <gallery>`          | Deletes its files and revokes its links, after asking (`--yes` skips the question)                                                                              |
+| `media catalog hosts <gallery>`           | Lists photos whose files are missing from the bucket, and stray files (`--delete-stray` deletes them)                                                           |
 
-Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
+A gallery is named by its page path, `studio/clients/<name>`. Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
 
-A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo.
+A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo. So does a gallery whose folder no longer has every photo.
 
 ### Check the whole flow on dev
 
@@ -241,7 +242,7 @@ Workers KV's free plan allows 1,000 writes a day across the whole account, count
 
 ### Rotate the signing secret
 
-If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then mint each live gallery's client links again (`--links` lists them) and send them out. Old links, and the shares made from them, stop at once.
+If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then make each live gallery's client links again (`media catalog links` lists them) and send them out. Old links, and the shares made from them, stop at once.
 
 ## Photos and films
 
@@ -310,6 +311,17 @@ Films, PDFs and 3D, CAD or data files go the same way, from the same folder or t
 A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
 
 Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
+
+### Keep the host tidy
+
+```bash
+media catalog hosts                  # files a record names but the host lacks, and strays
+media catalog clean --dry-run        # old copies no release still uses
+media catalog fill                   # previews, map pins and licenses a record lacks
+media catalog remove studio/albums/old-trip
+```
+
+`hosts` lists each missing file with the sync command that puts it back, and each stray file (one no record, main's records or a recent release uses); `--delete-stray` deletes those after asking. `clean` deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so clean deletes nothing until the first release with records is out. `remove` takes a whole item away: its record and its own file in the site go, and its copies wait for `clean`. `fill` makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
 
 ### Tag photos in Lightroom
 

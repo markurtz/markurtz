@@ -386,15 +386,11 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     expect(await run(["sync", d, "--dev"])).toMatchObject({
       code: 2,
-      err: expect.stringContaining("has no --dev"),
+      err: expect.stringContaining("only client galleries take --dev"),
     });
     expect(await run(["sync", d, "--tags-mode", "merge"])).toMatchObject({
       code: 2,
       err: expect.stringContaining("--tags-mode is add, keep or replace"),
-    });
-    expect(await run(["sync", d, "--to", "gallery", "smith"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("client galleries"),
     });
     expect(await run(["sync", d, "--to", "album"])).toMatchObject({
       code: 2,

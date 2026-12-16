@@ -94,6 +94,8 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     await storage.put("g/gallery.json", new TextEncoder().encode('{"a":1}'), "application/json");
     expect(await storage.read("g/gallery.json")).toBe('{"a":1}');
     expect(await storage.read("g/none.json")).toBeUndefined();
+    expect(await storage.bytes("g/gallery.json")).toEqual(new TextEncoder().encode('{"a":1}'));
+    expect(await storage.bytes("g/none.json")).toBeUndefined();
   });
 
   test("deletes a file, and deleting one already gone is no error", async () => {
@@ -206,6 +208,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     ],
     ["head", (s: Storage) => s.has("a.webp"), "R2 head a.webp failed: 500"],
     ["get", (s: Storage) => s.read("a.webp"), "R2 get a.webp failed: 500"],
+    ["get bytes", (s: Storage) => s.bytes("a.webp"), "R2 get a.webp failed: 500"],
     ["list", (s: Storage) => s.list("a/"), "R2 list failed: 500"],
     ["delete", (s: Storage) => s.delete("a.webp"), "R2 delete a.webp failed: 500 nope"],
   ])("a failed %s says so, with its status", async (_name, call, message) => {

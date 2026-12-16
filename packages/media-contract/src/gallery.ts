@@ -37,6 +37,8 @@ export interface Photo {
   readonly delivery: string;
   /** The original's file name, for its download. */
   readonly file: string;
+  /** A sha256 of the original's pixels, which the media command matches photos by. */
+  readonly fp?: string;
   readonly who?: readonly string[];
   readonly where?: string;
   readonly kind?: string;
