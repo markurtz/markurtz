@@ -13,11 +13,12 @@
 import { commandHelp, type Group, groupHelp, parse, toolHelp, UsageError } from "./shared/args.ts";
 import { catalogGroup } from "./catalog/index.ts";
 import { metaGroup } from "./meta/index.ts";
+import { syncGroup } from "./sync/index.ts";
 import { terminalAsk, Unanswered } from "./shared/ask.ts";
 import { EXIT, Output, type Sink } from "./shared/output.ts";
 
 /** Every group, in the order help lists them. */
-export const GROUPS: readonly Group[] = [metaGroup, catalogGroup];
+export const GROUPS: readonly Group[] = [metaGroup, catalogGroup, syncGroup];
 
 const isHelp = (word: string | undefined): boolean =>
   word === undefined || word === "--help" || word === "-h" || word === "help";
@@ -47,14 +48,16 @@ export const main = async (
       out.write(`${groupHelp(group)}\n`);
       return EXIT.ok;
     }
-    const command = group.commands.find((c) => c.name === commandName);
+    const named = group.commands.find((c) => c.name === commandName);
+    const command = named ?? group.commands.find((c) => c.name === group.default);
+    const words = named ? rest : [commandName as string, ...rest];
     const hint = `media ${group.name} --help`;
     if (!command)
       throw new UsageError(
         `no command "${commandName}" in ${group.name}: its commands are ${group.commands.map((c) => c.name).join(", ")}`,
         hint,
       );
-    const parsed = parse(command, rest, `media ${group.name} ${command.name} --help`);
+    const parsed = parse(command, words, `media ${group.name} ${command.name} --help`);
     if (parsed.flags["help"] === true) {
       out.write(`${commandHelp(group, command)}\n`);
       return EXIT.ok;

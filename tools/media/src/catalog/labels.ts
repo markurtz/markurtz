@@ -40,3 +40,19 @@ export const writeTagLists = (lists: TagLists): void => {
   }
   writeFileSync(file(), doc.toString({ lineWidth: 0 }));
 };
+
+/** The tags not yet in the site's lists, added to them; returns the new ones as `group|name`. */
+export const learnTags = (
+  tags: readonly { group: TagGroup; name: string }[],
+  dry: boolean,
+): string[] => {
+  const lists: TagLists = readTagLists();
+  const fresh: string[] = [];
+  for (const t of tags)
+    if (!lists[t.group].some((x) => x.toLowerCase() === t.name.toLowerCase())) {
+      lists[t.group].push(t.name);
+      fresh.push(`${t.group}|${t.name}`);
+    }
+  if (fresh.length && !dry) writeTagLists(lists);
+  return fresh;
+};
