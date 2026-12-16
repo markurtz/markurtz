@@ -28,7 +28,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -298,16 +298,32 @@ export const homePicks = (kind: HomeKind, n = 3): string[] => {
 };
 
 /**
- * The drawing a post without a photo shows: a code editor for a software post, a page with a photo
- * for a build, and a written page for everything else.
+ * The drawing a post without a photo shows. An explainer or a note takes its list's three in turn;
+ * any other post shows a code editor for software, a page with a photo for a build, and a
+ * written page for everything else.
  *
  * @param p The post.
+ * @param i Its place in the row, which takes the explainer's or note's turn.
  */
-export const postCover = (p: Pick<Post, "sub">): string =>
-  p.sub === "software" ? "post-code" : p.sub === "builds" ? "post-photo" : "post-text";
+export const postCover = (p: Pick<Post, "sub" | "list">, i = 0): string =>
+  p.list === "explainers"
+    ? placeholder("explainer", i)
+    : p.list === "notes"
+      ? placeholder("note", i)
+      : p.sub === "software"
+        ? "post-code"
+        : p.sub === "builds"
+          ? "post-photo"
+          : "post-text";
 
 /** Every drawing a post card can show, as postCover picks them. */
-export const POST_ART = ["post-text", "post-photo", "post-code"] as const;
+export const POST_ART = [
+  "post-text",
+  "post-photo",
+  "post-code",
+  ...CARD_ART.explainer,
+  ...CARD_ART.note,
+] as const;
 
 /**
  * The home card for one record.
@@ -385,7 +401,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       return {
         href: postUrl(ctx, p),
         external: postExternal(p),
-        media: p.img ? { img: p.img } : { cover: postCover(p) },
+        media: p.img ? { img: p.img } : { cover: postCover(p, i) },
         // An external post always names its source (the schema needs one).
         tag: p.hosted ? undefined : { text: p.source as string, trail: "arrow-up-right" },
         eye: `${sectionName(p.section)} · ${month(p.date)}`,

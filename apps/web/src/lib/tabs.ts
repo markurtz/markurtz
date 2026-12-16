@@ -112,7 +112,7 @@ export const tabsOf = (section: Tabbed): TabSet => {
     professional: [...POST_ART, ...CARD_ART.talk],
     lab: [
       ...POST_ART,
-      ...RECIPE_ART,
+      ...Object.values(RECIPE_ART).flat(),
       ...CARD_ART.woodworking,
       ...CARD_ART["3d-printing"],
       ...CARD_ART.electronics,
