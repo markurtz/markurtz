@@ -103,7 +103,7 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     const places = [...doc.querySelectorAll('.dv-chips a[href*="studio/places/"]')];
     expect(places.map((a) => a.textContent?.trim())).toEqual(["Naples, Italy", "Rome, Italy"]);
     expect(places[0]?.getAttribute("href")).toMatch(/studio\/places\/italy\/naples\/$/);
-    const tabs = [...doc.querySelectorAll(".dv-tab")];
+    const tabs = [...doc.querySelectorAll(".dv-tabbar a")];
     expect(
       tabs.map((a) => [a.getAttribute("href"), a.textContent?.replace(/\s+/g, " ").trim()]),
     ).toEqual([
