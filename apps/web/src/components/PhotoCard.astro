@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A photo card: framed (photo, then a panel with eyebrow, title and one line) or, with `over`, the
-// title on the photo. Three or more photos make a mosaic; a film leads it. With `gridArt`, a
-// pattern stands in for a photo; with `art`, an animated drawing does. The `action` slot puts a control over the photo, above the card's link.
+// The sized card, one base for talks, Lab projects, albums and recipes; a list's priority sets its
+// width. Framed (photo, then a panel with eyebrow, title and one line), with `over` the title on
+// the photo, or with `bare` no frame (a talk). The whole card follows its link. Three or more photos make a mosaic; a film leads it.
+// With `art`, an animated drawing stands in for a photo. The `action` slot puts a control over the photo, above the card's link.
 import ArtPic from "./ArtPic.astro";
-import GridArt from "./GridArt.astro";
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
@@ -14,7 +15,6 @@ import { useTranslations } from "../i18n/utils";
 
 interface Props {
   id?: string;
-  href: string;
   eye: string;
   title: string;
   desc?: string;
@@ -25,10 +25,16 @@ interface Props {
   over?: boolean;
   priority?: boolean;
   hover?: boolean;
-  /** The words for the pattern that stands in when there is no photo yet. */
-  gridArt?: string | undefined;
   /** The animated drawing (a page-art subject) that stands in when there is no photo yet. */
   art?: string | undefined;
+  /** No frame: the picture, then the words under it (a talk). */
+  bare?: boolean;
+  /** Where the card leads; a talk with nowhere to go has none. */
+  href: string;
+  /** Whether the link leaves the site. */
+  external?: boolean;
+  /** Whether the link plays the card's video in place (the `media` slot's VideoButton). */
+  plays?: boolean;
 }
 
 const CARD_SIZES = "(min-width: 1000px) 33vw, (min-width: 640px) 50vw, 100vw";
@@ -46,9 +52,13 @@ const {
   over = false,
   priority = false,
   hover = true,
-  gridArt,
   art: drawing,
+  bare = false,
+  external = false,
+  plays = false,
 } = Astro.props;
+const media = Astro.slots.has("media");
+const rel = external ? "noopener" : undefined;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const f = film ? ctx.film(film.key) : null;
@@ -56,76 +66,83 @@ const play = hover && f !== null && f.src !== null;
 const tiles = film ? photos.slice(0, 2) : photos.slice(0, 3);
 const shown = (film ? 1 : 0) + tiles.length;
 const rest = (film ? 1 : 0) + photos.length - shown;
-const art = Boolean(gridArt) || Boolean(drawing);
+const art = Boolean(drawing);
 const mosaic = !art && shown >= 3;
 const [a, b, d] = film ? [undefined, ...tiles] : tiles;
 ---
 
 <article
-  class={`card gc${over ? " gc--over" : ""}${film ? " gc--video" : ""}`}
+  class={`card gc${over ? " gc--over" : ""}${film ? " gc--video" : ""}${bare ? " gc--bare" : ""}`}
   id={id || undefined}
 >
   <div class="gc-media">
-    <div class={`gc-main${mosaic ? " gc-mos" : ""}`}>
-      {art ? (
-        drawing ? (
-          <ArtPic kind="covers" name={drawing} width={640} height={384} lazy />
+    {media ? (
+      <slot name="media" />
+    ) : (
+      <div class={`gc-main${mosaic ? " gc-mos" : ""}`}>
+        {art ? (
+          <ArtPic kind="covers" name={drawing ?? ""} width={640} height={384} lazy />
         ) : (
-          <GridArt label={gridArt ?? ""} cells={12} />
-        )
-      ) : (
-        <>
-          {film && f ? (
-            <span class="vlead" data-hoverplay={play ? "" : undefined}>
-              <img src={f.poster} width="960" height="540" alt="" loading="lazy" decoding="async" />
-              {play && (
-                <video
-                  class="vm-clip"
-                  muted
-                  loop
-                  playsinline
-                  preload="none"
-                  data-src={f.src}
-                  aria-hidden="true"
+          <>
+            {film && f ? (
+              <span class="vlead" data-hoverplay={play ? "" : undefined}>
+                <img
+                  src={f.poster}
+                  width="960"
+                  height="540"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
                 />
-              )}
-              <span class="vm-hover">
-                <span class="vh">{t("film.hover")}</span>
-                <Icon name="play" />
-                {f?.src && film.dur}
+                {play && (
+                  <video
+                    class="vm-clip"
+                    muted
+                    loop
+                    playsinline
+                    preload="none"
+                    data-src={f.src}
+                    aria-hidden="true"
+                  />
+                )}
+                <span class="vm-hover">
+                  <span class="vh">{t("film.hover")}</span>
+                  <Icon name="play" />
+                  {f?.src && film.dur}
+                </span>
               </span>
-            </span>
-          ) : (
-            (mosaic ? a : photos[0]) && (
-              <Img
-                key={(mosaic ? a : photos[0]) as string}
-                sizes={CARD_SIZES}
-                priority={priority}
-              />
-            )
-          )}
-          {mosaic && b && <Img key={b} sizes={SMALL} priority={priority} />}
-          {mosaic && (
-            <span class="gc-last">
-              {d && <Img key={d} sizes={SMALL} priority={priority} />}
-              {rest > 0 && <b>+{rest}</b>}
-            </span>
-          )}
-        </>
-      )}
-      {over && (
-        <div class="gc-over">
-          <p class="gc-eye">
-            <Held text={eye} />
-          </p>
-          <h3 class="gc-title">
-            <a class="stretch" href={href}>
-              <Held text={title} />
-            </a>
-          </h3>
-        </div>
-      )}
-    </div>
+            ) : (
+              (mosaic ? a : photos[0]) && (
+                <Img
+                  key={(mosaic ? a : photos[0]) as string}
+                  sizes={CARD_SIZES}
+                  priority={priority}
+                />
+              )
+            )}
+            {mosaic && b && <Img key={b} sizes={SMALL} priority={priority} />}
+            {mosaic && (
+              <span class="gc-last">
+                {d && <Img key={d} sizes={SMALL} priority={priority} />}
+                {rest > 0 && <b>+{rest}</b>}
+              </span>
+            )}
+          </>
+        )}
+        {over && (
+          <div class="gc-over">
+            <p class="gc-eye">
+              <Held text={eye} />
+            </p>
+            <h3 class="gc-title">
+              <a class="stretch" href={href}>
+                <Held text={title} />
+              </a>
+            </h3>
+          </div>
+        )}
+      </div>
+    )}
     {shown < 3 && count && <span class="shot-count">{count}</span>}
     {badge && <span class="tile-badge">{badge}</span>}
     <slot name="action" />
@@ -135,14 +152,20 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
       <Held text={eye} />
     </p>
     <h3 class="tile-title">
-      <a class="stretch" href={href}>
+      {href ? (
+        <a class="stretch" href={href} rel={rel} data-plays={plays ? "" : undefined}>
+          <Held text={title} />
+          {external && <Ext quiet />}
+        </a>
+      ) : (
         <Held text={title} />
-      </a>
+      )}
     </h3>
     {desc && (
       <p class="tile-desc">
         <Held text={desc} />
       </p>
     )}
+    <slot />
   </div>
 </article>

@@ -30,7 +30,7 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
       "../../lab/recipes/",
     );
     expect(tabs.closest("[data-list]")).toBeNull();
-    expect(doc.querySelector("[data-list] .seg")).not.toBeNull();
+    expect(doc.querySelector("[data-list] [data-filters]")).not.toBeNull();
   });
 
   test("lists every recipe, linking its page, with no toolkit button", async () => {
@@ -41,10 +41,13 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
     expect(body).not.toContain("See my toolkit");
   });
 
-  test("groups the recipes by course, with course rails, a course jump bar and project-sized cards", async () => {
+  test("groups the recipes by course, with course rails, a course jump row and project-sized cards", async () => {
     const { doc } = await renderRoute(FILE);
-    const groups = doc.querySelector("[data-ptl]") as HTMLElement;
-    expect(JSON.parse(groups.getAttribute("data-names") as string)["100"]).toBe("Mains");
+    const groups = doc.querySelector("[data-groups]") as HTMLElement;
+    const sorts = JSON.parse(doc.querySelector("[data-list]")?.getAttribute("data-sorts") ?? "[]");
+    expect(sorts.map((x: { name: string }) => x.name)).toEqual(["new", "az", "course"]);
+    expect(Object.values(sorts[2].names)).toEqual(expect.arrayContaining(COURSES));
+    expect(doc.querySelector("#sort option[selected]")?.textContent?.trim()).toBe("By course");
     const heads = [...groups.querySelectorAll(".rail-y")].map((h) => h.textContent);
     expect(heads).toEqual(COURSES);
     expect(doc.querySelector("[data-list] .tl-row nav.jump")?.getAttribute("aria-label")).toBe(
@@ -54,25 +57,26 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
       a.textContent?.trim(),
     );
     expect(jumps).toEqual(COURSES);
-    expect(doc.querySelector("#year")?.closest(".select")?.hasAttribute("hidden")).toBe(true);
     expect(doc.querySelector("[data-count]")?.textContent?.trim()).toBe(
-      `${recipes.length} recipes`,
+      `${recipes.length} recipes, by course`,
     );
     expect(doc.querySelectorAll("[data-list] .view--priority .gc")).toHaveLength(recipes.length);
     expect(doc.querySelectorAll("[data-list] .gc .ck-add--round")).toHaveLength(recipes.length);
-    const filters = [...doc.querySelectorAll("[data-list] .seg [data-param]")];
-    expect(filters.every((a) => a.getAttribute("data-param") === "course")).toBe(true);
+    const params = new Set(
+      [...doc.querySelectorAll("[data-filters] [data-param]")].map((a) =>
+        a.getAttribute("data-param"),
+      ),
+    );
+    expect(params.has("course")).toBe(true);
   });
 
   test("Mains shows its groups as smaller headings on the rail, each over its own rows", async () => {
     const { doc } = await renderRoute(FILE);
-    const mains = doc.querySelector("#y-100") as HTMLElement;
+    const mains = doc.querySelector("#g-mains") as HTMLElement;
     expect(mains.classList.contains("rail--subs")).toBe(true);
     const parts = [...mains.querySelectorAll(":scope > [data-part]")];
     const heads = parts.map((p) => p.querySelector(".rail-s")?.textContent ?? null);
-    // A main with no group comes first, under no heading.
     expect(heads).toEqual([
-      null,
       "Chicken",
       "Beef",
       "Turkey",
@@ -85,7 +89,7 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
       for (const li of p.querySelectorAll("[data-item]"))
         expect(li.getAttribute("data-sub")).toBe(heads[i]);
     // Only Mains and Sides have groups, so only they have sub-headings.
-    const subs = [...doc.querySelectorAll("[data-ptl] > .rail--subs")].map((r) => r.id);
-    expect(subs).toEqual(["y-100", "y-99"]);
+    const subs = [...doc.querySelectorAll("[data-groups] > .rail--subs")].map((r) => r.id);
+    expect(subs).toEqual(["g-mains", "g-sides"]);
   });
 });

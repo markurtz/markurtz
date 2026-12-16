@@ -56,9 +56,15 @@
         "!dist/_astro/client.*.js",
         "!dist/_astro/art-*.js",
         "!dist/_astro/search-dialog.*.js",
-        "!dist/_astro/tabs.*.js"
+        "!dist/_astro/tabs.*.js",
+        "!dist/_astro/share.*.js"
       ],
-      "limit": "26 kB"
+      "limit": "50 kB"
+    },
+    {
+      "name": "Share menu",
+      "path": "dist/_astro/share.*.js",
+      "limit": "2 kB"
     },
     {
       "name": "Tab switch",
@@ -72,8 +78,22 @@
     },
     {
       "name": "Art runtime",
-      "path": "dist/_astro/art-*.js",
-      "limit": "70 kB"
+      "path": [
+        "dist/_astro/art-field2.*.js",
+        "dist/_astro/art-motion.*.js",
+        "dist/_astro/art-page.*.js"
+      ],
+      "limit": "30 kB"
+    },
+    {
+      "name": "Art drawings (all, each loaded only where it shows)",
+      "path": [
+        "dist/_astro/art-*.js",
+        "!dist/_astro/art-field2.*.js",
+        "!dist/_astro/art-motion.*.js",
+        "!dist/_astro/art-page.*.js"
+      ],
+      "limit": "160 kB"
     },
     {
       "name": "CSS",

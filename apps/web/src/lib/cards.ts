@@ -21,13 +21,14 @@ import {
   talkById,
   workPath,
   workBySlug,
+  type Download,
   type Paper,
   type Post,
   type Project,
   type Recipe,
   type Work,
 } from "./content";
-import { HOSTED_PAPER } from "./content/schema";
+import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -36,7 +37,11 @@ const t = useTranslations();
 
 /** An interface string with `{name}` slots filled in. */
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
-  t(key).replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
+  fillIn(t(key), values);
+
+/** Fills a page's own words, such as "Built at {value}", the way `fill` fills the site's. */
+export const fillIn = (text: string, values: Record<string, string | number>): string =>
+  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /**
  * A profile elsewhere, by its service's name in src/site.config.ts.
@@ -83,17 +88,41 @@ export const repoUrl = (r: {
   readonly url?: string | undefined;
 }): string => r.url ?? `https://github.com/${r.owner}/${r.name}`;
 
-/** Where a research entry's first link goes: off-site, or to a paper this site hosts. */
-export const researchLink = (
-  ctx: PageContext,
-  p: { readonly links: readonly { readonly url: string }[] },
-): { href: string; external: boolean } | undefined => {
+/** Where a research entry's card goes: its PDF on the media host, else its first link off-site. */
+export const researchLink = (p: {
+  readonly pdf?: string | undefined;
+  readonly links: readonly { readonly url: string }[];
+}): { href: string; external: boolean } | undefined => {
+  if (p.pdf) return { href: p.pdf, external: false };
   const url = p.links[0]?.url;
-  if (url === undefined) return undefined;
-  return HOSTED_PAPER.test(url)
-    ? { href: ctx.href(url), external: false }
-    : { href: url, external: true };
+  return url === undefined ? undefined : { href: url, external: true };
 };
+
+/** A file's size as people read it: 840 KB, 4.5 MB, 1.2 GB. */
+export const sizeText = (bytes: number): string => {
+  const units = ["KB", "MB", "GB"] as const;
+  let size = bytes / 1000;
+  let unit = 0;
+  while (size >= 1000 && unit < units.length - 1) {
+    size /= 1000;
+    unit++;
+  }
+  return `${size < 10 ? Math.max(0.1, Math.round(size * 10) / 10) : Math.round(size)} ${units[unit]}`;
+};
+
+/** What a download is, for the line under its name: its type, a PDF's pages and its size. */
+export const downloadLine = (d: Download): string =>
+  [
+    d.name.includes(".") ? (d.name.split(".").at(-1) as string).toUpperCase() : "",
+    d.pages === undefined
+      ? ""
+      : d.pages === 1
+        ? t("download.page")
+        : fill("download.pages", { n: d.pages }),
+    sizeText(d.bytes),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** A paper's or patent's venue line, as its record gives it ("Granted patent", "Patent application"). */
 /** Where a paper appeared; a granted patent's badge already says it, so it shows no venue. */
@@ -278,16 +307,32 @@ export const homePicks = (kind: HomeKind, picks?: readonly string[], n = 3): str
 };
 
 /**
- * The drawing a post without a photo shows: a code editor for a software post, a page with a photo
- * for a build, and a written page for everything else.
+ * The drawing a post without a photo shows. An explainer or a note takes its list's three in turn;
+ * any other post shows a code editor for software, a page with a photo for a build, and a
+ * written page for everything else.
  *
  * @param p The post.
+ * @param i Its place in the row, which takes the explainer's or note's turn.
  */
-export const postCover = (p: Pick<Post, "sub">): string =>
-  p.sub === "software" ? "post-code" : p.sub === "builds" ? "post-photo" : "post-text";
+export const postCover = (p: Pick<Post, "sub" | "list">, i = 0): string =>
+  p.list === "explainers"
+    ? placeholder("explainer", i)
+    : p.list === "notes"
+      ? placeholder("note", i)
+      : p.sub === "software"
+        ? "post-code"
+        : p.sub === "builds"
+          ? "post-photo"
+          : "post-text";
 
 /** Every drawing a post card can show, as postCover picks them. */
-export const POST_ART = ["post-text", "post-photo", "post-code"] as const;
+export const POST_ART = [
+  "post-text",
+  "post-photo",
+  "post-code",
+  ...CARD_ART.explainer,
+  ...CARD_ART.note,
+] as const;
 
 /**
  * The home card for one record.
@@ -304,7 +349,10 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const r = repoById(key);
       return {
         href: ctx.href(`professional/software/#${r.id}`),
-        media: r.logo === "none" ? cover("software") : { ...cover("software"), logo: r.logo },
+        media:
+          r.logo === "none"
+            ? { cover: placeholder("software", i) }
+            : { ...cover("software"), logo: r.logo },
         tag: r.lang ? { text: r.lang } : undefined,
         eye: `${r.owner} · ${r.role}`,
         title: r.name,
@@ -314,7 +362,11 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const k = talkById(key);
       return {
         href: ctx.href(`professional/speaking/#${k.id}`),
-        media: k.yt ? { img: `yt-${k.yt}` } : cover("speaking"),
+        media: k.yt
+          ? { img: `yt-${k.yt}` }
+          : k.img
+            ? { img: k.img }
+            : { cover: placeholder("talk", i) },
         play: Boolean(k.yt),
         eye: `${talkKind(k)} · ${talkWhen(k)}`,
         title: k.title,
@@ -325,7 +377,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const cites = citesOf(p);
       return {
         href: ctx.href(`professional/research/#${p.id}`),
-        media: cover("research"),
+        media: { cover: placeholder(researchSet(p.kind), i) },
         tag: { text: p.kind },
         eye: [venueOf(p), cites ? fill("card.citations", { n: cites }) : ""]
           .filter(Boolean)
@@ -337,7 +389,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const w = projectBySlug(key);
       return {
         href: ctx.href(`lab/projects/${w.slug}/`),
-        media: w.img ? { img: w.img } : {},
+        media: ownPicture(w.img) ? { img: w.img } : { cover: placeholder(projectSet(w.type), i) },
         tag: w.badge ? { text: w.badge } : undefined,
         eye: projectField(w, "year"),
         title: projectField(w, "title"),
@@ -358,7 +410,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       return {
         href: postUrl(ctx, p),
         external: postExternal(p),
-        media: p.img ? { img: p.img } : { cover: postCover(p) },
+        media: p.img ? { img: p.img } : { cover: postCover(p, i) },
         // An external post always names its source (the schema needs one).
         tag: p.hosted ? undefined : { text: p.source as string, trail: "arrow-up-right" },
         eye: `${sectionName(p.section)} · ${month(p.date)}`,
@@ -369,14 +421,16 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
 };
 
 /**
- * The posts a page's blog strip shows: the section's own (the page's sub-section first), then
- * the newest from elsewhere, four in all.
+ * The posts a page's closing row shows, Latest from the blog: the newest of its tab (its
+ * sub-section), then, while there are fewer than three, the newest of its section, then the
+ * newest of all.
  */
 export const stripPosts = (section: string, sub = ""): string[] => {
-  const mine = content.posts.filter((p) => p.section === section);
+  const tab = (p: Post): boolean => p.section === section && (!sub || p.sub === sub);
+  const mine = (p: Post): boolean => p.section === section && !tab(p);
   return [
-    ...mine.filter((p) => !sub || p.sub === sub),
-    ...mine.filter((p) => sub && p.sub !== sub),
+    ...newest(content.posts.filter(tab)),
+    ...newest(content.posts.filter(mine)),
     ...newest(content.posts.filter((p) => p.section !== section)),
   ]
     .slice(0, 3)

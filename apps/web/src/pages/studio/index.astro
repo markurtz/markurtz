@@ -14,8 +14,8 @@ import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy, workPath, type Work } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { studioItems } from "../../lib/items";
-import { itemAttrs, type ListItem } from "../../lib/list";
+import { PLACE_SORT, studioItems, wordsOf } from "../../lib/items";
+import { itemAttrs, type Filter, type ListItem } from "../../lib/list";
 import { itemPath, photoAlt } from "../../lib/studio";
 import { byAlbum, filterTags } from "../../lib/tags";
 import Img from "../../components/Img.astro";
@@ -27,18 +27,26 @@ const copy = pageCopy("studio");
 const kit = copy.sections?.["kit"];
 const s = copy.strings ?? {};
 const t = useTranslations();
+const regions = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[], "region");
 // The tags on three photos or more; below that a tag shows only on its photo.
 const tags = filterTags();
 // An album's group under a tag carries the album's own list attributes (year, words, region), so
 // the list's other filters narrow the tag's photos as they narrow the albums.
 const albumAttrs = (w: Work): Record<string, string> => {
-  const { "data-item": _, ...attrs } = itemAttrs(studioItems(ctx, [w])[0] as ListItem);
+  const { "data-item": _, ...attrs } = itemAttrs(studioItems([w])[0] as ListItem);
   return { ...attrs, "data-album": w.slug };
 };
 ---
 
 <Base>
-  <ListPage ownPages copy={copy} items={studioItems(ctx, content.studio)} view="priority">
+  <ListPage
+    ownPages
+    copy={copy}
+    items={studioItems(content.studio, regions)}
+    own={PLACE_SORT}
+    icon="camera"
+    view="priority"
+  >
     <SectionTabs slot="before" section="studio" />
     {tags.length > 0 && (
       <div class="select tag-pick" slot="tools">

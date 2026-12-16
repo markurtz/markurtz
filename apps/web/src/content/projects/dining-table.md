@@ -3,13 +3,16 @@ order: 6
 title: Dining room table
 desc: "A rustic dining table with oversized legs, built in the room it lived in."
 year: 2019
-img: lab/projects/dining-table/01
+type: woodworking
 tags:
   - furniture
 priority: 1
+gear:
+  - Ryobi circular saw
+  - Ryobi table saw
+  - Ryobi drills and sanders
 build:
   materials: SPF lumber
-  tools: "Ryobi circular saw, table saw, drill and sander"
 design:
   plans: soon
 ---

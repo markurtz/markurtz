@@ -11,6 +11,7 @@ talks:
   kind: [talk, lecture, webinar, podcast]
 projects:
   sub: [builds, designs, code]
+  type: [woodworking, 3d-printing, electronics]
   tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
   badge: [In progress, Coming soon, Done (for now)]
 studio:

@@ -2,20 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A talk card: its recording's real thumbnail with a play button; or, for a talk with no
-// recording, its own picture (a title slide) or the Speaking drawing, linking to the event page or
-// the slides, with nothing on top so the whole drawing shows. A talk with slides gets a button
-// that opens them, and a talk with an event links its event page under the venue.
+// A talk card, on the sized card base with no frame: its recording's real thumbnail with a play
+// button; or, for a talk with no recording, its own picture (a title slide) or one of the
+// talk drawings. The whole card follows its link: a recording plays in place, else the event page or
+// the slides open. A talk with slides gets a button that opens them, and a talk with an event
+// links its event page under the venue.
 import Icon from "@markurtz/icons/Icon.astro";
 import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
-import Held from "./Held.astro";
 import Img from "./Img.astro";
+import PhotoCard from "./PhotoCard.astro";
 import VideoButton from "./VideoButton.astro";
 import { useTranslations } from "../i18n/utils";
-import { eventLabel, fill, talkKind, talkWhen } from "../lib/cards";
+import { eventLabel, talkKind, talkWhen } from "../lib/cards";
 import type { Talk } from "../lib/content";
-import { unmark } from "../lib/html";
+import { talkArt } from "../lib/items";
 
 interface Props {
   talk: Talk;
@@ -23,62 +24,51 @@ interface Props {
 }
 
 const { talk: k, withId = true } = Astro.props;
-const { ctx } = Astro.locals;
 const t = useTranslations();
 const label = eventLabel(k);
 const sizes =
   k.priority === 3 ? "(min-width: 900px) 70vw, 100vw" : "(min-width: 900px) 40vw, 100vw";
-const slides = k.slides ? ctx.asset(k.slides) : undefined;
+// Its slides are on the media host, so their address is already a full one.
+const slides = k.slides;
 const to = k.event ?? slides;
 ---
 
-<article class="talk" id={withId ? k.id : undefined}>
+<PhotoCard
+  id={withId ? k.id : ""}
+  href={k.yt ? `https://www.youtube.com/watch?v=${encodeURIComponent(k.yt)}` : (to ?? "")}
+  eye={`${talkKind(k)} · ${talkWhen(k)}`}
+  title={k.title}
+  desc={k.venue}
+  bare
+  external={Boolean(k.yt) || Boolean(k.event)}
+  plays={Boolean(k.yt)}
+>
   {k.yt ? (
-    <VideoButton id={k.yt} title={k.title} sizes={sizes} />
+    <VideoButton slot="media" id={k.yt} title={k.title} sizes={sizes} />
   ) : (
-    <a
-      class="video video--event"
-      href={to}
-      rel="noopener"
-      aria-label={unmark(
-        k.event
-          ? fill("talk.openEvent", { label, title: k.title })
-          : fill("talk.openSlides", { title: k.title }),
-      )}
-    >
+    <div class="video video--event" slot="media">
       {k.img ? (
         <Img key={k.img} sizes={sizes} />
       ) : (
-        <ArtPic kind="covers" name="speaking" width={640} height={360} lazy />
+        <ArtPic kind="covers" name={talkArt(k.id)} width={640} height={360} lazy />
       )}
-    </a>
+    </div>
   )}
-  <div class="talk-body">
-    <p class="eyebrow">
-      {talkKind(k)} · {talkWhen(k)}
+  {!k.yt && k.slides && <p class="talk-soon muted">{t("talk.soon")}</p>}
+  {(k.event || slides) && (
+    <p class="talk-event">
+      {slides && (
+        <a class="btn btn--sm" href={slides}>
+          <Icon name="file" />
+          {t("talk.slides")}
+        </a>
+      )}
+      {k.event && (
+        <a href={k.event} rel="noopener">
+          {label}
+          <Ext />
+        </a>
+      )}
     </p>
-    <h3 class="talk-title">
-      <Held text={k.title} />
-    </h3>
-    <p class="muted">
-      <Held text={k.venue} />
-    </p>
-    {!k.yt && k.slides && <p class="talk-soon muted">{t("talk.soon")}</p>}
-    {(k.event || slides) && (
-      <p class="talk-event">
-        {slides && (
-          <a class="btn btn--sm" href={slides}>
-            <Icon name="file" />
-            {t("talk.slides")}
-          </a>
-        )}
-        {k.event && (
-          <a href={k.event} rel="noopener">
-            {label}
-            <Ext />
-          </a>
-        )}
-      </p>
-    )}
-  </div>
-</article>
+  )}
+</PhotoCard>

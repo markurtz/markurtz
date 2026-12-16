@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Research: a hosted paper links to its file on the site, relatively.
+// Research: a hosted paper links to its PDF on the media host.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 import { siteConfig } from "../../../../src/site.config";
@@ -9,9 +9,9 @@ import { siteConfig } from "../../../../src/site.config";
 const FILE = "professional/research.astro";
 
 describe("professional/research.astro", { tags: ["sanity"] }, () => {
-  test("a hosted paper links its file relatively", async () => {
+  test("a hosted paper links its PDF on the media host", async () => {
     expect((await renderRoute(FILE)).body).toMatch(
-      /<a href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/,
+      /<a class="stretch" href="https:\/\/[^"]+\/professional\/research\/bluetooth-occupancy-2016\/01\/[0-9a-f]{8}\/bluetooth-occupancy-dynamics-2016\.pdf">/,
     );
   });
 

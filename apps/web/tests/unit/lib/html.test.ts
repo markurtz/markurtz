@@ -116,7 +116,7 @@ describe("imgAttrs", { tags: ["sanity"] }, () => {
     expect(imgAttrs(ctx, YT)).toMatchObject({ srcset: undefined, ...YT_THUMB_SIZE });
   });
 
-  test("a photo kept in the repo that media.yaml marks a placeholder is the placeholder everywhere", () => {
+  test("a photo kept in the repo that photos.yaml marks a placeholder is the placeholder everywhere", () => {
     const avatar = imageByKey("site/avatar") as { placeholder?: boolean };
     avatar.placeholder = true;
     onTestFinished(() => void delete avatar.placeholder);
@@ -178,20 +178,27 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     expect(ctx.src(YT)).toMatch(/^https:\/\/i\.ytimg\.com\//);
   });
 
-  test("a real film is its video and poster on the media host; a placeholder has only the placeholder", () => {
+  test("a real film is its copies and poster on the media host; a placeholder has only the placeholder", () => {
     withMedia({
       films: [
         buildFilm({ key: "studio/x/film" }),
+        buildFilm({ key: "studio/z/film", copies: [2160, 1080] }),
         buildFilm({ key: "studio/y/film", placeholder: true }),
       ],
     });
     const ctx = pageContext("");
     expect(ctx.film("studio/x/film")).toEqual({
-      src: `${MEDIA_BASE}studio/x/film/video-0123abcd.mp4`,
+      src: `${MEDIA_BASE}studio/x/film/video-1080p-0123abcd.mp4`,
+      big: null,
       poster: `${MEDIA_BASE}studio/x/film/poster-0123abcd.jpg`,
+    });
+    expect(ctx.film("studio/z/film")).toMatchObject({
+      src: `${MEDIA_BASE}studio/z/film/video-1080p-0123abcd.mp4`,
+      big: `${MEDIA_BASE}studio/z/film/video-2160p-0123abcd.mp4`,
     });
     expect(ctx.film("studio/y/film")).toEqual({
       src: null,
+      big: null,
       poster: expect.stringMatching(/film(\.[\w-]+)?\.svg/),
     });
   });
@@ -213,9 +220,9 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     expect(() => dims("studio/none-poster")).toThrow(/studio\/none-poster/);
   });
 
-  test("throws on an image or film that media.yaml does not list", () => {
+  test("throws on an image or film that no record or photos.yaml has", () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
-    expect(() => ctx.film("no-such-film")).toThrow(/media\.yaml/);
+    expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);
   });
 });

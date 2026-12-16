@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The parts of one thing as tabs: one part shows at a time, the address names it so a link opens
+// it, and the arrow keys, Home and End move between the tabs.
+import { beforeEach, describe, expect, test } from "vitest";
+import { initDetailTabs, tabFor } from "../../../src/scripts/detail-tabs";
+
+const PAGE = `<div data-detail-tabs><ul>${["overview", "guide", "downloads"]
+  .map(
+    (id, i) =>
+      `<li><a href="#${id}" id="${id}-tab" aria-controls="${id}" aria-selected="${i === 0}" data-tab>${id}</a></li>`,
+  )
+  .join(
+    "",
+  )}</ul></div><section id="overview">O</section><section id="guide">G</section><section id="downloads">D</section>`;
+
+const tab = (id: string): HTMLAnchorElement =>
+  document.getElementById(`${id}-tab`) as HTMLAnchorElement;
+const shown = (): string[] =>
+  [...document.querySelectorAll("section")].filter((s) => !s.hidden).map((s) => s.id);
+
+beforeEach(() => {
+  history.replaceState(null, "", "/lab/projects/x/");
+  document.body.innerHTML = PAGE;
+});
+
+describe("tabFor", { tags: ["sanity"] }, () => {
+  test("left and right wrap, Home and End go to the ends, other keys do nothing", () => {
+    expect(tabFor("ArrowRight", 2, 3)).toBe(0);
+    expect(tabFor("ArrowLeft", 0, 3)).toBe(2);
+    expect(tabFor("Home", 2, 3)).toBe(0);
+    expect(tabFor("End", 0, 3)).toBe(2);
+    expect(tabFor("x", 0, 3)).toBeUndefined();
+  });
+});
+
+describe("initDetailTabs", { tags: ["sanity"] }, () => {
+  test("shows the first part, with the roles of tabs and their panels", () => {
+    initDetailTabs();
+    expect(shown()).toEqual(["overview"]);
+    expect(document.querySelector("ul")?.getAttribute("role")).toBe("tablist");
+    expect(tab("guide").getAttribute("role")).toBe("tab");
+    expect(tab("guide").tabIndex).toBe(-1);
+    expect(document.getElementById("guide")?.getAttribute("aria-labelledby")).toBe("guide-tab");
+  });
+
+  test("opens the part the address names", () => {
+    history.replaceState(null, "", "#downloads");
+    initDetailTabs();
+    expect(shown()).toEqual(["downloads"]);
+    expect(tab("downloads").getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("a click shows its part and names it in the address", () => {
+    initDetailTabs();
+    tab("guide").click();
+    expect(shown()).toEqual(["guide"]);
+    expect(location.hash).toBe("#guide");
+  });
+
+  test("the keys move between the tabs and take focus along; other keys do nothing", () => {
+    initDetailTabs();
+    tab("overview").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    expect(shown()).toEqual(["downloads"]);
+    expect(document.activeElement).toBe(tab("downloads"));
+    tab("downloads").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(shown()).toEqual(["downloads"]);
+  });
+
+  test("a set with no tabs, or a tab with no panel, is left alone", () => {
+    document.body.innerHTML = `<div data-detail-tabs></div><div data-detail-tabs><ul><li><a id="x-tab" data-tab>X</a></li></ul></div>`;
+    expect(() => initDetailTabs()).not.toThrow();
+    expect(document.getElementById("x-tab")?.getAttribute("aria-selected")).toBe("true");
+  });
+});

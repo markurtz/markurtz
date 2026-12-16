@@ -2,19 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One hosted post (src/content/posts/<yyyy-mm>-<slug>/index.mdx): its header, its words, and more posts.
-// A post brought over from elsewhere says where it first ran and links there (`firstRan`).
+// One hosted post (src/content/posts/<yyyy-mm>-<slug>/index.mdx): the details view with its cover
+// (or the Blog drawing) behind the title, its date, reading time and where it first ran in one line,
+// its chips and Share, then its words and more posts.
 // Posts can use the site's components by name, such as <Video>.
 import type { GetStaticPaths } from "astro";
 import { getCollection, render } from "astro:content";
-import PageHeader from "../../components/PageHeader.astro";
+import DetailTop from "../../components/DetailTop.astro";
 import PostStrip from "../../components/PostStrip.astro";
 import VideoButton from "../../components/VideoButton.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
+import { absolute } from "../../lib/config";
 import { fill } from "../../lib/cards";
+import { pageCredit, postChips, postLine } from "../../lib/details";
 import { hostedSlug } from "../../lib/content/load";
-import { longDate, pageContext } from "../../lib/html";
+import { pageContext } from "../../lib/html";
 
 export const getStaticPaths = (async () =>
   (await getCollection("hosted")).map((entry) => ({
@@ -24,42 +27,42 @@ export const getStaticPaths = (async () =>
 
 const { entry } = Astro.props;
 const post = entry.data;
-Astro.locals.ctx = pageContext(`blog/${hostedSlug(entry.id)}/`);
+const path = `blog/${hostedSlug(entry.id)}/`;
+Astro.locals.ctx = pageContext(path);
+const page = absolute(path);
 const t = useTranslations();
 const { Content } = await render(entry);
 ---
 
 <Base>
   <article class="detail">
-    <PageHeader
-      trail={[
-        [t("nav.blog"), "blog/"],
-        [post.title, ""],
-      ]}
+    <DetailTop
+      up={[t("nav.blog"), "blog/"]}
       title={post.title}
-      lede={post.excerpt}
-      meta={`${longDate(post.date)} · ${fill("post.readTime", { n: post.read ?? 4 })}`}
-      art="blog"
-      cls="ph--detail"
-    />
-    <section class="section section--flush">
-      <div class="frame prose">
+      mode="behind"
+      cover={{ img: post.img, art: "blog" }}
+      chips={postChips(post)}
+      chipsLabel={t("post.factsLabel")}
+      share={{ page, credit: pageCredit(post.title, page), label: post.title }}
+    >
+      <Fragment slot="line">
+        {postLine(post)}
         {post.firstRan && (
-          <p class="first-ran">
-            {fill("post.firstRan", {
-              source: post.firstRan.source,
-              date: longDate(post.firstRan.date),
-            })}
-            {post.firstRan.url && (
-              <>
-                {" "}
-                <a href={post.firstRan.url} rel="noopener">
-                  {t("post.firstRanLink")}
-                </a>
-              </>
+          <>
+            {" · "}
+            {post.firstRan.url ? (
+              <a href={post.firstRan.url} rel="noopener" data-first-ran>
+                {fill("post.firstRanShort", { source: post.firstRan.source })}
+              </a>
+            ) : (
+              fill("post.firstRanShort", { source: post.firstRan.source })
             )}
-          </p>
+          </>
         )}
+      </Fragment>
+    </DetailTop>
+    <section class="section section--flush dv-after">
+      <div class="frame prose">
         <Content components={{ Video: VideoButton }} />
       </div>
     </section>

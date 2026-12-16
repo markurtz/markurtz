@@ -2,24 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Lab project's page (src/content/projects/<slug>.md): its photo or video, its words from the
-// file's body with its plans and code below the build, its facts and more projects.
+// One Lab project's page (src/content/projects/<slug>.md): the details view with its photo or video
+// on the right, then its parts as tabs: Overview (its words from the file's body), Guide (what it
+// took) and Downloads (its plans, and the PDFs, 3D, CAD and data files from its media record),
+// each tab only when it has something; then more projects.
 import type { GetStaticPaths } from "astro";
 import { getEntry, render } from "astro:content";
 import Ext from "../../../components/Ext.astro";
-import Facts from "../../../components/Facts.astro";
-import GridArt from "../../../components/GridArt.astro";
+import DetailTabs from "../../../components/DetailTabs.astro";
+import DetailTop from "../../../components/DetailTop.astro";
 import Held from "../../../components/Held.astro";
-import Img from "../../../components/Img.astro";
-import PageHeader from "../../../components/PageHeader.astro";
+import Icon from "@markurtz/icons/Icon.astro";
 import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
-import ToolkitCard from "../../../components/ToolkitCard.astro";
-import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { projectField, projectSmall } from "../../../lib/cards";
+import { downloadLine, projectField, projectSmall } from "../../../lib/cards";
+import { absolute } from "../../../lib/config";
 import type { Project } from "../../../lib/content";
+import { pageCredit, projectChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
 import { labProjects, projectParts } from "../../../lib/items";
 import { searchWords } from "../../../lib/search";
@@ -31,9 +32,27 @@ const { w } = Astro.props as { w: Project };
 const ctx = pageContext(`lab/projects/${w.slug}/`);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
-/** Its plans and code, below the build. */
+/** Its plans and code, after the build. */
 const parts = projectParts(w);
 const plans = [w, ...parts].find((p) => p.sub === "designs");
+const page = absolute(`lab/projects/${w.slug}/`);
+/** The build's and each later part's outside link, on the Overview. */
+const links = [w, ...parts].flatMap((p) => (p.ext ? [p.ext] : []));
+/** The Guide: what it took, as written. */
+const guide = (
+  [
+    [t("fact.materials"), w.materials],
+    [t("fact.time"), w.time],
+    [t("fact.dimensions"), w.dims],
+    [t("fact.cost"), w.cost],
+    [t("fact.files"), plans?.files && projectField(plans, "files")],
+    [t("fact.plans"), plans?.plans === "soon" && t("lab.plansSoon")],
+  ] as const
+).filter((r): r is readonly [string, string] => Boolean(r[1]));
+/** Its plans, where they live elsewhere, and its own files to download. */
+const downloads: [string, string][] =
+  plans?.plans && plans.plans !== "soon" ? [[t("lab.getPlans"), plans.plans]] : [];
+const files = w.downloads ?? [];
 /** Its words: the first part's, then each later part's under its own heading. */
 const entry = await getEntry("projects", w.slug);
 if (!entry) throw new Error(`No project file: src/content/projects/${w.slug}.md`);
@@ -45,92 +64,90 @@ const related = labProjects()
 
 <Base>
   <article class="detail" {...searchWords(w.tags)}>
-    <PageHeader
-      trail={[
-        [t("nav.lab"), "lab/projects/"],
-        [t("nav.projects"), "lab/projects/"],
-      ]}
+    <DetailTop
+      up={[t("nav.projects"), "lab/projects/"]}
       title={projectField(w, "title")}
-      lede={projectField(w, "desc")}
-      art="projects"
-      cls="ph--detail"
+      line={projectField(w, "desc")}
+      mode="side"
+      cover={{ img: w.img ?? undefined, yt: w.yt, alt: w.title, grid: t("lab.diagram") }}
+      chips={projectChips(ctx, w)}
+      chipsLabel={t("lab.facts")}
+      share={{ page, credit: pageCredit(w.title, page), label: w.title }}
     />
-    <div class="frame">
-      {w.yt ? (
-        <div class="detail-video">
-          <VideoButton
-            id={w.yt}
-            title={w.title}
-            sizes="(min-width: 1000px) 1100px, 100vw"
-            priority
-          />
-        </div>
-      ) : w.img ? (
-        <figure class="detail-media">
-          <Img key={w.img} alt={w.title} sizes="(min-width: 1200px) 1150px, 100vw" priority />
-        </figure>
-      ) : (
-        <figure class="detail-media detail-media--art">
-          <GridArt label={t("lab.diagram")} cells={20} large />
-        </figure>
-      )}
-    </div>
-    <div class="frame detail-grid">
-      <div class="prose">
+    <DetailTabs
+      label={t("lab.tabs")}
+      tabs={[
+        { id: "overview", label: t("lab.tab.overview"), icon: "book" },
+        ...(guide.length > 0
+          ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" }]
+          : []),
+        ...(downloads.length + files.length > 0
+          ? [
+              {
+                id: "downloads",
+                label: t("lab.tab.downloads"),
+                icon: "download",
+                count: downloads.length + files.length,
+              },
+            ]
+          : []),
+      ]}
+    />
+    <div class="frame dv-panels">
+      <section class="dv-panel prose" id="overview">
         {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
         <Content />
-        {w.ext && (
+        {links.map((ext) => (
           <p>
-            <a class="btn" href={w.ext.url} rel="noopener">
-              <Held text={w.ext.label} />
+            <a class="btn" href={ext.url} rel="noopener">
+              <Held text={ext.label} />
               <Ext />
             </a>
           </p>
-        )}
-        {parts.map((p) => (
-          <>
-            {!p.text && (p.ext || (p.plans && p.plans !== "soon")) && (
-              <h2>{t(`lab.about.${p.sub}`)}</h2>
-            )}
-            {p.ext && (
-              <p>
-                <a class="btn" href={p.ext.url} rel="noopener">
-                  <Held text={p.ext.label} />
-                  <Ext />
-                </a>
-              </p>
-            )}
-          </>
         ))}
-        {plans?.plans && plans.plans !== "soon" && (
-          <p>
-            <a class="btn" href={plans.plans} rel="noopener">
-              {t("lab.getPlans")}
-              <Ext />
-            </a>
-          </p>
-        )}
-      </div>
-      <aside class="detail-side" aria-label={t("lab.facts")}>
-        <Facts
-          rows={[
-            [t("fact.year"), projectField(w, "year")],
-            [t("fact.status"), w.badge ?? t("lab.finished")],
-            ...(plans?.files ? ([[t("fact.files"), projectField(plans, "files")]] as const) : []),
-            ...(plans?.plans === "soon" ? ([[t("fact.plans"), t("lab.plansSoon")]] as const) : []),
-            ...(
-              [
-                [t("fact.materials"), w.materials],
-                [t("fact.time"), w.time],
-                [t("fact.tools"), w.tools],
-                [t("fact.dimensions"), w.dims],
-                [t("fact.cost"), w.cost],
-              ] as const
-            ).filter((r): r is readonly [string, string] => Boolean(r[1])),
-          ]}
-        />
-        <ToolkitCard path={`lab/projects/${w.slug}/`} />
-      </aside>
+      </section>
+      {guide.length > 0 && (
+        <section class="dv-panel" id="guide" aria-label={t("lab.tab.guide")}>
+          <dl class="dv-list">
+            {guide.map(([k, v]) => (
+              <div>
+                <dt>{k}</dt>
+                <dd>
+                  <Held text={v} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {downloads.length + files.length > 0 && (
+        <section class="dv-panel" id="downloads" aria-label={t("lab.tab.downloads")}>
+          {downloads.length > 0 && (
+            <ul class="dv-downloads" role="list">
+              {downloads.map(([label, url]) => (
+                <li>
+                  <a class="btn" href={url} rel="noopener">
+                    <Icon name="download" />
+                    <Held text={label} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {files.length > 0 && (
+            <ul class="downloads" role="list">
+              {files.map((d) => (
+                <li>
+                  <a href={d.href} download={d.name}>
+                    {d.title ?? d.name}
+                  </a>
+                  <span class="muted">{downloadLine(d)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   </article>
   <Section

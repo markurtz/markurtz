@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Lab project's page: one per project, its build first with its plans below, its words from its
-// Markdown file, and missing facts hidden.
+// A Lab project's page: one per project, its details view with chips, then its parts as tabs
+// (Overview with its words from its Markdown file, Guide, Downloads), each only when it has
+// something.
 import { describe, expect, test } from "vitest";
 import { getCollection } from "../../../../helpers/astro-content";
-import { withCollections } from "../../../../helpers/content";
+import { buildRecord, buildRecordFile } from "../../../../helpers/builders";
+import { withCollections, withRecords } from "../../../../helpers/content";
 import { renderRoute, routesOf } from "../../../../helpers/pages";
 import { useTranslations } from "../../../../../src/i18n/utils";
 import { labProjects } from "../../../../../src/lib/items";
@@ -37,8 +39,23 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     const { doc, body } = await renderRoute(FILE, { slug: "kitchen-table" });
     const heads = [...doc.querySelectorAll(".prose h2")].map((h) => h.textContent);
     expect(heads[0]).toBe(t("lab.about.builds"));
-    expect(body).toContain(t("lab.plansSoon"));
+    expect(doc.querySelector("#guide")?.textContent).toContain(t("lab.plansSoon"));
     expect(body).not.toContain("workshop/");
+  });
+
+  test("its chips, Share, and only the tabs that have something", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "kitchen-table" });
+    const chips = [...doc.querySelectorAll(".chip")].map((c) => c.textContent?.trim());
+    expect(chips[0]).toBe("2024");
+    expect(chips.at(-1)).toBe(t("lab.finished"));
+    expect(doc.querySelector(".dv-text [data-share]")).not.toBeNull();
+    expect([...doc.querySelectorAll("[data-tab]")].map((a) => a.getAttribute("href"))).toEqual([
+      "#overview",
+      "#guide",
+    ]);
+    const bare = await renderRoute(FILE, { slug: "couches" });
+    expect(bare.doc.querySelector("[data-tabs]")).toBeNull();
+    expect(bare.doc.querySelector("#overview")).not.toBeNull();
   });
 
   test("its trail leads back to Projects", async () => {
@@ -58,13 +75,67 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     expect(prose.querySelector("h2")?.textContent).toBe(t("lab.about.builds"));
     expect(prose.querySelector("p")?.textContent).toMatch(/^My landlord said no/);
     expect(prose.querySelector("a.btn")?.getAttribute("href")).toMatch(/reddit\.com/);
-    expect(doc.querySelector(".detail-side")?.textContent).toContain(t("fact.materials"));
+    expect(doc.querySelector("#guide")?.textContent).toContain(t("fact.materials"));
   });
 
   test("a project with no words shows no heading", async () => {
     const { doc } = await renderRoute(FILE, { slug: "pyro-board" });
     expect(doc.querySelector(".prose h2")).toBeNull();
     expect(doc.querySelector(".prose")?.textContent?.trim()).toBe("");
+  });
+
+  test("a project with files in its record lists them to download", async () => {
+    const pages = await withRecords(
+      {
+        media: [
+          {
+            id: "lab/projects/pyro-board",
+            data: buildRecord({
+              kind: "project",
+              next: 3,
+              files: [
+                buildRecordFile({
+                  n: 1,
+                  kind: "pdf",
+                  name: "Board Plans.pdf",
+                  title: "The plans",
+                  pages: 1,
+                  bytes: 2_400_000,
+                }),
+                buildRecordFile({
+                  n: 2,
+                  kind: "file",
+                  name: "case.3mf",
+                  bytes: 84_000,
+                  type: "model/3mf",
+                  widths: undefined,
+                }),
+              ],
+            }),
+          },
+        ],
+      },
+      () => import("../../../../helpers/pages"),
+    );
+    const { doc } = await pages.renderRoute(FILE, { slug: "pyro-board" });
+    expect(doc.querySelector('[href="#downloads"] .dv-tab-n')?.textContent).toBe("2");
+    const rows = [...doc.querySelectorAll(".downloads li")].map((li) => [
+      li.querySelector("a")?.getAttribute("href"),
+      li.querySelector("a")?.getAttribute("download"),
+      `${li.querySelector("a")?.textContent?.trim()} | ${li.querySelector("span")?.textContent}`,
+    ]);
+    expect(rows).toEqual([
+      [
+        expect.stringMatching(/\/lab\/projects\/pyro-board\/01\/[0-9a-f]{8}\/board-plans\.pdf$/),
+        "Board Plans.pdf",
+        "The plans | PDF · 1 page · 2.4 MB",
+      ],
+      [
+        expect.stringMatching(/\/lab\/projects\/pyro-board\/02\/[0-9a-f]{8}\/case\.3mf$/),
+        "case.3mf",
+        "case.3mf | 3MF · 84 KB",
+      ],
+    ]);
   });
 
   test("held marks and Markdown in a project's words show as on other pages", async () => {
@@ -75,7 +146,7 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".prose em")?.textContent).toBe("oiled");
   });
 
-  test("each later part's words carry their own heading, and its link follows", async () => {
+  test("each later part's words carry their own heading, its link follows, and its plans download", async () => {
     const plans = t("lab.about.designs");
     const projects = await couchesWith(`Built it.\n\n## ${plans}\n\nDrawn up.\n`, {
       design: { plans: "https://example.com/plans.pdf" },
@@ -84,11 +155,15 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     const pages = await withCollections({ projects }, () => import("../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
     const heads = [...doc.querySelectorAll(".prose h2")].map((h) => h.textContent);
-    expect(heads).toEqual([t("lab.about.builds"), plans, t("lab.about.code")]);
+    expect(heads).toEqual([t("lab.about.builds"), plans]);
     expect([...doc.querySelectorAll(".prose a.btn")].map((a) => a.getAttribute("href"))).toEqual([
       "https://example.com/code",
-      "https://example.com/plans.pdf",
     ]);
+    const downloads = doc.querySelector("#downloads") as HTMLElement;
+    expect(downloads.querySelector("a")?.getAttribute("href")).toBe(
+      "https://example.com/plans.pdf",
+    );
+    expect(doc.querySelector('[href="#downloads"] .dv-tab-n')?.textContent).toBe("1");
   });
 
   test("a project's page is calm: no steps, cut list, print settings or HowTo data", async () => {

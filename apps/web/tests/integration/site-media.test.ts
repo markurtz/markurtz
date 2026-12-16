@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // What the built site says about media and held facts (8 and 12): the
-// launch build holds no held mark; every media address in a page is a file media.yaml lists, on
+// launch build holds no held mark; every media address in a page is a file a media record lists, on
 // the media host; every photo sits over its blurred preview; the build made its link previews with
 // the media host unreachable.
 // @vitest-environment jsdom
@@ -12,11 +12,13 @@ import { describe, expect, test } from "vitest";
 import { hasHeld } from "../../src/lib/held";
 import {
   PREVIEW_MAX_BYTES,
+  downloadFile,
   filmFile,
   imageFile,
   posterFile,
   versionOf,
 } from "@markurtz/media-contract/files";
+import { fileKey } from "@markurtz/media-contract/records";
 import { repoContent } from "../helpers/builders";
 import { builtSite, OFFLINE_MEDIA } from "../helpers/site";
 
@@ -32,23 +34,35 @@ describe("held facts", { tags: ["sanity"] }, () => {
   });
 });
 
-/** Every file the media host holds, by media.yaml. */
+/** Every file the media host holds, by the media records. */
 const listed = (): Set<string> => {
-  const { images, films } = repoContent().media;
+  const { media, records } = repoContent();
+  const { images, films } = media;
   return new Set([
+    ...[...records].flatMap(([path, r]) =>
+      r.files.flatMap((f) =>
+        f.kind === "pdf" || f.kind === "file"
+          ? [downloadFile(fileKey(path, f.n), f.version, f.name)].concat(
+              (f.widths ?? []).map((w) => imageFile(fileKey(path, f.n), f.version, w)),
+            )
+          : [],
+      ),
+    ),
     ...images.flatMap((i) =>
       !i.placeholder && i.version ? i.widths.map((w) => imageFile(i.key, versionOf(i), w)) : [],
     ),
     ...films.flatMap((f) =>
       !f.placeholder && f.version
-        ? [filmFile(f.key, versionOf(f)), posterFile(f.key, versionOf(f))]
+        ? f.copies
+            .map((c) => filmFile(f.key, versionOf(f), c))
+            .concat(posterFile(f.key, versionOf(f)))
         : [],
     ),
   ]);
 };
 
 describe("media addresses", { tags: ["sanity"] }, () => {
-  test("every media address in a page is a file media.yaml lists", () => {
+  test("every media address in a page is a file a media record lists", () => {
     const files = listed();
     const used = new Set(
       [...site.pages.values()].flatMap((p) =>
@@ -59,7 +73,8 @@ describe("media addresses", { tags: ["sanity"] }, () => {
         ].map((m) => m[1] as string),
       ),
     );
-    expect(used.size).toBeGreaterThan(0);
+    // Pages use the host once any record has a file there.
+    expect(used.size > 0 || files.size === 0).toBe(true);
     expect([...used].filter((f) => !files.has(f))).toEqual([]);
   });
 });

@@ -3,13 +3,16 @@ order: 5
 title: Entryway bench
 desc: A Japandi bench with a storage rack below and hooks for hats.
 year: 2024
-img: lab/projects/entryway-bench/01
+type: woodworking
 tags:
   - furniture
 priority: 1
+gear:
+  - Ryobi table saw
+  - Ryobi miter saw
+  - Ryobi drills and sanders
 build:
   materials: SPF lumber
-  tools: "Ryobi table saw, miter saw, drills and sanders"
 design:
   plans: soon
 ---

@@ -13,7 +13,13 @@ import type { ImageMetadata } from "astro";
 import { localPhoto } from "./assets";
 import { placeholderImage } from "./placeholders";
 import { MEDIA_BASE } from "./config";
-import { filmFile, imageFile, posterFile, versionOf } from "@markurtz/media-contract/files";
+import {
+  FILM_COPIES,
+  filmFile,
+  imageFile,
+  posterFile,
+  versionOf,
+} from "@markurtz/media-contract/files";
 import { content, imageByKey } from "./content";
 import { markHeld, unmark } from "./held";
 
@@ -86,11 +92,18 @@ export const dims = (key: string): [number, number] => {
   return [image.width, image.height];
 };
 
-/** A film's MP4 and poster. A placeholder film has no MP4 and shows the placeholder as its poster. */
+/**
+ * A film's MP4s and poster: its 1080p copy, its 4K copy when it has one (for screens wider than
+ * 1920 px), and its poster. A placeholder film has no MP4 and shows the placeholder as its poster.
+ */
 export interface FilmSource {
   readonly src: string | null;
+  readonly big: string | null;
   readonly poster: string;
 }
+
+/** The widest screen the 1080p copy serves: wider ones play the 4K copy. */
+export const BIG_SCREEN = "(min-width: 1921px)";
 
 /** The link helpers for one page. */
 export interface PageContext {
@@ -117,10 +130,10 @@ export interface ImgAttrs {
 }
 
 /**
- * A photo kept in this repo, by key. A placeholder in media.yaml is a placeholder even when a file
+ * A photo kept in this repo, by key. A placeholder is a placeholder even when a file
  * of its name is here, so every image helper checks the placeholder first.
  *
- * @param key The image's key in src/content/media.yaml, or a `yt-` key.
+ * @param key The image's key, or a `yt-` key.
  * @returns The imported file, or undefined for a placeholder, a thumbnail or a photo on the host.
  */
 export const repoPhoto = (key: string): ImageMetadata | undefined =>
@@ -130,7 +143,7 @@ export const repoPhoto = (key: string): ImageMetadata | undefined =>
  * The attributes of one image by key, relative to a page.
  *
  * @param ctx The page's link helpers.
- * @param key The image's key in src/content/media.yaml, or a `yt-` key.
+ * @param key The image's key, or a `yt-` key.
  * @returns Where it loads from and its size.
  */
 export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
@@ -183,10 +196,16 @@ export const pageContext = (path: string): PageContext => {
   };
   const film = (key: string): FilmSource => {
     const record = content.media.films.find((f) => f.key === key);
-    if (!record) throw new Error(`No film "${key}" in src/content/media.yaml`);
-    if (record.placeholder) return { src: null, poster: placeholderImage(key).src };
+    if (!record) throw new Error(`No film "${key}" in any media record`);
+    if (record.placeholder) return { src: null, big: null, poster: placeholderImage(key).src };
     const v = versionOf(record);
-    return { src: `${media}${filmFile(key, v)}`, poster: `${media}${posterFile(key, v)}` };
+    const [small = FILM_COPIES[0], ...bigger] = record.copies.toSorted((a, b) => a - b);
+    const big = bigger.at(-1);
+    return {
+      src: `${media}${filmFile(key, v, small)}`,
+      big: big ? `${media}${filmFile(key, v, big)}` : null,
+      poster: `${media}${posterFile(key, v)}`,
+    };
   };
   return { path, root, href, asset: (p) => `${root}${p}`, src, film };
 };

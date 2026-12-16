@@ -85,6 +85,30 @@ describe("fitGroup", { tags: ["sanity"] }, () => {
 });
 
 describe("fitTimeline", { tags: ["sanity"] }, () => {
+  test("an even list puts three to a row at a third each, whatever their priorities, and never joins", () => {
+    const groups = fitTimeline(
+      [
+        { year: 2, priority: 3 },
+        { year: 2, priority: 1 },
+        { year: 2, priority: 2 },
+        { year: 2 },
+        { year: 1, priority: 3 },
+      ],
+      true,
+    );
+    expect(groups.map((g) => [g.from, g.to, g.rows])).toEqual([
+      [
+        2,
+        2,
+        [
+          { ids: [0, 1, 2], widths: [2, 2, 2] },
+          { ids: [3], widths: [2] },
+        ],
+      ],
+      [1, 1, [{ ids: [4], widths: [2] }]],
+    ]);
+  });
+
   test("years join only when one has a single item and together they fill one row", () => {
     for (let n = 2; n <= 6; n++)
       for (const ps of mixes(n))

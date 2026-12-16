@@ -39,6 +39,10 @@ export interface Parsed {
 /** What a command needs to run. */
 export interface Context extends Parsed {
   readonly output: Output;
+  /** The command as typed, such as `media catalog set …`, for a record's history. */
+  readonly line?: string;
+  /** Asks a yes-or-no question; undefined when no one is there to answer. */
+  readonly ask?: (question: string) => Promise<boolean | undefined>;
 }
 
 /** One command of a group. */
@@ -59,6 +63,8 @@ export interface Group {
   readonly name: string;
   readonly summary: string;
   readonly commands: readonly Command[];
+  /** The command run when the word after the group names none, such as `media sync <folder>`. */
+  readonly default?: string;
 }
 
 /** A mistake in how a command was typed: exit code 2. */
@@ -113,9 +119,7 @@ export const commandHelp = (group: Group, command: Command): string =>
     "",
     command.summary,
     "",
-    "Flags:",
-    ...flagLines(command.flags),
-    "",
+    ...(Object.keys(command.flags).length ? ["Flags:", ...flagLines(command.flags), ""] : []),
     "Every command also takes:",
     ...flagLines(SHARED_FLAGS),
     ...(command.more?.length ? ["", ...command.more] : []),
@@ -132,6 +136,11 @@ export const groupHelp = (group: Group): string => {
     "Commands:",
     ...group.commands.map((c) => `  ${c.name.padEnd(width)}  ${c.summary}`),
     "",
+    ...group.commands.flatMap((c) =>
+      c.name === group.default
+        ? [`\`media ${group.name} ${c.usage}\` is short for \`media ${group.name} ${c.name}\`.`, ""]
+        : [],
+    ),
     `Run \`media ${group.name} <command> --help\` for a command's flags.`,
   ].join("\n");
 };

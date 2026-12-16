@@ -14,12 +14,14 @@ import type {
   Film,
   HostedPost,
   Image,
+  MediaRecord,
   Paper,
   Post,
   Project,
   ProjectRecord,
   Repo,
   Talk,
+  RecordFile,
   Work,
 } from "../../src/lib/content/schema";
 
@@ -102,6 +104,7 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   desc: "A project.",
   year: 2024,
   img: null,
+  type: "woodworking",
   tags: [],
   gear: [],
   sub: "builds",
@@ -174,6 +177,40 @@ export const buildWork = (overrides: Partial<Work> = {}): Work => ({
   ...overrides,
 });
 
+/** A picture in an item's media record, ready for its page. */
+export const buildRecordFile = (overrides: Partial<RecordFile> = {}): RecordFile => ({
+  n: 1,
+  kind: "image",
+  name: "IMG_0001.jpg",
+  fingerprint: "0123abcd".repeat(8),
+  version: "0123abcd",
+  width: 2400,
+  height: 1600,
+  widths: [480, 960, 1600, 2400],
+  alt: "A photo.",
+  license: "CC BY-NC 4.0",
+  preview: "data:image/webp;base64,UklGRg==",
+  ...overrides,
+});
+
+/** An item's media record: an album's, with no files unless given. */
+export const buildRecord = (overrides: Partial<MediaRecord> = {}): MediaRecord => ({
+  kind: "album",
+  order: "time",
+  next: Math.max(0, ...(overrides.files ?? []).map((f) => f.n)) + 1,
+  files: [],
+  runs: [],
+  ...overrides,
+});
+
+/** An album's record holding one film and nothing else, as a collection entry. */
+export const filmRecord = (slug: string, duration = "1:00") => ({
+  id: `studio/albums/${slug}`,
+  data: buildRecord({
+    files: [buildRecordFile({ kind: "video", duration, widths: undefined, copies: [1080] })],
+  }),
+});
+
 /** A photo on the media host. */
 export const buildImage = (overrides: Partial<Image> = {}): Image => ({
   key: "studio/an-album/01",
@@ -192,9 +229,24 @@ export const buildFilm = (overrides: Partial<Film> = {}): Film => ({
   key: "studio/an-album/film",
   width: 1920,
   height: 1080,
+  copies: [1080],
   version: "0123abcd",
   ...overrides,
 });
+
+/** A film still to come: no item's record holds one, so tests add it to the media list. */
+export const PLANNED_FILM = "studio/albums/antarctica/film";
+
+/**
+ * Adds the film still to come to the site's media list for the rest of the test file, once. It
+ * shows its drawing and has no video.
+ */
+export const addPlannedFilm = (): string => {
+  const films = content.media.films as Film[];
+  if (!films.some((f) => f.key === PLANNED_FILM))
+    films.push({ key: PLANNED_FILM, width: 960, height: 540, copies: [], placeholder: true });
+  return PLANNED_FILM;
+};
 
 /**
  * Adds photos or films to the site's own media list until the test finishes, for code that reads

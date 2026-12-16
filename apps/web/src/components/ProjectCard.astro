@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Lab project: a framed photo card.
+// A Lab project: a framed photo card, or one of its kind's drawings while it has no photo.
 import PhotoCard from "./PhotoCard.astro";
-import { useTranslations } from "../i18n/utils";
 import { firstLine, projectField } from "../lib/cards";
 import type { Project } from "../lib/content";
+import { ownPicture } from "../lib/card-art";
+import { projectArt } from "../lib/items";
 
 interface Props {
   project: Project;
@@ -15,7 +16,6 @@ interface Props {
 
 const { project: w, withId = true } = Astro.props;
 const { ctx } = Astro.locals;
-const t = useTranslations();
 ---
 
 <PhotoCard
@@ -24,7 +24,7 @@ const t = useTranslations();
   eye={projectField(w, "year")}
   title={projectField(w, "title")}
   desc={projectField(w, "desc", firstLine(w.desc))}
-  photos={w.img ? [w.img] : []}
+  photos={ownPicture(w.img) ? [w.img] : []}
   badge={w.badge ?? ""}
-  gridArt={w.img ? undefined : t("art.grid")}
+  art={ownPicture(w.img) ? undefined : projectArt(w)}
 />

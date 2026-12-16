@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A hosted post: none is hosted yet, so the test adds one and renders its page
-// with its header, words and strip.
+// A hosted post: the test adds one and renders its page with its details view (cover line, chips,
+// Share), words and strip.
 import { describe, expect, test } from "vitest";
 import { routesOf } from "../../../helpers/pages";
 import { withCollections } from "../../../helpers/content";
@@ -36,7 +36,14 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
     expect(doc.querySelector(".prose strong")?.textContent).toBe("world");
-    expect(doc.querySelector(".ph-meta")?.textContent).toContain("3 min read");
+    expect(doc.querySelector(".dv-line")?.textContent).toBe("January 5, 2026 · 3 min read");
+    expect([...doc.querySelectorAll(".chip")].map((c) => c.textContent?.trim())).toEqual([
+      "Lab",
+      "Projects",
+    ]);
+    expect(
+      doc.querySelector("[data-share] [data-share-copy]")?.getAttribute("data-share-copy"),
+    ).toMatch(/\/blog\/a-post\/$/);
     expect(doc.querySelector("#strip-h")).not.toBeNull();
   });
 
@@ -65,11 +72,12 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
-    const line = moved.doc.querySelector(".first-ran") as HTMLElement;
-    expect(line.textContent).toContain("First published on Medium, March 1, 2022.");
+    const line = moved.doc.querySelector(".dv-line") as HTMLElement;
+    expect(line.textContent?.replace(/\s+/g, " ")).toContain("· First published on Medium");
     expect(line.querySelector("a")?.getAttribute("href")).toBe(original);
     const gone = await pages.renderRoute(FILE, { slug: "b-post" });
     expect(gone.head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/b-post\/">/);
-    expect(gone.doc.querySelector(".first-ran a")).toBeNull();
+    expect(gone.doc.querySelector(".dv-line")?.textContent).toContain("First published on Reddit");
+    expect(gone.doc.querySelector(".dv-line a")).toBeNull();
   });
 });

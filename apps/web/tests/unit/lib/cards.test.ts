@@ -12,6 +12,8 @@ import {
   fill,
   postCover,
   researchLink,
+  sizeText,
+  downloadLine,
   repoUrl,
   sectionName,
   stLine,
@@ -31,10 +33,11 @@ import {
   homePicks,
   type HomeKind,
 } from "../../../src/lib/cards";
+import { ownPicture } from "../../../src/lib/card-art";
 import { content as data, type Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
-  buildFilm,
+  filmRecord,
   buildPost,
   buildTalk,
   buildWork,
@@ -89,16 +92,33 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
     expect(repoUrl({ owner: "o", name: "n", url: "https://x.test/" })).toBe("https://x.test/");
   });
 
-  test("a paper's first link: none, off-site, or hosted here", () => {
-    expect(researchLink(ctx, { links: [] })).toBeUndefined();
-    expect(researchLink(ctx, { links: [{ url: "https://arxiv.org/x" }] })).toEqual({
+  test("a paper's card goes to its PDF on the media host, else its first link off-site", () => {
+    expect(researchLink({ links: [] })).toBeUndefined();
+    expect(researchLink({ links: [{ url: "https://arxiv.org/x" }] })).toEqual({
       href: "https://arxiv.org/x",
       external: true,
     });
-    expect(researchLink(ctx, { links: [{ url: "papers/a.pdf" }] })).toEqual({
-      href: "papers/a.pdf",
-      external: false,
-    });
+    expect(
+      researchLink({ pdf: "https://m.test/a/01/v/a.pdf", links: [{ url: "https://arxiv.org/x" }] }),
+    ).toEqual({ href: "https://m.test/a/01/v/a.pdf", external: false });
+  });
+
+  test("a download's line: its type, a PDF's pages and its size", () => {
+    expect([sizeText(800), sizeText(84_000), sizeText(2_449_000), sizeText(12_600_000)]).toEqual([
+      "0.8 KB",
+      "84 KB",
+      "2.4 MB",
+      "13 MB",
+    ]);
+    expect([sizeText(10), sizeText(3.2e9), sizeText(4.5e12)]).toEqual([
+      "0.1 KB",
+      "3.2 GB",
+      "4500 GB",
+    ]);
+    const d = { href: "h", kind: "pdf" as const, bytes: 1_500_000 };
+    expect(downloadLine({ ...d, name: "a.pdf", pages: 12 })).toBe("PDF · 12 pages · 1.5 MB");
+    expect(downloadLine({ ...d, name: "a.pdf", pages: 1 })).toBe("PDF · 1 page · 1.5 MB");
+    expect(downloadLine({ ...d, kind: "file", name: "README" })).toBe("1.5 MB");
   });
 
   test("a granted patent shows no venue; other entries show theirs", () => {
@@ -218,7 +238,14 @@ describe("homeCard", { tags: ["sanity"] }, () => {
   test("cards for records with no recording, no citations, no photo, a film, a photo and a hosted page", async () => {
     const cards = await withRecords(
       {
-        talks: [buildTalk({ id: "no-video", yt: undefined, order: 9001 })],
+        talks: [
+          buildTalk({
+            id: "no-video",
+            yt: undefined,
+            event: "https://example.test/event",
+            order: 9001,
+          }),
+        ],
         research: [
           {
             id: "no-cites",
@@ -236,17 +263,17 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           buildProjectRecord({
             slug: "no-photo",
             title: "No photo",
+            type: "electronics",
             build: { status: "Soon" },
             body: "Built.",
             order: 9001,
           }),
         ],
-        media: { films: [buildFilm({ key: "studio/filmed/film" })] },
+        media: [filmRecord("filmed")],
         studio: [
           buildWork({
             slug: "filmed",
             photos: [],
-            film: { key: "studio/filmed/film", dur: "1:00" },
             order: 9001,
           }),
           buildWork({ slug: "on-youtube", photos: [], yt: "aaaaaaaaaaa", order: 9002 }),
@@ -265,7 +292,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     const card = (kind: Parameters<typeof cards.homeCard>[1], key: string, i = 0) =>
       cards.homeCard(ctx, kind, key, i);
     expect(card("talk", "no-video", 4)).toMatchObject({
-      media: { cover: "speaking-2" },
+      media: { cover: "talk-mic" },
       play: false,
     });
     expect(card("paper", "no-cites")).toMatchObject({
@@ -273,13 +300,13 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       title: "A paper",
       tag: { text: "Paper" },
     });
-    expect(card("project", "no-photo")).toMatchObject({
-      media: {},
+    expect(card("project", "no-photo", 1)).toMatchObject({
+      media: { cover: "el-breadboard" },
       tag: { text: "Soon" },
       eye: "2020",
     });
     expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
-    expect(card("studio", "filmed").media).toEqual({ img: "studio/filmed/film-poster" });
+    expect(card("studio", "filmed").media).toEqual({ img: "studio/albums/filmed/01-poster" });
     expect(card("studio", "on-youtube").media).toEqual({ img: "yt-aaaaaaaaaaa" });
     expect(card("studio", "empty").media).toEqual({ img: "site/coming-soon" });
     expect(card("post", "hosted")).toMatchObject({
@@ -296,7 +323,9 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     const repo = content.software[0];
     const talk = content.talks.find((k) => k.yt);
     const paper = content.research.find((p) => p.kind === "Paper" && p.cites);
-    const project = content.projects.find((w) => w.img && !w.badge && w.sub === w.views[0]);
+    const project = content.projects.find(
+      (w) => ownPicture(w.img) && !w.badge && w.sub === w.views[0],
+    );
     const work = content.studio.find((s) => !s.film);
     const post = content.posts.find((p) => !p.hosted && !p.img && p.source);
     const card = (kind: Parameters<typeof cards.homeCard>[1], key = "") =>
@@ -420,9 +449,11 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
 });
 
 describe("postCover", { tags: ["sanity"] }, () => {
-  test("draws code for software, a photo page for builds and a written page otherwise", () => {
+  test("explainers and notes take their own drawings in turn; other posts draw by section", () => {
     expect(postCover({ sub: "software" })).toBe("post-code");
     expect(postCover({ sub: "builds" })).toBe("post-photo");
     expect(postCover({ sub: "research" })).toBe("post-text");
+    expect(postCover({ sub: "software", list: "explainers" }, 1)).toBe("xp-book");
+    expect(postCover({ sub: "research", list: "notes" }, 3)).toBe("nt-check");
   });
 });

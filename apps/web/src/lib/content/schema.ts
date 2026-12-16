@@ -10,7 +10,8 @@
  */
 
 import { z } from "zod";
-import { MEDIA_KEY, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
+import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
+import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -22,8 +23,10 @@ export const labelsSchema = z.strictObject({
   }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
+  /** Projects: their parts; their types, in the order the By type sort lists them; tags; badges. */
   projects: z.strictObject({
     sub: z.array(z.string()),
+    type: z.array(z.string()).min(1),
     tag: z.array(z.string()),
     badge: z.array(z.string()),
   }),
@@ -76,11 +79,6 @@ const isoDate = z.preprocess(
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD"),
 );
 const url = z.url({ protocol: /^https?$/ });
-/** A paper this site hosts, by its path under public/: papers/<name>.pdf. */
-export const HOSTED_PAPER = /^papers\/[\w-]+\.pdf$/;
-const hostedPaper = z
-  .string()
-  .regex(HOSTED_PAPER, "an https url, or papers/<name>.pdf for a file in public/papers");
 /** Where a record sits in its list: pages show records in this order, not in file order. */
 const order = z.number().int().positive();
 
@@ -126,6 +124,11 @@ export const schemasFor = (labels: Labels) => {
       lang: oneOf(labels.software.lang, "language").optional(),
       year,
       status: oneOf(labels.software.status, "software status"),
+      /**
+       * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
+       * count. Left out for a project not on GitHub.
+       */
+      stars: z.number().int().nonnegative().optional(),
       tags: z.array(text),
       org,
       /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
@@ -156,44 +159,41 @@ export const schemasFor = (labels: Labels) => {
     year,
     /** Its citations when Google Scholar has no count for it. */
     cites: z.number().int().nonnegative().optional(),
-    /** Its paper, code and other links, each with a label. */
-    links: z.array(z.strictObject({ label: text, url: z.union([url, hostedPaper]) })),
+    /**
+     * Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes
+     * from its media record (`media sync <pdf> --to paper <id>`) and leads them.
+     */
+    links: z.array(z.strictObject({ label: text, url })),
     tags: z.array(oneOf(labels.research.topic, "research topic")),
     org,
     /** One line on what came of it. Kept for later; the site doesn't show it yet. */
     result: text.optional(),
   });
-  /** A talk: its recording (`yt`), its event page (`event`), or both. */
-  const talk = z
-    .strictObject({
-      order,
-      id: text,
-      /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
-      priority: priority.optional(),
-      title: text,
-      venue: text,
-      year,
-      /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
-      month: z.number().int().min(1).max(12).optional(),
-      yt: text.optional(),
-      /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
-      img: text.optional(),
-      /** Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. */
-      slides: z
-        .string()
-        .regex(/^papers\/[a-z0-9-]+\.pdf$/)
-        .optional(),
-      /** Its event page. */
-      event: url.optional(),
-      /** What the event link is, for its label: an event page (the default), a session page, an
-       * episode page or an event post. */
-      eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
-      tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
-      org,
-    })
-    .refine((k) => Boolean(k.yt ?? k.event ?? k.slides), {
-      error: "a talk needs a video (yt), an event page (event) or slides",
-    });
+  /**
+   * A talk: its recording (`yt`), its event page (`event`), or both. Its slides come from its media
+   * record (`media sync <pdf> --to talk <id>`); a talk with none of the three is refused.
+   */
+  const talk = z.strictObject({
+    order,
+    id: text,
+    /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
+    priority: priority.optional(),
+    title: text,
+    venue: text,
+    year,
+    /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
+    month: z.number().int().min(1).max(12).optional(),
+    yt: text.optional(),
+    /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
+    img: text.optional(),
+    /** Its event page. */
+    event: url.optional(),
+    /** What the event link is, for its label: an event page (the default), a session page, an
+     * episode page or an event post. */
+    eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
+    tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
+    org,
+  });
   const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
   /**
@@ -207,8 +207,6 @@ export const schemasFor = (labels: Labels) => {
     materials: text.optional(),
     /** How long it took, as shown, such as "2 weekends". */
     time: text.optional(),
-    /** What I made it with, as shown, such as "Table saw, miter saw and drill". */
-    tools: text.optional(),
     /** Its size, as shown, such as "72 × 36 × 30 in". */
     dims: text.optional(),
     /** What it cost, as shown, such as "About $300". */
@@ -251,21 +249,19 @@ export const schemasFor = (labels: Labels) => {
       title: text,
       desc: text,
       year,
-      /** Its cover picture's key in media.yaml, or null for the grid drawing. */
-      img: text.nullable(),
-      /** Photos after its cover, in media.yaml; media:studio --project adds them. */
-      photos: z.array(text).optional(),
-      /** Photo numbers media:studio --prune removed, which it never gives out again. */
-      retired: z.array(z.number().int().positive()).optional(),
       yt: text.optional(),
+      /** What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. */
+      type: oneOf(labels.projects.type, "project type"),
       tags: z.array(oneOf(labels.projects.tag, "project tag")),
       /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
       priority: priority.optional(),
-      /** The gear it was made with, by its names in toolkit.yaml: its page links to them there. */
+      /**
+       * What I made it with, by the gear's names in toolkit.yaml: its page links each to it there.
+       */
       gear: z.array(text).default([]),
       /**
        * How I built it, its words in the body: `status` (a project status label; Done when left
-       * out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link`
+       * out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link`
        * (`label` and `url`, a button). `{}` for a build with no facts.
        */
       build: buildView.optional(),
@@ -311,32 +307,6 @@ export const schemasFor = (labels: Labels) => {
     story: text,
     /** What kind of photos it holds. Kept for a filter; the site doesn't read it yet. */
     kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
-    /** Its photos' keys in media.yaml; none yet shows one coming-soon placeholder. */
-    photos: z.array(text).default([]),
-    /**
-     * Photo numbers --prune removed, which media:studio never gives out again, so an address
-     * never comes back for a different photo.
-     */
-    retired: z.array(z.number().int().positive()).optional(),
-    /**
-     * Where its photos were taken, from media:studio: each place's name, country and the pin of
-     * its town (never a photo's own spot), with the keys of the photos taken there. Only the
-     * upload writes it, so an album with no photos up yet has none.
-     */
-    places: z
-      .array(
-        z.strictObject({
-          name: text,
-          country: text.optional(),
-          pin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).optional(),
-          photos: z.array(text),
-        }),
-      )
-      .optional(),
-    /** Its film: the key in media.yaml and its length. */
-    film: z
-      .strictObject({ key: text, dur: z.string().regex(/^\d+:\d{2}$/, "a length as m:ss") })
-      .optional(),
     yt: text.optional(),
   });
   /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
@@ -467,72 +437,10 @@ export const accessibilitySchema = z.strictObject({
 /** A capture time: ISO 8601 local time, with its offset when the photo records one. */
 export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
 
-/** A media key: its folder on the media host, under a section. */
-const mediaKey = z
+/** A photo kept in the repo, by key: `site/<name>` is src/assets/photos/<name>.webp. */
+const photoKey = z
   .string()
-  .regex(MEDIA_KEY, "a folder under a section, such as studio/antarctica/01 or site/avatar");
-
-/** What an uploaded file came from, so the helper can tell a changed file. */
-const mediaSource = z.strictObject({
-  /** The original's file name in the album's folder. */
-  name: text,
-  /** Its sha256, in hex. */
-  sha256: z.string().regex(/^[0-9a-f]{64}$/, "a sha256 in hex"),
-});
-
-/** What a reader and a reuser need to know about one image or film. */
-const mediaFacts = {
-  /** The first 8 hex characters of the source's sha256, in every file name. */
-  version: z.string().regex(MEDIA_VERSION, "8 hex characters").optional(),
-  /** What it was uploaded from. */
-  source: mediaSource.optional(),
-  /**
-   * When it was taken: local time with its offset from the photo's EXIF, such as
-   * `2024-12-28T09:25:01-03:00`. The media helper writes it; an album's days come from it.
-   */
-  taken: z
-    .string()
-    .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
-    .optional(),
-  /**
-   * What it shows, who is in it and what it belongs to, each from its list in labels.yaml. A
-   * photo's page shows its tags, and Studio's tag filter offers a tag once enough photos carry it
-   * (src/lib/tags.ts).
-   */
-  tags: z
-    .strictObject({
-      subject: z.array(text).optional(),
-      people: z.array(text).optional(),
-      theme: z.array(text).optional(),
-    })
-    .optional(),
-  /** What it shows, for people who cannot see it. A page may give its own. */
-  alt: text.optional(),
-  /** Who made it. */
-  credit: text.optional(),
-  /** Its license, such as "All rights reserved" or "CC BY-NC 4.0". */
-  license: text.optional(),
-  /** A line shown under it where a page shows captions. */
-  caption: text.optional(),
-  /** The camera it was taken with, from its EXIF. */
-  camera: text.optional(),
-  /** The lens it was taken with, from its EXIF. */
-  lens: text.optional(),
-  /** The settings it was taken with: focal length in mm, f-number, shutter and ISO. */
-  exposure: z
-    .strictObject({
-      focal: z.number().positive().optional(),
-      aperture: z.number().positive().optional(),
-      shutter: z
-        .string()
-        .regex(/^(?:1\/\d+|\d+(?:\.\d+)?s)$/, "a shutter time, such as 1/500 or 2s")
-        .optional(),
-      iso: z.number().int().positive().optional(),
-    })
-    .optional(),
-  /** Its files keep their exact location (media:studio --keep-gps); every other one has none. */
-  exactLocation: z.literal(true).optional(),
-};
+  .regex(/^site\/[a-z0-9]+(?:-[a-z0-9]+)*$/, "site/<name>, such as site/avatar");
 
 /** The bytes a base64 string decodes to. */
 const base64Bytes = (b64: string): number =>
@@ -540,7 +448,7 @@ const base64Bytes = (b64: string): number =>
 
 /**
  * A photo's blurred preview: a tiny WebP as a data URI, which pages show behind the
- * photo while it loads. The media helper makes it.
+ * photo while it loads.
  */
 const preview = z
   .string()
@@ -549,73 +457,42 @@ const preview = z
     message: `at most ${PREVIEW_MAX_BYTES} bytes`,
   });
 
-/** A real photo needs its blurred preview; the media helper writes it. */
-const needsPreview = (
-  m: { placeholder?: boolean | undefined; preview?: string | undefined },
-  ctx: z.RefinementCtx,
-): void => {
-  if (!m.placeholder && !m.preview)
-    ctx.addIssue({
-      code: "custom",
-      path: ["preview"],
-      message:
-        "a preview for every photo that is not a placeholder: run mise run //tools/media:studio --previews",
-    });
-};
-
-/** A real file needs its alt text and license; a placeholder has neither yet. */
-const needsFacts = <
-  T extends {
-    placeholder?: boolean | undefined;
-    alt?: string | undefined;
-    license?: string | undefined;
-  },
->(
-  m: T,
-  ctx: z.RefinementCtx,
-): void => {
-  if (m.placeholder) return;
-  for (const key of ["alt", "license"] as const)
-    if (!m[key])
-      ctx.addIssue({
-        code: "custom",
-        path: [key],
-        message: `a ${key} for every file that is not a placeholder`,
-      });
-};
-
 /**
- * `media.yaml`: every image and film, with its size, alt text, credit and license. A placeholder
- * has no file yet and shows its drawing from `src/assets/placeholders/` until its photo or film is uploaded.
+ * `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar,
+ * with each one's size, alt text and license. A placeholder has no file: it shows its drawing from
+ * `src/assets/placeholders/`. Every other picture and film is an item's, in its record under
+ * `src/content/media/`.
  */
-export const mediaSchema = z.strictObject({
-  /** Every photo and picture. */
+export const photosSchema = z.strictObject({
   images: z.array(
     z
       .strictObject({
-        key: mediaKey,
+        key: photoKey,
         width: z.number().int().positive(),
         height: z.number().int().positive(),
         widths: z.array(z.number().int().positive()).min(1),
-        placeholder: z.boolean().optional(),
+        placeholder: z.literal(true).optional(),
         /** The blurred preview pages show while the photo loads. */
         preview: preview.optional(),
-        ...mediaFacts,
+        /** What it shows, for people who cannot see it. A page may give its own. */
+        alt: text.optional(),
+        /** Who made it. */
+        credit: text.optional(),
+        /** Its license, such as "All rights reserved". */
+        license: text.optional(),
+        /** A line shown under it where a page shows captions. */
+        caption: text.optional(),
       })
-      .superRefine(needsFacts)
-      .superRefine(needsPreview),
-  ),
-  /** Every film. */
-  films: z.array(
-    z
-      .strictObject({
-        key: mediaKey,
-        width: z.number().int().positive(),
-        height: z.number().int().positive(),
-        placeholder: z.boolean().optional(),
-        ...mediaFacts,
-      })
-      .superRefine(needsFacts),
+      .superRefine((m, ctx) => {
+        if (m.placeholder) return;
+        for (const key of ["alt", "license", "preview"] as const)
+          if (!m[key])
+            ctx.addIssue({
+              code: "custom",
+              path: [key],
+              message: `a ${key} for every photo that is not a placeholder`,
+            });
+      }),
   ),
 });
 
@@ -674,9 +551,15 @@ export type School = z.infer<Schemas["education"]>;
 /** One repository. */
 export type Repo = z.infer<Schemas["software"]>;
 /** One paper or patent. */
-export type Paper = z.infer<Schemas["research"]>;
+export type Paper = z.infer<Schemas["research"]> & {
+  /** Its PDF's address on the media host, from its media record. */
+  readonly pdf?: string | undefined;
+};
 /** One recorded talk. */
-export type Talk = z.infer<Schemas["talks"]>;
+export type Talk = z.infer<Schemas["talks"]> & {
+  /** Its slides' address on the media host, from its media record. */
+  readonly slides?: string | undefined;
+};
 /** A Lab project file's front matter, checked. */
 export type ProjectFacts = z.infer<Schemas["projects"]>;
 /** One Lab project as its file gives it: its front matter, its slug (the file's name) and its body. */
@@ -703,6 +586,8 @@ export interface Project {
   readonly year: number;
   readonly img: string | null;
   readonly yt?: string | undefined;
+  /** What kind of making it is: woodworking, 3D printing, electronics. */
+  readonly type: string;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
   /** The gear it was made with, by its names in toolkit.yaml. */
@@ -714,15 +599,46 @@ export interface Project {
   readonly badge?: string | undefined;
   readonly materials?: string | undefined;
   readonly time?: string | undefined;
-  readonly tools?: string | undefined;
   readonly dims?: string | undefined;
   readonly cost?: string | undefined;
   readonly ext?: { readonly label: string; readonly url: string } | undefined;
   readonly plans?: string | undefined;
   readonly files?: string | undefined;
+  /** Its PDFs and other files to download, from its media record, in page order. */
+  readonly downloads?: readonly Download[] | undefined;
 }
-/** One Studio work. */
-export type Work = z.infer<Schemas["studio"]>;
+
+/** One file a page offers to download: a PDF, or a 3D, CAD or data file. */
+export interface Download {
+  /** Its address on the media host. */
+  readonly href: string;
+  /** Its file name, as it saves. */
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly kind: "pdf" | "file";
+  readonly bytes: number;
+  readonly pages?: number | undefined;
+}
+/** One Studio album's file. */
+export type WorkRecord = z.infer<Schemas["studio"]>;
+/** One place an album's photos were taken: a town, its country and its pin, with those photos. */
+export interface WorkPlace {
+  readonly name: string;
+  readonly country?: string | undefined;
+  readonly pin?: readonly [number, number] | undefined;
+  readonly photos: readonly string[];
+}
+/**
+ * One Studio album as its pages show it: its file, with its photos, places and film from its
+ * media record (`src/content/media/studio/albums/<slug>.yaml`).
+ */
+export type Work = WorkRecord & {
+  /** Its photos' keys, in page order. */
+  readonly photos: readonly string[];
+  readonly places?: readonly WorkPlace[] | undefined;
+  /** Its film: its key and length. */
+  readonly film?: { readonly key: string; readonly dur: string } | undefined;
+};
 /** An external post's file. */
 export type ExternalPost = z.infer<Schemas["posts"]>;
 
@@ -746,12 +662,47 @@ export type HostedPost = z.infer<Schemas["hosted"]>;
 export type Toolkit = z.infer<typeof toolkitSchema>;
 /** The accessibility statement. */
 export type Accessibility = z.infer<typeof accessibilitySchema>;
-/** The media list. */
-export type Media = z.infer<typeof mediaSchema>;
-/** One image in the media list. */
-export type Image = Media["images"][number];
-/** One film in the media list. */
-export type Film = Media["films"][number];
+/** The site's own pictures (photos.yaml). */
+export type Photos = z.infer<typeof photosSchema>;
+export type { MediaRecord, RecordFile };
+
+/** One picture as pages show it: an item's file, a photo kept in the repo, or a placeholder. */
+export interface Image {
+  /** Its address: an item's page path and number (`studio/albums/antarctica/01`), or `site/<name>`. */
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+  readonly widths: readonly number[];
+  /** No file yet: it shows its drawing. */
+  readonly placeholder?: boolean | undefined;
+  readonly preview?: string | undefined;
+  /** The version in its web copies' names, for a file on the media host. */
+  readonly version?: string | undefined;
+  readonly taken?: string | undefined;
+  readonly tags?: RecordFile["tags"];
+  readonly place?: RecordFile["place"];
+  readonly alt?: string | undefined;
+  readonly credit?: string | undefined;
+  readonly license?: string | undefined;
+  readonly caption?: string | undefined;
+  readonly camera?: string | undefined;
+  readonly lens?: string | undefined;
+  readonly exposure?: RecordFile["exposure"];
+}
+
+/** One film as pages show it. */
+export interface Film extends Omit<Image, "widths"> {
+  /** Its copies, by their short side: 1080, and 2160 for a 4K film. */
+  readonly copies: readonly number[];
+  /** Its length, as m:ss. */
+  readonly duration?: string | undefined;
+}
+
+/** Every picture and film the pages show, by key. */
+export interface Media {
+  readonly images: readonly Image[];
+  readonly films: readonly Film[];
+}
 
 /** The record collections: a folder of one YAML file per record, except posts (one list). */
 export const RECORDS = [
@@ -769,7 +720,7 @@ export const RECORDS = [
 export type RecordCollection = (typeof RECORDS)[number];
 
 /** The single-document collections: one YAML file each. */
-export const DOCUMENTS = ["labels", "toolkit", "accessibility", "media"] as const;
+export const DOCUMENTS = ["labels", "toolkit", "accessibility", "photos"] as const;
 
 /** One single-document collection's name. */
 export type DocumentCollection = (typeof DOCUMENTS)[number];

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Putting the collections together: each cross-check fails and names its record (content map row
-// 13), albums with nothing uploaded (row 14), and posts merged by date (row 16).
+// Putting the collections together: each cross-check fails and names its record, items take their
+// pictures from their media records (drafts left out), albums with nothing uploaded, and posts
+// merged by date.
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { readCollections } from "../../../../src/lib/content/files";
@@ -18,8 +19,8 @@ import {
 } from "../../../../src/lib/content/load";
 import type { ExternalPost, HostedPost, Post } from "../../../../src/lib/content/schema";
 import {
-  buildFilm,
-  buildImage,
+  buildRecord,
+  buildRecordFile,
   buildWork,
   buildProjectRecord,
   buildHostedEntry,
@@ -75,39 +76,54 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
     ["software", "src/content/software/"],
-    ["media", "src/content/media.yaml"],
+    ["photos", "src/content/photos.yaml"],
   ] as const)("%s is at %s", (name, path) => {
     expect(collectionPath(name)).toBe(path);
   });
 });
 
 describe("assemble's checks", { tags: ["sanity"] }, () => {
-  const media = REAL.media;
+  const record = (id: string, data: Parameters<typeof buildRecord>[0] = {}) => ({
+    media: [...REAL.media, { id, data: buildRecord(data) }],
+  });
   test.each<[string, Partial<Collections>, string, RegExp]>([
     [
-      "a media key used twice",
-      {
-        media: {
-          ...media,
-          images: [
-            ...media.images,
-            media.images.find((i) => i.key === "site/avatar") as (typeof media.images)[number],
-          ],
-        },
-      },
-      "src/content/media.yaml",
-      /^"site\/avatar" is used twice$/,
+      "a tag not in its group's list",
+      record("studio/albums/antarctica", {
+        files: [buildRecordFile({ tags: { subject: ["unicorn"] } })],
+      }),
+      "src/content/media/",
+      /^studio\/albums\/antarctica\.yaml: file 1 has an unknown subject tag "unicorn"; add it to src\/content\/labels\.yaml$/,
     ],
     [
-      "a tag not in its group's list",
-      {
-        media: {
-          ...media,
-          images: [...media.images, buildImage({ key: "x/1", tags: { subject: ["unicorn"] } })],
-        },
-      },
-      "src/content/media.yaml",
-      /^x\/1: unknown subject tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      "a record at no item's page path",
+      record("studio/antarctica"),
+      "src/content/media/",
+      /^studio\/antarctica\.yaml: not at an item's page path, such as studio\/albums\/<name>$/,
+    ],
+    [
+      "a record of another kind than its path's",
+      record("lab/projects/coffee-table"),
+      "src/content/media/",
+      /^lab\/projects\/coffee-table\.yaml: is a album record at a project's path$/,
+    ],
+    [
+      "a client gallery's record",
+      record("studio/clients/a-wedding", { kind: "gallery" }),
+      "src/content/media/",
+      /^studio\/clients\/a-wedding\.yaml: client galleries' records live in the private bucket$/,
+    ],
+    [
+      "a Lab experiment's record",
+      record("lab/experiments/a-test", { kind: "experiment" }),
+      "src/content/media/",
+      /^lab\/experiments\/a-test\.yaml: Lab experiments have no pages yet$/,
+    ],
+    [
+      "a record for an album the site doesn't have",
+      record("studio/albums/nowhere"),
+      "src/content/media/",
+      /^studio\/albums\/nowhere\.yaml: no album "nowhere"$/,
     ],
     [
       "a role's highlight that doesn't exist",
@@ -120,16 +136,6 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       /: no talk "nowhere"$/,
     ],
     [
-      "a project's missing image",
-      {
-        projects: REAL.projects.map((w, i) =>
-          i === 0 ? { ...w, data: { ...w.data, img: "no/such" } } : w,
-        ),
-      },
-      "src/content/projects/",
-      /: no image "no\/such" in media\.yaml$/,
-    ],
-    [
       "a project's gear that Toolkit doesn't list",
       {
         projects: REAL.projects.map((w, i) =>
@@ -138,57 +144,6 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       },
       "src/content/projects/",
       /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
-    ],
-    [
-      "a work's missing photo",
-      {
-        studio: [
-          ...REAL.studio,
-          entry(buildWork({ slug: "w", photos: ["no/photo"], order: 9001 })),
-        ],
-      },
-      "src/content/studio/",
-      /^w: no image "no\/photo" in media\.yaml$/,
-    ],
-    [
-      "a work's missing film",
-      {
-        studio: [
-          ...REAL.studio,
-          entry(
-            buildWork({
-              slug: "w",
-              photos: [],
-              film: { key: "no/film", dur: "1:00" },
-              order: 9001,
-            }),
-          ),
-        ],
-      },
-      "src/content/studio/",
-      /^w: no film "no\/film" in media\.yaml$/,
-    ],
-    [
-      "an album that lists another album's photo",
-      {
-        studio: [
-          ...REAL.studio,
-          entry(buildWork({ slug: "w", photos: ["studio/antarctica/01"], order: 9001 })),
-        ],
-      },
-      "src/content/studio/",
-      /^w: "studio\/antarctica\/01" belongs to another album$/,
-    ],
-    [
-      "an album that lists a photo with no uploaded file",
-      {
-        studio: [
-          ...REAL.studio,
-          entry(buildWork({ slug: "w", photos: ["site/coming-soon"], order: 9001 })),
-        ],
-      },
-      "src/content/studio/",
-      /^w: "site\/coming-soon" has no uploaded file yet; leave it out until it does$/,
     ],
     [
       "a talk whose video id is not YouTube's",
@@ -226,7 +181,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "a post's missing image",
       { posts: [...REAL.posts, post("2026-01-pic", { img: "no/pic" })] },
       "src/content/posts/",
-      /^2026-01-pic: no image "no\/pic" in media\.yaml$/,
+      /^2026-01-pic: no image "no\/pic"$/,
     ],
     [
       "two hosted posts at one address",
@@ -273,72 +228,263 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       issuesOf(collections({ software: [first as (typeof REAL.software)[number], twin] })).issues,
     ).toEqual([`${twin.id} and ${first?.id} both have order ${first?.data.order}`]);
   });
-
-  test("a YouTube thumbnail needs no media entry", () => {
-    const c = assemble(
-      collections({
-        studio: [
-          ...REAL.studio,
-          entry(buildWork({ slug: "w", photos: ["yt-aaaaaaaaaaa"], order: 9001 })),
-        ],
-      }),
-    );
-    expect(c.studio.find((s) => s.slug === "w")?.photos).toEqual(["yt-aaaaaaaaaaa"]);
-  });
 });
 
-describe("albums with nothing uploaded", { tags: ["sanity"] }, () => {
-  const media = {
-    ...REAL.media,
-    images: [...REAL.media.images, buildImage({ key: "r/1" })],
-    films: [
-      ...REAL.media.films,
-      buildFilm({ key: "p/film", placeholder: true }),
-      buildFilm({ key: "r/film" }),
-    ],
-  };
-  const work = (slug: string, more: Parameters<typeof buildWork>[0]) => {
-    const c = assemble(
+/** A town in Chile, as a record file's place. */
+const place = (town: string) => ({
+  town,
+  country: "Chile",
+  pin: [-53.2, -70.9] as [number, number],
+});
+
+/** A draft record for an item. */
+const draft = (id: string, kind: "album" | "project") => ({
+  id,
+  data: buildRecord({ kind, draft: true }),
+});
+
+describe("items take their pictures from their media records", { tags: ["sanity"] }, () => {
+  const ALBUM = "studio/albums/w";
+  const work = (more: Parameters<typeof buildWork>[0], data?: Parameters<typeof buildRecord>[0]) =>
+    assemble(
       collections({
-        media,
-        studio: [...REAL.studio, entry(buildWork({ slug, order: 9001, ...more }))],
+        studio: [...REAL.studio, entry(buildWork({ slug: "w", order: 9001, ...more }))],
+        media: data ? [...REAL.media, { id: ALBUM, data: buildRecord(data) }] : REAL.media,
       }),
     );
-    return c.studio.find((s) => s.slug === slug);
-  };
+  const album = (...args: Parameters<typeof work>) =>
+    work(...args).studio.find((s) => s.slug === "w");
 
   test.each([
-    [
-      "no photo and a planned film shows one coming-soon photo and no film",
-      { photos: [], film: { key: "p/film", dur: "1:00" } },
-      [COMING_SOON],
-      undefined,
-    ],
-    [
-      "a real film and no photo needs no coming-soon photo",
-      { photos: [], film: { key: "r/film", dur: "1:00" } },
-      [],
-      { key: "r/film", dur: "1:00" },
-    ],
+    ["no record shows one coming-soon photo", {}, undefined, [COMING_SOON], undefined],
     [
       "a YouTube album with no photo shows its video's thumbnail",
-      { photos: [], yt: "aaaaaaaaaaa" },
+      { yt: "aaaaaaaaaaa" },
+      undefined,
       ["yt-aaaaaaaaaaa"],
       undefined,
     ],
-    ["real photos stay", { photos: ["r/1"] }, ["r/1"], undefined],
-  ])("%s", (_name, more, photos, film) => {
-    const w = work("w", more as Parameters<typeof buildWork>[0]);
+    [
+      "a film and no photo needs no coming-soon photo",
+      {},
+      { files: [buildRecordFile({ n: 1, kind: "video", duration: "1:05" })] },
+      [],
+      { key: `${ALBUM}/01`, dur: "1:05" },
+    ],
+    [
+      "a film with no length yet shows 0:00",
+      {},
+      { files: [buildRecordFile({ n: 1, kind: "video" })] },
+      [],
+      { key: `${ALBUM}/01`, dur: "0:00" },
+    ],
+    [
+      "photos follow the record's order, the cover first, drafts left out",
+      {},
+      {
+        cover: 3,
+        files: [
+          buildRecordFile({ n: 1, taken: "2024-01-02T10:00:00-03:00" }),
+          buildRecordFile({ n: 2, taken: "2024-01-01T10:00:00-03:00" }),
+          buildRecordFile({ n: 3, taken: "2024-01-03T10:00:00-03:00" }),
+          buildRecordFile({ n: 4, draft: true }),
+        ],
+      },
+      [`${ALBUM}/03`, `${ALBUM}/02`, `${ALBUM}/01`],
+      undefined,
+    ],
+  ])("%s", (_name, more, data, photos, film) => {
+    const w = album(more, data);
     expect(w?.photos).toEqual(photos);
     expect(w?.film).toEqual(film);
   });
+
+  test("an album's places are its photos' towns, in the order the photos reach them", () => {
+    const w = album(
+      {},
+      {
+        files: [
+          buildRecordFile({ n: 1, place: place("Punta Arenas") }),
+          buildRecordFile({ n: 2, place: place("Puerto Natales") }),
+          buildRecordFile({ n: 3, place: place("Punta Arenas") }),
+          buildRecordFile({ n: 4 }),
+          buildRecordFile({ n: 5, place: { country: "Chile" } }),
+        ],
+      },
+    );
+    expect(w?.places).toEqual([
+      {
+        name: "Punta Arenas",
+        country: "Chile",
+        pin: [-53.2, -70.9],
+        photos: [`${ALBUM}/01`, `${ALBUM}/03`],
+      },
+      { name: "Puerto Natales", country: "Chile", pin: [-53.2, -70.9], photos: [`${ALBUM}/02`] },
+    ]);
+    expect(album({}, { files: [buildRecordFile({ n: 1 })] })?.places).toBeUndefined();
+  });
+
+  test("a record's pictures and films join the media list, with the site's own photos", () => {
+    const c = work(
+      {},
+      {
+        files: [
+          buildRecordFile({ n: 1, caption: "A caption." }),
+          buildRecordFile({
+            n: 2,
+            kind: "video",
+            duration: "0:30",
+            widths: undefined,
+            copies: [1080],
+          }),
+        ],
+      },
+    );
+    expect(c.media.images.find((m) => m.key === `${ALBUM}/01`)).toMatchObject({
+      version: "0123abcd",
+      caption: "A caption.",
+      widths: [480, 960, 1600, 2400],
+    });
+    expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).toMatchObject({
+      copies: [1080],
+      duration: "0:30",
+    });
+    expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).not.toHaveProperty("widths");
+    expect(c.media.images.some((m) => m.key === "site/avatar")).toBe(true);
+    expect(c.records.get(ALBUM)?.files).toHaveLength(2);
+  });
+
+  test("a draft record leaves its album or project out, and keeps the record apart", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media.filter((e) => e.id !== "studio/albums/antarctica"),
+          draft("studio/albums/antarctica", "album"),
+          draft("lab/projects/coffee-table", "project"),
+        ],
+      }),
+    );
+    expect(c.studio.some((s) => s.slug === "antarctica")).toBe(false);
+    expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
+    expect([...c.drafts]).toEqual(["studio/albums/antarctica", "lab/projects/coffee-table"]);
+    expect(c.records.has("studio/albums/antarctica")).toBe(false);
+  });
+
+  test("a project's picture is its record's cover, its video's thumbnail, or its drawing", () => {
+    const yt = entry(
+      buildProjectRecord({ slug: "p", yt: "aaaaaaaaaaa", build: {}, body: "Built.", order: 9001 }),
+    );
+    const c = assemble(
+      collections({
+        projects: [...REAL.projects, yt],
+        media: [
+          ...REAL.media,
+          {
+            id: "lab/projects/coffee-table",
+            data: buildRecord({ kind: "project", files: [buildRecordFile({ n: 4 })] }),
+          },
+        ],
+      }),
+    );
+    const img = (slug: string) => c.projects.find((w) => w.slug === slug)?.img;
+    expect(img("coffee-table")).toBe("lab/projects/coffee-table/04");
+    expect(img("p")).toBe("yt-aaaaaaaaaaa");
+    expect(img("pet-shelf")).toBe("lab/projects/pet-shelf/01");
+    expect(c.media.images.find((m) => m.key === "lab/projects/pet-shelf/01")).toMatchObject({
+      placeholder: true,
+      width: 800,
+    });
+    expect(c.media.images.some((m) => m.key === "lab/projects/coffee-table/01")).toBe(false);
+  });
 });
 
-describe("the repo's albums", { tags: ["regression"] }, () => {
-  test("list only uploaded photos, so media.yaml keeps no planned album photo", () => {
-    const pending = new Set(REAL.media.images.filter((m) => m.placeholder).map((m) => m.key));
-    expect([...pending].filter((k) => k.startsWith("studio/"))).toEqual([]);
-    expect(REAL.studio.flatMap((s) => s.data.photos.filter((k) => pending.has(k)))).toEqual([]);
+/** A PDF in a record. */
+const doc = (n: number, name: string, more: Record<string, unknown> = {}) =>
+  buildRecordFile({
+    n,
+    kind: "pdf",
+    name,
+    version: "0123abcd",
+    pages: 3,
+    bytes: 1200,
+    widths: [480],
+    ...more,
+  });
+
+describe("PDFs and downloads come from the media records", { tags: ["sanity"] }, () => {
+  test("a project lists its PDFs and files; a paper and a talk take their first PDF", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media.filter((e) => e.data.kind !== "talk" && e.data.kind !== "paper"),
+          {
+            id: "lab/projects/coffee-table",
+            data: buildRecord({
+              kind: "project",
+              next: 4,
+              files: [
+                buildRecordFile({ n: 1 }),
+                doc(2, "Table Plans.pdf", { title: "The plans" }),
+                buildRecordFile({
+                  n: 3,
+                  kind: "file",
+                  name: "top.3mf",
+                  bytes: 90,
+                  type: "model/3mf",
+                  widths: undefined,
+                }),
+              ],
+            }),
+          },
+          {
+            id: "professional/research/bluetooth-occupancy-2016",
+            data: buildRecord({ kind: "paper", next: 2, files: [doc(1, "paper.pdf")] }),
+          },
+          {
+            id: "professional/speaking/what-survives-compression",
+            data: buildRecord({ kind: "talk", next: 2, files: [doc(1, "deck.pdf")] }),
+          },
+        ],
+      }),
+    );
+    const views = c.projects.filter((w) => w.slug === "coffee-table");
+    expect(views.length).toBeGreaterThan(0);
+    for (const w of views)
+      expect(w.downloads).toEqual([
+        {
+          href: "https://media.markurtz.com/lab/projects/coffee-table/02/0123abcd/table-plans.pdf",
+          name: "Table Plans.pdf",
+          title: "The plans",
+          kind: "pdf",
+          bytes: 1200,
+          pages: 3,
+        },
+        {
+          href: "https://media.markurtz.com/lab/projects/coffee-table/03/0123abcd/top.3mf",
+          name: "top.3mf",
+          title: undefined,
+          kind: "file",
+          bytes: 90,
+          pages: undefined,
+        },
+      ]);
+    expect(c.projects.find((w) => w.slug === "pet-shelf")?.downloads).toBeUndefined();
+    expect(c.research.find((p) => p.id === "bluetooth-occupancy-2016")?.pdf).toBe(
+      "https://media.markurtz.com/professional/research/bluetooth-occupancy-2016/01/0123abcd/paper.pdf",
+    );
+    expect(c.talks.find((k) => k.id === "what-survives-compression")?.slides).toMatch(
+      /\/professional\/speaking\/what-survives-compression\/01\/0123abcd\/deck\.pdf$/,
+    );
+  });
+
+  test("a talk with no recording, event page or slides fails", () => {
+    expect(
+      issuesOf(
+        collections({
+          media: REAL.media.filter((e) => e.data.kind !== "talk"),
+        }),
+      ).issues,
+    ).toEqual([expect.stringContaining("what-survives-compression: a talk needs a video (yt)")]);
   });
 });
 

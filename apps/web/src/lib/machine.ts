@@ -230,8 +230,7 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
 
 /**
  * Addresses with no page of their own, each sent on to the page that lists what is under it.
- * Only parents of real pages belong here: nothing on the site was shared before its address
- * changed, so old addresses are never forwarded.
+ * Only parents of real pages belong here; a renamed item's old addresses come from its record.
  */
 export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ["/studio/albums/", "/studio/"],
@@ -239,6 +238,15 @@ export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ["/lab/", "/lab/projects/"],
 ];
 
+/**
+ * Each renamed item's earlier addresses, from its media record's `names` (`media catalog set
+ * --name`): the old page and everything under it go to the new one.
+ */
+export const renamed = (): readonly (readonly [from: string, to: string])[] =>
+  [...content.records].flatMap(([path, r]) =>
+    (r.names ?? []).map((old) => [`/${old}/*`, `/${path}/:splat`] as const),
+  );
+
 /** `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. */
 export const redirects = (): string =>
-  REDIRECTS.map(([from, to]) => `${from} ${to} 301`).join("\n") + "\n";
+  [...REDIRECTS, ...renamed()].map(([from, to]) => `${from} ${to} 301`).join("\n") + "\n";

@@ -3,7 +3,12 @@
 
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { buildFilm, buildHostedEntry, buildWork, buildProjectRecord } from "../../helpers/builders";
+import {
+  buildHostedEntry,
+  buildProjectRecord,
+  buildWork,
+  filmRecord,
+} from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { content } from "../../../src/lib/content";
 import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
@@ -45,13 +50,12 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
     const { routeMeta: metaOf } = await withRecords(
       {
         projects: [buildProjectRecord({ slug: "bare", title: "Bare", order: 9001 })],
-        media: { films: [buildFilm({ key: "studio/filmed/film" })] },
+        media: [filmRecord("filmed")],
         studio: [
           buildWork({ slug: "video-only", yt: "aaaaaaaaaaa", photos: [], order: 9001 }),
           buildWork({
             slug: "filmed",
             photos: [],
-            film: { key: "studio/filmed/film", dur: "1:00" },
             order: 9002,
           }),
         ],
@@ -67,12 +71,12 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       },
       () => import("../../../src/lib/routes"),
     );
-    expect(metaOf("lab/projects/bare/").image).toBe("");
+    expect(metaOf("lab/projects/bare/").image).toBe("lab/projects/bare/01");
     // A video-only album stands for itself with its thumbnail, which no preview crops.
     expect(metaOf("studio/albums/video-only/").image).toBe("yt-aaaaaaaaaaa");
     expect(metaOf("studio/albums/filmed/film/")).toMatchObject({
       image: "",
-      film: { key: "studio/filmed/film" },
+      film: { key: "studio/albums/filmed/01" },
     });
     expect(metaOf("blog/plain/")).toMatchObject({
       image: "",

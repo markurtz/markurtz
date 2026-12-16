@@ -1,0 +1,42 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The parts of one thing as tabs under its details view, such as a Lab project's Overview, Guide
+// and Downloads. Each tab links its part, so without scripts every part shows and a tab jumps to
+// it. They take the look of a section's tab band (TabBand.astro); src/scripts/detail-tabs.ts turns
+// them into tabs that show one part at a time, and gives them their roles and which one is
+// selected (a plain link can't carry aria-selected).
+import Icon from "@markurtz/icons/Icon.astro";
+
+interface Props {
+  /** Each part: its id (the panel's), its name, its glyph and a count where it helps. */
+  tabs: readonly { id: string; label: string; icon: string; count?: number | undefined }[];
+  /** What the parts are, for screen readers. */
+  label: string;
+}
+
+const { tabs, label } = Astro.props;
+---
+
+{tabs.length > 1 && (
+  <div class="tab-band dv-tabbar" data-detail-tabs>
+    <ul class="frame" aria-label={label}>
+      {tabs.map((tab, i) => (
+        <li>
+          <a
+            href={`#${tab.id}`}
+            id={`${tab.id}-tab`}
+            aria-controls={tab.id}
+            data-first={i === 0 ? "" : undefined}
+            data-tab
+          >
+            <Icon name={tab.icon} />
+            {tab.label}
+            {tab.count !== undefined && <i class="dv-tab-n">{tab.count}</i>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+)}

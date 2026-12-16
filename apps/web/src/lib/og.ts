@@ -18,12 +18,13 @@ import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
 import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
 import {
+  downloadFile,
   filmFile,
-  flatKey,
   imageFile,
   posterFile,
   versionOf,
 } from "@markurtz/media-contract/files";
+import { fileKey, shownFiles } from "@markurtz/media-contract/records";
 import { routes } from "./routes";
 
 /** Preview size. */
@@ -36,18 +37,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * Every preview image some page uses, by key (a photo key, or `<film>-poster`). Each is served at
- * its key with folders turned to dashes, so two keys that flatten alike stop the build.
+ * its key with folders turned to dashes; keys are page paths and numbers, so no two flatten alike.
  */
-export const ogKeys = (): string[] => {
-  const keys = [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
-  const byFile = new Map<string, string>();
-  for (const key of keys) {
-    const other = byFile.get(flatKey(key));
-    if (other) throw new Error(`The previews of ${other} and ${key} would share one file name`);
-    byFile.set(flatKey(key), key);
-  }
-  return keys;
-};
+export const ogKeys = (): string[] =>
+  [...new Set(routes.map((r) => ogImageKey(r)).filter(Boolean))].toSorted();
 
 /** Whether a preview key is a placeholder photo or a placeholder film's poster. */
 const isPlaceholder = (key: string): boolean =>
@@ -58,7 +51,7 @@ const isPlaceholder = (key: string): boolean =>
 /** The film a `<film key>-poster` preview key belongs to. */
 const filmOfPoster = (key: string): (typeof content.media.films)[number] => {
   const film = posterFilm(key);
-  if (!film) throw new Error(`No film for the preview ${key} in src/content/media.yaml`);
+  if (!film) throw new Error(`No film for the preview ${key} in any media record`);
   return film;
 };
 
@@ -137,7 +130,10 @@ export const loadSource = async (
   return Buffer.from(await res.arrayBuffer());
 };
 
-/** Every real file a page points at on the media host: each photo size, each film and poster. */
+/**
+ * Every real file a page points at on the media host: each photo size, each film copy and poster,
+ * and each live item's PDFs (with their covers' sizes) and other downloads.
+ */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
     i.placeholder || localPhotoFile(i.key)
@@ -145,7 +141,20 @@ export const remoteMediaFiles = (): string[] => [
       : i.widths.map((w) => imageFile(i.key, versionOf(i), w)),
   ),
   ...content.media.films.flatMap((f) =>
-    f.placeholder ? [] : [filmFile(f.key, versionOf(f)), posterFile(f.key, versionOf(f))],
+    f.placeholder
+      ? []
+      : f.copies
+          .map((c) => filmFile(f.key, versionOf(f), c))
+          .concat(posterFile(f.key, versionOf(f))),
+  ),
+  ...[...content.records].flatMap(([path, r]) =>
+    shownFiles(r).flatMap((f) => {
+      if (f.kind !== "pdf" && f.kind !== "file") return [];
+      const key = fileKey(path, f.n);
+      return [downloadFile(key, f.version, f.name)].concat(
+        (f.widths ?? []).map((w) => imageFile(key, f.version, w)),
+      );
+    }),
   ),
 ];
 
@@ -163,7 +172,7 @@ export const checkMedia = async (
   if (!base) {
     missing(
       rule,
-      `${files.length} real file(s) are listed in media.yaml, and PUBLIC_MEDIA_BASE is not set`,
+      `${files.length} real file(s) are in the media records, and PUBLIC_MEDIA_BASE is not set`,
     );
     return [...files];
   }

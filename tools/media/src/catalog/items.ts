@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Items' own files in the site's content: an album's YAML, a project's or recipe's front matter,
+ * a talk's or paper's YAML, a hosted post's front matter. catalog reads their titles and edits
+ * them in place, keeping every comment and the rest of the file as it was.
+ *
+ * @module
+ */
+
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { Document, isMap, parseDocument } from "yaml";
+import type { ItemKind } from "@markurtz/media-contract/records";
+import { quoteAmbiguous, type Item } from "./records.ts";
+import { contentDir } from "../shared/site.ts";
+
+/** Where each kind's files live in the content folder, and whether the facts are front matter. */
+const PLACES: Partial<
+  Record<ItemKind, { readonly dir: string; readonly ext: string; readonly front: boolean }>
+> = {
+  album: { dir: "studio", ext: ".yaml", front: false },
+  project: { dir: "projects", ext: ".md", front: true },
+  recipe: { dir: "recipes", ext: ".cook", front: true },
+  talk: { dir: "talks", ext: ".yaml", front: false },
+  paper: { dir: "research", ext: ".yaml", front: false },
+};
+
+/** The field each kind keeps its one-line summary in. */
+export const SUMMARY_FIELD: Partial<Record<ItemKind, string>> = {
+  album: "moment",
+  project: "desc",
+  post: "excerpt",
+};
+
+/** The field that repeats an item's short name inside its file, for kinds that have one. */
+const NAME_FIELD: Partial<Record<ItemKind, string>> = { album: "slug", talk: "id", paper: "id" };
+
+/** A hosted post's folder: `<yyyy-mm>-<slug>`. */
+const postFolder = (slug: string): string | undefined => {
+  const dir = join(contentDir(), "posts");
+  return existsSync(dir)
+    ? readdirSync(dir).find(
+        (f) => f.replace(/^\d{4}-\d{2}-/, "") === slug && existsSync(join(dir, f, "index.mdx")),
+      )
+    : undefined;
+};
+
+/**
+ * Where an item's own file would be, whether or not it is there yet.
+ *
+ * @returns The path, or undefined for a kind with no files in the site (galleries, experiments)
+ *   and a hosted post that has no folder.
+ */
+export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
+  if (item.kind === "post") {
+    const folder = postFolder(item.slug);
+    return folder ? join(contentDir(), "posts", folder, "index.mdx") : undefined;
+  }
+  const place = PLACES[item.kind];
+  return place ? join(contentDir(), place.dir, `${item.slug}${place.ext}`) : undefined;
+};
+
+/** Whether a file's facts are front matter between `---` lines. */
+const isFront = (file: string): boolean => !file.endsWith(".yaml");
+
+/** A file's facts as a YAML document, and the body after its front matter. */
+const open = (file: string): { doc: Document; body: string | undefined } => {
+  const text = readFileSync(file, "utf8");
+  if (!isFront(file)) return { doc: parseDocument(text), body: undefined };
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n[\s\S]*)?$/.exec(text);
+  if (!m) throw new Error(`${file}: no front matter between --- lines`);
+  return { doc: parseDocument(m[1] as string), body: m[2] ?? "\n" };
+};
+
+/** Writes a file's facts back, with its body. */
+const save = (file: string, doc: Document, body: string | undefined): void => {
+  const facts = doc.toString({ lineWidth: 0 });
+  writeFileSync(file, body === undefined ? facts : `---\n${facts}---${body}`);
+};
+
+/** An item's facts, as plain values. */
+export const readFacts = (file: string): Record<string, unknown> => {
+  const value: unknown = open(file).doc.toJS();
+  return isRecord(value) ? value : {};
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Changes some of an item's facts in place, keeping its comments, its other facts and its body.
+ *
+ * @param file The item's file.
+ * @param changes Each fact's new value; null takes it out.
+ */
+export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
+  const { doc, body } = open(file);
+  if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
+  for (const [key, value] of Object.entries(changes))
+    if (value === null) doc.delete(key);
+    else doc.set(key, quoteAmbiguous(doc.createNode(value)));
+  save(file, doc, body);
+};
+
+/**
+ * Moves an item's file to its new short name, and changes the name inside it where it repeats it.
+ *
+ * @returns The new file.
+ */
+export const renameItemFile = (item: Item, slug: string): string => {
+  const from = itemFileOf(item) as string;
+  // A hosted post is a folder, which keeps its date in front of the new name.
+  const [moveFrom, moveTo] =
+    item.kind === "post"
+      ? [
+          dirname(from),
+          join(
+            dirname(dirname(from)),
+            `${basename(dirname(from)).slice(0, -item.slug.length)}${slug}`,
+          ),
+        ]
+      : [from, itemFileOf({ kind: item.kind, slug }) as string];
+  if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
+  renameSync(moveFrom, moveTo);
+  const to = item.kind === "post" ? join(moveTo, "index.mdx") : moveTo;
+  const field = NAME_FIELD[item.kind];
+  if (field) editFacts(to, { [field]: slug });
+  return to;
+};
+
+/** The highest `order` among a folder's items, so a new one goes last. */
+export const lastOrder = (kind: "album" | "project"): number => {
+  const place = PLACES[kind] as NonNullable<(typeof PLACES)[typeof kind]>;
+  const dir = join(contentDir(), place.dir);
+  return Math.max(
+    0,
+    ...readdirSync(dir)
+      .filter((f) => f.endsWith(place.ext))
+      .map((f) => Number(readFacts(join(dir, f))["order"]) || 0),
+  );
+};
+
+/**
+ * Writes a new item's file.
+ *
+ * @param file Where.
+ * @param facts Its facts, in order.
+ * @param body Its words after the front matter, for a file that has them.
+ */
+export const writeItemFile = (
+  file: string,
+  facts: Readonly<Record<string, unknown>>,
+  body?: string,
+): void => {
+  const doc = quoteAmbiguous(new Document(facts));
+  save(file, doc, isFront(file) ? `\n\n${body ?? ""}\n` : undefined);
+};

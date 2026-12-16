@@ -3,15 +3,18 @@ order: 8
 title: Entertainment center with a mounted TV
 desc: "My landlord said no to mounting the TV on the wall, so I built a wall."
 year: 2019
-img: lab/projects/entertainment-center/01
+type: woodworking
 tags:
   - furniture
   - time-lapse
   - video
 priority: 3
+gear:
+  - Ryobi circular saw
+  - Ryobi table saw
+  - Ryobi drills and sanders
 build:
   materials: "SPF lumber, refinished; plywood; angled metal bars"
-  tools: "Ryobi circular saw, table saw, drill and sander"
   link:
     label: Watch the time-lapse on Reddit
     url: https://www.reddit.com/r/woodworking/comments/mof9lm/landlord_wouldnt_let_me_hang_my_tv_on_the_wall/

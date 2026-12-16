@@ -8,10 +8,10 @@ import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { buildFilm, withMedia } from "../../helpers/builders";
+import { addPlannedFilm, buildFilm, withMedia } from "../../helpers/builders";
 
 const P = [
-  "studio/antarctica/01",
+  "studio/albums/antarctica/01",
   "lab/projects/coffee-table/01",
   "lab/projects/pet-shelf/01",
   "lab/projects/kitchen-table/01",
@@ -47,7 +47,7 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
   test("a film still to come leads with its poster and no preview", async () => {
     const c = await card({
       photos: P.slice(0, 2),
-      film: { key: "studio/antarctica/film", dur: "1:00" },
+      film: { key: addPlannedFilm(), dur: "1:00" },
     });
     expect(c.className).toBe("card gc gc--video");
     expect(c.querySelector(".vlead")?.hasAttribute("data-hoverplay")).toBe(false);
@@ -77,10 +77,12 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".tile-desc")).toBeNull();
   });
 
-  test("grid art stands in for a photo; no photos and no count shows nothing", async () => {
+  test("a drawing stands in for a photo; no photos and no count shows nothing", async () => {
     expect(
-      (await card({ gridArt: "Grid" })).querySelector(".grid-art")?.getAttribute("aria-label"),
-    ).toBe("Grid");
+      (await card({ art: "talk-mic" }))
+        .querySelector("[data-page-art]")
+        ?.getAttribute("data-page-art"),
+    ).toBe("talk-mic");
     const bare = await card({ photos: [], count: "" });
     expect(bare.querySelector(".gc-main")?.children).toHaveLength(0);
     expect(bare.querySelector(".shot-count")).toBeNull();

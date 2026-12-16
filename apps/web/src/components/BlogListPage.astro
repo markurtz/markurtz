@@ -11,7 +11,8 @@ import PageHeader from "./PageHeader.astro";
 import SectionTabs from "./SectionTabs.astro";
 import { useTranslations } from "../i18n/utils";
 import type { PageCopy } from "../lib/content";
-import { postItems, postsIn, type BlogList } from "../lib/items";
+import { TOPIC_SORT, postItems, postsIn, wordsOf, type BlogList } from "../lib/items";
+import type { Filter } from "../lib/list";
 
 interface Props {
   list: BlogList;
@@ -22,11 +23,12 @@ const { list, copy } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const posts = postsIn(list);
+const topics = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[], "sub");
 const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes";
 ---
 
 {posts.length > 0 ? (
-  <ListPage copy={copy} items={postItems(ctx, posts)} view="rc" countPlain>
+  <ListPage copy={copy} items={postItems(posts, topics)} own={TOPIC_SORT} view="rc" icon="blog">
     {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
     {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
     <SectionTabs slot="before" section="blog" />

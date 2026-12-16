@@ -59,6 +59,23 @@ describe("media", { tags: ["sanity"] }, () => {
     expect(document.querySelector("[data-yt]")).toBeNull();
   });
 
+  test("a talk card's title plays the card's own video in place", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<article><a href="https://www.youtube.com/watch?v=t" data-yt="t" data-title="Talk">Play</a>
+<h3><a href="https://www.youtube.com/watch?v=t" data-plays>Talk</a></h3></article>
+<article><h3><a href="#x" data-plays>No video</a></h3></article>`,
+    );
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector("article [data-plays]")?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.querySelector(".player iframe")?.getAttribute("src")).toContain("/embed/t?");
+    // A title with no video of its own beside it is an ordinary link.
+    const plain = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector('[href="#x"]')?.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+  });
+
   test("a video link clicked with Cmd, Ctrl, Shift or Alt opens YouTube as the browser would", () => {
     document.body.insertAdjacentHTML(
       "beforeend",

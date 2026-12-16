@@ -9,6 +9,7 @@
  */
 
 import { heroArt } from "./art";
+import { CARD_ART } from "./card-art";
 import { POST_ART } from "./cards";
 import { content, recipes } from "./content";
 import { BLOG_LISTS, RECIPE_ART, blogListPath, labProjects, postsIn } from "./items";
@@ -105,10 +106,17 @@ export const tabsOf = (section: Tabbed): TabSet => {
   };
   const set = sets[section]();
   const pages = [...(set.lead ? [set.lead] : []), ...set.tabs];
-  // Professional's and Lab's pages close with the blog row; Lab's recipes are cards with drawings.
+  // Professional's and Lab's pages close with the blog row; talks, Lab's projects and recipes
+  // without a picture of their own are cards with drawings.
   const extra = {
-    professional: POST_ART,
-    lab: [...POST_ART, ...RECIPE_ART],
+    professional: [...POST_ART, ...CARD_ART.talk],
+    lab: [
+      ...POST_ART,
+      ...Object.values(RECIPE_ART).flat(),
+      ...CARD_ART.woodworking,
+      ...CARD_ART["3d-printing"],
+      ...CARD_ART.electronics,
+    ],
     studio: [],
     blog: [],
   }[section];

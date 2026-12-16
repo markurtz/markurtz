@@ -5,8 +5,7 @@
  * Where prepared photos and films are kept: one interface with a local
  * driver, for the site's own `apps/web/public/media/` folder, and an R2 driver for the public bucket. R2
  * speaks the S3 API; the driver signs its requests (AWS Signature Version 4) with node:crypto, so it
- * needs no SDK. `media:studio` (studio.ts) and `media:gallery` (gallery.ts) upload through
- * it.
+ * needs no SDK. `media sync` and `media:gallery` (gallery.ts) upload through it.
  *
  * @module
  */
@@ -16,6 +15,7 @@ import { createReadStream } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
+import { siteDir } from "./shared/site.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
 export type Body = Uint8Array | { readonly path: string };
@@ -322,7 +322,7 @@ export const r2Storage = (o: R2Options): Storage => {
 /** The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local. */
 export const storageFromEnv = (
   env: NodeJS.ProcessEnv = process.env,
-  localDir = "apps/web/public/media",
+  localDir = join(siteDir(), "public/media"),
 ): Storage => {
   if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
   // The token lives in Mark's own .env: uploads never run in CI.

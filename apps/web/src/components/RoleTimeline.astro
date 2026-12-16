@@ -3,10 +3,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Roles or schools as a timeline: each one as a card beside the year it started in the rail.
-import CompactCard from "./CompactCard.astro";
+import Chip from "./Chip.astro";
 import Held from "./Held.astro";
+import Icon from "@markurtz/icons/Icon.astro";
+import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { builtCards, startYear } from "../lib/cards";
+import { content } from "../lib/content";
 import type { Role, School } from "../lib/content";
 import { slug, t as rich, unmark } from "../lib/html";
 
@@ -18,6 +21,19 @@ const { list } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const anchor = (r: Role | School): string => r.id ?? slug(r.org);
+/** The lists that hold work done in a role, each opened filtered to it: All software, research, talks. */
+const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
+  "built" in r
+    ? (
+        [
+          [content.software, "professional/software/", "role.allSoftware"],
+          [content.research, "professional/research/", "role.allResearch"],
+          [content.talks, "professional/speaking/", "role.allTalks"],
+        ] as const
+      )
+        .filter(([items]) => items.some((i: { org: string }) => i.org === r.id))
+        .map(([, path, key]) => [`${ctx.href(path)}?role=${r.id}`, t(key)] as const)
+    : [];
 ---
 
 <div class="roles">
@@ -28,17 +44,12 @@ const anchor = (r: Role | School): string => r.id ?? slug(r.org);
         <p class="rail-y" aria-hidden="true">
           {startYear(r)}
         </p>
-        <article class="card role">
-          <header class="role-head">
-            <h3 class="role-org">
-              <Held text={r.org} />
-            </h3>
-            <span class="role-when">
-              {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
-              <Held text={r.when} />
-            </span>
-          </header>
-          <ul class="tl-titles" role="list">
+        <RowCard cls="role" title={r.org}>
+          <span class="role-when" slot="action">
+            {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
+            <Held text={r.when} />
+          </span>
+          <ul class="tl-titles" role="list" slot="desc">
             {r.titles.map(({ title, when }) => (
               <li>
                 <b>
@@ -61,19 +72,35 @@ const anchor = (r: Role | School): string => r.id ?? slug(r.org);
               ))}
             </ul>
           )}
-          {built.length > 0 && (
+          {(built.length > 0 || lists(r).length > 0) && (
             <div class="built">
-              <h4 class="built-h">{t("role.built")}</h4>
-              <ul class="view view--compact" role="list">
-                {built.map((card) => (
-                  <li>
-                    <CompactCard card={card} />
-                  </li>
-                ))}
-              </ul>
+              {built.length > 0 && (
+                <>
+                  <h4 class="built-h">{t("role.built")}</h4>
+                  <ul class="chips built-chips" role="list">
+                    {built.map((c) => (
+                      <li>
+                        <Chip href={c.href} logo={c.logo} pic={c.iconName} label={unmark(c.title)}>
+                          <Held text={c.title} />
+                        </Chip>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {lists(r).length > 0 && (
+                <p class="built-all">
+                  {lists(r).map(([href, words]) => (
+                    <a class="more" href={href}>
+                      {words}
+                      <Icon name="arrow-right" />
+                    </a>
+                  ))}
+                </p>
+              )}
             </div>
           )}
-        </article>
+        </RowCard>
       </section>
     );
   })}

@@ -10,7 +10,7 @@ import { checkMedia, ogImage, ogKeys } from "../../../lib/og";
 // The deploy build checks every real photo and film is on the media host first.
 export const getStaticPaths = (async () => {
   if (DEPLOY_BUILD) await checkMedia({ strict: true });
-  // A key's folders become dashes in the file name: studio/antarctica/01 is studio-antarctica-01.jpg.
+  // A key's folders become dashes in the file name: studio/albums/antarctica/01 is studio-albums-antarctica-01.jpg.
   return ogKeys().map((key) => ({ params: { key: flatKey(key) }, props: { key } }));
 }) satisfies GetStaticPaths;
 

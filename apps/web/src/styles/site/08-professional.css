@@ -63,19 +63,9 @@
   margin-top: 0;
 }
 .role {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   padding: clamp(20px, 2.4vw, 28px);
 }
-.role-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
-}
-.role-org {
+.role .row-title {
   font-size: clamp(1.3rem, 1.15rem + 0.5vw, 1.55rem);
   letter-spacing: -0.02em;
 }
@@ -95,6 +85,19 @@
 }
 .role .tl-bullets {
   margin-top: 4px;
+}
+.built-chips {
+  margin-top: 10px;
+}
+.built-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 16px;
+  font-size: 0.9rem;
+}
+.built-all .more {
+  font-size: 0.9rem;
 }
 .role .built {
   margin-top: 10px;

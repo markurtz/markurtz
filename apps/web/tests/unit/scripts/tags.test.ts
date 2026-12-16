@@ -64,9 +64,11 @@ describe("initTagFilter", { tags: ["sanity"] }, () => {
     expect(set().classList.contains("is-on")).toBe(false);
   });
 
-  test("a region pill narrows the tag's albums to that region", async () => {
+  test("a region picked in the filters narrows the tag's albums to that region", async () => {
     await open("?tag=penguin");
-    (document.querySelector(`.seg a[data-value="europe"]`) as HTMLElement).click();
+    (document.querySelector("[data-filters-open]") as HTMLElement).click();
+    (document.querySelector(`[data-param="region"][data-value="europe"]`) as HTMLElement).click();
+    (document.querySelector("[data-filters-show]") as HTMLElement).click();
     expect(location.search).toBe("?tag=penguin&region=europe");
     expect(albums()).toEqual(["tag-north"]);
     expect(count()).toBe("1 photo tagged penguin");
@@ -79,7 +81,7 @@ describe("initTagFilter", { tags: ["sanity"] }, () => {
   });
 
   test("when the other filters leave none of the tag's photos, the list says so", async () => {
-    await open("?tag=penguin&year=1999");
+    await open("?tag=penguin&q=nowhere");
     expect(albums()).toEqual([]);
     expect(count()).toBe("0 photos tagged penguin");
     expect(empty().hidden).toBe(false);

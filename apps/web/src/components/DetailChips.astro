@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The one row of chips under a details view's title, each the site's chip (Chip.astro): a link when
+// it goes somewhere, else a plain fact with no fill and no pointer, so it doesn't look clickable.
+import Chip from "./Chip.astro";
+import Held from "./Held.astro";
+import type { DetailChip } from "../lib/details";
+
+interface Props {
+  chips: readonly DetailChip[];
+  /** What the row is, for screen readers. */
+  label?: string | undefined;
+}
+
+const { chips, label } = Astro.props;
+---
+
+{chips.length > 0 && (
+  <ul class="dv-chips chips" role="list" aria-label={label}>
+    {chips.map((c) => (
+      <li>
+        <Chip href={c.href} icon={c.icon} label={c.label ? `${c.label} ${c.text}` : c.text}>
+          {c.label && <span class="dv-chip-k">{c.label} </span>}
+          <span {...(c.attrs ?? {})}>
+            <Held text={c.text} />
+          </span>
+        </Chip>
+      </li>
+    ))}
+  </ul>
+)}

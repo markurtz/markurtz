@@ -64,6 +64,8 @@ describe("mount", { tags: ["sanity"] }, () => {
       expect([x, y].every(Number.isFinite)).toBe(true);
       expect((w as number) / (h as number)).toBeCloseTo(2, 1);
       expect(st.T["loop"]).toBe(pageArt().LOOP);
+      // Taken off the page again, so the hosts later tests add sit on screen.
+      host.remove();
     },
   );
 

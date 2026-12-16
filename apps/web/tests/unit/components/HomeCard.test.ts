@@ -14,7 +14,7 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    [{ img: "studio/antarctica/01" }, "img", false],
+    [{ img: "studio/albums/antarctica/01" }, "img", false],
     [{ cover: "speaking" }, ".page-art", true],
   ])("media %o shows as %s; a link elsewhere gets noopener", async (media, selector, external) => {
     const card = (

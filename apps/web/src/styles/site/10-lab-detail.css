@@ -3,104 +3,34 @@
 
 /* Ported from the mock's site.css; sections keep its order. */
 
-/* ---------- detail pages: workshop projects ---------- */
-.detail-media {
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--color-surface-sunken);
-}
-.detail-media img:not(:where(.pic > img)),
-.detail-media span:where(.pic),
-.detail-media .art.page-art {
-  width: 100%;
-  max-height: 76vh;
-  object-fit: cover;
-}
 .detail-video .video,
 .detail-video .player {
   border-radius: 12px;
 }
-.detail-grid {
-  display: grid;
-  gap: 40px;
-  padding-block: clamp(40px, 5vw, 64px);
-}
-@media (min-width: 960px) {
-  .detail-grid {
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 64px;
-  }
-  .detail-side .facts {
-    position: sticky;
-    top: 92px;
-  }
-}
-.facts {
+/* A project's downloads: one row each, its name a link, what it is beside it. */
+.downloads {
   display: grid;
   margin: 0;
-  padding: 4px 20px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: 0;
+  border-top: 1px solid var(--color-line);
+  list-style: none;
 }
-.facts div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--color-line);
-}
-.facts div:last-child {
-  border-bottom: 0;
-}
-.facts dt {
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
-}
-.facts dd {
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: right;
-}
-
-/* ---------- recipe page ---------- */
-/* The header carries the facts as one quiet line and the few actions, Cook mode first; scale,
-   servings and units sit at the top of the ingredients, the only thing they change. */
-/* Each fact has its dot on its left; the line is shifted left and its first 26px clipped, so a
-   wrapped line starts with a fact rather than a dot. */
-.ph--recipe .ph-meta {
+.downloads li {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 0;
-  margin-left: -26px;
-  clip-path: inset(0 0 0 26px);
-  font-size: 1rem;
+  gap: 4px 16px;
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line);
 }
-.rc-fact {
-  position: relative;
-  padding-left: 26px;
-  white-space: nowrap;
-}
-.rc-fact::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 11px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.6;
-}
-.rc-fact-k {
-  white-space: pre;
-}
-.rc-fact b {
-  color: var(--color-ink);
+.downloads a {
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
+.dv-downloads + .downloads {
+  margin-top: 20px;
+}
+
 .rc-acts {
   display: flex;
   flex-wrap: wrap;
@@ -453,13 +383,13 @@
     border: 0;
   }
 }
-/* Recipes' groups are courses, so their names are words, not years: smaller, so in the muted ink
-   that keeps small words legible. */
-.ptl-groups[data-names] .rail-y {
+/* Under any sort but time the groups' names are words (courses, star bands, places), not years:
+   smaller, so in the muted ink that keeps small words legible. */
+.list-groups[data-words] .rail-y {
   color: var(--color-ink-muted);
   font-size: 1.05rem;
   line-height: 1.3;
 }
-.ptl-groups[data-names] .rail--subs {
+.list-groups[data-words] .rail--subs {
   --rail-h: 2.4rem;
 }

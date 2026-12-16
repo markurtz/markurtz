@@ -21,7 +21,13 @@ import {
   remoteMediaFiles,
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
-import { buildFilm, buildImage, buildWork } from "../../helpers/builders";
+import {
+  buildFilm,
+  buildRecord,
+  buildRecordFile,
+  buildWork,
+  withMedia,
+} from "../../helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
 import { withRecords } from "../../helpers/content";
 import { server } from "../../helpers/setup";
@@ -112,14 +118,16 @@ describe("preview sources", { tags: ["sanity"] }, () => {
 
   test.each([
     ["a placeholder photo", placeholderPhoto, { file: placeholderFile(placeholderPhoto) }],
-    [
-      "a placeholder film's poster",
-      "studio/antarctica/film-poster",
-      { file: "src/assets/placeholders/film.svg" },
-    ],
     ["a photo kept in the repo", "site/avatar", { file: localPhotoFile("site/avatar") }],
   ])("%s comes from a file", (_name, key, want) => {
     expect(ogSource(key)).toEqual(want);
+  });
+
+  test("a placeholder film's poster comes from the film drawing", () => {
+    withMedia({ films: [buildFilm({ key: "studio/albums/an-album/film", placeholder: true })] });
+    expect(ogSource("studio/albums/an-album/film-poster")).toEqual({
+      file: "src/assets/placeholders/film.svg",
+    });
   });
 
   test("a real photo's preview is cropped from its smallest size as wide as the preview", () => {
@@ -132,39 +140,29 @@ describe("preview sources", { tags: ["sanity"] }, () => {
 
   test("a photo with no size as wide as the preview is cropped from its largest", async () => {
     const og = await withRecords(
-      { media: { images: [buildImage({ key: "studio/small/01", widths: [480, 960] })] } },
-      () => import("../../../src/lib/og"),
-    );
-    expect(og.ogSource("studio/small/01")).toEqual({
-      url: `${MEDIA_BASE}studio/small/01/960-0123abcd.webp`,
-    });
-  });
-
-  test("two keys whose file names would clash stop the build, naming both", async () => {
-    const og = await withRecords(
       {
-        media: {
-          images: [buildImage({ key: "studio/a-b/01" }), buildImage({ key: "studio/a/b-01" })],
-        },
-        studio: [
-          buildWork({ slug: "a-b", photos: ["studio/a-b/01"], order: 9001 }),
-          buildWork({ slug: "a", photos: ["studio/a/b-01"], order: 9002 }),
+        studio: [buildWork({ slug: "small", order: 9001 })],
+        media: [
+          {
+            id: "studio/albums/small",
+            data: buildRecord({ files: [buildRecordFile({ widths: [480, 960] })] }),
+          },
         ],
       },
       () => import("../../../src/lib/og"),
     );
-    expect(() => og.ogKeys()).toThrow(
-      "The previews of studio/a-b/01 and studio/a/b-01 would share one file name",
-    );
+    expect(og.ogSource("studio/albums/small/01")).toEqual({
+      url: `${MEDIA_BASE}studio/albums/small/01/960-0123abcd.webp`,
+    });
   });
 
   test("every preview made from one drawing is encoded once and shared", async () => {
     const og = await withRecords({}, () => import("../../../src/lib/og"));
     const album = await og.ogImage("site/coming-soon", { strict: false });
     expect(await og.ogImage(real?.key ?? "", { strict: false })).toBe(album);
-    const film = await og.ogImage("studio/antarctica/film-poster", { strict: false });
-    expect(film).not.toBe(album);
-    expect(await og.ogImage("studio/antarctica/film-poster", { strict: false })).toBe(film);
+    const build = await og.ogImage("lab/projects/pet-shelf/01", { strict: false });
+    expect(build).not.toBe(album);
+    expect(await og.ogImage("lab/projects/coffee-table/01", { strict: false })).toBe(build);
   });
 
   test("a real film's preview is its poster on the media host", () => {
@@ -185,7 +183,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
 
   test("a poster key with no film stops, naming it", () => {
     expect(() => ogSource("studio/nowhere/film-poster")).toThrow(
-      "No film for the preview studio/nowhere/film-poster in src/content/media.yaml",
+      "No film for the preview studio/nowhere/film-poster in any media record",
     );
   });
 
@@ -269,15 +267,17 @@ describe("the media host through fetch itself", { tags: ["sanity"] }, () => {
     expect(await checkMedia({ strict: true }, ["a.webp"], "https://m.example.test/")).toEqual([]);
   });
 
-  test("a real film's video and poster are on the list to check", async () => {
-    const og = await withRecords(
-      { media: { films: [buildFilm({ key: "studio/x/film" })] } },
-      () => import("../../../src/lib/og"),
-    );
+  test("a real film's copies and poster, and each PDF and its cover, are on the list to check", async () => {
+    const og = await withRecords({}, () => import("../../../src/lib/og"));
     expect(og.remoteMediaFiles()).toEqual(
       expect.arrayContaining([
-        "studio/x/film/video-0123abcd.mp4",
-        "studio/x/film/poster-0123abcd.jpg",
+        "studio/albums/antarctica/02/video-1080p-5a1c0e2f.mp4",
+        "studio/albums/antarctica/02/video-2160p-5a1c0e2f.mp4",
+        "studio/albums/antarctica/02/poster-5a1c0e2f.jpg",
+        expect.stringMatching(
+          /^professional\/research\/bluetooth-occupancy-2016\/01\/[0-9a-f]{8}\/bluetooth-occupancy-dynamics-2016\.pdf$/,
+        ),
+        expect.stringMatching(/^professional\/research\/bluetooth-occupancy-2016\/01\/480-/),
       ]),
     );
   });

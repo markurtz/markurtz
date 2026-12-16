@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // What a visitor does, start to finish, on the built site: search a list; filter it and pick a
-// year; clear a search that found nothing; open a list from an address with odd parameters; cycle
+// year; follow a chip to what it names; clear a search that found nothing; open a list from an address with odd parameters; cycle
 // the theme; play a video under the page's CSP; read the 404, link-expired and embed pages with
 // assistive technology; print the Professional page from the dark theme; meet a photo that fails
 // to load; see photos without JavaScript; and browse the site built under /dev/.
@@ -34,7 +34,7 @@ test.describe("lists", { tag: "@sanity" }, () => {
     const all = await page.locator("[data-item]:visible").count();
     await page.locator("#q").fill("sparse");
     await expect(page).toHaveURL(/\?q=sparse$/);
-    await expect(page.locator("[data-count]")).toContainText("for “sparse”");
+    await expect(page.locator("[data-count]")).toContainText(" of ");
     const shown = await page.locator("[data-item]:visible").count();
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThan(all);
@@ -43,36 +43,79 @@ test.describe("lists", { tag: "@sanity" }, () => {
     expect(new URL(page.url()).search).toBe("");
   });
 
-  test("a filter pill and a year narrow the list together, and the pill again clears it", async ({
+  test("a filter from the panel narrows the list, a sort reorders it, and its chip clears it", async ({
     page,
   }) => {
     await page.goto("./studio/");
     const all = await page.locator("[data-item]:visible").count();
-    const pill = page.locator('.seg a[data-param="region"]').first();
-    const value = (await pill.getAttribute("data-value")) as string;
-    await pill.click();
+    const open = page.locator("[data-filters-open]");
+    await open.click();
+    await expect(open).toHaveAttribute("aria-expanded", "true");
+    const pick = page.locator('[data-filters] [data-param="region"]').first();
+    const value = (await pick.getAttribute("data-value")) as string;
+    await pick.click();
+    await expect(pick).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-filters-show]")).toContainText(/^Show \d+ /);
+    await page.locator("[data-filters-show]").click();
+    await expect(page.locator("[data-filters]")).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`\\?region=${value}$`));
-    await expect(pill).toHaveAttribute("aria-current", "true");
     const regions = await page
       .locator("[data-item]:visible")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-f-region") ?? ""));
     expect(regions.length).toBeGreaterThan(0);
     for (const r of regions) expect(r.split(" ")).toContain(value);
-    const year = (await page
-      .locator("[data-item]:visible")
-      .first()
-      .getAttribute("data-year")) as string;
-    await page.locator("#year").selectOption(year);
-    await expect(page).toHaveURL(new RegExp(`region=${value}&year=${year}$`));
-    const years = await page
-      .locator("[data-item]:visible")
-      .evaluateAll((els) => els.map((el) => el.getAttribute("data-year")));
-    expect(years.length).toBeGreaterThan(0);
-    expect(new Set(years)).toEqual(new Set([year]));
-    await pill.click();
-    await expect(page).toHaveURL(new RegExp(`\\?year=${year}$`));
-    await expect(pill).not.toHaveAttribute("aria-current", "true");
-    expect(await page.locator("[data-item]:visible").count()).toBeLessThanOrEqual(all);
+    await page.locator("#sort").selectOption("az");
+    await expect(page).toHaveURL(new RegExp(`region=${value}&sort=az$`));
+    await expect(page.locator("[data-item]:visible")).toHaveCount(regions.length);
+    const chip = page.locator("[data-chips] [data-drop]");
+    await expect(chip).toHaveCount(1);
+    await chip.click();
+    await expect(page).toHaveURL(/\?sort=az$/);
+    await expect(page.locator("[data-item]:visible")).toHaveCount(all);
+  });
+
+  for (const [list, card] of [
+    ["studio", ".gc--over"],
+    ["lab/recipes", ".gc"],
+  ] as const)
+    test(`a /${list}/ card follows its link from a click on its picture`, async ({ page }) => {
+      await page.goto(`./${list}/`);
+      const first = page.locator(`[data-groups] ${card}`).first();
+      const href = (await first.locator("a.stretch").first().getAttribute("href")) as string;
+      const to = new URL(href, page.url()).href;
+      // Near the top left of the picture, away from the title and any badge or button.
+      await first.click({ position: { x: 40, y: 40 } });
+      await expect(page).toHaveURL(to);
+    });
+
+  test("a role's chip lands on its card, and All software opens the list filtered to the role", async ({
+    page,
+  }) => {
+    await page.goto("./professional/");
+    const chip = page.locator(".built-chips a.chip").first();
+    const href = (await chip.getAttribute("href")) as string;
+    const id = new URL(href, page.url()).hash.slice(1);
+    await chip.click();
+    await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
+    await page.goto("./professional/");
+    const all = page.locator(".built-all a").first();
+    const role = new URL((await all.getAttribute("href")) as string, page.url()).searchParams.get(
+      "role",
+    );
+    await all.click();
+    await expect(page).toHaveURL(new RegExp(`[?&]role=${role}`));
+    await expect(page.locator("[data-groups] .card:visible").first()).toBeVisible();
+  });
+
+  test("a project's gear chip opens Toolkit at that piece, marked", async ({ page }) => {
+    await page.goto("./lab/projects/kitchen-table/");
+    const chip = page.locator('.dv-chips a.chip[href*="toolkit/"]').first();
+    // Toolkit takes the piece's name off the address once it has opened it, so read it first.
+    const id = new URL((await chip.getAttribute("href")) ?? "", page.url()).hash.slice(1);
+    expect(id).not.toBe("");
+    await chip.click();
+    await expect(page).toHaveURL(/toolkit\/\?for=lab\/projects\/kitchen-table/);
+    await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
   });
 
   test("a search that finds nothing says so, and its clear button brings every item back", async ({
@@ -95,6 +138,7 @@ test.describe("lists", { tag: "@sanity" }, () => {
     ["a broken escape", "?q=%E0%A4%A"],
     ["an unknown filter value and year", "?section=nowhere&year=abc"],
     ["the same filter twice", "?section=professional&section=lab"],
+    ["an unknown sort", "?sort=nowhere"],
   ])
     test(`/blog/ with ${what} in the address shows the list and runs nothing`, async ({ page }) => {
       let dialogs = 0;

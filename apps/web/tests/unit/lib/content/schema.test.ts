@@ -4,7 +4,6 @@
 // @vitest-environment node
 import {
   cpSync,
-  existsSync,
   type Dirent,
   mkdirSync,
   mkdtempSync,
@@ -22,8 +21,8 @@ import { readContent, readPages } from "../../../../src/lib/content/files";
 import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
-import { HOSTED_PAPER, mediaSchema, schemasFor } from "../../../../src/lib/content/schema";
-import { buildImage, buildPost, buildRepo } from "../../../helpers/builders";
+import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
+import { buildPost, buildRepo } from "../../../helpers/builders";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -81,11 +80,11 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(error.message).toMatch(/tags/);
   });
 
-  test("a work that names a photo media.yaml does not list fails", () => {
+  test("an album file that lists its own photos fails: they are in its media record", () => {
     const error = errorOf(
-      readWith("studio/antarctica.yaml", changed({ photos: ["missing-photo"] })),
+      readWith("studio/antarctica.yaml", changed({ photos: ["studio/albums/antarctica/01"] })),
     );
-    expect(error.message).toMatch(/missing-photo/);
+    expect(error.message).toMatch(/photos/);
   });
 
   test("a file named differently from its record's id fails", () => {
@@ -98,12 +97,12 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(error.message).toMatch(/both have order 1/);
   });
 
-  test("a talk needs a recording or an event page, and either one is enough", () => {
+  test("a talk needs a recording, an event page or slides, and any one is enough", () => {
     const error = errorOf(
       readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
     );
-    expect(error.message).toContain("talks/genai-at-scale.yaml");
-    expect(error.message).toMatch(/a video \(yt\), an event page \(event\) or slides/);
+    expect(error.message).toContain("genai-at-scale: a talk needs a video (yt), an event page");
+    expect(error.message).toContain("slides (media sync <pdf> --to talk genai-at-scale)");
     const read = readWith(
       "talks/genai-at-scale.yaml",
       changed({ yt: undefined, event: "https://example.com/event" }),
@@ -242,7 +241,7 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
 describe("images and public/", { tags: ["sanity"] }, () => {
   test("a real file without alt text fails and names its key", () => {
     const error = errorOf(
-      readWith("media.yaml", (data) => {
+      readWith("photos.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
           m["key"] === "site/avatar" ? { ...m, alt: undefined } : m,
@@ -250,13 +249,13 @@ describe("images and public/", { tags: ["sanity"] }, () => {
         return media;
       }),
     );
-    expect(error.message).toMatch(/media\.yaml/);
+    expect(error.message).toMatch(/photos\.yaml/);
     expect(error.message).toMatch(/alt/);
   });
 
   test("a real file without a license fails", () => {
     const error = errorOf(
-      readWith("media.yaml", (data) => {
+      readWith("photos.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
           m["key"] === "site/avatar" ? { ...m, license: undefined } : m,
@@ -267,9 +266,9 @@ describe("images and public/", { tags: ["sanity"] }, () => {
     expect(error.message).toMatch(/license/);
   });
 
-  test("a tag not in its group's list fails and names it", () => {
+  test("a site photo with tags fails: only items' files carry tags", () => {
     const error = errorOf(
-      readWith("media.yaml", (data) => {
+      readWith("photos.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
           m["key"] === "site/avatar" ? { ...m, tags: { subject: ["unicorn"] } } : m,
@@ -277,7 +276,7 @@ describe("images and public/", { tags: ["sanity"] }, () => {
         return media;
       }),
     );
-    expect(error.message).toMatch(/site\/avatar: unknown subject tag "unicorn"/);
+    expect(error.message).toMatch(/tags/);
   });
 
   test("every real image has alt text and a license", () => {
@@ -285,24 +284,19 @@ describe("images and public/", { tags: ["sanity"] }, () => {
       expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);
   });
 
-  test("every paper and slide deck the site hosts is in public/papers, and every file there is linked", () => {
-    // Papers link their PDFs, and a talk may host its slides the same way.
+  test("papers and slides the site hosts are PDFs on the media host, from their records", () => {
     const hosted = [
-      ...content.research.flatMap((p) => p.links.map((l) => l.url)),
+      ...content.research.flatMap((p) => (p.pdf ? [p.pdf] : [])),
       ...content.talks.flatMap((t) => (t.slides ? [t.slides] : [])),
-    ].filter((u) => HOSTED_PAPER.test(u));
+    ];
     expect(hosted.length).toBeGreaterThan(0);
-    for (const u of hosted) expect(existsSync(join("public", u))).toBe(true);
-    expect(
-      readdirSync("public/papers")
-        .map((f) => `papers/${f}`)
-        .toSorted(),
-    ).toEqual(hosted.toSorted());
+    for (const u of hosted)
+      expect(u).toMatch(/^https?:\/\/[^/]+\/professional\/.+\/\d{2,}\/[0-9a-f]{8}\/[\w.-]+\.pdf$/);
   });
 
   test("public/ holds only files that need a fixed address", () => {
     const FIXED =
-      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png|papers\/[\w-]+\.pdf)$/;
+      /^(?:favicon\.(?:ico|svg)|apple-touch-icon\.png|site\.webmanifest|icons\/[\w-]+\.(?:png|svg)|og\/[\w-]+\.png)$/;
     const files = (readdirSync("public", { recursive: true, withFileTypes: true }) as Dirent[])
       .filter((f) => f.isFile())
       .map((f) => relative("public", join(f.parentPath, f.name)));
@@ -311,19 +305,11 @@ describe("images and public/", { tags: ["sanity"] }, () => {
   });
 
   test("an album with nothing uploaded shows one coming-soon placeholder and no film", () => {
-    const pending = new Set(
-      [...content.media.images, ...content.media.films]
-        .filter((m) => m.placeholder)
-        .map((m) => m.key),
-    );
-    expect(
-      content.studio.flatMap((s) => s.photos.filter((k) => k !== COMING_SOON && pending.has(k))),
-    ).toEqual([]);
-    expect(content.studio.filter((s) => s.film && pending.has(s.film.key))).toEqual([]);
     expect(
       content.studio.filter((s) => s.photos.includes(COMING_SOON) && s.photos.length !== 1),
     ).toEqual([]);
     expect(content.studio.find((s) => s.slug === "brazil-2025")?.photos).toEqual([COMING_SOON]);
+    expect(content.studio.find((s) => s.slug === "brazil-2025")?.film).toBeUndefined();
   });
 
   test("a Lab project needs a build, a design or code", () => {
@@ -373,10 +359,7 @@ describe("field rules", { tags: ["sanity"] }, () => {
 
   test.each([
     ["a bad key", { key: "Studio/A B" }, "key"],
-    ["a bad version", { version: "XYZ" }, "version"],
-    ["a bad sha256", { source: { name: "a.jpg", sha256: "abc" } }, "source.sha256"],
-    ["an unknown tag group", { tags: { mood: ["red"] } }, "tags"],
-    ["a bad capture time", { taken: "2024-12-28 09:25" }, "taken"],
+    ["an item's key", { key: "studio/albums/antarctica/01" }, "key"],
     [
       "a preview that isn't a WebP data URI",
       { preview: "data:image/png;base64,UklGRg==" },
@@ -388,8 +371,8 @@ describe("field rules", { tags: ["sanity"] }, () => {
       "preview",
     ],
     ["no preview on a real photo", { preview: undefined }, "preview"],
-  ])("a media entry with %s fails at %s", (_name, fields, path) => {
-    const result = mediaSchema.safeParse({ images: [buildImage(fields as never)], films: [] });
+  ])("a site photo with %s fails at %s", (_name, fields, path) => {
+    const result = photosSchema.safeParse({ images: [{ ...sitePhoto(), ...fields }] });
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((i) => i.path.slice(2).join("."))).toContain(path);
   });
@@ -401,33 +384,30 @@ describe("field rules", { tags: ["sanity"] }, () => {
     [`${"A".repeat(802)}==`, false],
     [`${"A".repeat(803)}=`, false],
   ])("a preview of base64 %#, padding counted, fits in 600 bytes: %s", (b64, ok) => {
-    const images = [buildImage({ preview: `data:image/webp;base64,${b64}` })];
-    expect(mediaSchema.safeParse({ images, films: [] }).success).toBe(ok);
+    const images = [{ ...sitePhoto(), preview: `data:image/webp;base64,${b64}` }];
+    expect(photosSchema.safeParse({ images }).success).toBe(ok);
   });
 
-  test("a placeholder needs no preview", () => {
-    const images = [buildImage({ placeholder: true, preview: undefined })];
-    expect(mediaSchema.safeParse({ images, films: [] }).success).toBe(true);
+  test("a placeholder needs no preview, alt text or license", () => {
+    const images = [{ key: "site/soon", width: 8, height: 5, widths: [8], placeholder: true }];
+    expect(photosSchema.safeParse({ images }).success).toBe(true);
   });
 
-  test.each([
-    [0, false],
-    [-1, false],
-    [1.5, false],
-    [3, true],
-  ])("an album's retired number %d passes: %s", (n, ok) => {
-    const studio = schemas.studio.safeParse({ ...readStudio(), retired: [n] });
-    expect(studio.success).toBe(ok);
+  test("an album or project file that keeps retired photo numbers fails: records keep them", () => {
+    expect(schemas.studio.safeParse({ ...readStudio(), retired: [3] }).success).toBe(false);
+    expect(schemas.projects.safeParse({ ...readProject(), retired: [2] }).success).toBe(false);
   });
+});
 
-  test.each([
-    [0, false],
-    [1.5, false],
-    [2, true],
-  ])("a project's retired number %d, as media:studio --prune writes it, passes: %s", (n, ok) => {
-    const project = schemas.projects.safeParse({ ...readProject(), retired: [n] });
-    expect(project.success).toBe(ok);
-  });
+/** A site photo kept in the repo, as photos.yaml holds one. */
+const sitePhoto = (): Record<string, unknown> => ({
+  key: "site/avatar",
+  width: 400,
+  height: 400,
+  widths: [400],
+  alt: "Mark Kurtz",
+  license: "All rights reserved",
+  preview: "data:image/webp;base64,UklGRg==",
 });
 
 /** A committed project's facts, as its file's front matter holds them. */

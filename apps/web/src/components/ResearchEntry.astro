@@ -3,9 +3,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One paper or patent: kind, venue and citations, a Cite button on papers, then title and authors.
-import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { citation, fill, researchLink, venueOf } from "../lib/cards";
 import { citesOf } from "../lib/metrics";
@@ -19,44 +19,41 @@ interface Props {
 
 const { paper: p, withId = true } = Astro.props;
 const t = useTranslations();
-const link = researchLink(Astro.locals.ctx, p);
+const link = researchLink(p);
 const cites = citesOf(p);
 ---
 
-<article class="card rc" id={withId ? p.id : undefined}>
-  <p class="rc-top">
+<RowCard
+  cls="rc"
+  id={withId ? p.id : undefined}
+  title={p.title}
+  href={link?.href}
+  external={link?.external}
+>
+  <Fragment slot="top">
     <span class={`badge badge--${slug(p.kind)}`}>
       {p.kind === "Report" ? t("research.report") : p.kind}
     </span>
     {venueOf(p) && (
-      <span class="rc-venue">
+      <span class="row-where">
         <Held text={venueOf(p)} />
       </span>
     )}
-    {cites ? <span class="rc-cites">{fill("card.citations", { n: cites })}</span> : null}
-    {p.kind === "Paper" && (
-      <button
-        class="chip rc-cite"
-        type="button"
-        data-copy={unmark(citation(p))}
-        aria-label={unmark(fill("cite.label", { title: plain(p.title) }))}
-      >
-        <Icon name="copy" />
-        {t("cite.button")}
-      </button>
-    )}
-  </p>
-  <h3 class="paper-title">
-    {link ? (
-      <a href={link.href} rel={link.external ? "noopener" : undefined}>
-        <Held text={p.title} />
-        {link.external && <Ext />}
-      </a>
-    ) : (
-      <Held text={p.title} />
-    )}
-  </h3>
-  <p class="paper-authors">
+    {cites ? <span class="row-dot">{fill("card.citations", { n: cites })}</span> : null}
+  </Fragment>
+  {p.kind === "Paper" && (
+    <button
+      slot="action"
+      class="chip rc-cite"
+      type="button"
+      data-copy={unmark(citation(p))}
+      aria-label={unmark(fill("cite.label", { title: plain(p.title) }))}
+    >
+      <Icon name="copy" />
+      {t("cite.button")}
+    </button>
+  )}
+  <p class="row-desc row-desc--serif" slot="desc">
     <Held html={rich(p.authors)} />
   </p>
-</article>
+</RowCard>
