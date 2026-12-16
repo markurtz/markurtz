@@ -79,11 +79,6 @@ const isoDate = z.preprocess(
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD"),
 );
 const url = z.url({ protocol: /^https?$/ });
-/** A paper this site hosts, by its path under public/: papers/<name>.pdf. */
-export const HOSTED_PAPER = /^papers\/[\w-]+\.pdf$/;
-const hostedPaper = z
-  .string()
-  .regex(HOSTED_PAPER, "an https url, or papers/<name>.pdf for a file in public/papers");
 /** Where a record sits in its list: pages show records in this order, not in file order. */
 const order = z.number().int().positive();
 
@@ -164,44 +159,41 @@ export const schemasFor = (labels: Labels) => {
     year,
     /** Its citations when Google Scholar has no count for it. */
     cites: z.number().int().nonnegative().optional(),
-    /** Its paper, code and other links, each with a label. */
-    links: z.array(z.strictObject({ label: text, url: z.union([url, hostedPaper]) })),
+    /**
+     * Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes
+     * from its media record (`media sync <pdf> --to paper <id>`) and leads them.
+     */
+    links: z.array(z.strictObject({ label: text, url })),
     tags: z.array(oneOf(labels.research.topic, "research topic")),
     org,
     /** One line on what came of it. Kept for later; the site doesn't show it yet. */
     result: text.optional(),
   });
-  /** A talk: its recording (`yt`), its event page (`event`), or both. */
-  const talk = z
-    .strictObject({
-      order,
-      id: text,
-      /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
-      priority: priority.optional(),
-      title: text,
-      venue: text,
-      year,
-      /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
-      month: z.number().int().min(1).max(12).optional(),
-      yt: text.optional(),
-      /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
-      img: text.optional(),
-      /** Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. */
-      slides: z
-        .string()
-        .regex(/^papers\/[a-z0-9-]+\.pdf$/)
-        .optional(),
-      /** Its event page. */
-      event: url.optional(),
-      /** What the event link is, for its label: an event page (the default), a session page, an
-       * episode page or an event post. */
-      eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
-      tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
-      org,
-    })
-    .refine((k) => Boolean(k.yt ?? k.event ?? k.slides), {
-      error: "a talk needs a video (yt), an event page (event) or slides",
-    });
+  /**
+   * A talk: its recording (`yt`), its event page (`event`), or both. Its slides come from its media
+   * record (`media sync <pdf> --to talk <id>`); a talk with none of the three is refused.
+   */
+  const talk = z.strictObject({
+    order,
+    id: text,
+    /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
+    priority: priority.optional(),
+    title: text,
+    venue: text,
+    year,
+    /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
+    month: z.number().int().min(1).max(12).optional(),
+    yt: text.optional(),
+    /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
+    img: text.optional(),
+    /** Its event page. */
+    event: url.optional(),
+    /** What the event link is, for its label: an event page (the default), a session page, an
+     * episode page or an event post. */
+    eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
+    tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
+    org,
+  });
   const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
   /**
@@ -559,9 +551,15 @@ export type School = z.infer<Schemas["education"]>;
 /** One repository. */
 export type Repo = z.infer<Schemas["software"]>;
 /** One paper or patent. */
-export type Paper = z.infer<Schemas["research"]>;
+export type Paper = z.infer<Schemas["research"]> & {
+  /** Its PDF's address on the media host, from its media record. */
+  readonly pdf?: string | undefined;
+};
 /** One recorded talk. */
-export type Talk = z.infer<Schemas["talks"]>;
+export type Talk = z.infer<Schemas["talks"]> & {
+  /** Its slides' address on the media host, from its media record. */
+  readonly slides?: string | undefined;
+};
 /** A Lab project file's front matter, checked. */
 export type ProjectFacts = z.infer<Schemas["projects"]>;
 /** One Lab project as its file gives it: its front matter, its slug (the file's name) and its body. */
@@ -607,6 +605,20 @@ export interface Project {
   readonly ext?: { readonly label: string; readonly url: string } | undefined;
   readonly plans?: string | undefined;
   readonly files?: string | undefined;
+  /** Its PDFs and other files to download, from its media record, in page order. */
+  readonly downloads?: readonly Download[] | undefined;
+}
+
+/** One file a page offers to download: a PDF, or a 3D, CAD or data file. */
+export interface Download {
+  /** Its address on the media host. */
+  readonly href: string;
+  /** Its file name, as it saves. */
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly kind: "pdf" | "file";
+  readonly bytes: number;
+  readonly pages?: number | undefined;
 }
 /** One Studio album's file. */
 export type WorkRecord = z.infer<Schemas["studio"]>;
@@ -681,6 +693,8 @@ export interface Image {
 
 /** One film as pages show it. */
 export interface Film extends Omit<Image, "widths"> {
+  /** Its copies, by their short side: 1080, and 2160 for a 4K film. */
+  readonly copies: readonly number[];
   /** Its length, as m:ss. */
   readonly duration?: string | undefined;
 }

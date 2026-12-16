@@ -25,7 +25,11 @@ files:
     version: 5a1c0e2f
     width: 1920
     height: 1080
+    copies:
+      - 1080
+      - 2160
     duration: "2:14"
+    preview: data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoQAAsAAsBMJZQCdAEPEJk26wbzAAD+8ldg+un8w7Py2ZeHBXxCJ10zP2gW7jeAwkO6fUziIo6NJ0jAAAA=
     taken: "2025-01-02T18:00:00-03:00"
     alt: A short film of the trip to Antarctica
     credit: Mark Kurtz

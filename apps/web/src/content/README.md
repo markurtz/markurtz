@@ -94,7 +94,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `venue` | yes | text | Where it was published or given. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `cites` | no | a whole number | Its citations when Google Scholar has no count for it. |
-| `links` | yes | a list of fields: `label`, `url` | Its paper, code and other links, each with a label. |
+| `links` | yes | a list of fields: `label`, `url` | Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes from its media record (`media sync <pdf> --to paper <id>`) and leads them. |
 | `tags` | yes | a list of one of the research topic labels | What it's about: its filters on the site. |
 | `org` | yes | one of the org labels | The organization it was for. |
 | `result` | no | text | One line on what came of it. Kept for later; the site doesn't show it yet. |
@@ -112,7 +112,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `month` | no | a whole number | The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". |
 | `yt` | no | text | Its YouTube video's id. |
 | `img` | no | text | Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). |
-| `slides` | no | text matching `^papers\/[a-z0-9-]+\.pdf$` | Its slides: a PDF the site serves, by its path, such as `papers/…pdf`. |
 | `event` | no | an https address | Its event page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is, for its label: an event page (the default), a session page, an episode page or an event post. |
 | `tags` | yes | a list of one of the talk kind labels | What it's about: its filters on the site. |

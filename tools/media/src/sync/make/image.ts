@@ -150,15 +150,12 @@ export interface Copies {
 }
 
 /**
- * Makes a picture's web copies and its preview, with only the published facts in them.
+ * Makes a picture's WebP copies at the site's widths and its preview, with no metadata in them.
  *
- * @param tool The run's exiftool.
- * @param file The picture.
- * @param facts Its facts, as the record will have them.
+ * @param input A picture sharp can read.
+ * @param dir The scratch folder the copies go in.
  */
-export const makeCopies = async (tool: ExifTool, file: string, facts: Facts): Promise<Copies> => {
-  const dir = mkdtempSync(join(tmpdir(), "media-sync-"));
-  const input = readable(file, dir);
+export const webCopies = async (input: string, dir: string): Promise<Copies> => {
   const { width, height } = await sizeOf(input);
   const files = await Promise.all(
     widthsFor(width).map(async (w) => {
@@ -173,15 +170,29 @@ export const makeCopies = async (tool: ExifTool, file: string, facts: Facts): Pr
       return { width: w, file: out };
     }),
   );
+  return { width, height, files, preview: await makePreview(input) };
+};
+
+/**
+ * Makes a picture's web copies and its preview, with only the published facts in them.
+ *
+ * @param tool The run's exiftool.
+ * @param file The picture.
+ * @param facts Its facts, as the record will have them.
+ */
+export const makeCopies = async (tool: ExifTool, file: string, facts: Facts): Promise<Copies> => {
+  const dir = mkdtempSync(join(tmpdir(), "media-sync-"));
+  const input = readable(file, dir);
+  const copies = await webCopies(input, dir);
   // -m: sharp's WebP has no EXIF yet, which exiftool would otherwise warn about.
   const { err } = await tool.run([
     "-q",
     "-m",
     "-overwrite_original",
     ...publishedArgs(input, facts),
-    ...files.map((f) => f.file),
+    ...copies.files.map((f) => f.file),
   ]);
   if (/^Error/m.test(err))
     throw new Error(`exiftool could not write ${file}'s copies: ${err.trim()}`);
-  return { width, height, files, preview: await makePreview(input) };
+  return copies;
 };

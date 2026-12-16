@@ -36,6 +36,7 @@ const filmAttrs =
   !nested && film && f?.src
     ? {
         "data-film": f.src,
+        ...(f.big ? { "data-film-big": f.big } : {}),
         "data-film-poster": f.poster,
         ...(links ? { "data-film-link": links("film").page } : {}),
       }

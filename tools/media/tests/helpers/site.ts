@@ -12,12 +12,20 @@ import { quoteAmbiguous } from "../../src/catalog/records.ts";
 /** The real site. */
 export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
 
-/** A scratch site with a copy of the real content and no records; returns its folder. */
-export const siteCopy = (): string => {
+/**
+ * A scratch site with a copy of the real content and no records; returns its folder.
+ *
+ * @param readable Keep the talks' and papers' records too, so the site can read the copy (a talk
+ *   with only slides needs its record).
+ */
+export const siteCopy = (readable = false): string => {
   const dir = mkdtempSync(join(tmpdir(), "media-site-"));
+  const media = join("src", "content", "media");
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
-    filter: (from) => !from.includes(`${join("src", "content", "media")}`),
+    filter: (from) =>
+      !from.includes(media) ||
+      (readable && (from.endsWith(media) || from.includes(join(media, "professional")))),
   });
   return dir;
 };

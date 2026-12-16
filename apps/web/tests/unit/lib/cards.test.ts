@@ -12,6 +12,8 @@ import {
   fill,
   postCover,
   researchLink,
+  sizeText,
+  downloadLine,
   repoUrl,
   sectionName,
   stLine,
@@ -89,16 +91,33 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
     expect(repoUrl({ owner: "o", name: "n", url: "https://x.test/" })).toBe("https://x.test/");
   });
 
-  test("a paper's first link: none, off-site, or hosted here", () => {
-    expect(researchLink(ctx, { links: [] })).toBeUndefined();
-    expect(researchLink(ctx, { links: [{ url: "https://arxiv.org/x" }] })).toEqual({
+  test("a paper's card goes to its PDF on the media host, else its first link off-site", () => {
+    expect(researchLink({ links: [] })).toBeUndefined();
+    expect(researchLink({ links: [{ url: "https://arxiv.org/x" }] })).toEqual({
       href: "https://arxiv.org/x",
       external: true,
     });
-    expect(researchLink(ctx, { links: [{ url: "papers/a.pdf" }] })).toEqual({
-      href: "papers/a.pdf",
-      external: false,
-    });
+    expect(
+      researchLink({ pdf: "https://m.test/a/01/v/a.pdf", links: [{ url: "https://arxiv.org/x" }] }),
+    ).toEqual({ href: "https://m.test/a/01/v/a.pdf", external: false });
+  });
+
+  test("a download's line: its type, a PDF's pages and its size", () => {
+    expect([sizeText(800), sizeText(84_000), sizeText(2_449_000), sizeText(12_600_000)]).toEqual([
+      "0.8 KB",
+      "84 KB",
+      "2.4 MB",
+      "13 MB",
+    ]);
+    expect([sizeText(10), sizeText(3.2e9), sizeText(4.5e12)]).toEqual([
+      "0.1 KB",
+      "3.2 GB",
+      "4500 GB",
+    ]);
+    const d = { href: "h", kind: "pdf" as const, bytes: 1_500_000 };
+    expect(downloadLine({ ...d, name: "a.pdf", pages: 12 })).toBe("PDF · 12 pages · 1.5 MB");
+    expect(downloadLine({ ...d, name: "a.pdf", pages: 1 })).toBe("PDF · 1 page · 1.5 MB");
+    expect(downloadLine({ ...d, kind: "file", name: "README" })).toBe("1.5 MB");
   });
 
   test("a granted patent shows no venue; other entries show theirs", () => {
@@ -218,7 +237,14 @@ describe("homeCard", { tags: ["sanity"] }, () => {
   test("cards for records with no recording, no citations, no photo, a film, a photo and a hosted page", async () => {
     const cards = await withRecords(
       {
-        talks: [buildTalk({ id: "no-video", yt: undefined, order: 9001 })],
+        talks: [
+          buildTalk({
+            id: "no-video",
+            yt: undefined,
+            event: "https://example.test/event",
+            order: 9001,
+          }),
+        ],
         research: [
           {
             id: "no-cites",

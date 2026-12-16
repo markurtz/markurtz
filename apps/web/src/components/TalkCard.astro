@@ -23,12 +23,12 @@ interface Props {
 }
 
 const { talk: k, withId = true } = Astro.props;
-const { ctx } = Astro.locals;
 const t = useTranslations();
 const label = eventLabel(k);
 const sizes =
   k.priority === 3 ? "(min-width: 900px) 70vw, 100vw" : "(min-width: 900px) 40vw, 100vw";
-const slides = k.slides ? ctx.asset(k.slides) : undefined;
+// Its slides are on the media host, so their address is already a full one.
+const slides = k.slides;
 const to = k.event ?? slides;
 ---
 

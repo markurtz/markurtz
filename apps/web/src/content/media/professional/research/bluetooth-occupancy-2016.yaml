@@ -1,0 +1,30 @@
+# professional/research/bluetooth-occupancy-2016: its files and history, written by the media command (media catalog, media sync).
+kind: paper
+next: 2
+files:
+  - n: 1
+    kind: pdf
+    name: bluetooth-occupancy-dynamics-2016.pdf
+    fingerprint: 3ee79a6d026210519847ccece865cc73ff372075dd95c63c6f6dcaf0cd26e71e
+    version: 9f26bcca
+    width: 1855
+    height: 2400
+    widths:
+      - 480
+      - 960
+      - 1600
+    pages: 11
+    bytes: 795874
+    title: Bluetooth Sensor Node Occupancy Dynamics
+    preview: data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAABQAwCdASoQABUAPtFWo0uoJKMhsAgBABoJaTuAABMIARq+4AD+8ORQ2B5Ou9BjOLveRYgX+6ggqT2Z3kA9Lr+xfXG0Uc0bUzZYAAAA
+runs:
+  - at: "2026-12-16T17:17:30Z"
+    command: media sync /tmp/p2 --to professional/research/bluetooth-occupancy-2016 --yes
+    counts:
+      new: 1
+    files:
+      "01": new
+  - at: "2026-12-16T17:17:26Z"
+    command: media catalog new paper professional/research/bluetooth-occupancy-2016 --from /tmp/p2 --yes
+    notes:
+      - made

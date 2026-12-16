@@ -44,15 +44,11 @@ describe("ResearchEntry", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".rc-cite")).toBeNull();
   });
 
-  test("a report says so; a hosted file links relatively; no link leaves the title plain", async () => {
-    const hosted = await entry(
-      { kind: "Report", links: [{ label: "PDF", url: "papers/a.pdf" }] },
-      "professional/research/",
-    );
+  test("a report says so; a hosted PDF is its link; no link leaves the title plain", async () => {
+    const pdf = "https://media.example.test/professional/research/a/01/0123abcd/a.pdf";
+    const hosted = await entry({ kind: "Report", pdf, links: [] }, "professional/research/");
     expect(hosted.querySelector(".badge")?.textContent?.trim()).toBe(t("research.report"));
-    expect(hosted.querySelector(".row-title a.stretch")?.getAttribute("href")).toBe(
-      "../../papers/a.pdf",
-    );
+    expect(hosted.querySelector(".row-title a.stretch")?.getAttribute("href")).toBe(pdf);
     expect(hosted.querySelector(".row-title a.stretch")?.hasAttribute("rel")).toBe(false);
     expect((await entry({ links: [] })).querySelector(".row-title a.stretch")).toBeNull();
   });
