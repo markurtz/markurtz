@@ -17,9 +17,13 @@ const metaPolicy = (page: BuiltPage): string =>
   page.doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ??
   "";
 
-/** The one policy the built _headers sends for an address. */
-const headerPolicy = (path: string): string =>
+/** The one policy the built _headers sends for an address, and who may frame it. */
+const sentPolicy = (path: string): string =>
   headersFor(HEADERS, path).get("content-security-policy") ?? "";
+
+/** The same, less who may frame it, which no meta element can say. */
+const headerPolicy = (path: string): string =>
+  sentPolicy(path).replace(/; frame-ancestors [^;]*$/, "");
 
 /** A built page, which must exist. */
 const page = (path: string): BuiltPage => {
@@ -60,9 +64,9 @@ describe("the public pages' CSP", { tags: ["sanity"] }, () => {
 });
 
 describe("every page's CSP", { tags: ["regression"] }, () => {
-  // Embeds carry a stricter policy of their own, which the browser enforces beside the header's.
-  const PAGES = [...site.pages.values()].filter((p) => /default-src 'self'/.test(metaPolicy(p)));
+  const PAGES = [...site.pages.values()];
 
+  // An embed's own policy, under the public one too, would drop its style: a browser enforces both.
   test.each(PAGES.map((p) => [p.path || "/", p] as const))(
     "%s is sent the same single policy its meta element carries",
     (_, p) => {
@@ -71,4 +75,17 @@ describe("every page's CSP", { tags: ["regression"] }, () => {
       expect(sent).not.toContain(", ");
     },
   );
+
+  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+    "%s may be framed only if it is an embed",
+    (_, p) => {
+      expect(sentPolicy(`/${p.path}`)).toMatch(
+        p.path.startsWith("embed/") ? /; frame-ancestors \*$/ : /; frame-ancestors 'none'$/,
+      );
+    },
+  );
+
+  test("the embeds are among them", () => {
+    expect(PAGES.some((p) => p.path.startsWith("embed/"))).toBe(true);
+  });
 });

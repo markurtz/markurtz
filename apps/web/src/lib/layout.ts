@@ -16,6 +16,7 @@ import {
   MEDIA_BASE,
   absolute,
 } from "./config";
+import { palette } from "@markurtz/tokens";
 import type { PageMeta } from "./routes";
 import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
@@ -94,6 +95,45 @@ export const csp = (kind: CspKind = "public"): string => {
   ];
   return policy.map(([k, v]) => `${k} ${v.join(" ")}`).join("; ");
 };
+
+/**
+ * The embed pages' one style element (`embed/studio/albums/<album>/<which>/`): a standalone page
+ * with no site CSS, so its colors come from the tokens module, not tokens.css.
+ */
+export const EMBED_STYLE = (() => {
+  const { "navy-950": page, "slate-100": ink, white, "teal-600": hover } = palette;
+  return `html,body{margin:0;height:100%;background:${page};color:${ink};font:500 13px/1.3 system-ui,sans-serif}
+main{position:fixed;inset:0;overflow:hidden}
+main img,main video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+main .pic-blur{object-fit:cover;filter:blur(12px);transform:scale(1.1)}
+.cr{position:absolute;left:8px;bottom:8px;display:inline-flex;gap:6px;align-items:center;max-width:calc(100% - 16px);padding:6px 10px;border-radius:999px;background:color-mix(in srgb, ${page} 60%, transparent);color:${white};text-decoration:none;backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr:hover{background:${hover}}
+.cr:focus-visible{outline:2px solid ${white};outline-offset:2px}`;
+})();
+
+/**
+ * The embed pages' policy: no scripts, their one style element by its hash, and pictures and films
+ * only from this site, the media host and YouTube's thumbnails.
+ */
+export const embedCsp = (): string => {
+  const media = originOf(MEDIA_BASE).join(" ");
+  return [
+    "default-src 'none'",
+    `img-src 'self' data: ${YT_THUMBS} ${media}`,
+    `media-src 'self' ${media}`,
+    `style-src ${styleHash(EMBED_STYLE)}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+};
+
+/**
+ * The policy `_headers` sends a page: its meta element's, and who may show it in a frame, which
+ * only a header can say. Embeds go in anyone's page; no other page goes in any frame, so none can
+ * be laid under a lure on someone else's site.
+ */
+export const sentCsp = (kind: CspKind | "embed"): string =>
+  kind === "embed" ? `${embedCsp()}; frame-ancestors *` : `${csp(kind)}; frame-ancestors 'none'`;
 
 /** The absolute address of a photo or film file, for link previews. */
 export const mediaUrl = (file: string): string => `${MEDIA_BASE}${file}`;
