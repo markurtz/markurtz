@@ -61,15 +61,22 @@ export const cspKindOf = (path: string): CspKind =>
   PRIVATE_PATHS.some((p) => path.startsWith(p)) ? "private" : "public";
 
 /**
+ * Whether a page counts its visits with Cloudflare's beacon: public pages in the production build
+ * only. A private page's address can hold a live link (`/s/<token>`), and the beacon sends its
+ * page's address away, so the client portal and shared links never load it.
+ */
+export const counted = (kind: CspKind): boolean => Boolean(ANALYTICS_TOKEN) && kind === "public";
+
+/**
  * The Content Security Policy every page carries in a meta element and in `_headers`. Public
  * pages add only 'wasm-unsafe-eval', which lets the search run WebAssembly but never script
- * made from text.
+ * made from text, and the beacon's origins where it runs.
  */
 export const csp = (kind: CspKind = "public"): string => {
   const media = originOf(MEDIA_BASE);
-  // Page counts: Cloudflare's beacon, in the production build only.
-  const beacon = ANALYTICS_TOKEN ? [new URL(ANALYTICS_SCRIPT).origin] : [];
-  const report = ANALYTICS_TOKEN ? [ANALYTICS_REPORT] : [];
+  // Page counts: Cloudflare's beacon, on public pages of the production build only.
+  const beacon = counted(kind) ? [new URL(ANALYTICS_SCRIPT).origin] : [];
+  const report = counted(kind) ? [ANALYTICS_REPORT] : [];
   const policy: [string, string[]][] = [
     ["default-src", ["'self'"]],
     [

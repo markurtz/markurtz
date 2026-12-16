@@ -153,5 +153,22 @@ describe("Base", { tags: ["smoke"] }, () => {
     const { head } = await base({}, "studio/", await baseWith({ ANALYTICS_TOKEN: token }));
     const beacon = head.querySelector("script[data-cf-beacon]");
     expect(JSON.parse(beacon?.getAttribute("data-cf-beacon") ?? "")).toEqual({ token });
+    expect(head.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe(
+      "strict-origin-when-cross-origin",
+    );
   });
+
+  // A private page's address can hold a live link (/s/<token>): it never leaves in a referrer or
+  // a page count.
+  test.each(["studio/clients/", "s/"])(
+    "the private page %s sends no referrer and loads no beacon",
+    async (path) => {
+      const token = "ffffffffffffffffffffffffffffffff";
+      const { head } = await base({}, path, await baseWith({ ANALYTICS_TOKEN: token }));
+      expect(head.querySelector("script[data-cf-beacon]")).toBeNull();
+      expect(head.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe(
+        "no-referrer",
+      );
+    },
+  );
 });

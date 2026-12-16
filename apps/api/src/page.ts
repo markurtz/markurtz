@@ -17,8 +17,18 @@ export interface Preview {
   readonly image: string;
 }
 
-/** The site's tags about the empty page, which this share's replace. */
-const REPLACED = ['meta[property^="og:"]', 'meta[name^="twitter:"]', 'meta[name="robots"]'];
+/**
+ * The site's tags about the empty page, which this share's replace. The site's page already sends
+ * no referrer and loads no visit counter; both are taken out here too, so the token in this page's
+ * address can never leave in a referrer or a page count whatever the site's page carries.
+ */
+const REPLACED = [
+  'meta[property^="og:"]',
+  'meta[name^="twitter:"]',
+  'meta[name="robots"]',
+  'meta[name="referrer"]',
+  "script[data-cf-beacon]",
+];
 
 const escapeAttr = (text: string): string =>
   text.replace(
@@ -61,6 +71,8 @@ export const sharePage = (shell: Response, preview: Preview): Response => {
     });
   rewriter.on("head", {
     element(el) {
+      // First in the head, so it holds before anything else the page loads.
+      el.prepend('<meta name="referrer" content="no-referrer">', { html: true });
       el.append(tags, { html: true });
     },
   });

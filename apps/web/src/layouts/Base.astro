@@ -19,7 +19,15 @@ import {
   absolute,
 } from "../lib/config";
 import { plain, unmark } from "../lib/html";
-import { THEME_SCRIPT, banner, csp, cspKindOf, ogImageKey, personLd } from "../lib/layout";
+import {
+  THEME_SCRIPT,
+  banner,
+  counted,
+  csp,
+  cspKindOf,
+  ogImageKey,
+  personLd,
+} from "../lib/layout";
 import { flatKey } from "@markurtz/media-contract/files";
 import { routeMeta, type PageMeta } from "../lib/routes";
 import { isTabbed } from "../lib/tabs";
@@ -57,6 +65,9 @@ const ogAlt = ogKey
   : p.home
     ? name
     : t("og.bannerAlt").replace("{site}", name).replace("{page}", shortTitle);
+// The client portal and shared links: a private page's address can hold a live link, so it sends
+// no referrer and loads no beacon.
+const cspKind = cspKindOf(ctx.path);
 const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
   unmark(`${name}: ${t(kind)}`);
 ---
@@ -66,9 +77,12 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {!DEV_SERVER && (
-      <meta http-equiv="Content-Security-Policy" content={csp(cspKindOf(ctx.path))} />
+      <meta http-equiv="Content-Security-Policy" content={csp(cspKind)} />
     )}
-    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      name="referrer"
+      content={cspKind === "private" ? "no-referrer" : "strict-origin-when-cross-origin"}
+    />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />
@@ -155,7 +169,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
       <slot />
     </main>
     <SiteFooter />
-    {ANALYTICS_TOKEN && (
+    {counted(cspKind) && (
       <script
         is:inline
         defer
