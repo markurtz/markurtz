@@ -20,7 +20,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // A CI runner has four cores; Playwright's default (half of them) left two idle while the
   // page checks waited on each page's load and art.
-  workers: process.env.CI ? 4 : undefined,
+  ...(process.env.CI ? { workers: 4 } : {}),
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://127.0.0.1:${port}${base}`, trace: "retain-on-failure" },
   projects: [
