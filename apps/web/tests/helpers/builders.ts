@@ -102,6 +102,7 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   desc: "A project.",
   year: 2024,
   img: null,
+  type: "woodworking",
   tags: [],
   gear: [],
   sub: "builds",

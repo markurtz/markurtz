@@ -123,7 +123,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "professional/software/",
   },
   "ListTemplate.astro": {
-    props: { noun: "post", items: postItems(ctx).slice(0, 4) },
+    props: { noun: "post", items: postItems().slice(0, 4) },
     path: "blog/",
   },
   "Lockup.astro": { props: {} },

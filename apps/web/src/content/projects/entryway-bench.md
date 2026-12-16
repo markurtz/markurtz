@@ -3,6 +3,7 @@ order: 5
 title: Entryway bench
 desc: A Japandi bench with a storage rack below and hooks for hats.
 year: 2024
+type: woodworking
 img: lab/projects/entryway-bench/01
 tags:
   - furniture

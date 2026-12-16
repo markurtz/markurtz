@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The shared list template: the pinned band, filters with counts and
-// sub-labels, search, years, the count line, groups and rails, the jump bar, and the empty text.
+// The shared list template: the toolbar (search, Sort menu, Filters button and panel), the count,
+// the jump row, groups down a rail under the opening sort, priority timelines with sub-groups,
+// and the empty views.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
 import { buildPost } from "../../helpers/builders";
 import { fill } from "../../../src/lib/cards";
-import type { Filter, Group, ListItem } from "../../../src/lib/list";
+import type { Filter, ListItem } from "../../../src/lib/list";
+
+const t = useTranslations();
 
 const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
   card: {
@@ -18,6 +19,7 @@ const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
     post: buildPost({ title: `Post ${year}`, date: `${year}-01-01` }),
   },
   year,
+  name: `Post ${year}`,
   text: `post ${year}`,
   facets: { section: ["lab"], sub: ["projects"] },
   ...more,
@@ -28,142 +30,134 @@ const four = [2024, 2023, 2022, 2021].map((y) => item(y));
 const sub = (year: number, label: string, rank: number): ListItem =>
   item(year, { text: `${label} ${year}`, sub: { label, rank } });
 
+const ids = (body: HTMLElement, sel: string): string[] =>
+  [...body.querySelectorAll(sel)].map((s) => s.id);
+
 describe("ListTemplate", { tags: ["sanity"] }, () => {
-  test("lists every item under its year, with a jump bar and the count", async () => {
-    const body = await mountSample("ListTemplate.astro", {
-      noun: "posts",
-      items: four,
-    });
-    expect([...body.querySelectorAll("section.rail")].map((s) => s.id)).toEqual([
-      "y-2024",
-      "y-2023",
-      "y-2022",
-      "y-2021",
-    ]);
-    expect(body.querySelector(".tl-row nav.jump")).not.toBeNull();
-    expect(body.querySelector("[data-count]")?.textContent?.trim()).toBe("4 posts, newest first");
-    expect([...body.querySelectorAll("#year option")].map((o) => o.textContent)).toEqual([
-      t("list.allYears"),
+  test("lists every item under its year, with a jump row, the count and a Sort menu", async () => {
+    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: four });
+    expect(ids(body, "section.rail")).toEqual(["y-2024", "y-2023", "y-2022", "y-2021"]);
+    expect(body.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(false);
+    const jump = body.querySelector(".tl-row nav.jump") as HTMLElement;
+    expect(jump.hidden).toBe(false);
+    expect([...jump.querySelectorAll("[data-jump]")].map((a) => a.textContent)).toEqual([
       "2024",
       "2023",
       "2022",
       "2021",
     ]);
-    expect(body.querySelector(".seg")).toBeNull();
-    expect(body.querySelector("[data-pinned]")).toBeNull();
+    expect(body.querySelector("[data-count]")?.textContent?.trim()).toBe(
+      fill("list.count", { n: 4, noun: "posts", order: t("sort.newFirst") }),
+    );
+    const sorts = [...body.querySelectorAll<HTMLOptionElement>("#sort option")];
+    expect(sorts.map((o) => [o.value, o.textContent?.trim(), o.selected])).toEqual([
+      ["new", t("sort.new"), true],
+      ["az", t("sort.az"), false],
+    ]);
+    // Sort waits for the script; with no filters there's no Filters button or panel.
+    expect((body.querySelector(".tb-sort") as HTMLElement).hidden).toBe(true);
+    expect(body.querySelector("[data-filters-open], [data-filters]")).toBeNull();
+    const list = body.querySelector("[data-list]") as HTMLElement;
+    expect(list.dataset["first"]).toBe("new");
+    expect(JSON.parse(list.dataset["sorts"] ?? "[]").map((s: { name: string }) => s.name)).toEqual([
+      "new",
+      "az",
+    ]);
+    // Each item carries its place under every sort.
+    const li = body.querySelector("#y-2024 li") as HTMLElement;
+    expect(li.getAttribute("data-k-new")).toBe("2024 0");
+    expect(li.getAttribute("data-k-az")).not.toBeNull();
   });
 
-  test("one item is counted as one, without the jump bar, and can hide its count", async () => {
+  test("one item is counted as one, without the jump row, and can hide its count", async () => {
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
       items: [item(2024)],
-      countPlain: true,
       noCount: true,
     });
-    expect(body.querySelector(".tl-row")).toBeNull();
+    expect((body.querySelector("nav.jump") as HTMLElement).hidden).toBe(true);
     const count = body.querySelector("[data-count]") as HTMLElement;
-    expect(count.textContent?.trim()).toBe("1 post");
+    expect(count.textContent?.trim()).toBe(
+      fill("list.count", { n: 1, noun: "post", order: t("sort.newFirst") }),
+    );
     expect(count.className).toBe("count vh");
   });
 
-  test("filters show their counts; a section's topics sit in a closed row under the switch", async () => {
+  test("filters sit in one panel of groups, each pick with its chip words, and Show counts", async () => {
     const filters: Filter[] = [
       ["section", "lab", "Lab"],
-      ["sub", "projects", "Projects", "lab"],
+      ["sub", "projects", "Projects"],
+      ["sub", "nothing", "Nothing"],
     ];
-    const list = await mountSample("ListTemplate.astro", {
+    const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
       items: four,
       filters,
-      filterLabel: "Filter",
+      filterLabels: { section: "Section", sub: "Topic" },
+      filterChips: { section: "In {value}" },
     });
-    const seg = list.querySelector(".seg") as HTMLElement;
-    expect(seg.getAttribute("aria-label")).toBe("Filter");
-    const [all, top, ...rest] = [...seg.querySelectorAll("a")] as HTMLElement[];
-    expect(all?.textContent).toBe(`${t("list.all")}4`);
-    expect(top?.getAttribute("href")).toBe("?section=lab");
-    expect(rest).toHaveLength(0);
-    const row = list.querySelector('.seg-row[data-for="lab"]') as HTMLElement;
-    expect(row.hasAttribute("inert")).toBe(true);
-    expect(row.hasAttribute("data-open")).toBe(false);
-    expect(row.querySelector('[role="group"]')?.getAttribute("aria-label")).toBe(
-      "Filter within Lab",
+    const open = body.querySelector("[data-filters-open]") as HTMLElement;
+    expect(open.hidden).toBe(true);
+    expect(open.getAttribute("aria-controls")).toBe("list-filters");
+    const panel = body.querySelector("#list-filters") as HTMLElement;
+    expect(panel.hidden).toBe(true);
+    expect([...panel.querySelectorAll("legend")].map((l) => l.textContent?.trim())).toEqual([
+      "Section",
+      "Topic",
+    ]);
+    const picks = [...panel.querySelectorAll<HTMLElement>("[data-param]")];
+    // An option that matches nothing is left out.
+    expect(picks.map((b) => [b.dataset["param"], b.dataset["value"], b.dataset["chip"]])).toEqual([
+      ["section", "lab", "In Lab"],
+      ["sub", "projects", "Projects"],
+    ]);
+    expect(panel.querySelector("[data-filters-show]")?.textContent?.trim()).toBe(
+      fill("list.show", { n: 4, noun: "posts" }),
     );
-    expect(row.querySelector("a")?.getAttribute("href")).toBe("?section=lab&sub=projects");
   });
 
-  test.each([
-    [true, "sc-grid"],
-    [false, "view view--compact"],
-  ])("pinned items lead in their band (small %s)", async (small, cls) => {
-    const pin = item(2024, {
-      pinned: true,
-      small,
-      compact: { kind: "small", card: { eye: "E", title: "Pinned" } },
-    });
-    const band = (
-      await mountSample("ListTemplate.astro", {
-        noun: "posts",
-        items: [pin, item(2023, { pinned: true })],
-      })
-    ).querySelector("[data-pinned]") as HTMLElement;
-    expect(band.querySelector("ul")?.className).toContain(cls);
-    expect(band.querySelectorAll("li")).toHaveLength(2);
-    expect(band.querySelector("h2")?.textContent?.trim()).toBe(t("list.pinned"));
-  });
-
-  test("noPins leaves the band out", async () => {
-    const body = await mountSample("ListTemplate.astro", {
-      noun: "posts",
-      items: [item(2024, { pinned: true })],
-      noPins: true,
-    });
-    expect(body.querySelector("[data-pinned]")).toBeNull();
-  });
-
-  test("custom groups: a named group, a rail, an empty group left out, each in its view", async () => {
-    const groups: Group[] = [
-      ["Recent", (i) => i.year >= 2023, "rc"],
-      ["Older", (i) => i.year < 2023, undefined, true],
-      ["None", () => false],
+  test("an own sort that opens the list groups it by its own headings", async () => {
+    const items = [
+      item(2024, { own: { group: 2, label: "Mains", rank: 0 } }),
+      item(2023, { own: { group: 2, label: "Mains", rank: 1 } }),
+      item(2022, { own: { group: 1, label: "Sides", rank: 0 } }),
     ];
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
-      items: four,
-      groups,
-      view: "list",
+      items,
+      own: { id: "course", label: "By course", phrase: "by course", first: true },
     });
-    const sections = [...body.querySelectorAll("[data-group]")] as HTMLElement[];
-    expect(
-      sections.map((s) => [s.className, s.getAttribute("aria-label"), s.hasAttribute("id")]),
-    ).toEqual([
-      ["group", "Recent", false],
-      ["rail", "Older", false],
+    expect(ids(body, "section.rail")).toEqual(["g-mains", "g-sides"]);
+    // Word headings, not years, take the smaller style.
+    expect(body.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(true);
+    const sorts = [...body.querySelectorAll<HTMLOptionElement>("#sort option")];
+    expect(sorts.map((o) => [o.value, o.selected])).toEqual([
+      ["new", false],
+      ["az", false],
+      ["course", true],
     ]);
-    expect(sections[0]?.querySelector("ul")?.className).toBe("view rc-one");
-    expect(sections[1]?.querySelector("ul")?.className).toBe("view view--list");
+    const list = body.querySelector("[data-list]") as HTMLElement;
+    expect(list.dataset["first"]).toBe("own");
+    const own = JSON.parse(list.dataset["sorts"] ?? "[]")[2];
+    expect([own.name, own.names]).toEqual(["course", { "1": "Sides", "2": "Mains" }]);
+    expect(body.querySelector("[data-count]")?.textContent?.trim()).toBe(
+      fill("list.count", { n: 3, noun: "posts", order: "by course" }),
+    );
   });
 
-  test("the empty text puts the clear button where the hint says", async () => {
-    const empty = (
-      await mountSample("ListTemplate.astro", {
-        noun: "posts",
-        items: four,
-        empty: ["None.", "Try {clear} now."],
-      })
-    ).querySelector("[data-empty]") as HTMLElement;
+  test("the empty view says nothing matches, with a way to clear the filters", async () => {
+    const body = await mountSample("ListTemplate.astro", {
+      noun: "posts",
+      items: four,
+      icon: "blog",
+    });
+    const empty = body.querySelector("[data-empty]") as HTMLElement;
     expect(empty.hidden).toBe(true);
-    expect(empty.querySelector("p:last-child")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      `Try ${t("list.clear")} now.`,
+    expect(empty.querySelector(".empty-state-h")?.textContent).toBe(
+      fill("list.none", { noun: "posts" }),
     );
-    const plain = (
-      await mountSample("ListTemplate.astro", {
-        noun: "posts",
-        items: four,
-        empty: ["None.", "No hint."],
-      })
-    ).querySelector("[data-empty] p:last-child");
-    expect(plain?.textContent?.replace(/\s+/g, " ").trim()).toBe(`No hint.${t("list.clear")}`);
+    expect(empty.querySelector("[data-clear]")?.textContent?.trim()).toBe(t("list.clear"));
+    expect(empty.querySelector("svg")).not.toBeNull();
   });
 
   test("a list with no items shows the shared empty state, with no toolbar, count or filters", async () => {
@@ -177,24 +171,25 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
       fill("list.soon", { noun: "posts" }),
     );
     expect(box?.querySelector("svg")).not.toBeNull();
-    expect(
-      body.querySelector("[data-list], .toolbar, [data-count], [data-empty], .seg"),
-    ).toBeNull();
+    expect(body.querySelector("[data-list], .toolbar, [data-count], [data-empty]")).toBeNull();
   });
 
-  test("a priority timeline gives a group's sub-groups their own headings and rows; the jump bar keeps to the groups", async () => {
+  test("a priority timeline gives a group's sub-groups their own headings and rows; the jump row keeps to the groups", async () => {
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
       view: "priority",
+      own: { id: "course", label: "By course", phrase: "by course", subs: true, first: true },
       items: [
-        sub(2024, "Beef", 1),
-        sub(2024, "Chicken", 0),
-        ...[2023, 2023, 2022, 2022, 2021, 2021].map((y) => item(y)),
+        { ...sub(2024, "Beef", 1), own: { group: 3, label: "Mains", rank: 0 } },
+        { ...sub(2024, "Chicken", 0), own: { group: 3, label: "Mains", rank: 1 } },
+        ...[2, 2, 1, 1].map((g, k) =>
+          item(2020 + k, { own: { group: g, label: g === 2 ? "Sides" : "Soups", rank: k } }),
+        ),
       ],
     });
-    const top = body.querySelector("#y-2024") as HTMLElement;
+    const top = body.querySelector("#g-mains") as HTMLElement;
     expect(top.className).toBe("rail rail--subs");
-    expect(top.querySelector(":scope > h2.rail-y")?.textContent).toBe("2024");
+    expect(top.querySelector(":scope > h2.rail-y")?.textContent).toBe("Mains");
     const parts = [...top.querySelectorAll(":scope > .rail-sub[data-part]")];
     expect(parts.map((p) => p.querySelector("h3.rail-s")?.textContent)).toEqual([
       "Chicken",
@@ -205,11 +200,8 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(
       body.querySelectorAll("section.rail:not(.rail--subs) > ul.view--priority"),
     ).not.toHaveLength(0);
-    expect(
-      [...body.querySelectorAll(".jump [data-jump]")].map((a) => a.getAttribute("data-jump")),
-    ).toEqual(expect.arrayContaining(["y-2024"]));
     expect(body.querySelectorAll(".jump [data-jump]")).toHaveLength(
-      body.querySelectorAll("[data-ptl] > section").length,
+      body.querySelectorAll("[data-groups] > section").length,
     );
   });
 
@@ -217,9 +209,13 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",
       view: "priority",
-      items: [item(2024, { sub: { label: "Beef", rank: 0 } }), item(2024)],
+      own: { id: "course", label: "By course", phrase: "by course", subs: true, first: true },
+      items: [
+        item(2024, { sub: { label: "Beef", rank: 0 }, own: { group: 1, label: "Mains", rank: 0 } }),
+        item(2024, { own: { group: 1, label: "Mains", rank: 1 } }),
+      ],
     });
-    const parts = [...body.querySelectorAll("#y-2024 > [data-part]")];
+    const parts = [...body.querySelectorAll("#g-mains > [data-part]")];
     expect(parts.map((p) => p.querySelector(".rail-s")?.textContent ?? null)).toEqual([
       null,
       "Beef",

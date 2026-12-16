@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Software list, one project to a row, with the Professional blog strip at its foot.
+// The Software list, one project to a row, sorted by time, name or stars, with the latest
+// software posts at its foot.
 import ListPage from "../../components/ListPage.astro";
 import PostStrip from "../../components/PostStrip.astro";
 import ProfileButtons from "../../components/ProfileButtons.astro";
@@ -10,26 +11,21 @@ import SectionTabs from "../../components/SectionTabs.astro";
 import Base from "../../layouts/Base.astro";
 import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { softwareItems } from "../../lib/items";
-import type { Group } from "../../lib/list";
+import { STARS_SORT, roleFilters, softwareItems } from "../../lib/items";
 
 Astro.locals.ctx = pageContext("professional/software/");
 const copy = pageCopy("software");
-const open = content.software.filter((r) => !r.closed);
-const closed = content.software.filter((r) => r.closed).map((r) => r.year);
-const years = [...new Set(open.map((r) => r.year))].toSorted((a, b) => b - a);
-/** The closed-source group's heading: its years, such as 2015 or 2012–2015. */
-const closedYears = closed.length
-  ? [...new Set([Math.min(...closed), Math.max(...closed)])].join("–")
-  : "";
-const groups: Group[] = [
-  ...years.map((y): Group => [String(y), (i) => !i.closed && i.year === y]),
-  [closedYears, (i) => Boolean(i.closed), "rc", true],
-];
 ---
 
 <Base>
-  <ListPage copy={copy} items={softwareItems()} groups={groups} view="rc">
+  <ListPage
+    copy={copy}
+    items={softwareItems()}
+    more={roleFilters(content.software.map((r) => r.org))}
+    own={STARS_SORT}
+    icon="code"
+    view="rc"
+  >
     <ProfileButtons slot="actions" />
     <SectionTabs slot="before" section="professional" />
     <PostStrip section="professional" sub="software" />

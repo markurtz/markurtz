@@ -71,6 +71,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `lang` | no | one of the language labels | Its main language. Left out for a project that isn't code, such as model releases. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `status` | yes | one of the software status labels | Where it stands, shown as a badge. |
+| `stars` | no | a whole number | Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current count. Left out for a project not on GitHub. |
 | `tags` | yes | a list of text | What it's about: its filters on the site. |
 | `org` | yes | one of the org labels | The organization it was for. |
 | `size` | yes | `f`, `s` | Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. |
@@ -128,6 +129,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `photos` | no | a list of text | Photos after its cover, in media.yaml; media:studio --project adds them. |
 | `retired` | no | a list of a whole number | Photo numbers media:studio --prune removed, which it never gives out again. |
 | `yt` | no | text | Its YouTube video's id. |
+| `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
 | `gear` | no | a list of text | The gear it was made with, by its names in toolkit.yaml: its page links to them there. |
@@ -308,6 +310,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `research.topic` | quantization, speculative decoding, sparsity, pruning |
 | `talks.kind` | talk, lecture, webinar, podcast |
 | `projects.sub` | builds, designs, code |
+| `projects.type` | woodworking, 3d-printing, electronics |
 | `projects.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
 | `projects.badge` | In progress, Coming soon, Done (for now) |
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East |
