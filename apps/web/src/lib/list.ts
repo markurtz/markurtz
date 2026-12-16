@@ -317,6 +317,7 @@ export const timelineGroups = (
   sort: string,
   joined: string,
   subs = false,
+  even = false,
 ): TimelineGroup[] => {
   const rankOf = (i: ListItem): number => (subs ? (i.sub?.rank ?? -1) : -1);
   const sorted = sortGroups(items, keys, sort).flatMap((g) =>
@@ -340,6 +341,7 @@ export const timelineGroups = (
       priority: item.priority,
       sub: subs ? item.sub?.rank : undefined,
     })),
+    even,
   ).map((g) => {
     const parts = g.parts?.map((p): TimelinePart => {
       const placed = place(p.rows);

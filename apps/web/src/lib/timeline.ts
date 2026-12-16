@@ -222,9 +222,10 @@ const runs = (ids: readonly number[], subOf: (i: number) => number | undefined):
  *
  * @param items Every item, newest first, a year's items in sub-group order when they have them;
  *   `ids` in the result are places in this list.
+ * @param even Every item a third of a row, three to a row, whatever its priority (Recipes).
  * @returns The groups, each with its rows.
  */
-export const fitTimeline = (items: readonly Placed[]): Group[] => {
+export const fitTimeline = (items: readonly Placed[], even = false): Group[] => {
   const years: { y: number; ids: number[] }[] = [];
   items.forEach((it, i) => {
     const last = years.at(-1);
@@ -237,6 +238,15 @@ export const fitTimeline = (items: readonly Placed[]): Group[] => {
     x.ids.some((i) => subOf(i) !== undefined);
   /** The rows for some items, as places in the input, and their cost when fitted exactly. */
   const fit = (ids: readonly number[]): { cost: number; rows: Row[] } => {
+    // An even list puts three to a row, whatever their priorities.
+    if (even)
+      return {
+        cost: 0,
+        rows: Array.from({ length: Math.ceil(ids.length / 3) }, (_, r) => {
+          const row = ids.slice(r * 3, r * 3 + 3);
+          return { ids: row, widths: row.map((): Width => 2) };
+        }),
+      };
     const ps = ids.map(pOf);
     return {
       cost: ps.length <= EXACT ? fitExact(ps).cost : 0,

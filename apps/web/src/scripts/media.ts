@@ -24,7 +24,10 @@ const playVideo = (button: HTMLElement): void => {
 /** Wires videos, copy buttons, printing and film previews. */
 export const initMedia = (): void => {
   document.addEventListener("click", (e) => {
-    const video = closest(e, "[data-yt]");
+    // A talk card's title plays the card's own video, as its picture does.
+    const video =
+      closest(e, "[data-yt]") ??
+      closest(e, "[data-plays]")?.closest("article")?.querySelector<HTMLElement>("[data-yt]");
     // A video is a link to YouTube: a click that asks for a new tab opens it there.
     if (video && !ownClick(e)) {
       e.preventDefault();

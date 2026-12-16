@@ -25,11 +25,23 @@ interface Props {
   noCount?: boolean;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean;
+  /** Every item a third of a row (Recipes). */
+  even?: boolean;
   /** The icon the list's empty view shows. */
   icon?: string | undefined;
 }
 
-const { copy, items, more = [], own, view, noCount = false, ownPages = false, icon } = Astro.props;
+const {
+  copy,
+  items,
+  more = [],
+  own,
+  view,
+  noCount = false,
+  ownPages = false,
+  even = false,
+  icon,
+} = Astro.props;
 const t = useTranslations();
 const s = copy.strings ?? {};
 const filters = [...more, ...((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[])];
@@ -64,6 +76,7 @@ const byParam = (prefix: string): Record<string, string> =>
       noCount={noCount}
       icon={icon}
       ownPages={ownPages}
+      even={even}
     >
       {Astro.slots.has("tools") && <slot name="tools" slot="tools" />}
       {Astro.slots.has("results") && <slot name="results" slot="results" />}

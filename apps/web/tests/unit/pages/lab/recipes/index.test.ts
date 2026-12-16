@@ -76,9 +76,7 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
     expect(mains.classList.contains("rail--subs")).toBe(true);
     const parts = [...mains.querySelectorAll(":scope > [data-part]")];
     const heads = parts.map((p) => p.querySelector(".rail-s")?.textContent ?? null);
-    // A main with no group comes first, under no heading.
     expect(heads).toEqual([
-      null,
       "Chicken",
       "Beef",
       "Turkey",

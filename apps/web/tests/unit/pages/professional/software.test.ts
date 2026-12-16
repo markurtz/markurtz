@@ -13,7 +13,7 @@ describe("professional/software.astro", { tags: ["sanity"] }, () => {
   test("a closed-source project links its own page, says Not public, and shows no GitHub mark", async () => {
     const { body } = await renderRoute(FILE);
     const card =
-      /<article class="card repo repo--closed" id="shops-by-aisle411"[\s\S]*?<\/article>/.exec(
+      /<article class="card row repo repo--closed row--logo" id="shops-by-aisle411"[\s\S]*?<\/article>/.exec(
         body,
       )?.[0] ?? "";
     expect(card).toContain(

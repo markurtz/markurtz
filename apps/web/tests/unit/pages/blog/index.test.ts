@@ -10,7 +10,7 @@ const FILE = "blog/index.astro";
 
 const card = (body: string, title: string): string =>
   new RegExp(
-    `<article class="card rc bc">(?:(?!</article>)[\\s\\S])*${title}[\\s\\S]*?</article>`,
+    `<article class="card row bc[^"]*">(?:(?!</article>)[\\s\\S])*${title}[\\s\\S]*?</article>`,
   ).exec(body)?.[0] ?? "";
 
 describe("blog/index.astro", { tags: ["sanity"] }, () => {

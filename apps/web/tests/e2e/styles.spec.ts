@@ -25,7 +25,7 @@ test.describe("print", { tag: "@sanity" }, () => {
     await page.emulateMedia({ colorScheme: "dark", media: "print" });
     const h1 = page.getByRole("heading", { level: 1 });
     expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
-    const title = page.locator(".paper-title").first();
+    const title = page.locator(".row-title").first();
     expect(lightness(await title.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(lightness(bg)).toBe(1);
