@@ -39,5 +39,5 @@
  const hop=(st,is,q,a,b,h)=>T(st,is,tr(0,-h*bump(q,a,b)));
  const sq=(st,i,q,a,b,amt)=>{const bb=B(st,i),e=bump(q,a,b);T(st,[i],scl(bb.cx,bb.b,1+amt*.6*e,1-amt*e));};
   const def=(skip,fn,rew)=>(st,ph,q)=>{if(ph!=="fn")return rest(st,ph,skip,rew);rest(st,"post",skip,rew);fn(st,q);};
-  return def([],(st,q)=>{const d=BU(st,[1]);const s=.5+.2*sm(lin(q,.04,.2))+.3*sm(lin(q,.26,.42))+.25*bump(q,.44,.6)-.0;const pn=bump(q,.6,.7);T(st,[1,2],scl(d.cx,d.b,1+.05*bump(q,.44,.6),Math.max(.05,s-.3*pn)));});
+  return def([],(st,q)=>{const d=BU(st,[1]);const s=.5+.2*sm(lin(q,.04,.2))+.3*sm(lin(q,.26,.42))+.25*bump(q,.44,.6)-.0;const poke=bump(q,.6,.7);T(st,[1,2],scl(d.cx,d.b,1+.05*bump(q,.44,.6),Math.max(.05,s-.3*poke)));});
 })()};
