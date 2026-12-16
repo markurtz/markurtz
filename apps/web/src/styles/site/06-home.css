@@ -357,7 +357,8 @@
   transform: scale(1.03);
 }
 /* A project with a logo: the software picture's field and marker line, with the logo drawn as its
-   subject in the art's ink, about 40% of the picture's height; it takes the marker's teal on hover */
+   subject in the art's ink, about half the picture's height; on hover it fades to its own colors,
+   or to the marker's teal when it has one color */
 .hm-field {
   position: relative;
 }
@@ -384,15 +385,28 @@
   top: 50%;
   left: 50%;
   width: auto;
-  height: 40%;
+  height: 52%;
   aspect-ratio: 1;
   color: var(--plate-ink);
   transform: translate(-50%, -50%);
-  transition: color var(--duration-base);
+  transition:
+    color var(--duration-base),
+    opacity var(--duration-base);
   pointer-events: none;
 }
-.hm-c:hover .hm-field .hm-logo,
-.hm-c:focus-within .hm-field .hm-logo {
+.hm-field .hm-logo-col {
+  opacity: 0;
+}
+.hm-c:hover .hm-field .hm-logo-col,
+.hm-c:focus-within .hm-field .hm-logo-col {
+  opacity: 1;
+}
+.hm-c:hover .hm-field .hm-logo:has(+ .hm-logo-col),
+.hm-c:focus-within .hm-field .hm-logo:has(+ .hm-logo-col) {
+  opacity: 0;
+}
+.hm-c:hover .hm-field .hm-logo:not(.hm-logo-col),
+.hm-c:focus-within .hm-field .hm-logo:not(.hm-logo-col) {
   color: var(--mk);
 }
 /* Drawings rest on teal in light mode; a logo is not a drawing, so it keeps the navy ink until hovered. */
