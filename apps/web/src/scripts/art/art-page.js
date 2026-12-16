@@ -22,28 +22,19 @@ const GROUPS=[
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
-   variant, the resting phase, a fixed drawing order, fixed corners */
+   variant, the resting phase, fixed corners */
 const CFG={
- software:{skip:[5,6,7],p:[.33,.86],max:2300},
  code:{skip:[0,1,2],p:[.33,.86],max:2300},
  research:{skip:[0,1,2,3,4,5,6,7,8,9,10,11,12,14],p:[.13,.9],max:2500},
  designs:{skip:[1,5,6,7,8],p:[.5,.95],max:2100},
  "link-expired":{skip:[3],p:[0,1],max:2300,grow:3},
  home:{skip:[0],p:[0,.45],max:1700,id:"S",rest:.45,ends:true},
- "404":{order:[1,2,0,3,4]},
- laptop:{skip:[2,3,4,5]},
- devices:{skip:[4,5,6,7]},
- builds:{jout:[1615,515.63]},
- lab:{skip:[0,1,2,6],max:2600},
- experiments:{skip:[7,8,9]},
- recipes:{skip:[0,1,2,3,4,5,9,10,11],jout:[1764,344]},
- "post-text":{skip:[4,5,6,7,8,9]},
- "post-photo":{skip:[1,2,6,7,8,9,10,11],jout:[1570,498.75]},
- "post-code":{skip:[9,10,11,12,13,14],jout:[1609.38,515.63]}};
-/* pictures that tell their own small story (recipe card placeholders): each subject's script brings its settings and
-   its motion, MOT[k](stage, phase, q), which takes the place of the working loop. A subject's settings may add env
-   (points the picture reaches while it moves, so field rows stop around them), jin and host (part -> the part it rides with). */
-const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=Object.assign({},CFG[k],AM[k].cfg);MOT[k]=AM[k].mot;}
+ builds:{jout:[1615,515.63]}};
+/* pictures that tell their own small story (page tops and recipe card placeholders): each subject's script brings its
+   settings and its motion, MOT[k](stage, phase, q), which takes the place of the working loop. Its settings replace the
+   table above, and may add env (points the picture reaches while it moves, so field rows stop around them), jin and
+   host (part -> the part it rides with). */
+const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */
@@ -82,10 +73,10 @@ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function plan(r,jin,jout,cfg,U){
   const info=p=>{const s=p.samples,a=s[0],b=s[s.length-1];return {a,b,closed:dist(a,b)<2};};
   const near=(p,pt)=>{let bi=0,bd=1e9;p.samples.forEach((s,i)=>{const d=dist(s,pt);if(d<bd){bd=d;bi=i;}});return {t:bi/(p.samples.length-1),d:bd,pt:p.samples[bi]};};
-  const LEN=new Map(r.parts.map(p=>[p,p.path.getTotalLength()||1])),skip=cfg.skip||[],mine=r.parts.filter((p,i)=>!skip.includes(i)),fixed=cfg.order?cfg.order.map(i=>r.parts[i]):null;
+  const LEN=new Map(r.parts.map(p=>[p,p.path.getTotalLength()||1])),skip=cfg.skip||[],mine=r.parts.filter((p,i)=>!skip.includes(i));
   /* small details ride along with the line beside them, and twin lines are drawn as one */
   let kids=[];
-  if(!fixed&&mine.length>1){
+  if(mine.length>1){
     const big=mine.filter(p=>LEN.get(p)>=32*U);
     kids=mine.filter(p=>LEN.get(p)<32*U||(LEN.get(p)<46*U&&big.some(h=>h!==p&&LEN.get(h)>LEN.get(p)*1.3&&near(h,p.c).d<4*U)));
     /* v8 ignore next -- no 0.1.0 subject is made only of small details */ if(kids.length===mine.length)kids=kids.filter(p=>p!==mine.reduce((a,c)=>LEN.get(c)>LEN.get(a)?c:a));
@@ -93,9 +84,9 @@ function plan(r,jin,jout,cfg,U){
     for(const a of main0)for(const b of main0){if(a===b||kids.includes(a)||kids.includes(b)||info(a).closed||info(b).closed)continue;const la=LEN.get(a),lb=LEN.get(b);
       /* v8 ignore next -- no 0.1.0 subject has twin lines this close */ if(lb<=la&&lb>la*.4&&dist(a.c,b.c)<14*U&&b!==jin.p&&b!==jout.p)kids.push(b);}
   }
-  const left=mine.filter(p=>!kids.includes(p)),hosts=left.slice(),segs=[];let pen=[jin.x,jin.y];const last=!fixed&&left.length>1&&jout.p!==jin.p&&left.includes(jout.p)?jout.p:null;
+  const left=mine.filter(p=>!kids.includes(p)),hosts=left.slice(),segs=[];let pen=[jin.x,jin.y];const last=left.length>1&&jout.p!==jin.p&&left.includes(jout.p)?jout.p:null;
   while(left.length){let p=null;
-    if(fixed)p=fixed[segs.length];else if(!segs.length&&left.includes(jin.p))p=jin.p;else{let bd=1e9;for(const c of left){if(c===last&&left.length>1)continue;const i=info(c),d=i.closed?near(c,pen).d:Math.min(dist(pen,i.a),dist(pen,i.b));if(d<bd){bd=d;p=c;}}}
+    if(!segs.length&&left.includes(jin.p))p=jin.p;else{let bd=1e9;for(const c of left){if(c===last&&left.length>1)continue;const i=info(c),d=i.closed?near(c,pen).d:Math.min(dist(pen,i.a),dist(pen,i.b));if(d<bd){bd=d;p=c;}}}
     left.splice(left.indexOf(p),1);const i=info(p),L=LEN.get(p),o={p,L,rev:false,s0:0,closed:i.closed,kids:[]};
     if(i.closed){const target=p===last?[jout.x,jout.y]:pen,w=p.bb[2]-p.bb[0],h=p.bb[3]-p.bb[1];o.s0=near(p,target).t%1*L;pen=near(p,target).pt;
       /* a thin bar is drawn along both long edges at once */

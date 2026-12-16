@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Reading facts from exiftool's answer, and comparing them.
+import { describe, expect, test } from "vitest";
+import {
+  factText,
+  fromUtc,
+  has,
+  list,
+  noFacts,
+  opt,
+  readRow,
+  same,
+} from "../../../src/meta/facts.ts";
+
+describe("facts", { tags: ["sanity"] }, () => {
+  test("a photo's facts and where each came from", () => {
+    const r = readRow({
+      SourceFile: "/p/IMG_1.jpg",
+      "File:FileType": "JPEG",
+      "File:FileTypeExtension": "JPG",
+      "IFD0:Make": "Canon",
+      "IFD0:Model": "Canon EOS R8",
+      "ExifIFD:LensModel": "RF24-105mm",
+      "ExifIFD:SerialNumber": "123",
+      "ExifIFD:DateTimeOriginal": "2024:12:24 10:00:00",
+      "ExifIFD:SubSecTimeOriginal": "25",
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+      "Composite:GPSLatitude": -54.8,
+      "Composite:GPSLongitude": -68.3,
+      "IPTC:City": "Ushuaia",
+      "XMP-photoshop:State": "Tierra del Fuego",
+      "XMP-photoshop:Country": "Argentina",
+      "IPTC:Country-PrimaryLocationCode": "AR",
+      "IPTC:ObjectName": "Harbor",
+      "IFD0:ImageDescription": "Boats at dusk",
+      "XMP-iptcCore:AltTextAccessibility": "Boats",
+      "XMP-lr:HierarchicalSubject": [
+        "Subject|Birds|Penguin",
+        "people|Mark",
+        "Places|Ushuaia",
+        "Theme",
+      ],
+      "XMP-dc:Subject": ["Penguin", "Mark", "Ushuaia", "dusk", "Dusk"],
+      "XMP-xmp:Rating": 4,
+      "XMP-xmp:Label": "Green",
+      "IFD0:Orientation": 1,
+      "ExifIFD:ColorSpace": 1,
+      "ICC_Profile:ProfileDescription": "sRGB",
+      "XMP-dc:Title": "",
+    });
+    expect(r.facts).toEqual({
+      taken: "2024-12-24 10:00:00.25",
+      zone: "-03:00",
+      lat: -54.8,
+      lon: -68.3,
+      town: "Ushuaia",
+      state: "Tierra del Fuego",
+      country: "Argentina",
+      countryCode: "AR",
+      title: "Harbor",
+      caption: "Boats at dusk",
+      alt: "Boats",
+      subject: ["Penguin"],
+      people: ["Mark"],
+      theme: [],
+      keywords: ["dusk"],
+      rating: 4,
+      label: "Green",
+    });
+    expect(r.sources).toMatchObject({
+      taken: "ExifIFD:DateTimeOriginal",
+      zone: "ExifIFD:OffsetTimeOriginal",
+      town: "IPTC:City",
+      subject: "XMP-lr:HierarchicalSubject",
+      keywords: "XMP-dc:Subject",
+    });
+    expect(r.info).toMatchObject({
+      kind: "image",
+      type: "JPEG",
+      serial: "123",
+      lens: "RF24-105mm",
+    });
+    expect(r.info.present.has("IPTC:City")).toBe(true);
+    expect(r.info.present.has("XMP-dc:Title")).toBe(false);
+  });
+
+  test("a video's own time with its zone, or only UTC", () => {
+    const zoned = readRow({
+      SourceFile: "/v.mov",
+      "Keys:CreationDate": "2024:12:24 10:00:00-03:00",
+      "Keys:ContentIdentifier": "ABC",
+    });
+    expect(zoned.facts).toMatchObject({ taken: "2024-12-24 10:00:00", zone: "-03:00" });
+    expect(zoned.info.contentId).toBe("ABC");
+    const utc = readRow({ SourceFile: "/v.mp4", "QuickTime:CreateDate": "2024:12:24 13:00:00" });
+    expect(utc.facts.taken).toBeUndefined();
+    expect(utc.info.utc).toBe("2024-12-24 13:00:00");
+    expect(
+      readRow({ SourceFile: "/v.mp4", "QuickTime:CreateDate": "0000:00:00 00:00:00" }).info.utc,
+    ).toBeUndefined();
+  });
+
+  test("an XMP time keeps its zone over a bad EXIF offset", () => {
+    const r = readRow({
+      SourceFile: "/a.png",
+      "XMP-exif:DateTimeOriginal": "2024:12:24 10:00:00+01:00",
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+    });
+    expect(r.facts.zone).toBe("+01:00");
+    const bad = readRow({ SourceFile: "/a.jpg", "ExifIFD:OffsetTimeOriginal": "nonsense" });
+    expect(bad.facts.zone).toBeUndefined();
+  });
+
+  test("a PDF's keywords and words", () => {
+    const r = readRow({
+      SourceFile: "/d.pdf",
+      "PDF:Title": "Paper",
+      "PDF:Subject": "About it",
+      "PDF:Keywords": "ml, compression; sparsity",
+      "PDF:Author": "Mark Kurtz",
+      "XMP-lr:HierarchicalSubject": "Subject|ML",
+    });
+    expect(r.facts).toMatchObject({
+      title: "Paper",
+      caption: "About it",
+      subject: ["ML"],
+      keywords: ["compression", "sparsity"],
+    });
+    expect(r.info.author).toBe("Mark Kurtz");
+  });
+
+  test("helpers", () => {
+    expect(list(null)).toEqual([]);
+    expect(list(" a ")).toEqual(["a"]);
+    expect(list([1, "", "b"])).toEqual(["1", "b"]);
+    expect(opt("a", undefined)).toEqual({});
+    expect(opt("a", 1)).toEqual({ a: 1 });
+    const f = { ...noFacts(), title: "T", subject: ["a", "B"] };
+    expect(has(f, "title")).toBe(true);
+    expect(has(f, "people")).toBe(false);
+    expect(has(f, "zone")).toBe(false);
+    expect(same(["a", "B"], ["b", "A"])).toBe(true);
+    expect(same(["a"], undefined)).toBe(false);
+    expect(same(-54.8, -54.8000001)).toBe(true);
+    expect(same(-54.8, -54.81)).toBe(false);
+    expect(same("x", "x")).toBe(true);
+    expect(factText(f, "subject")).toBe("a; B");
+    expect(factText(f, "zone")).toBe("");
+    expect(factText({ ...f, rating: 3 }, "rating")).toBe("3");
+    expect(fromUtc("2024-12-24 13:00:00", "-03:00")).toBe("2024-12-24 10:00:00");
+    expect(fromUtc("2024-12-24 13:00:00.50", "+01:00")).toBe("2024-12-24 14:00:00.50");
+  });
+});

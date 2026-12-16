@@ -2,66 +2,83 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The parts of one thing as tabs (DetailTabs.astro): one part shows at a time, the address keeps
- * the part's id so a link opens it, and the arrow keys, Home and End move between the tabs.
+ * The tab band's switch in place: a click on a section's tab brings in that page with Astro's page
+ * transitions instead of a reload. The site header and footer stay; the header's current marks
+ * follow the new page, the page-top drawing changes with it, and the tab that was clicked keeps the
+ * focus. Without script, or with a key held for a new tab or window, each tab is a plain link.
  *
  * @module
  */
 
-import { $$ } from "./dom";
+import { navigate } from "astro:transitions/client";
+import { $, $$, closest, ownClick } from "./dom";
 
-/** Where focus goes from the tab at `at` of `n` for a key, or undefined for another key. */
-export const tabFor = (key: string, at: number, n: number): number | undefined =>
-  ({
-    ArrowRight: (at + 1) % n,
-    ArrowLeft: (at - 1 + n) % n,
-    Home: 0,
-    End: n - 1,
-  })[key];
+/** A tab in a tab band. */
+const TAB = "[data-tabs] a";
 
-/** The panel a tab shows. */
-const panelOf = (tab: HTMLElement): HTMLElement | null =>
-  document.getElementById(tab.getAttribute("aria-controls") ?? "");
+/** The links whose current mark follows the page. */
+const HEAD_LINKS = ".site-head a[href]";
 
-/** Wires one set of tabs. */
-const initSet = (set: HTMLElement): void => {
-  const tabs = $$<HTMLAnchorElement>("[data-tab]", set);
-  tabs[0]?.closest("ul")?.setAttribute("role", "tablist");
-  const show = (pick: HTMLElement, focus = false): void => {
-    for (const tab of tabs) {
-      const on = tab === pick;
-      tab.setAttribute("aria-selected", String(on));
-      tab.tabIndex = on ? 0 : -1;
-      const panel = panelOf(tab);
-      if (panel) panel.hidden = !on;
-    }
-    if (focus) pick.focus();
-  };
-  for (const tab of tabs) {
-    tab.setAttribute("role", "tab");
-    tab.parentElement?.setAttribute("role", "presentation");
-    const panel = panelOf(tab);
-    panel?.setAttribute("role", "tabpanel");
-    panel?.setAttribute("aria-labelledby", tab.id);
-    tab.addEventListener("click", (e) => {
-      e.preventDefault();
-      show(tab);
-      history.replaceState(history.state, "", `#${tab.getAttribute("aria-controls") ?? ""}`);
-    });
-    tab.addEventListener("keydown", (e) => {
-      const to = tabFor(e.key, tabs.indexOf(tab), tabs.length);
-      if (to === undefined) return;
-      e.preventDefault();
-      // tabFor stays inside the list.
-      show(tabs[to] as HTMLElement, true);
-    });
-  }
-  const asked = tabs.find((tab) => `#${tab.getAttribute("aria-controls") ?? ""}` === location.hash);
-  const first = asked ?? tabs[0];
-  if (first) show(first);
+/** How the page changes: Astro's router, or a stand-in in tests. */
+export type Go = (href: string, options: { sourceElement: Element }) => Promise<void>;
+
+/**
+ * Marks the header's links as the incoming page marks them; the header itself stays on the page.
+ *
+ * @param next The incoming page.
+ */
+export const markHeader = (next: Document): void => {
+  const fresh = $$(HEAD_LINKS, next);
+  $$<HTMLAnchorElement>(HEAD_LINKS).forEach((a, i) => {
+    const current = fresh[i]?.getAttribute("aria-current");
+    if (current) a.setAttribute("aria-current", current);
+    else a.removeAttribute("aria-current");
+  });
 };
 
-/** Wires every set of tabs on the page. */
-export const initTabs = (root: ParentNode = document): void => {
-  for (const set of $$("[data-tabs]", root)) initSet(set);
+/**
+ * Carries the page's own marks on the root element (the theme picked, live art, saved galleries)
+ * over to the incoming page, whose head scripts never run.
+ *
+ * @param next The incoming page.
+ */
+export const keepRootMarks = (next: Document): void => {
+  const root = next.documentElement;
+  for (const { name, value } of document.documentElement.attributes)
+    if (name.startsWith("data-") && !root.hasAttribute(name)) root.setAttribute(name, value);
 };
+
+/**
+ * Wires the tab bands on this page and every page they bring in.
+ *
+ * @param go How the page changes.
+ * @param pageInit What each incoming page needs set up, as on a first load.
+ */
+export const initTabs = (go: Go, pageInit: () => void): void => {
+  let fromTab = false;
+  document.addEventListener("click", (e) => {
+    const tab = closest<HTMLAnchorElement>(e, TAB);
+    if (!tab || ownClick(e) || e.defaultPrevented) return;
+    e.preventDefault();
+    if (tab.getAttribute("aria-current") === "page") return;
+    fromTab = document.activeElement === tab;
+    void go(tab.href, { sourceElement: tab });
+  });
+  document.addEventListener("astro:before-swap", (e) => {
+    const next = (e as Event & { newDocument: Document }).newDocument;
+    keepRootMarks(next);
+    markHeader(next);
+  });
+  document.addEventListener("astro:after-swap", () => {
+    pageInit();
+    if (fromTab) $(`${TAB}[aria-current="page"]`)?.focus();
+    fromTab = false;
+  });
+};
+
+/**
+ * Starts the switch with Astro's router.
+ *
+ * @param pageInit What each incoming page needs set up.
+ */
+export const startTabs = (pageInit: () => void): void => initTabs(navigate, pageInit);

@@ -22,6 +22,6 @@ describe("DetailTabs", { tags: ["sanity"] }, () => {
     const body = await mountSample("DetailTabs.astro", {
       tabs: [{ id: "overview", label: "Overview", icon: "book" }],
     });
-    expect(body.querySelector("[data-tabs]")).toBeNull();
+    expect(body.querySelector("[data-detail-tabs]")).toBeNull();
   });
 });

@@ -5,12 +5,11 @@
 // Studio as a map: every place with an album, from the albums themselves (src/lib/places.ts), and
 // the list of every place under it, which does everything the map does and is what shows without
 // JavaScript. Places come from uploaded photos, so until there are some it says so.
-import Btn from "../../components/Btn.astro";
 import EmptyState from "../../components/EmptyState.astro";
 import PageHeader from "../../components/PageHeader.astro";
 import PlaceList from "../../components/PlaceList.astro";
+import SectionTabs from "../../components/SectionTabs.astro";
 import StudioMap from "../../components/StudioMap.astro";
-import ViewSwitch from "../../components/ViewSwitch.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { fill } from "../../lib/cards";
@@ -22,7 +21,6 @@ import { countriesOf, placePath } from "../../lib/places";
 const ctx = pageContext("studio/map/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("studio");
-const s = copy.strings ?? {};
 const t = useTranslations();
 const countries = countriesOf();
 const albums = new Set(countries.flatMap((c) => c.albums.map((a) => a.slug)));
@@ -38,28 +36,10 @@ const pins = countries.flatMap((c) =>
 ---
 
 <Base>
-  <PageHeader kicker={copy.kicker} title={copy.title} lede={copy.lede}>
-    <Btn
-      slot="actions"
-      href={ctx.href("toolkit/#studio")}
-      label={copy.action ?? ""}
-      lead="camera"
-    />
-  </PageHeader>
-  <section class="section section--list" aria-labelledby="travels-h">
+  <PageHeader title={copy.title} lede={copy.lede} />
+  <SectionTabs section="studio" />
+  <section class="section section--list" aria-label={t("map.map")}>
     <div class="frame">
-      <div class="list-head">
-        <h2 class="h2 list-h" id="travels-h">
-          {s["travels"]}
-        </h2>
-        <ViewSwitch
-          label={s["travels"] ?? ""}
-          views={[
-            [t("map.timeline"), ctx.href("studio/"), false],
-            [t("map.map"), ctx.href("studio/map/"), true],
-          ]}
-        />
-      </div>
       {countries.length > 0 ? (
         <>
           <p class="count">
@@ -86,6 +66,7 @@ const pins = countries.flatMap((c) =>
 </Base>
 
 <script>
+  import { everyPage } from "../../scripts/dom";
   import { initMaps } from "../../scripts/map";
-  initMaps();
+  everyPage(initMaps);
 </script>

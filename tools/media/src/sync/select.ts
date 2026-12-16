@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The select rule: which files go, by what Lightroom keeps in them. A file must pass every part
+ * of the rule that is set: at least this many stars, one of these color labels, every one of
+ * these keywords, and none of those. (Lightroom's pick flags stay in its catalog, so they
+ * can't be part of it.)
+ *
+ * @module
+ */
+
+import { type Facts, TAG_GROUPS } from "../meta/facts.ts";
+import type { Flag } from "../shared/args.ts";
+
+/** A select rule; empty, every file passes. */
+export interface Rule {
+  readonly rating?: number;
+  readonly labels?: readonly string[];
+  readonly keywords?: readonly string[];
+  readonly notKeywords?: readonly string[];
+}
+
+/** The flags that set a rule for one run. */
+export const SELECT_FLAGS = {
+  rating: { value: "N+", help: "Only files with at least N stars (3+ is 3, 4 or 5)" },
+  label: { value: "color", multiple: true, help: "Only files with this color label; repeatable" },
+  keyword: {
+    value: "tag",
+    multiple: true,
+    help: "Only files with this keyword or tag; repeatable",
+  },
+  "not-keyword": {
+    value: "tag",
+    multiple: true,
+    help: "Leave out files with this keyword or tag; repeatable",
+  },
+  all: { help: "Every file, whatever the rule says" },
+} as const satisfies Record<string, Flag>;
+
+/** A star rating such as `3+` or `3`; nothing if it isn't one. */
+export const parseRating = (text: string): number | undefined => {
+  const m = /^([0-5])\+?$/.exec(text.trim());
+  return m ? Number(m[1]) : undefined;
+};
+
+/** Every keyword of a file, as `group|name` and as the bare name, in lower case. */
+const keywordsOf = (facts: Facts): Set<string> =>
+  new Set(
+    [
+      ...TAG_GROUPS.flatMap((g) => facts[g].flatMap((t) => [`${g}|${t}`, t])),
+      ...facts.keywords,
+    ].map((k) => k.toLowerCase()),
+  );
+
+/** Whether a file passes a rule. */
+export const passes = (rule: Rule, facts: Facts): boolean => {
+  if (rule.rating !== undefined && (facts.rating ?? 0) < rule.rating) return false;
+  if (
+    rule.labels?.length &&
+    !rule.labels.some((l) => l.toLowerCase() === facts.label?.toLowerCase())
+  )
+    return false;
+  const have = keywordsOf(facts);
+  if (rule.keywords?.some((k) => !have.has(k.toLowerCase()))) return false;
+  return !rule.notKeywords?.some((k) => have.has(k.toLowerCase()));
+};
+
+/** A rule for people: "3+ stars, label Red, not private". */
+export const ruleText = (rule: Rule): string => {
+  const parts = [
+    rule.rating === undefined ? "" : `${rule.rating}+ stars`,
+    rule.labels?.length ? `label ${rule.labels.join(" or ")}` : "",
+    ...(rule.keywords ?? []).map((k) => `keyword ${k}`),
+    ...(rule.notKeywords ?? []).map((k) => `not ${k}`),
+  ].filter((p) => p !== "");
+  return parts.length ? parts.join(", ") : "every file";
+};
+
+/** The rule a run's flags set, or nothing for --all or no select flag at all. */
+export const ruleFromFlags = (
+  flags: Readonly<Record<string, string | boolean | string[] | undefined>>,
+): Rule | undefined => {
+  if (flags["all"] === true) return undefined;
+  const list = (name: string): string[] => (flags[name] as string[] | undefined) ?? [];
+  const rating = flags["rating"] as string | undefined;
+  const stars = rating === undefined ? undefined : parseRating(rating);
+  if (rating !== undefined && stars === undefined)
+    throw new Error(`--rating takes stars such as 3+, not "${rating}"`);
+  const rule: Rule = {
+    ...(stars === undefined ? {} : { rating: stars }),
+    ...(list("label").length ? { labels: list("label") } : {}),
+    ...(list("keyword").length ? { keywords: list("keyword") } : {}),
+    ...(list("not-keyword").length ? { notKeywords: list("not-keyword") } : {}),
+  };
+  return Object.keys(rule).length ? rule : undefined;
+};
