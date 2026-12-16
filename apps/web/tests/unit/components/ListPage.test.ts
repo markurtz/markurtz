@@ -34,14 +34,16 @@ describe("ListPage", { tags: ["sanity"] }, () => {
   test("a page with no list words falls back to the shared ones", async () => {
     const body = await mountSample("ListPage.astro", {
       copy: { title: "Things" },
-      items: [{ card: { kind: "post", post: buildPost() }, year: 2024, text: "a", facets: {} }],
+      items: [
+        { card: { kind: "post", post: buildPost() }, year: 2024, name: "A", text: "a", facets: {} },
+      ],
       noCount: true,
-      countPlain: true,
     });
     expect(body.querySelector("section.section--list")?.getAttribute("aria-label")).toBe(
       fill("list.label", { title: "Things" }),
     );
-    expect(body.querySelector("[data-pinned]")).toBeNull();
-    expect(body.querySelector(".empty-h")?.textContent).toBe(t("list.empty"));
+    expect(body.querySelector("[data-empty] .empty-state-h")?.textContent).toBe(
+      fill("list.none", { noun: t("list.noun") }),
+    );
   });
 });

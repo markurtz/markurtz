@@ -7,6 +7,7 @@ role: Creator
 lang: Python
 year: 2021
 status: Archived
+stars: 2141
 tags:
   - sparsity
 org: neural-magic

@@ -5,13 +5,22 @@ lede: Libraries, tools and apps I've built, open source where I can.
 strings:
   noun: projects
   label: Projects
+  filter-role: Built at
+  chip-role: Built at {value}
+  filter-lang: Language
+  filter-status: Status
+  filter-kind: Kind
 rows:
   filters:
+    - [lang, Python, Python]
+    - [lang, Rust, Rust]
+    - [lang, Java, Java]
     - [status, Active, Active]
+    - [status, Archived, Archived]
+    - [status, Retired, Retired]
     - [kind, library, Libraries]
     - [kind, tool, Tools]
     - [kind, app, Apps]
     - [kind, models, Models]
-    - [status, Archived, Archived]
     - [kind, not-public, Not public]
 ---

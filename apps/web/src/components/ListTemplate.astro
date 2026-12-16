@@ -2,34 +2,37 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The shared list template: a toolbar with the filters as one segmented switch (each
-// option with its count; a section's topics open in a row under it), search and a year menu, all kept in the address. Pinned work sits at the
-// top as small highlight cards; then every item appears at full size in the timeline, each year a
-// large numeral in a left rail beside its cards. A list with nothing in it yet says so in one line,
-// with no toolbar, count or "no matches" message, since there is nothing to search or filter. A
-// group whose items carry sub-groups (Recipes' Mains) gives each its own rows under a smaller
-// heading on the rail; the jump bar still links only the groups.
-import EmptyState from "./EmptyState.astro";
+// The shared list template. One toolbar row: search, a Sort menu (time, A to Z and the list's own
+// sort) and a Filters button that opens one panel of grouped options; several picks in a group
+// widen the list, picks across groups narrow it. Under it the count, the filters in use as chips
+// to remove, and a jump row of the current headings. Then the items in groups down a left rail,
+// headed by whatever the sort groups by: years, letters, star bands, courses. Search, sort and
+// filters live in the address. Without JavaScript every item shows in the opening sort, and Sort
+// and Filters stay out of sight. A list with nothing in it yet says so in one line, with no
+// toolbar; a list whose filters match nothing says so in the same way, with a way to clear them.
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ItemCard from "./ItemCard.astro";
-import JumpBar from "./JumpBar.astro";
 import { useTranslations } from "../i18n/utils";
-import { fill } from "../lib/cards";
+import { fill, fillIn } from "../lib/cards";
 import { unmark } from "../lib/html";
 import {
-  filterCounts,
-  groupMarks,
-  yearMarks,
-  isYear,
+  NAME,
+  OWN,
+  TIME,
+  filterGroups,
   itemAttrs,
+  sortGroups,
+  sortKeys,
+  sortMarks,
+  sortNames,
   timelineGroups,
   viewCls,
-  yearGroups,
-  yearsOf,
+  MIN_JUMPS,
   type Filter,
-  type Group,
   type ListItem,
+  type ListSort,
+  type OwnSort,
 } from "../lib/list";
 
 interface Props {
@@ -37,80 +40,86 @@ interface Props {
   noun: string;
   /** The noun for one item: "repository". */
   one?: string | undefined;
-  /** The filter group's label, when "Filter {noun}" doesn't fit. */
-  filterLabel?: string | undefined;
   items: readonly ListItem[];
   filters?: readonly Filter[] | undefined;
-  /** The groups; one per year by default. */
-  groups?: readonly Group[] | undefined;
+  /** Each filter group's heading, by param. */
+  filterLabels?: Readonly<Record<string, string>> | undefined;
+  /** How each group's chosen options read as chips, with `{value}`, by param. */
+  filterChips?: Readonly<Record<string, string>> | undefined;
+  /** The list's own sort, after time and A to Z. */
+  own?: OwnSort | undefined;
   view?: string | undefined;
-  /** Names for a priority timeline's groups by number, when they aren't years. */
-  names?: Readonly<Record<string, string>> | undefined;
-  pinLabel?: string | undefined;
-  noPins?: boolean | undefined;
   noCount?: boolean | undefined;
-  countPlain?: boolean | undefined;
   /** The icon an empty list shows. */
   icon?: string | undefined;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean | undefined;
-  /** What shows when nothing matches: a heading and a hint with `{clear}` for the clear button. */
-  empty?: readonly [string, string] | undefined;
 }
 
 const t = useTranslations();
 const {
   noun,
   one = noun.replace(/s$/, ""),
-  filterLabel = fill("list.filter", { noun }),
   items,
   filters = [],
-  groups,
+  filterLabels = {},
+  filterChips = {},
+  own,
   view = "grid",
-  names,
-  pinLabel = t("list.pinned"),
-  noPins = false,
   noCount = false,
-  countPlain = false,
   icon,
   ownPages = false,
-  empty = [t("list.empty"), t("list.emptyHint")],
 } = Astro.props;
-const years = yearsOf(items);
-const pinned = noPins ? [] : items.filter((i) => i.pinned);
-const grouped = groups ?? yearGroups(items);
-const seg = filterCounts(items, filters);
-// The sections go in the switch; a section's own topics open in a row under it when it is chosen,
-// so the switch itself never changes.
-const top = seg.filter((f) => !f.parent);
-const subRows = top
-  .map(({ value, label }) => ({
-    parent: value,
-    label,
-    subs: seg.filter((f) => f.parent === value),
-  }))
-  .filter((r) => r.subs.length > 0);
-// A priority timeline fits each year's rows from its items' priorities (src/lib/timeline.ts), and
-// the browser fits them again when a filter leaves fewer.
+const sorts: ListSort[] = [
+  { id: TIME, label: t("sort.new"), phrase: t("sort.newFirst"), time: true },
+  { id: NAME, label: t("sort.az"), phrase: t("sort.azFirst") },
+  ...(own ? [{ ...own, id: OWN }] : []),
+];
+const first = own?.first ? OWN : TIME;
+const opening = sorts.find((s) => s.id === first) as ListSort;
+const keys = sortKeys(items);
+const groups = filterGroups(items, filters, filterLabels, filterChips);
+// The opening sort's groups: a priority timeline fits each group's rows from its items'
+// priorities (src/lib/timeline.ts), and the browser fits them again when the sort or a filter
+// changes what it holds.
 const fitted =
   view === "priority"
-    ? timelineGroups(items, names ? t("list.joinedNames") : t("list.joined"), names)
+    ? timelineGroups(
+        items,
+        keys,
+        first,
+        opening.time ? t("list.joined") : t("list.joinedNames"),
+        opening.subs,
+      )
     : [];
+const plain = view === "priority" ? [] : sortGroups(items, keys, first);
 const marks =
   view === "priority"
-    ? yearMarks(fitted.map((g) => ({ id: `y-${g.year}`, year: g.year, n: g.items.length }))).map(
-        (m, k) => Object.assign(m, { label: fitted[k]?.label.replace(/ to /, "–") ?? m.label }),
-      )
-    : groupMarks(items, grouped);
-const [hintBefore, hintAfter = ""] = empty[1].split("{clear}");
-const count = fill(countPlain ? "list.countPlain" : "list.count", {
+    ? sortMarks(fitted.map((g) => ({ group: 0, label: g.label, id: g.id, items: [] })))
+    : sortMarks(plain);
+const attrs = (i: ListItem): Record<string, string> => itemAttrs(i, keys[items.indexOf(i)] ?? {});
+const count = fill("list.count", {
   n: items.length,
   noun: items.length === 1 ? one : noun,
+  order: opening.phrase,
 });
+// What the browser needs to sort again: each sort's words and its groups' headings.
+const sortData = sorts.map(({ id, phrase, subs, time }) => ({
+  id,
+  name: id === OWN ? own?.id : id,
+  phrase,
+  subs: Boolean(subs),
+  time: Boolean(time),
+  names: sortNames(keys, id),
+}));
+const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one : noun });
 ---
 
 {items.length === 0 ? (
-  <EmptyState title={fill("list.soon", { noun })} icon={icon} />
+  <div class="empty-state">
+    {icon && <Icon name={icon} />}
+    <p class="empty-state-h">{fill("list.soon", { noun })}</p>
+  </div>
 ) : (
   <div
     class="list"
@@ -118,36 +127,11 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
     data-list
     data-noun={noun}
     data-one={one}
-    data-count-plain={countPlain ? "" : undefined}
+    data-view={view}
+    data-first={first}
+    data-sorts={JSON.stringify(sortData)}
   >
-    {pinned.length > 0 && (
-      <section class="pin-band" data-pinned aria-label={unmark(pinLabel)}>
-        <h2 class="pin-h">
-          <Icon name="star" />
-          <Held text={pinLabel} />
-        </h2>
-        <ul class={`view ${pinned[0]?.small ? "sc-grid" : "view--compact"}`} role="list">
-          {pinned.map((i) => (
-            <li>{i.compact && <ItemCard card={i.compact} />}</li>
-          ))}
-        </ul>
-      </section>
-    )}
     <div class="toolbar">
-      {seg.length > 0 && (
-        <div class="seg" role="group" aria-label={filterLabel}>
-          <a href="?" aria-current="true">
-            {t("list.all")}
-            <i>{items.length}</i>
-          </a>
-          {top.map(({ param, value, label, n }) => (
-            <a href={`?${param}=${value}`} data-param={param} data-value={value}>
-              <Held text={label} />
-              <i>{n}</i>
-            </a>
-          ))}
-        </div>
-      )}
       <form class="search-box tb-search" data-search role="search" method="get">
         <label class="vh" for="q">
           {fill("list.search", { noun })}
@@ -161,67 +145,102 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
           autocomplete="off"
         />
       </form>
-      <slot name="tools" />
-      <div class="select" hidden={Boolean(names)}>
-        <label class="vh" for="year">
-          {t("list.year")}
+      <div class="select tb-sort" data-js hidden>
+        <label for="sort">
+          <span class="tb-sort-l">{t("sort.label")}</span>
+          <span class="vh">{t("sort.menu")}</span>
         </label>
-        <select id="year" name="year">
-          <option value="">{t("list.allYears")}</option>
-          {years.map((y) => (
-            <option>{y}</option>
+        <select id="sort" name="sort">
+          {sorts.map((s) => (
+            <option value={s.id === OWN ? own?.id : s.id} selected={s.id === first}>
+              {s.label}
+            </option>
           ))}
         </select>
       </div>
-    </div>
-    {subRows.map(({ parent, label, subs }) => (
-      <div class="seg-row" data-for={parent} inert>
-        <div
-          class="seg-row-in"
-          role="group"
-          aria-label={fill("list.within", { name: unmark(label) })}
+      {groups.length > 0 && (
+        <button
+          class="btn tb-filters"
+          type="button"
+          aria-expanded="false"
+          aria-controls="list-filters"
+          data-js
+          data-filters-open
+          hidden
         >
-          <span class="seg-row-h" aria-hidden="true">
-            <Held text={label} />
-          </span>
-          {subs.map(({ param, value, label: sub, n }) => (
-            <a
-              href={`?section=${parent}&${param}=${value}`}
-              data-param={param}
-              data-value={value}
-              data-parent={parent}
-            >
-              <Held text={sub} />
-              <i>{n}</i>
-            </a>
+          <Icon name="filter" />
+          {t("filter.button")}
+          <i class="tb-n" data-filters-n hidden></i>
+        </button>
+      )}
+      <slot name="tools" />
+    </div>
+    {groups.length > 0 && (
+      <div class="filter-panel" id="list-filters" data-filters hidden>
+        <div class="fp-groups">
+          {groups.map((g) => (
+            <fieldset class="fp-group">
+              <legend class="fp-h">
+                <Held text={g.label} />
+              </legend>
+              <div class="fp-opts">
+                {g.options.map((o) => (
+                  <button
+                    class="chip chip--pick"
+                    type="button"
+                    aria-pressed="false"
+                    data-param={g.param}
+                    data-value={o.value}
+                    data-chip={fillIn(g.chip, { value: unmark(o.label) })}
+                  >
+                    <Held text={o.label} />
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           ))}
         </div>
+        <div class="fp-foot">
+          <button class="btn" type="button" data-filters-clear>
+            {t("filter.clear")}
+          </button>
+          <button class="btn btn--primary" type="button" data-filters-show>
+            {total(items.length)}
+          </button>
+        </div>
       </div>
-    ))}
-    {marks.length >= 3 ? (
-      <div class="tl-row">
-        <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
-          {count}
-        </p>
-        <JumpBar marks={marks} label={names ? t("list.jump") : t("list.jumpYear")} />
-      </div>
-    ) : (
+    )}
+    <div class="tl-row">
       <p class={`count${noCount ? " vh" : ""}`} data-count role="status">
         {count}
       </p>
-    )}
-    {view === "priority" && (
-      <div class="ptl-groups" data-ptl data-names={names && JSON.stringify(names)}>
-        {fitted.map((g) =>
+      <ul class="chips" role="list" aria-label={t("filter.inUse")} data-chips hidden></ul>
+      <nav
+        class="jump tl-links"
+        aria-label={t("list.jump")}
+        data-jumps
+        hidden={marks.length < MIN_JUMPS}
+      >
+        <span class="tl-links-l">{t("list.jump")}</span>
+        {marks.map((m) => (
+          <a href={`#${m.id}`} data-jump={m.id}>
+            {m.label}
+          </a>
+        ))}
+      </nav>
+    </div>
+    <div class="list-groups" data-groups>
+      {view === "priority" &&
+        fitted.map((g) =>
           g.parts ? (
-            <section class="rail rail--subs" id={`y-${g.year}`} data-group aria-label={g.label}>
+            <section class="rail rail--subs" id={g.id} data-group aria-label={g.label}>
               <h2 class="rail-y">{g.label}</h2>
               {g.parts.map((p) => (
                 <div class="rail-sub" data-part>
                   {p.label && <h3 class="rail-s">{p.label}</h3>}
                   <ul class="view view--priority" role="list">
                     {p.items.map(({ item, width, order }) => (
-                      <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
+                      <li {...attrs(item)} data-w={String(width)} data-o={String(order)}>
                         <ItemCard card={item.card} />
                       </li>
                     ))}
@@ -230,11 +249,11 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
               ))}
             </section>
           ) : (
-            <section class="rail" id={`y-${g.year}`} data-group aria-label={g.label}>
+            <section class="rail" id={g.id} data-group aria-label={g.label}>
               <h2 class="rail-y">{g.label}</h2>
               <ul class="view view--priority" role="list">
                 {g.items.map(({ item, width, order }) => (
-                  <li {...itemAttrs(item)} data-w={String(width)} data-o={String(order)}>
+                  <li {...attrs(item)} data-w={String(width)} data-o={String(order)}>
                     <ItemCard card={item.card} />
                   </li>
                 ))}
@@ -242,44 +261,29 @@ const count = fill(countPlain ? "list.countPlain" : "list.count", {
             </section>
           ),
         )}
-      </div>
-    )}
-    {view !== "priority" &&
-      grouped.map(([label, test, v = view, asRail]) => {
-        const inGroup = items.filter(test);
-        const rail = asRail || isYear(label);
-        return (
-          inGroup.length > 0 && (
-            <section
-              class={rail ? "rail" : "group"}
-              id={isYear(label) ? `y-${label}` : undefined}
-              data-group
-              aria-label={unmark(label)}
-            >
-              <h2 class={rail ? "rail-y" : "group-h"}>
-                <Held text={label} />
-              </h2>
-              <ul class={viewCls(v)} role="list">
-                {inGroup.map((i) => (
-                  <li {...itemAttrs(i)}>
-                    <ItemCard card={i.card} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        );
-      })}
+      {plain.map((g) => (
+        <section class="rail" id={g.id} data-group aria-label={unmark(g.label)}>
+          <h2 class="rail-y">
+            <Held text={g.label} />
+          </h2>
+          <ul class={viewCls(view)} role="list">
+            {g.items.map((i) => (
+              <li {...attrs(i)}>
+                <ItemCard card={i.card} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
     <slot name="results" />
-    <div class="empty" data-empty hidden>
-      <p class="empty-h">{empty[0]}</p>
-      <p>
-        {hintBefore}
-        <button class="link-btn" type="button" data-clear>
-          {t("list.clear")}
-        </button>
-        {hintAfter}
-      </p>
+    <div class="empty-state" data-empty hidden>
+      {icon && <Icon name={icon} />}
+      <p class="empty-state-h">{fill("list.none", { noun })}</p>
+      <button class="link-btn empty-state-a" type="button" data-clear>
+        {t("list.clear")}
+        <Icon name="arrow-right" />
+      </button>
     </div>
   </div>
 )}

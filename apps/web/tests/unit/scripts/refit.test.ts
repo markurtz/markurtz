@@ -1,31 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A priority timeline fitted again in the browser: the items a filter left move into fresh year
-// groups by the build's rules (sub-groups under their own headings), and the hidden ones wait
-// outside them.
+// A priority timeline fitted again in the browser: the items a filter left move into fresh groups
+// under the chosen sort, by the build's rules (sub-groups under their own headings), and the
+// hidden ones wait outside them.
 import { describe, expect, test } from "vitest";
-import { initList, refitTimeline } from "../../../src/scripts/list";
+import { initList, refitTimeline, type SortInfo } from "../../../src/scripts/list";
+
+const TIME: SortInfo = { id: "new", name: "new", phrase: "", subs: false, time: true, names: {} };
 
 const card = (
   id: string,
-  year: number,
+  group: number,
   p?: number,
   hidden = false,
   sub?: readonly [string, number],
 ): HTMLElement => {
   const li = document.createElement("li");
   li.id = id;
-  li.dataset["year"] = String(year);
+  li.setAttribute("data-k-new", `${group} 0`);
+  li.setAttribute("data-k-own", `${group} 0`);
   if (p) li.dataset["p"] = String(p);
   if (sub) [li.dataset["sub"], li.dataset["sr"]] = [sub[0], String(sub[1])];
   li.hidden = hidden;
   return li;
 };
-
-/** Whether the element with this id is hidden. */
-const hidden = (id: string): boolean =>
-  (document.getElementById(id) as HTMLElement).hidden === true;
 
 describe("refitTimeline", { tags: ["sanity"] }, () => {
   test("fits the shown items into year groups and holds the hidden ones apart", () => {
@@ -38,7 +37,7 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
       card("old", 2020),
       card("older", 2019, 2),
     ];
-    refitTimeline(box, items);
+    refitTimeline(box, items, TIME);
     const groups = [...box.querySelectorAll("section")];
     expect(groups.map((g) => [g.id, g.getAttribute("aria-label")])).toEqual([
       ["y-2024", "2024"],
@@ -72,9 +71,17 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
       card("ribs", 100, 1, true, ["Pork", 2]),
       card("beans", 99),
     ];
-    refitTimeline(box, items);
+    refitTimeline(box, items, {
+      ...TIME,
+      id: "own",
+      name: "course",
+      time: false,
+      subs: true,
+      names: { "100": "Mains", "99": "Sides" },
+    });
     const [mains, sides] = [...box.querySelectorAll("section")] as HTMLElement[];
     expect(mains?.className).toBe("rail rail--subs");
+    expect(mains?.id).toBe("g-mains");
     expect(sides?.className).toBe("rail");
     expect(sides?.querySelector("[data-part]")).toBeNull();
     const parts = [...(mains as HTMLElement).querySelectorAll(":scope > [data-part]")];
@@ -88,37 +95,19 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
       ["Chicken", [["thighs", "0"]]],
       ["Beef", [["chili", "0"]]],
     ]);
-    expect(mains?.querySelector(":scope > h2")?.textContent).toBe("100");
-  });
-
-  test("a filter that empties a hand-made sub-group hides it, and its group when all are", () => {
-    document.body.innerHTML = `<div data-list><input id="q">
-<section data-group id="g1"><div data-part id="p1"><ul><li data-item data-year="1" data-text="beef">B</li></ul></div>
-<div data-part id="p2"><ul><li data-item data-year="1" data-text="chicken">C</li></ul></div></section>
-<section data-group id="g2"><div data-part id="p3"><ul><li data-item data-year="1" data-text="pork">P</li></ul></div></section></div>`;
-    initList();
-    const input = document.getElementById("q") as HTMLInputElement;
-    input.value = "beef";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    expect([hidden("p1"), hidden("p2"), hidden("g1"), hidden("p3"), hidden("g2")]).toEqual([
-      false,
-      true,
-      false,
-      true,
-      true,
-    ]);
-    history.replaceState(null, "", location.pathname);
+    expect(mains?.querySelector(":scope > h2")?.textContent).toBe("Mains");
   });
 
   test("a list with a priority timeline fits it again whenever its filters change", () => {
-    document.body.innerHTML = `<div data-list><input id="q"><div data-ptl><section data-group><ul>
-<li data-item data-year="2024" data-p="3" data-text="iceland">Iceland</li>
-<li data-item data-year="2024" data-text="egypt">Egypt</li></ul></section></div></div>`;
+    document.body.innerHTML = `<div data-list data-view="priority"><input id="q"><div data-groups>
+<section data-group><ul>
+<li data-item data-k-new="2024 0" data-p="3" data-text="iceland">Iceland</li>
+<li data-item data-k-new="2024 1" data-text="egypt">Egypt</li></ul></section></div></div>`;
     initList();
     const input = document.getElementById("q") as HTMLInputElement;
     input.value = "egypt";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    const shown = [...document.querySelectorAll<HTMLElement>("[data-ptl] section li")];
+    const shown = [...document.querySelectorAll<HTMLElement>("[data-groups] section li")];
     expect(shown.map((li) => [li.textContent, li.dataset["w"]])).toEqual([["Egypt", "3"]]);
     history.replaceState(null, "", location.pathname);
   });

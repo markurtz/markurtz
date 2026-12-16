@@ -29,8 +29,7 @@ describe("blog/index.astro", { tags: ["sanity"] }, () => {
     expect(card(body, "Sparsifying for Better ResNet-50")).toContain("Read on Medium");
     expect(card(body, "Sparsifying for Better ResNet-50")).toContain(">Mar 2021<");
     expect(card(body, "Landlord wouldn&#39;t let me hang")).toContain("Read on Reddit");
-    expect(
-      body.match(/<section class="pin-band"[\s\S]*?<\/section>/)?.[0].match(/<article/g),
-    ).toHaveLength(3);
+    // No Featured band: every post sits in the list once.
+    expect(body).not.toContain("pin-band");
   });
 });

@@ -3,6 +3,7 @@ order: 3
 title: Pet shelf
 desc: "A pet station with a custom fountain that flows from the cat's bowl down to the dog's."
 year: 2024
+type: woodworking
 img: lab/projects/pet-shelf/01
 tags:
   - furniture

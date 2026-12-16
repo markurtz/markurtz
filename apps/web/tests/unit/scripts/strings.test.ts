@@ -9,8 +9,8 @@ import { resetStrings, uiText } from "../../../src/scripts/strings";
 describe("uiText", { tags: ["sanity"] }, () => {
   test("reads the page's strings and fills their slots; a missing slot is empty", () => {
     expect(uiText("copy.done")).toBe("Copied");
-    expect(uiText("list.yearPart", { year: 2024 })).toBe("year 2024");
-    expect(uiText("list.yearPart")).toBe("year ");
+    expect(uiText("filter.remove", { name: "Rust" })).toBe("Remove filter: Rust");
+    expect(uiText("filter.remove")).toBe("Remove filter: ");
   });
 
   test("a page without the block, or without a key, shows the key", () => {

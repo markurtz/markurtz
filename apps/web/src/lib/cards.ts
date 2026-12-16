@@ -36,7 +36,11 @@ const t = useTranslations();
 
 /** An interface string with `{name}` slots filled in. */
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
-  t(key).replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
+  fillIn(t(key), values);
+
+/** Fills a page's own words, such as "Built at {value}", the way `fill` fills the site's. */
+export const fillIn = (text: string, values: Record<string, string | number>): string =>
+  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /**
  * A profile elsewhere, by its service's name in src/site.config.ts.
@@ -360,14 +364,16 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
 };
 
 /**
- * The posts a page's blog strip shows: the section's own (the page's sub-section first), then
- * the newest from elsewhere, four in all.
+ * The posts a page's closing row shows, Latest from the blog: the newest of its tab (its
+ * sub-section), then, while there are fewer than three, the newest of its section, then the
+ * newest of all.
  */
 export const stripPosts = (section: string, sub = ""): string[] => {
-  const mine = content.posts.filter((p) => p.section === section);
+  const tab = (p: Post): boolean => p.section === section && (!sub || p.sub === sub);
+  const mine = (p: Post): boolean => p.section === section && !tab(p);
   return [
-    ...mine.filter((p) => !sub || p.sub === sub),
-    ...mine.filter((p) => sub && p.sub !== sub),
+    ...newest(content.posts.filter(tab)),
+    ...newest(content.posts.filter(mine)),
     ...newest(content.posts.filter((p) => p.section !== section)),
   ]
     .slice(0, 3)

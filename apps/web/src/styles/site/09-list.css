@@ -111,134 +111,143 @@
 }
 
 /* ---------- list template ---------- */
+/* One toolbar row: search takes the room, then Sort and Filters; on a phone search takes a row and
+   Sort and Filters share the next */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin-right: auto;
-  padding: 4px;
-  border-radius: calc(var(--radius-md) + 4px);
-  background: var(--color-surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-.seg a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-md);
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.seg a:hover {
-  color: var(--color-ink);
-}
-.seg a[aria-current] {
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow:
-    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
-    0 0 0 1px var(--color-line);
-}
-.seg i {
-  font: 500 0.75rem/1 var(--font-mono);
-  font-style: normal;
-  color: var(--color-ink-muted);
+  gap: 10px;
+  margin-bottom: 14px;
 }
 .toolbar .tb-search {
-  flex: 0 1 260px;
-}
-/* A section's topics: a row that opens under the switch, tied to it by a teal line on its left */
-.seg-row {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.2s ease,
-    opacity 0.2s ease,
-    margin 0.2s ease;
-}
-.seg-row[data-open] {
-  grid-template-rows: 1fr;
-  margin: -4px 0 16px;
-  opacity: 1;
-}
-.seg-row-in {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 4px;
-  min-height: 0;
-  overflow: hidden;
-  padding-left: 14px;
-  border-left: 2px solid var(--color-accent-fill);
-}
-.seg-row-h {
-  margin-right: 6px;
-  color: var(--color-ink-muted);
-  font: 500 0.75rem/1 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.seg-row a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  color: var(--color-ink-muted);
-  font-size: 0.85rem;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.seg-row a:hover {
-  color: var(--color-ink);
-}
-.seg-row a[aria-current] {
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow: 0 0 0 1px var(--color-line);
-}
-.seg-row i {
-  font: 500 0.75rem/1 var(--font-mono);
-  font-style: normal;
-  color: var(--color-ink-muted);
-}
-@media (prefers-reduced-motion: reduce) {
-  .seg-row {
-    transition: none;
-  }
+  flex: 1 1 320px;
 }
 .toolbar .search-box input,
-.toolbar .select select {
+.toolbar .select select,
+.toolbar .tb-filters {
   height: 46px;
 }
-.toolbar > .tb-search:first-child {
-  flex: 1 1 260px;
+.tb-sort {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tb-sort-l {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: var(--color-ink);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+.toolbar .tb-sort select {
+  min-width: 190px;
+  padding-left: 62px;
+  font-size: 0.95rem;
+}
+.tb-filters {
+  gap: 8px;
+  padding: 0 18px;
+}
+.tb-filters .icon {
+  width: 16px;
+  height: 16px;
+}
+.tb-n {
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-fill);
+  color: var(--color-bg);
+  font: 600 0.72rem/1.2 var(--font-mono);
+  font-style: normal;
+  text-align: center;
+}
+.tb-filters[aria-expanded="true"] {
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 1px var(--color-mark);
 }
 @media (max-width: 600px) {
   .toolbar .tb-search {
     flex: 1 1 100%;
   }
-  .toolbar .select {
-    flex: 1 1 100%;
+  .tb-sort,
+  .toolbar .tb-filters {
+    flex: 1 1 0;
+    justify-content: center;
   }
-  .seg {
-    width: 100%;
+  .toolbar .tb-sort select {
+    min-width: 0;
   }
+}
+/* The Filters panel: every group side by side, its picks as chips; several picks in a group are
+   allowed, and the button says how many results the picks give before it closes the panel */
+.filter-panel {
+  margin: 0 0 16px;
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.fp-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 20px 32px;
+}
+.fp-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fp-h {
+  margin-bottom: 10px;
+  padding: 0;
+  color: var(--color-ink-muted);
+  font: 500 0.75rem/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fp-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fp-opts .chip--pick[aria-pressed="true"] {
+  border-color: var(--color-accent-fill);
+  background: var(--color-accent-fill);
+  color: var(--color-bg);
+}
+.fp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+/* Filters in use, beside the count: each a chip that removes itself */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chip--off {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+}
+.chip--off::after {
+  content: "×";
+  margin-left: 2px;
+  color: var(--color-ink-muted);
+  font-size: 1rem;
+  line-height: 1;
 }
 .search-box {
   position: relative;
@@ -314,27 +323,6 @@
   width: 16px;
   height: 16px;
   color: var(--color-mark);
-}
-
-/* Pinned work in a tinted band; then each year as a large numeral in a left rail */
-.pin-band {
-  padding: clamp(16px, 2.4vw, 28px);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--color-mark) 9%, transparent);
-}
-.pin-h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  color: var(--color-link);
-  font-size: 0.95rem;
-  font-weight: 650;
-  letter-spacing: 0;
-}
-.pin-h .icon {
-  width: 16px;
-  height: 16px;
 }
 
 /* Highlights: small cards in the pinned band */
@@ -492,21 +480,6 @@
     margin-top: 12px;
   }
 }
-.empty {
-  margin-top: 24px;
-  padding: 48px 24px;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  text-align: center;
-  color: var(--color-ink-muted);
-}
-.empty-h {
-  margin-bottom: 4px;
-  color: var(--color-ink);
-  font-size: 1.1rem;
-  font-weight: 650;
-}
-
 /* A list with nothing in it yet: centered where the timeline would be */
 .empty-state {
   display: grid;
@@ -538,10 +511,6 @@
   font-weight: 600;
 }
 
-/* Pinned band first on list pages, 24px above the filters (Professional final picks) */
-.list > .pin-band {
-  margin-bottom: 24px;
-}
 .rc-cite {
   margin-left: auto;
 }
@@ -580,6 +549,46 @@
   margin-top: 0;
 }
 
+/* A segmented switch: an album's Photos and Map, a recipe's units and scale, the client gallery's
+   filters */
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-right: auto;
+  padding: 4px;
+  border-radius: calc(var(--radius-md) + 4px);
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.seg a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.seg a:hover {
+  color: var(--color-ink);
+}
+.seg a[aria-current] {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  box-shadow:
+    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
+    0 0 0 1px var(--color-line);
+}
+.seg i {
+  font: 500 0.75rem/1 var(--font-mono);
+  font-style: normal;
+  color: var(--color-ink-muted);
+}
 /* Client gallery toolbar: the list pages' toolbar, with filter menus in place of search */
 .seg button {
   display: inline-flex;
