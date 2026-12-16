@@ -167,6 +167,8 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(entryFor(now, 2, MADE, before, "keep").tags).toEqual({ subject: ["ice"] });
     expect(entryFor(now, 2, MADE, before, "replace").tags).toEqual({ subject: ["penguin"] });
     expect(madeOf(entryFor(now, 2, MADE, before, "add"))).toEqual(MADE);
+    const sized = { ...before, priority: 2, bytes: 1234 } as RecordFile;
+    expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2, bytes: 1234 });
   });
 
   test("a picture with no alt text, or a draft before, stays a draft", () => {

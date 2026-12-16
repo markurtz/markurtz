@@ -101,6 +101,35 @@ export interface Made {
   readonly preview: string;
 }
 
+/** The fields sync works out for a picture each run; any other field is left as it was. */
+const SET_BY_SYNC = new Set([
+  "n",
+  "kind",
+  "name",
+  "fingerprint",
+  "version",
+  "draft",
+  "width",
+  "height",
+  "widths",
+  "taken",
+  "place",
+  "camera",
+  "lens",
+  "exposure",
+  "title",
+  "caption",
+  "alt",
+  "tags",
+  "credit",
+  "license",
+  "preview",
+]);
+
+/** A record file's fields that sync doesn't set. */
+const kept = (before: RecordFile | undefined): Partial<RecordFile> =>
+  Object.fromEntries(Object.entries(before ?? {}).filter(([k]) => !SET_BY_SYNC.has(k)));
+
 /** A field only when it has a value. */
 const some = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
   value === undefined ? {} : ({ [key]: value } as { [P in K]: V });
@@ -124,6 +153,8 @@ export const entryFor = (
   const word = (k: "title" | "caption" | "alt"): string | undefined => p.facts[k] ?? before?.[k];
   const alt = word("alt");
   const base: RecordFile = {
+    // What sync doesn't set, such as a size set by hand, stays as the record had it.
+    ...kept(before),
     n,
     kind: "image",
     name: p.name,
