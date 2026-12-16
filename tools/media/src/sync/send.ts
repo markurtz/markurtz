@@ -53,7 +53,9 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { count, EXIT } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
 import { paths, text, withExifTool } from "../shared/run.ts";
+import { clientFromEnv } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
+import { sendGallery } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import { MADE, makeCopies, versionFor, type Copies } from "./make/image.ts";
 import { makeCover, MADE_PDF } from "./make/pdf.ts";
@@ -428,21 +430,25 @@ const andText = (items: readonly string[]): string =>
 
 const run = async (ctx: Context): Promise<number> => {
   const { output, flags } = ctx;
-  if (flags["dev"] === true)
-    throw new UsageError(
-      "public pictures have one bucket, so sync has no --dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
-      HINT,
-    );
   const mode = text(flags, "tags-mode") ?? "add";
   if (!(TAG_MODES as readonly string[]).includes(mode))
     throw new UsageError(`--tags-mode is add, keep or replace, not "${mode}"`, HINT);
   const target = targetOf(text(flags, "to"), ctx.words);
-  if (target.path !== undefined && parseItemPath(target.path)?.kind === "gallery")
+  const gallery = target.path !== undefined && parseItemPath(target.path)?.kind === "gallery";
+  if (flags["dev"] === true && !gallery)
     throw new UsageError(
-      "client galleries don't go through sync yet: use mise run //tools/media:gallery --make <folder>",
+      "public pictures have one bucket, so only client galleries take --dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
       HINT,
     );
   const files = gather(paths(target.words, HINT));
+  if (gallery) {
+    const client = clientFromEnv(flags["dev"] === true);
+    const r = await withExifTool((tool) =>
+      sendGallery(ctx, tool, client, files, target.path as string),
+    );
+    output.result({ storage: client.name, items: [r] });
+    return EXIT.ok;
+  }
   const storage = storageFromEnv();
   const results = await withExifTool(async (tool) => {
     const places = new Gazetteer(tool);

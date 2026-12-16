@@ -107,3 +107,32 @@ describe("the sticky line", { tags: ["regression"] }, () => {
     expect(q('[data-jump="part-b"]').hasAttribute("aria-current")).toBe(false);
   });
 });
+
+describe("a gallery's films", { tags: ["sanity"] }, () => {
+  test("show their poster with a play mark and length, and hand the viewer their copies", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p2"
+        ? Object.assign({}, p, {
+            file: "toast.mov",
+            film: { copies: [1080, 2160], duration: "1:05" },
+          })
+        : p.id === "p3"
+          ? Object.assign({}, p, { film: { copies: [1080], duration: "0:09" } })
+          : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    const tile = q('[data-photo="p2"]');
+    const a = tile.querySelector<HTMLAnchorElement>("a[data-lightbox]") as HTMLAnchorElement;
+    expect(a.dataset["film"]).toMatch(/photo\/p2\/film-1080$/);
+    expect(a.dataset["filmBig"]).toMatch(/photo\/p2\/film-2160$/);
+    expect(q('[data-photo="p3"] a[data-lightbox]').dataset["filmBig"]).toBeUndefined();
+    const play = tile.querySelector<HTMLElement>(".cg-play") as HTMLElement;
+    expect(play.hidden).toBe(false);
+    expect(play.textContent).toContain("1:05");
+    expect(tile.querySelector("img")?.alt).toBe("Film 2 of Alex and Sam");
+    expect(tile.querySelector("[data-photo-dl]")?.getAttribute("aria-label")).toBe(
+      "Download this film",
+    );
+    expect(q('[data-photo="p1"] .cg-play').hidden).toBe(true);
+  });
+});

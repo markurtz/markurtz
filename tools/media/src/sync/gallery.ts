@@ -1,0 +1,642 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * `media sync <folder> --to gallery <name>`: sends a folder of photos to a client gallery in the
+ * private bucket. Nothing about a client enters the repo: the gallery's `gallery.json` is its
+ * record, with each photo's fingerprint, and `runs.json` beside it keeps what each run did.
+ *
+ * Every photo goes unless the run passes a select rule. Each new photo gets a grid size, a viewer
+ * size and the 600×315 share crop, and its original goes up as it is; new photos join a new dated
+ * delivery, so a later run adds a delivery. A photo gone from the folder is reported as missing and
+ * stays in the gallery (`media sync remove` takes it out). The zip for "Download all" is made again
+ * whenever the photos change, while the folder has every one of them.
+ *
+ * The folder's `gallery.yaml` gives the title, date, parts of the day and tags; without one the
+ * gallery is titled after the folder, dated by its first photo and has one part.
+ *
+ * @module
+ */
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join } from "node:path";
+import sharp from "sharp";
+import { parse } from "yaml";
+import { z } from "zod";
+import {
+  entryFiles,
+  keys,
+  SIZES,
+  type Delivery,
+  type Film,
+  type Gallery,
+  type Photo,
+} from "@markurtz/media-contract/gallery";
+import { GALLERY_ID } from "@markurtz/media-contract/token";
+import { OUTCOMES, type Outcome } from "@markurtz/media-contract/records";
+import { folderTitle } from "../catalog/new.ts";
+import { shown } from "../meta/engine.ts";
+import { Gazetteer } from "../meta/places.ts";
+import { type Context, UsageError } from "../shared/args.ts";
+import { goAhead } from "../shared/ask.ts";
+import { type Client, readJson, runsKey, writeJson } from "../shared/client.ts";
+import type { ExifTool } from "../shared/exiftool.ts";
+import { count } from "../shared/output.ts";
+import { pool } from "../shared/pool.ts";
+import type { Storage } from "../storage.ts";
+import { makeFilm, type Probe } from "./make/video.ts";
+import { readFolder } from "./read.ts";
+import type { Upload } from "./record.ts";
+import { passes, ruleFromFlags, ruleText, type Rule } from "./select.ts";
+
+/** The file a gallery's folder describes itself in. */
+export const GALLERY_YAML = "gallery.yaml";
+/** The grid size's longest edge, in pixels. */
+const THUMB_EDGE = 640;
+/** The viewer size's longest edge, in pixels. */
+const WEB_EDGE = 2048;
+/** The preview crop chat apps show: small and fixed, at the 1.91:1 shape they expect. */
+export const CROP = { width: 600, height: 315 } as const;
+const THUMB_QUALITY = 76;
+const WEB_QUALITY = 82;
+const CROP_QUALITY = 78;
+/** Photos prepared and sent at once. */
+const POOL = 4;
+/** The largest zip one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
+export const ZIP_LIMIT_BYTES = 4.9 * 1024 ** 3;
+/** Content types for the originals, by extension. */
+const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+};
+/** Pictures sharp can't read, so they need exporting first. */
+const UNSIZED = /\.(?:hei[cf]|dng)$/i;
+
+/** Tags a part, a range or one photo can set. Never required. */
+const tags = z.object({
+  who: z.array(z.string().min(1)).optional(),
+  where: z.string().min(1).optional(),
+  kind: z.string().min(1).optional(),
+});
+
+/** gallery.yaml: the title, date and parts of the day with the first photo of each, and any tags. */
+export const gallerySchema = z.object({
+  title: z.string().min(1),
+  place: z.string().min(1).optional(),
+  date: z.iso.date(),
+  /** The photo on the gallery's card; the first photo when left out. */
+  cover: z.string().optional(),
+  /** Parts of the day, in order, each starting at its `from` photo. */
+  parts: z.array(tags.extend({ title: z.string().min(1), from: z.string().min(1) })).min(1),
+  /** Tags for one photo (`DSC_0101.jpg`) or a range (`DSC_0100.jpg..DSC_0150.jpg`), overriding the part's. */
+  photos: z.record(z.string(), tags).optional(),
+});
+export type GalleryYaml = z.infer<typeof gallerySchema>;
+
+/** One photo of the gallery to be: in the folder, or only in the gallery (missing). */
+export interface Shot {
+  /** Its file name. */
+  readonly file: string;
+  /** Local wall time, YYYY-MM-DDTHH:MM:SS. */
+  readonly taken: string;
+  /** Its fingerprint. */
+  readonly fp: string;
+  /** Its pixel size, once known. */
+  readonly w: number;
+  readonly h: number;
+  /** A film's copies and length, once known. */
+  readonly film?: Film | undefined;
+  /** The gallery's photo it was. */
+  readonly before?: Photo | undefined;
+}
+
+/** A gallery or photo id from text: lowercase, dashes. */
+export const idOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+
+/** A photo id from its file name, unique among those taken. */
+export const photoId = (file: string, taken: ReadonlySet<string>): string => {
+  const base = idOf(basename(file, extname(file))) || "photo";
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+};
+
+/** Whether a gallery.yaml key names this file: the file itself, or a range `A..B` holding it. */
+export const keyMatches = (key: string, file: string): boolean => {
+  const [from, to] = key.split("..");
+  if (to === undefined) return key === file;
+  return (
+    file.localeCompare(from as string, "en", { numeric: true }) >= 0 &&
+    file.localeCompare(to, "en", { numeric: true }) <= 0
+  );
+};
+
+/** A capture time as the gallery keeps it: `YYYY-MM-DDTHH:MM:SS`. */
+export const wallTime = (taken: string): string => taken.slice(0, 19).replace(" ", "T");
+
+/** The gallery.yaml a folder without one gets: its name, its first day, one part. */
+export const defaultYaml = (folder: string, shots: readonly Shot[]): GalleryYaml => {
+  const first = shots.toSorted((a, b) => a.taken.localeCompare(b.taken))[0] as Shot;
+  const title = folderTitle(basename(folder)) || basename(folder);
+  return { title, date: first.taken.slice(0, 10), parts: [{ title, from: first.file }] };
+};
+
+/** The folder's gallery.yaml, checked; undefined when it has none. */
+export const readYaml = (folder: string): GalleryYaml | undefined => {
+  const file = join(folder, GALLERY_YAML);
+  if (!existsSync(file)) return undefined;
+  const checked = gallerySchema.safeParse(parse(readFileSync(file, "utf8")));
+  if (!checked.success)
+    throw new Error(
+      `${shown(file)}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
+    );
+  return checked.data;
+};
+
+/**
+ * The gallery: the shots in capture order, split into parts at each part's first photo, tagged by
+ * part, then range, then single photo, each in its delivery. A shot that was a photo keeps its id
+ * and delivery; new shots join a new delivery dated `today`.
+ */
+export const galleryOf = (
+  id: string,
+  yaml: GalleryYaml,
+  shots: readonly Shot[],
+  previous: Gallery | undefined,
+  today: string,
+): Gallery => {
+  const ordered = shots.toSorted(
+    (a, b) =>
+      a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
+  );
+  // A part whose first photo isn't here yet waits for a later delivery; the first part must be.
+  const starts = new Map<string, number>();
+  yaml.parts.forEach((part, i) => {
+    if (ordered.some((s) => s.file === part.from)) starts.set(part.from, i);
+  });
+  if (!starts.has(yaml.parts[0]?.from as string))
+    throw new Error(
+      `${GALLERY_YAML}: the first part starts at ${yaml.parts[0]?.from}, which isn't in the folder`,
+    );
+  const firsts = [...starts.keys()].map((file) => ordered.findIndex((s) => s.file === file));
+  if (firsts.some((at, i) => i > 0 && at <= (firsts[i - 1] as number)))
+    throw new Error(`${GALLERY_YAML}: the parts' first photos must be in capture order`);
+  const partIds = new Set<string>();
+  const parts = yaml.parts.map((p) => {
+    const partId = photoId(p.title, partIds);
+    partIds.add(partId);
+    return { id: partId, title: p.title };
+  });
+
+  const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
+  const newDelivery = String(Math.max(0, ...deliveries.map((d) => Number(d.id) || 0)) + 1);
+  if (ordered.some((s) => !s.before)) deliveries.push({ id: newDelivery, date: today });
+  const ids = new Set(ordered.flatMap((s) => (s.before ? [s.before.id] : [])));
+  // Ranges first, then single photos, so the more specific key wins.
+  const keyed = Object.entries(yaml.photos ?? {}).toSorted(
+    ([a], [b]) => Number(b.includes("..")) - Number(a.includes("..")),
+  );
+  let partIndex = 0;
+  const photos: Photo[] = ordered.map((shot) => {
+    partIndex = starts.get(shot.file) ?? partIndex;
+    const part = yaml.parts[partIndex] as GalleryYaml["parts"][number];
+    let pid = shot.before?.id;
+    if (pid === undefined) {
+      pid = photoId(shot.file, ids);
+      ids.add(pid);
+    }
+    const t = { who: part.who, where: part.where, kind: part.kind };
+    for (const [key, value] of keyed) if (keyMatches(key, shot.file)) Object.assign(t, value);
+    return Object.assign(
+      {
+        id: pid,
+        taken: shot.taken,
+        w: shot.w,
+        h: shot.h,
+        part: (parts[partIndex] as { id: string }).id,
+        delivery: shot.before?.delivery ?? newDelivery,
+        file: shot.file,
+        fp: shot.fp,
+      },
+      shot.film ? { film: shot.film } : {},
+      t.who?.length ? { who: t.who } : {},
+      t.where ? { where: t.where } : {},
+      t.kind ? { kind: t.kind } : {},
+    );
+  });
+  const coverFile = yaml.cover ?? (ordered[0] as Shot).file;
+  const cover = photos.find((p) => p.file === coverFile);
+  if (!cover) throw new Error(`${GALLERY_YAML}: the cover ${yaml.cover} isn't in the folder`);
+  return Object.assign({ id, title: yaml.title }, yaml.place ? { place: yaml.place } : {}, {
+    date: yaml.date,
+    cover: cover.id,
+    parts: parts.filter((p) => photos.some((ph) => ph.part === p.id)),
+    deliveries: deliveries.filter((d) => photos.some((p) => p.delivery === d.id)),
+    photos,
+  });
+};
+
+/** One file's place in a gallery run. */
+export interface GalleryStep {
+  readonly outcome: Outcome;
+  /** The file in the folder; none when it is missing. */
+  readonly upload?: Upload;
+  /** The gallery's photo it was; none when it is new. */
+  readonly before?: Photo;
+}
+
+/**
+ * What a run does to each file: by fingerprint first (same, or renamed), then by name
+ * (re-edited, or details changed for a photo sent before fingerprints were kept), else new; a
+ * gallery photo the folder lacks is missing. A same photo whose files are not all in the bucket is
+ * repaired.
+ */
+export const galleryDiff = (
+  uploads: readonly Upload[],
+  previous: Gallery | undefined,
+  hosted: ReadonlySet<string>,
+): GalleryStep[] => {
+  const photos = previous?.photos ?? [];
+  const byFp = new Map(photos.filter((p) => p.fp).map((p) => [p.fp as string, p]));
+  const byName = new Map(photos.map((p) => [p.file, p]));
+  const used = new Set<string>();
+  const steps: GalleryStep[] = uploads.map((u) => {
+    const sameFp = byFp.get(u.fingerprint);
+    const before = sameFp && !used.has(sameFp.id) ? sameFp : byName.get(u.name);
+    if (!before || used.has(before.id)) return { outcome: "new", upload: u };
+    used.add(before.id);
+    const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
+    if (before.fp === undefined) return { outcome: "details changed", upload: u, before };
+    if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
+    if (!whole) return { outcome: "repaired", upload: u, before };
+    return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
+  });
+  for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
+  return steps;
+};
+
+/** Whether an outcome sends the photo's files. */
+const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
+
+/** What sending an entry learns: its pixel size, and a film's copies and length. */
+export interface Sent {
+  readonly w: number;
+  readonly h: number;
+  readonly film?: Film;
+}
+
+/**
+ * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
+ * the photo, a film's from its poster frame, after its 1080p (and 4K) copies.
+ */
+export const sendPhoto = async (
+  storage: Storage,
+  gallery: string,
+  photo: string,
+  u: Pick<Upload, "file" | "kind" | "probe">,
+): Promise<Sent> => {
+  const { file } = u;
+  let film: (Film & { w: number; h: number }) | undefined;
+  let still = file;
+  if (u.kind === "video") {
+    const made = await makeFilm(file, u.probe as Probe);
+    for (const c of made.copies)
+      // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
+      await storage.put(keys.film(gallery, photo, c.copy), { path: c.file }, "video/mp4");
+    film = {
+      copies: made.copies.map((c) => c.copy),
+      duration: made.duration,
+      w: made.width,
+      h: made.height,
+    };
+    still = made.poster;
+  }
+  const image = sharp(still).rotate();
+  const [thumb, web, crop] = await Promise.all([
+    image
+      .clone()
+      .resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: THUMB_QUALITY })
+      .toBuffer(),
+    image
+      .clone()
+      .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: WEB_QUALITY })
+      .toBuffer({ resolveWithObject: true }),
+    image
+      .clone()
+      .resize(CROP.width, CROP.height, { fit: "cover", position: "attention" })
+      .jpeg({ quality: CROP_QUALITY, mozjpeg: true })
+      .toBuffer(),
+  ]);
+  await storage.put(keys.size(gallery, "thumb", photo), thumb, SIZES.thumb.type);
+  await storage.put(keys.size(gallery, "web", photo), web.data, SIZES.web.type);
+  await storage.put(keys.size(gallery, "crop", photo), crop, SIZES.crop.type);
+  await storage.put(
+    keys.original(gallery, photo),
+    { path: file },
+    ORIGINAL_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
+  );
+  if (film) return { w: film.w, h: film.h, film: { copies: film.copies, duration: film.duration } };
+  const meta = await sharp(file).metadata();
+  const sideways = (meta.orientation ?? 1) >= 5;
+  return {
+    w: (sideways ? meta.height : meta.width) as number,
+    h: (sideways ? meta.width : meta.height) as number,
+  };
+};
+
+/**
+ * Zips the originals, uncompressed (photos don't compress), and puts it up as "Download all".
+ *
+ * @returns Whether it went up; a zip over the single-upload limit doesn't.
+ */
+export const sendZip = async (
+  storage: Storage,
+  gallery: string,
+  files: readonly string[],
+  limit = ZIP_LIMIT_BYTES,
+): Promise<boolean> => {
+  const dir = mkdtempSync(join(tmpdir(), "gallery-zip-"));
+  try {
+    const zip = join(dir, `${gallery}.zip`);
+    execFileSync("zip", ["-0", "-j", "-q", zip, ...files]);
+    if (statSync(zip).size > limit) return false;
+    await storage.put(keys.zip(gallery), { path: zip }, "application/zip");
+    return true;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/** A run as runs.json keeps it. */
+export interface GalleryRun {
+  readonly at: string;
+  readonly command: string;
+  readonly counts: Partial<Record<Outcome, number>>;
+  readonly files: Record<string, Outcome>;
+}
+
+/** The counts as words: "2 new, 1 re-edited, 40 same". */
+const countsText = (steps: readonly GalleryStep[]): string =>
+  OUTCOMES.map((o) => [o, steps.filter((s) => s.outcome === o).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([o, n]) => `${n} ${o}`)
+    .join(", ") || "no photos";
+
+/** What a gallery run did, for --json. */
+export interface GalleryResult {
+  readonly path: string;
+  readonly rule: string;
+  readonly counts: Partial<Record<Outcome, number>>;
+  readonly kept: string[];
+  readonly sent: boolean;
+}
+
+/**
+ * Sends a folder's photos to a client gallery.
+ *
+ * @param ctx The command's context.
+ * @param tool The run's exiftool.
+ * @param client Where galleries live.
+ * @param files The folder's files.
+ * @param path The gallery's page path, `studio/clients/<name>`.
+ * @param today The new delivery's date, for the tests.
+ */
+export const sendGallery = async (
+  ctx: Context,
+  tool: ExifTool,
+  client: Client,
+  files: readonly string[],
+  path: string,
+  today = new Date().toISOString().slice(0, 10),
+): Promise<GalleryResult> => {
+  const { output, flags } = ctx;
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  if (!GALLERY_ID.test(id))
+    throw new Error(`${id}: a gallery's name is lowercase letters, digits and dashes`);
+  const folder = dirname(files[0] as string);
+  const { storage } = client;
+  // Every photo goes, unless the run names a rule.
+  const rule: Rule = flags["all"] === true ? {} : (ruleFromFlags(flags) ?? {});
+  const ruled = Object.keys(rule).length > 0;
+  const read = await readFolder(
+    { tool, places: new Gazetteer(tool) },
+    files.filter((f) => basename(f) !== GALLERY_YAML),
+  );
+  const left: string[] = [...read.kept];
+  const uploads: Upload[] = [];
+  for (const u of read.uploads)
+    if (u.kind !== "image" && u.kind !== "video")
+      left.push(`${shown(u.file)}: a client gallery takes pictures and films only, so it stays`);
+    else if (UNSIZED.test(u.name)) left.push(`${shown(u.file)}: export it as a JPEG to send it`);
+    else if (!u.facts.taken)
+      left.push(`${shown(u.file)}: it has no capture time; set one with media meta fix`);
+    else if (!passes(rule, u.facts))
+      left.push(`${shown(u.file)}: it doesn't pass ${ruleText(rule)}`);
+    else uploads.push(u);
+  const kept = left.toSorted();
+
+  const previous = await readJson<Gallery>(storage, keys.gallery(id));
+  const hosted = new Set(await storage.list(`galleries/${id}/`));
+  const steps = galleryDiff(uploads, previous, hosted);
+  const counts: Partial<Record<Outcome, number>> = {};
+  for (const s of steps) counts[s.outcome] = (counts[s.outcome] ?? 0) + 1;
+  const result = (sent: boolean): GalleryResult => ({
+    path,
+    rule: ruled ? ruleText(rule) : "every picture",
+    counts,
+    kept,
+    sent,
+  });
+
+  output.line(`${path} ← ${shown(folder)} (${client.name})`);
+  if (ruled) output.line(`  rule: ${ruleText(rule)}`);
+  for (const s of steps)
+    if (s.outcome !== "same")
+      output.line(
+        `  ${s.outcome.padEnd(15)}  ${s.upload?.name ?? (s.before as Photo).file}${s.outcome === "renamed" ? ` (was ${(s.before as Photo).file})` : ""}`,
+      );
+  for (const k of kept) output.line(`  kept    ${k}`);
+  const missing = steps.filter((s) => s.outcome === "missing");
+  if (missing.length)
+    output.line(
+      `  ${count(missing.length, "photo")} not in the folder stay in the gallery; to take them out: media sync remove ${path} <file names>`,
+    );
+  if (!previous && !uploads.length) {
+    output.summary(`${path}: no photos to send.`);
+    return result(false);
+  }
+
+  const shots: Shot[] = steps.map((s) =>
+    s.upload
+      ? {
+          file: s.upload.name,
+          taken: wallTime(s.upload.facts.taken as string),
+          fp: s.upload.fingerprint,
+          w: s.before?.w ?? 0,
+          h: s.before?.h ?? 0,
+          film: s.before?.film,
+          before: s.before,
+        }
+      : {
+          file: (s.before as Photo).file,
+          taken: (s.before as Photo).taken,
+          fp: (s.before as Photo).fp ?? "",
+          w: (s.before as Photo).w,
+          h: (s.before as Photo).h,
+          film: (s.before as Photo).film,
+          before: s.before,
+        },
+  );
+  const yaml = readYaml(folder) ?? defaultYaml(folder, shots);
+  // Checked before anything goes up: a bad gallery.yaml stops the run here.
+  galleryOf(id, yaml, shots, previous, today);
+  const todo = steps.filter((s) => s.outcome !== "same" && s.outcome !== "missing");
+  const up = todo.filter((s) => sends(s.outcome));
+  if (!todo.length && previous && hosted.has(keys.zip(id))) {
+    output.summary(`${path}: ${countsText(steps)}. Nothing to send.`);
+    return result(false);
+  }
+  const question = `Send ${count(up.length, "photo")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its gallery` : ""}?`;
+  if (!(await goAhead(ctx, question))) {
+    output.summary(
+      `${path}: ${countsText(steps)}. ${flags["dry-run"] === true ? "Dry run: nothing was sent." : "Nothing sent."}`,
+    );
+    return result(false);
+  }
+
+  // New photos get their ids from the gallery, then their files go up before gallery.json does,
+  // so the Worker never lists a photo whose files aren't there yet.
+  const planned = galleryOf(id, yaml, shots, previous, today);
+  const sized = new Map<string, Sent>();
+  const bar = output.progress(up.length, "sent");
+  await pool(up, POOL, async (s) => {
+    const u = s.upload as Upload;
+    const photo = planned.photos.find((p) => p.file === u.name) as Photo;
+    sized.set(u.name, await sendPhoto(storage, id, photo.id, u));
+    bar.tick(u.name);
+  });
+  bar.done();
+  const gallery = galleryOf(
+    id,
+    yaml,
+    shots.map((s) => Object.assign({}, s, sized.get(s.file))),
+    previous,
+    today,
+  );
+  // An old zip goes first: until the new one is up, "Download all" goes photo by photo.
+  const changed = todo.some((s) => s.outcome !== "details changed" && s.outcome !== "repaired");
+  if (changed) await storage.delete(keys.zip(id));
+  await writeJson(storage, keys.gallery(id), gallery);
+  let zipNote = "";
+  if (changed || !hosted.has(keys.zip(id)))
+    if (missing.length)
+      zipNote = ` "Download all" goes photo by photo until the folder has every photo again.`;
+    else if (
+      !(await sendZip(
+        storage,
+        id,
+        uploads.map((u) => u.file),
+      ))
+    )
+      /* v8 ignore next -- a zip this big can't be made in a test; sendZip's own test covers the limit */
+      zipNote = ` The zip is over ${Math.floor(ZIP_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so "Download all" goes photo by photo.`;
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const run: GalleryRun = {
+    at: `${new Date().toISOString().slice(0, 19)}Z`,
+    command: ctx.line ?? "media sync",
+    counts,
+    files: Object.fromEntries(
+      steps.map((s) => [s.upload?.name ?? (s.before as Photo).file, s.outcome]),
+    ),
+  };
+  await writeJson(storage, runsKey(id), [run, ...runs]);
+  output.summary(
+    `${path}: ${countsText(steps)}. Sent ${count(up.length, "photo")}.${zipNote}${previous ? "" : ` Make its client link with: media catalog link ${path}`}`,
+  );
+  return result(true);
+};
+
+/**
+ * Takes named photos out of a gallery: they leave gallery.json first, then their files go at once
+ * (a client's photos never wait for a clean-up), and so does the zip, which held them.
+ *
+ * @returns The photos taken out.
+ */
+export const removePhotos = async (
+  ctx: Context,
+  client: Client,
+  path: string,
+  names: readonly string[],
+): Promise<Photo[] | undefined> => {
+  const { output } = ctx;
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  const { storage } = client;
+  const gallery = await readJson<Gallery>(storage, keys.gallery(id));
+  if (!gallery) throw new Error(`${path} has no gallery in ${client.name}`);
+  if (!names.length)
+    throw new UsageError(
+      "name the photos to remove, by file name: nothing goes unnamed",
+      "media sync remove --help",
+    );
+  const gone = [
+    ...new Set(
+      names.map((w) => {
+        const p = gallery.photos.find((x) => x.file.toLowerCase() === w.toLowerCase());
+        if (!p) throw new UsageError(`${path} has no photo ${w}`, "media sync remove --help");
+        return p;
+      }),
+    ),
+  ];
+  if (gone.length === gallery.photos.length)
+    throw new UsageError(
+      `that is every photo in ${path}: to remove the whole gallery, use media catalog remove ${path}`,
+      "media sync remove --help",
+    );
+  for (const p of gone) output.line(`  removed  ${p.file}`);
+  if (
+    !(await goAhead(
+      ctx,
+      `Remove ${count(gone.length, "photo")} from ${path}? Their files are deleted at once.`,
+    ))
+  )
+    return undefined;
+  const out = new Set(gone.map((p) => p.id));
+  const photos = gallery.photos.filter((p) => !out.has(p.id));
+  const parts = new Set(photos.map((p) => p.part));
+  const deliveries = new Set(photos.map((p) => p.delivery));
+  await writeJson(storage, keys.gallery(id), {
+    ...gallery,
+    cover: out.has(gallery.cover) ? (photos[0] as Photo).id : gallery.cover,
+    parts: gallery.parts.filter((p) => parts.has(p.id)),
+    deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
+    photos,
+  });
+  await pool([keys.zip(id), ...gone.flatMap((p) => entryFiles(id, p))], POOL, (k) =>
+    storage.delete(k),
+  );
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const run: GalleryRun = {
+    at: `${new Date().toISOString().slice(0, 19)}Z`,
+    command: ctx.line ?? "media sync remove",
+    counts: { removed: gone.length },
+    files: Object.fromEntries(gone.map((p) => [p.file, "removed" as const])),
+  };
+  await writeJson(storage, runsKey(id), [run, ...runs]);
+  return gone;
+};

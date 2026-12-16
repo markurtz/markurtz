@@ -22,7 +22,19 @@ export interface Delivery {
   readonly date: string;
 }
 
-/** One photo. */
+/** The film copies a gallery's film can have, by their short side in pixels. */
+export const GALLERY_FILM_COPIES = [1080, 2160] as const;
+export type FilmCopy = (typeof GALLERY_FILM_COPIES)[number];
+
+/** What a film adds to its entry: its copies and its length. Its sizes are made from its poster. */
+export interface Film {
+  /** Its H.264 copies: 1080, and 2160 for a 4K film. */
+  readonly copies: readonly FilmCopy[];
+  /** Its length, as m:ss. */
+  readonly duration: string;
+}
+
+/** One photo, or one film (with `film`, its sizes made from its poster frame). */
 export interface Photo {
   /** Its id, which names its files in the bucket. */
   readonly id: string;
@@ -37,6 +49,10 @@ export interface Photo {
   readonly delivery: string;
   /** The original's file name, for its download. */
   readonly file: string;
+  /** A sha256 of the original's pixels, which the media command matches photos by. */
+  readonly fp?: string;
+  /** Set for a film. */
+  readonly film?: Film;
   readonly who?: readonly string[];
   readonly where?: string;
   readonly kind?: string;
@@ -77,7 +93,23 @@ export const keys = {
     `galleries/${g}/${size}/${photo}.${SIZES[size].ext}`,
   original: (g: string, photo: string): string => `galleries/${g}/original/${photo}`,
   zip: (g: string): string => `galleries/${g}/all.zip`,
+  film: (g: string, photo: string, copy: FilmCopy): string =>
+    `galleries/${g}/film/${photo}-${copy}p.mp4`,
 };
+
+/** A film copy's name in a link's address: `film-1080`, `film-2160`. */
+export const filmSize = (copy: FilmCopy): string => `film-${copy}`;
+
+/** The copy a `film-<n>` address names, when the entry has it. */
+export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>
+  photo.film?.copies.find((c) => filmSize(c) === size);
+
+/** Every file of one entry in the bucket: its sizes, its original and a film's copies. */
+export const entryFiles = (g: string, photo: Photo): string[] => [
+  keys.original(g, photo.id),
+  ...(Object.keys(SIZES) as Size[]).map((s) => keys.size(g, s, photo.id)),
+  ...(photo.film?.copies ?? []).map((c) => keys.film(g, photo.id, c)),
+];
 
 /**
  * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts and

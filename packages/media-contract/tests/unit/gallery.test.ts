@@ -3,7 +3,16 @@
 
 // Where a gallery's files live in the bucket, and the part of a gallery one link sees.
 import { describe, expect, test } from "vitest";
-import { keys, PHOTO_ID, viewOf, type Gallery } from "../../src/gallery";
+import {
+  entryFiles,
+  filmCopyOf,
+  filmSize,
+  keys,
+  PHOTO_ID,
+  viewOf,
+  type Gallery,
+  type Photo,
+} from "../../src/gallery";
 
 const photo = (id: string, part: string, delivery: string) =>
   ({ id, part, delivery, taken: "2026-06-14T14:00:00", w: 3, h: 2, file: `${id}.jpg` }) as const;
@@ -54,5 +63,36 @@ describe("viewOf", { tags: ["sanity"] }, () => {
   test("the cover stays when the set has it, and a set with no photo left keeps the name of it", () => {
     expect(viewOf(GALLERY, ["p2", "p1"]).cover).toBe("p1");
     expect(viewOf(GALLERY, ["gone"])).toMatchObject({ cover: "p1", photos: [], parts: [] });
+  });
+});
+
+describe("films", { tags: ["sanity"] }, () => {
+  const still: Photo = { id: "p1", taken: "", w: 3, h: 2, part: "a", delivery: "1", file: "a.jpg" };
+  const film: Photo = {
+    ...still,
+    id: "f1",
+    file: "f.mov",
+    film: { copies: [1080, 2160], duration: "0:30" },
+  };
+
+  test("name their copies in the bucket and in a link's address", () => {
+    expect(keys.film("g", "f1", 2160)).toBe("galleries/g/film/f1-2160p.mp4");
+    expect(filmSize(1080)).toBe("film-1080");
+    expect(filmCopyOf(film, "film-2160")).toBe(2160);
+    expect(filmCopyOf(film, "film-720")).toBeUndefined();
+    expect(filmCopyOf(still, "film-1080")).toBeUndefined();
+  });
+
+  test("an entry's files: its sizes and original, and a film's copies", () => {
+    expect(entryFiles("g", still)).toEqual([
+      "galleries/g/original/p1",
+      "galleries/g/thumb/p1.webp",
+      "galleries/g/web/p1.webp",
+      "galleries/g/crop/p1.jpg",
+    ]);
+    expect(entryFiles("g", film).slice(-2)).toEqual([
+      "galleries/g/film/f1-1080p.mp4",
+      "galleries/g/film/f1-2160p.mp4",
+    ]);
   });
 });
