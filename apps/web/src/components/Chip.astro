@@ -45,7 +45,12 @@ const classes = [
 const Tag = href ? "a" : "span";
 ---
 
-<Tag class={classes} href={href} rel={href ? (rel ?? (external ? "noopener" : undefined)) : undefined} title={label}>
+<Tag
+  class={classes}
+  href={href}
+  rel={href ? (rel ?? (external ? "noopener" : undefined)) : undefined}
+  title={label}
+>
   {logo ? (
     <LogoTile logo={logo} icon={pic ?? "book"} cls="chip-pic" />
   ) : pic ? (
