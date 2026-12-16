@@ -229,7 +229,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
         ))}
       </nav>
     </div>
-    <div class="list-groups" data-groups>
+    <div class="list-groups" data-groups data-words={opening.time ? undefined : ""}>
       {view === "priority" &&
         fitted.map((g) =>
           g.parts ? (

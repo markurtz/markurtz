@@ -37,6 +37,7 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
   test("lists every item under its year, with a jump row, the count and a Sort menu", async () => {
     const body = await mountSample("ListTemplate.astro", { noun: "posts", items: four });
     expect(ids(body, "section.rail")).toEqual(["y-2024", "y-2023", "y-2022", "y-2021"]);
+    expect(body.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(false);
     const jump = body.querySelector(".tl-row nav.jump") as HTMLElement;
     expect(jump.hidden).toBe(false);
     expect([...jump.querySelectorAll("[data-jump]")].map((a) => a.textContent)).toEqual([
@@ -127,6 +128,8 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
       own: { id: "course", label: "By course", phrase: "by course", first: true },
     });
     expect(ids(body, "section.rail")).toEqual(["g-mains", "g-sides"]);
+    // Word headings, not years, take the smaller style.
+    expect(body.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(true);
     const sorts = [...body.querySelectorAll<HTMLOptionElement>("#sort option")];
     expect(sorts.map((o) => [o.value, o.selected])).toEqual([
       ["new", false],

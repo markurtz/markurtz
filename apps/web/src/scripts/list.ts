@@ -296,6 +296,7 @@ export const initList = (): void => {
       el.hidden = !ok;
       if (ok) shown++;
     }
+    box?.toggleAttribute("data-words", !sort.time);
     if (box && view === "priority") refitTimeline(box, items, sort);
     else if (box) regroup(box, items, sort, view);
     const on = [...facets].flatMap(([k, vs]) => vs.map((v) => [k, v] as const));

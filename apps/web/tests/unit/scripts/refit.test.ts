@@ -109,6 +109,7 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     const shown = [...document.querySelectorAll<HTMLElement>("[data-groups] section li")];
     expect(shown.map((li) => [li.textContent, li.dataset["w"]])).toEqual([["Egypt", "3"]]);
+    expect(document.querySelector("[data-groups]")?.hasAttribute("data-words")).toBe(false);
     history.replaceState(null, "", location.pathname);
   });
 });
