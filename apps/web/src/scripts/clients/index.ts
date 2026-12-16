@@ -143,6 +143,15 @@ const actions = (
         p.keepFocus();
       },
     ],
+    [
+      "[data-select]",
+      (b) => {
+        // Select shows every photo's tick, for picking without hovering.
+        const on = b.getAttribute("aria-pressed") !== "true";
+        b.setAttribute("aria-pressed", String(on));
+        p.root.classList.toggle("is-picking", on);
+      },
+    ],
     ["[data-sel-share]", () => sheet?.open([...state.selected])],
     ["[data-sel-download]", (_, s) => downloadEach(p, s, [...state.selected])],
     ["[data-share-view]", () => sheet?.open(anyOn(p) ? shown(p).map((x) => x.id) : null)],

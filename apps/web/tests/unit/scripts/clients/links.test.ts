@@ -45,9 +45,9 @@ describe("links you've made", { tags: ["sanity"] }, () => {
     q("[data-to-gallery]").click();
     q('[data-photo="p1"] .pick').click();
     q("[data-open-links]").click();
-    expect(q("[data-selbar]").hidden).toBe(true);
+    expect(q("[data-dock='pick']").hidden).toBe(true);
     q("[data-to-gallery]").click();
-    expect(q("[data-selbar]").hidden).toBe(false);
+    expect(q("[data-dock='pick']").hidden).toBe(false);
     expect(visible()).toHaveLength(4);
   });
 

@@ -211,6 +211,11 @@ export const recordFileSchema = z.strictObject({
   credit: text.optional(),
   license: text.optional(),
   preview: preview.optional(),
+  /**
+   * How large a picture shows in its album's grid of three columns: 1 (the default) one column, 2
+   * two, 3 the whole row. A portrait picture is at most two columns wide.
+   */
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
 });
 
 /** One run of the media command that changed the record. */

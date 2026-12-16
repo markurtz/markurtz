@@ -369,6 +369,7 @@ const imageOf = (path: string, f: RecordFile): Image => ({
   camera: f.camera,
   lens: f.lens,
   exposure: f.exposure,
+  priority: f.priority,
 });
 
 /** A film as the pages see it: a film that is not a draft has its size, copies and length. */

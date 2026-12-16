@@ -23,6 +23,7 @@ import {
   clock,
   ingredientAs,
   readSet,
+  resetCook,
   shoppingList,
   timerMs,
   type CookRecipe,
@@ -153,6 +154,7 @@ const setVisibility = (v: DocumentVisibilityState): void => {
 
 beforeEach(() => {
   localStorage.clear();
+  resetCook();
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
@@ -304,12 +306,37 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     expect(readSet()).toEqual([]);
   });
 
-  test("a store that refuses to save says nothing", () => {
+  test("a store that refuses to save leaves the dock working until the page is left", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
     expect(() => addToDock(RECIPE)).not.toThrow();
-    expect(readSet()).toEqual([]);
+    expect(readSet()).toEqual([RECIPE.slug]);
+    expect(localStorage.getItem(SET_KEY)).toBeNull();
+  });
+
+  test("a store that fills up keeps what it already saved, beside what it couldn't", () => {
+    addToDock(BEANS);
+    localStorage.setItem(TIMERS_KEY, JSON.stringify({ "beans-t0": { what: "Beans", end: 5 } }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    addToDock(RECIPE);
+    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans", "cake"]);
+    expect(readTimers()).toEqual({ "beans-t0": { what: "Beans", end: 5 } });
+    // Once it saves again, the store is read as before.
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+    removeFromDock("cake");
+    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
+    expect(readSet()).toEqual(["beans"]);
+  });
+
+  test("a store that refuses to read leaves the dock working until the page is left", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    addToDock(RECIPE);
+    expect(readSet()).toEqual([RECIPE.slug]);
   });
 });
 
@@ -450,9 +477,14 @@ describe("the dock", { tags: ["sanity"] }, () => {
     // The bar's button opens it again where it was; Esc closes it.
     page.openBtn.click();
     expect(page.count()).toBe(`${TITLE} · ${fill("recipe.step", { n: 2, total: 3 })}`);
+    // Open, the page behind it can't be reached; what the dock says is still heard.
+    const behind = $("[data-rc-cook]").closest("article") as HTMLElement;
+    expect(behind.inert).toBe(true);
+    expect($<HTMLElement>("[data-dock-live]").inert).not.toBe(true);
     expect(key(page.sheet, "a").defaultPrevented).toBe(false);
     expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
+    expect(behind.inert).toBe(false);
     // Closing what is closed, or with focus elsewhere, leaves focus alone.
     page.openBtn.click();
     page.openBtn.click();
@@ -469,6 +501,19 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(request).toHaveBeenCalledTimes(1);
     $<HTMLButtonElement>("[data-dock-close]").click();
     expect(locks[0]?.release).toHaveBeenCalled();
+  });
+
+  test("a timer started on the page puts its recipe in the dock, so the dock can show it", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const page = await openRecipe();
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]').click();
+    expect(readSet()).toEqual(["garlic-green-beans"]);
+    expect(page.dock.hidden).toBe(false);
+    expect(page.sheet.hidden).toBe(true);
+    expect(page.runs()).toHaveLength(1);
+    // A second one doesn't add it again.
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
+    expect(readSet()).toEqual(["garlic-green-beans"]);
   });
 
   test("timers run from the dock or the page, ring wherever you are and clear from the dock", async () => {

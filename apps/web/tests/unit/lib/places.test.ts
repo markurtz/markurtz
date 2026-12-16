@@ -5,7 +5,7 @@
 // pages, and the addresses of each.
 import { describe, expect, test } from "vitest";
 import type { Work } from "../../../src/lib/content";
-import { albumMapPath, countriesOf, placeHref, placePath, placesOf } from "../../../src/lib/places";
+import { countriesOf, placeHref, placePath, placesOf } from "../../../src/lib/places";
 import { buildWork } from "../../helpers/builders";
 
 const a = buildWork({
@@ -52,6 +52,5 @@ describe("places", { tags: ["sanity"] }, () => {
     );
     expect(placesOf(a, countries).map((p) => p.place.name)).toEqual(["Rome", "Naples"]);
     expect(placesOf(c, countries)).toEqual([]);
-    expect(albumMapPath({ slug: "a" })).toBe("studio/albums/a/map/");
   });
 });

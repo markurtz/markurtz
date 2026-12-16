@@ -51,6 +51,9 @@ const copyPick = async (share: HTMLElement, pick: HTMLElement): Promise<void> =>
   const before = button.dataset["label"] ?? say.textContent ?? "";
   button.dataset["label"] = before;
   say.textContent = ok ? (pick.dataset["done"] as string) : uiText("copy.failed");
+  // The button's own name stays "Share …", so screen readers hear what happened here.
+  // ShareButton.astro writes it beside the menu.
+  ($("[data-share-live]", share) as HTMLElement).textContent = say.textContent;
   button.classList.add("is-said");
   clearTimeout(timers.get(button));
   timers.set(

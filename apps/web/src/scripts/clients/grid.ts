@@ -10,7 +10,7 @@
  */
 
 import type { Gallery, Part, Photo } from "@markurtz/media-contract/gallery";
-import { ratioClass } from "../../lib/ratio";
+import { gridClass, ratioClass } from "../../lib/ratio";
 import { $, $$ } from "../dom";
 import { anyOn, drawActive, drawMenu, shown } from "./filter";
 import { clock, day, image, type Portal } from "./page";
@@ -37,7 +37,7 @@ export interface Grid {
 const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   const { title } = s.gallery;
   const li = p.tpl("tile");
-  li.className = ratioClass(photo.w / photo.h);
+  li.className = `${ratioClass(photo.w / photo.h)} ${gridClass(photo.w / photo.h)}`;
   li.dataset["photo"] = photo.id;
   const a = $<HTMLAnchorElement>("a[data-lightbox]", li) as HTMLAnchorElement;
   a.href = photoUrl(s, photo.id, "web");
@@ -96,10 +96,11 @@ const railSection = (
   h.className = "rail-y ptl-y";
   h.append(part.title, hours, sub);
   const ul = document.createElement("ul");
-  ul.className = "gallery";
+  ul.className = "gallery pgrid";
   ul.setAttribute("role", "list");
   ul.append(...tiles);
   const wrap = document.createElement("div");
+  wrap.className = "pg-box";
   wrap.append(ul);
   section.append(h, wrap);
   return section;
@@ -237,17 +238,20 @@ export const makeGrid = (p: Portal): Grid => {
       state.session?.link.whole === true && !on ? p.t("downloadAll") : downloadLabel(n);
     const shareView = $("[data-share-view]", root);
     if (shareView) {
-      shareView.textContent = on ? p.t("shareThese", { n }) : p.t("share");
+      p.el("[data-share-label]").textContent = on ? p.t("shareThese", { n }) : p.t("share");
       shareView.hidden = n === 0;
     }
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
+    // A view-only share link has no ticks to show, so no Select either.
+    p.el("[data-select]").hidden = p.isShare && !p.canDownload();
 
     root.classList.toggle("has-sel", selected.size > 0);
-    p.el("[data-selbar]").hidden = selected.size === 0;
+    // The selection lives in the dock at the foot of the window.
+    p.el("[data-dock='pick']").hidden = selected.size === 0;
+    document.documentElement.classList.toggle("has-dock", selected.size > 0);
     p.el("[data-sel-count]").textContent = p.t("selected", { n: selected.size });
-    const selDownload = p.el("[data-sel-download]");
-    selDownload.hidden = !p.canDownload();
-    selDownload.textContent = downloadLabel(selected.size);
+    p.el("[data-sel-download]").hidden = !p.canDownload();
+    p.el("[data-sel-download-label]").textContent = downloadLabel(selected.size);
     measure();
     onScroll();
   };

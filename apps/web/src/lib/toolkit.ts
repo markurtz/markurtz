@@ -9,6 +9,8 @@
  */
 
 import { gearKey } from "@markurtz/media-contract/gear";
+
+export { gearKey };
 import type { Toolkit } from "./content/schema";
 
 type Section = Toolkit["sections"][number];

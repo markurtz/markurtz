@@ -691,6 +691,8 @@ export interface Image {
   readonly camera?: string | undefined;
   readonly lens?: string | undefined;
   readonly exposure?: RecordFile["exposure"];
+  /** How large it shows in its album's grid: 1 (the default), 2 or 3 columns. */
+  readonly priority?: RecordFile["priority"];
 }
 
 /** One film as pages show it. */

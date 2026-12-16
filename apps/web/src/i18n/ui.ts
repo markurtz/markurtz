@@ -151,7 +151,6 @@ export const ui = {
     "map.group": "{n} places close together. Zoom in.",
     "map.timeline": "Timeline",
     "map.map": "Map",
-    "map.photos": "Photos",
     "map.every": "Every place",
     "map.in": "Places in {country}",
     "map.line":
@@ -302,6 +301,7 @@ export const ui = {
     "studio.desc": "{title}: moments from my trip to {place}.",
     "studio.descMany": "{title}: moments from {place}.",
     "studio.factsLabel": "About this album",
+    "studio.tabs": "Parts of this album",
     "studio.note": "Everything on this page is licensed CC BY-NC.",
     "studio.relatedTitle": "More from the studio",
     "studio.seeAll": "More from the studio",

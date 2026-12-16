@@ -89,8 +89,10 @@ export const findPortal = (filters: Filters): Portal | undefined => {
     show(view) {
       const wasHere = root.contains(document.activeElement);
       for (const v of $$("[data-view]", root)) v.hidden = v.dataset["view"] !== view;
-      // The selection bar belongs to the gallery; the selection waits there for the way back.
-      el("[data-selbar]").hidden = view !== "gallery" || state.selected.size === 0;
+      // The selection's dock belongs to the gallery; the selection waits there for the way back.
+      const docked = view === "gallery" && state.selected.size > 0;
+      el("[data-dock='pick']").hidden = !docked;
+      document.documentElement.classList.toggle("has-dock", docked);
       box.hidden = true;
       if (wasHere) keepFocus();
       scrollTo(0, 0);

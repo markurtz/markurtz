@@ -3,10 +3,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One Studio work's page: the details view with its first photo behind the title (a film-only album
-// leads with its film), one row of chips for where, when and the gear, Share, its story, its Photos
-// and Map switch, every photo by day (the cover photo first among them, as photo 1), and more work.
+// leads with its film), one row of chips for where, when and the gear, Share, its story, then
+// Timeline and Map as tabs: every photo by day in the album grid (the cover photo first among them,
+// as photo 1), and its places on the map with their list; then more work.
 import type { GetStaticPaths } from "astro";
 import DetailChips from "../../../../components/DetailChips.astro";
+import DetailTabs from "../../../../components/DetailTabs.astro";
 import DetailTop from "../../../../components/DetailTop.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
@@ -17,14 +19,16 @@ import ShareButton from "../../../../components/ShareButton.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
 import StudioUp from "../../../../components/StudioUp.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
-import ViewSwitch from "../../../../components/ViewSwitch.astro";
+import PlaceList from "../../../../components/PlaceList.astro";
+import StudioMap from "../../../../components/StudioMap.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
 import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
 import { content, type Work } from "../../../../lib/content";
 import { pageContext } from "../../../../lib/html";
-import { albumMapPath, placesOf } from "../../../../lib/places";
+import { fit } from "../../../../lib/map";
+import { placeHref, placesOf, type Country } from "../../../../lib/places";
 import { comingSoon, itemLinks, photoAlt, storyDays, workPath } from "../../../../lib/studio";
 
 export const getStaticPaths = (() =>
@@ -39,8 +43,29 @@ const links = itemLinks(ctx, s);
 const first = coverKey(s);
 const film = s.film ? ctx.film(s.film.key) : null;
 const filmLink = links("film");
-// The album's map, when it has a place on it.
+// The album's map, when it has a place on it: a pin for each place, and the list of them under
+// their countries.
 const places = placesOf(s);
+const pins = places.map(({ country, place }) => ({
+  label: country.split ? `${place.name}, ${country.name}` : country.name,
+  href: ctx.href(placeHref(country, place)),
+  pin: place.pin,
+  albums: [s.slug],
+}));
+const visited = new Map<string, Country["places"][number]["pin"][]>();
+for (const { country, place } of places)
+  visited.set(country.name, [...(visited.get(country.name) ?? []), place.pin]);
+const countries: Country[] = [...new Set(places.map((h) => h.country))].map((c) => ({
+  name: c.name,
+  slug: c.slug,
+  split: c.split,
+  places: c.places.filter((p) => p.albums.includes(s)),
+  albums: [s],
+}));
+const tabs = [
+  { id: "timeline", label: t("map.timeline"), icon: "timeline", count: s.photos.length },
+  ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" }] : []),
+];
 const more3 = content.studio
   .filter((o) => o !== s)
   .toSorted((a, b) => b.year - a.year)
@@ -102,30 +127,35 @@ const more3 = content.studio
         </p>
       </div>
     </div>
-    <div class="frame">
-      {places.length > 0 && (
-        <div class="album-views">
-          <ViewSwitch
-            label={s.title}
-            views={[
-              [t("map.photos"), ctx.href(workPath(s)), true],
-              [t("map.map"), ctx.href(albumMapPath(s)), false],
-            ]}
+    <DetailTabs tabs={tabs} label={t("studio.tabs")} />
+    <div class="frame dv-panels">
+      <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
+        {s.yt ? (
+          <div class="detail-video">
+            <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
+          </div>
+        ) : comingSoon(s) ? null : (
+          <PhotoTimeline
+            caption={s.title}
+            moments={storyDays(s.photos, 0)}
+            film={s.film ?? null}
+            alt={(n) => photoAlt(s, n + 1)}
+            links={links}
+            grid
           />
-        </div>
-      )}
-      {s.yt ? (
-        <div class="detail-video">
-          <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
-        </div>
-      ) : comingSoon(s) ? null : (
-        <PhotoTimeline
-          caption={s.title}
-          moments={storyDays(s.photos, 0)}
-          film={s.film ?? null}
-          alt={(n) => photoAlt(s, n + 1)}
-          links={links}
-        />
+        )}
+      </section>
+      {places.length > 0 && (
+        <section class="dv-panel" id="map" aria-label={t("map.map")}>
+          <StudioMap
+            view={fit(pins.map((p) => p.pin))}
+            pins={pins}
+            visited={visited}
+            list="album-places-h"
+            label={s.title}
+          />
+          <PlaceList id="album-places-h" title={t("map.every")} countries={countries} />
+        </section>
       )}
     </div>
     <p class="frame note-line">{t("studio.note")}</p>
@@ -146,3 +176,8 @@ const more3 = content.studio
     </ul>
   </Section>
 </Base>
+
+<script>
+  import { initMaps } from "../../../../scripts/map";
+  initMaps();
+</script>

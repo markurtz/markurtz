@@ -45,7 +45,7 @@ describe("albumChips", { tags: ["sanity"] }, () => {
     expect(chips[0]?.icon).toBe("pin");
   });
 
-  test("the cameras and lenses Toolkit lists stand in for the album's own words, linked there", () => {
+  test("the cameras and lenses Toolkit lists link there; the rest stay as words", () => {
     const s = buildWork({ slug: "hawaii", lenses: "RF50mm" });
     const use = {
       path: "studio/albums/hawaii/",
@@ -53,8 +53,22 @@ describe("albumChips", { tags: ["sanity"] }, () => {
       gear: [{ ...saw, name: "EOS R8", card: "cameras", id: "cameras-eos-r8" }],
     };
     const chips = albumChips(ctx, s, use);
-    expect(texts(chips)).toEqual(["A place", "Jan 1–7, 2024", "EOS R8", "An editor"]);
+    expect(texts(chips)).toEqual([
+      "A place",
+      "Jan 1–7, 2024",
+      "EOS R8",
+      "A camera",
+      "RF50mm",
+      "An editor",
+    ]);
     expect(chips[2]?.href).toBe("toolkit/?for=studio/albums/hawaii#cameras-eos-r8");
+    expect(chips[3]?.href).toBeUndefined();
+    // A name Toolkit lists isn't named twice, however it's written.
+    const named = albumChips(ctx, buildWork({ slug: "hawaii", lenses: "rf50mm " }), {
+      ...use,
+      gear: [{ ...saw, name: "RF50mm", card: "lenses", id: "lenses-rf50mm" }],
+    });
+    expect(texts(named).filter((n) => /50/i.test(n))).toEqual(["RF50mm"]);
     // The real Antarctica album's camera is in Toolkit.
     const antarctica = content.studio.find((w) => w.slug === "antarctica") as Work;
     expect(albumChips(ctx, antarctica).some((c) => c.href?.startsWith("toolkit/"))).toBe(true);

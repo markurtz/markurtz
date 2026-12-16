@@ -52,7 +52,9 @@ strings:
   altFilm: Film {n} of {title}
   pick: Select photo {n}
   selected: "{n} selected"
-  shareSelected: Share these
+  shareSelected: Share
+  select: Select
+  selection: Your selection
   shareGallery: Share the whole gallery
   shareN: Share these {n} photos
   shareOne: Share this photo

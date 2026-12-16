@@ -57,6 +57,8 @@ const files = w.downloads ?? [];
 const entry = await getEntry("projects", w.slug);
 if (!entry) throw new Error(`No project file: src/content/projects/${w.slug}.md`);
 const { Content } = await render(entry);
+/** The Overview only when it has words or a link to show. */
+const overview = Boolean(entry.body?.trim()) || links.length > 0;
 const related = labProjects()
   .filter((o) => o.slug !== w.slug)
   .slice(0, 3);
@@ -77,7 +79,7 @@ const related = labProjects()
     <DetailTabs
       label={t("lab.tabs")}
       tabs={[
-        { id: "overview", label: t("lab.tab.overview"), icon: "book" },
+        ...(overview ? [{ id: "overview", label: t("lab.tab.overview"), icon: "book" }] : []),
         ...(guide.length > 0
           ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" }]
           : []),
@@ -94,18 +96,20 @@ const related = labProjects()
       ]}
     />
     <div class="frame dv-panels">
-      <section class="dv-panel prose" id="overview">
-        {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
-        <Content />
-        {links.map((ext) => (
-          <p>
-            <a class="btn" href={ext.url} rel="noopener">
-              <Held text={ext.label} />
-              <Ext />
-            </a>
-          </p>
-        ))}
-      </section>
+      {overview && (
+        <section class="dv-panel prose" id="overview">
+          {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
+          <Content />
+          {links.map((ext) => (
+            <p>
+              <a class="btn" href={ext.url} rel="noopener">
+                <Held text={ext.label} />
+                <Ext />
+              </a>
+            </p>
+          ))}
+        </section>
+      )}
       {guide.length > 0 && (
         <section class="dv-panel" id="guide" aria-label={t("lab.tab.guide")}>
           <dl class="dv-list">

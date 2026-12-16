@@ -4,7 +4,7 @@
 
 // The dock: one part that holds what you have picked across pages, such as recipes to cook. Hidden
 // until something is in it; then a bar at the foot of the window, and a sheet over the page when
-// opened. Its script fills both and keeps what's in it in this browser.
+// opened, where it has one (its default slot). Its script fills both and keeps what's in it.
 interface Props {
   /** What it holds, for its script: "cook". */
   kind: string;
@@ -22,9 +22,13 @@ const id = `dock-${kind}`;
       <slot name="bar" />
     </div>
   </div>
-  <div class="dock-sheet" id={`${id}-sheet`} data-dock-sheet hidden>
-    <div class="frame dock-sheet-in">
-      <slot />
+  {Astro.slots.has("default") && (
+    <div class="dock-sheet" id={`${id}-sheet`} data-dock-sheet hidden>
+      <div class="frame dock-sheet-in">
+        <slot />
+      </div>
     </div>
-  </div>
+  )}
+  <!-- Outside the sheet, so what it announces is heard with the dock closed too. -->
+  <span class="vh" aria-live="polite" data-dock-live></span>
 </section>
