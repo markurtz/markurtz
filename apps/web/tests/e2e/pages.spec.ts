@@ -6,6 +6,9 @@
 // CSP violation. Home is the smoke test; the rest run on every pull request.
 import { axeViolations, expect, pageTable, sitemapPages, test, watchCsp } from "../helpers/e2e";
 
+// Each page stands alone, so the file's tests share out over every worker.
+test.describe.configure({ mode: "parallel" });
+
 test(
   "the sitemap lists Lab's projects and recipes, and no old Workshop page",
   { tag: "@sanity" },
