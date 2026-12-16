@@ -9,5 +9,7 @@ declare namespace App {
     ctx: import("./lib/html").PageContext;
     /** How many logo tiles the page has drawn, so each one's mask gets an id of its own. */
     logoTiles?: number;
+    /** How many Share menus the page has, so each menu gets an id of its own. */
+    shareIds?: number;
   }
 }
