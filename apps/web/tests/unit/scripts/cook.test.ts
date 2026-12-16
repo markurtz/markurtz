@@ -315,6 +315,22 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     expect(localStorage.getItem(SET_KEY)).toBeNull();
   });
 
+  test("a store that fills up keeps what it already saved, beside what it couldn't", () => {
+    addToDock(BEANS);
+    localStorage.setItem(TIMERS_KEY, JSON.stringify({ "beans-t0": { what: "Beans", end: 5 } }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    addToDock(RECIPE);
+    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans", "cake"]);
+    expect(readTimers()).toEqual({ "beans-t0": { what: "Beans", end: 5 } });
+    // Once it saves again, the store is read as before.
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+    removeFromDock("cake");
+    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
+    expect(readSet()).toEqual(["beans"]);
+  });
+
   test("a store that refuses to read leaves the dock working until the page is left", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");

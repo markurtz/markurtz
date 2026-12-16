@@ -289,5 +289,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-side-open {
   display: block;
+  height: 100%;
   cursor: zoom-in;
 }

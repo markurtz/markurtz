@@ -242,6 +242,8 @@ export const makeGrid = (p: Portal): Grid => {
       shareView.hidden = n === 0;
     }
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
+    // A view-only share link has no ticks to show, so no Select either.
+    p.el("[data-select]").hidden = p.isShare && !p.canDownload();
 
     root.classList.toggle("has-sel", selected.size > 0);
     // The selection lives in the dock at the foot of the window.

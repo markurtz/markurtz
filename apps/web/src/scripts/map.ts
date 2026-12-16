@@ -153,6 +153,8 @@ const initOne = (fig: HTMLElement): void => {
   });
   out?.addEventListener("click", () => go([...home]));
   addEventListener("resize", draw);
+  // A map in a hidden tab is laid out again once it shows, at its real width.
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => draw()).observe(svg);
   draw();
 };
 

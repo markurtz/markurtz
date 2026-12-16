@@ -112,4 +112,23 @@ describe("the map", { tags: ["sanity"] }, () => {
     dispatchEvent(new Event("resize"));
     expect(svg().getAttribute("viewBox")).toBe("0 0 1 1");
   });
+
+  test("a map that changes size, as when its hidden tab shows, is drawn again", () => {
+    let seen: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(fn: () => void) {
+          seen = fn;
+        }
+        observe(): void {}
+      },
+    );
+    document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(0, 0, "a")}</g></svg></figure>`;
+    initMaps();
+    svg().setAttribute("viewBox", "1 2 3 4");
+    seen?.();
+    expect(svg().getAttribute("viewBox")).toBe("0 0 1000 500");
+    vi.unstubAllGlobals();
+  });
 });
