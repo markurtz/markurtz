@@ -1,0 +1,101 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The dock as it holds recipes to cook. Closed: what is in it, where each recipe is or its next
+// timer, and Open. Open: each recipe's current step in large type with Back and Next, every timer,
+// and one shopping list for all of them, with Add another, Clear and Close at the top.
+// src/scripts/cook.ts fills it from what Cook kept in this browser.
+import Icon from "@markurtz/icons/Icon.astro";
+import Dock from "./Dock.astro";
+import { useTranslations } from "../i18n/utils";
+
+const { ctx } = Astro.locals;
+const t = useTranslations();
+---
+
+<Dock kind="cook" label={t("recipe.dockLabel")}>
+  <p slot="bar" class="dock-h">
+    <Icon name="wok" />
+    <span data-dock-title>{t("recipe.dockLabel")}</span>
+  </p>
+  <ul slot="bar" class="dock-status" role="list" data-dock-status></ul>
+  <button
+    slot="bar"
+    class="btn btn--sm dock-open"
+    type="button"
+    data-dock-open
+    aria-expanded="false"
+    aria-controls="dock-cook-sheet"
+  >
+    <Icon name="chevron-down" />
+    {t("recipe.dockOpen")}
+  </button>
+  <div class="dock-top">
+    <h2 class="dock-sheet-h" tabindex="-1" data-dock-heading data-dock-title>
+      {t("recipe.dockLabel")}
+    </h2>
+    <div class="dock-acts">
+      <a class="btn btn--sm" href={ctx.href("lab/recipes/")}>
+        <Icon name="plus" />
+        {t("recipe.addAnother")}
+      </a>
+      <button class="btn btn--sm" type="button" data-dock-clear>
+        {t("recipe.cookClear")}
+      </button>
+      <button class="btn btn--sm" type="button" data-dock-close>
+        <Icon name="chevron-down" />
+        {t("recipe.close")}
+      </button>
+    </div>
+  </div>
+  <div class="dock-grid">
+    <div class="dock-panels" data-dock-panels></div>
+    <section class="dock-card" aria-labelledby="dock-timers-h">
+      <h3 class="dock-k" id="dock-timers-h">
+        {t("recipe.dockTimers")}
+      </h3>
+      <ul class="dock-runs" role="list" data-dock-runs></ul>
+      <p class="muted dock-quiet" data-dock-quiet>
+        {t("recipe.noTimers")}
+      </p>
+    </section>
+    <section class="dock-card" aria-labelledby="dock-shop-h">
+      <h3 class="dock-k" id="dock-shop-h" data-dock-shop-h>
+        {t("recipe.cookShop")}
+      </h3>
+      <p class="muted dock-note" data-dock-shop-note hidden></p>
+      <button class="btn btn--sm" type="button" data-dock-copy>
+        <Icon name="copy" />
+        {t("recipe.copyList")}
+      </button>
+      <ul class="dock-shop" role="list" data-dock-shop></ul>
+    </section>
+  </div>
+  <span class="vh" aria-live="polite" data-dock-live></span>
+  <template data-dock-panel-tpl>
+    <article class="dock-card dock-step" data-dock-panel>
+      <div class="dock-step-top">
+        <p class="dock-k" data-dock-count></p>
+        <button class="dock-x" type="button" data-dock-remove aria-label={t("recipe.cookClear")}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div data-dock-step></div>
+      <p class="dock-uses" data-dock-uses></p>
+      <div class="dock-nav">
+        <button class="btn" type="button" data-dock-prev>
+          <Icon name="arrow-left" />
+          {t("recipe.prev")}
+        </button>
+        <button class="btn btn--primary" type="button" data-dock-next>
+          {t("recipe.next")}
+          <Icon name="arrow-right" />
+        </button>
+      </div>
+    </article>
+  </template>
+  <template data-dock-clock-tpl>
+    <Icon name="clock" />
+  </template>
+</Dock>

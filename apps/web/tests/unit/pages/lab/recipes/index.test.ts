@@ -61,7 +61,7 @@ describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
       `${recipes.length} recipes, by course`,
     );
     expect(doc.querySelectorAll("[data-list] .view--priority .gc")).toHaveLength(recipes.length);
-    expect(doc.querySelectorAll("[data-list] .gc .ck-add--round")).toHaveLength(recipes.length);
+    expect(doc.querySelector("[data-dock='cook']")?.hasAttribute("hidden")).toBe(true);
     const params = new Set(
       [...doc.querySelectorAll("[data-filters] [data-param]")].map((a) =>
         a.getAttribute("data-param"),

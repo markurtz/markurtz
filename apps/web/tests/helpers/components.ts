@@ -67,8 +67,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "CompactCard.astro": {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
-  "CookToggle.astro": { props: { slug: "chimichurri", title: "Chimichurri", round: true } },
-  "CookTray.astro": { props: {}, path: "lab/recipes/" },
   "Ext.astro": { props: {} },
   "DetailChips.astro": {
     props: {
@@ -80,6 +78,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       label: "About this album",
     },
   },
+  "CookDock.astro": { props: {}, path: "lab/recipes/" },
   "DetailTabs.astro": {
     props: {
       label: "Parts of this project",
@@ -249,6 +248,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },
     slots: { default: "<p>Body</p>" },
+  },
+  "Dock.astro": {
+    props: { kind: "pick", label: "Picked" },
+    slots: { bar: "<p>3 picked</p>", default: "<p>Everything picked</p>" },
   },
   "ShareButton.astro": {
     props: {

@@ -4,9 +4,8 @@
 
 // Lab's Recipes: Lab's tabs, then the recipes in the priority timeline, opening by course, and
 // within a course by group (chicken, beef) on the rail; they sort by time or name too.
-// Each card can add its recipe to the cooking set, which the tray at the foot of the window opens
-// at /lab/recipes/cook/.
-import CookTray from "../../../components/CookTray.astro";
+// The dock at the foot of the window keeps any recipes being cooked.
+import CookDock from "../../../components/CookDock.astro";
 import ListPage from "../../../components/ListPage.astro";
 import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
@@ -32,12 +31,12 @@ const courses = labels.recipes.course;
     view="priority"
   >
     <SectionTabs slot="before" section="lab" />
-    <CookTray />
+    <CookDock />
   </ListPage>
 </Base>
 
 <script>
-  import { initCookSet } from "../../../scripts/cook";
+  import { initCookDock } from "../../../scripts/cook";
   import { everyPage } from "../../../scripts/dom";
-  everyPage(initCookSet);
+  everyPage(initCookDock);
 </script>

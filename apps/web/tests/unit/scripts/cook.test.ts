@@ -2,15 +2,24 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Cooking: timer arithmetic, a recipe's saved choices, amounts with those choices applied, the
-// merged shopping list, the Add to cook buttons with their tray, cook mode on a recipe's page
-// (steps, timers and the screen kept on) and the combined view of several recipes at once.
+// merged shopping list, what the dock keeps in this browser, and the dock itself on a recipe's page
+// (Cook, each recipe's step, timers that ring wherever you are, the shopping list, the screen kept
+// on while it's open).
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
 import {
+  AT_KEY,
+  DATA_KEY,
   SET_KEY,
+  TIMERS_KEY,
+  addToDock,
   choicesOf,
+  clearDock,
+  dockRecipes,
+  readTimers,
+  removeFromDock,
   clock,
   ingredientAs,
   readSet,
@@ -92,7 +101,7 @@ const BARE: CookRecipe = {
 const added: [EventTarget, string, EventListenerOrEventListenerObject | null][] = [];
 const addListener = EventTarget.prototype.addEventListener;
 
-/** A fresh copy of the script: no timers, no strips and the Add to cook buttons not yet wired. */
+/** A fresh copy of the script: no dock, no timers and nothing wired yet. */
 const load = async (): Promise<Cook> => {
   vi.resetModules();
   return import("../../../src/scripts/cook");
@@ -142,17 +151,6 @@ const setVisibility = (v: DocumentVisibilityState): void => {
   document.dispatchEvent(new Event("visibilitychange"));
 };
 
-beforeAll(() => {
-  // jsdom has no modal dialogs: opening and closing just set the open flag.
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
-});
-
 beforeEach(() => {
   localStorage.clear();
   visibility = "visible";
@@ -179,7 +177,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "wakeLock");
   Reflect.deleteProperty(navigator, "vibrate");
   Reflect.deleteProperty(document, "visibilityState");
-  document.documentElement.classList.remove("ck-open");
+  document.documentElement.classList.remove("has-dock", "dock-shown");
 });
 
 /* ---------- the parts that are only arithmetic ---------- */
@@ -223,6 +221,17 @@ describe("a recipe's saved choices", { tags: ["sanity"] }, () => {
     expect(honey.amount?.unit).toBe("ml");
     expect(ingredientAs(RECIPE, 2, c)).toEqual({ name: "salt", words: "a pinch" });
     expect(ingredientAs(RECIPE, 9, c)).toEqual({ name: "" });
+    const ranged: CookRecipe = {
+      ...RECIPE,
+      ingredients: [{ name: "sugar", amount: { from: 1, to: 2, unit: "cup" } }],
+      swaps: [[{ use: "honey", ratio: 0.5 }]],
+    };
+    expect(
+      ingredientAs(ranged, 0, { scale: 1, system: "us", swaps: { "0": 0 } }).amount,
+    ).toMatchObject({
+      from: 0.5,
+      to: 1,
+    });
   });
 });
 
@@ -235,114 +244,72 @@ describe("the merged shopping list", { tags: ["sanity"] }, () => {
       { name: "butter", amount: { from: 600, unit: "g", metric: true }, recipe: "A" },
       { name: "butter", amount: { from: 0.5, unit: "kg", metric: true }, recipe: "B" },
       { name: "salt", words: "a pinch", recipe: "A" },
+      { name: "milk", amount: { from: 800, to: 900, unit: "ml", metric: true }, recipe: "A" },
+      { name: "milk", amount: { from: 0.5, unit: "l", metric: true }, recipe: "B" },
     ]);
     expect(list).toEqual([
       { name: "Flour", amount: "1 ½ cups + 100 g", recipes: ["A", "B"] },
       { name: "butter", amount: "1.1 kg", recipes: ["A", "B"] },
       { name: "salt", amount: "a pinch", recipes: ["A"] },
+      { name: "milk", amount: "1.3–1.4 l", recipes: ["A", "B"] },
     ]);
   });
 });
 
-/* ---------- the cooking set ---------- */
+/* ---------- what the dock keeps ---------- */
 
-const TRAY = `
-  <button data-ck-add="cake" aria-pressed="false" hidden>Add</button>
-  <aside data-ck-tray data-recipes='{"cake":["Cake","../cake/"],"pie":["Pie","../pie/"]}' hidden>
-    <span data-ck-count></span><ul data-ck-tray-list></ul><button data-ck-clear>Clear</button>
-  </aside>
-  <aside data-ck-tray hidden><ul data-ck-tray-list></ul></aside>
-  <p>Elsewhere</p>`;
+describe("what the dock keeps", { tags: ["sanity"] }, () => {
+  test("a recipe goes in once, last, with its copy; a slug without one is left out", () => {
+    addToDock(RECIPE);
+    addToDock(BEANS);
+    addToDock(RECIPE);
+    expect(readSet()).toEqual(["cake", "beans"]);
+    localStorage.setItem(SET_KEY, JSON.stringify(["cake", "gone", "beans"]));
+    expect(dockRecipes().map((r) => r.slug)).toEqual(["cake", "beans"]);
+  });
 
-describe("Add to cook and the tray", { tags: ["sanity"] }, () => {
-  test("a button puts its recipe in the set and the tray lists it; the tray takes it out again", async () => {
-    document.body.innerHTML = TRAY;
-    const { initCookSet } = await load();
-    initCookSet();
-    const add = $<HTMLButtonElement>("[data-ck-add]");
-    const tray = $("[data-ck-tray]");
-    expect(add.hidden).toBe(false);
-    expect(tray.hidden).toBe(true);
-    add.click();
-    expect(readSet()).toEqual(["cake"]);
-    expect(localStorage.getItem(SET_KEY)).toBe('["cake"]');
-    expect(add.getAttribute("aria-pressed")).toBe("true");
-    expect(tray.hidden).toBe(false);
-    expect($("[data-ck-count]", tray).textContent).toBe("1");
-    expect($("a", tray).textContent).toBe("Cake");
-    expect($("[data-ck-drop]", tray).getAttribute("aria-label")).toBe(
-      fill("recipe.cookRemove", { title: "Cake" }),
+  test("taking one out takes its step and timers too; Clear empties it all", () => {
+    addToDock(RECIPE);
+    addToDock(BEANS);
+    localStorage.setItem(AT_KEY, JSON.stringify({ cake: 1, beans: 2 }));
+    localStorage.setItem(
+      TIMERS_KEY,
+      JSON.stringify({ "cake-t0": { what: "a", end: 1 }, "beans-t0": { what: "b", end: 2 } }),
     );
-    // A tray that knows no recipes stays hidden.
-    expect($$("[data-ck-tray]")[1]?.hidden).toBe(true);
-    $<HTMLButtonElement>("[data-ck-drop]", tray).click();
-    expect(readSet()).toEqual([]);
-    expect(tray.hidden).toBe(true);
-    expect(add.getAttribute("aria-pressed")).toBe("false");
+    removeFromDock("cake");
+    expect(readSet()).toEqual(["beans"]);
+    expect(Object.keys(JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}"))).toEqual(["beans"]);
+    expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ beans: 2 });
+    expect(Object.keys(readTimers())).toEqual(["beans-t0"]);
+    clearDock();
+    expect(dockRecipes()).toEqual([]);
+    expect(readTimers()).toEqual({});
   });
 
-  test("a second press takes the recipe out, and Clear empties the set", async () => {
-    document.body.innerHTML = TRAY;
-    localStorage.setItem(SET_KEY, JSON.stringify(["pie", "cake", "gone"]));
-    const { initCookSet } = await load();
-    initCookSet();
-    initCookSet();
-    const add = $<HTMLButtonElement>("[data-ck-add]");
-    expect($$("[data-ck-tray] li").map(text)).toEqual(["Pie×", "Cake×"]);
-    add.click();
-    expect(readSet()).toEqual(["pie", "gone"]);
-    $<HTMLButtonElement>("[data-ck-clear]").click();
-    expect(readSet()).toEqual([]);
-    expect($("[data-ck-tray]").hidden).toBe(true);
-  });
-
-  test("a click elsewhere changes nothing", async () => {
-    document.body.innerHTML = TRAY;
-    localStorage.setItem(SET_KEY, '["cake"]');
-    const { initCookSet } = await load();
-    initCookSet();
-    const paint = vi.spyOn(Storage.prototype, "getItem");
-    $("p").click();
-    expect(paint).not.toHaveBeenCalled();
-    expect(readSet()).toEqual(["cake"]);
-  });
-
-  test("follows the set when another tab changes it", async () => {
-    document.body.innerHTML = TRAY;
-    const { initCookSet } = await load();
-    initCookSet();
-    localStorage.setItem(SET_KEY, '["pie"]');
-    window.dispatchEvent(new StorageEvent("storage", { key: "recipe.pie" }));
-    expect($("[data-ck-tray]").hidden).toBe(true);
-    window.dispatchEvent(new StorageEvent("storage", { key: SET_KEY }));
-    expect($("[data-ck-tray]").hidden).toBe(false);
-    expect(text($("[data-ck-tray-list]"))).toBe("Pie×");
-  });
-});
-
-describe("a missing or broken store", { tags: ["regression"] }, () => {
-  test("reads as an empty set, and only strings count as recipes", () => {
+  test("a broken store reads as empty, and only well-formed timers count", () => {
     localStorage.setItem(SET_KEY, '{"cake":true}');
     expect(readSet()).toEqual([]);
     localStorage.setItem(SET_KEY, '["cake", 2, null]');
     expect(readSet()).toEqual(["cake"]);
+    localStorage.setItem(DATA_KEY, "[]");
+    expect(dockRecipes()).toEqual([]);
+    localStorage.setItem(
+      TIMERS_KEY,
+      JSON.stringify({ a: { what: "x", end: 5 }, b: null, c: { what: 1, end: 2 }, d: "x" }),
+    );
+    expect(readTimers()).toEqual({ a: { what: "x", end: 5 } });
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("blocked");
     });
     expect(readSet()).toEqual([]);
   });
 
-  test("a store that refuses to save leaves the button as it was, without an error", async () => {
-    document.body.innerHTML = TRAY;
+  test("a store that refuses to save says nothing", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
-    const { initCookSet } = await load();
-    initCookSet();
-    const add = $<HTMLButtonElement>("[data-ck-add]");
-    add.click();
-    expect(add.getAttribute("aria-pressed")).toBe("false");
-    expect($("[data-ck-tray]").hidden).toBe(true);
+    expect(() => addToDock(RECIPE)).not.toThrow();
+    expect(readSet()).toEqual([]);
   });
 });
 
@@ -399,153 +366,112 @@ describe("keepAwake", { tags: ["sanity"] }, () => {
   });
 });
 
-/* ---------- cook mode on a recipe's page ---------- */
+/* ---------- the dock on a recipe's page ---------- */
 
 /** The green beans: three steps, the second and third with a timer (4 and 2 minutes). */
 const BEANS_PAGE = { slug: "garlic-green-beans" };
+const TITLE = "Blistered green beans";
 let recipePage = "";
 
-/** The recipe's page in the document, with cook mode wired. */
+/** The recipe's page in the document, with its cooking wired. */
 const openRecipe = async () => {
   document.body.innerHTML = recipePage;
   const cook = await load();
   const root = $("[data-recipe]");
   const say = vi.fn<(text: string) => void>();
   cook.initRecipeCook(root, say);
-  const dialog = $<HTMLDialogElement>("[data-ck-dialog]");
+  const dock = $("[data-dock='cook']");
+  const panels = () => $$("[data-dock-panel]", dock);
   return {
+    cook,
     root,
     say,
-    dialog,
-    open: () => $<HTMLButtonElement>("[data-rc-cook]").click(),
-    next: () => $<HTMLButtonElement>("[data-ck-next]", dialog).click(),
-    prev: () => $<HTMLButtonElement>("[data-ck-prev]", dialog).click(),
-    count: () => text($("[data-ck-count]", dialog)),
-    step: () => text($("[data-ck-step]", dialog)),
-    steps: () => $$(".rc-step", root),
-    strip: () => $("[data-ck-timers]", dialog),
+    dock,
+    sheet: $("[data-dock-sheet]", dock),
+    openBtn: $<HTMLButtonElement>("[data-dock-open]", dock),
+    press: () => $<HTMLButtonElement>("[data-rc-cook]").click(),
+    panels,
+    next: (i = 0) => $<HTMLButtonElement>("[data-dock-next]", panels()[i]).click(),
+    prev: (i = 0) => $<HTMLButtonElement>("[data-dock-prev]", panels()[i]).click(),
+    count: (i = 0) => text($("[data-dock-count]", panels()[i])),
+    step: (i = 0) => text($("[data-dock-step]", panels()[i])),
+    uses: (i = 0) => $("[data-dock-uses]", panels()[i]),
+    status: () => $$("[data-dock-status] li", dock).map(text),
+    titles: () => $$("[data-dock-title]", dock).map(text),
+    runs: () => $$("[data-dock-run]", dock),
+    live: () => $("[data-dock-live]", dock).textContent,
   };
 };
 
-describe("cook mode", { tags: ["sanity"] }, () => {
+describe("the dock", { tags: ["sanity"] }, () => {
   beforeAll(async () => {
     recipePage = (await renderRoute("lab/recipes/[slug].astro", BEANS_PAGE)).doc.body.innerHTML;
   });
 
-  test("opens full screen at the first step, with its ingredients and the step list", async () => {
+  test("stays hidden until Cook, which adds the recipe and opens it at its first step", async () => {
     const page = await openRecipe();
-    page.open();
-    expect(page.dialog.open).toBe(true);
-    expect(document.documentElement).toHaveClass("ck-open");
-    expect(page.count()).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    expect(page.step()).toContain("Heat olive oil");
-    expect($("[data-ck-step] p", page.dialog)).toHaveClass("ck-big");
-    expect($$("[data-ck-ings] li", page.dialog).map(text)).toEqual(["2 tbsp olive oil"]);
-    expect($("[data-ck-ings-h]", page.dialog).hidden).toBe(false);
-    expect($<HTMLButtonElement>("[data-ck-prev]", page.dialog).disabled).toBe(true);
-    expect(document.activeElement).toBe($("[data-ck-next]", page.dialog));
-    const jumps = $$<HTMLButtonElement>("[data-ck-jump]", page.dialog);
-    expect(jumps.map((b) => $(".ck-jump-n", b).textContent)).toEqual(["1", "2", "3"]);
-    // The step list reads the words alone, without the amounts.
-    expect($(".ck-jump-text", jumps[0]).textContent).toBe(
-      "Heat olive oil in a cast-iron pan until it shimmers.",
-    );
-    expect(jumps[0]?.getAttribute("aria-current")).toBe("step");
-  });
-
-  test("moves with Next and Back, the arrow keys and the step list, crossing off what it leaves", async () => {
-    const page = await openRecipe();
-    page.open();
-    page.next();
-    expect(page.count()).toBe(fill("recipe.step", { n: 2, total: 3 }));
-    expect(page.steps()[0]).toHaveClass("rc-done");
-    expect(key(page.dialog, "ArrowRight").defaultPrevented).toBe(true);
-    expect(page.count()).toBe(fill("recipe.step", { n: 3, total: 3 }));
-    expect($$("[data-ck-ings] li", page.dialog).map(text)).toEqual([
-      "3 cloves garlic",
-      "½ tsp salt",
+    expect(page.dock.hidden).toBe(true);
+    expect(document.documentElement).not.toHaveClass("has-dock");
+    page.press();
+    expect(readSet()).toEqual(["garlic-green-beans"]);
+    expect(page.dock.hidden).toBe(false);
+    expect(page.sheet.hidden).toBe(false);
+    expect(document.documentElement).toHaveClass("has-dock", "dock-shown");
+    expect(page.openBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe($("[data-dock-heading]"));
+    expect(page.titles()).toEqual([
+      fill("recipe.dockOne", { title: TITLE }),
+      fill("recipe.dockOne", { title: TITLE }),
     ]);
-    expect($<HTMLButtonElement>("[data-ck-next]", page.dialog).disabled).toBe(true);
-    // Going back crosses nothing off.
-    key(page.dialog, "ArrowLeft");
-    expect(page.steps()[2]).not.toHaveClass("rc-done");
-    key(page.dialog, "ArrowRight");
-    // Moving on from the last step crosses it off and stays there.
-    key(page.dialog, "ArrowRight");
-    expect(page.count()).toBe(fill("recipe.step", { n: 3, total: 3 }));
-    expect(page.steps()[2]).toHaveClass("rc-done");
-    key(page.dialog, "ArrowLeft");
+    expect(page.count()).toBe(`${TITLE} · ${fill("recipe.step", { n: 1, total: 3 })}`);
+    expect(page.step()).toMatch(/^Heat olive oil/);
+    expect(text(page.uses())).toBe(fill("recipe.uses", { list: "olive oil 2 tbsp" }));
+    expect($<HTMLButtonElement>("[data-dock-prev]").disabled).toBe(true);
+    expect($("[data-dock-quiet]").hidden).toBe(false);
+    expect($("[data-dock-shop-note]").hidden).toBe(true);
+    expect(text($("[data-dock-shop-h]"))).toBe(fill("recipe.shopCount", { n: 4 }));
+  });
+
+  test("moves with Back and Next, remembers the step and shows it in the bar once closed", async () => {
+    const page = await openRecipe();
+    page.press();
+    page.next();
+    page.next();
+    expect(page.count()).toBe(`${TITLE} · ${fill("recipe.step", { n: 3, total: 3 })}`);
+    expect($<HTMLButtonElement>("[data-dock-next]").disabled).toBe(true);
+    page.next();
     page.prev();
-    expect(page.count()).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    // Other keys, keys with a modifier and keys typed in a field are not the steps'.
-    expect(key(page.dialog, "Enter").defaultPrevented).toBe(false);
-    expect(key(page.dialog, "ArrowRight", { ctrlKey: true }).defaultPrevented).toBe(false);
-    const field = document.createElement("input");
-    $("[data-ck-main]", page.dialog).append(field);
-    expect(key(field, "ArrowRight").defaultPrevented).toBe(false);
-    expect(page.count()).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    // The step list opens on narrow screens; a jump goes there and closes it.
-    const toggle = $<HTMLButtonElement>("[data-ck-toggle]", page.dialog);
-    toggle.click();
-    expect(page.dialog).toHaveClass("ck--ov");
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    $<HTMLButtonElement>('[data-ck-jump="2"]', page.dialog).click();
-    expect(page.count()).toBe(fill("recipe.step", { n: 3, total: 3 }));
-    expect(page.dialog).not.toHaveClass("ck--ov");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect($('[data-ck-jump="2"]', page.dialog).getAttribute("aria-current")).toBe("step");
-    expect($('[data-ck-jump="0"]', page.dialog).hasAttribute("aria-current")).toBe(false);
+    expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ "garlic-green-beans": 1 });
+    $<HTMLButtonElement>("[data-dock-close]").click();
+    expect(page.sheet.hidden).toBe(true);
+    expect(document.documentElement).not.toHaveClass("dock-shown");
+    expect(document.activeElement).toBe(page.openBtn);
+    expect(page.status()).toEqual([`${TITLE} · step 2 of 3`]);
+    // The bar's button opens it again where it was; Esc closes it.
+    page.openBtn.click();
+    expect(page.count()).toBe(`${TITLE} · ${fill("recipe.step", { n: 2, total: 3 })}`);
+    expect(key(page.sheet, "a").defaultPrevented).toBe(false);
+    expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
+    expect(page.sheet.hidden).toBe(true);
+    // Closing what is closed, or with focus elsewhere, leaves focus alone.
+    page.openBtn.click();
+    page.openBtn.click();
+    expect(page.sheet.hidden).toBe(true);
+    page.cook.initDock()?.close();
+    expect(page.sheet.hidden).toBe(true);
   });
 
-  test("keeps the current step in view in the step list where the list is shown", async () => {
-    const into = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>();
-    Element.prototype.scrollIntoView = into;
-    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(document.body);
-    const page = await openRecipe();
-    page.open();
-    page.next();
-    expect(into).toHaveBeenLastCalledWith({ block: "nearest" });
-    expect(into.mock.contexts.at(-1)).toBe($('[data-ck-jump="1"]', page.dialog));
-  });
-
-  test("closes with its button or Esc, and picks up again at the first step not crossed off", async () => {
-    const page = await openRecipe();
-    page.open();
-    page.next();
-    page.next();
-    $<HTMLButtonElement>("[data-ck-close]", page.dialog).click();
-    expect(page.dialog.open).toBe(false);
-    expect(document.documentElement).not.toHaveClass("ck-open");
-    page.open();
-    expect(page.count()).toBe(fill("recipe.step", { n: 3, total: 3 }));
-    // Esc closes a modal dialog in the browser, which fires the same close event.
-    page.dialog.close();
-    expect(document.documentElement).not.toHaveClass("ck-open");
-    // Everything crossed off: it starts again at the top.
-    page.steps()[2]?.classList.add("rc-done");
-    page.open();
-    expect(page.count()).toBe(fill("recipe.step", { n: 1, total: 3 }));
-  });
-
-  test("keeps the screen on while open, and asks again when the page comes back", async () => {
+  test("keeps the screen on while open", async () => {
     const { request, locks } = fakeWakeLock();
     const page = await openRecipe();
-    page.open();
+    page.press();
     await flush();
     expect(request).toHaveBeenCalledTimes(1);
-    await locks[0]?.release();
-    setVisibility("hidden");
-    setVisibility("visible");
-    await flush();
-    expect(request).toHaveBeenCalledTimes(2);
-    page.dialog.close();
-    expect(locks[1]?.release).toHaveBeenCalled();
-    setVisibility("visible");
-    await flush();
-    expect(request).toHaveBeenCalledTimes(2);
+    $<HTMLButtonElement>("[data-dock-close]").click();
+    expect(locks[0]?.release).toHaveBeenCalled();
   });
 
-  test("timers keep running across steps, ring when done and clear from the strip", async () => {
+  test("timers run from the dock or the page, ring wherever you are and clear from the dock", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const oscillator = {
       frequency: { value: 0 },
@@ -564,332 +490,229 @@ describe("cook mode", { tags: ["sanity"] }, () => {
     const vibrate = vi.fn<(pattern: number[]) => boolean>(() => true);
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
     const page = await openRecipe();
-    page.open();
+    page.press();
     page.next();
-    const timer = $<HTMLButtonElement>("[data-ck-step] .rc-timer", page.dialog);
+    const timer = $<HTMLButtonElement>("[data-dock-step] .rc-timer", page.dock);
+    expect(timer.dataset["timer"]).toBe("garlic-green-beans-t0");
     expect(timer.getAttribute("aria-label")).toBe(fill("recipe.timer", { time: "4 minutes" }));
     timer.click();
-    const runs = (): string[] => $$("[data-ck-run]", page.strip()).map(text);
-    expect(page.strip().hidden).toBe(false);
-    expect(timer).toHaveClass("rc-timer--on");
-    expect(text(timer)).toBe(fill("recipe.timerLeft", { time: "4:00" }));
-    expect(timer.getAttribute("aria-label")).toBe(
-      `${fill("recipe.timerLeft", { time: "4:00" })}. ${fill("recipe.timerStop", { what: "4 minutes" })}`,
-    );
-    // The same timer on the page shows it running too.
-    const onPage = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-0"]');
+    const onPage = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]');
     expect(onPage).toHaveClass("rc-timer--on");
-    page.next();
+    expect(text($("[data-dock-step] .rc-timer", page.dock))).toBe(
+      fill("recipe.timerLeft", { time: "4:00" }),
+    );
+    expect(page.status()).toEqual([`${TITLE} · ${fill("recipe.dockTimer", { time: "4:00" })}`]);
+    expect($("[data-dock-quiet]").hidden).toBe(true);
+    // The page's own timer for step 3: two at once, soonest first.
     vi.advanceTimersByTime(60_000);
-    expect(runs()).toEqual([`Step 2${"3:00"}. ${fill("recipe.timerStop", { what: "Step 2" })}`]);
-    $<HTMLButtonElement>("[data-ck-step] .rc-timer", page.dialog).click();
-    expect(runs()).toHaveLength(2);
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
+    expect(page.runs().map((b) => text($(".dock-run-left", b)))).toEqual(["2:00", "3:00"]);
+    expect(text(page.runs()[0] as Element)).toContain(`${TITLE}, step 3`);
     vi.advanceTimersByTime(119_000);
     expect(oscillator.start).not.toHaveBeenCalled();
-    // The third step's timer is done: it rings, buzzes and says so in the dialog.
     vi.advanceTimersByTime(1_000);
     expect(oscillator.start).toHaveBeenCalledTimes(1);
     expect(oscillator.stop).toHaveBeenCalledWith(1.6);
     expect(vibrate).toHaveBeenCalledWith([200, 100, 200]);
-    expect($("[data-ck-live]", page.dialog).textContent).toBe(
-      fill("recipe.timeUp", { step: "Step 3" }),
-    );
-    expect(page.say).not.toHaveBeenCalled();
-    const done = $<HTMLButtonElement>('[data-ck-run="garlic-green-beans-1"]', page.strip());
-    expect(done).toHaveClass("ck-run--done");
-    expect($(".ck-run-left", done).textContent).toBe(t("recipe.timerDone"));
-    expect($('.rc-step .rc-timer[data-timer="garlic-green-beans-1"]')).toHaveClass(
-      "rc-timer--done",
-    );
-    // Pressing a finished timer in the strip clears it; a press beside the buttons does nothing.
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 3` }));
+    const done = $<HTMLButtonElement>('[data-dock-run="garlic-green-beans-t1"]');
+    expect(done).toHaveClass("dock-run--done");
+    expect(text($(".dock-run-left", done))).toBe(t("recipe.timerDone"));
+    // Pressing a finished timer clears it; a press beside the buttons does nothing.
     done.click();
-    expect(runs()).toHaveLength(1);
-    $("[data-ck-runs]", page.strip()).click();
-    expect(runs()).toHaveLength(1);
-    // With the dialog closed, the page announces the second step's.
-    page.dialog.close();
+    expect(page.runs()).toHaveLength(1);
+    $("[data-dock-runs]").click();
+    expect(page.runs()).toHaveLength(1);
     vi.advanceTimersByTime(60_000);
-    expect(page.say).toHaveBeenCalledWith(fill("recipe.timeUp", { step: "Step 2" }));
-    expect(onPage).toHaveClass("rc-timer--done");
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 2` }));
     expect(vi.getTimerCount()).toBe(0);
-    $<HTMLButtonElement>("[data-ck-run]", page.strip()).click();
-    expect(page.strip().hidden).toBe(true);
+    expect(page.status()).toEqual([`${TITLE} · step 2 of 3`]);
+    expect(page.say).not.toHaveBeenCalled();
   });
 
-  test("a running timer stops when pressed again, and one done rings without sound where there's none", async () => {
+  test("a timer keeps going on the next page, and one that ended while away doesn't ring", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    const page = await openRecipe();
-    const timer = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-1"]');
-    timer.click();
-    expect(timer).toHaveClass("rc-timer--on");
-    timer.click();
-    expect(timer).not.toHaveClass("rc-timer--on");
-    expect(vi.getTimerCount()).toBe(1);
-    vi.advanceTimersByTime(250);
-    expect(vi.getTimerCount()).toBe(0);
+    const start = vi.fn<() => void>();
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        currentTime = 0;
+        destination = {};
+        createOscillator = () => ({ frequency: {}, connect() {}, start, stop() {} });
+      },
+    );
+    let page = await openRecipe();
+    page.press();
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]').click();
+    vi.advanceTimersByTime(130_000);
+    expect(start).toHaveBeenCalledTimes(1);
+    page.cook.resetCook();
+    for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
+    // The next page: the 4-minute one still runs, the 2-minute one shows done without a sound.
+    page = await openRecipe();
+    expect(page.dock.hidden).toBe(false);
+    expect(page.sheet.hidden).toBe(true);
+    expect(page.runs().map((b) => b.classList.contains("dock-run--done"))).toEqual([true, false]);
+    vi.advanceTimersByTime(110_000);
+    expect(start).toHaveBeenCalledTimes(2);
+    // Pressed once done, a timer starts again; pressed while running, it stops.
+    const t0 = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]');
+    t0.click();
+    expect(t0).toHaveClass("rc-timer--on");
+    t0.click();
+    expect(t0).not.toHaveClass("rc-timer--on");
     // A press beside the timers starts nothing.
     $(".rc-step p").click();
-    expect(vi.getTimerCount()).toBe(0);
-    timer.click();
-    vi.advanceTimersByTime(120_000);
-    expect(page.say).toHaveBeenCalledWith(fill("recipe.timeUp", { step: "Step 3" }));
-    expect(timer).toHaveClass("rc-timer--done");
-    // Pressed once done, it starts again.
-    timer.click();
-    expect(timer).toHaveClass("rc-timer--on");
+    expect(page.runs()).toHaveLength(1);
   });
 
-  test("a page without cook mode, or without steps, still wires what it has", async () => {
-    document.body.innerHTML = `<article data-recipe="x"></article>`;
-    const cook = await load();
-    expect(() => cook.initRecipeCook($("[data-recipe]"), () => {})).not.toThrow();
-    document.body.innerHTML = `<article data-recipe="y">
-        <button data-rc-cook>Cook</button>
-        <dialog data-ck-dialog><p data-ck-count></p></dialog>
-      </article>`;
-    const again = await load();
-    again.initRecipeCook($("[data-recipe]"), () => {});
-    $<HTMLButtonElement>("[data-rc-cook]").click();
-    expect($<HTMLDialogElement>("[data-ck-dialog]").open).toBe(true);
-    expect($("[data-ck-count]").textContent).toBe("");
-    // A step with no words yet: its place in the list is there, empty.
-    document.body.innerHTML = `<article data-recipe="z">
-        <button data-rc-cook>Cook</button><ol><li class="rc-step"></li></ol>
-        <dialog data-ck-dialog><ol data-ck-ov></ol><div data-ck-step></div></dialog>
-      </article>`;
-    const third = await load();
-    third.initRecipeCook($("[data-recipe]"), () => {});
-    $<HTMLButtonElement>("[data-rc-cook]").click();
-    expect($(".ck-jump-text").textContent).toBe("");
-    expect($("[data-ck-step]").textContent).toBe("");
-  });
-});
-
-/* ---------- cooking several recipes at once ---------- */
-
-let togetherPage = "";
-
-/** The combined view in the document, with these recipes as its data. */
-const together = async (data: readonly CookRecipe[] = [BEANS, RECIPE, BARE]) => {
-  document.body.innerHTML = togetherPage;
-  $("[data-ck-data]").textContent = JSON.stringify(data);
-  // The page's own links, one for each recipe but the last.
-  $("[data-ck-links]").innerHTML = data
-    .slice(0, -1)
-    .map((r) => `<a data-ck-title data-ck-link="${r.slug}" href="../${r.slug}/">${r.title}</a>`)
-    .join("");
-  const cook = await load();
-  cook.initCookTogether();
-  const root = $("[data-ck-together]");
-  return {
-    root,
-    panels: () => $$("[data-ck-panel]", root),
-    count: (panel?: Element) => text($("[data-ck-count]", panel)),
-    step: (panel?: Element) => text($("[data-ck-step]", panel)),
-    live: () => $("[data-ck-live]", root).textContent,
-    shop: () => $$("[data-ck-shop] li", root).map(text),
-  };
-};
-
-describe("cooking together", { tags: ["sanity"] }, () => {
-  beforeAll(async () => {
-    togetherPage = (await renderRoute("lab/recipes/cook.astro")).doc.body.innerHTML;
-  });
-
-  test("hides the no-script note, and with nothing picked shows the way to pick", async () => {
-    const view = await together();
-    expect($("[data-ck-nojs]").hidden).toBe(true);
-    expect($("[data-ck-empty]").hidden).toBe(false);
-    expect($("[data-ck-multi]").hidden).toBe(true);
-    expect(view.panels()).toHaveLength(0);
-    expect(view.root.style.getPropertyValue("--ck-panels")).toBe("1");
-    // No wake lock: the switch stays hidden.
-    expect($("[data-ck-awake-row]").hidden).toBe(true);
-    // No panels: the arrow keys have nothing to move.
-    expect(key(document.body, "ArrowRight").defaultPrevented).toBe(false);
-  });
-
-  test("shows each picked recipe side by side, at its own saved scale, units and swaps", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans", "gone", "cake"]));
-    localStorage.setItem("recipe.beans", JSON.stringify({ swaps: { 1: 0 } }));
-    localStorage.setItem("recipe.cake", JSON.stringify({ scale: 2, system: "metric" }));
-    const view = await together();
-    expect($("[data-ck-empty]").hidden).toBe(true);
-    expect($("[data-ck-multi]").hidden).toBe(false);
-    expect(view.root.style.getPropertyValue("--ck-panels")).toBe("2");
-    const [beans, cake] = view.panels();
-    const title = $<HTMLAnchorElement>("[data-ck-title]", beans);
-    expect(title.textContent).toBe("Beans");
-    expect(title.getAttribute("href")).toBe("../beans/");
-    expect($("[data-ck-remove]", cake).getAttribute("aria-label")).toBe(
-      fill("recipe.cookRemove", { title: "Cake" }),
-    );
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    expect(view.step(beans)).toBe("Heat butter2 tbsp in a pan at 350°F.");
-    expect($$("[data-ck-ings] li", beans).map(text)).toEqual(["2 tbsp butter"]);
-    // The cake at twice the size, in metric.
-    expect($$("[data-ck-ings] li", cake).map(text)).toEqual([
-      "480 g flour",
-      "475 ml sugar",
-      "a pinch salt",
-    ]);
-    // The step list reads each step's words alone.
-    expect($$(".ck-jump-text", beans).map((s) => s.textContent)).toEqual([
-      "Heat butter in a pan at 350°F.",
-      "Add shallot and salt for 1–2 minutes",
-      "Serve.",
-    ]);
-  });
-
-  test("each panel moves on its own, remembers its step and resumes there", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans", "cake"]));
-    localStorage.setItem("cook.at", JSON.stringify({ beans: 99 }));
-    let view = await together();
-    let [beans, cake] = view.panels();
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 3, total: 3 }));
-    expect($<HTMLButtonElement>("[data-ck-next]", beans).disabled).toBe(true);
-    expect($("[data-ck-ings-h]", beans).hidden).toBe(true);
-    $<HTMLButtonElement>("[data-ck-prev]", beans).click();
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 2, total: 3 }));
-    expect(view.step(beans)).toContain("Add garlic2 cloves and salt for");
-    expect($$("[data-ck-ings] li", beans).map(text)).toEqual([
-      "2 cloves garlic",
-      "a pinch salt",
-      "water",
-    ]);
-    expect(view.count(cake)).toBe(fill("recipe.step", { n: 1, total: 1 }));
-    expect(JSON.parse(localStorage.getItem("cook.at") ?? "")).toEqual({ beans: 1 });
-    // A jump in the step list goes there and folds the list away.
-    const details = $<HTMLDetailsElement>("details", beans);
-    details.open = true;
-    $<HTMLButtonElement>('[data-ck-jump="0"]', beans).click();
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    expect(details.open).toBe(false);
-    $<HTMLButtonElement>("[data-ck-next]", beans).click();
-    // Back again later: each panel picks up where it was.
-    view = await together();
-    [beans, cake] = view.panels();
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 2, total: 3 }));
-  });
-
-  test("on a phone, buttons switch between panels and the arrow keys move the one shown", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans", "cake"]));
-    const view = await together([BEANS, { ...RECIPE, steps: [...RECIPE.steps, ...RECIPE.steps] }]);
-    const tabs = $$<HTMLButtonElement>("[data-ck-tab]");
-    expect($("[data-ck-tabs]").hidden).toBe(false);
-    expect(tabs.map((b) => b.textContent)).toEqual(["Beans", "Cake"]);
-    const [beans, cake] = view.panels();
-    expect(beans).toHaveClass("ck-panel--on");
-    expect(tabs[0]?.getAttribute("aria-pressed")).toBe("true");
-    tabs[1]?.click();
-    expect(cake).toHaveClass("ck-panel--on");
-    expect(beans).not.toHaveClass("ck-panel--on");
-    expect(tabs[1]?.getAttribute("aria-pressed")).toBe("true");
-    expect(key(document.body, "ArrowRight").defaultPrevented).toBe(true);
-    expect(view.count(cake)).toBe(fill("recipe.step", { n: 2, total: 2 }));
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    // Focus in a panel: the keys move that one.
-    $<HTMLButtonElement>("[data-ck-next]", beans).focus();
-    key(document.activeElement ?? document.body, "ArrowRight");
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 2, total: 3 }));
-    key(document.activeElement ?? document.body, "ArrowLeft");
-    expect(view.count(beans)).toBe(fill("recipe.step", { n: 1, total: 3 }));
-    // Other keys, and keys typed in a field, move nothing.
-    expect(key(document.body, "Enter").defaultPrevented).toBe(false);
-    const awake = $("[data-ck-awake]");
-    expect(key(awake, "ArrowLeft").defaultPrevented).toBe(false);
-    expect(view.count(cake)).toBe(fill("recipe.step", { n: 2, total: 2 }));
-  });
-
-  test("one recipe needs no buttons to switch, and a recipe without steps shows no step", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["bare"]));
-    const view = await together();
-    expect($("[data-ck-tabs]").hidden).toBe(true);
-    expect(view.panels()).toHaveLength(1);
-    expect(view.count()).toBe("");
-    expect(view.step()).toBe("");
-  });
-
-  test("timers from every panel share one strip and say which recipe is done", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
-    localStorage.setItem("cook.at", JSON.stringify({ beans: 1 }));
-    const view = await together();
-    const timer = $<HTMLButtonElement>("[data-ck-step] .rc-timer");
-    expect(timer.querySelector("svg")).not.toBeNull();
-    expect(text(timer)).toBe("1–2 minutes");
-    timer.click();
-    const strip = $("[data-ck-timers]");
-    expect(strip.hidden).toBe(false);
-    expect(text($("[data-ck-run]", strip))).toContain("Beans, step 2");
-    vi.advanceTimersByTime(120_000);
-    expect(view.live()).toBe(fill("recipe.timeUp", { step: "Beans, step 2" }));
-  });
-
-  test("merges the shopping lists and copies the list", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans", "cake"]));
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+  test("holds several recipes: one card each, one shopping list, Remove and Clear", async () => {
+    addToDock(BEANS);
+    localStorage.setItem("recipe.beans", JSON.stringify({ system: "metric", swaps: { 1: 0 } }));
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    const view = await together();
-    expect(view.shop()).toEqual([
-      "2 tbsp butter",
-      "2 cloves garlic",
-      "a pinch + a pinch salt Beans, Cake",
-      "water",
-      "2 cups flour",
-      "1 cup sugar",
-    ]);
-    $<HTMLButtonElement>("[data-ck-copy]").click();
-    await flush();
-    expect(writeText).toHaveBeenCalledWith(
-      "2 tbsp butter\n2 cloves garlic\na pinch + a pinch salt\nwater\n2 cups flour\n1 cup sugar",
+    const page = await openRecipe();
+    expect(page.status()).toEqual(["Beans · step 1 of 3"]);
+    page.press();
+    expect(page.titles()[0]).toBe(fill("recipe.dockMany", { n: 2 }));
+    expect(page.panels()).toHaveLength(2);
+    expect(page.step(0)).toBe("Heat butter2 tbsp in a pan at 175°C.");
+    page.next(0);
+    expect(page.step(0)).toContain("shallot");
+    expect(text(page.uses(0))).toBe(
+      fill("recipe.uses", { list: "shallot 2 cloves, salt a pinch, water" }),
     );
-    expect(view.live()).toBe(t("recipe.copied"));
+    page.next(0);
+    expect(page.uses(0).hidden).toBe(true);
+    expect($("[data-dock-shop-note]").hidden).toBe(false);
+    expect(text($("[data-dock-shop-note]"))).toBe(fill("recipe.shopAll", { n: 2 }));
+    const shop = $$("[data-dock-shop] li").map(text);
+    expect(shop).toContain("½ tsp + a pinch salt");
+    expect(shop).toContain("water");
+    $<HTMLButtonElement>("[data-dock-copy]").click();
+    await flush();
+    expect(writeText.mock.calls[0]?.[0]).toContain("\nwater");
+    expect(page.live()).toBe(t("recipe.copied"));
+    // Remove takes one out; Clear empties the dock and hides it.
+    const remove = $<HTMLButtonElement>("[data-dock-remove]", page.panels()[0]);
+    expect(remove.getAttribute("aria-label")).toBe(fill("recipe.cookRemove", { title: "Beans" }));
+    remove.click();
+    expect(page.panels()).toHaveLength(1);
+    expect($("[data-dock-panels]")).toHaveClass("dock-panels--one");
+    $<HTMLButtonElement>("[data-dock-clear]").click();
+    expect(page.dock.hidden).toBe(true);
+    expect(page.sheet.hidden).toBe(true);
+    expect(document.documentElement).not.toHaveClass("has-dock");
+    // Nothing in it, nothing opens.
+    page.openBtn.click();
+    expect(page.sheet.hidden).toBe(true);
     Reflect.deleteProperty(navigator, "clipboard");
   });
 
-  test("a recipe can be taken out here, and another tab's changes show up", async () => {
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans", "cake"]));
-    const view = await together();
-    $<HTMLButtonElement>("[data-ck-remove]", view.panels()[0]).click();
-    expect(readSet()).toEqual(["cake"]);
-    expect(view.panels().map((p) => text($("[data-ck-title]", p)))).toEqual(["Cake"]);
-    localStorage.setItem(SET_KEY, JSON.stringify(["bare", "beans"]));
-    window.dispatchEvent(new StorageEvent("storage", { key: "cook.at" }));
-    expect(view.panels()).toHaveLength(1);
+  test("follows another tab, and keeps the page's latest copy of a recipe it holds", async () => {
+    addToDock({ ...BEANS, slug: "garlic-green-beans", title: "Old title" });
+    const page = await openRecipe();
+    expect(page.status()[0]).toMatch(new RegExp(`^${TITLE}`));
+    addToDock(RECIPE);
     window.dispatchEvent(new StorageEvent("storage", { key: SET_KEY }));
-    expect(view.panels().map((p) => text($("[data-ck-title]", p)))).toEqual(["Bare", "Beans"]);
+    expect(page.status()).toHaveLength(2);
+    localStorage.setItem(
+      TIMERS_KEY,
+      JSON.stringify({ "cake-t0": { what: "Cake", end: Date.now() + 5000 } }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    expect(page.runs()).toHaveLength(1);
+    window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
+    expect(page.status()).toHaveLength(2);
+    expect(page.cook.initDock()).toBe(page.cook.initDock());
   });
 
-  test("keeps the screen on by default, with a switch to let it sleep", async () => {
+  test("a page a tab band brings in gets its own dock; the old one lets go of the screen", async () => {
     const { request, locks } = fakeWakeLock();
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
-    await together();
+    const page = await openRecipe();
+    page.press();
     await flush();
-    const awake = $<HTMLInputElement>("[data-ck-awake]");
-    expect($("[data-ck-awake-row]").hidden).toBe(false);
-    expect(awake.checked).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
-    awake.click();
+    const old = page.cook.initDock();
+    expect(page.cook.initDock()).toBe(old);
+    // The recipes list comes in with a dock of its own.
+    document.body.innerHTML = recipePage;
+    page.cook.initCookDock();
     expect(locks[0]?.release).toHaveBeenCalled();
-    await flush();
-    awake.click();
-    await flush();
-    expect(request).toHaveBeenCalledTimes(2);
+    const fresh = page.cook.initDock();
+    expect(fresh).not.toBe(old);
+    expect($("[data-dock='cook']").hidden).toBe(false);
+    expect(text($("[data-dock-status] li"))).toBe(`${TITLE} · step 1 of 3`);
+    // A page with no dock drops it.
+    document.body.innerHTML = "<main></main>";
+    page.cook.initCookDock();
+    expect(page.cook.initDock()).toBeUndefined();
   });
 
-  test("does nothing on a page without its data", async () => {
-    document.body.innerHTML = togetherPage;
-    $("[data-ck-data]").remove();
+  test("a recipe with no steps shows an empty card", async () => {
+    addToDock(BARE);
+    const page = await openRecipe();
+    page.openBtn.click();
+    expect(page.count()).toBe(`Bare · ${fill("recipe.step", { n: 1, total: 0 })}`);
+    expect(page.step()).toBe("");
+    expect(page.uses().hidden).toBe(true);
+  });
+});
+
+describe("pages with less", { tags: ["regression"] }, () => {
+  test("a page without a dock or a recipe's data still wires its timers", async () => {
+    document.body.innerHTML = `<article data-recipe="x">
+        <button data-rc-cook>Cook</button>
+        <script type="application/json" data-cook-recipe>{not json</script>
+        <ol><li class="rc-step"><p><button class="rc-timer" data-from="1" data-unit="minutes" data-step="1"><span></span></button></p></li></ol>
+      </article>`;
     const cook = await load();
-    cook.initCookTogether();
-    expect($("[data-ck-nojs]").hidden).toBe(false);
+    cook.initRecipeCook($("[data-recipe]"), () => {});
+    expect($<HTMLButtonElement>("[data-rc-cook]").hidden).toBe(true);
+    expect($<HTMLButtonElement>(".rc-timer").dataset["what"]).toBe(", step 1");
+    expect(cook.initDock()).toBeUndefined();
+    expect(() => cook.initCookDock()).not.toThrow();
   });
 
-  test("still shows the recipes where the page's parts are missing", async () => {
-    document.body.innerHTML = `<div data-ck-together></div><script type="application/json" data-ck-data></script>`;
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
+  test("a timer button with only its amount, on a page that's only a recipe, still runs", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const root = document.createElement("article");
+    root.innerHTML = `<button class="rc-timer" data-from="1">1</button>`;
+    document.body.replaceChildren(root);
     const cook = await load();
-    expect(() => cook.initCookTogether()).not.toThrow();
+    cook.initRecipeCook(root, () => {});
+    const b = $<HTMLButtonElement>(".rc-timer");
+    expect(b.dataset["timer"]).toBe("-t0");
+    b.click();
+    expect(b).toHaveClass("rc-timer--on");
+  });
+
+  test("a dock missing its parts still holds what Cook adds", async () => {
+    document.body.innerHTML = `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
+      <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div></article></template>
+      </section>`;
+    addToDock(BEANS);
+    localStorage.setItem(AT_KEY, JSON.stringify({ beans: 1 }));
+    const first = await load();
+    first.initCookDock();
+    first.initDock()?.open();
+    const b = $<HTMLButtonElement>("[data-dock-step] .rc-timer");
+    expect(b.querySelector("svg")).toBeNull();
+    b.click();
+    expect(b).toHaveClass("rc-timer--on");
+    for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
+
+    document.body.innerHTML = `<section data-dock="cook" hidden></section>`;
+    addToDock(BEANS);
+    const cook = await load();
+    cook.initCookDock();
+    const dock = cook.initDock();
+    expect($("[data-dock]").hidden).toBe(false);
+    expect($$("[data-dock-panel], article")).toHaveLength(0);
+    expect(() => {
+      dock?.open();
+      dock?.close();
+    }).not.toThrow();
   });
 });
