@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The parts of one thing as tabs (DetailTabs.astro): one part shows at a time, the address keeps
+ * the part's id so a link opens it, and the arrow keys, Home and End move between the tabs.
+ *
+ * @module
+ */
+
+import { $$ } from "./dom";
+
+/** Where focus goes from the tab at `at` of `n` for a key, or undefined for another key. */
+export const tabFor = (key: string, at: number, n: number): number | undefined =>
+  ({
+    ArrowRight: (at + 1) % n,
+    ArrowLeft: (at - 1 + n) % n,
+    Home: 0,
+    End: n - 1,
+  })[key];
+
+/** The panel a tab shows. */
+const panelOf = (tab: HTMLElement): HTMLElement | null =>
+  document.getElementById(tab.getAttribute("aria-controls") ?? "");
+
+/** Wires one set of tabs. */
+const initSet = (set: HTMLElement): void => {
+  const tabs = $$<HTMLAnchorElement>("[data-tab]", set);
+  tabs[0]?.closest("ul")?.setAttribute("role", "tablist");
+  const show = (pick: HTMLElement, focus = false): void => {
+    for (const tab of tabs) {
+      const on = tab === pick;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      const panel = panelOf(tab);
+      if (panel) panel.hidden = !on;
+    }
+    if (focus) pick.focus();
+  };
+  for (const tab of tabs) {
+    tab.setAttribute("role", "tab");
+    tab.parentElement?.setAttribute("role", "presentation");
+    const panel = panelOf(tab);
+    panel?.setAttribute("role", "tabpanel");
+    panel?.setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", (e) => {
+      e.preventDefault();
+      show(tab);
+      history.replaceState(history.state, "", `#${tab.getAttribute("aria-controls") ?? ""}`);
+    });
+    tab.addEventListener("keydown", (e) => {
+      const to = tabFor(e.key, tabs.indexOf(tab), tabs.length);
+      if (to === undefined) return;
+      e.preventDefault();
+      // tabFor stays inside the list.
+      show(tabs[to] as HTMLElement, true);
+    });
+  }
+  const asked = tabs.find((tab) => `#${tab.getAttribute("aria-controls") ?? ""}` === location.hash);
+  const first = asked ?? tabs[0];
+  if (first) show(first);
+};
+
+/** Wires every set of tabs on the page. */
+export const initDetailTabs = (root: ParentNode = document): void => {
+  for (const set of $$("[data-detail-tabs]", root)) initSet(set);
+};

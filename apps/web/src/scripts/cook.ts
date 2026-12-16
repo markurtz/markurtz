@@ -432,6 +432,9 @@ export interface Dock {
 }
 
 let dock: Dock | undefined;
+/** The element the dock was readied on, and how to let it go. */
+let dockRoot: HTMLElement | undefined;
+let dropDock = noop;
 
 /** Where a recipe is in the dock: its step's index, kept in range. */
 const stepAt = (r: CookRecipe, at: Record<string, number>): number =>
@@ -506,10 +509,16 @@ const dockTitle = (list: readonly CookRecipe[]): string =>
     ? uiText("recipe.dockOne", { title: (list[0] as CookRecipe).title })
     : uiText("recipe.dockMany", { n: list.length });
 
-/** Readies the dock on this page, if it has one: once. */
+/**
+ * Readies the dock on this page, if it has one: once for each dock, so a page a tab band brings in
+ * gets its own and the one it replaced lets go of its timers' painters and the screen.
+ */
 export const initDock = (): Dock | undefined => {
-  if (dock) return dock;
-  const root = $<HTMLElement>("[data-dock='cook']");
+  const root = $<HTMLElement>("[data-dock='cook']") ?? undefined;
+  if (dock && root === dockRoot) return dock;
+  dropDock();
+  dock = undefined;
+  dockRoot = root;
   if (!root) return undefined;
   wire();
   const sheet = $<HTMLElement>("[data-dock-sheet]", root);
@@ -579,10 +588,11 @@ export const initDock = (): Dock | undefined => {
     );
     if (quiet) quiet.hidden = all.length > 0;
   };
-  painters.add((now, timers) => {
+  const painter = (now: number, timers: Record<string, Timer>): void => {
     paintStatus(now, timers);
     paintRuns(now, timers);
-  });
+  };
+  painters.add(painter);
 
   /** One recipe's card: where it is, the step in large type, what it uses, Back and Next. */
   const panelFor = (r: CookRecipe): HTMLElement => {
@@ -709,6 +719,12 @@ export const initDock = (): Dock | undefined => {
     api.close();
   });
   dock = api;
+  dropDock = () => {
+    painters.delete(painter);
+    sleep();
+    sleep = noop;
+    dropDock = noop;
+  };
   api.render();
   return api;
 };
@@ -760,6 +776,8 @@ export const initCookDock = (): void => {
 /** Forgets the page's dock and timers (for tests). */
 export const resetCook = (): void => {
   dock = undefined;
+  dockRoot = undefined;
+  dropDock = noop;
   painters.clear();
   rang.clear();
   clearInterval(ticking);

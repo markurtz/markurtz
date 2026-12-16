@@ -1,6 +1,5 @@
 ---
 title: Mark Kurtz
-kicker: Researcher · Engineer · Creator
 lede: Efficient AI at Red Hat. Former CTO of Neural Magic, acquired by Red Hat. Published researcher and open-source creator. Woodworker, photographer and tinkerer on the side.
 cards:
   - name: Professional

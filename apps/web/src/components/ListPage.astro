@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A list page: the page header, the `before` slot, then the shared list template (pinned band
-// first) under an optional heading, then the foot slot. The header's `meta` and `actions` slots pass
+// first), then the foot slot. The header's `meta` and `actions` slots pass
 // through.
 import ListTemplate from "./ListTemplate.astro";
 import PageHeader from "./PageHeader.astro";
@@ -25,8 +25,6 @@ interface Props {
   countPlain?: boolean;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean;
-  /** A heading over the list, when the page holds more than the list. */
-  heading?: string | undefined;
 }
 
 const {
@@ -39,7 +37,6 @@ const {
   noCount = false,
   countPlain = false,
   ownPages = false,
-  heading,
 } = Astro.props;
 const t = useTranslations();
 const s = copy.strings ?? {};
@@ -48,7 +45,7 @@ const empty: readonly [string, string] | undefined =
   s["empty"] && s["emptyHint"] ? [s["empty"], s["emptyHint"]] : undefined;
 ---
 
-<PageHeader trail={trail} kicker={copy.kicker} title={copy.title} lede={copy.lede}>
+<PageHeader trail={trail} title={copy.title} lede={copy.lede}>
   {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
   {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
 </PageHeader>
@@ -58,12 +55,6 @@ const empty: readonly [string, string] | undefined =
   aria-label={unmark(s["label"] ?? fill("list.label", { title: copy.title }))}
 >
   <div class="frame">
-    {heading && (
-      <div class="list-head">
-        <h2 class="h2 list-h">{heading}</h2>
-        <slot name="switch" />
-      </div>
-    )}
     <ListTemplate
       noun={s["noun"] ?? ""}
       one={s["one"]}

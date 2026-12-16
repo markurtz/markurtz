@@ -41,6 +41,17 @@ export const esc = (text: string): string =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
   );
 
+/**
+ * Runs a page's setup now and again on each page a tab band brings in without a reload, since a
+ * script runs only once however many pages it serves.
+ *
+ * @param init The setup; it does nothing on a page without its parts.
+ */
+export const everyPage = (init: () => void): void => {
+  init();
+  document.addEventListener("astro:after-swap", init);
+};
+
 /** True when the visitor asked for less motion. */
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 

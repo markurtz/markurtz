@@ -395,6 +395,15 @@
 .hm-c:focus-within .hm-field .hm-logo {
   color: var(--mk);
 }
+/* Drawings rest on teal in light mode; a logo is not a drawing, so it keeps the navy ink until hovered. */
+:root[data-theme="light"] .hm-c:not(:hover, :focus-within) .hm-field .hm-logo {
+  color: var(--palette-navy-900);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .hm-c:not(:hover, :focus-within) .hm-field .hm-logo {
+    color: var(--palette-navy-900);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hm-field .hm-logo {
     transition: none;

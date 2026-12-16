@@ -3,6 +3,113 @@
 
 /* Ported from the mock's site.css; sections keep its order. */
 
+/* ---------- tab band ---------- */
+/* A section's pages (or one thing's parts) as large underlined tabs under the page top, full
+   width, so they read as where you are, apart from the list's own toolbar below. A section's own
+   first page leads, set apart by a rule. */
+.tab-band {
+  border-bottom: 1px solid var(--color-line);
+  view-transition-name: tab-band;
+}
+.tab-band ul {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 4vw, 40px);
+  margin-top: 0;
+  margin-bottom: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.tab-band a {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 2px 16px;
+  color: var(--color-ink-muted);
+  font-size: 1.125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: inset 0 -3px 0 transparent;
+  transition:
+    color var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+.tab-band a:hover {
+  color: var(--color-ink);
+  box-shadow: inset 0 -3px 0 var(--color-line);
+}
+.tab-band a[aria-current="page"] {
+  color: var(--color-ink);
+  box-shadow: inset 0 -3px 0 var(--color-mark);
+}
+.tab-band .tab-lead {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 4vw, 40px);
+}
+.tab-band .tab-lead a {
+  color: var(--color-ink);
+}
+/* The rule between a section's own page and its lists */
+.tab-band .tab-lead::after {
+  width: 1px;
+  height: 28px;
+  background: var(--color-line);
+  content: "";
+}
+.tab-band .icon {
+  width: 22px;
+  height: 22px;
+}
+.tab-band i {
+  color: var(--color-ink-muted);
+  font: 500 0.8rem/1 var(--font-mono);
+  font-style: normal;
+}
+@media (max-width: 600px) {
+  .tab-band a {
+    gap: 8px;
+    font-size: 1rem;
+  }
+  .tab-band .icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+.tab-band + .section,
+.tab-band ~ .section--list {
+  padding-top: 32px;
+}
+/* A section's own page under the band: its count and jump row, then its sections */
+.tab-sum {
+  padding-top: 32px;
+}
+.tab-sum + .section {
+  padding-top: 24px;
+}
+/* The tabs switch in place: the site header and footer stay put, the band and page cross-fade */
+.site-head {
+  view-transition-name: site-head;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+/* What the router reads out after a switch: for assistive technology only */
+.astro-route-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---------- list template ---------- */
 .toolbar {
   display: flex;

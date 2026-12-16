@@ -4,12 +4,12 @@
 images:
   - key: site/talk-what-survives-compression
     width: 1100
-    height: 619
+    height: 440
     widths:
       - 1100
-    alt: "Title slide: What Survives Compression, MIT 6.S979 guest lecture, October 28, 2026"
+    alt: Weight matrix with half its weights pruned and the rest in a few shades, beside the title What Survives Compression
     license: All rights reserved
-    preview: data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAACwAQCdASoQAAkAA4BaJQBOgCHe1SoAAP7xGwfmxmUfplpyv/rQa61NQhN9EDqgAAA=
+    preview: data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoQAAYAAsBMJZQCdAEN/txUa2AA/vbbAToUTfjnSTrdl/60Ws2byg75aIK/wAAA
   - key: site/avatar
     width: 400
     height: 400

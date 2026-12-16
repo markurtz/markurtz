@@ -4,12 +4,13 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu, the Share menu, the header's page lists, Toolkit's cards and photos fading in over
- * their previews.
+ * photo viewer, copy buttons, the More menu, the Share menu, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
+ * their previews; on a tabbed section's page, the tab band's switch in place.
  *
  * @module
  */
 
+import { initDetailTabs } from "./detail-tabs";
 import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
@@ -18,24 +19,31 @@ import { initMore } from "./more";
 import { initPics } from "./pic";
 import { initSearch } from "./search";
 import { initShare } from "./share";
-import { initTabs } from "./tabs";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer } from "./viewer";
+
+/**
+ * The enhancements inside the page, which a page brought in by a tab band needs again: its list,
+ * its jump row and its photos. The header, footer and document-wide listeners stay.
+ */
+export const initPage = (): void => {
+  initList();
+  initJumps();
+  initPics();
+};
 
 /** Runs every enhancement once the page has loaded its HTML. */
 export const initSite = (): void => {
   initTheme();
   initHeader();
   initMenu();
-  initList();
+  initPage();
   initMedia();
   initViewer();
   initMore();
   initShare();
-  initTabs();
-  initJumps();
-  initPics();
+  initDetailTabs();
   initToolkit();
   initSearch();
 };

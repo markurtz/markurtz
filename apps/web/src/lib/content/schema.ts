@@ -635,12 +635,12 @@ export const mediaSchema = z.strictObject({
   ),
 });
 
-/** A card that opens another page: a section on a hub page, or a door on Home. */
+/** A card that opens another page: a door on Home. */
 const pageCard = z.strictObject({
   name: text,
   path: z.string(),
   icon: text,
-  /** A door's page art on Home. Hub pages' section cards have none (Mark, 2026-12-11). */
+  /** The door's page art. */
   art: text.optional(),
   desc: text,
   count: text.optional(),
@@ -661,8 +661,6 @@ export const pageSchema = z.strictObject({
   title: text,
   /** The page's description for search results and link previews. */
   description: text.optional(),
-  /** The small line above the title. */
-  kicker: text.optional(),
   /** The paragraph under the title. */
   lede: text.optional(),
   /** The small line under the lede. */

@@ -1,7 +1,6 @@
 ---
 title: Privacy
 description: What this site collects, why and for how long.
-kicker: Engineer · Builder · Maintainer
 lede: What this site collects, why and for how long.
 rows:
   head:

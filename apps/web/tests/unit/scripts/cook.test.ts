@@ -628,6 +628,28 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.cook.initDock()).toBe(page.cook.initDock());
   });
 
+  test("a page a tab band brings in gets its own dock; the old one lets go of the screen", async () => {
+    const { request, locks } = fakeWakeLock();
+    const page = await openRecipe();
+    page.press();
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    const old = page.cook.initDock();
+    expect(page.cook.initDock()).toBe(old);
+    // The recipes list comes in with a dock of its own.
+    document.body.innerHTML = recipePage;
+    page.cook.initCookDock();
+    expect(locks[0]?.release).toHaveBeenCalled();
+    const fresh = page.cook.initDock();
+    expect(fresh).not.toBe(old);
+    expect($("[data-dock='cook']").hidden).toBe(false);
+    expect(text($("[data-dock-status] li"))).toBe(`${TITLE} · step 1 of 3`);
+    // A page with no dock drops it.
+    document.body.innerHTML = "<main></main>";
+    page.cook.initCookDock();
+    expect(page.cook.initDock()).toBeUndefined();
+  });
+
   test("a recipe with no steps shows an empty card", async () => {
     addToDock(BARE);
     const page = await openRecipe();

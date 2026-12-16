@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The jump bar over a timeline: one quiet mono line, "Jump to 2026 2025 …". Shown when there are
-// at least three stops; `solo` puts it on its own row.
+// at least three stops, or `min`.
 import Held from "./Held.astro";
 import { useTranslations } from "../i18n/utils";
 import { MIN_JUMPS, type JumpMark } from "../lib/list";
@@ -11,13 +11,15 @@ import { MIN_JUMPS, type JumpMark } from "../lib/list";
 interface Props {
   marks: readonly JumpMark[];
   label: string;
+  /** The fewest stops worth a bar; a page's own sections can make do with two. */
+  min?: number;
 }
 
-const { marks, label } = Astro.props;
+const { marks, label, min = MIN_JUMPS } = Astro.props;
 const t = useTranslations();
 ---
 
-{marks.length >= MIN_JUMPS && (
+{marks.length >= min && (
   <nav class="jump tl-links" aria-label={label}>
     <span class="tl-links-l">{t("list.jump")}</span>
     {marks.map((m) => (

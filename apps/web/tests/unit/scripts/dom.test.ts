@@ -4,7 +4,7 @@
 // The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { $, $$, closest, copyText, esc, reducedMotion } from "../../../src/scripts/dom";
+import { $, $$, closest, copyText, esc, everyPage, reducedMotion } from "../../../src/scripts/dom";
 
 const clipboard = (writeText: (text: string) => Promise<void>): void => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -28,6 +28,16 @@ describe("$, $$ and closest", { tags: ["sanity"] }, () => {
     expect(found).toBe($(".a"));
     const e = new Event("x");
     expect(closest(e, "li")).toBeNull();
+  });
+});
+
+describe("everyPage", { tags: ["sanity"] }, () => {
+  test("sets the page up now, and again for each page a tab band brings in", () => {
+    const init = vi.fn<() => void>();
+    everyPage(init);
+    expect(init).toHaveBeenCalledOnce();
+    document.dispatchEvent(new Event("astro:after-swap"));
+    expect(init).toHaveBeenCalledTimes(2);
   });
 });
 

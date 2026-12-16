@@ -8,7 +8,6 @@
 import ArtPic from "../components/ArtPic.astro";
 import Btn from "../components/Btn.astro";
 import Icon from "@markurtz/icons/Icon.astro";
-import KickLine from "../components/KickLine.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext, type PageContext } from "../lib/html";
@@ -34,7 +33,6 @@ const s = copy.strings ?? {};
   <section class="center-page">
     <div class="frame stack-s">
       <ArtPic kind="edge" name="404" width={960} height={440} cls="edge-art" />
-      {copy.kicker && <KickLine text={copy.kicker} />}
       <h1 class="h1">{s["heading"]}</h1>
       <p class="lede">{copy.lede}</p>
       <form

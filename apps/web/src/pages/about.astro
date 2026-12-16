@@ -27,12 +27,7 @@ const contact = profileOf("LinkedIn");
 ---
 
 <Base>
-  <PageHeader
-    kicker={copy.kicker}
-    title={s["heading"] ?? copy.title}
-    lede={copy.lede}
-    art="about"
-  />
+  <PageHeader title={s["heading"] ?? copy.title} lede={copy.lede} art="about" />
   <section class="section section--flush" aria-label={s["bio"]}>
     <div class="frame about-grid">
       <figure class="about-portrait">
