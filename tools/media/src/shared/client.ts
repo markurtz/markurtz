@@ -9,7 +9,8 @@
  * With `MEDIA_DRIVER=r2` it is the real bucket, secret and namespace (`--dev`: the dev ones, which
  * only ever hold sample galleries); KV is reached through wrangler, so it needs `wrangler login`
  * once. Otherwise everything is local: the bucket is a folder (`MEDIA_CLIENT_DIR`, or
- * tools/media/.clients), KV is a JSON file in it, and links open on the local dev server.
+ * tools/media/.clients), KV is a JSON file in it, links are signed with LOCAL_SECRET, and they
+ * open on the local dev server.
  *
  * @module
  */
@@ -68,10 +69,16 @@ export const runsKey = (gallery: string): string => `galleries/${gallery}/runs.j
 export const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([name]) => name !== "CLOUDFLARE_API_TOKEN"));
 
-/* v8 ignore start -- the real wrangler; the tests use the local KV */
-/** Runs wrangler's KV commands against the client Worker's namespace, production's or dev's. */
-const wranglerKv =
-  (dev: boolean) =>
+/* v8 ignore start -- the real wrangler, which the integration tests run on a local namespace */
+/**
+ * Runs `wrangler kv key` on the client Worker's LINKS namespace.
+ *
+ * @param dev The dev namespace instead of production's.
+ * @param where Where the namespace is: Cloudflare's (the default), or a local one for tests,
+ *   such as `["--local", "--persist-to", dir]`.
+ */
+export const wranglerKv =
+  (dev: boolean, where: readonly string[] = ["--remote"]) =>
   (args: readonly string[]): string =>
     execFileSync(
       "pnpm",
@@ -85,7 +92,7 @@ const wranglerKv =
         ...args,
         "--binding",
         "LINKS",
-        "--remote",
+        ...where,
         "--env",
         dev ? "dev" : "",
       ],
@@ -146,7 +153,8 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
       name: `local (${dir})`,
       dev,
       storage: localStorage(dir),
-      secret: env["CLIENT_SIGNING_SECRET"] ?? LOCAL_SECRET,
+      // Never a real secret: a local link signed with one would be a working link to nothing.
+      secret: LOCAL_SECRET,
       origin: ORIGINS.local,
       kv: fileKv(join(dir, "kv.json")),
     };

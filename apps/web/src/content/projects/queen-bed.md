@@ -9,7 +9,8 @@ tags:
 priority: 3
 gear:
   - Ryobi circular saw
-  - Ryobi drills and sanders
+  - Ryobi drills
+  - Ryobi sanders
 build:
   materials: SPF lumber and common stock
 design:

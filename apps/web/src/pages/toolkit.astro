@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Toolkit: the gear I use, in sections named after the site's own (src/content/toolkit.yaml). Each
-// card opens to show its lists across the full width under its row, so the other cards keep their
-// height; on a phone a list opens right under its card. Without JavaScript every list is open.
-// Opened from a project, recipe or album's "From my toolkit" link (`toolkit/?for=<its path>`), it
-// opens only the cards holding that page's gear, marks each piece "Used here" and says whose it is,
-// with a way back and a way to clear it; src/scripts/toolkit.ts does that from the line drawn here
-// for each such page.
-import ArtPic from "../components/ArtPic.astro";
+// Toolkit: the gear I use, in three groups (src/content/toolkit.yaml), each a run of kinds. A kind's
+// name and one line sit on the left; its sub-groups, each a small label over its chips, on the
+// right. Every tool is a chip, its note (if any) as the chip's second line, with its own address (`toolkit/#<kind>-<tool>`), so a link to one
+// lands on it. Opened from a project, recipe or album's "From my toolkit" link
+// (`toolkit/?for=<its path>`), src/scripts/toolkit.ts marks each piece that page used and shows the
+// line drawn here that says whose they are, with a way back and a way to clear it.
+import Chip from "../components/Chip.astro";
 import Held from "../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import JumpBar from "../components/JumpBar.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
@@ -26,6 +26,9 @@ const ctx = pageContext("toolkit/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("toolkit");
 const t = useTranslations();
+const groups = toolkitSections(content.toolkit);
+const kinds = groups.reduce((n, g) => n + g.cards.length, 0);
+const marks = groups.map(({ id, name }, i) => ({ id, label: name, at: i }));
 /** The page each "From my toolkit" link names: its path without the last slash. */
 const keyOf = (path: string): string => path.replace(/\/$/, "");
 /** The pages that used one piece of gear, as a toolkit link names them. */
@@ -41,18 +44,22 @@ const usedBy = (card: string, name: string): string =>
     title={copy.title}
     lede={copy.lede}
     meta={copy.meta?.replace("{updated}", content.toolkit.updated)}
-  >
-    <div slot="actions" class="tk-all" data-toolkit-all hidden>
-      <button class="btn" type="button" data-open-all>
-        <Icon name="plus" />
-        {t("toolkit.openAll")}
-      </button>
-      <button class="btn" type="button" data-close-all>
-        <Icon name="x" />
-        {t("toolkit.closeAll")}
-      </button>
+  />
+  <div class="tab-sum">
+    <div class="frame">
+      <div class="tl-row">
+        <p class="count">
+          {fill("toolkit.count", {
+            kinds,
+            groups: groups.length,
+            k: kinds === 1 ? "" : "s",
+            g: groups.length === 1 ? "" : "s",
+          })}
+        </p>
+        <JumpBar marks={marks} label={t("list.jump")} min={2} />
+      </div>
     </div>
-  </PageHeader>
+  </div>
   <div class="frame tk-fors">
     {gearUses.map((u) => (
       <p class="tk-for" data-tk-for={keyOf(u.path)} tabindex="-1" hidden>
@@ -68,60 +75,34 @@ const usedBy = (card: string, name: string): string =>
       </p>
     ))}
   </div>
-  {toolkitSections(content.toolkit).map(({ id, name, art, cards }, i) => (
+  {groups.map(({ id, name, cards }, i) => (
     <Section id={id} title={name} cls={i % 2 ? "section--tint" : ""}>
-      <div class="tk-grid" data-toolkit>
+      <div class="tk-kinds">
         {cards.map((card) => (
-          <>
-            <article class="card tk-card" id={card.id}>
-              <div class="tk-art">
-                <ArtPic kind="covers" name={card.art ?? art} width={640} height={384} lazy />
-              </div>
-              <div class="tk-b">
-                <h3 class="tk-t">
-                  <button
-                    class="stretch tk-toggle"
-                    type="button"
-                    aria-expanded="true"
-                    aria-controls={`${card.id}-list`}
-                  >
-                    <Held text={card.name} />
-                    <Icon name="chevron-down" />
-                  </button>
-                </h3>
-                <p class="tk-sum">
-                  <Held text={card.summary} />
-                </p>
-              </div>
-            </article>
-            <section
-              class="tk-panel"
-              id={`${card.id}-list`}
-              aria-label={card.name}
-              data-card={card.id}
-            >
+          <section class="tk-kind" id={card.id} aria-labelledby={`${card.id}-h`}>
+            <div class="tk-about">
+              <h3 class="tk-t" id={`${card.id}-h`}>
+                <Held text={card.name} />
+              </h3>
+              <p class="tk-sum">
+                <Held text={card.summary} />
+              </p>
+            </div>
+            <div class="tk-subs">
               {card.groups.map((g) => (
-                <div class={g.past ? "tk-group tk-group--past" : "tk-group"}>
+                <div class={g.past ? "tk-sub tk-sub--past" : "tk-sub"}>
                   <h4 class="tk-gh">
                     <Held text={g.name} />
                   </h4>
-                  <ul class="tk-items" role="list">
+                  <ul class="chips tk-chips" role="list">
                     {g.items.map((it) => (
                       <li
                         id={gearId(card.id, it.name)}
                         data-used={usedBy(card.id, it.name) || undefined}
                       >
-                        <b>
-                          <Held text={it.name} />
-                        </b>
-                        {it.why && (
-                          <small>
-                            <Held text={it.why} />
-                          </small>
-                        )}
+                        <Chip sub={it.why}>{it.name}</Chip>
                         {usedBy(card.id, it.name) && (
-                          <span class="tk-used" hidden>
-                            <Icon name="check" />
+                          <span class="tk-used vh" hidden>
                             {t("toolkit.used")}
                           </span>
                         )}
@@ -130,8 +111,8 @@ const usedBy = (card: string, name: string): string =>
                   </ul>
                 </div>
               ))}
-            </section>
-          </>
+            </div>
+          </section>
         ))}
       </div>
     </Section>

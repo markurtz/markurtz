@@ -24,40 +24,6 @@
   object-fit: cover;
   border-radius: 16px;
 }
-.profiles {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (min-width: 640px) {
-  .profiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.profile {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-}
-.profile a {
-  color: var(--color-ink);
-  font-weight: 600;
-}
-.profile small {
-  display: block;
-  color: var(--color-ink-muted);
-  font-size: 0.85rem;
-}
-.profile > .icon {
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-  color: var(--color-ink-muted);
-}
 
 /* Colophon: type samples and color swatches (About final picks) */
 .colo-h {
@@ -143,137 +109,71 @@
 .foot-base a {
   color: inherit;
 }
-/* Toolkit: cards that open, with their lists across the full width under the row (on a phone,
-   right under the card), so opening one never changes another card's height */
-.tk-grid {
+/* Toolkit: three groups, each a run of kinds. A kind's name and line on the left, its sub-groups
+   (a small label over its chips) on the right; on a phone they stack. */
+.tk-kinds {
   display: grid;
-  gap: 20px;
+}
+.tk-kind {
+  display: grid;
+  gap: 12px 32px;
   grid-template-columns: minmax(0, 1fr);
+  padding: 20px 0;
+  border-top: 1px solid var(--color-line);
 }
-@media (min-width: 900px) {
-  .tk-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (min-width: 760px) {
+  .tk-kind {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
   }
-  .tk-panel {
-    order: 1;
-  }
-}
-.tk-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.tk-art {
-  aspect-ratio: 5 / 3;
-  overflow: hidden;
-  background: var(--color-surface-sunken);
-}
-/* On a phone the drawing sits beside the words, so eight cards don't make the page long */
-@media (max-width: 899.98px) {
-  .tk-card {
-    flex-direction: row;
-  }
-  .tk-art {
-    flex: 0 0 38%;
-    aspect-ratio: auto;
-    min-height: 96px;
-  }
-  .tk-b {
-    flex: 1;
-    min-width: 0;
-    align-self: center;
-  }
-}
-.tk-art .art.page-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.tk-b {
-  padding: 14px 16px 16px;
 }
 .tk-t {
   margin: 0;
-  font-size: 1.1rem;
-}
-.tk-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
+  font-size: 1.05rem;
   font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-.tk-toggle .icon {
-  width: 18px;
-  height: 18px;
-  color: var(--color-ink-muted);
-  transition: transform var(--duration-fast);
-}
-.tk-toggle[aria-expanded="true"] .icon {
-  transform: rotate(180deg);
-}
-.tk-card:has(.tk-toggle[aria-expanded="true"]) {
-  border-color: var(--color-mark);
 }
 .tk-sum {
   margin: 4px 0 0;
   color: var(--color-ink-muted);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
-.tk-panel:not([hidden]) {
+.tk-subs {
   display: grid;
-  grid-column: 1 / -1;
-  gap: 20px 28px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  padding: 20px 22px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  gap: 16px;
 }
 .tk-gh {
   margin: 0 0 8px;
   color: var(--color-ink-muted);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.tk-items {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* A tool's whole name shows: no cutting short, and long ones wrap */
+.tk-chips .chip-n {
+  max-width: none;
+  white-space: normal;
 }
-.tk-items b {
-  display: block;
-  font-weight: 600;
+.tk-chips .chip {
+  padding-block: 6px;
+  line-height: 1.25;
 }
-.tk-items small {
-  display: block;
-  margin-top: 1px;
+/* A tool with a note: the note as a small second line, kept short in width so it wraps */
+.tk-chips .chip--card {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+}
+.tk-chips .chip-t small {
+  max-width: 34ch;
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+/* Past gear: the kind's last sub-group, quieter */
+.tk-sub--past .chip {
   color: var(--color-ink-muted);
-}
-/* Past gear: the card's last group, quieter */
-.tk-group--past .tk-items b {
-  color: var(--color-ink-muted);
-  font-weight: 500;
-}
-.tk-all {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.tk-all[hidden] {
-  display: none;
+  font-weight: 400;
 }
 
 /* Toolkit opened from a "From my toolkit" link: the line at the top, and each piece used */
@@ -303,26 +203,11 @@
 html:has(.tk-for:not([hidden])) {
   scroll-padding-top: 168px;
 }
-.tk-items li.is-used {
-  margin-inline: -10px;
-  padding: 6px 10px;
-  border-left: 3px solid var(--color-mark);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-mark) 12%, transparent);
-}
-.tk-used {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  margin-top: 4px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.tk-used[hidden] {
-  display: none;
+/* A piece used: a teal chip, its "Used here" read out but not shown */
+.tk-chips .is-used .chip {
+  border-color: var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 14%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px var(--color-mark);
 }
 
 /* "From my toolkit" on a project, recipe or album */

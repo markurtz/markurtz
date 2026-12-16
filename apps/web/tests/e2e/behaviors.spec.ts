@@ -485,9 +485,8 @@ test(
     await expect(line).toBeVisible();
     await expect(line).toBeFocused();
     await expect(line).toContainText("Showing what I used for");
-    await expect(page.locator(".is-used b")).toHaveText(["EOS R8", "RF24-240mm F4-6.3 IS USM"]);
+    await expect(page.locator(".is-used .chip")).toHaveText(["EOS R8", "RF24-240mm F4-6.3 IS USM"]);
     await expect(page.locator(".is-used .tk-used")).toHaveText(["Used here", "Used here"]);
-    await expect(page.locator(".tk-toggle[aria-expanded=true]")).toHaveCount(2);
     await line.getByRole("button", { name: "Clear" }).click();
     await expect(page.locator(".is-used")).toHaveCount(0);
     await expect(line).toBeHidden();

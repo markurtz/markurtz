@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The storage drivers media:studio uploads through, restored with their
-// tests from the scripts/media tool.
+// The storage drivers `media sync` and `media catalog` work through.
 // @vitest-environment node
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

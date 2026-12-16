@@ -25,9 +25,12 @@ import { putRecord, siteCopy } from "../helpers/site.ts";
 const BIN = resolve("tools/media/bin/media");
 const ANT = "studio/albums/antarctica";
 
-/** Runs bin/media on a site, with no R2 keys: it uploads to the site's own media folder. */
+/**
+ * Runs bin/media on a site with MEDIA_DRIVER set to nothing, so it uploads to the site's own media
+ * folder and galleries to a local one, even when your .env says r2.
+ */
 const media = (site: string, cwd: string, ...args: (string | Record<string, string>)[]) => {
-  const { MEDIA_DRIVER: _driver, ...env } = process.env;
+  const env = { ...process.env, MEDIA_DRIVER: "" };
   const extra = args.filter((a): a is Record<string, string> => typeof a !== "string");
   const words = args.filter((a): a is string => typeof a === "string");
   const r = spawnSync(BIN, words, {

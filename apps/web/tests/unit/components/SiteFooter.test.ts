@@ -30,6 +30,6 @@ describe("SiteFooter", { tags: ["sanity"] }, () => {
     const f = (await mountSample("SiteFooter.astro", {}, "blog/")).querySelector(
       "footer",
     ) as HTMLElement;
-    expect(f.textContent).not.toContain(t("contact.linkedin"));
+    expect(f.textContent).not.toContain(t("contact.touch"));
   });
 });
