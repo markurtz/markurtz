@@ -74,10 +74,11 @@ export const toolkitNames = (doc: Document = open()): ReadonlyMap<string, string
 
 /**
  * A camera's or lens's name for a record: Toolkit's, when it lists the gear, else the name spelled
- * out (gearName).
+ * out (gearName) as sync would add it there, so a record says the same before and after the run
+ * that adds it.
  */
 export const nameFor = (names: ReadonlyMap<string, string>, raw: string): string =>
-  names.get(gearKey(raw)) ?? gearName(raw);
+  names.get(gearKey(raw)) ?? gearName(raw).replace(/^Canon /, "");
 
 /** Toolkit's names, read once for each site (a run that adds gear reads them again). */
 let cached: { readonly dir: string; readonly names: ReadonlyMap<string, string> } | undefined;

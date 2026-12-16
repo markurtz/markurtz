@@ -406,6 +406,13 @@ const sendItem = async (
     if (done) {
       learnGear(shots, false);
       if (facts) editFacts(facts.file, facts.changed);
+      writeRecord(
+        path,
+        withRun(item, ctx.line ?? "media sync", [
+          ...newGear.map((g) => `new gear: ${g}`),
+          ...Object.entries(facts?.changed ?? {}).map(([k, v]) => `album's ${k}: ${v}`),
+        ]),
+      );
     }
     output.summary(
       `${path}: ${countsText(countsOf(diff.steps))}. ${done ? "Its gear is up to date." : dry ? "Dry run: nothing was changed." : "Nothing changed."}`,

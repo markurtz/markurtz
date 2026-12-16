@@ -663,6 +663,12 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     const fixed = await run(["sync", d, "--to", ANT, "--yes"]);
     expect(fixed.out).toContain("Its gear is up to date.");
     expect(content(site, "toolkit.yaml")).toBe(after);
+    expect(record(ANT).runs[0]).toMatchObject({
+      notes: [
+        "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+        "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+      ],
+    });
     const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
     expect(back["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
   });

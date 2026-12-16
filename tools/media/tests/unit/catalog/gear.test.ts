@@ -73,17 +73,17 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     const names = toolkitNames();
     expect(nameFor(names, "Canon EOS R5m2")).toBe("EOS R5 Mark II");
     expect(nameFor(names, "Google Pixel 9 Pro")).toBe("Pixel phone");
-    expect(nameFor(names, "Canon EOS R6m2")).toBe("Canon EOS R6 Mark II");
+    expect(nameFor(names, "Canon EOS R6m2")).toBe("EOS R6 Mark II");
     expect(recordName("Google Pixel 9 Pro")).toBe("Pixel phone");
     expect(recordName(undefined)).toBeUndefined();
     // A Canon card with no lenses group: a lens has a home by its range, but nowhere to go.
     expect(learnGear([{ lens: "RF50mm F1.8 STM" }], false)).toEqual([{ name: "RF50mm F1.8 STM" }]);
   });
 
-  test("a site without a toolkit file keeps the names as photos give them", () => {
+  test("a site without a toolkit file spells the names out, as sync would add them", () => {
     const bare = mkdtempSync(join(tmpdir(), "media-bare-"));
     vi.stubEnv("MEDIA_SITE", bare);
-    expect(recordName("Canon EOS R5m2")).toBe("Canon EOS R5 Mark II");
+    expect(recordName("Canon EOS R5m2")).toBe("EOS R5 Mark II");
     rmSync(bare, { recursive: true });
   });
 
