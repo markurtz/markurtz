@@ -28,7 +28,7 @@ const PROJECTS: Record<string, string[]> = {
   "packages/testing": PACKAGE,
   "packages/tokens": PACKAGE,
   tests: ["clean", "format", "lint", "scan", "setup", "test"],
-  "tools/media": ["clean", "format", "gallery", "lint", "scan", "setup", "test"],
+  "tools/media": ["clean", "format", "lint", "scan", "setup", "test"],
 };
 /** The root's own tasks besides its verbs. */
 const ROOT_TASKS: Record<string, string[]> = {

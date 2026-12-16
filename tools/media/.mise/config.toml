@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # The media tools' commands and the two programs they need. setup, format, lint, scan and clean are
-# the shared TypeScript ones (the root's .mise/config.toml); test and gallery are scripts
-# in tasks/.
+# the shared TypeScript ones (the root's .mise/config.toml); test is a script in tasks/.
 
 [tools]
 "conda:exiftool" = "13.67"
