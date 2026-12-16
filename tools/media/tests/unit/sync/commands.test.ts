@@ -563,6 +563,117 @@ describe("run on their own", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+/** What a picture was taken with, as the camera writes it. */
+const shot = (make: string, model: string, lens?: string): Tags => ({
+  "IFD0:Make": make,
+  "IFD0:Model": model,
+  ...(lens ? { "ExifIFD:LensModel": lens } : {}),
+});
+
+describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
+  test("records take Toolkit's names, new gear joins Toolkit, and the album's facts fill in", async () => {
+    const d = join(scratch(), "Antarctica");
+    mkdirSync(d);
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", shot("Canon", "Canon EOS R5m2", "RF100-500mm F4.5-7.1 L IS USM")),
+      { color: "#121212" },
+    );
+    await photo(
+      d,
+      "b.jpg",
+      good("2024:12:28 10:00:00", shot("Canon", "Canon EOS R5m2", "RF100-500mm F4.5-7.1 L IS USM")),
+      { color: "#232323" },
+    );
+    await photo(
+      d,
+      "c.jpg",
+      good("2024:12:28 11:00:00", shot("Canon", "Canon EOS R6m2", "RF-S10-18mm F4.5-6.3 IS STM")),
+      { color: "#343434" },
+    );
+    await photo(d, "d.jpg", good("2024:12:28 12:00:00", shot("Google", "Pixel 9 Pro")), {
+      color: "#454545",
+    });
+    putRecord(site, ANT, { kind: "album" });
+    const toolkit = content(site, "toolkit.yaml");
+
+    const dry = await run(["sync", d, "--to", ANT, "--dry-run"]);
+    expect(dry.out).toContain(
+      "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+    );
+    expect(dry.out).toContain(
+      "new gear: RF-S10-18mm F4.5-6.3 IS STM (added to Toolkit's Lenses › APS-C)",
+    );
+    expect(dry.out).toContain(
+      'new gear: Google Pixel 9 Pro (not on Toolkit: add {name: "Google Pixel 9 Pro"}',
+    );
+    expect(content(site, "toolkit.yaml")).toBe(toolkit);
+
+    expect(await run(["sync", d, "--to", ANT, "--yes"])).toMatchObject({ code: 0 });
+    const files = record(ANT).files;
+    expect(files.map((f) => f["camera"])).toEqual([
+      "EOS R5 Mark II",
+      "EOS R5 Mark II",
+      "EOS R6 Mark II",
+      "Google Pixel 9 Pro",
+    ]);
+    expect(files[0]).toMatchObject({ lens: "RF100-500mm F4.5-7.1 L IS USM" });
+    const after = content(site, "toolkit.yaml");
+    expect(after).toContain(
+      '              - {name: "EOS R50 V"}\n              - {name: "EOS R6 Mark II"}\n',
+    );
+    expect(after).toContain(
+      '              - {name: "RF-S18-45mm F4.5-6.3 IS STM"}\n              - {name: "RF-S10-18mm F4.5-6.3 IS STM"}\n',
+    );
+    expect(after.split("\n").length).toBe(toolkit.split("\n").length + 2);
+    const album = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    expect(album["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
+    expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
+    expect(record(ANT).runs[0]).toMatchObject({
+      notes: expect.arrayContaining([expect.stringContaining("new gear: EOS R6 Mark II")]),
+    });
+
+    // Run again: nothing is new, and the album's facts already say it.
+    const again = await run(["sync", d, "--to", ANT, "--yes"]);
+    expect(again.out).not.toContain("new gear");
+    expect(again.out).not.toContain("album's camera");
+
+    // Nothing to send, but Toolkit lost a camera and the album's fact was typed over: a run puts
+    // both back, after asking.
+    const kit = join(site, "src/content/toolkit.yaml");
+    writeFileSync(kit, after.replace('              - {name: "EOS R6 Mark II"}\n', ""));
+    const albumFile = join(site, "src/content/studio/antarctica.yaml");
+    writeFileSync(
+      albumFile,
+      content(site, "studio/antarctica.yaml").replace(/^camera: .*$/m, "camera: Typed by hand"),
+    );
+    const look = await run(["sync", d, "--to", ANT, "--dry-run"]);
+    expect(look.out).toContain(
+      "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+    );
+    expect(look.out).toContain(
+      "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+    );
+    expect(look.out).not.toContain("Pixel 9 Pro (not on Toolkit");
+    expect(look.out).toContain("Dry run: nothing was changed.");
+    expect(content(site, "toolkit.yaml")).not.toContain("EOS R6 Mark II");
+    expect((await run(["sync", d, "--to", ANT], false)).out).toContain("Nothing changed.");
+    expect(content(site, "toolkit.yaml")).not.toContain("EOS R6 Mark II");
+    const fixed = await run(["sync", d, "--to", ANT, "--yes"]);
+    expect(fixed.out).toContain("Its gear is up to date.");
+    expect(content(site, "toolkit.yaml")).toBe(after);
+    expect(record(ANT).runs[0]).toMatchObject({
+      notes: [
+        "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+        "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+      ],
+    });
+    const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    expect(back["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
+  });
+});
+
 describe("sync remove", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("takes named files out, by number or name, and never gives their numbers again", async () => {
     const d = await folder();

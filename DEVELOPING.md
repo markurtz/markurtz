@@ -244,6 +244,8 @@ For alt text, captions and tags in bulk, `media meta sheet <folder> -o edits.csv
 
 Films, PDFs and 3D, CAD or data files go the same way, from the same folder or their own: the select rule picks pictures only, so every film and file the item takes goes. Films are made into 1080p (and 4K) H.264 copies with a poster, which takes a while for a long film; PDFs get a cover from their first page.
 
+Each picture's and film's record names its camera and lens as Toolkit does (`apps/web/src/content/toolkit.yaml`), so its page links them there: Canon's short `EOS R5m2` is Toolkit's EOS R5 Mark II, and an item's `exif` list adds names a camera writes for itself, such as a phone's. A camera or lens Toolkit doesn't list yet is added to it: a Canon body to Canon bodies, an action camera to Action and 360, a Canon lens to Wide, Standard, Telephoto or APS-C by its range. Gear with no such home is listed with the line to add. An album's camera and lenses facts are filled in from its photos. Commit `toolkit.yaml` and the album's file with the record.
+
 A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
 
 Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
@@ -286,7 +288,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`) with links that open on the local dev server. A folder needs no more than its photos: the gallery is titled after the folder, dated by its first photo, and has one part. For parts of the day, tags or another title, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
+Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try the commands: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it with `--dev` and open its link on dev.markurtz.com. A folder needs no more than its photos: the gallery is titled after the folder, dated by its first photo, and has one part. For parts of the day, tags or another title, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam

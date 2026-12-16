@@ -19,10 +19,11 @@ Plain functions that run in a browser, a Worker and Node alike; only `records.ts
 
 ## Files
 
-| File | What it holds |
-| :--- | :------------ |
-| `src/files.ts` | The names of a photo's, a film's (1080p and 4K) and a download's files on the media host |
-| `src/gallery.ts` | A client gallery's shape, its files' places in the private bucket, and the part of it one link sees |
-| `src/token.ts` | Signing and checking client and share links |
+| File             | What it holds                                                                                                                                                        |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/files.ts`   | The names of a photo's, a film's (1080p and 4K) and a download's files on the media host                                                                             |
+| `src/gear.ts`    | Cameras' and lenses' names, so a photo's (`Canon EOS R5m2`) and Toolkit's (`EOS R5 Mark II`) match                                                                   |
+| `src/gallery.ts` | A client gallery's shape, its files' places in the private bucket, and the part of it one link sees                                                                  |
+| `src/token.ts`   | Signing and checking client and share links                                                                                                                          |
 | `src/records.ts` | Items' media records (`src/content/media/<page path>.yaml`): page paths, file numbers and keys, the record's schema, and the order an item's page shows its files in |
-| `tests/` | Each file's tests |
+| `tests/`         | Each file's tests                                                                                                                                                    |

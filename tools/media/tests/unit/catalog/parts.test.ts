@@ -16,10 +16,10 @@ import {
   writeItemFile,
 } from "../../../src/catalog/items.ts";
 import { readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
+import { andList } from "../../../src/shared/output.ts";
 import { fileLine } from "../../../src/catalog/list.ts";
 import {
   albumFacts,
-  andList,
   datesText,
   folderFacts,
   folderTitle,

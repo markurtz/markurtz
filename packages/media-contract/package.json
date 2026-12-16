@@ -8,8 +8,9 @@
   "exports": {
     "./files": "./src/files.ts",
     "./gallery": "./src/gallery.ts",
-    "./token": "./src/token.ts",
-    "./records": "./src/records.ts"
+    "./gear": "./src/gear.ts",
+    "./records": "./src/records.ts",
+    "./token": "./src/token.ts"
   },
   "dependencies": {
     "zod": "catalog:"

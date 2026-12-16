@@ -84,6 +84,35 @@ describe("toolkit gear", { tags: ["sanity"] }, () => {
     expect(gearFor(INDEX, [])).toEqual([]);
   });
 
+  test("a camera's own short name, and an item's exif names, find it too", () => {
+    const index = gearIndex({
+      ...TOOLKIT,
+      sections: [
+        {
+          id: "devices",
+          name: "Devices",
+          cards: [
+            {
+              id: "phones",
+              name: "Phones",
+              summary: "Phones.",
+              groups: [
+                {
+                  name: "Every day",
+                  items: [{ name: "Pixel", exif: ["Google Pixel 9 Pro", "Pixel 9 Pro"] }],
+                },
+              ],
+            },
+          ],
+        },
+        ...TOOLKIT.sections,
+      ],
+    });
+    expect(
+      gearFor(index, ["Canon EOS R5m2", "Google Pixel 9 Pro", "Pixel 9 Pro"]).map((g) => g.name),
+    ).toEqual(["Pixel", "EOS R5 Mark II"]);
+  });
+
   test("a name Toolkit's page doesn't show is an issue", () => {
     expect(gearIssues(INDEX, ["EOS R8", "A spoon"])).toEqual([
       `gear: "A spoon" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`,

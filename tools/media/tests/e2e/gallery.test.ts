@@ -43,7 +43,8 @@ const open = async (link: string): Promise<number> => {
 
 describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () => {
   test("a sample gallery's link opens, stops once revoked, and the gallery is removed", async () => {
-    const client = clientFromEnv(true);
+    // The bucket the commands used: the dev one, whatever MEDIA_DRIVER this shell has.
+    const client = clientFromEnv(true, { ...process.env, MEDIA_DRIVER: "r2" });
     expect(client.dev).toBe(true);
     const id = `e2e-${Date.now().toString(36)}`;
     const path = `studio/clients/${id}`;

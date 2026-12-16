@@ -20,6 +20,7 @@ import {
 } from "@markurtz/media-contract/records";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { OWNER } from "../meta/engine.ts";
+import { recordName } from "../catalog/gear.ts";
 import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
 import type { Probe } from "./make/video.ts";
@@ -240,8 +241,9 @@ export const entryFor = (
     ),
     ...some("taken", shot ? takenOf(p.facts) : undefined),
     ...some("place", shot ? placeOf(p) : undefined),
-    ...some("camera", shot ? cameraOf(p.info) : undefined),
-    ...some("lens", shot ? p.info?.lens : undefined),
+    // Toolkit's names, so the site links each to it: "Canon EOS R5m2" is its EOS R5 Mark II.
+    ...some("camera", shot ? recordName(cameraOf(p.info)) : undefined),
+    ...some("lens", shot ? recordName(p.info?.lens) : undefined),
     ...some("exposure", p.kind === "image" ? exposureOf(p.exposure) : undefined),
     ...some("title", word("title")),
     ...some("caption", word("caption")),
