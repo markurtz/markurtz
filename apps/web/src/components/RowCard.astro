@@ -1,0 +1,76 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The row card: one card per row for roles, software, papers and patents, and posts. The same
+// padding, title size and order inside; each type fills the slots with its own contents, top to
+// bottom: a facts line (`top`: badge, where, when, status), the title as the link the whole card
+// follows, one line of description or authors (`desc`), then anything more (chips or bullets).
+// `logo` puts a mark to the left, `aside` a picture to the right, and `action` the one extra
+// control a type may have (Cite, a role's dates) at the right edge, above the card's link.
+import Ext from "./Ext.astro";
+import Held from "./Held.astro";
+
+interface Props {
+  /** The card's id, for in-page links. */
+  id?: string | undefined;
+  /** The type's own class, such as `repo`. */
+  cls: string;
+  /** The title, in the site's marked text. */
+  title: string;
+  /** Words before the title that only screen readers hear, such as a repository's owner. */
+  titleLead?: string | undefined;
+  /** Where the card leads; without it the card is not a link. */
+  href?: string | undefined;
+  /** Whether the link leaves the site (marked as opening elsewhere). */
+  external?: boolean | undefined;
+  /** Whether that mark is the quiet one (a post's source names where it goes). */
+  quiet?: boolean | undefined;
+}
+
+const { id, cls, title, titleLead, href, external = false, quiet = false } = Astro.props;
+// A slot filled only on a condition is there even when it renders nothing, so each counts by what
+// it renders.
+const filled = async (name: string): Promise<string> =>
+  Astro.slots.has(name) ? (await Astro.slots.render(name)).trim() : "";
+const [logo, aside, top, action] = await Promise.all(
+  ["logo", "aside", "top", "action"].map(filled),
+);
+---
+
+<article
+  class={`card row ${cls}${logo ? " row--logo" : ""}${aside ? " row--aside" : ""}`}
+  id={id || undefined}
+>
+  {logo && <Fragment set:html={logo} />}
+  <div class="row-body">
+    {top && (
+      <p class="row-top">
+        <Fragment set:html={top} />
+      </p>
+    )}
+    {action && (
+      <div class="row-act">
+        <Fragment set:html={action} />
+      </div>
+    )}
+    <h3 class="row-title">
+      {href ? (
+        <a class="stretch" href={href} rel={external ? "noopener" : undefined}>
+          {titleLead && <span class="vh">{titleLead}</span>}
+          <Held text={title} />
+          {external && <Ext quiet={quiet} />}
+        </a>
+      ) : (
+        <Held text={title} />
+      )}
+    </h3>
+    <slot name="desc" />
+    <slot />
+  </div>
+  {aside && (
+    <div class="row-aside">
+      <Fragment set:html={aside} />
+    </div>
+  )}
+</article>

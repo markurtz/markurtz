@@ -143,6 +143,7 @@ export const refitTimeline = (
   box: HTMLElement,
   items: readonly HTMLElement[],
   sort: SortInfo,
+  even = false,
 ): void => {
   const shown = sortItems(
     items.filter((el) => !el.hidden),
@@ -176,6 +177,7 @@ export const refitTimeline = (
       priority: Number(el.dataset["p"] ?? 1) as Priority,
       sub: sort.subs && el.dataset["sr"] !== undefined ? Number(el.dataset["sr"]) : undefined,
     })),
+    even,
   ).map((g) => {
     const label = spanLabel(g.from, g.to, joined, sort.names);
     const s = section(label, g.parts ? "rail rail--subs" : "rail");
@@ -232,6 +234,7 @@ export const initList = (): void => {
   const view = list.dataset["view"] ?? "grid";
   const sorts = JSON.parse(list.dataset["sorts"] ?? "[]") as SortInfo[];
   const first = list.dataset["first"] ?? "";
+  const even = list.hasAttribute("data-even");
   const items = $$("[data-item]", list);
   const box = $("[data-groups]", list);
   const input = $<HTMLInputElement>("#q", list);
@@ -297,7 +300,7 @@ export const initList = (): void => {
       if (ok) shown++;
     }
     box?.toggleAttribute("data-words", !sort.time);
-    if (box && view === "priority") refitTimeline(box, items, sort);
+    if (box && view === "priority") refitTimeline(box, items, sort, even);
     else if (box) regroup(box, items, sort, view);
     const on = [...facets].flatMap(([k, vs]) => vs.map((v) => [k, v] as const));
     list.classList.toggle("is-narrowed", on.length > 0 || Boolean(q));

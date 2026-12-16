@@ -18,7 +18,8 @@ const COURSES = [
   "Breads",
   "Starters",
   "Sauces",
-  "Breakfast · Desserts",
+  "Breakfast",
+  "Desserts",
   "Drinks",
 ];
 const MAIN_GROUPS = ["Chicken", "Beef", "Turkey", "Pork", "Pasta", "Vegetarian", "Flatbreads"];

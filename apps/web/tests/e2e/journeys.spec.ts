@@ -74,6 +74,20 @@ test.describe("lists", { tag: "@sanity" }, () => {
     await expect(page.locator("[data-item]:visible")).toHaveCount(all);
   });
 
+  for (const [list, card] of [
+    ["studio", ".gc--over"],
+    ["lab/recipes", ".gc"],
+  ] as const)
+    test(`a /${list}/ card follows its link from a click on its picture`, async ({ page }) => {
+      await page.goto(`./${list}/`);
+      const first = page.locator(`[data-groups] ${card}`).first();
+      const href = (await first.locator("a.stretch").first().getAttribute("href")) as string;
+      const to = new URL(href, page.url()).href;
+      // Near the top left of the picture, away from the title and any badge or button.
+      await first.click({ position: { x: 40, y: 40 } });
+      await expect(page).toHaveURL(to);
+    });
+
   test("a search that finds nothing says so, and its clear button brings every item back", async ({
     page,
   }) => {

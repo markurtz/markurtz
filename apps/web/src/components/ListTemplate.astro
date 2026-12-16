@@ -54,6 +54,8 @@ interface Props {
   icon?: string | undefined;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean | undefined;
+  /** In a priority timeline, every item a third of a row (Recipes). */
+  even?: boolean | undefined;
 }
 
 const t = useTranslations();
@@ -69,6 +71,7 @@ const {
   noCount = false,
   icon,
   ownPages = false,
+  even = false,
 } = Astro.props;
 const sorts: ListSort[] = [
   { id: TIME, label: t("sort.new"), phrase: t("sort.newFirst"), time: true },
@@ -90,6 +93,7 @@ const fitted =
         first,
         opening.time ? t("list.joined") : t("list.joinedNames"),
         opening.subs,
+        even,
       )
     : [];
 const plain = view === "priority" ? [] : sortGroups(items, keys, first);
@@ -129,6 +133,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
     data-one={one}
     data-view={view}
     data-first={first}
+    data-even={even ? "" : undefined}
     data-sorts={JSON.stringify(sortData)}
   >
     <div class="toolbar">
