@@ -17,6 +17,9 @@
 import { $, $$, closest, esc, ownClick } from "./dom";
 import { uiText } from "./strings";
 
+/** The screens a film's 4K copy is for: wider than its 1080p copy (BIG_SCREEN in lib/html.ts). */
+const BIG_SCREEN = "(min-width: 1921px)";
+
 interface ViewItem {
   readonly kind: "photo" | "film";
   readonly src: string;
@@ -132,10 +135,12 @@ export const initViewer = (): void => {
             (t) => $<HTMLElement>("[data-copy]", t)?.dataset["copy"] === link,
           ) ?? null)
         : null;
+      // A film with a 4K copy plays it on screens wider than 1920 px, as the page's player does.
+      const big = gallery.dataset["filmBig"];
       // A gallery with a film always names its poster, and every gallery has its caption.
       items.unshift({
         kind: "film",
-        src: film,
+        src: big && matchMedia(BIG_SCREEN).matches ? big : film,
         thumb: gallery.dataset["filmPoster"] as string,
         acts,
         page: pathOf(link),

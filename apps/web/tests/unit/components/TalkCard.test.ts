@@ -36,8 +36,9 @@ describe("TalkCard", { tags: ["sanity"] }, () => {
   });
 
   test("a talk with only slides leads to them; one with nowhere to go is not a link", async () => {
-    const slides = await card({ yt: undefined, slides: "papers/a.pdf" });
-    expect(slides.querySelector(".tile-title a")?.getAttribute("href")).toContain("papers/a.pdf");
+    const pdf = "https://media.example.test/professional/speaking/a-talk/01/0123abcd/deck.pdf";
+    const slides = await card({ yt: undefined, slides: pdf });
+    expect(slides.querySelector(".tile-title a")?.getAttribute("href")).toBe(pdf);
     expect(slides.querySelector(".talk-soon")).not.toBeNull();
     const none = await card({ yt: undefined });
     expect(none.querySelector(".tile-title a")).toBeNull();

@@ -267,12 +267,17 @@ describe("the media host through fetch itself", { tags: ["sanity"] }, () => {
     expect(await checkMedia({ strict: true }, ["a.webp"], "https://m.example.test/")).toEqual([]);
   });
 
-  test("a real film's video and poster are on the list to check", async () => {
+  test("a real film's copies and poster, and each PDF and its cover, are on the list to check", async () => {
     const og = await withRecords({}, () => import("../../../src/lib/og"));
     expect(og.remoteMediaFiles()).toEqual(
       expect.arrayContaining([
-        "studio/albums/antarctica/02/video-5a1c0e2f.mp4",
+        "studio/albums/antarctica/02/video-1080p-5a1c0e2f.mp4",
+        "studio/albums/antarctica/02/video-2160p-5a1c0e2f.mp4",
         "studio/albums/antarctica/02/poster-5a1c0e2f.jpg",
+        expect.stringMatching(
+          /^professional\/research\/bluetooth-occupancy-2016\/01\/[0-9a-f]{8}\/bluetooth-occupancy-dynamics-2016\.pdf$/,
+        ),
+        expect.stringMatching(/^professional\/research\/bluetooth-occupancy-2016\/01\/480-/),
       ]),
     );
   });

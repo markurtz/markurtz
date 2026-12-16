@@ -19,7 +19,7 @@ interface Props {
 
 const { paper: p, withId = true } = Astro.props;
 const t = useTranslations();
-const link = researchLink(Astro.locals.ctx, p);
+const link = researchLink(p);
 const cites = citesOf(p);
 ---
 

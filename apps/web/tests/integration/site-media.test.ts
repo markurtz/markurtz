@@ -12,11 +12,13 @@ import { describe, expect, test } from "vitest";
 import { hasHeld } from "../../src/lib/held";
 import {
   PREVIEW_MAX_BYTES,
+  downloadFile,
   filmFile,
   imageFile,
   posterFile,
   versionOf,
 } from "@markurtz/media-contract/files";
+import { fileKey } from "@markurtz/media-contract/records";
 import { repoContent } from "../helpers/builders";
 import { builtSite, OFFLINE_MEDIA } from "../helpers/site";
 
@@ -34,14 +36,26 @@ describe("held facts", { tags: ["sanity"] }, () => {
 
 /** Every file the media host holds, by the media records. */
 const listed = (): Set<string> => {
-  const { images, films } = repoContent().media;
+  const { media, records } = repoContent();
+  const { images, films } = media;
   return new Set([
+    ...[...records].flatMap(([path, r]) =>
+      r.files.flatMap((f) =>
+        f.kind === "pdf" || f.kind === "file"
+          ? [downloadFile(fileKey(path, f.n), f.version, f.name)].concat(
+              (f.widths ?? []).map((w) => imageFile(fileKey(path, f.n), f.version, w)),
+            )
+          : [],
+      ),
+    ),
     ...images.flatMap((i) =>
       !i.placeholder && i.version ? i.widths.map((w) => imageFile(i.key, versionOf(i), w)) : [],
     ),
     ...films.flatMap((f) =>
       !f.placeholder && f.version
-        ? [filmFile(f.key, versionOf(f)), posterFile(f.key, versionOf(f))]
+        ? f.copies
+            .map((c) => filmFile(f.key, versionOf(f), c))
+            .concat(posterFile(f.key, versionOf(f)))
         : [],
     ),
   ]);

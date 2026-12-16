@@ -21,13 +21,13 @@ import {
   talkById,
   workPath,
   workBySlug,
+  type Download,
   type Paper,
   type Post,
   type Project,
   type Recipe,
   type Work,
 } from "./content";
-import { HOSTED_PAPER } from "./content/schema";
 import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
@@ -88,17 +88,41 @@ export const repoUrl = (r: {
   readonly url?: string | undefined;
 }): string => r.url ?? `https://github.com/${r.owner}/${r.name}`;
 
-/** Where a research entry's first link goes: off-site, or to a paper this site hosts. */
-export const researchLink = (
-  ctx: PageContext,
-  p: { readonly links: readonly { readonly url: string }[] },
-): { href: string; external: boolean } | undefined => {
+/** Where a research entry's card goes: its PDF on the media host, else its first link off-site. */
+export const researchLink = (p: {
+  readonly pdf?: string | undefined;
+  readonly links: readonly { readonly url: string }[];
+}): { href: string; external: boolean } | undefined => {
+  if (p.pdf) return { href: p.pdf, external: false };
   const url = p.links[0]?.url;
-  if (url === undefined) return undefined;
-  return HOSTED_PAPER.test(url)
-    ? { href: ctx.href(url), external: false }
-    : { href: url, external: true };
+  return url === undefined ? undefined : { href: url, external: true };
 };
+
+/** A file's size as people read it: 840 KB, 4.5 MB, 1.2 GB. */
+export const sizeText = (bytes: number): string => {
+  const units = ["KB", "MB", "GB"] as const;
+  let size = bytes / 1000;
+  let unit = 0;
+  while (size >= 1000 && unit < units.length - 1) {
+    size /= 1000;
+    unit++;
+  }
+  return `${size < 10 ? Math.max(0.1, Math.round(size * 10) / 10) : Math.round(size)} ${units[unit]}`;
+};
+
+/** What a download is, for the line under its name: its type, a PDF's pages and its size. */
+export const downloadLine = (d: Download): string =>
+  [
+    d.name.includes(".") ? (d.name.split(".").at(-1) as string).toUpperCase() : "",
+    d.pages === undefined
+      ? ""
+      : d.pages === 1
+        ? t("download.page")
+        : fill("download.pages", { n: d.pages }),
+    sizeText(d.bytes),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** A paper's or patent's venue line, as its record gives it ("Granted patent", "Patent application"). */
 /** Where a paper appeared; a granted patent's badge already says it, so it shows no venue. */

@@ -5,7 +5,8 @@
 // Markdown file, and missing facts hidden.
 import { describe, expect, test } from "vitest";
 import { getCollection } from "../../../../helpers/astro-content";
-import { withCollections } from "../../../../helpers/content";
+import { buildRecord, buildRecordFile } from "../../../../helpers/builders";
+import { withCollections, withRecords } from "../../../../helpers/content";
 import { renderRoute, routesOf } from "../../../../helpers/pages";
 import { useTranslations } from "../../../../../src/i18n/utils";
 import { labProjects } from "../../../../../src/lib/items";
@@ -65,6 +66,60 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     const { doc } = await renderRoute(FILE, { slug: "pyro-board" });
     expect(doc.querySelector(".prose h2")).toBeNull();
     expect(doc.querySelector(".prose")?.textContent?.trim()).toBe("");
+  });
+
+  test("a project with files in its record lists them to download", async () => {
+    const pages = await withRecords(
+      {
+        media: [
+          {
+            id: "lab/projects/pyro-board",
+            data: buildRecord({
+              kind: "project",
+              next: 3,
+              files: [
+                buildRecordFile({
+                  n: 1,
+                  kind: "pdf",
+                  name: "Board Plans.pdf",
+                  title: "The plans",
+                  pages: 1,
+                  bytes: 2_400_000,
+                }),
+                buildRecordFile({
+                  n: 2,
+                  kind: "file",
+                  name: "case.3mf",
+                  bytes: 84_000,
+                  type: "model/3mf",
+                  widths: undefined,
+                }),
+              ],
+            }),
+          },
+        ],
+      },
+      () => import("../../../../helpers/pages"),
+    );
+    const { doc } = await pages.renderRoute(FILE, { slug: "pyro-board" });
+    expect(doc.querySelector(".prose h2")?.textContent).toBe(t("lab.downloads"));
+    const rows = [...doc.querySelectorAll(".downloads li")].map((li) => [
+      li.querySelector("a")?.getAttribute("href"),
+      li.querySelector("a")?.getAttribute("download"),
+      `${li.querySelector("a")?.textContent?.trim()} | ${li.querySelector("span")?.textContent}`,
+    ]);
+    expect(rows).toEqual([
+      [
+        expect.stringMatching(/\/lab\/projects\/pyro-board\/01\/[0-9a-f]{8}\/board-plans\.pdf$/),
+        "Board Plans.pdf",
+        "The plans | PDF · 1 page · 2.4 MB",
+      ],
+      [
+        expect.stringMatching(/\/lab\/projects\/pyro-board\/02\/[0-9a-f]{8}\/case\.3mf$/),
+        "case.3mf",
+        "case.3mf | 3MF · 84 KB",
+      ],
+    ]);
   });
 
   test("held marks and Markdown in a project's words show as on other pages", async () => {

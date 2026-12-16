@@ -29,6 +29,22 @@ const picture = (n: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const film = (n: number, extra: Record<string, unknown> = {}) => ({
+  n,
+  kind: "video" as const,
+  name: `f${n}.mp4`,
+  fingerprint: "c".repeat(64),
+  version: "0123abce",
+  width: 1920,
+  height: 1080,
+  copies: [1080, 2160],
+  duration: "2:14",
+  preview: "data:image/webp;base64,UklGRg==",
+  alt: "Penguins walking",
+  license: "CC BY-NC 4.0",
+  ...extra,
+});
+
 /** The messages a record's problems give, by path. */
 const problems = (r: unknown): string[] => {
   const checked = recordSchema.safeParse(r);
@@ -91,14 +107,7 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
             exposure: { focal: 24, aperture: 4, shutter: "1/500", iso: 100 },
             tags: { subject: ["penguin"] },
           }),
-          {
-            n: 2,
-            kind: "video",
-            name: "f.mp4",
-            fingerprint: "c".repeat(64),
-            version: "0123abce",
-            duration: "2:14",
-          },
+          film(2),
         ],
         runs: [
           {
@@ -129,7 +138,7 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       "files.1.preview: at most 600 bytes",
       "files.2.taken: local time with its offset, such as 2024-12-28T09:25:01-03:00",
       "files.0.kind: a paper takes no image files",
-      "files.0.alt: a alt for every picture that is not a draft",
+      "files.0.alt: every picture that is not a draft needs its alt",
       "files.1.n: 1 is used twice",
       "files.1.kind: a paper takes no image files",
       "files.2.n: 3 is not below next (2)",
@@ -139,6 +148,35 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
     ]);
     expect(problems({ kind: "album", next: 2, files: [picture(1)], list: [4] })).toEqual([
       "list: no file 4",
+    ]);
+    const doc = { n: 2, name: "plans.pdf", fingerprint: "d".repeat(64), version: "0123abcf" };
+    expect(
+      problems({
+        kind: "project",
+        next: 4,
+        files: [film(1, { copies: [720] }), { ...doc, n: 3, kind: "file", bytes: 12, type: "3mf" }],
+      }),
+    ).toEqual([
+      "files.0.copies.0: Invalid option: expected one of 1080|2160",
+      "files.1.type: a media type, such as model/3mf",
+    ]);
+    expect(
+      problems({
+        kind: "project",
+        next: 4,
+        files: [
+          film(1),
+          { ...doc, kind: "pdf", bytes: 12, pages: 3 },
+          { ...doc, n: 3, kind: "file" },
+        ],
+      }),
+    ).toEqual([
+      "files.1.width: every PDF that is not a draft needs its width",
+      "files.1.height: every PDF that is not a draft needs its height",
+      "files.1.widths: every PDF that is not a draft needs its widths",
+      "files.1.preview: every PDF that is not a draft needs its preview",
+      "files.2.bytes: every download that is not a draft needs its bytes",
+      "files.2.type: every download that is not a draft needs its type",
     ]);
   });
 });
@@ -150,13 +188,7 @@ describe("page order", { tags: ["sanity"] }, () => {
     picture(3, { name: "b.jpg", taken: "2024-12-28T12:00:00+00:00" }),
     picture(4, { name: "a.jpg", taken: "2024-12-28T12:00:00" }),
     { ...picture(5, { name: "d.jpg" }), draft: true as const },
-    {
-      n: 6,
-      kind: "video" as const,
-      name: "f.mp4",
-      fingerprint: "c".repeat(64),
-      version: "0123abce",
-    },
+    film(6),
   ];
   const record = (extra: Partial<MediaRecordInput>) =>
     recordSchema.parse({ kind: "album", next: 7, files, ...extra });
