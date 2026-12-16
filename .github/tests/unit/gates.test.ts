@@ -114,13 +114,21 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("ci.yml's test stage", { tags: ["smoke"] }, () => {
-  test("starts with the quality jobs, and the functional gate waits for both", () => {
-    const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
-    const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
+describe("ci.yml's stages overlap", { tags: ["smoke"] }, () => {
+  const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
+  const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
+
+  test("tests and builds start with the quality jobs, and the functional gate waits for both", () => {
     expect(job("test")?.needs).toEqual(["changes"]);
     expect(job("test")?.if).not.toContain("stage-quality");
+    expect(job("build")?.needs).toEqual(["changes"]);
     expect(job("stage-functional")?.needs).toEqual(["stage-quality", "test"]);
-    expect(job("build")?.needs).toContain("stage-functional");
+  });
+
+  test("e2e waits for quality and the build but not the tests, and its gate needs every gate", () => {
+    expect(job("e2e")?.needs).toEqual(["changes", "stage-quality", "build"]);
+    expect(job("e2e")?.if).toContain("needs.stage-quality.result == 'success'");
+    expect(job("stage-build")?.needs).toEqual(["stage-functional", "build"]);
+    expect(job("stage-e2e")?.needs).toEqual(expect.arrayContaining(["stage-build", "e2e"]));
   });
 });
