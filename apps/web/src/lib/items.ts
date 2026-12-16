@@ -9,6 +9,7 @@
  */
 
 import { useTranslations } from "../i18n/utils";
+import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
 import { fillIn } from "./cards";
 import { content, type Post, type Project, type Recipe, type Work } from "./content";
 import { plain } from "./html";
@@ -324,3 +325,34 @@ export const postItems = (list: readonly Post[] = content.posts, topics: Words =
     facets: { section: [p.section], sub: [p.sub] },
     own: byList(Object.keys(topics), p.sub, topics, i),
   }));
+
+/** Each talk without a picture of its own (no recording and no title slide), by its id. */
+const TALK_ART = (): Map<string, string> =>
+  placeholderTurns(
+    content.talks.filter((k) => !k.yt && !k.img).map((k) => k.id),
+    "talk",
+  );
+
+/**
+ * The drawing a talk card shows when the talk has no recording or picture of its own.
+ *
+ * @param id The talk's id.
+ */
+export const talkArt = (id: string): string => TALK_ART().get(id) ?? placeholder("talk", 0);
+
+/**
+ * The drawing a Lab project card shows when the project has no picture of its own yet: one of its kind's three
+ * (woodworking, 3D printing, or electronics), taking turns in the order Lab lists them.
+ *
+ * @param w The project as Lab lists it (its first part).
+ */
+export const projectArt = (w: Pick<Project, "slug" | "type">): string =>
+  placeholderTurns(
+    labProjects()
+      .map((p, i) => ({ p, i, works: IN_THE_WORKS.has(p.badge ?? "") ? 1 : 0 }))
+      // Lab's own order: what's in the works first, then newest first.
+      .toSorted((a, b) => b.works - a.works || b.p.year - a.p.year || a.i - b.i)
+      .filter(({ p }) => !ownPicture(p.img) && p.type === w.type)
+      .map(({ p }) => p.slug),
+    projectSet(w.type),
+  ).get(w.slug) ?? placeholder(projectSet(w.type), 0);

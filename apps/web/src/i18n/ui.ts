@@ -336,7 +336,6 @@ export const ui = {
     "studio.photos": "{n} photos",
     "studio.photosSoon": "No photos posted yet",
     "studio.video": "Video",
-    "art.grid": "A grid of storage modules",
     "lab.plansSoon": "Plans not posted yet",
   },
 } as const;

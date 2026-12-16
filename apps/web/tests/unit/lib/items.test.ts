@@ -20,7 +20,11 @@ import {
   studioItems,
   talkItems,
   projectItems,
+  labProjects,
+  projectArt,
+  talkArt,
 } from "../../../src/lib/items";
+import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
 import { buildPost } from "../../helpers/builders";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
@@ -192,5 +196,29 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
     expect(recipeArt(list, courses).has(a.slug)).toBe(false);
     const items = recipeItems(list, courses, groups);
     expect(items.map((i) => (i.card as { art?: string }).art)).toEqual([undefined, "rec-pot"]);
+  });
+});
+
+/** Whether Lab lists a project first, in the works. */
+const works = (w: { badge?: string | undefined }): number =>
+  ["In progress", "Coming soon"].includes(w.badge ?? "") ? 1 : 0;
+
+describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
+  test("talks with no recording or picture take the talk drawings in turn", () => {
+    const bare = content.talks.filter((k) => !k.yt && !k.img);
+    expect(bare.map((k) => talkArt(k.id))).toEqual(bare.map((_, i) => CARD_ART.talk[i % 3]));
+    expect(talkArt("not-a-talk")).toBe("talk-podium");
+  });
+
+  test("projects with no photo take their type's drawings in turn, in the order Lab lists them", () => {
+    for (const type of labels.projects.type) {
+      const bare = labProjects()
+        .filter((w) => !ownPicture(w.img) && w.type === type)
+        .toSorted((a, b) => works(b) - works(a) || b.year - a.year);
+      expect(bare.map((w) => projectArt(w))).toEqual(
+        bare.map((_, i) => CARD_ART[projectSet(type)][i % 3]),
+      );
+    }
+    expect(projectArt({ slug: "not-a-project", type: "electronics" })).toBe("el-board");
   });
 });
