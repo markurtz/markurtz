@@ -2,23 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Speaking list, with the Professional blog strip at its foot.
+// The Speaking list, sorted by time, name or kind, with the latest Professional posts at its foot.
 import ListPage from "../../components/ListPage.astro";
 import PostStrip from "../../components/PostStrip.astro";
 import ProfileButtons from "../../components/ProfileButtons.astro";
 import SectionTabs from "../../components/SectionTabs.astro";
 import Base from "../../layouts/Base.astro";
-import { pageCopy } from "../../lib/content";
+import { content, pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
-import { talkItems } from "../../lib/items";
+import { KIND_SORT, roleFilters, talkItems, wordsOf } from "../../lib/items";
+import type { Filter } from "../../lib/list";
 
 Astro.locals.ctx = pageContext("professional/speaking/");
 const copy = pageCopy("speaking");
-// The header's button opens the LinkedIn profile in a new tab.
+const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
 ---
 
 <Base>
-  <ListPage copy={copy} items={talkItems()} view="priority">
+  <ListPage
+    copy={copy}
+    items={talkItems(wordsOf(filters, "kind"))}
+    more={roleFilters(content.talks.map((k) => k.org))}
+    own={KIND_SORT}
+    icon="speaking"
+    view="priority"
+  >
     <ProfileButtons slot="actions" />
     <SectionTabs slot="before" section="professional" />
     <PostStrip section="professional" />

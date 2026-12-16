@@ -5,6 +5,7 @@
 // Roles or schools as a timeline: each one as a card beside the year it started in the rail.
 import CompactCard from "./CompactCard.astro";
 import Held from "./Held.astro";
+import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { builtCards, startYear } from "../lib/cards";
 import type { Role, School } from "../lib/content";
@@ -28,17 +29,12 @@ const anchor = (r: Role | School): string => r.id ?? slug(r.org);
         <p class="rail-y" aria-hidden="true">
           {startYear(r)}
         </p>
-        <article class="card role">
-          <header class="role-head">
-            <h3 class="role-org">
-              <Held text={r.org} />
-            </h3>
-            <span class="role-when">
-              {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
-              <Held text={r.when} />
-            </span>
-          </header>
-          <ul class="tl-titles" role="list">
+        <RowCard cls="role" title={r.org}>
+          <span class="role-when" slot="action">
+            {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
+            <Held text={r.when} />
+          </span>
+          <ul class="tl-titles" role="list" slot="desc">
             {r.titles.map(({ title, when }) => (
               <li>
                 <b>
@@ -73,7 +69,7 @@ const anchor = (r: Role | School): string => r.id ?? slug(r.org);
               </ul>
             </div>
           )}
-        </article>
+        </RowCard>
       </section>
     );
   })}

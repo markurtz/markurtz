@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Lab's Projects: Lab's tabs, the projects in a timeline fitted to each one's
-// priority, then the small row of what's coming.
+// Lab's Projects: Lab's tabs, the projects in a timeline fitted to each one's priority (those
+// still being made first), sorted by time, name or type, then the small row of what's coming.
 import ListPage from "../../../components/ListPage.astro";
 import PostStrip from "../../../components/PostStrip.astro";
 import Section from "../../../components/Section.astro";
@@ -12,16 +12,25 @@ import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { pageCopy } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
-import { projectItems } from "../../../lib/items";
+import { TYPE_SORT, projectItems, wordsOf } from "../../../lib/items";
+import type { Filter } from "../../../lib/list";
 
 const ctx = pageContext("lab/projects/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("projects");
 const s = copy.strings ?? {};
+const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
 ---
 
 <Base>
-  <ListPage copy={copy} items={projectItems(ctx)} view="priority" ownPages>
+  <ListPage
+    copy={copy}
+    items={projectItems(undefined, wordsOf(filters, "type"), s["soon"])}
+    own={TYPE_SORT}
+    icon="projects"
+    view="priority"
+    ownPages
+  >
     <SectionTabs slot="before" section="lab" />
     <Section id="soon-h" title={s["soon"] ?? ""}>
       <ul class="view sc-grid" role="list">
@@ -32,6 +41,6 @@ const s = copy.strings ?? {};
         ))}
       </ul>
     </Section>
-    <PostStrip section="lab" />
+    <PostStrip section="lab" sub="projects" />
   </ListPage>
 </Base>

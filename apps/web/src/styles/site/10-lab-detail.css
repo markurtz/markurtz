@@ -360,13 +360,13 @@
     border: 0;
   }
 }
-/* Recipes' groups are courses, so their names are words, not years: smaller, so in the muted ink
-   that keeps small words legible. */
-.ptl-groups[data-names] .rail-y {
+/* Under any sort but time the groups' names are words (courses, star bands, places), not years:
+   smaller, so in the muted ink that keeps small words legible. */
+.list-groups[data-words] .rail-y {
   color: var(--color-ink-muted);
   font-size: 1.05rem;
   line-height: 1.3;
 }
-.ptl-groups[data-names] .rail--subs {
+.list-groups[data-words] .rail--subs {
   --rail-h: 2.4rem;
 }

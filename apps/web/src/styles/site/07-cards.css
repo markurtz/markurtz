@@ -71,67 +71,137 @@
   display: flex;
 }
 
-/* Repository: a full-width row, like a paper's, with the project's mark in a tile */
-.repo {
+/* Row card: one base for roles, software, papers and patents, and posts. Same padding, title size
+   and order inside: facts line, title (the link the whole card follows), one line of description,
+   then chips or bullets; a mark on the left, a picture or one extra control on the right. */
+.row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 18px;
   padding: 20px 22px;
 }
-.repo .ltile {
+.row--logo {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.row--logo > .ltile {
   margin-top: 2px;
 }
-.repo-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.row-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 8px 16px;
   min-width: 0;
 }
-.repo-top {
+.row-body > * {
+  grid-column: 1 / -1;
+}
+.row-body > .row-top,
+.row-body > .row-title {
+  grid-column: 1;
+}
+/* The one extra control sits at the right edge of the first line (the facts line, or the title
+   without one), above the card's link. */
+.row-body > .row-act {
+  position: relative;
+  z-index: 2;
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+}
+.row-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
+  gap: 4px 12px;
   margin: 0;
   color: var(--color-ink-muted);
   font-size: 0.86rem;
 }
-.repo-eye {
+.row-eye,
+.row-where {
   color: var(--color-ink);
   font-weight: 650;
 }
-/* A long name wraps: clipping it would leave its link's hidden "opens in a new tab" words outside the
-   row, and the page would scroll sideways on a phone. */
-.repo-name {
+.row-dot::before {
+  content: "·";
+  margin-right: 12px;
+}
+/* A long title wraps: clipping it would leave its link's hidden "opens in a new tab" words outside
+   the row, and the page would scroll sideways on a phone. */
+.row-title {
+  max-width: 72ch;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 1.15rem;
   font-weight: 650;
   letter-spacing: -0.01em;
-  line-height: 1.3;
+  line-height: 1.35;
 }
-.repo-name a {
+.row-title a {
   color: var(--color-ink);
+  text-decoration: none;
 }
-.repo:hover .repo-name a,
-.repo:focus-within .repo-name a {
+.row:hover .row-title a,
+.row:focus-within .row-title a {
   color: var(--color-link);
 }
-.repo-desc {
+.row-desc {
   max-width: 72ch;
   margin: 0;
   color: color-mix(in srgb, var(--color-ink) 80%, var(--color-bg));
   font-size: 0.95rem;
   line-height: 1.55;
 }
+.row-desc--serif {
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+.row-desc b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.row-aside {
+  overflow: hidden;
+  border-radius: calc(var(--radius-md) - 2px);
+  aspect-ratio: 16 / 10;
+  background: var(--color-surface-sunken);
+}
+.row-aside img:not(:where(.pic > img)),
+.row-aside span:where(.pic),
+.row-aside .art.page-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 700ms var(--ease-out);
+}
+.row:hover .row-aside img:not(:where(.pic > img)),
+.row:hover .row-aside span:where(.pic),
+.row:hover .row-aside .art.page-art {
+  transform: scale(1.04);
+}
+@media (min-width: 820px) {
+  .row--aside {
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 28px;
+    align-items: center;
+  }
+}
+@media (max-width: 819.98px) {
+  .row-aside {
+    order: -1;
+  }
+}
 @media (max-width: 599px) {
-  .repo {
-    grid-template-columns: 36px minmax(0, 1fr);
-    gap: 14px;
+  .row {
     padding: 18px;
   }
-  .repo-eye {
+  .row--logo {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .repo .row-eye {
     flex-basis: 100%;
   }
 }
@@ -156,42 +226,14 @@
   background: var(--palette-lang-java);
 }
 
-/* A project's own logo: the theme picks its light or dark version */
+/* A project's own logo in its colors (Logo.astro): one square, the same in both themes */
 .logo {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-}
-.logo img {
   display: block;
-  max-width: 100%;
-  height: auto;
-}
-.logo-dark {
-  display: none !important;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .logo-light:has(+ .logo-dark) {
-    display: none;
-  }
-  :root:not([data-theme="light"]) .logo-dark {
-    display: block !important;
-  }
-  :root:not([data-theme="light"]) .logo--invert img {
-    filter: invert(1);
-  }
-}
-:root[data-theme="dark"] .logo-light:has(+ .logo-dark) {
-  display: none;
-}
-:root[data-theme="dark"] .logo-dark {
-  display: block !important;
-}
-:root[data-theme="dark"] .logo--invert img {
-  filter: invert(1);
+  flex: none;
 }
 
-/* A project's mark in a tile: its shape in one ink, its own colors while the card is hovered */
+/* A project's mark in a tile: its shape in one ink, its own colors while the card is hovered, or
+   teal for a one-color logo */
 .ltile {
   position: relative;
   flex: none;
@@ -216,28 +258,32 @@
 .ltile .logo {
   grid-area: 1 / 1;
 }
+.ltile-ink,
+.ltile .logo {
+  width: 32px;
+  height: 32px;
+}
 .ltile-ink {
   display: block;
-  width: 26px;
-  height: 26px;
-  transition: opacity var(--duration-base);
+  transition:
+    opacity var(--duration-base),
+    color var(--duration-base);
 }
 .ltile .logo {
   opacity: 0;
   transition: opacity var(--duration-base);
 }
-.ltile .logo img {
-  width: auto;
-  max-width: 28px;
-  max-height: 28px;
-}
 .card:hover .ltile .logo,
 .card:focus-within .ltile .logo {
   opacity: 1;
 }
-.card:hover .ltile-ink,
-.card:focus-within .ltile-ink {
+.card:hover .ltile:not(.ltile--mono) .ltile-ink,
+.card:focus-within .ltile:not(.ltile--mono) .ltile-ink {
   opacity: 0;
+}
+.card:hover .ltile--mono .ltile-ink,
+.card:focus-within .ltile--mono .ltile-ink {
+  color: var(--color-mark);
 }
 .ltile--icon {
   color: var(--color-ink-muted);
@@ -251,28 +297,19 @@
   height: 56px;
 }
 .ltile--lg .ltile-ink,
-.ltile--lg .logo img {
-  width: 32px;
-  max-width: 32px;
-  height: 32px;
-  max-height: 32px;
-}
-.ltile--lg .logo img {
-  width: auto;
-  height: auto;
+.ltile--lg .logo {
+  width: 42px;
+  height: 42px;
 }
 @media (max-width: 599px) {
   .repo .ltile {
     width: 36px;
     height: 36px;
   }
-  .repo .ltile-ink {
-    width: 20px;
-    height: 20px;
-  }
-  .repo .ltile .logo img {
-    max-width: 22px;
-    max-height: 22px;
+  .repo .ltile-ink,
+  .repo .ltile .logo {
+    width: 26px;
+    height: 26px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -287,54 +324,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
-.rc {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px 22px;
-}
-.rc-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  font-size: 0.86rem;
-}
-.rc-venue {
-  font-weight: 650;
-}
-.rc-cites {
-  color: var(--color-ink-muted);
-}
-.rc-cites::before {
-  content: "·";
-  margin-right: 12px;
-}
-.paper-title {
-  max-width: 72ch;
-  font-size: 1.15rem;
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-}
-.paper-title a {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.paper-title a:hover {
-  color: var(--color-link);
-  text-decoration: underline;
-}
-.paper-authors {
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  color: var(--color-ink-muted);
-}
-.paper-authors b {
-  color: var(--color-ink);
-  font-weight: 600;
-}
-
 /* Video and talk */
 .video {
   position: relative;
@@ -403,27 +392,22 @@
   height: 100%;
   border: 0;
 }
-.talk {
-  display: flex;
-  flex-direction: column;
+/* A talk: the sized card with no frame, its picture then its words. Its video plays in place and
+   its slides and event links open, above the card's own link. */
+.gc--bare {
   gap: 14px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.talk-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.gc--bare .gc-body {
+  padding: 0;
 }
-.talk-title {
-  font-size: 1.05rem;
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-}
-.view--talks-lg .talk-title {
-  font-size: 1.3rem;
-}
-.talk .muted {
-  font-size: 0.92rem;
+.gc--bare a.video,
+.talk-event a {
+  position: relative;
+  z-index: 2;
 }
 .talk-event {
   display: flex;
@@ -565,10 +549,18 @@
 .gc--over .gc-main {
   border-radius: var(--r-lg);
 }
+/* The title sits on the photo in the same grid cell, not lifted out of it, so the link it holds
+   covers the whole card. */
+.gc--over .gc-main:not(.gc-mos) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.gc--over .gc-main:not(.gc-mos) > * {
+  grid-area: 1 / 1;
+}
 .gc--over .gc-over {
-  position: absolute;
-  inset: auto 0 0;
   z-index: 1;
+  align-self: end;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -703,24 +695,7 @@
   grid-template-columns: repeat(6, 1fr);
 }
 
-/* Blog: posts as full-width cards like the papers, the cover on the right */
-.bc {
-  display: grid;
-  gap: 16px;
-}
-.bc-main {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.bc-excerpt {
-  max-width: 68ch;
-  color: color-mix(in srgb, var(--color-ink) 78%, var(--color-bg));
-  font-family: var(--font-body);
-  font-size: 1rem;
-  line-height: 1.55;
-}
+/* Blog: a post's link line, under its excerpt */
 .bc-go {
   display: inline-flex;
   align-items: center;
@@ -738,44 +713,11 @@
 .bc:hover .bc-go .icon {
   transform: translateX(3px);
 }
-.bc:hover .paper-title a {
-  color: var(--color-link);
-}
-.bc-thumb {
-  overflow: hidden;
-  border-radius: calc(var(--radius-md) - 2px);
-  aspect-ratio: 16 / 10;
-  background: var(--color-surface-sunken);
-}
-.bc-thumb img:not(:where(.pic > img)),
-.bc-thumb span:where(.pic),
-.bc-thumb .art.page-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 700ms var(--ease-out);
-}
-.bc:hover .bc-thumb img:not(:where(.pic > img)),
-.bc:hover .bc-thumb span:where(.pic),
-.bc:hover .bc-thumb .art.page-art {
-  transform: scale(1.04);
-}
-@media (min-width: 820px) {
-  .bc--img {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    gap: 28px;
-    align-items: center;
-  }
-}
-@media (max-width: 819.98px) {
-  .bc-thumb {
-    order: -1;
-  }
-}
-
 /* In a mosaic the title stays over the large photo */
+.gc--over .gc-mos > :first-child,
 .gc--over .gc-mos > .gc-over {
-  right: calc(100% / 3);
+  grid-row: 1 / span 2;
+  grid-column: 1;
 }
 
 /* Small card: no image, eyebrow and a two-line title (pinned bands, In progress, related strips) */

@@ -574,8 +574,8 @@
   height: 320px;
 }
 /* A talk's thumbnail often holds words, so it keeps its 16:9 shape; only a whole row is cropped */
-.view--priority .talk .video img,
-.view--priority .talk .video .art.page-art {
+.view--priority .gc--bare .video img,
+.view--priority .gc--bare .video .art.page-art {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -662,14 +662,14 @@
   .view--priority > [data-p] .gc-main {
     height: 300px;
   }
-  .view--priority > [data-w="6"] .talk .video {
+  .view--priority > [data-w="6"] .gc--bare .video {
     aspect-ratio: auto;
   }
   .view--priority > [data-w="6"] .gc-main,
-  .view--priority > [data-w="6"] .talk .video {
+  .view--priority > [data-w="6"] .gc--bare .video {
     height: 440px;
   }
-  .view--priority > [data-w="6"] .talk-title {
+  .view--priority > [data-w="6"] .gc--bare .tile-title {
     font-size: 1.4rem;
   }
   .view--priority > [data-w="2"] .gc-title {

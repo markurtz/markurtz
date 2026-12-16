@@ -7,7 +7,7 @@ import { readdirSync } from "node:fs";
 import { content, pageCopy, recipes, type Work } from "../../src/lib/content";
 import { homeCard, projectSmall } from "../../src/lib/cards";
 import { pageContext } from "../../src/lib/html";
-import { buildWork } from "./builders";
+import { addPlannedFilm, buildWork, PLANNED_FILM } from "./builders";
 import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
 import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
@@ -32,16 +32,15 @@ const first = <T>(list: readonly T[], test: (x: T) => boolean = () => true, what
 };
 
 /**
- * Two albums: one with a film and several photos, one with photos only. The real albums show only
- * uploaded media, and most of it is still to come, so these use the real Antarctica keys (one
- * uploaded photo, the rest placeholders) on a built record.
+ * Two albums: one with a film still to come and several photos, one with photos only. They use the
+ * sample Antarctica photo and two project placeholders, on a built album.
  */
-export const PHOTO = "studio/antarctica/01";
+export const PHOTO = "studio/albums/antarctica/01";
 export const filmed: Work = buildWork({
   slug: "antarctica",
   title: "Antarctica",
   photos: [PHOTO, "lab/projects/coffee-table/01", "lab/projects/pet-shelf/01"],
-  film: { key: "studio/antarctica/film", dur: "1:00" },
+  film: { key: addPlannedFilm(), dur: "1:00" },
 });
 export const photos: Work = buildWork({ photos: [PHOTO, "lab/projects/coffee-table/01"] });
 
@@ -101,7 +100,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
     path: "studio/albums/antarctica/",
   },
-  "FilmTag.astro": { props: { film: ctx.film("studio/antarctica/film"), label: "Film" } },
+  "FilmTag.astro": { props: { film: ctx.film(PLANNED_FILM), label: "Film" } },
   "Gallery.astro": {
     props: {
       caption: filmed.title,
@@ -144,7 +143,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "professional/software/",
   },
   "ListTemplate.astro": {
-    props: { noun: "post", items: postItems(ctx).slice(0, 4) },
+    props: { noun: "post", items: postItems().slice(0, 4) },
     path: "blog/",
   },
   "Lockup.astro": { props: {} },
@@ -152,7 +151,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
   "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
-  "Logo.astro": { props: { name: "speculators", height: 24 } },
+  "Logo.astro": { props: { name: "speculators" } },
   "PlaceList.astro": {
     props: { id: "places-h", title: "Every place", countries: PLACE_COUNTRIES },
     path: "studio/map/",
@@ -226,6 +225,14 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
   "RepoCard.astro": { props: { repo: first(content.software), withId: true } },
   "ResearchEntry.astro": { props: { paper: first(content.research), withId: true } },
+  "RowCard.astro": {
+    props: { cls: "x", title: "A row", href: "x/", id: "a-row" },
+    slots: {
+      top: "<span>Facts</span>",
+      desc: '<p class="row-desc">One line.</p>',
+      action: "<button>Cite</button>",
+    },
+  },
   "RoleTimeline.astro": { props: { list: content.roles } },
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },

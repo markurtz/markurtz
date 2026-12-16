@@ -3,10 +3,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A post as a full-width card, built like the paper cards. Hosted posts show their cover on the right.
-import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
+import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { cap, fill, postArchivedCopy, postLinkText, postUrl, sectionName } from "../lib/cards";
 import type { Post } from "../lib/content";
@@ -22,53 +22,43 @@ const t = useTranslations();
 const source = p.source ?? "";
 ---
 
-<article class={`card rc bc${p.img ? " bc--img" : ""}`}>
-  <div class="bc-main">
-    <p class="rc-top">
-      <span class={`badge${p.hosted ? " badge--paper" : ""}`}>
-        {p.hosted ? t("post.here") : <Held text={source} />}
-      </span>
-      <span class="rc-venue">
-        {sectionName(p.section)} · {cap(p.sub)}
-      </span>
-      <time class="rc-cites" datetime={p.date}>
-        {p.monthOnly ? month(p.date) : longDate(p.date)}
-      </time>
-      {p.hosted && <span class="rc-cites">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
+<RowCard
+  cls="bc"
+  title={p.title}
+  href={p.archived ? undefined : postUrl(ctx, p)}
+  external={!p.hosted}
+  quiet
+>
+  <Fragment slot="top">
+    <span class={`badge${p.hosted ? " badge--paper" : ""}`}>
+      {p.hosted ? t("post.here") : <Held text={source} />}
+    </span>
+    <span class="row-where">
+      {sectionName(p.section)} · {cap(p.sub)}
+    </span>
+    <time class="row-dot" datetime={p.date}>
+      {p.monthOnly ? month(p.date) : longDate(p.date)}
+    </time>
+    {p.hosted && <span class="row-dot">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
+  </Fragment>
+  {p.excerpt && (
+    <p class="row-desc row-desc--serif" slot="desc">
+      <Held text={p.excerpt} />
     </p>
-    <h3 class="paper-title">
-      {p.archived ? (
-        <Held text={p.title} />
-      ) : (
-        <a class="stretch" href={postUrl(ctx, p)} rel={p.hosted ? undefined : "noopener"}>
-          <Held text={p.title} />
-          {!p.hosted && <Ext quiet />}
-        </a>
-      )}
-    </h3>
-    {p.excerpt && (
-      <p class="bc-excerpt">
-        <Held text={p.excerpt} />
-      </p>
-    )}
-    <p class="bc-go">
-      {p.hosted ? (
-        <>
-          {t("post.read")} <Icon name="arrow-right" />
-        </>
-      ) : p.archived ? (
-        <span class="badge">{t("post.archived")}</span>
-      ) : (
-        <>
-          {postArchivedCopy(p) && <span class="badge">{t("post.archived")}</span>}
-          <Held text={postLinkText(p)} /> <Icon name="arrow-up-right" />
-        </>
-      )}
-    </p>
-  </div>
-  {p.img && (
-    <div class="bc-thumb">
-      <Img key={p.img} sizes="(min-width: 820px) 240px, 100vw" />
-    </div>
   )}
-</article>
+  <p class="bc-go">
+    {p.hosted ? (
+      <>
+        {t("post.read")} <Icon name="arrow-right" />
+      </>
+    ) : p.archived ? (
+      <span class="badge">{t("post.archived")}</span>
+    ) : (
+      <>
+        {postArchivedCopy(p) && <span class="badge">{t("post.archived")}</span>}
+        <Held text={postLinkText(p)} /> <Icon name="arrow-up-right" />
+      </>
+    )}
+  </p>
+  {p.img && <Img slot="aside" key={p.img} sizes="(min-width: 820px) 240px, 100vw" />}
+</RowCard>

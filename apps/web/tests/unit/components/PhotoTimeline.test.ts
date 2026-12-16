@@ -16,7 +16,7 @@ const moment = (n: number, sub?: string): Moment => ({
   label: `Day ${n}`,
   ...(sub ? { sub } : {}),
   at: n / 3,
-  items: [{ key: "studio/antarctica/01", n }],
+  items: [{ key: "studio/albums/antarctica/01", n }],
 });
 const three = [moment(1, "Arrival"), moment(2), moment(3)];
 const timeline = async (props: Record<string, unknown> = {}): Promise<HTMLElement> =>

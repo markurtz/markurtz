@@ -22,9 +22,10 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
   test.each([
     ["site/coming-soon", "album"],
     ["studio/an-album/02", "album"],
-    ["studio/antarctica/film", "film"],
-    ["studio/antarctica/film-poster", "film"],
+    ["studio/albums/an-album/film", "film"],
+    ["studio/albums/an-album/film-poster", "film"],
     ["lab/projects/no-such-project/01", "build"],
+    ["lab/recipes/chili/01", "recipe"],
   ])("%s shows the %s drawing", (key, kind) => {
     expect(placeholderKind(key)).toBe(kind);
   });

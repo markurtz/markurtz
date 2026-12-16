@@ -12,7 +12,7 @@
  * @module
  */
 
-import { content, type Paper } from "./content";
+import { content, type Paper, type Repo } from "./content";
 import { siteConfig } from "../site.config";
 
 /** How long one fetch may take before the stored numbers are used instead. */
@@ -56,18 +56,21 @@ const get = async (url: string, headers: Record<string, string> = {}): Promise<R
   return res;
 };
 
+/** The repositories whose stars are fetched: public ones, still open, hosted on GitHub. */
+const PUBLIC_REPOS = content.software.filter((r) => !r.closed && !r.url);
+
 /**
- * The stars on every public repository listed under Software, added up. A repository that fails is
- * named in a warning and the others still count; since the stored number is a total, a partial sum
- * never goes below it. Only when every repository fails does the stored number stand alone.
+ * The stars on every public repository listed under Software, by its id. A repository that fails
+ * is named in a warning and keeps its stored count; only when every repository fails does the
+ * fetch fail as a whole.
  */
-const fetchStars = async (): Promise<number> => {
+const fetchStars = async (): Promise<Map<string, number>> => {
   const token = env("GITHUB_TOKEN");
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   };
-  const repos = content.software.filter((r) => !r.closed && !r.url);
+  const repos = PUBLIC_REPOS;
   const results = await Promise.allSettled(
     repos.map(async (r) => {
       const data = (await (
@@ -84,8 +87,9 @@ const fetchStars = async (): Promise<number> => {
   if (failed.length && failed.length === results.length) throw failed[0]?.why;
   for (const { repo, why } of failed)
     console.warn(`metrics: stars of ${repo.owner}/${repo.name} not fetched (${String(why)})`);
-  const sum = results.reduce((a, r) => a + (r.status === "fulfilled" ? r.value : 0), 0);
-  return failed.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
+  return new Map(
+    results.flatMap((r, i) => (r.status === "fulfilled" ? [[(repos[i] as Repo).id, r.value]] : [])),
+  );
 };
 
 /** Total citations and each paper's, by title, from the Scholar profile. */
@@ -124,8 +128,19 @@ const [stars, scholar] = fetching
     ])
   : [undefined, undefined];
 
-/** GitHub stars across my repositories. */
-export const STARS: number = stars ?? siteConfig.metrics.stars;
+/** A repository's stars: the fetched count, else the one stored with it. */
+export const starsOf = (r: Pick<Repo, "id" | "stars">): number | undefined =>
+  stars?.get(r.id) ?? r.stars;
+
+/**
+ * GitHub stars across my repositories: the fetched counts added up. Since the stored number is a
+ * total, a partial sum never goes below it; when nothing was fetched it stands alone.
+ */
+const fetchedStars = (got: ReadonlyMap<string, number>): number => {
+  const sum = [...got.values()].reduce((a, n) => a + n, 0);
+  return got.size < PUBLIC_REPOS.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
+};
+export const STARS: number = stars ? fetchedStars(stars) : siteConfig.metrics.stars;
 
 /** My citations on Google Scholar. */
 export const CITATIONS: number = scholar?.total ?? siteConfig.metrics.citations;

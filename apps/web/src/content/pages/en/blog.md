@@ -5,11 +5,10 @@ lede: Machine learning, the lab and the road. Newest first.
 action: Subscribe
 strings:
   noun: posts
-  pinned: Featured
   label: Posts
   subscribe: "Subscribe:"
-  empty: No matches.
-  emptyHint: "Try another search, or {clear}."
+  filter-section: Section
+  filter-sub: Topic
 rows:
   feeds:
     - [RSS, blog/feed.xml]
@@ -19,10 +18,10 @@ rows:
     - [section, professional, Professional]
     - [section, lab, Lab]
     - [section, studio, Studio]
-    - [sub, software, Software, professional]
-    - [sub, research, Research, professional]
-    - [sub, projects, Projects, lab]
-    - [sub, recipes, Recipes, lab]
-    - [sub, experiments, Experiments, lab]
-    - [sub, travel, Travel, studio]
+    - [sub, software, Software]
+    - [sub, research, Research]
+    - [sub, projects, Projects]
+    - [sub, recipes, Recipes]
+    - [sub, experiments, Experiments]
+    - [sub, travel, Travel]
 ---

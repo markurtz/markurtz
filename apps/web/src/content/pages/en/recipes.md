@@ -5,6 +5,9 @@ lede: What I cook, written down so I can make it again.
 strings:
   noun: recipes
   one: recipe
+  filter-course: Course
+  filter-tag: Cooking
+  filter-diet: Diet
   main: Mains
   side: Sides
   salad: Salads
@@ -35,4 +38,15 @@ rows:
     - [course, breakfast, Breakfast]
     - [course, dessert, Desserts]
     - [course, drink, Drinks]
+    - [tag, weeknight, Weeknight]
+    - [tag, make-ahead, Make ahead]
+    - [tag, one-pan, One pan]
+    - [tag, grill, Grill]
+    - [tag, smoker, Smoker]
+    - [tag, thanksgiving, Thanksgiving]
+    - [diet, vegetarian, Vegetarian]
+    - [diet, vegan, Vegan]
+    - [diet, gluten-free, Gluten-free]
+    - [diet, dairy-free, Dairy-free]
+    - [diet, nut-free, Nut-free]
 ---

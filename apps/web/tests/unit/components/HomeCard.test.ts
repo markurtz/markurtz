@@ -14,7 +14,7 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    [{ img: "studio/antarctica/01" }, "img", false],
+    [{ img: "studio/albums/antarctica/01" }, "img", false],
     [{ cover: "speaking" }, ".page-art", true],
   ])("media %o shows as %s; a link elsewhere gets noopener", async (media, selector, external) => {
     const card = (
@@ -36,6 +36,22 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     expect(card.querySelector("a")?.getAttribute("rel")).toBe(external ? "noopener" : null);
   });
 
+  test("a logo with colors brings them for hover", async () => {
+    const field = (
+      await mountSample("HomeCard.astro", {
+        card: {
+          href: "x/",
+          media: { cover: "software-1", logo: "speculators" },
+          eye: "E",
+          title: "T",
+        },
+      })
+    ).querySelector(".hm-field") as HTMLElement;
+    expect(field.querySelector("svg.hm-logo.hm-logo-col image")?.getAttribute("href")).toMatch(
+      /speculators-color/,
+    );
+  });
+
   test("a project with a logo draws it as the subject of the software field, in the art's ink", async () => {
     const card = (
       await mountSample("HomeCard.astro", {
@@ -53,6 +69,8 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     expect([...field.querySelectorAll("img")].map((i) => i.className)).toEqual(["hm-fl", "hm-fd"]);
     expect(field.querySelector(".hm-fl")?.getAttribute("src")).toContain("software-field-light");
     expect(field.querySelector("svg.hm-logo rect")?.getAttribute("fill")).toBe("currentColor");
+    // GuideLLM has one color, so it turns teal on hover and has no color logo.
+    expect(field.querySelector(".hm-logo-col")).toBeNull();
     expect(card.querySelectorAll(".page-art[data-page-art]")).toHaveLength(0);
   });
 });

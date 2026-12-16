@@ -11,7 +11,7 @@ const FILE = "professional/research.astro";
 describe("professional/research.astro", { tags: ["sanity"] }, () => {
   test("a hosted paper links its file relatively", async () => {
     expect((await renderRoute(FILE)).body).toMatch(
-      /<a href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/,
+      /<a class="stretch" href="(?:\.\.\/)+papers\/bluetooth-occupancy-dynamics-2016\.pdf">/,
     );
   });
 

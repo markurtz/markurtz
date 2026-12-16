@@ -21,7 +21,7 @@ describe("media command", { tags: ["sanity"] }, () => {
     const d = scratch();
     expect(media(d)).toMatchObject({
       code: 0,
-      out: expect.stringContaining("meta  Fix the facts inside files"),
+      out: expect.stringMatching(/meta +Fix the facts inside files/),
     });
     expect(media(d, "meta", "fix", "--help").out).toContain("--track <gpx>");
     expect(media(d, "meta", "fix", "--nope")).toMatchObject({
