@@ -19,7 +19,7 @@
  const T=(st,is,t)=>is.forEach(i=>{const w=W(st,i).wrap;if(t)w.setAttribute("transform",t);else w.removeAttribute("transform");});
  const V=(st,is,v)=>is.forEach(i=>{W(st,i).wrap.style.visibility=v?"":"hidden";});
  const scl=(cx,cy,sx,sy)=>`translate(${f(cx)} ${f(cy)}) scale(${f(sx)} ${f(sy==null?sx:sy)}) translate(${f(-cx)} ${f(-cy)})`;
- const rot=(a,cx,cy)=>`rotate(${f(a)} ${f(cx)} ${f(cy)})`,tr=(x,y)=>`translate(${f(2.8*x)} ${f(2.8*(y||0))})`,tru=(x,y)=>`translate(${f(x)} ${f(y||0)})`;
+ const rot=(a,cx,cy)=>`rotate(${f(a)} ${f(cx)} ${f(cy)})`,tr=(x,y)=>`translate(${f(2.8*x)} ${f(2.8*(y||0))})`,trAbs=(x,y)=>`translate(${f(x)} ${f(y||0)})`;
  const Lof=p=>p.L||(p.L=p.path.getTotalLength()||1);
  const B=(st,i)=>{const p=W(st,i);if(!p.b14){const b=p.path.getBBox();p.b14={x:b.x,y:b.y,w:b.width,h:b.height,cx:b.x+b.width/2,cy:b.y+b.height/2,r:b.x+b.width,b:b.y+b.height};}return p.b14;};
  const BU=(st,is)=>{const bs=is.map(i=>B(st,i)),x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y)),r=Math.max(...bs.map(b=>b.r)),b=Math.max(...bs.map(b=>b.b));return{x,y,r,b,w:r-x,h:b-y,cx:(x+r)/2,cy:(y+b)/2};};
@@ -31,13 +31,13 @@
    p.dots.forEach(n=>{n.el.setAttribute("cx",f(P[n.k][0]));n.el.setAttribute("cy",f(P[n.k][1]));});}
  const rest=(st,ph,skip,rew)=>{T(st,ALL(st));ALL(st).forEach(i=>D(st,i,-1));(rew||[]).forEach(i=>{if(W(st,i).pp)REW(st,i,x=>x);});if(skip)V(st,skip,ph!=="pre");};
  const seq=(st,q,list)=>list.forEach(([i,a,b])=>{V(st,[i],q>=a);D(st,i,q>=b?1:Math.max(.003,lin(q,a,b)));});
- /* scale a part about its own centre (or a given point) */
+ /* scale a part about its own center (or a given point) */
  const PS=(st,i,s,o)=>{const b=o||B(st,i);T(st,[i],scl(b.cx,b.cy,s));};
  /* appear with an overshoot */
  const POP=(st,is,q,a,b,o)=>is.forEach(i=>{const s=pop(q,a,b);V(st,[i],q>=a);PS(st,i,Math.max(.001,s),o);});
  
   const def=(skip,fn,rew)=>(st,ph,q)=>{if(ph!=="fn")return rest(st,ph,skip,rew);rest(st,"post",skip,rew);fn(st,q);};
   return def([5,6,7,8,9],(st,q)=>{const L=[5,6,7,8,9],hd=BU(st,[2,3]);let hx=0;L.forEach((i,k)=>{const a=.04+k*.11,b=a+.11,u=lin(q,a,b),bb=B(st,i);V(st,[i],q>=a);D(st,i,q>=b?1:Math.max(.003,u));if(q>=a&&q<b){const x=k%2?bb.r-(bb.w*u):bb.x+bb.w*u;hx=x-hd.cx;}});
-   if(q>=.59)hx=0;const lift=-26*bump(q,.6,.86);L.forEach(i=>{const bb=B(st,i);const dir=L.indexOf(i)%2;});T(st,[2,3],tru(hx,2.8*lift));
+   if(q>=.59)hx=0;const lift=-26*bump(q,.6,.86);L.forEach(i=>{const bb=B(st,i);const dir=L.indexOf(i)%2;});T(st,[2,3],trAbs(hx,2.8*lift));
    const ob=BU(st,L);T(st,L,scl(ob.cx,ob.b,1+.06*bump(q,.6,.76)));});
 })()};
