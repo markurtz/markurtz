@@ -109,9 +109,12 @@ test.describe("lists", { tag: "@sanity" }, () => {
 
   test("a project's gear chip opens Toolkit at that piece, marked", async ({ page }) => {
     await page.goto("./lab/projects/kitchen-table/");
-    await page.locator('.dv-chips a.chip[href*="toolkit/"]').first().click();
-    await expect(page).toHaveURL(/toolkit\/\?for=lab\/projects\/kitchen-table#/);
-    const id = new URL(page.url()).hash.slice(1);
+    const chip = page.locator('.dv-chips a.chip[href*="toolkit/"]').first();
+    // Toolkit takes the piece's name off the address once it has opened it, so read it first.
+    const id = new URL((await chip.getAttribute("href")) ?? "", page.url()).hash.slice(1);
+    expect(id).not.toBe("");
+    await chip.click();
+    await expect(page).toHaveURL(/toolkit\/\?for=lab\/projects\/kitchen-table/);
     await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
   });
 
