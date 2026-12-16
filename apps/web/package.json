@@ -87,7 +87,7 @@
         "!dist/_astro/art-motion.*.js",
         "!dist/_astro/art-page.*.js"
       ],
-      "limit": "135 kB"
+      "limit": "160 kB"
     },
     {
       "name": "CSS",

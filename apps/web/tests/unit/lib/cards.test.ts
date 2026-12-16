@@ -421,9 +421,11 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
 });
 
 describe("postCover", { tags: ["sanity"] }, () => {
-  test("draws code for software, a photo page for builds and a written page otherwise", () => {
+  test("explainers and notes take their own drawings in turn; other posts draw by section", () => {
     expect(postCover({ sub: "software" })).toBe("post-code");
     expect(postCover({ sub: "builds" })).toBe("post-photo");
     expect(postCover({ sub: "research" })).toBe("post-text");
+    expect(postCover({ sub: "software", list: "explainers" }, 1)).toBe("xp-book");
+    expect(postCover({ sub: "research", list: "notes" }, 3)).toBe("nt-check");
   });
 });

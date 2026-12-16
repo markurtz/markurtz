@@ -18,9 +18,9 @@ if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
  {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","laptop","devices","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
- {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","workshop","builds","designs","code","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope"]},
- {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints"]},
- {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code"]}];
+ {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","workshop","builds","designs","code","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle"]},
+ {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints","ph-frame","ph-instant","ph-view"]},
+ {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
    variant, the resting phase, fixed corners */
 const CFG={
