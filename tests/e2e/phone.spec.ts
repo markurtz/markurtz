@@ -40,7 +40,7 @@ test.describe("the portal at phone size", { tag: ["@sanity"] }, () => {
     await expect(page.locator("[data-sel-count]")).toHaveText("1 selected");
     const url = await shareFrom(page, "[data-sel-share]");
     const toast = await page.locator("[data-toast]").boundingBox();
-    const bar = await page.locator("[data-selbar]").boundingBox();
+    const bar = await page.locator("[data-dock='pick'] .dock-bar").boundingBox();
     expect((toast?.y ?? 0) + (toast?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
     await page.goto(url);
     await expect(page.locator("li[data-photo]")).toHaveCount(1);
