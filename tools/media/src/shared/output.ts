@@ -72,6 +72,16 @@ export class Output {
     this.err.write(`${text}\n`);
   }
 
+  /**
+   * The printer for a command run inside this one: the same, but with --json it prints nothing,
+   * so the run still prints one JSON result.
+   */
+  nested(): Output {
+    return this.mode.json
+      ? new Output({ json: true, quiet: true }, { write: () => true }, this.err)
+      : this;
+  }
+
   /** A progress bar over `total` steps: drawn on a terminal, silent otherwise. */
   progress(total: number, verb: string): Progress {
     if (!this.err.isTTY || !this.chatty || total === 0) return { tick: () => {}, done: () => {} };

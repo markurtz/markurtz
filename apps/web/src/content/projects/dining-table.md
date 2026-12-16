@@ -7,9 +7,12 @@ type: woodworking
 tags:
   - furniture
 priority: 1
+gear:
+  - Ryobi circular saw
+  - Ryobi table saw
+  - Ryobi drills and sanders
 build:
   materials: SPF lumber
-  tools: "Ryobi circular saw, table saw, drill and sander"
 design:
   plans: soon
 ---

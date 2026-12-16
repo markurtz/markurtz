@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The sync group in memory, on a scratch copy of the site's content, uploading to its local
+// media folder.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
+import { main } from "../../../src/cli.ts";
+import { Output } from "../../../src/shared/output.ts";
+import { removeCommand } from "../../../src/sync/remove.ts";
+import { sendCommand } from "../../../src/sync/send.ts";
+import { other, photo, raw, scratch, video, type Tags } from "../../helpers/media.ts";
+import { content, putRecord, siteCopy } from "../../helpers/site.ts";
+import { sink } from "../shared/output.test.ts";
+
+let site = "";
+
+/** Runs the command, answering any question with `answer`. */
+const run = async (args: string[], answer?: boolean) => {
+  const out = sink();
+  const err = sink();
+  const code = await main(args, out, err, async () => answer);
+  return { code, out: out.text, err: err.text };
+};
+
+type Rec = Record<string, unknown> & {
+  files: (Record<string, unknown> & { n: number; name: string })[];
+  runs: Record<string, unknown>[];
+};
+const record = (path: string): Rec =>
+  parse(readFileSync(join(site, "src/content/media", `${path}.yaml`), "utf8")) as Rec;
+
+/** Every file on the local host under an item. */
+const hosted = (path: string): string[] => {
+  const dir = join(site, "public/media", path);
+  return existsSync(dir)
+    ? (readdirSync(dir, { recursive: true, encoding: "utf8" }) as string[])
+        .filter((f) => f.endsWith(".webp"))
+        .toSorted()
+    : [];
+};
+
+const ANT = "studio/albums/antarctica";
+
+/** A picture's facts as a good export has them. */
+const good = (when: string, extra: Tags = {}): Tags => ({
+  "ExifIFD:DateTimeOriginal": when,
+  "ExifIFD:OffsetTimeOriginal": "-03:00",
+  "XMP-photoshop:City": "Ushuaia",
+  "XMP-photoshop:Country": "Argentina",
+  "XMP-iptcCore:CountryCode": "AR",
+  "XMP-iptcCore:AltTextAccessibility": "A penguin",
+  "XMP-xmp:Rating": 4,
+  ...extra,
+});
+
+/** A folder named Antarctica, with three pictures that pass and one that doesn't. */
+const folder = async (): Promise<string> => {
+  const d = join(scratch(), "2024-12 Antarctica");
+  mkdirSync(d);
+  await photo(
+    d,
+    "b.jpg",
+    good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "subject|seal" }),
+    { color: "#111111" },
+  );
+  await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#222222" });
+  await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
+  await photo(d, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 1 }), {
+    color: "#444444",
+  });
+  return d;
+};
+
+beforeEach(() => {
+  site = siteCopy();
+  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_DRIVER", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("a folder no item has becomes a new album, then goes up in time order", async () => {
+    const d = await folder();
+    const dry = await run(["sync", d, "--dry-run"]);
+    expect(dry).toMatchObject({ code: 0 });
+    expect(dry.out).toContain("no item has these pictures, so it becomes a new album");
+    expect(dry.out).toContain("it left out 1 picture");
+    expect(dry.out).toMatch(/new +01 +a\.jpg\n +new +02 +b\.jpg\n +new +03 +c\.jpg/);
+    expect(dry.out).toContain("new tags: subject|seal");
+    expect(dry.out).toContain("Dry run: nothing was sent.");
+    expect(existsSync(join(site, "src/content/media", `${ANT}.yaml`))).toBe(false);
+
+    expect(await run(["sync", d], false)).toMatchObject({
+      code: 0,
+      out: expect.stringContaining("Nothing made."),
+    });
+
+    const sent = await run(["sync", d, "--yes"]);
+    expect(sent).toMatchObject({
+      code: 0,
+      out: expect.stringContaining(`${ANT}: 3 new. Sent 3 pictures.`),
+    });
+    const r = record(ANT);
+    expect(r.next).toBe(4);
+    expect(r.files.map((f) => [f.n, f.name])).toEqual([
+      [1, "a.jpg"],
+      [2, "b.jpg"],
+      [3, "c.jpg"],
+    ]);
+    expect(r.files[1]).toMatchObject({
+      taken: "2024-12-28T10:00:00-03:00",
+      place: { town: "Ushuaia", country: "Argentina", code: "AR" },
+      alt: "A penguin",
+      tags: { subject: ["seal"] },
+      widths: [48],
+    });
+    expect(r.runs[0]).toMatchObject({
+      counts: { new: 3 },
+      files: { "01": "new", "02": "new", "03": "new" },
+    });
+    expect(hosted(ANT)).toHaveLength(3);
+    expect(content(site, "labels.yaml")).toMatch(/- seal/);
+
+    // A second run finds the album by its pictures, and nothing to do.
+    const again = await run(["sync", d]);
+    expect(again).toMatchObject({
+      code: 0,
+      out: expect.stringContaining(`${ANT}: 3 same. Nothing to send.`),
+    });
+  });
+
+  test("each outcome, and a published picture that no longer passes", async () => {
+    const d = await folder();
+    await run(["catalog", "new", "album", ANT, "--from", d, "--yes"]);
+    expect((await run(["sync", d, "--yes"])).code).toBe(0);
+    const before = record(ANT);
+
+    // a: new facts; b: renamed; c: new pixels; d: now passes; a lost copy of 01; e: gone.
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "Two penguins" }),
+      { color: "#222222" },
+    );
+    rmSync(join(d, "b.jpg"));
+    await photo(
+      d,
+      "b-renamed.jpg",
+      good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "subject|seal" }),
+      { color: "#111111" },
+    );
+    await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#999999" });
+    await photo(d, "d.jpg", good("2024:12:28 12:00:00"), { color: "#444444" });
+    const first = before.files[0] as unknown as { version: string };
+    rmSync(join(site, "public/media", ANT, "01", `48-${first.version}.webp`));
+
+    const sent = await run(["sync", d, "--yes", "--json"]);
+    expect(sent.code).toBe(0);
+    const result = JSON.parse(sent.out) as { items: { counts: Record<string, number> }[] };
+    expect(result.items[0]?.counts).toEqual({ repaired: 1, "re-edited": 1, renamed: 1, new: 1 });
+
+    // 01's facts changed too, but a lost copy goes up again with them.
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "Three penguins" }),
+      { color: "#222222" },
+    );
+    rmSync(join(d, "c.jpg"));
+    await photo(d, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 2 }), {
+      color: "#444444",
+    });
+    const later = await run(["sync", d, "--yes"]);
+    expect(later.code).toBe(0);
+    expect(later.out).toMatch(/details changed +01 +a\.jpg/);
+    expect(later.out).toMatch(/missing +03 +c\.jpg/);
+    expect(later.err).toContain(
+      `${ANT}: 04 d.jpg is on the site but no longer passes the rule; to take it off: media sync remove ${ANT} 04`,
+    );
+    const r = record(ANT);
+    expect(r.files.map((f) => [f.n, f.name, f.alt])).toEqual([
+      [1, "a.jpg", "Three penguins"],
+      [2, "b-renamed.jpg", "A penguin"],
+      [3, "c.jpg", "A penguin"],
+      [4, "d.jpg", "A penguin"],
+    ]);
+    expect(r.runs[0]).toMatchObject({ counts: { "details changed": 1, same: 1, missing: 1 } });
+  });
+
+  test("stops on gaps with the commands that fill them, unless told to go anyway", async () => {
+    const d = join(scratch(), "Gaps");
+    mkdirSync(d);
+    await photo(d, "a.jpg", { "XMP-xmp:Rating": 5 }, { color: "#123456" });
+    await photo(
+      d,
+      "b.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      { color: "#654321" },
+    );
+    putRecord(site, "studio/albums/gaps", { kind: "album" });
+    const stopped = await run(["sync", d, "--to", "studio/albums/gaps", "--yes"]);
+    expect(stopped.code).toBe(1);
+    expect(stopped.err).toContain("a.jpg: no time, place and alt text");
+    expect(stopped.err).toContain("b.jpg: no alt text");
+    expect(stopped.err).toContain("media meta fix");
+    expect(stopped.err).toContain("media meta sheet");
+    expect(stopped.out).toContain("Nothing sent: fill the gaps first.");
+
+    const anyway = await run(["sync", d, "--to", "album", "gaps", "--allow-gaps", "--yes"]);
+    expect(anyway.code).toBe(0);
+    const r = record("studio/albums/gaps");
+    expect(r.files.map((f) => f.draft)).toEqual([true, true]);
+    expect(r.runs[0]).toMatchObject({ notes: ["sent with gaps: b.jpg, a.jpg"] });
+
+    const onlyTime = join(scratch(), "Zone");
+    mkdirSync(onlyTime);
+    await photo(
+      onlyTime,
+      "z.jpg",
+      good("2024:12:28 09:00:00", { "ExifIFD:OffsetTimeOriginal": "" }),
+      { color: "#777777" },
+    );
+    const zone = await run(["sync", onlyTime, "--to", "studio/albums/gaps", "--yes"]);
+    expect(zone.err).toContain("media meta fix");
+    expect(zone.err).not.toContain("media meta sheet");
+  });
+
+  test("alt text alone is filled with a sheet", async () => {
+    const d = join(scratch(), "Alt");
+    mkdirSync(d);
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+    );
+    putRecord(site, "studio/albums/alt", { kind: "album" });
+    const stopped = await run(["sync", d, "--to", "studio/albums/alt", "--yes"]);
+    expect(stopped.err).toContain("media meta sheet");
+    expect(stopped.err).not.toContain("media meta fix");
+  });
+
+  test("--json prints one result, a new album's making included", async () => {
+    const d = await folder();
+    const dry = await run(["sync", d, "--dry-run", "--json"]);
+    const result = JSON.parse(dry.out) as {
+      storage: string;
+      items: { path: string; sent: boolean }[];
+    };
+    expect(result.storage).toMatch(/^local/);
+    expect(result.items).toMatchObject([{ path: ANT, sent: false }]);
+  });
+
+  test(
+    "a town's center comes from its name, else from the nearest town to the picture",
+    { timeout: 60_000 },
+    async () => {
+      const d = join(scratch(), "Towns");
+      mkdirSync(d);
+      const at = (name: string, color: string, tags: Tags) =>
+        photo(d, name, good("2024:12:28 09:00:00", tags), { color });
+      await at("named.jpg", "#100000", {
+        "XMP-photoshop:City": "Ushuaia",
+        "XMP-iptcCore:CountryCode": "",
+      });
+      await at("near.jpg", "#200000", {
+        "XMP-photoshop:City": "Nowhere Camp",
+        "GPS:GPSLatitude": 54.8,
+        "GPS:GPSLatitudeRef": "S",
+        "GPS:GPSLongitude": 68.3,
+        "GPS:GPSLongitudeRef": "W",
+      });
+      await at("unknown.jpg", "#300000", { "XMP-photoshop:City": "Nowhere Camp" });
+      await at("blank.jpg", "#400000", { "ExifIFD:ISO": 0 });
+      putRecord(site, "studio/albums/towns", { kind: "album" });
+      expect((await run(["sync", d, "--to", "studio/albums/towns", "--yes"])).code).toBe(0);
+      const pins = Object.fromEntries(
+        record("studio/albums/towns").files.map((f) => [
+          f.name,
+          (f.place as { pin?: number[] }).pin,
+        ]),
+      );
+      expect(pins["named.jpg"]?.[0]).toBeCloseTo(-54.8, 0);
+      expect(pins["near.jpg"]?.[0]).toBeCloseTo(-54.8, 0);
+      expect(pins["unknown.jpg"]).toBeUndefined();
+    },
+  );
+
+  test("a file exiftool finds no pixels in stays", async () => {
+    const d = join(scratch(), "Broken");
+    mkdirSync(d);
+    await photo(d, "good.jpg", good("2024:12:28 09:00:00"));
+    writeFileSync(join(d, "broken.jpg"), "not really a JPEG");
+    putRecord(site, "studio/albums/broken", { kind: "album" });
+    const dry = await run(["sync", d, "--to", "studio/albums/broken", "--dry-run"]);
+    expect(dry.out).toMatch(/broken\.jpg: (exiftool found no pixels to fingerprint|not a picture)/);
+    expect(dry.out).toContain("1 new");
+  });
+
+  test(
+    "RAW files, films and other files stay, and the rule's flags choose",
+    { timeout: 60_000 },
+    async () => {
+      const d = await folder();
+      raw(d, "IMG_9.CR3");
+      video(d, "film.mp4");
+      other(d, "notes.txt");
+      putRecord(site, ANT, { kind: "album", select: "5+ stars" });
+      const own = await run(["sync", d, "--to", ANT, "--dry-run"]);
+      expect(own.out).toContain("rule: 5+ stars, from the item's own rule; it left out 4 pictures");
+      expect(own.out).toContain("IMG_9.CR3: a RAW file never goes up; export it from Lightroom");
+      expect(own.out).toContain("film.mp4: sync sends pictures only so far, so it stays");
+      expect(own.out).toContain("notes.txt: not a picture, so it stays");
+      expect(own.out).toContain(`${ANT}: no pictures. Nothing to send.`);
+      const all = await run(["sync", d, "--to", ANT, "--all", "--dry-run", "--quiet"]);
+      expect(all.out).toBe(`${ANT}: 4 new. Dry run: nothing was sent.\n`);
+      const asked = await run(["sync", d, "--to", ANT, "--rating", "4+"], false);
+      expect(asked.out).toContain(`${ANT}: 3 new. Nothing sent.`);
+      const kept = await run(["sync", d, "--to", ANT, "--all", "--tags-mode", "keep", "--yes"]);
+      expect(kept.code).toBe(0);
+    },
+  );
+
+  test("a record's files keep their words, and tags join by the mode", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    await run(["sync", d, "--to", ANT, "--yes"]);
+    await run(["catalog", "set", ANT, "2", "--caption", "Resting", "--tags", "subject|ice"]);
+    const kept = await run(["sync", d, "--tags-mode", "keep", "--yes"]);
+    expect(kept.out).toContain("3 same");
+    expect(record(ANT).files[1]).toMatchObject({
+      caption: "Resting",
+      tags: { subject: ["seal", "ice"] },
+    });
+    await run(["sync", d, "--tags-mode", "replace", "--yes"]);
+    expect(record(ANT).files[1]).toMatchObject({ caption: "Resting", tags: { subject: ["seal"] } });
+  });
+
+  test("a folder named like an album without its pictures goes to that album", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const sent = await run(["sync", d, "--dry-run"]);
+    expect(sent.out).toContain(`${ANT} ← `);
+    expect(sent.out).not.toContain("becomes a new album");
+  });
+
+  test("refuses what it can't send", async () => {
+    const d = await folder();
+    expect(await run(["sync", d, "--dev"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("has no --dev"),
+    });
+    expect(await run(["sync", d, "--tags-mode", "merge"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("--tags-mode is add, keep or replace"),
+    });
+    expect(await run(["sync", d, "--to", "gallery", "smith"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("client galleries"),
+    });
+    expect(await run(["sync", d, "--to", "album"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("--to album needs the item"),
+    });
+    expect(await run(["sync", d, "--to", "studio/albums/nowhere"])).toMatchObject({
+      code: 1,
+      err: expect.stringContaining(
+        "studio/albums/nowhere has no record: make it with media catalog new album",
+      ),
+    });
+    putRecord(site, "professional/research/a-paper", { kind: "paper" });
+    expect(await run(["sync", d, "--to", "professional/research/a-paper"])).toMatchObject({
+      code: 1,
+      err: expect.stringContaining("a paper takes no pictures"),
+    });
+    expect(await run(["sync", d])).toMatchObject({ code: 3 });
+    expect(await run(["sync"])).toMatchObject({
+      code: 0,
+      out: expect.stringContaining("is short for `media sync send`"),
+    });
+    expect(await run(["sync", "send"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("name the files or folders"),
+    });
+  });
+});
+
+describe("run on their own", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("a run with no command line still records what ran", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const output = new Output({ json: false, quiet: true }, sink(), sink());
+    expect(await sendCommand.run({ output, flags: { yes: true, to: ANT }, words: [d] })).toBe(0);
+    expect(record(ANT).runs[0]).toMatchObject({ command: "media sync" });
+    expect(await removeCommand.run({ output, flags: { yes: true }, words: [ANT, "1"] })).toBe(0);
+    expect(record(ANT).runs[0]).toMatchObject({ command: "media sync remove" });
+  });
+});
+
+describe("sync remove", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("takes named files out, by number or name, and never gives their numbers again", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    await run(["sync", d, "--to", ANT, "--yes"]);
+    await run(["catalog", "set", ANT, "--cover", "2"]);
+    await run(["catalog", "set", ANT, "--order", "list", "3", "2", "1"]);
+
+    expect(await run(["sync", "remove", ANT])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("nothing goes unnamed"),
+    });
+    expect(await run(["sync", "remove", ANT, "9"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("has no file 9: its files are 01 02 03"),
+    });
+    expect(await run(["sync", "remove", "studio/albums/nowhere", "1"])).toMatchObject({
+      code: 1,
+      err: expect.stringContaining("has no record"),
+    });
+    expect(await run(["sync", "remove", ANT, "2", "--dry-run"])).toMatchObject({
+      code: 0,
+      out: expect.stringContaining("Dry run: nothing was removed."),
+    });
+    expect(await run(["sync", "remove", ANT, "2"], false)).toMatchObject({
+      code: 0,
+      out: expect.stringContaining("Nothing removed."),
+    });
+
+    const gone = await run(["sync", "remove", ANT, "02", "C.JPG", "2", "--yes"]);
+    expect(gone.out).toMatch(/removed +02 +b\.jpg\n +removed +03 +c\.jpg/);
+    const r = record(ANT);
+    expect(r.files.map((f) => f.n)).toEqual([1]);
+    expect(r.cover).toBeUndefined();
+    expect(r.list).toEqual([1]);
+    expect(r.next).toBe(4);
+    expect(r.runs[0]).toMatchObject({
+      counts: { removed: 2 },
+      files: { "02": "removed", "03": "removed" },
+    });
+
+    putRecord(site, "studio/albums/empty", { kind: "album" });
+    expect(await run(["sync", "remove", "studio/albums/empty", "1"])).toMatchObject({
+      code: 2,
+      err: expect.stringContaining("its files are none yet"),
+    });
+
+    await run(["catalog", "set", ANT, "--cover", "1"]);
+    await run(["sync", "remove", ANT, "1", "--yes"]);
+    putRecord(site, ANT, { ...record(ANT), order: "time", list: undefined });
+    const back = await run(["sync", d, "--to", ANT, "--yes", "--quiet"]);
+    expect(back.out).toBe(
+      `${ANT}: 3 new. Sent 3 pictures. Commit its record, and the site shows them on its next deploy.\n`,
+    );
+    expect(record(ANT).files.map((f) => f.n)).toEqual([4, 5, 6]);
+    await run(["catalog", "set", ANT, "--cover", "6"]);
+    await run(["sync", "remove", ANT, "4", "--yes"]);
+    expect(record(ANT)).toMatchObject({ cover: 6 });
+    expect(record(ANT).list).toBeUndefined();
+  });
+});

@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/media
 
-Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, and its `catalog` group makes items and changes their records), and the older tool that makes client galleries and their links. How to use the gallery tool is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
+Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, its `catalog` group makes items and changes their records, and its `sync` group sends pictures to the media host), and the older tool that makes client galleries and their links. How to use the gallery tool is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
 
 ## The media command
 
@@ -42,6 +42,22 @@ media catalog tags merge penguins penguin                            # also rena
 - **Items.** Albums (`studio/albums/`) and Lab projects (`lab/projects/`) can be made new; recipes, talks, papers and hosted posts get a record once their own file is there. A file's number is its address on the media host and never changes; `set --order` changes only the order pages show them in.
 - **Renames.** `set --name` gives an item a new short name before its files go up: its file and record move, and the old address redirects.
 
+The `sync` group is the only one that sends files. `media sync <folder>` matches the folder's pictures with an item's record by a fingerprint of their pixels, so this machine keeps no state of its own and a change of metadata never sends a picture again. It sends only the pictures that pass the select rule, shows what changes, asks, then uploads four at a time and writes the record after each picture, so a run that stops picks up where it left off.
+
+```bash
+media sync ~/Exports/antarctica --dry-run                            # what would change, and nothing more
+media sync ~/Exports/antarctica --to studio/albums/antarctica        # to the item named
+media sync ~/Exports --rating 4+ --not-keyword private               # each folder to its own item, by this run's rule
+media sync remove studio/albums/antarctica 03 IMG_0412.jpg           # take named files out; nothing else is ever removed
+```
+
+- **Which item.** `--to` names it. Otherwise each folder goes to the item whose record shares its pictures, then to the album named after the folder, and a folder that matches nothing becomes a new album the way `media catalog new album --from` makes one (it asks first).
+- **Which pictures.** The select rule, in Lightroom's terms: star rating, color label and keywords. The default is in [`select.yaml`](select.yaml) (3 stars or more, never keyworded `private`); `media catalog set <item> --select "4+ stars"` sets an item's own, and `--rating 4+`, `--label`, `--keyword`, `--not-keyword` and `--all` set one run's. A RAW's rating comes from its Lightroom sidecar, so export with Metadata set to All Metadata. A RAW never goes up: one with no export is listed with "export it from Lightroom". HEIC is turned into a JPEG with macOS's `sips` first.
+- **What each picture gets.** WebP copies at 480, 960, 1600 and 2400 pixels wide (never wider than the picture), quality 82, and a blurred preview in the record. The copies hold only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text: no GPS, serial numbers, owner's name, editing history, face regions or street lines. The record keeps the place at town level, with the town's center for the map.
+- **Outcomes.** Each picture is new, re-edited (new pixels), renamed, details changed (the record changes and nothing is sent), repaired (a copy the host lacks is sent again), same, or missing (gone from the folder, and left alone). A picture on the site that no longer passes the rule is listed with the command that takes it off.
+- **Gaps.** A picture with no time, zone, place or alt text stops the run, with the `media meta` command that fills it. `--allow-gaps` sends it anyway; one with no alt text stays a draft.
+- **Where it uploads.** With `MEDIA_DRIVER=r2` and the `R2_*` keys in your `.env`, to the media bucket; otherwise to `apps/web/public/media/`, to try a run. It refuses to upload from CI.
+
 ## Tasks
 
 ```bash
@@ -54,18 +70,19 @@ From this folder, `mise run gallery` works too, and a folder you name is read fr
 
 ## Files
 
-| File | What it holds |
-| :--- | :------------ |
-| `bin/media` | The `media` command: runs `src/cli.ts` with this folder's node and exiftool, from wherever it was typed |
-| `src/cli.ts` | Routes `media <group> <command>`, prints help, and sets the exit code |
-| `src/meta/` | The meta group: `fix`, `show`, `sheet` and `apply`, and the times, places, pairs, tags and fields they share |
-| `src/catalog/` | The catalog group: `new`, `list`, `show`, `set`, `live`, `draft`, `history` and `tags`, and the records, items' own files and tag lists they share |
-| `src/sync/select.ts` | The select rule: stars, color labels and keywords |
-| `src/shared/` | What every command shares: flags and help, output and progress bars, and one long-running exiftool |
-| `src/gallery.ts` | `media:gallery`: client galleries, and their links |
-| `src/storage.ts` | Where files go: the R2 buckets, or a local folder |
-| `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens |
-| `tests/` | Unit tests, the tools run as commands (`bin/media` included), and a by-hand end-to-end run on the dev bucket; `tests/fixtures/` holds a GPX track and a Lightroom sidecar, and `tests/helpers/media.ts` makes the other sample files |
-| `.mise/` | The tools' own programs (exiftool, ffmpeg) and the `gallery` and `test` tasks |
+| File                  | What it holds                                                                                                                                                                                                                        |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bin/media`           | The `media` command: runs `src/cli.ts` with this folder's node and exiftool, from wherever it was typed                                                                                                                              |
+| `src/cli.ts`          | Routes `media <group> <command>`, prints help, and sets the exit code                                                                                                                                                                |
+| `src/meta/`           | The meta group: `fix`, `show`, `sheet` and `apply`, and the times, places, pairs, tags and fields they share                                                                                                                         |
+| `src/catalog/`        | The catalog group: `new`, `list`, `show`, `set`, `live`, `draft`, `history` and `tags`, and the records, items' own files and tag lists they share                                                                                   |
+| `src/sync/`           | The sync group: `send` (what `media sync <folder>` runs) and `remove`, the select rule, matching by fingerprint, the records' files, and `make/image.ts`, which makes the stripped web copies                                        |
+| `select.yaml`         | The default select rule                                                                                                                                                                                                              |
+| `src/shared/`         | What every command shares: flags and help, output and progress bars, jobs a few at a time, and one long-running exiftool                                                                                                             |
+| `src/gallery.ts`      | `media:gallery`: client galleries, and their links                                                                                                                                                                                   |
+| `src/storage.ts`      | Where files go: the R2 buckets, or a local folder                                                                                                                                                                                    |
+| `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens                                                                                                                                                                            |
+| `tests/`              | Unit tests, the tools run as commands (`bin/media` included), and a by-hand end-to-end run on the dev bucket; `tests/fixtures/` holds a GPX track and a Lightroom sidecar, and `tests/helpers/media.ts` makes the other sample files |
+| `.mise/`              | The tools' own programs (exiftool, ffmpeg) and the `gallery` and `test` tasks                                                                                                                                                        |
 
 The site and the apps never import from here; what they share with these tools is in [`packages/media-contract`](../../packages/media-contract/README.md).
