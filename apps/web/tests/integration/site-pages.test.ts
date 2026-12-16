@@ -18,7 +18,7 @@ const PAGES: readonly BuiltPage[] = [...site.pages.values()];
 
 /** The original a post brought over from elsewhere links to, if the page is one. */
 const firstRan = (page: BuiltPage): string | undefined =>
-  page.doc.querySelector(".first-ran a")?.getAttribute("href") ?? undefined;
+  page.doc.querySelector("a[data-first-ran]")?.getAttribute("href") ?? undefined;
 
 /** html-validate's recommended rules, less the ones this site's markup answers otherwise. */
 const validator = new HtmlValidate({

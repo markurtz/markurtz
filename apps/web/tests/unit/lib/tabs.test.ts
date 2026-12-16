@@ -33,7 +33,7 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
     const { lead, tabs, art } = tabsOf("lab");
     expect(lead).toBeUndefined();
     expect(tabs.map((t) => t.count)).toEqual([labProjects().length, recipes.length, 0]);
-    for (const k of RECIPE_ART) expect(art).toContain(k);
+    for (const k of Object.values(RECIPE_ART).flat()) expect(art).toContain(k);
     for (const k of [...CARD_ART.woodworking, ...CARD_ART["3d-printing"], ...CARD_ART.electronics])
       expect(art).toContain(k);
   });

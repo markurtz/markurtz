@@ -70,14 +70,35 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "CookToggle.astro": { props: { slug: "chimichurri", title: "Chimichurri", round: true } },
   "CookTray.astro": { props: {}, path: "lab/recipes/" },
   "Ext.astro": { props: {} },
-  "Facts.astro": {
+  "DetailChips.astro": {
     props: {
-      rows: [
-        ["Where", "Hawaii"],
-        ["When", 2024],
-        ["Gone", undefined],
+      chips: [
+        { text: "Hawaii", icon: "pin", href: "studio/places/united-states/" },
+        { text: "2024" },
+        { text: "6", label: "Serves", attrs: { "data-rc-serves": "" } },
+      ],
+      label: "About this album",
+    },
+  },
+  "DetailTabs.astro": {
+    props: {
+      label: "Parts of this project",
+      tabs: [
+        { id: "overview", label: "Overview", icon: "book" },
+        { id: "downloads", label: "Downloads", icon: "download", count: 2 },
       ],
     },
+  },
+  "DetailTop.astro": {
+    props: {
+      up: ["Studio", "studio/"],
+      title: "Antarctica",
+      mode: "behind",
+      cover: { img: PHOTO },
+      chips: [{ text: "2024" }],
+      share: { page: "https://markurtz.com/x/", credit: "Credit", label: "Antarctica" },
+    },
+    path: "studio/albums/antarctica/",
   },
   "FilmTag.astro": { props: { film: ctx.film(PLANNED_FILM), label: "Film" } },
   "Gallery.astro": {
@@ -220,6 +241,16 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "Section.astro": {
     props: { id: "s", title: "Section", intro: "Intro", more: ["blog/", "All posts"] },
     slots: { default: "<p>Body</p>" },
+  },
+  "ShareButton.astro": {
+    props: {
+      share: {
+        page: "https://markurtz.com/x/",
+        embed: '<iframe src="https://markurtz.com/embed/x/"></iframe>',
+        credit: "Photo 1. Photo by Mark Kurtz, CC BY-NC 4.0. https://markurtz.com/x/",
+        label: "Photo 1",
+      },
+    },
   },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },

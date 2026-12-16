@@ -252,16 +252,30 @@ export const recipeItems = (
   }));
 };
 
-/** The animated drawings recipe cards without a photo take turns showing, in this order. */
-export const RECIPE_ART = ["rec-pot", "rec-grinder", "rec-whisk"] as const;
+/** Each course's three animated drawings, which its recipe cards without a photo take turns showing. */
+export const RECIPE_ART = {
+  main: ["rec-pot", "mn-carve", "mn-burger"],
+  side: ["sd-sheet", "sd-mash", "sd-col"],
+  salad: ["sl-bowl", "sl-bottle", "sl-spin"],
+  bread: ["br-loaf", "br-bowl", "br-bag"],
+  starter: ["st-dip", "st-skew", "st-tart"],
+  sauce: ["sc-jar", "sc-blend", "sc-ladle"],
+  breakfast: ["bk-skillet", "bk-toast", "bk-pancake"],
+  dessert: ["ds-cake", "ds-pipe", "ds-cone"],
+  drink: ["dr-shaker", "dr-glass", "dr-pour"],
+} as const satisfies Record<string, readonly [string, string, string]>;
+
+/** A course's drawings; a course with none of its own takes the mains'. */
+export const courseArt = (course: string): readonly string[] =>
+  course in RECIPE_ART ? RECIPE_ART[course as keyof typeof RECIPE_ART] : RECIPE_ART.main;
 
 /** Whether a recipe has a photo of its own (not the placeholder that stands in for one). */
 export const hasRecipePhoto = (r: Pick<Recipe, "image">): boolean =>
   r.image !== undefined && content.media.images.some((m) => m.key === r.image && !m.placeholder);
 
 /**
- * Which drawing each recipe without a photo shows: they take turns in the order the cards sit on
- * the page (by course, then sub-group), so cards side by side show different ones.
+ * Which drawing each recipe without a photo shows: one of its course's three, taking turns in the
+ * order the cards sit on the page (by course, then sub-group), so cards side by side differ.
  *
  * @returns Each such recipe's drawing, by its slug.
  */
@@ -274,7 +288,14 @@ export const recipeArt = (
   const order = list
     .filter((r) => !hasRecipePhoto(r))
     .toSorted((a, b) => courses.indexOf(a.course) - courses.indexOf(b.course) || rank(a) - rank(b));
-  return new Map(order.map((r, i) => [r.slug, RECIPE_ART[i % RECIPE_ART.length] as string]));
+  const seen = new Map<string, number>();
+  return new Map(
+    order.map((r) => {
+      const n = seen.get(r.course) ?? 0;
+      seen.set(r.course, n + 1);
+      return [r.slug, courseArt(r.course)[n % 3] as string];
+    }),
+  );
 };
 
 /**

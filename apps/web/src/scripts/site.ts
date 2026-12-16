@@ -4,12 +4,14 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu, the header's page lists, Toolkit's cards and photos fading in over
+ * photo viewer, copy buttons, the More menu, the Share menu, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
  * their previews; on a tabbed section's page, the tab band's switch in place.
  *
  * @module
  */
 
+import { initDetailTabs } from "./detail-tabs";
+import { $ } from "./dom";
 import { initJumps } from "./jumps";
 import { initList } from "./list";
 import { initMedia } from "./media";
@@ -40,6 +42,10 @@ export const initSite = (): void => {
   initMedia();
   initViewer();
   initMore();
+  // The Share menu is only on single-thing pages, so it loads there; until then it stays hidden.
+  if ($("[data-share]"))
+    void import("./share").then(({ initShare }) => initShare()).catch(() => undefined);
+  initDetailTabs();
   initToolkit();
   initSearch();
 };

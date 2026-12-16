@@ -54,6 +54,7 @@ export { default as printer } from "./printer.ts";
 export { default as quote } from "./quote.ts";
 export { default as rss } from "./rss.ts";
 export { default as search } from "./search.ts";
+export { default as share } from "./share.ts";
 export { default as star } from "./star.ts";
 export { default as sun } from "./sun.ts";
 export { default as terminal } from "./terminal.ts";

@@ -19,6 +19,10 @@ export const CARD_ART = {
   woodworking: ["ww-plane", "ww-clamp", "ww-chisel"],
   "3d-printing": ["p3-printer", "p3-part", "p3-spool"],
   electronics: ["el-board", "el-breadboard", "el-scope"],
+  photo: ["ph-frame", "ph-instant", "ph-view"],
+  experiment: ["ex-magnet", "ex-plot", "ex-cradle"],
+  explainer: ["xp-flow", "xp-book", "xp-puzzle"],
+  note: ["nt-check", "nt-high", "nt-tape"],
 } as const;
 
 /** A kind of card with drawings of its own. */
