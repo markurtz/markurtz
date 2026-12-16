@@ -4,7 +4,7 @@
 
 // The parts of one thing as tabs under its details view, such as a Lab project's Overview, Guide
 // and Downloads. Each tab links its part, so without scripts every part shows and a tab jumps to
-// it; src/scripts/tabs.ts turns them into tabs that show one part at a time, and gives them their
+// it; src/scripts/detail-tabs.ts turns them into tabs that show one part at a time, and gives them their
 // roles and which one is selected (a plain link can't carry aria-selected).
 import Icon from "@markurtz/icons/Icon.astro";
 
@@ -19,7 +19,7 @@ const { tabs, label } = Astro.props;
 ---
 
 {tabs.length > 1 && (
-  <div class="dv-tabbar" data-tabs>
+  <div class="dv-tabbar" data-detail-tabs>
     <div class="frame">
       <ul class="dv-tabs" aria-label={label}>
         {tabs.map((tab, i) => (

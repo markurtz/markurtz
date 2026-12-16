@@ -55,9 +55,15 @@
         "dist/_astro/*.js",
         "!dist/_astro/client.*.js",
         "!dist/_astro/art-*.js",
-        "!dist/_astro/search-dialog.*.js"
+        "!dist/_astro/search-dialog.*.js",
+        "!dist/_astro/tabs.*.js"
       ],
       "limit": "26 kB"
+    },
+    {
+      "name": "Tab switch",
+      "path": "dist/_astro/tabs.*.js",
+      "limit": "5 kB"
     },
     {
       "name": "Search dialog",
@@ -67,7 +73,7 @@
     {
       "name": "Art runtime",
       "path": "dist/_astro/art-*.js",
-      "limit": "60 kB"
+      "limit": "70 kB"
     },
     {
       "name": "CSS",

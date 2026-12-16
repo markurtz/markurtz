@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Lab's Recipes: the root tabs above the list, then every recipe in the priority timeline, grouped
+// Lab's Recipes: the tab band above the list, then every recipe in the priority timeline, grouped
 // by course, with sub-groups (what a recipe is made of) on the rail within a course.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../../helpers/pages";
@@ -23,9 +23,9 @@ const COURSES = [
 ];
 
 describe("lab/recipes/index.astro", { tags: ["sanity"] }, () => {
-  test("the root tabs sit above the list, apart from its course filters, with Recipes current", async () => {
+  test("the tab band sit above the list, apart from its course filters, with Recipes current", async () => {
     const { doc } = await renderRoute(FILE);
-    const tabs = doc.querySelector("nav.root-tabs") as HTMLElement;
+    const tabs = doc.querySelector("nav.tab-band") as HTMLElement;
     expect(tabs.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
       "../../lab/recipes/",
     );

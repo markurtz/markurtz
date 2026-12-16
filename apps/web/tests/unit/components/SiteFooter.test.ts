@@ -26,15 +26,10 @@ describe("SiteFooter", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("has a contact line pointing to LinkedIn, marked as going to another site", async () => {
+  test("has no contact line: contact buttons live on the pages where they fit", async () => {
     const f = (await mountSample("SiteFooter.astro", {}, "blog/")).querySelector(
       "footer",
     ) as HTMLElement;
-    const a = f.querySelector(".foot-contact a") as HTMLElement;
-    expect(a.getAttribute("href")).toBe(
-      siteConfig.profiles.find((p) => p.name === "LinkedIn")?.url,
-    );
-    expect(a.textContent).toContain(t("contact.linkedin"));
-    expect(a.querySelector(".ext")).not.toBeNull();
+    expect(f.textContent).not.toContain(t("contact.linkedin"));
   });
 });

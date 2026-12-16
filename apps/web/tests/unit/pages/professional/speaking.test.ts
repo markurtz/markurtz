@@ -31,16 +31,22 @@ describe("professional/speaking.astro", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("its header button opens the LinkedIn profile in a new tab, marked as going elsewhere", async () => {
+  test("sits under Professional's tabs with its own title, and LinkedIn and GitHub as buttons", async () => {
     const { doc } = await renderRoute(FILE);
-    const a = doc.querySelector("header.ph a.btn") as HTMLAnchorElement;
-    expect(a.textContent).toContain("Follow on LinkedIn");
-    expect(a.getAttribute("href")).toBe(
-      siteConfig.profiles.find((p) => p.name === "LinkedIn")?.url,
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Speaking");
+    expect(doc.querySelector(".ph-up")).toBeNull();
+    expect(doc.querySelector(".tab-band [aria-current=page]")?.textContent?.trim()).toMatch(
+      /^Speaking\d+$/,
     );
-    expect(a.getAttribute("target")).toBe("_blank");
-    expect(a.getAttribute("rel")).toBe("noopener");
-    expect(a.querySelector(".ext")).not.toBeNull();
+    const buttons = [...doc.querySelectorAll("header.ph a.btn")] as HTMLAnchorElement[];
+    expect(buttons.map((a) => a.textContent?.trim().split(/\s/)[0])).toEqual([
+      "LinkedIn",
+      "GitHub",
+    ]);
+    expect(buttons[1]?.getAttribute("href")).toBe(
+      siteConfig.profiles.find((p) => p.name === "GitHub")?.url,
+    );
+    expect(buttons.every((a) => a.getAttribute("target") === "_blank")).toBe(true);
     expect(doc.querySelector("[data-print]")).toBeNull();
   });
 });

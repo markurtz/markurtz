@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The media command: `media <group> <command> <what> [flags]` (tools/media/README.md). mise puts
+# this folder on PATH. It runs the tool with tools/media's own programs (node, exiftool, ffmpeg),
+# from wherever it was typed, so files and folders are named from there.
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+MEDIA_CWD=$PWD exec mise exec --cd "$here" -- node "$here/src/cli.ts" "$@"

@@ -6,8 +6,8 @@
 // grouped by course rather than year, and within a course by group (chicken, beef) on the rail.
 // The dock at the foot of the window keeps any recipes being cooked.
 import CookDock from "../../../components/CookDock.astro";
-import LabSwitch from "../../../components/LabSwitch.astro";
 import ListPage from "../../../components/ListPage.astro";
+import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { labels, pageCopy, recipes } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
@@ -30,12 +30,13 @@ const names = Object.fromEntries(courses.map((c, i) => [String(COURSE_TOP - i), 
     names={names}
     countPlain
   >
-    <LabSwitch slot="before" />
+    <SectionTabs slot="before" section="lab" />
     <CookDock />
   </ListPage>
 </Base>
 
 <script>
   import { initCookDock } from "../../../scripts/cook";
-  initCookDock();
+  import { everyPage } from "../../../scripts/dom";
+  everyPage(initCookDock);
 </script>

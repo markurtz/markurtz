@@ -301,7 +301,7 @@ test.describe("Lab's lists", { tag: "@sanity" }, () => {
   ] as const;
 
   for (const [path, name] of LISTS)
-    test(`/${path} shows Lab's root tabs, ${name} current, apart from the filters and with no toolkit button`, async ({
+    test(`/${path} shows Lab's tab band, ${name} current, apart from the filters and with no toolkit button`, async ({
       page,
     }) => {
       await page.goto(`./${path}`);
@@ -313,7 +313,7 @@ test.describe("Lab's lists", { tag: "@sanity" }, () => {
         "page",
       );
       // The tabs sit above the list, outside it: the filter bar is the list's own.
-      await expect(page.locator("[data-list] nav.root-tabs, nav.root-tabs .seg")).toHaveCount(0);
+      await expect(page.locator("[data-list] nav.tab-band, nav.tab-band .seg")).toHaveCount(0);
       const filters = page.locator("[data-list] .seg");
       if ((await filters.count()) > 0) {
         const [tabsBox, filtersBox] = await Promise.all([

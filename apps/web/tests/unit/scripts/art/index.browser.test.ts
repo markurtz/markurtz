@@ -28,6 +28,9 @@ describe("initArt", { tags: ["sanity"] }, () => {
       (f.split("/art-").at(-1) as string).replace(/\.js$/, ""),
     );
     document.body.innerHTML = names.map((k) => `<div data-page-art="${k}"></div>`).join("");
+    // As on a first load: the runtime the test before loaded would otherwise take this page as
+    // one a tab band brought in, and load nothing.
+    delete (window as { PageArt?: unknown }).PageArt;
     await initArt();
     const w = window as unknown as { SUBJ?: Record<string, unknown> };
     expect(Object.keys(w.SUBJ ?? {}).toSorted()).toEqual([...names].toSorted());

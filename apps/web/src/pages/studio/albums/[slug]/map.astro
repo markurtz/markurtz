@@ -12,7 +12,6 @@ import StudioMap from "../../../../components/StudioMap.astro";
 import ViewSwitch from "../../../../components/ViewSwitch.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
-import { stLine } from "../../../../lib/cards";
 import { content, type Work } from "../../../../lib/content";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
@@ -54,7 +53,6 @@ const countries: Country[] = [...new Set(here.map((h) => h.country))].map((c) =>
       [s.title, workPath(s)],
       [t("map.map"), ""],
     ]}
-    kicker={stLine(s)}
     title={t("map.map")}
     art="studio"
   />
