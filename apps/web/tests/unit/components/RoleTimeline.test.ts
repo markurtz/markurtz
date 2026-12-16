@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Roles or schools as a timeline: a rail by start year, a current role
-// marked Now, titles with their own dates, bullets, and a role's highlights as compact cards.
+// marked Now, titles with their own dates, bullets, what was built there as chips, and links to
+// all of a role's software, research and talks.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -30,7 +31,19 @@ describe("RoleTimeline", { tags: ["sanity"] }, () => {
     expect(body.querySelectorAll(".tl-titles li span").length).toBeGreaterThan(0);
     expect(body.querySelectorAll(".tl-bullets li").length).toBeGreaterThan(0);
     expect(body.querySelector(".built-h")?.textContent).toBe(t("role.built"));
-    expect(body.querySelectorAll(".built .cp").length).toBeGreaterThan(0);
+    const chips = [...body.querySelectorAll<HTMLAnchorElement>(".built-chips a.chip")];
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.every((a) => a.querySelector(".chip-pic") !== null)).toBe(true);
+  });
+
+  test("a role links to all its software, research and talks, filtered to the role", async () => {
+    const body = await roles();
+    const links = [...body.querySelectorAll<HTMLAnchorElement>(".built-all a")];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(
+      expect.arrayContaining([t("role.allSoftware"), t("role.allResearch"), t("role.allTalks")]),
+    );
+    const id = links[0]?.closest("section.rail")?.id ?? "";
+    expect(links[0]?.getAttribute("href")).toMatch(new RegExp(`\\?role=${id}$`));
   });
 
   test("schools have no bullets or highlights", async () => {

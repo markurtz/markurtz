@@ -27,7 +27,7 @@ import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { EXIT } from "../shared/output.ts";
 import { text } from "../shared/run.ts";
 import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
-import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
+import { learnTags } from "./labels.ts";
 import { itemOf, moveRecord, readRecord, withRun, writeRecord, type Item } from "./records.ts";
 
 /** How new tags join a file's own. */
@@ -90,17 +90,6 @@ export const joinTags = (
   }
   const { tags: _old, ...rest } = f;
   return Object.keys(out).length ? { ...rest, tags: out } : rest;
-};
-
-/** The tags not yet in the site's lists, added to them; returns the new ones as `group|name`. */
-const learnTags = (tags: readonly { group: TagGroup; name: string }[], dry: boolean): string[] => {
-  const lists: TagLists = readTagLists();
-  const fresh = tags.filter(
-    (t) => !lists[t.group].some((x) => x.toLowerCase() === t.name.toLowerCase()),
-  );
-  for (const t of fresh) lists[t.group].push(t.name);
-  if (fresh.length && !dry) writeTagLists(lists);
-  return fresh.map((t) => `${t.group}|${t.name}`);
 };
 
 const setRun = async (ctx: Context): Promise<number> => {

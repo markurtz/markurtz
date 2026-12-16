@@ -63,6 +63,8 @@ export interface Group {
   readonly name: string;
   readonly summary: string;
   readonly commands: readonly Command[];
+  /** The command run when the word after the group names none, such as `media sync <folder>`. */
+  readonly default?: string;
 }
 
 /** A mistake in how a command was typed: exit code 2. */
@@ -134,6 +136,11 @@ export const groupHelp = (group: Group): string => {
     "Commands:",
     ...group.commands.map((c) => `  ${c.name.padEnd(width)}  ${c.summary}`),
     "",
+    ...group.commands.flatMap((c) =>
+      c.name === group.default
+        ? [`\`media ${group.name} ${c.usage}\` is short for \`media ${group.name} ${c.name}\`.`, ""]
+        : [],
+    ),
     `Run \`media ${group.name} <command> --help\` for a command's flags.`,
   ].join("\n");
 };

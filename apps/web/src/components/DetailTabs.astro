@@ -4,8 +4,9 @@
 
 // The parts of one thing as tabs under its details view, such as a Lab project's Overview, Guide
 // and Downloads. Each tab links its part, so without scripts every part shows and a tab jumps to
-// it; src/scripts/detail-tabs.ts turns them into tabs that show one part at a time, and gives them their
-// roles and which one is selected (a plain link can't carry aria-selected).
+// it. They take the look of a section's tab band (TabBand.astro); src/scripts/detail-tabs.ts turns
+// them into tabs that show one part at a time, and gives them their roles and which one is
+// selected (a plain link can't carry aria-selected).
 import Icon from "@markurtz/icons/Icon.astro";
 
 interface Props {
@@ -19,26 +20,23 @@ const { tabs, label } = Astro.props;
 ---
 
 {tabs.length > 1 && (
-  <div class="dv-tabbar" data-detail-tabs>
-    <div class="frame">
-      <ul class="dv-tabs" aria-label={label}>
-        {tabs.map((tab, i) => (
-          <li>
-            <a
-              class="dv-tab"
-              href={`#${tab.id}`}
-              id={`${tab.id}-tab`}
-              aria-controls={tab.id}
-              data-first={i === 0 ? "" : undefined}
-              data-tab
-            >
-              <Icon name={tab.icon} />
-              {tab.label}
-              {tab.count !== undefined && <span class="dv-tab-n">{tab.count}</span>}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
+  <div class="tab-band dv-tabbar" data-detail-tabs>
+    <ul class="frame" aria-label={label}>
+      {tabs.map((tab, i) => (
+        <li>
+          <a
+            href={`#${tab.id}`}
+            id={`${tab.id}-tab`}
+            aria-controls={tab.id}
+            data-first={i === 0 ? "" : undefined}
+            data-tab
+          >
+            <Icon name={tab.icon} />
+            {tab.label}
+            {tab.count !== undefined && <i class="dv-tab-n">{tab.count}</i>}
+          </a>
+        </li>
+      ))}
+    </ul>
   </div>
 )}

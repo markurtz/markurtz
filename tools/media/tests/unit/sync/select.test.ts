@@ -2,9 +2,19 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The select rule: stars, color labels and keywords, as Lightroom keeps them.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { noFacts } from "../../../src/meta/facts.ts";
-import { parseRating, passes, ruleFromFlags, ruleText } from "../../../src/sync/select.ts";
+import {
+  defaultRule,
+  parseRating,
+  passes,
+  ruleFor,
+  ruleFromFlags,
+  ruleText,
+} from "../../../src/sync/select.ts";
 
 const photo = { ...noFacts(), rating: 4, label: "Green", subject: ["Penguin"], keywords: ["ice"] };
 
@@ -46,5 +56,34 @@ describe("select", { tags: ["sanity"] }, () => {
     expect(ruleText(rule ?? {})).toBe("3+ stars, label Green, keyword penguin, not private");
     expect(ruleText({})).toBe("every file");
     expect(() => ruleFromFlags({ rating: "lots" })).toThrow(/--rating/);
+  });
+});
+
+/** A select.yaml of its own. */
+const file = (text: string): string => {
+  const f = join(mkdtempSync(join(tmpdir(), "media-select-")), "select.yaml");
+  writeFileSync(f, text);
+  return f;
+};
+
+describe("the rule a run uses", { tags: ["sanity"] }, () => {
+  test("the default rule is 3 stars or more, never private", () => {
+    expect(defaultRule()).toEqual({ rating: 3, notKeywords: ["private"] });
+    expect(() => defaultRule(file("# nothing\n"))).toThrow(/needs a rule/);
+    expect(() => defaultRule(file("rule: 3\n"))).toThrow(/needs a rule/);
+  });
+
+  test("the run's flags first, then the item's rule, then the default", () => {
+    const def = file("rule: 2+ stars\n");
+    expect(ruleFor({ all: true }, "5+ stars", def)).toEqual({ rule: {}, from: "--all" });
+    expect(ruleFor({ rating: "4+" }, "5+ stars", def)).toMatchObject({
+      rule: { rating: 4 },
+      from: "this run's flags",
+    });
+    expect(ruleFor({}, "5+ stars", def)).toMatchObject({
+      rule: { rating: 5 },
+      from: "the item's own rule",
+    });
+    expect(ruleFor({}, undefined, def)).toMatchObject({ rule: { rating: 2 } });
   });
 });

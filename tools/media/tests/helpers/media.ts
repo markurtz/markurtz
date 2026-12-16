@@ -56,6 +56,25 @@ export const picture = async (
   return tag(file, tags);
 };
 
+/** A picture of its own color and size, so its pixels' fingerprint is its own. */
+export const photo = async (
+  dir: string,
+  name: string,
+  tags: Tags = {},
+  look: { color?: string; width?: number; height?: number } = {},
+): Promise<string> => {
+  const file = join(dir, name);
+  await sharp({
+    create: {
+      width: look.width ?? 48,
+      height: look.height ?? 32,
+      channels: 3,
+      background: look.color ?? "#2c7a78",
+    },
+  }).toFile(file);
+  return tag(file, tags);
+};
+
 /** An ISO media box. */
 const box = (type: string, body: Buffer): Buffer => {
   const head = Buffer.alloc(8);

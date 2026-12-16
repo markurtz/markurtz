@@ -130,8 +130,8 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
-| `gear` | no | a list of text | The gear it was made with, by its names in toolkit.yaml: its page links to them there. |
-| `build` | no | fields: `status`, `materials`, `time`, `tools`, `dims`, `cost`, `link` | How I built it, its words in the body: `status` (a project status label; Done when left out), `materials`, `time`, `tools`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
+| `gear` | no | a list of text | What I made it with, by the gear's names in toolkit.yaml: its page links each to it there. |
+| `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | How I built it, its words in the body: `status` (a project status label; Done when left out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
 | `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
 

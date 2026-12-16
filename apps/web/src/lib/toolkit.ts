@@ -35,12 +35,26 @@ export const toolkitSections = (toolkit: Toolkit): Section[] =>
     )
     .filter((s) => s.cards.length > 0);
 
-/** One piece of gear on Toolkit's page: its name there, the card that lists it, and whether it's past gear. */
+/**
+ * One piece of gear on Toolkit's page: its name there, the card that lists it, its address on the
+ * page, and whether it's past gear.
+ */
 export interface Gear {
   readonly name: string;
   readonly card: string;
+  readonly id: string;
   readonly past: boolean;
 }
+
+/**
+ * A piece of gear's address on Toolkit's page: its card's id and its name, as
+ * `woodworking-ryobi-table-saw`. (The content loader reads this file, so it keeps to itself.)
+ */
+export const gearId = (card: string, name: string): string =>
+  `${card}-${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")}`;
 
 /** A gear name as it's matched: lower case, single spaces, a camera's "Canon" left off. */
 const norm = (name: string): string =>
@@ -63,7 +77,7 @@ export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
         c.groups.flatMap((g) =>
           g.items.map((it): [string, Gear] => [
             norm(it.name),
-            { name: it.name, card: c.id, past: g.past === true },
+            { name: it.name, card: c.id, id: gearId(c.id, it.name), past: g.past === true },
           ]),
         ),
       ),
