@@ -4,16 +4,6 @@
 /* Ported from the mock's site.css; sections keep its order. */
 
 /* ---------- professional ---------- */
-.profile-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-mark) 14%, transparent);
-  color: var(--color-link);
-}
 .tl-titles {
   margin: 10px 0 0;
   padding: 0;

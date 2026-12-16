@@ -5,9 +5,9 @@
 // The page for any missing address: Astro writes it as 404.html, which GitHub Pages serves at
 // whatever depth was asked for. Its links start at the site's root (its base path), so they work at
 // any depth. A base element would too, but it would also send the skip link to the home page.
-import ArtPic from "../components/ArtPic.astro";
 import Btn from "../components/Btn.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import MessageView from "../components/MessageView.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
 import { pageContext, type PageContext } from "../lib/html";
@@ -30,29 +30,24 @@ const s = copy.strings ?? {};
 ---
 
 <Base {...notFoundMeta}>
-  <section class="center-page">
-    <div class="frame stack-s">
-      <ArtPic kind="edge" name="404" width={960} height={440} cls="edge-art" />
-      <h1 class="h1">{s["heading"]}</h1>
-      <p class="lede">{copy.lede}</p>
-      <form
-        class="search-box search-box--lg"
-        role="search"
-        action={ctx.href("blog/")}
-        method="get"
-        data-search-from
-      >
-        <label class="vh" for="q404">
-          {s["search"]}
-        </label>
-        <Icon name="search" />
-        <input id="q404" name="q" type="search" placeholder={s["search"]} />
-      </form>
-      <div class="actions">
-        {(copy.rows?.["links"] ?? []).map(([label, path], i) => (
-          <Btn href={ctx.href(path ?? "")} label={label ?? ""} kind={i === 0 ? "primary" : ""} />
-        ))}
-      </div>
+  <MessageView art="404" title={s["heading"] ?? ""} lede={copy.lede ?? ""}>
+    <form
+      class="search-box search-box--lg"
+      role="search"
+      action={ctx.href("blog/")}
+      method="get"
+      data-search-from
+    >
+      <label class="vh" for="q404">
+        {s["search"]}
+      </label>
+      <Icon name="search" />
+      <input id="q404" name="q" type="search" placeholder={s["search"]} />
+    </form>
+    <div class="actions">
+      {(copy.rows?.["links"] ?? []).map(([label, path], i) => (
+        <Btn href={ctx.href(path ?? "")} label={label ?? ""} kind={i === 0 ? "primary" : ""} />
+      ))}
     </div>
-  </section>
+  </MessageView>
 </Base>

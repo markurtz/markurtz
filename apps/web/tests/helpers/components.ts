@@ -149,6 +149,14 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "EmptyState.astro": {
     props: { title: "No notes posted right now.", icon: "blog", link: ["blog/", "See my posts"] },
   },
+  "MessageView.astro": {
+    props: {
+      art: "link-expired",
+      title: "Gone, but not lost",
+      lede: "Ask whoever sent it to you for a new one.",
+    },
+    slots: { default: '<div class="actions"><a href="studio/">Go to Studio</a></div>' },
+  },
   "BlogListPage.astro": { props: { list: "notes", copy: pageCopy("notes") }, path: "blog/notes/" },
   "Logo.astro": { props: { name: "speculators" } },
   "PlaceList.astro": {

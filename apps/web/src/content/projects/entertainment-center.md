@@ -12,7 +12,8 @@ priority: 3
 gear:
   - Ryobi circular saw
   - Ryobi table saw
-  - Ryobi drills and sanders
+  - Ryobi drills
+  - Ryobi sanders
 build:
   materials: "SPF lumber, refinished; plywood; angled metal bars"
   link:

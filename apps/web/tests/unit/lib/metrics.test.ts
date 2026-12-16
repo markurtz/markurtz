@@ -14,6 +14,7 @@ import {
   compact,
   filledHandle,
   homeStats,
+  roughly,
 } from "../../../src/lib/metrics";
 import { siteConfig } from "../../../src/site.config";
 import { captureConsole } from "@markurtz/testing/console";
@@ -46,8 +47,18 @@ describe("metrics", { tags: ["smoke"] }, () => {
     expect(compact(950)).toBe("950");
     expect(compact(12_495)).toBe("12.5k");
     expect(filledHandle("{papers} papers · {citations} citations")).toBe(
-      `${PAPERS} papers · ${CITATIONS.toLocaleString("en-US")} citations`,
+      `${PAPERS} papers · ${roughly(CITATIONS)} citations`,
     );
+  });
+
+  test("headline citations round to the nearest 500, and small counts stay exact", () => {
+    expect(roughly(65)).toBe("65");
+    expect(roughly(499)).toBe("499");
+    expect(roughly(836)).toBe("1K");
+    expect(roughly(1_240)).toBe("1K");
+    expect(roughly(1_250)).toBe("1.5K");
+    expect(roughly(12_760)).toBe("13K");
+    expect(homeStats()[1]?.n).toBe(roughly(CITATIONS));
   });
 });
 

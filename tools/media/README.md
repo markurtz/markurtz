@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/media
 
-Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, its `catalog` group makes items and changes their records, and its `sync` group sends pictures, films and files to the media host and client galleries to the private bucket), and the older gallery tool, which the `media` command replaces. How to deliver a client gallery is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
+Mark's media tools, run from his machine and never deployed: the `media` command (its `meta` group fixes the facts inside files, its `catalog` group makes items and changes their records, and its `sync` group sends pictures, films and files to the media host and client galleries to the private bucket). How to deliver a client gallery is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
 
 ## The media command
 
@@ -74,12 +74,11 @@ media sync remove studio/albums/antarctica 03 IMG_0412.jpg           # take name
 ## Tasks
 
 ```bash
-mise run //tools/media:gallery --make ~/Pictures/smith-wedding   # make or add to a client gallery
-mise run //tools/media:gallery --mint smith-wedding --download   # print a client link
-mise run test --block media                                      # in memory, then as commands on a copy of the repo
+mise run test --block media                       # in memory, then as commands on a copy of the repo
+MEDIA_E2E=1 mise run test --block media --e2e     # by hand: a sample gallery on the dev bucket and dev.markurtz.com
 ```
 
-From this folder, `mise run gallery` works too, and a folder you name is read from where you typed it. `format`, `lint`, `scan`, `setup` and `clean` do what they do everywhere.
+`format`, `lint`, `scan`, `setup` and `clean` do what they do everywhere. The `media` command is the only other way in: there are no other tasks.
 
 ## Files
 
@@ -92,10 +91,9 @@ From this folder, `mise run gallery` works too, and a folder you name is read fr
 | `src/sync/`           | The sync group: `send` (what `media sync <folder>` runs) and `remove`, the select rule, matching by fingerprint, the records' files, `make/` (each kind's web copies) and `gallery.ts` (client galleries)                            |
 | `select.yaml`         | The default select rule                                                                                                                                                                                                              |
 | `src/shared/`         | What every command shares: flags and help, output and progress bars, jobs a few at a time, one long-running exiftool, and where client galleries live (`client.ts`)                                                                  |
-| `src/gallery.ts`      | `media:gallery`, the older gallery tool, which `media sync` and `media catalog` replace                                                                                                                                              |
 | `src/storage.ts`      | Where files go: the R2 buckets, or a local folder                                                                                                                                                                                    |
 | `src/nightly-link.ts` | Mints the short-lived link the nightly check of dev opens                                                                                                                                                                            |
 | `tests/`              | Unit tests, the tools run as commands (`bin/media` included), and a by-hand end-to-end run on the dev bucket; `tests/fixtures/` holds a GPX track and a Lightroom sidecar, and `tests/helpers/media.ts` makes the other sample files |
-| `.mise/`              | The tools' own programs (exiftool, ffmpeg) and the `gallery` and `test` tasks                                                                                                                                                        |
+| `.mise/`              | The tools' own programs (exiftool, ffmpeg) and the `test` task                                                                                                                                                                       |
 
 The site and the apps never import from here; what they share with these tools is in [`packages/media-contract`](../../packages/media-contract/README.md).
