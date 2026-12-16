@@ -10,6 +10,7 @@
 
 import { useTranslations } from "../i18n/utils";
 import { gearUse, type GearUse } from "./gear";
+import { albumGearNames, gearKey } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute } from "./config";
 import type { Post, Project, Recipe, Work } from "./content";
@@ -89,6 +90,7 @@ export const albumChips = (
 ): DetailChip[] => {
   const places = placesOf(s);
   const gear = gearChips(ctx, workPath(s), "camera", use);
+  const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
   return shown([
     ...(places.length > 0
       ? places.map(({ country, place }) => ({
@@ -98,15 +100,11 @@ export const albumChips = (
         }))
       : [{ text: stPlace(s, false), icon: "pin" }]),
     { text: s.dates },
-    ...(gear.length > 0
-      ? gear
-      : [
-          { text: s.camera, icon: "camera" },
-          ...(s.lenses ?? "")
-            .split(/,\s*/)
-            .filter(Boolean)
-            .map((lens) => ({ text: lens, icon: "camera" })),
-        ]),
+    ...gear,
+    // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
+    ...albumGearNames(s, [])
+      .filter((name) => !linked.has(gearKey(name)))
+      .map((name) => ({ text: name, icon: "camera" })),
     { text: s.editor },
   ]);
 };

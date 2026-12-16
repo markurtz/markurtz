@@ -41,15 +41,26 @@ html.dock-shown {
 }
 .dock-h {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   margin: 0;
   font-weight: 700;
 }
+/* A long title gives way, cut short, so Open always fits. */
+.dock-h > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dock-h .icon {
+  flex: none;
   width: 20px;
   height: 20px;
+}
+.dock-bar .btn {
+  flex: none;
 }
 .dock-bar .btn {
   margin-left: auto;

@@ -66,6 +66,7 @@ describe("initDetailTabs", { tags: ["sanity"] }, () => {
     );
     expect(shown()).toEqual(["downloads"]);
     expect(document.activeElement).toBe(tab("downloads"));
+    expect(location.hash).toBe("#downloads");
     tab("downloads").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
     expect(shown()).toEqual(["downloads"]);
   });

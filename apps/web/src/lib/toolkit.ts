@@ -57,7 +57,7 @@ export const gearId = (card: string, name: string): string =>
     .replace(/(^-|-$)/g, "")}`;
 
 /** A gear name as it's matched: lower case, single spaces, a camera's "Canon" left off. */
-const norm = (name: string): string =>
+export const gearKey = (name: string): string =>
   name
     .toLowerCase()
     .replaceAll(/\s+/g, " ")
@@ -76,7 +76,7 @@ export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
       s.cards.flatMap((c) =>
         c.groups.flatMap((g) =>
           g.items.map((it): [string, Gear] => [
-            norm(it.name),
+            gearKey(it.name),
             { name: it.name, card: c.id, id: gearId(c.id, it.name), past: g.past === true },
           ]),
         ),
@@ -92,7 +92,7 @@ export const gearIndex = (toolkit: Toolkit): ReadonlyMap<string, Gear> =>
  * @returns The gear.
  */
 export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string[]): Gear[] => {
-  const wanted = new Set(names.map(norm));
+  const wanted = new Set(names.map(gearKey));
   return [...index].filter(([k]) => wanted.has(k)).map(([, g]) => g);
 };
 
@@ -105,7 +105,7 @@ export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string
  */
 export const gearIssues = (index: ReadonlyMap<string, Gear>, names: readonly string[]): string[] =>
   names
-    .filter((n) => !index.has(norm(n)))
+    .filter((n) => !index.has(gearKey(n)))
     .map((n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`);
 
 /**
