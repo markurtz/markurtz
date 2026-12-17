@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answer, api, type Previewed, useNews, type Written } from "./api.ts";
 import { guessedPlaces } from "./edit.ts";
@@ -58,7 +58,6 @@ export const App = () => {
   const stacks = useMemo(() => filtered(shown.data?.stacks ?? [], filter), [shown.data, filter]);
   const days = useMemo(() => byDay(stacks), [stacks]);
   const focused = stacks.find((s) => s.id === focus);
-  const queries = useQueryClient();
   /** Says what a write did, with Undo and the folders Lightroom should read again. */
   const written = (title: string, done: Written): void => {
     setSection(undefined);
@@ -67,33 +66,24 @@ export const App = () => {
       text: `${title}: wrote ${done.written} ${done.written === 1 ? "file" : "files"}${done.failed.length ? `, ${done.failed.length} failed` : ""}.`,
       ...(lightroom ? { more: `In Lightroom, Read Metadata from Files in ${lightroom}.` } : {}),
       ...(done.failed.length ? { tone: "problem" as const } : {}),
-      ...(done.log === undefined
+      ...(done.log === undefined || "records" in done
         ? {}
         : {
             action: {
               label: "Undo",
-              run: () => void undoNow(title, done.log as string),
+              run: () => void undoNow(done.log as string),
             },
           }),
     });
   };
-  /** Undoes a write from its toast. */
-  const undoNow = async (title: string, log: string): Promise<void> => {
+  /** Previews undoing a write, from its toast: the review shows what it would put back. */
+  const undoNow = async (log: string): Promise<void> => {
     try {
-      const back = await answer(api.log[":id"].undo.$post({ param: { id: log } }));
-      void queries.invalidateQueries({
-        predicate: (q) => ["folder", "tags", "log"].includes(String(q.queryKey[0])),
-      });
-      undone(title, back);
+      setReview(await answer(api.log[":id"].undo.$post({ param: { id: log } })));
     } catch (error) {
       toasts.push({ text: (error as Error).message, tone: "problem" });
     }
   };
-  /** Says an undo is done. */
-  const undone = (title: string, done: Written): void =>
-    toasts.push({
-      text: `Undid ${title}: ${done.written} ${done.written === 1 ? "file" : "files"} back as they were.`,
-    });
   const picked = useMemo(
     () => (shown.data?.stacks ?? []).filter((s) => selected.has(s.id)),
     [shown.data, selected],
@@ -201,6 +191,7 @@ export const App = () => {
           </Empty>
         ) : view === "map" ? (
           <MapView
+            folder={folder}
             stacks={stacks}
             picked={picked}
             focus={focus}
@@ -209,7 +200,13 @@ export const App = () => {
             onPreview={setReview}
           />
         ) : view === "timeline" ? (
-          <TimelineView stacks={stacks} selected={selected} onPick={pick} onPreview={setReview} />
+          <TimelineView
+            stacks={stacks}
+            all={shown.data.stacks}
+            selected={selected}
+            onPick={pick}
+            onPreview={setReview}
+          />
         ) : (
           <Grid
             ref={grid}
@@ -238,7 +235,10 @@ export const App = () => {
       {overlay === "history" && (
         <History
           onClose={() => setOverlay(undefined)}
-          onUndone={(title, done) => undone(title, done)}
+          onPreview={(preview) => {
+            setOverlay(undefined);
+            setReview(preview);
+          }}
         />
       )}
       {review && (

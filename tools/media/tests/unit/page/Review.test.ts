@@ -18,9 +18,9 @@ const FIX: Previewed = {
   title: "Places for 2 pictures",
   choose: true,
   changes: [
-    { file: "/pics/trip/b.jpg", field: "town", from: "", to: "Ushuaia", key: "b town" },
-    { file: "/pics/trip/b.jpg", field: "lat", from: "", to: "-54.8", key: "b lat" },
-    { file: "/pics/trip/c.jpg", field: "zone", from: "-03:00", to: "", key: "c zone" },
+    { file: "/pics/trip/b.jpg", field: "town", from: "", to: "Ushuaia", key: "b place" },
+    { file: "/pics/trip/b.jpg", field: "lat", from: "", to: "-54.8", key: "b place" },
+    { file: "/pics/trip/c.jpg", field: "zone", from: "-03:00", to: "", key: "c time" },
   ],
   guesses: [
     { file: "/pics/trip/b.jpg", facts: ["town"], reason: "near a.jpg", round: 2 },
@@ -31,6 +31,7 @@ const FIX: Previewed = {
   rounds: 2,
   skipped: ["/pics/trip/notes.txt"],
   records: { files: 1, items: ["studio/albums/antarctica"] },
+  held: [],
 };
 
 /** What a write did. */
@@ -74,15 +75,19 @@ describe("review", { tags: ["smoke"] }, () => {
     expect(writeButton().textContent).toBe("Write 0 changes");
     fireEvent.click(every);
     expect(writeButton().textContent).toBe("Write 3 changes");
+    // A place's facts go together: unticking the town unticks its lat too.
     const boxes = screen.getAllByRole("checkbox").slice(1);
     expect(boxes).toHaveLength(3);
+    fireEvent.click(boxes[0] as HTMLElement);
+    expect((boxes[1] as HTMLInputElement).checked).toBe(false);
+    expect(writeButton().textContent).toBe("Write 1 change");
+    fireEvent.click(boxes[2] as HTMLElement);
     fireEvent.click(boxes[1] as HTMLElement);
-    fireEvent.click(boxes[0] as HTMLElement);
-    fireEvent.click(boxes[0] as HTMLElement);
-    expect(writeButton().textContent).toBe("Write 2 changes");
+    fireEvent.click(boxes[2] as HTMLElement);
+    expect(writeButton().textContent).toBe("Write 3 changes");
     fireEvent.click(writeButton());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(calls.at(-1)?.body).toEqual({ accept: ["c zone", "b town"] });
+    expect(calls.at(-1)?.body).toEqual({ accept: ["b place", "c time"] });
     expect(onWritten).toHaveBeenCalledWith("Places for 2 pictures", WROTE);
   });
 
@@ -109,6 +114,20 @@ describe("review", { tags: ["smoke"] }, () => {
     expect(calls.at(-1)?.body).toEqual({});
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  test("says which fields an undo leaves alone", () => {
+    open({
+      ...FIX,
+      choose: false,
+      held: [
+        { file: "/pics/trip/a.jpg", field: "title" },
+        { file: "/pics/trip/a.jpg", field: "alt" },
+        { file: "/pics/trip/b.jpg", field: "caption" },
+      ],
+    });
+    expect(screen.getByText("a.jpg: Title, Alt changed since, so they stay.")).toBeTruthy();
+    expect(screen.getByText("b.jpg: Caption changed since, so it stays.")).toBeTruthy();
   });
 
   test("with nothing to change, and a fixer settled in one round", () => {

@@ -367,6 +367,20 @@ describe("news", { tags: ["smoke"] }, () => {
   });
 });
 
+/** An undo's preview: the old alt back. */
+const undoPreview = (id: string, title: string) => ({
+  id,
+  title,
+  choose: false,
+  changes: [{ file: "/pics/trip/a.jpg", field: "alt", from: "A seal", to: "A penguin", key: "k" }],
+  guesses: [],
+  gaps: [],
+  conflicts: [],
+  rounds: 0,
+  skipped: [],
+  held: [],
+});
+
 /** The trip with a camera and a disagreement on its first picture. */
 const withEdits = (): void => {
   routes["GET /folder"] = () => [
@@ -392,13 +406,15 @@ const withEdits = (): void => {
       conflicts: [],
       rounds: 0,
       skipped: [],
+      held: [],
     },
   ];
   routes["POST /previews/1/write"] = () => [
     200,
     { written: 1, failed: [], lightroom: ["/pics/trip"], log: "L1" },
   ];
-  routes["POST /log/L1/undo"] = () => [200, { written: 1, failed: [], lightroom: [] }];
+  routes["POST /log/L1/undo"] = () => [200, undoPreview("U1", "Undo: Words for a.jpg")];
+  routes["POST /previews/U1/write"] = () => [200, { written: 1, failed: [], lightroom: [] }];
   routes["GET /tags"] = () => [
     200,
     { who: [], what: [{ tag: "penguin", pictures: 1 }], scene: [], keywords: [], people: [] },
@@ -438,13 +454,13 @@ describe("editing", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
     await waitFor(() => expect(read("/folder")).toBeGreaterThan(before));
-    // Its Undo writes the old values back.
+    // Its Undo previews putting the old values back, then writes them.
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(
-      await screen.findByText("Undid Words for a.jpg: 1 file back as they were."),
-    ).toBeTruthy();
+    const back = await screen.findByRole("dialog", { name: "Undo: Words for a.jpg" });
     expect(read("/log/L1/undo")).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(back).getByRole("button", { name: "Write 1 change" }));
+    expect(await screen.findByText("Undo: Words for a.jpg: wrote 1 file.")).toBeTruthy();
+    for (const b of screen.getAllByRole("button", { name: "Dismiss" })) fireEvent.click(b);
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
     // A heading's button opens its editor, and closes it again.
     fireEvent.click(screen.getByRole("button", { name: "Edit words" }));
@@ -468,6 +484,14 @@ describe("editing", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Words for a.jpg: wrote 2 files, 1 failed.")).toBeTruthy();
     // With nothing logged, there is nothing to undo.
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    // Nor when the write changed the records, which only changing the tags back undoes.
+    routes["POST /previews/1/write"] = () => [
+      200,
+      { written: 1, failed: [], lightroom: [], log: "L0", records: true },
+    ];
+    await writeAlt();
+    expect(await screen.findAllByText("Words for a.jpg: wrote 1 file.")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     routes["POST /previews/1/write"] = () => [
       200,
       { written: 1, failed: [], lightroom: [], log: "L1" },
@@ -478,45 +502,67 @@ describe("editing", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("that write is already undone")).toBeTruthy();
   });
 
-  test("shows the history, and undoes from it", async () => {
+  test("shows the history, and previews an undo from it", async () => {
     withEdits();
-    let undone = false;
     routes["GET /log"] = () => [
       200,
       [
         {
-          id: "L2",
-          at: "2026-12-17T21:05:00.000Z",
-          title: "Tags for a.jpg",
-          files: 1,
-          ...(undone ? { undoneBy: "L3" } : {}),
+          id: "L3",
+          at: "2026-12-17T21:10:00.000Z",
+          title: "Rename what|a",
+          files: 3,
+          records: true,
         },
+        { id: "L2", at: "2026-12-17T21:05:00.000Z", title: "Tags for a.jpg", files: 1 },
         {
           id: "L1",
-          at: "2026-12-17T20:05:00.000Z",
+          at: "2026-12-16T20:05:00.000Z",
           title: "Words for a.jpg",
           files: 2,
           undoneBy: "L0",
         },
       ],
     ];
-    routes["POST /log/L2/undo"] = () => {
-      undone = true;
-      return [200, { written: 1, failed: [], lightroom: [] }];
-    };
+    routes["POST /log/L2/undo"] = () => [200, undoPreview("U2", "Undo: Tags for a.jpg")];
     await openTrip();
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     const drawer = await screen.findByRole("dialog", { name: "History" });
     expect(await within(drawer).findByText("Tags for a.jpg")).toBeTruthy();
     expect(within(drawer).getByText(/2 files · undone/)).toBeTruthy();
+    expect(
+      within(drawer).getByText(/3 files · changed the records too, so no undo here/),
+    ).toBeTruthy();
+    expect(within(drawer).getAllByRole("heading", { level: 3 })).toHaveLength(2);
     // Keys go to the drawer while it is open.
     press("?");
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    expect(within(drawer).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
     fireEvent.click(within(drawer).getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Undid Tags for a.jpg: 1 file back as they were.")).toBeTruthy();
-    await waitFor(() => expect(within(drawer).queryByRole("button", { name: "Undo" })).toBeNull());
-    fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("dialog", { name: "Undo: Tags for a.jpg" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "History" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "History" })).getByRole("button", {
+        name: "Close",
+      }),
+    );
+    expect(screen.queryByRole("dialog", { name: "History" })).toBeNull();
+  });
+
+  test("says why an undo can't be previewed, in the history", async () => {
+    withEdits();
+    routes["GET /log"] = () => [
+      200,
+      [{ id: "L2", at: "2026-12-17T21:05:00.000Z", title: "Tags for a.jpg", files: 1 }],
+    ];
+    routes["POST /log/L2/undo"] = () => [400, { error: "Tags for a.jpg was undone already" }];
+    await openTrip();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const drawer = await screen.findByRole("dialog", { name: "History" });
+    fireEvent.click(await within(drawer).findByRole("button", { name: "Undo" }));
+    expect(await within(drawer).findByText("Tags for a.jpg was undone already")).toBeTruthy();
   });
 
   test("edits many pictures at once", async () => {

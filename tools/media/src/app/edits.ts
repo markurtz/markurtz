@@ -34,9 +34,10 @@ import {
   writeEdits,
 } from "../meta/edit.ts";
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
-import { confirmOf, type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
+import type { Change } from "../meta/engine.ts";
+import { type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
-import { logWrite, markUndone, readLog, undoable } from "./log.ts";
+import { type LogEntry, logWrite, markUndone, readLog, undoable, type Wrote } from "./log.ts";
 import { readLibrary } from "./library.ts";
 import { type AppContext, checked, inLibrary } from "./server.ts";
 import {
@@ -88,6 +89,13 @@ type Kept =
       readonly stamps: ReadonlyMap<string, Stamp>;
     }
   | {
+      readonly kind: "undo";
+      readonly title: string;
+      readonly plan: EditPlan;
+      /** The log entry it undoes. */
+      readonly undoes: string;
+    }
+  | {
       readonly kind: "tags";
       readonly title: string;
       readonly plan: EditPlan;
@@ -95,22 +103,51 @@ type Kept =
       readonly records?: TagChange;
     };
 
+/** Facts that go together: a guess of one is accepted or left with the others. */
+const LINKED: Readonly<Record<string, string>> = {
+  lat: "place",
+  lon: "place",
+  town: "place",
+  state: "place",
+  country: "place",
+  countryCode: "place",
+  taken: "time",
+  zone: "time",
+};
+
+/** A change's key: its file, and its field or the facts it goes with. */
+export const keyOf = (c: { readonly file: string; readonly field: string }): string =>
+  `${c.file}\u0000${LINKED[c.field] ?? c.field}`;
+
+/** A field an undo leaves alone, since it changed after the write. */
+export interface Held {
+  readonly file: string;
+  readonly field: string;
+}
+
 /**
  * A preview as the page sees it: every field that changes, and what else it found. The fixer's
- * changes are guesses, so the page may choose among them; other previews are written whole.
+ * changes are guesses, so the page may choose among them, a place's or a time's facts together;
+ * other previews are written whole.
  */
-const shownOf = (id: string, title: string, r: FixResult, records?: TagChange, choose = false) => ({
+const shownOf = (
+  id: string,
+  title: string,
+  r: FixResult,
+  more: { records?: TagChange; choose?: boolean; held?: readonly Held[] } = {},
+) => ({
   id,
   title,
-  choose,
-  changes: r.changes.map((c, n) => ({ ...c, key: r.confirm[n] as string })),
+  choose: more.choose === true,
+  changes: r.changes.map((c) => ({ ...c, key: keyOf(c) })),
   guesses: r.guesses,
   gaps: r.gaps,
   conflicts: r.conflicts,
   rounds: r.rounds,
   skipped: r.skipped,
-  ...(records
-    ? { records: { files: records.files, items: records.items.map((i) => i.path) } }
+  held: more.held ?? [],
+  ...(more.records
+    ? { records: { files: more.records.files, items: more.records.items.map((i) => i.path) } }
     : {}),
 });
 
@@ -118,38 +155,75 @@ const shownOf = (id: string, title: string, r: FixResult, records?: TagChange, c
 export type Previewed = ReturnType<typeof shownOf>;
 
 /** A write as the page sees it. */
-const writtenOf = (r: EditResult, log: string | undefined) => ({
+const writtenOf = (r: EditResult, entry: LogEntry | undefined) => ({
   written: r.written,
   failed: r.failed,
   lightroom: r.lightroom,
-  ...(log === undefined ? {} : { log }),
+  ...(entry === undefined ? {} : { log: entry.id }),
+  ...(entry?.records ? { records: true as const } : {}),
 });
 
 /** A write as the page sees it. */
 export type Written = ReturnType<typeof writtenOf>;
 
 /** The edits that write accepted changes, a file at a time: a blank value clears the fact. */
-export const editsOf = (
-  changes: FixResult["changes"],
-  keys: readonly string[],
-  confirm: readonly string[],
-): FileEdit[] => {
+export const editsOf = (changes: FixResult["changes"], keys: readonly string[]): FileEdit[] => {
   const want = new Set(keys);
   const byFile = new Map<string, { set: Partial<Record<Fact, string>>; clear: Fact[] }>();
-  changes.forEach((c, n) => {
-    if (!want.has(confirm[n] as string) || !(FACT_NAMES as readonly string[]).includes(c.field))
-      return;
+  for (const c of changes) {
+    if (!want.has(keyOf(c)) || !(FACT_NAMES as readonly string[]).includes(c.field)) continue;
     const own = byFile.get(c.file) ?? { set: {}, clear: [] };
     if (c.to === "") own.clear.push(c.field as Fact);
     else own.set[c.field as Fact] = c.to;
     byFile.set(c.file, own);
-  });
+  }
   return [...byFile].map(([file, own]): FileEdit => {
     const edit: { files: string[]; set?: typeof own.set; clear?: Fact[] } = { files: [file] };
     if (Object.keys(own.set).length) edit.set = own.set;
     if (own.clear.length) edit.clear = own.clear;
     return edit;
   });
+};
+
+/**
+ * An undo's edits without the fields changed since the write: each field whose value now is not
+ * what the write left there stays as it is.
+ */
+export const undoNow = (
+  undo: readonly FileEdit[],
+  now: readonly Change[],
+  wrote: readonly Wrote[],
+): { edits: FileEdit[]; held: Held[] } => {
+  const left = new Map(wrote.map((w) => [`${w.file}\u0000${w.field}`, w.to]));
+  // A field changed since holds the facts it goes with too, so a time keeps its zone.
+  const changed = new Set(
+    now
+      .filter((c) => {
+        const to = left.get(`${c.file}\u0000${c.field}`);
+        return to !== undefined && to !== c.from;
+      })
+      .map(keyOf),
+  );
+  const held: Held[] = [];
+  const kept = (file: string, field: string): boolean => {
+    if (!changed.has(keyOf({ file, field }))) return true;
+    held.push({ file, field });
+    return false;
+  };
+  const edits = undo.flatMap((e): FileEdit[] => {
+    const file = e.files[0] as string;
+    const set = Object.fromEntries(Object.entries(e.set ?? {}).filter(([f]) => kept(file, f)));
+    const clear = (e.clear ?? []).filter((f) => kept(file, f));
+    if (!Object.keys(set).length && !clear.length) return [];
+    return [
+      {
+        files: e.files,
+        ...(Object.keys(set).length ? { set } : {}),
+        ...(clear.length ? { clear } : {}),
+      },
+    ];
+  });
+  return { edits, held };
 };
 
 /** Each file's size and modified time now. */
@@ -191,17 +265,31 @@ export const editApiOf = (ctx: AppContext) => {
   const folders = (): readonly string[] => readLibrary(ctx.envFile).folders;
   const { tool } = ctx.scanner;
   const own = (files: readonly string[]): string[] => files.map((f) => inLibrary(f, ctx.envFile));
-  /** Writes an edit plan, logs it, and says what it did. */
-  const write = async (title: string, plan: EditPlan, job: Job, undoes?: string) => {
+  /**
+   * Writes an edit plan, then anything that goes with it once every file is written, logs it,
+   * and says what it did.
+   */
+  const write = async (
+    title: string,
+    plan: EditPlan,
+    job: Job,
+    more: { undoes?: string; after?: () => void } = {},
+  ) => {
     const done = await writeEdits(tool, plan, job);
+    // Logged before the records change, so the files' writes are kept even if it fails; an
+    // entry that may have changed records isn't undone here.
+    const records = more.after !== undefined && !done.failed.length;
     const entry = done.undo.length
       ? logWrite(folders(), {
           title,
           files: done.written,
           undo: done.undo,
-          ...(undoes === undefined ? {} : { undoes }),
+          wrote: done.wrote.map(({ file, field, to }) => ({ file, field, to })),
+          ...(more.undoes === undefined ? {} : { undoes: more.undoes }),
+          ...(records ? { records: true as const } : {}),
         })
       : undefined;
+    if (records) more.after?.();
     return { done, entry };
   };
 
@@ -241,7 +329,7 @@ export const editApiOf = (ctx: AppContext) => {
         );
         const stamps = stampsNow(result.changes.map((x) => x.file));
         return c.json(
-          shownOf(keep({ kind: "fix", title, result, stamps }), title, result, undefined, true),
+          shownOf(keep({ kind: "fix", title, result, stamps }), title, result, { choose: true }),
         );
       },
     )
@@ -265,7 +353,7 @@ export const editApiOf = (ctx: AppContext) => {
           keep({ kind: "tags", title, plan, input, ...(records ? { records } : {}) }),
           title,
           preview,
-          records,
+          records ? { records } : {},
         ),
       );
     })
@@ -276,27 +364,56 @@ export const editApiOf = (ctx: AppContext) => {
         const id = c.req.param("id");
         const preview = kept.get(id);
         if (!preview) throw new InputError("that preview is gone: preview it again");
-        const { accept } = c.req.valid("json");
-        const out = await ctx.jobs.run(preview.title, async (job) => {
-          if (preview.kind === "fix") {
-            unchangedSince(preview.stamps);
-            const confirm = confirmOf(preview.result.changes);
-            const edits = editsOf(preview.result.changes, accept ?? confirm, confirm);
-            if (!edits.length) throw new InputError("accept a change to write");
-            return write(preview.title, await planEdits(tool, edits), job);
-          }
-          const done = await write(preview.title, preview.plan, job);
-          if (preview.kind === "tags" && preview.records) recordChange(preview.input, job);
-          return done;
-        });
+        // Taken out before writing, so a second click can't write it twice.
         kept.delete(id);
-        return c.json(writtenOf(out.done, out.entry?.id));
+        const { accept } = c.req.valid("json");
+        const out = await ctx.jobs
+          .run(preview.title, async (job) => {
+            if (preview.kind === "fix") {
+              unchangedSince(preview.stamps);
+              const edits = editsOf(
+                preview.result.changes,
+                accept ?? preview.result.changes.map(keyOf),
+              );
+              if (!edits.length) throw new InputError("accept a change to write");
+              return write(
+                preview.title,
+                await planEdits(tool, edits, undefined, { naming: false }),
+                job,
+              );
+            }
+            if (preview.kind === "undo") {
+              const done = await write(preview.title, preview.plan, job, {
+                undoes: preview.undoes,
+              });
+              if (done.entry) markUndone(folders(), preview.undoes, done.entry.id);
+              return done;
+            }
+            if (preview.kind === "tags" && preview.records) {
+              const { input, records } = preview;
+              const now = recordChange(input, { dryRun: true });
+              if (JSON.stringify(now?.items) !== JSON.stringify(records.items))
+                throw new InputError(
+                  "the media records changed since the preview: preview it again",
+                );
+              return write(preview.title, preview.plan, job, {
+                after: () => recordChange(input, job),
+              });
+            }
+            return write(preview.title, preview.plan, job);
+          })
+          .catch((error: unknown) => {
+            // Refused before anything was written: it can be written once it's fixed.
+            if (error instanceof InputError) kept.set(id, preview);
+            throw error;
+          });
+        return c.json(writtenOf(out.done, out.entry));
       },
     )
     .get("/log", (c) =>
       c.json(
         readLog(folders()).map((e) => {
-          const { undo: _undo, ...shown } = e;
+          const { undo: _undo, wrote: _wrote, ...shown } = e;
           return shown;
         }),
       ),
@@ -304,11 +421,24 @@ export const editApiOf = (ctx: AppContext) => {
     .post("/log/:id/undo", async (c) => {
       const entry = undoable(folders(), c.req.param("id"));
       const title = `Undo: ${entry.title}`;
-      const out = await ctx.jobs.run(title, async (job) =>
-        write(title, await planEdits(tool, entry.undo), job, entry.id),
+      const { plan, held } = await ctx.jobs.run(
+        `Previewing: ${title}`,
+        async () => {
+          const first = await planEdits(tool, entry.undo, undefined, { naming: false });
+          const left = undoNow(entry.undo, first.plan.changes, entry.wrote);
+          return {
+            plan: left.held.length
+              ? await planEdits(tool, left.edits, undefined, { naming: false })
+              : first,
+            held: left.held,
+          };
+        },
+        c.req.raw.signal,
       );
-      if (out.entry) markUndone(folders(), entry.id, out.entry.id);
-      return c.json(writtenOf(out.done, out.entry?.id));
+      const preview = await writeEdits(tool, plan, { dryRun: true });
+      return c.json(
+        shownOf(keep({ kind: "undo", title, plan, undoes: entry.id }), title, preview, { held }),
+      );
     })
     .get("/towns", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
       const town = await ctx.scanner.places.named(c.req.valid("query").q);

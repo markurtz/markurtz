@@ -14,6 +14,13 @@ const byFile = (changes: Previewed["changes"]): [string, Previewed["changes"]][]
   return [...files];
 };
 
+/** The fields an undo leaves alone, by file. */
+const heldBy = (held: Previewed["held"]): [string, string[]][] => {
+  const files = new Map<string, string[]>();
+  for (const h of held) files.set(h.file, [...(files.get(h.file) ?? []), h.field]);
+  return [...files];
+};
+
 /** Rereads what a write may have changed: folders, tags and the log. */
 export const useRefresh = (): (() => void) => {
   const queries = useQueryClient();
@@ -34,9 +41,9 @@ export const Review = (props: {
 }) => {
   const { preview } = props;
   const refresh = useRefresh();
-  const [accept, setAccept] = useState<ReadonlySet<string>>(
-    () => new Set(preview.changes.map((c) => c.key)),
-  );
+  // A key names a change, or the facts that go with it: a place's, or a time and its zone.
+  const keys = [...new Set(preview.changes.map((c) => c.key))];
+  const [accept, setAccept] = useState<ReadonlySet<string>>(() => new Set(keys));
   const write = useMutation({
     mutationFn: () =>
       answer(
@@ -62,8 +69,8 @@ export const Review = (props: {
       .filter((g) => g.file === file)
       .map((g) => (g.round ? `Round ${g.round}: ${g.reason}` : g.reason));
   const files = new Set(preview.changes.map((c) => c.file)).size;
-  const count = preview.choose ? accept.size : preview.changes.length;
-  const all = accept.size === preview.changes.length;
+  const count = preview.changes.filter((c) => !preview.choose || accept.has(c.key)).length;
+  const all = accept.size === keys.length;
   return (
     <Dialog label={preview.title} className="review" onClose={props.onClose}>
       <header>
@@ -81,7 +88,7 @@ export const Review = (props: {
             <input
               type="checkbox"
               checked={all}
-              onChange={() => setAccept(new Set(all ? [] : preview.changes.map((c) => c.key)))}
+              onChange={() => setAccept(new Set(all ? [] : keys))}
             />
             Accept every guess
           </label>
@@ -93,7 +100,7 @@ export const Review = (props: {
             <h3 title={file}>{lastName(file)}</h3>
             <ul className="changes">
               {changes.map((c) => (
-                <li key={c.key}>
+                <li key={`${c.key}\u0000${c.field}`}>
                   <label>
                     {preview.choose && (
                       <input
@@ -129,6 +136,12 @@ export const Review = (props: {
               {lastName(g.file)} still has no {g.facts.join(", ")}.
             </p>
           ))}
+        {heldBy(preview.held).map(([file, fields]) => (
+          <p key={file} className="callout">
+            {lastName(file)}: {fields.map(label).join(", ")} changed since, so{" "}
+            {fields.length === 1 ? "it stays" : "they stay"}.
+          </p>
+        ))}
         {preview.records && preview.records.items.length > 0 && (
           <p className="callout">Records too: {preview.records.items.join(", ")}.</p>
         )}

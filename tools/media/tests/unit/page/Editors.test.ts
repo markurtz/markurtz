@@ -24,6 +24,7 @@ const preview = (title: string): Previewed => ({
   conflicts: [],
   rounds: 0,
   skipped: [],
+  held: [],
 });
 
 /** The server's answers: every preview comes back titled as asked. */
@@ -210,13 +211,8 @@ describe("place", { tags: ["smoke"] }, () => {
       edits: [
         {
           files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"],
-          set: {
-            lat: "-54.8",
-            lon: "-68.3",
-            town: "Ushuaia",
-            state: "Tierra del Fuego",
-            country: "Argentina",
-          },
+          // The server names the place from where it is.
+          set: { lat: "-54.8", lon: "-68.3" },
         },
       ],
     });
@@ -230,7 +226,7 @@ describe("place", { tags: ["smoke"] }, () => {
       edits: [
         {
           files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"],
-          set: { lat: "-70", lon: "0", country: "Antarctica" },
+          set: { lat: "-70", lon: "0" },
         },
       ],
     });
