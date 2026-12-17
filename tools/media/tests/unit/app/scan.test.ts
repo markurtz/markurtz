@@ -13,7 +13,16 @@ import { readRecord, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { SETTINGS_FILE } from "../../../src/sync/settings.ts";
-import { fakePdftoppm, pdf, photo, raw, scratch, type Tags } from "../../helpers/media.ts";
+import {
+  CAMERA,
+  fakePdftoppm,
+  pdf,
+  photo,
+  raw,
+  scratch,
+  sidecar,
+  type Tags,
+} from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { syncNow } from "../../helpers/sync.ts";
 
@@ -289,6 +298,29 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
       [["phone.jpg"], undefined],
     ]);
     expect(view.problems).toEqual(["IMG_2.jpg: an export with no original"]);
+  });
+
+  test("names each stack's camera and what its RAW's sidecar and export disagree on", async () => {
+    const root = scratch();
+    const when = { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" };
+    raw(root, "IMG_0001.CR3", { ...CAMERA, ...when });
+    sidecar(root, "IMG_0001.xmp");
+    await photo(root, "IMG_0001.jpg", {
+      ...when,
+      "XMP-lr:HierarchicalSubject": ["What|Animals|Seal"],
+      "XMP-xmp:Rating": 4,
+    });
+    const at = (hour: number): Tags => ({ "ExifIFD:DateTimeOriginal": `2024:12:28 ${hour}:00:00` });
+    raw(root, "IMG_0002.CR3", { "IFD0:Make": "Canon", "IFD0:Model": "Canon EOS R5", ...at(10) });
+    await photo(root, "phone.jpg", { "IFD0:Make": "Apple", "IFD0:Model": "iPhone 17 Pro", ...at(11) });
+    await photo(root, "plain.jpg", at(12));
+    const view = await scanFolder(scanner(), root, [root]);
+    expect(view.stacks.map((s) => [s.id.split("/").at(-1), s.camera, s.disagree])).toEqual([
+      ["IMG_0001.jpg", "Canon EOS R8 #9012", ["what"]],
+      ["IMG_0002.CR3", "Canon EOS R5", undefined],
+      ["phone.jpg", "Apple iPhone 17 Pro", undefined],
+      ["plain.jpg", undefined, undefined],
+    ]);
   });
 
   test("stops when asked", async () => {

@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { dirname, relative, sep } from "node:path";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
-import type { Fact, Facts } from "../meta/facts.ts";
+import { type Fact, type Facts, has, same } from "../meta/facts.ts";
 import { gather, kindOf, type Kind } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
@@ -51,7 +51,54 @@ export interface Stack {
   readonly standings: readonly Standing[];
   /** What it lacks: a RAW with no export, or an export with no original. */
   readonly alone?: string;
+  /** The camera it came from: its serial, else its make and model. */
+  readonly camera?: string;
+  /** The facts its RAW's Lightroom sidecar and its export disagree on. */
+  readonly disagree?: readonly Fact[];
 }
+
+/** The facts a sidecar and its export should agree on: those the app writes into both. */
+const SHARED: readonly Fact[] = [
+  "title",
+  "headline",
+  "caption",
+  "alt",
+  "creator",
+  "credit",
+  "copyright",
+  "release",
+  "who",
+  "what",
+  "scene",
+  "keywords",
+  "lat",
+  "lon",
+  "town",
+  "state",
+  "country",
+];
+
+/** The facts a unit's RAW sidecar and its export both have, with different values. */
+export const disagreeing = (unit: Unit): Fact[] => {
+  const side = unit.members.find((m) => m.info.kind === "raw" && m.info.sidecar);
+  const out = unit.members.find((m) => m.info.kind === "image");
+  if (!side || !out) return [];
+  return SHARED.filter(
+    (f) => has(side.facts, f) && has(out.facts, f) && !same(side.facts[f], out.facts[f]),
+  );
+};
+
+/**
+ * The camera a unit came from: its make and model (the make once, if the model names it), and the
+ * end of its serial, so two bodies of one model stay apart.
+ */
+const cameraOf = (unit: Unit): string | undefined => {
+  const info = unit.members.find((m) => m.info.model)?.info;
+  if (!info?.model) return undefined;
+  const make = info.make ?? "";
+  const name = info.model.startsWith(make) ? info.model : `${make} ${info.model}`;
+  return info.serial ? `${name} #${info.serial.slice(-4)}` : name;
+};
 
 /** A folder as the app shows it. */
 export interface FolderView {
@@ -91,6 +138,8 @@ const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): St
     ...(facts.taken ? { day: facts.taken.slice(0, 10) } : {}),
     standings,
     ...(aloneOf(unit) ? { alone: aloneOf(unit) as string } : {}),
+    ...(cameraOf(unit) ? { camera: cameraOf(unit) as string } : {}),
+    ...(disagreeing(unit).length ? { disagree: disagreeing(unit) } : {}),
   };
 };
 
