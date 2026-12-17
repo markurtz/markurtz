@@ -332,6 +332,9 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     const refused = checkHosts(undefined, { deleteStray: true }, {}, unknown, NOW);
     await expect(refused).rejects.toBeInstanceOf(InputError);
     await expect(refused).rejects.toThrow(/can't delete stray files/);
+    // A look still lists them, and says why none can go.
+    const look = await checkHosts(undefined, { deleteStray: true }, { dryRun: true }, unknown, NOW);
+    expect(look).toMatchObject({ deleted: 0, unknown: expect.stringContaining("predates") });
     await expect(checkHosts("studio/albums/none", {}, {}, noGit, NOW)).rejects.toThrow(
       /has no record/,
     );

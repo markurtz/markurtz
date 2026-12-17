@@ -20,11 +20,17 @@ import { Drawer, type Toast } from "./Overlays.tsx";
 /** Says how a job went, in a toast. */
 type Tell = (toast: Omit<Toast, "id">) => void;
 
-/** A preview the server keeps: its id and title. */
+/** A preview the server keeps: its id and title, and the host it runs on. */
 interface Kept {
   readonly id: string;
   readonly title: string;
+  readonly dev: boolean;
 }
+
+/** Which host a preview runs on, as a chip. */
+const Host = ({ dev }: { readonly dev: boolean }) => (
+  <span className={`chip ${dev ? "dev" : "production"}`}>{dev ? "Dev" : "Production"}</span>
+);
 
 /** Runs a kept preview; a whole item's deletion needs its page path typed. */
 const runKept = (id: string, typed?: string) =>
@@ -176,55 +182,202 @@ const SendPart = ({ part }: { readonly part: SyncView["items"][number] }) => (
   </section>
 );
 
-/** Sends a folder: the preview of every item and gallery it goes to, then Send. */
+/** How a send is asked for: where it goes, which files, its tags, and whether gaps may go. */
+interface SendOptions {
+  /** An item's or client gallery's page path; none to go where the folder's settings say. */
+  readonly to?: string;
+  readonly select?: string;
+  readonly tagsMode?: "add" | "keep" | "replace";
+  readonly allowGaps?: boolean;
+}
+
+/** A new client gallery's page path from its name: lowercase words joined by dashes. */
+export const clientPath = (name: string): string =>
+  `studio/clients/${name
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "")}`;
+
+/** The choice that makes a new client gallery. */
+const NEW_GALLERY = "new gallery";
+
+/**
+ * Where a send goes and how: the items and galleries to pick from, or a new client gallery by
+ * name, the select rule, the tag mode and gaps. Look again previews with them.
+ */
+const SendForm = (props: {
+  readonly asked: SendOptions;
+  readonly onAsk: (o: SendOptions) => void;
+}) => {
+  const items = useQuery({ queryKey: ["items"], queryFn: () => answer(api.items.$get()) });
+  const [to, setTo] = useState(props.asked.to ?? "");
+  const [name, setName] = useState("");
+  const [select, setSelect] = useState(props.asked.select ?? "");
+  const [tagsMode, setTagsMode] = useState(props.asked.tagsMode ?? "add");
+  const [allowGaps, setAllowGaps] = useState(props.asked.allowGaps === true);
+  const goesTo = to === NEW_GALLERY ? (name.trim() ? clientPath(name) : "") : to;
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    props.onAsk({
+      ...(goesTo ? { to: goesTo } : {}),
+      ...(select.trim() ? { select: select.trim() } : {}),
+      ...(tagsMode === "add" ? {} : { tagsMode }),
+      ...(allowGaps ? { allowGaps } : {}),
+    });
+  };
+  return (
+    <form className="cloud-form cloud-send-form" onSubmit={submit} aria-label="Where it goes">
+      <label>
+        Goes to
+        <select value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Where its settings say</option>
+          {items.data?.items.map((i) => (
+            <option key={i.path} value={i.path}>
+              {i.path}
+            </option>
+          ))}
+          {items.data?.galleries.map((g) => (
+            <option key={g} value={`studio/clients/${g}`}>
+              studio/clients/{g}
+            </option>
+          ))}
+          <option value={NEW_GALLERY}>A new client gallery…</option>
+        </select>
+      </label>
+      {to === NEW_GALLERY && (
+        <label>
+          Gallery name
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Lee party" />
+        </label>
+      )}
+      <label>
+        Pick by
+        <input
+          value={select}
+          onChange={(e) => setSelect(e.target.value)}
+          placeholder="Its own rule"
+        />
+      </label>
+      <label>
+        Tags
+        <select
+          value={tagsMode}
+          onChange={(e) => setTagsMode(e.target.value as NonNullable<SendOptions["tagsMode"]>)}
+        >
+          <option value="add">Add the files' tags</option>
+          <option value="keep">Keep the record's tags</option>
+          <option value="replace">Use the files' tags only</option>
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={allowGaps}
+          onChange={(e) => setAllowGaps(e.target.checked)}
+        />{" "}
+        Send with missing facts
+      </label>
+      <button type="submit" className="btn btn--sm">
+        Look again
+      </button>
+    </form>
+  );
+};
+
+/** Sends a folder: where it goes, the preview of every item and gallery it reaches, then Send. */
 export const SendDrawer = (props: {
   readonly folder: string;
   readonly onClose: () => void;
   readonly onTell: Tell;
 }) => {
   const refresh = useRefresh();
+  const [asked, setAsked] = useState<SendOptions>({});
   const plan = useQuery({
-    queryKey: ["send", props.folder],
-    queryFn: () => answer(api.sync.preview.$post({ json: { paths: [props.folder] } })),
+    queryKey: ["send", props.folder, asked],
+    queryFn: () => answer(api.sync.preview.$post({ json: { paths: [props.folder], ...asked } })),
     // A fresh preview each time it opens: the folder may have changed.
     staleTime: 0,
     gcTime: 0,
   });
+  const settings = usePreview(props.onTell);
   const files = plan.data?.plan.items.reduce(
     (n, p) => n + (p.counts.new ?? 0) + (p.counts["re-edited"] ?? 0) + (p.counts.repaired ?? 0),
     0,
   );
   const blocked = plan.data?.plan.items.every((p) => p.kind === "item" && p.blocked);
+  const { to, select } = asked;
   return (
     <Drawer label="Send to the cloud" onClose={props.onClose}>
-      {plan.isPending ? (
-        <p className="muted">Working out what goes…</p>
-      ) : plan.error ? (
-        <p className="callout problem">{plan.error.message}</p>
-      ) : (
-        <div className="cloud-body">
-          <p className="muted">To {plan.data.plan.host}.</p>
-          {plan.data.plan.items.map((p) => (
-            <SendPart key={p.path} part={p} />
-          ))}
-          <Confirm
-            kept={plan.data}
-            label={
-              files ? `Send ${files} ${files === 1 ? "file" : "files"}` : "Bring records up to date"
-            }
-            disabled={blocked === true}
-            onCancel={props.onClose}
-            onDone={() => {
-              refresh();
-              props.onTell({
-                text: `Sent ${props.folder.slice(props.folder.lastIndexOf("/") + 1)}`,
-                more: "Commit the changed records: the site shows them on its next deploy.",
-              });
-              props.onClose();
-            }}
-          />
-        </div>
-      )}
+      <div className="cloud-body">
+        <SendForm asked={asked} onAsk={setAsked} />
+        {to !== undefined && (
+          <div className="cloud-actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              disabled={settings.busy}
+              onClick={() =>
+                settings.ask(async () => {
+                  const kept = await answer(
+                    api.folders.settings.$post({
+                      json: {
+                        folder: props.folder,
+                        to: [{ item: to, ...(select === undefined ? {} : { select }) }],
+                      },
+                    }),
+                  );
+                  return {
+                    kept,
+                    body: (
+                      <p>
+                        From now on this folder goes to {to}
+                        {select === undefined ? "" : `, picked by ${select}`}.
+                      </p>
+                    ),
+                    label: "Save",
+                    done: "Folder settings saved",
+                  };
+                })
+              }
+            >
+              Always send this folder there…
+            </button>
+          </div>
+        )}
+        {settings.view}
+        {plan.isPending ? (
+          <p className="muted">Working out what goes…</p>
+        ) : plan.error ? (
+          <p className="callout problem">{plan.error.message}</p>
+        ) : (
+          <>
+            <p className="muted">
+              To {plan.data.plan.host}. <Host dev={plan.data.dev} />
+            </p>
+            {plan.data.plan.items.map((p) => (
+              <SendPart key={p.path} part={p} />
+            ))}
+            <Confirm
+              kept={plan.data}
+              label={
+                files
+                  ? `Send ${files} ${files === 1 ? "file" : "files"}`
+                  : "Bring records up to date"
+              }
+              disabled={blocked === true}
+              onCancel={props.onClose}
+              onDone={() => {
+                refresh();
+                props.onTell({
+                  text: `Sent ${props.folder.slice(props.folder.lastIndexOf("/") + 1)}`,
+                  more: "Commit the changed records: the site shows them on its next deploy.",
+                });
+                props.onClose();
+              }}
+            />
+          </>
+        )}
+      </div>
     </Drawer>
   );
 };
@@ -242,6 +395,7 @@ const Previewed = (props: {
   <section className="panel cloud-part" aria-label={props.kept.title}>
     <header>
       <h3>{props.kept.title}</h3>
+      <Host dev={props.kept.dev} />
     </header>
     {props.children}
     <Confirm
@@ -363,7 +517,7 @@ const Links = ({ path, onTell }: { readonly path: string; readonly onTell: Tell 
                   className="btn btn--ghost btn--sm"
                   onClick={() =>
                     job.ask(async () => ({
-                      kept: await answer(api.links.revoke.$post({ json: { id: l.id } })),
+                      kept: await answer(api.links.revoke.$post({ json: { path, id: l.id } })),
                       body: <p>The link and every share it made stop working within a minute.</p>,
                       label: "Revoke",
                       danger: true,
@@ -416,6 +570,198 @@ const Links = ({ path, onTell }: { readonly path: string; readonly onTell: Tell 
   );
 };
 
+/** An item's fields a change can set, as the form keeps them: blank leaves one as it is. */
+const ITEM_FIELDS = [
+  ["title", "Title"],
+  ["summary", "One line"],
+  ["cover", "Cover (file number)"],
+  ["order", "Order (time, name, or numbers)"],
+  ["select", "Pick files by"],
+  ["name", "Short name"],
+] as const;
+
+/** The fields a change sets on files: the picked ones, or every file. */
+const FILE_FIELDS = [
+  ["caption", "Caption"],
+  ["alt", "Alt text"],
+  ["tags", "Tags (what|ice;scene|landing)"],
+] as const;
+
+/** A change to an item as the form sends it. */
+type SetFields = Partial<Record<(typeof ITEM_FIELDS | typeof FILE_FIELDS)[number][0], string>>;
+
+/**
+ * Changes an item: its title, line, cover, order, rule and short name, and the picked files'
+ * captions, alt text and tags (every file's when none is picked). Blank fields stay as they are.
+ */
+export const ItemEdit = (props: {
+  readonly path: string;
+  readonly facts: Readonly<Record<string, unknown>>;
+  readonly summary?: string | undefined;
+  /** The picked files' numbers. */
+  readonly numbers: readonly number[];
+  readonly onAsk: (set: Readonly<Record<string, unknown>>) => void;
+  readonly onCancel: () => void;
+}) => {
+  const [fields, setFields] = useState<SetFields>({});
+  const [tagsMode, setTagsMode] = useState("add");
+  const now = (k: string): string => {
+    const v = props.facts[k === "summary" ? (props.summary ?? "") : k];
+    return typeof v === "string" || typeof v === "number" ? String(v) : "";
+  };
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    const set: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      const text = v.trim();
+      if (text) set[k] = k === "cover" ? Number(text) : text;
+    }
+    if (set["tags"] !== undefined && tagsMode !== "add") set["tagsMode"] = tagsMode;
+    if (props.numbers.length) set["numbers"] = [...props.numbers];
+    props.onAsk(set);
+  };
+  const field = ([k, title]: readonly [keyof SetFields, string]) => (
+    <label key={k}>
+      {title}
+      <input
+        value={fields[k] ?? ""}
+        placeholder={now(k)}
+        inputMode={k === "cover" ? "numeric" : undefined}
+        onChange={(e) => setFields((was) => ({ ...was, [k]: e.target.value }))}
+      />
+    </label>
+  );
+  return (
+    <form className="panel cloud-edit" onSubmit={submit} aria-label={`Change ${props.path}`}>
+      <fieldset>
+        <legend>The item</legend>
+        {ITEM_FIELDS.filter(([k]) => k !== "summary" || props.summary).map(field)}
+      </fieldset>
+      <fieldset>
+        <legend>
+          {props.numbers.length
+            ? `The ${props.numbers.length} picked ${props.numbers.length === 1 ? "file" : "files"}`
+            : "Every file"}
+        </legend>
+        {FILE_FIELDS.map(field)}
+        <label>
+          New tags
+          <select value={tagsMode} onChange={(e) => setTagsMode(e.target.value)}>
+            <option value="add">Add to theirs</option>
+            <option value="keep">Keep theirs</option>
+            <option value="replace">Replace theirs</option>
+          </select>
+        </label>
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" className="btn btn--ghost btn--sm" onClick={props.onCancel}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="btn btn--primary btn--sm"
+          disabled={!Object.values(fields).some((v) => v.trim())}
+        >
+          Review changes
+        </button>
+      </div>
+    </form>
+  );
+};
+
+/** Makes an item: its kind, title and short name, from the open folder or empty. */
+export const NewItemDrawer = (props: {
+  readonly folder: string | undefined;
+  readonly onClose: () => void;
+  readonly onTell: Tell;
+}) => {
+  const kinds = useQuery({
+    queryKey: ["kinds"],
+    queryFn: () => answer(api.items.kinds.$get()),
+  });
+  const [kind, setKind] = useState("album");
+  const [title, setTitle] = useState("");
+  const [name, setName] = useState("");
+  const [fromFolder, setFromFolder] = useState(props.folder !== undefined);
+  const [draft, setDraft] = useState(true);
+  const job = usePreview(props.onTell);
+  const submit = (e: FormEvent): void => {
+    e.preventDefault();
+    job.ask(async () => {
+      const kept = await answer(
+        api.items.new.$post({
+          json: {
+            kind,
+            draft,
+            ...(title.trim() ? { title: title.trim() } : {}),
+            ...(name.trim() ? { name: name.trim() } : {}),
+            ...(fromFolder && props.folder !== undefined ? { from: props.folder } : {}),
+          },
+        }),
+      );
+      return {
+        kept,
+        body: (
+          <p>
+            Makes {kept.made.path}
+            {kept.made.draft ? ", as a draft" : ""}. Its files go up when you send a folder to it.
+          </p>
+        ),
+        label: "Make it",
+        done: `Made ${kept.made.path}`,
+      };
+    });
+  };
+  return (
+    <Drawer label="New item" onClose={props.onClose}>
+      <div className="cloud-body">
+        <form className="cloud-form cloud-edit" onSubmit={submit} aria-label="New item">
+          <label>
+            Kind
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              {(kinds.data ?? ["album"]).map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Title
+            <input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label>
+            Short name
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="From the title"
+            />
+          </label>
+          {props.folder !== undefined && (
+            <label>
+              <input
+                type="checkbox"
+                checked={fromFolder}
+                onChange={(e) => setFromFolder(e.target.checked)}
+              />{" "}
+              From this folder&apos;s files
+            </label>
+          )}
+          <label>
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />{" "}
+            Start as a draft
+          </label>
+          <button type="submit" className="btn btn--sm" disabled={job.busy}>
+            Look first
+          </button>
+        </form>
+        {job.view}
+      </div>
+    </Drawer>
+  );
+};
+
 /** An item's page: its files and history, live or draft, removing files, and deleting it. */
 export const ItemDrawer = (props: {
   readonly path: string;
@@ -438,6 +784,7 @@ export const ItemDrawer = (props: {
     });
   const draft = item.data?.item.draft === true;
   const names = [...picked];
+  const [editing, setEditing] = useState(false);
   return (
     <Drawer label={path} onClose={props.onClose}>
       <div className="cloud-body">
@@ -468,7 +815,42 @@ export const ItemDrawer = (props: {
           </>
         )}
         {gallery && <Links path={path} onTell={onTell} />}
+        {item.data && editing && (
+          <ItemEdit
+            path={path}
+            facts={item.data.item.facts}
+            summary={item.data.item.summary}
+            numbers={item.data.item.files.filter((f) => picked.has(f.name)).map((f) => f.n)}
+            onCancel={() => setEditing(false)}
+            onAsk={(set) => {
+              setEditing(false);
+              job.ask(async () => {
+                const kept = await answer(api.items.set.$post({ json: { path, set } }));
+                return {
+                  kept,
+                  body: kept.changed.notes.length ? (
+                    <Listed title="Changes" items={kept.changed.notes} />
+                  ) : (
+                    <p>Nothing changes.</p>
+                  ),
+                  label: "Save changes",
+                  done: `Changed ${path}`,
+                };
+              });
+            }}
+          />
+        )}
         <div className="cloud-actions">
+          {item.data && !editing && (
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={job.busy}
+              onClick={() => setEditing(true)}
+            >
+              Edit…
+            </button>
+          )}
           {item.data && (
             <button
               type="button"
@@ -527,7 +909,8 @@ export const ItemDrawer = (props: {
             onClick={() =>
               job.ask(async () => {
                 const kept = await answer(api.hosts.check.$post({ json: { path } }));
-                const { missing, strays } = kept.check;
+                const { missing, strays, unknown } = kept.check;
+                const deletes = strays.length > 0 && !unknown;
                 return {
                   kept,
                   body: (
@@ -537,12 +920,13 @@ export const ItemDrawer = (props: {
                           ? `${missing.length} files missing on ${kept.check.host}.`
                           : "Every file is on the host."}
                       </p>
+                      {unknown && <p className="callout warn">{unknown}</p>}
                       <Listed title="Stray files" items={strays} tone="warn" />
                     </>
                   ),
-                  label: strays.length ? `Delete ${strays.length} strays` : "Done",
-                  danger: strays.length > 0,
-                  done: strays.length ? "Strays deleted" : "Host checked",
+                  label: deletes ? `Delete ${strays.length} strays` : "Done",
+                  danger: deletes,
+                  done: deletes ? "Strays deleted" : "Host checked",
                 };
               })
             }
@@ -633,8 +1017,8 @@ export const HostDrawer = (props: { readonly onClose: () => void; readonly onTel
                   ),
                   label:
                     c.strays.length && !c.unknown ? `Delete ${c.strays.length} strays` : "Done",
-                  danger: c.strays.length > 0,
-                  done: "Host checked",
+                  danger: c.strays.length > 0 && !c.unknown,
+                  done: c.strays.length && !c.unknown ? "Strays deleted" : "Host checked",
                 };
               })
             }
@@ -708,7 +1092,7 @@ export const CloudPanel = (props: {
   readonly item: string;
   readonly onTell: Tell;
 }) => {
-  const [open, setOpen] = useState<"send" | "item" | "hosts">();
+  const [open, setOpen] = useState<"send" | "item" | "new" | "hosts">();
   const awaiting = useQuery({
     queryKey: ["awaiting"],
     queryFn: () => answer(api.awaiting.$get()),
@@ -735,6 +1119,9 @@ export const CloudPanel = (props: {
         >
           Open item
         </button>
+        <button type="button" className="btn btn--sm" onClick={() => setOpen("new")}>
+          New item…
+        </button>
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen("hosts")}>
           Hosts
         </button>
@@ -754,6 +1141,9 @@ export const CloudPanel = (props: {
         <SendDrawer folder={props.folder} onClose={close} onTell={props.onTell} />
       )}
       {open === "item" && <ItemDrawer path={props.item} onClose={close} onTell={props.onTell} />}
+      {open === "new" && (
+        <NewItemDrawer folder={props.folder} onClose={close} onTell={props.onTell} />
+      )}
       {open === "hosts" && <HostDrawer onClose={close} onTell={props.onTell} />}
     </section>
   );

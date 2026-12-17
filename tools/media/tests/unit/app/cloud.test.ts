@@ -111,6 +111,7 @@ const trip = async (): Promise<string> => {
 interface Preview {
   id: string;
   title: string;
+  dev: boolean;
 }
 
 describe("sending", { tags: ["smoke"], timeout: 60_000 }, () => {
@@ -277,7 +278,14 @@ describe("client galleries", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(made.done.url).toContain("#");
     const links = await call<{ id: string; state: string }[]>(app, `/links?path=${LEE}`);
     expect(links).toMatchObject([{ id: made.done.id, state: "live" }]);
-    const revoke = await call<Preview>(app, "/links/revoke", { id: made.done.id });
+    await expect(call(app, "/links/revoke", { path: LEE, id: "abcdefghijklmnop" })).rejects.toThrow(
+      `${LEE} has no link abcdefghijklmnop`,
+    );
+    const revoke = await call<Preview & { link: { note: string } }>(app, "/links/revoke", {
+      path: LEE,
+      id: made.done.id,
+    });
+    expect(revoke).toMatchObject({ title: `Revoke a link to ${LEE}`, link: { note: "for Lee" } });
     await call(app, `/cloud/${revoke.id}/run`, {});
     expect((await call<{ state: string }[]>(app, "/links"))[0]?.state).toBe("revoked");
 
@@ -309,12 +317,75 @@ describe("previews", { tags: ["smoke"] }, () => {
 
   test("are kept until there are too many, oldest going first", async () => {
     const app = appOf(ctx);
-    const ask = () => call<Preview>(app, "/links/revoke", { id: "abcdefghijklmnop" });
+    const ask = () => call<Preview>(app, "/folders/settings", { folder: lib, to: [] });
     const first = await ask();
     for (let i = 0; i < KEEP_PREVIEWS; i += 1)
       // oxlint-disable-next-line no-await-in-loop -- one preview after another, in order
       await ask();
     await expect(call(app, `/cloud/${first.id}/run`, {})).rejects.toThrow("that preview is gone");
+  });
+});
+
+describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
+  test("a preview keeps its host when the switch flips, and runs once", async () => {
+    const mode = { dev: true };
+    ctx = { ...ctx, mode, jobs: new Jobs(() => ({ dev: mode.dev })) };
+    const app = appOf(ctx);
+    const d = join(lib, "Lee party");
+    mkdirSync(d);
+    const shown = await call<Preview>(app, "/folders/settings", {
+      folder: d,
+      to: [{ item: LEE }],
+    });
+    expect(shown.dev).toBe(true);
+    mode.dev = false;
+    const [one, two] = await Promise.allSettled([
+      call(app, `/cloud/${shown.id}/run`, {}),
+      call(app, `/cloud/${shown.id}/run`, {}),
+    ]);
+    expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  test("a run that fails can be tried again", async () => {
+    const app = appOf(ctx);
+    const d = await trip();
+    const shown = await call<Preview>(app, "/sync/preview", { paths: [d] });
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
+    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
+    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
+  });
+});
+
+describe("folder settings and kinds", { tags: ["smoke"] }, () => {
+  test("are read, previewed and written, keeping the skip list", async () => {
+    const app = appOf(ctx);
+    const d = join(lib, "Trip");
+    mkdirSync(d);
+    expect(await call(app, `/folders/settings?folder=${encodeURIComponent(d)}`)).toEqual({
+      own: null,
+      covering: null,
+    });
+    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n");
+    const shown = await call<Preview & { settings: { before: unknown; after: unknown } }>(
+      app,
+      "/folders/settings",
+      { folder: d, to: [{ item: ANT, select: "4+ stars" }] },
+    );
+    expect(shown.title).toBe(`Settings for ${d}`);
+    expect(shown.settings).toEqual({
+      before: { to: [], skip: ["drafts"] },
+      after: { to: [{ item: ANT, select: "4+ stars" }], skip: ["drafts"] },
+    });
+    await call(app, `/cloud/${shown.id}/run`, {});
+    expect(news).toContainEqual({ type: "changed", folder: d });
+    expect(
+      await call<{ own: unknown }>(app, `/folders/settings?folder=${encodeURIComponent(d)}`),
+    ).toMatchObject({ own: { to: [{ item: ANT }], skip: ["drafts"] } });
+    await expect(
+      call(app, "/folders/settings", { folder: d, to: [{ item: ANT, select: "lots" }] }),
+    ).rejects.toThrow("not a rule");
+    expect(await call(app, "/items/kinds")).toContain("album");
+    await expect(call(app, "/item?path=studio/albums/none")).rejects.toThrow("studio/albums/none");
   });
 });
 

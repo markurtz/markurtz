@@ -28,6 +28,7 @@ let tell: ReturnType<typeof vi.fn<(toast: { text: string }) => void>>;
 const sendPlan = {
   id: "c1",
   title: "Send /pics/trip",
+  dev: false,
   plan: {
     host: "local (public/media)",
     items: [
@@ -159,9 +160,24 @@ beforeEach(() => {
       ],
     ],
     "POST /links/new": () => [200, { id: "c8", title: "New link", link: { id: "" } }],
-    "POST /links/revoke": () => [200, { id: "c9", title: "Revoke" }],
+    "POST /links/revoke": () => [200, { id: "c9", title: "Revoke", dev: true }],
+    "POST /folders/settings": () => [200, { id: "c10", title: "Settings", dev: false }],
+    "POST /items/set": () => [
+      200,
+      { id: "c11", title: "Change", dev: false, changed: { notes: ["title: Ice"] } },
+    ],
+    "GET /items/kinds": () => [200, ["album", "project"]],
+    "POST /items/new": ({ body }) => [
+      200,
+      {
+        id: "c12",
+        title: "New",
+        dev: false,
+        made: { path: `studio/albums/${(body as { title?: string }).title ?? "x"}`, draft: true },
+      },
+    ],
   };
-  for (const id of ["c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"])
+  for (const id of ["c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"])
     routes[`POST /cloud/${id}/run`] = () => [200, { title: id, done: {} }];
   calls = fakeBrowser(routes);
   tell = vi.fn<(toast: { text: string }) => void>();
@@ -241,6 +257,199 @@ describe("sending", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("where a send goes", { tags: ["smoke"] }, () => {
+  test("is picked with its rule, tags and gaps, and can be saved for the folder", async () => {
+    panel("/pics/trip");
+    fireEvent.click(button("Send this folder…"));
+    expect(await screen.findByText("Production")).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Where it goes" });
+    expect(within(form).getByRole("option", { name: "studio/clients/lee" })).toBeTruthy();
+    fireEvent.change(within(form).getByRole("combobox", { name: "Goes to" }), {
+      target: { value: ANT },
+    });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Pick by" }), {
+      target: { value: "4+ stars" },
+    });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Tags" }), {
+      target: { value: "keep" },
+    });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Send with missing facts" }));
+    fireEvent.click(button("Look again"));
+    await waitFor(() =>
+      expect(calls.findLast((c) => c.path === "/sync/preview")?.body).toEqual({
+        paths: ["/pics/trip"],
+        to: ANT,
+        select: "4+ stars",
+        tagsMode: "keep",
+        allowGaps: true,
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Always send this folder there…" }));
+    expect(
+      await screen.findByText(`From now on this folder goes to ${ANT}, picked by 4+ stars.`),
+    ).toBeTruthy();
+    expect(calls.find((c) => c.path === "/folders/settings")?.body).toEqual({
+      folder: "/pics/trip",
+      to: [{ item: ANT, select: "4+ stars" }],
+    });
+    fireEvent.click(button("Save"));
+    await waitFor(() => expect(ran("c10")).toBeTruthy());
+    expect(tell).toHaveBeenLastCalledWith({ text: "Folder settings saved" });
+  });
+
+  test("can be a new client gallery, named in words", async () => {
+    panel("/pics/trip");
+    fireEvent.click(button("Send this folder…"));
+    const form = await screen.findByRole("form", { name: "Where it goes" });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Goes to" }), {
+      target: { value: "new gallery" },
+    });
+    fireEvent.click(button("Look again"));
+    await waitFor(() =>
+      expect(calls.findLast((c) => c.path === "/sync/preview")?.body).toEqual({
+        paths: ["/pics/trip"],
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Always send this folder there…" })).toBeNull();
+    fireEvent.change(within(form).getByRole("textbox", { name: "Gallery name" }), {
+      target: { value: " Lee's Party! " },
+    });
+    fireEvent.click(button("Look again"));
+    await waitFor(() =>
+      expect(calls.findLast((c) => c.path === "/sync/preview")?.body).toEqual({
+        paths: ["/pics/trip"],
+        to: "studio/clients/lee-s-party",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Always send this folder there…" }));
+    expect(
+      await screen.findByText("From now on this folder goes to studio/clients/lee-s-party."),
+    ).toBeTruthy();
+  });
+});
+
+describe("making and changing items", { tags: ["smoke"] }, () => {
+  test("a new item is made from the folder, as previewed", async () => {
+    panel("/pics/trip");
+    fireEvent.click(button("New item…"));
+    const drawer = await screen.findByRole("dialog", { name: "New item" });
+    expect(await within(drawer).findByRole("option", { name: "project" })).toBeTruthy();
+    fireEvent.change(within(drawer).getByRole("textbox", { name: "Title" }), {
+      target: { value: "ice" },
+    });
+    fireEvent.change(within(drawer).getByRole("textbox", { name: "Short name" }), {
+      target: { value: "ice-2" },
+    });
+    fireEvent.click(within(drawer).getByRole("checkbox", { name: "Start as a draft" }));
+    const fromFolder = within(drawer).getByRole("checkbox", { name: "From this folder's files" });
+    fireEvent.click(fromFolder);
+    fireEvent.click(fromFolder);
+    fireEvent.click(button("Look first"));
+    expect(await screen.findByText(/Makes studio\/albums\/ice, as a draft/)).toBeTruthy();
+    expect(calls.find((c) => c.path === "/items/new")?.body).toEqual({
+      kind: "album",
+      draft: false,
+      title: "ice",
+      name: "ice-2",
+      from: "/pics/trip",
+    });
+    fireEvent.click(button("Make it"));
+    await waitFor(() => expect(ran("c12")).toBeTruthy());
+    expect(tell).toHaveBeenLastCalledWith({ text: "Made studio/albums/ice" });
+  });
+
+  test("a new item with no folder open starts empty", async () => {
+    routes["GET /items/kinds"] = () => [400, { error: "no" }];
+    panel(undefined);
+    fireEvent.click(button("New item…"));
+    const drawer = await screen.findByRole("dialog", { name: "New item" });
+    expect(within(drawer).queryByRole("checkbox", { name: /folder/ })).toBeNull();
+    fireEvent.change(within(drawer).getByRole("combobox", { name: "Kind" }), {
+      target: { value: "album" },
+    });
+    fireEvent.click(button("Look first"));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "/items/new")?.body).toEqual({
+        kind: "album",
+        draft: true,
+      }),
+    );
+    expect(await screen.findByText(/Makes studio\/albums\/x, as a draft/)).toBeTruthy();
+  });
+
+  test("an item's fields and its picked files are changed, as previewed", async () => {
+    routes["GET /item"] = () => [
+      200,
+      {
+        ...item(false),
+        item: { ...item(false).item, facts: { title: "Antarctica", moment: 3 }, summary: "moment" },
+      },
+    ];
+    panel(undefined, ANT);
+    fireEvent.click(button("Open item"));
+    const drawer = await screen.findByRole("dialog", { name: ANT });
+    fireEvent.click(await within(drawer).findByRole("button", { name: "Edit…" }));
+    const form = screen.getByRole("form", { name: `Change ${ANT}` });
+    expect(within(form).getByRole("textbox", { name: "Title" }).getAttribute("placeholder")).toBe(
+      "Antarctica",
+    );
+    expect(
+      within(form).getByRole("textbox", { name: "One line" }).getAttribute("placeholder"),
+    ).toBe("3");
+    expect(within(form).getByText("Every file")).toBeTruthy();
+    expect((button("Review changes") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByRole("form", { name: `Change ${ANT}` })).toBeNull();
+
+    fireEvent.click(within(drawer).getByRole("checkbox", { name: /a\.jpg/ }));
+    fireEvent.click(button("Edit…"));
+    const again = screen.getByRole("form", { name: `Change ${ANT}` });
+    expect(within(again).getByText("The 1 picked file")).toBeTruthy();
+    const type = (name: string, value: string): void => {
+      fireEvent.change(within(again).getByRole("textbox", { name }), { target: { value } });
+    };
+    type("Title", " Ice ");
+    type("Cover (file number)", "2");
+    type("Caption", "Resting");
+    type("Alt text", "  ");
+    type("Tags (what|ice;scene|landing)", "what|ice");
+    fireEvent.change(within(again).getByRole("combobox", { name: "New tags" }), {
+      target: { value: "replace" },
+    });
+    fireEvent.click(button("Review changes"));
+    expect(await screen.findByText("title: Ice")).toBeTruthy();
+    expect(calls.find((c) => c.path === "/items/set")?.body).toEqual({
+      path: ANT,
+      set: {
+        title: "Ice",
+        cover: 2,
+        caption: "Resting",
+        tags: "what|ice",
+        tagsMode: "replace",
+        numbers: [1],
+      },
+    });
+    fireEvent.click(button("Save changes"));
+    await waitFor(() => expect(ran("c11")).toBeTruthy());
+    expect(tell).toHaveBeenLastCalledWith({ text: `Changed ${ANT}` });
+
+    routes["POST /items/set"] = () => [
+      200,
+      { id: "c11", title: "Change", dev: true, changed: { notes: [] } },
+    ];
+    fireEvent.click(button("Edit…"));
+    fireEvent.change(
+      within(screen.getByRole("form", { name: `Change ${ANT}` })).getByRole("textbox", {
+        name: "Caption",
+      }),
+      { target: { value: "x" } },
+    );
+    fireEvent.click(button("Review changes"));
+    expect(await screen.findByText("Nothing changes.")).toBeTruthy();
+    expect(screen.getByText("Dev")).toBeTruthy();
+  });
+});
+
 describe("an item", { tags: ["smoke"] }, () => {
   test("is switched, trimmed, checked and deleted, each previewed", async () => {
     panel(undefined, ANT);
@@ -270,9 +479,11 @@ describe("an item", { tags: ["smoke"] }, () => {
       names: ["a.jpg"],
     });
 
+    // What is in use is unknown here, so the strays are listed and none can be deleted.
     fireEvent.click(button("Check the host"));
     expect(await screen.findByText("1 files missing on R2.")).toBeTruthy();
-    fireEvent.click(button("Delete 1 strays"));
+    expect(screen.getByText("no git here")).toBeTruthy();
+    fireEvent.click(button("Done"));
     await waitFor(() => expect(ran("c5")).toBeTruthy());
 
     fireEvent.click(button("Delete…"));
@@ -329,6 +540,7 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
       }),
     );
     await waitFor(() => expect(ran("c9")).toBeTruthy());
+    expect(calls.find((c) => c.path === "/links/revoke")?.body).toEqual({ path: LEE, id: "l1" });
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Downloads" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Days" }), { target: { value: "7" } });
