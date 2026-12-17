@@ -90,8 +90,11 @@ export const scaleForServings = (text: string, base: number): number | undefined
  */
 export const plain = (n: number): string => String(Math.round(n * 100) / 100);
 
-/** A count as a yield writes it: "4", "1.5", "1/2", "1½", "2 1/4" or "1 ½". */
-const COUNT = String.raw`\d+(?:\.\d+)?(?:\s+\d+\s*\/\s*\d+|\s*[⅛¼⅓⅜½⅝⅔¾⅞])?|\d+\s*\/\s*\d+|[⅛¼⅓⅜½⅝⅔¾⅞]`;
+/**
+ * A count as a yield writes it: "2 1/4" or "1 ½", "3/4" or "3 / 4", "1.5" or "4", or "½". The
+ * longer forms come first, so a fraction is never read as its numerator alone.
+ */
+const COUNT = String.raw`\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:\.\d+)?(?:\s*[⅛¼⅓⅜½⅝⅔¾⅞])?|[⅛¼⅓⅜½⅝⅔¾⅞]`;
 
 /** A yield that starts with a count or a range of them, after an "About" or "Makes". */
 const YIELD = new RegExp(
@@ -99,26 +102,39 @@ const YIELD = new RegExp(
   "i",
 );
 
-/** A scaled count as a yield writes it: whole when it's large, else to a common fraction. */
-const countText = (v: number, fractions: boolean): string => {
-  if (v >= 10 || !fractions) return String(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
-  const whole = Math.floor(v + 1 / 16);
+/** The fractions a scaled yield is written in, to the nearest eighth, as recipes measure. */
+const MARKS: readonly (readonly [number, string])[] = [
+  [0, ""],
+  [1 / 8, "1/8"],
+  [1 / 4, "1/4"],
+  [1 / 3, "1/3"],
+  [3 / 8, "3/8"],
+  [1 / 2, "1/2"],
+  [5 / 8, "5/8"],
+  [2 / 3, "2/3"],
+  [3 / 4, "3/4"],
+  [7 / 8, "7/8"],
+  [1, ""],
+];
+
+/**
+ * A scaled count as a yield writes it, and the value it shows: whole when it's large, else to a
+ * common fraction, never less than an eighth.
+ */
+const countText = (v: number, fractions: boolean): { text: string; shown: number } => {
+  if (v >= 10 || !fractions) {
+    const shown = v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+    return { text: String(shown), shown };
+  }
+  const whole = Math.floor(v);
   const rest = v - whole;
-  const marks: [number, string][] = [
-    [0, ""],
-    [1 / 4, "1/4"],
-    [1 / 3, "1/3"],
-    [1 / 2, "1/2"],
-    [2 / 3, "2/3"],
-    [3 / 4, "3/4"],
-    [1, ""],
-  ];
-  const [at, mark] = marks.reduce((a, b) =>
+  const [at, mark] = MARKS.reduce((a, b) =>
     Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a,
   );
   const n = whole + (at === 1 ? 1 : 0);
-  if (!mark) return String(n);
-  return n > 0 ? `${n} ${mark}` : mark;
+  if (n === 0 && !mark) return { text: "1/8", shown: 1 / 8 };
+  if (!mark) return { text: String(n), shown: n };
+  return { text: n > 0 ? `${n} ${mark}` : mark, shown: n + at };
 };
 
 /**
@@ -133,10 +149,10 @@ const countText = (v: number, fractions: boolean): string => {
 export const scaleCount = (text: string, scale: number): string =>
   text.replace(YIELD, (_, pad: string, from: string, sep?: string, to?: string, cup?: string) => {
     const fractions = /[/⅛¼⅓⅜½⅝⅔¾⅞]/.test(from + (to ?? "")) || Boolean(cup);
-    const a = (parseQuantity(from) ?? 0) * scale;
-    const b = to === undefined ? undefined : (parseQuantity(to) ?? 0) * scale;
-    const range = b === undefined ? "" : `${sep ?? " to "}${countText(b, fractions)}`;
-    const last = b ?? a;
+    const a = countText((parseQuantity(from) ?? 0) * scale, fractions);
+    const b = to === undefined ? undefined : countText((parseQuantity(to) ?? 0) * scale, fractions);
+    const range = b === undefined ? "" : `${sep ?? " to "}${b.text}`;
+    const last = (b ?? a).shown;
     const unit = cup ? cup.replace(/cups?/i, last > 1 ? "cups" : "cup") : "";
-    return `${pad}${countText(a, fractions)}${range}${unit}`;
+    return `${pad}${a.text}${range}${unit}`;
   });

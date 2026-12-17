@@ -99,5 +99,10 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
       "Enough for about 12 dozen ravioli",
     );
     expect(scaleCount("one 1½ lb loaf", 2)).toBe("one 1½ lb loaf");
+    // A fraction written with spaces is read whole, and halves and quarters keep their eighths.
+    expect(scaleCount("3 / 4 cup", 2)).toBe("1 1/2 cups");
+    expect(scaleCount("2 1/4 cups", 0.5)).toBe("1 1/8 cups");
+    expect(scaleCount("About 1/2 cup", 0.25)).toBe("About 1/8 cup");
+    expect(scaleCount("About 1/2 cup", 0.1)).toBe("About 1/8 cup");
   });
 });
