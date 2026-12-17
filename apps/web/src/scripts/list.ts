@@ -473,7 +473,15 @@ export const initList = (): void => {
   const { signal } = life;
   addEventListener("pagehide", flush, { signal });
   addEventListener("popstate", cancel, { signal });
-  document.addEventListener("astro:before-preparation", flush, { signal });
+  // The router may announce Back before the browser's own event reaches this list.
+  document.addEventListener(
+    "astro:before-preparation",
+    (e) => {
+      if ((e as Event & { navigationType?: string }).navigationType === "traverse") cancel();
+      else flush();
+    },
+    { signal },
+  );
   document.addEventListener(
     "astro:before-swap",
     () => {

@@ -377,8 +377,17 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     dispatchEvent(new PopStateEvent("popstate"));
     vi.advanceTimersByTime(400);
     expect(location.search).toBe("");
+    // The router may announce Back first: what was typed stays off the entry it goes to.
+    type("Back");
+    document.dispatchEvent(
+      Object.assign(new Event("astro:before-preparation"), { navigationType: "traverse" }),
+    );
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("");
     type("Comp");
-    document.dispatchEvent(new Event("astro:before-preparation"));
+    document.dispatchEvent(
+      Object.assign(new Event("astro:before-preparation"), { navigationType: "push" }),
+    );
     expect(location.search).toBe("?q=Comp");
     type("Serv");
     document.dispatchEvent(new Event("astro:before-swap"));
