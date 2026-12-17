@@ -90,7 +90,7 @@ const folder = async (): Promise<string> => {
   await photo(
     d,
     "b.jpg",
-    good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "subject|seal" }),
+    good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "what|seal" }),
     { color: "#111111" },
   );
   await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#222222" });
@@ -119,7 +119,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(dry.out).toContain("no item has these files, so it becomes a new album");
     expect(dry.out).toContain("it left out 1 picture");
     expect(dry.out).toMatch(/new +01 +a\.jpg\n +new +02 +b\.jpg\n +new +03 +c\.jpg/);
-    expect(dry.out).toContain("new tags: subject|seal");
+    expect(dry.out).toContain("new tags: what|seal");
     expect(dry.out).toContain("Dry run: nothing was sent.");
     expect(existsSync(join(site, "src/content/media", `${ANT}.yaml`))).toBe(false);
 
@@ -144,7 +144,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       taken: "2024-12-28T10:00:00-03:00",
       place: { town: "Ushuaia", country: "Argentina", code: "AR" },
       alt: "A penguin",
-      tags: { subject: ["seal"] },
+      tags: { what: ["seal"] },
       widths: [48],
     });
     expect(r.runs[0]).toMatchObject({
@@ -179,7 +179,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(
       d,
       "b-renamed.jpg",
-      good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "subject|seal" }),
+      good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "what|seal" }),
       { color: "#111111" },
     );
     await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#999999" });
@@ -218,6 +218,32 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       [4, "d.jpg", "A penguin"],
     ]);
     expect(r.runs[0]).toMatchObject({ counts: { "details changed": 1, same: 1, missing: 1 } });
+  });
+
+  test("never sends a named person with no model release, even with --allow-gaps", async () => {
+    const d = join(scratch(), "People");
+    mkdirSync(d);
+    const who = { "XMP-lr:HierarchicalSubject": ["Who|Smith family|Ana", "Who|Pets|Rex"] };
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00", who));
+    putRecord(site, "studio/albums/people", { kind: "album" });
+    const stopped = await run(["sync", d, "--to", "studio/albums/people", "--allow-gaps", "--yes"]);
+    expect(stopped.code).toBe(1);
+    expect(stopped.err).toContain("a.jpg: names Ana with no model release");
+    expect(stopped.err).toContain("--release unlimited");
+    expect(stopped.out).toContain("Nothing sent: no model release.");
+
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", { ...who, "XMP-plus:ModelReleaseStatus#": "MR-UMR" }),
+    );
+    const sent = await run(["sync", d, "--to", "studio/albums/people", "--yes"]);
+    expect(sent).toMatchObject({ code: 0, err: "" });
+    expect(record("studio/albums/people").files[0]).toMatchObject({
+      release: "unlimited",
+      creator: "Mark Kurtz",
+      tags: { who: ["Smith family|Ana", "Pets|Rex"] },
+    });
   });
 
   test("stops on gaps with the commands that fill them, unless told to go anyway", async () => {
@@ -363,15 +389,15 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     await run(["sync", d, "--to", ANT, "--yes"]);
-    await run(["catalog", "set", ANT, "2", "--caption", "Resting", "--tags", "subject|ice"]);
+    await run(["catalog", "set", ANT, "2", "--caption", "Resting", "--tags", "what|ice"]);
     const kept = await run(["sync", d, "--tags-mode", "keep", "--yes"]);
     expect(kept.out).toContain("3 same");
     expect(record(ANT).files[1]).toMatchObject({
       caption: "Resting",
-      tags: { subject: ["seal", "ice"] },
+      tags: { what: ["seal", "ice"] },
     });
     await run(["sync", d, "--tags-mode", "replace", "--yes"]);
-    expect(record(ANT).files[1]).toMatchObject({ caption: "Resting", tags: { subject: ["seal"] } });
+    expect(record(ANT).files[1]).toMatchObject({ caption: "Resting", tags: { what: ["seal"] } });
   });
 
   test("a folder named like an album without its pictures goes to that album", async () => {
@@ -463,7 +489,8 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
       place: { town: "Ushuaia", country: "Argentina", code: "AR" },
       alt: "Penguins on the shore",
       license: "CC BY-NC 4.0",
-      credit: "Mark Kurtz",
+      creator: "Mark Kurtz",
+      copyright: "© 2024 Mark Kurtz",
     });
     expect(film?.["preview"]).toMatch(/^data:image\/webp;base64,/);
     expect(plans).toMatchObject({

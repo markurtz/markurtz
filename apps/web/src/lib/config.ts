@@ -83,6 +83,9 @@ export const ANALYTICS_TOKEN: string = (() => {
   return token && productionRoot() ? token : "";
 })();
 
+/** The site's owner, as photos name their creator: a photo by him links to About. */
+export { OWNER } from "@markurtz/media-contract/files";
+
 /** Cloudflare's beacon script, and where it reports page views. */
 export const ANALYTICS_SCRIPT = "https://static.cloudflareinsights.com/beacon.min.js";
 export const ANALYTICS_REPORT = "https://cloudflareinsights.com";

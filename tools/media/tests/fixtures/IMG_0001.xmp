@@ -11,7 +11,7 @@
   <xmp:Label>Green</xmp:Label>
   <lr:hierarchicalSubject>
    <rdf:Bag>
-    <rdf:li>Subject|Birds|Penguin</rdf:li>
+    <rdf:li>What|Birds|Penguin</rdf:li>
     <rdf:li>Places|Antarctica</rdf:li>
    </rdf:Bag>
   </lr:hierarchicalSubject>

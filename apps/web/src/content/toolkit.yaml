@@ -68,7 +68,7 @@ sections:
         groups:
           - name: Editing
             items:
-              - {name: "Adobe Lightroom"}
+              - {name: "Adobe Lightroom", exif: ["Adobe Photoshop Lightroom Classic", "Adobe Photoshop Lightroom"]}
               - {name: "Adobe Photoshop"}
               - {name: "Adobe Premiere Pro"}
               - {name: "Insta360 Studio", why: "To edit and export 360 footage for Adobe."}

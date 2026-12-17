@@ -90,10 +90,18 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     [
       "a tag not in its group's list",
       record("studio/albums/antarctica", {
-        files: [buildRecordFile({ tags: { subject: ["unicorn"] } })],
+        files: [buildRecordFile({ tags: { what: ["unicorn"] } })],
       }),
       "src/content/media/",
-      /^studio\/albums\/antarctica\.yaml: file 1 has an unknown subject tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      /^studio\/albums\/antarctica\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+    ],
+    [
+      "a person named with no model release",
+      record("studio/albums/antarctica", {
+        files: [buildRecordFile({ tags: { who: ["Mark Kurtz"] }, release: "limited" })],
+      }),
+      "src/content/media/",
+      /^studio\/albums\/antarctica\.yaml: file 1 names Mark Kurtz with no model release; set it in the file and sync it$/,
     ],
     [
       "a record at no item's page path",

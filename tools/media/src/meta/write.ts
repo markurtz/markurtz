@@ -9,7 +9,8 @@
  * @module
  */
 
-import { type Fact, type Facts, type FileInfo, TAG_GROUPS } from "./facts.ts";
+import { tagLeaf } from "@markurtz/media-contract/records";
+import { type Fact, type Facts, type FileInfo, RELEASE_CODES, TAG_GROUPS } from "./facts.ts";
 import { exifDate, hundredthsOf, instant, wallText } from "./times.ts";
 
 /** One assignment. */
@@ -32,19 +33,23 @@ const groupOf = (path: string): string | undefined => {
   return TAG_GROUPS.find((g) => g === top);
 };
 
-/** The last level of a tree path, in lower case. */
-const leafOf = (path: string): string => path.split("|").at(-1)?.trim().toLowerCase() ?? "";
+/** The path of a tree path under its group, in lower case: `What|Animals|Penguin` is `animals|penguin`. */
+const underOf = (path: string): string =>
+  path
+    .split("|")
+    .slice(1)
+    .map((p) => p.trim().toLowerCase())
+    .join("|");
 
 /**
- * Lightroom's keyword tree with these tags: a path the file already has for a tag is kept (with
- * any levels between the group and the tag), a new tag goes straight under its group, and paths
- * outside the three groups are left alone.
+ * Lightroom's keyword tree with these tags: each tag is its path under its group, written under
+ * the group as the file spells it, and paths outside the three groups are left alone.
  */
 export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
   const out = tree.filter((p) => !groupOf(p));
   for (const group of TAG_GROUPS)
     for (const tag of facts[group]) {
-      const kept = tree.find((p) => groupOf(p) === group && leafOf(p) === tag.toLowerCase());
+      const kept = tree.find((p) => groupOf(p) === group && underOf(p) === tag.toLowerCase());
       out.push(kept ?? `${topOf(tree, group)}|${tag}`);
     }
   return out;
@@ -53,7 +58,7 @@ export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
 /** The flat keyword list: every tag, the other keywords, and the leaves of other trees. */
 export const flatFor = (tree: readonly string[], facts: Facts): string[] => {
   const items = [
-    ...TAG_GROUPS.flatMap((g) => facts[g]),
+    ...TAG_GROUPS.flatMap((g) => facts[g].map(tagLeaf)),
     ...facts.keywords,
     ...tree
       .filter((p) => !TAG_GROUPS.some((g) => p.split("|")[0]?.trim().toLowerCase() === g))
@@ -153,6 +158,25 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
   if (changed.has("alt")) {
     file.push(set("XMP-iptcCore:AltTextAccessibility", facts.alt));
     side.push(set("XMP-iptcCore:AltTextAccessibility", facts.alt));
+  }
+  // The rest of IPTC's words, in XMP (and the file's IPTC or EXIF copy, where it has one).
+  const words: [Fact, string, ...string[]][] = [
+    ["headline", "XMP-photoshop:Headline", "IPTC:Headline"],
+    ["creator", "XMP-dc:Creator", "IPTC:By-line", "IFD0:Artist"],
+    ["credit", "XMP-photoshop:Credit", "IPTC:Credit"],
+    ["copyright", "XMP-dc:Rights", "IPTC:CopyrightNotice", "IFD0:Copyright"],
+  ];
+  for (const [fact, xmp, ...others] of words)
+    if (changed.has(fact)) {
+      const v = facts[fact] as string | undefined;
+      file.push(set(xmp, v));
+      side.push(set(xmp, v));
+      for (const tag of others) also(tag, v);
+    }
+  if (changed.has("release")) {
+    const code = facts.release && RELEASE_CODES[facts.release];
+    file.push(set("XMP-plus:ModelReleaseStatus#", code));
+    side.push(set("XMP-plus:ModelReleaseStatus#", code));
   }
 
   if ([...TAG_GROUPS, "keywords" as const].some((g) => changed.has(g))) {

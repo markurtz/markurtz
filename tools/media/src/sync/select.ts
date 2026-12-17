@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
+import { levelsOf, tagLeaf } from "@markurtz/media-contract/tags";
 import { type Facts, TAG_GROUPS } from "../meta/facts.ts";
 import type { Flag } from "../shared/args.ts";
 
@@ -47,11 +48,19 @@ export const parseRating = (text: string): number | undefined => {
   return m ? Number(m[1]) : undefined;
 };
 
-/** Every keyword of a file, as `group|name` and as the bare name, in lower case. */
+/**
+ * Every keyword of a file in lower case: each tag as `group|path` and its plain name, and every
+ * level above it the same way, so `what|animals` and `animals` both match a penguin filed under
+ * `What|Animals|Birds|Penguin`.
+ */
 const keywordsOf = (facts: Facts): Set<string> =>
   new Set(
     [
-      ...TAG_GROUPS.flatMap((g) => facts[g].flatMap((t) => [`${g}|${t}`, t])),
+      ...TAG_GROUPS.flatMap((g) =>
+        facts[g].flatMap((path) =>
+          levelsOf(path).flatMap((above) => [`${g}|${above}`, above, tagLeaf(above)]),
+        ),
+      ),
       ...facts.keywords,
     ].map((k) => k.toLowerCase()),
   );

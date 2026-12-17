@@ -16,6 +16,7 @@
 
 import { z } from "zod";
 import { FILM_COPIES, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
+import { RELEASES } from "./tags.ts";
 
 /** Where the records live, from the site's folder (apps/web). */
 export const RECORDS_DIR = "src/content/media";
@@ -107,11 +108,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 /** The ways an item's files can be ordered: by time taken, by file name, or by a list. */
 export const ORDERS = ["time", "name", "list"] as const;
 
-/** The tag groups a file's tags fall in. */
-export const TAG_GROUPS = ["subject", "people", "theme"] as const;
-
-/** A tag group. */
-export type TagGroup = (typeof TAG_GROUPS)[number];
+export { RELEASES, TAG_GROUPS, tagLeaf, type Release, type TagGroup } from "./tags.ts";
 
 const text = z.string().trim().min(1);
 
@@ -130,11 +127,11 @@ const preview = z
     message: `at most ${PREVIEW_MAX_BYTES} bytes`,
   });
 
-/** A file's tags, by group. */
+/** A file's tags, by group, each its path under the group (see {@link tagLeaf}). */
 const tags = z.strictObject({
-  subject: z.array(text).optional(),
-  people: z.array(text).optional(),
-  theme: z.array(text).optional(),
+  who: z.array(text).optional(),
+  what: z.array(text).optional(),
+  scene: z.array(text).optional(),
 });
 
 /** Where a file was taken, at town level: never its own spot. */
@@ -207,9 +204,20 @@ export const recordFileSchema = z.strictObject({
   title: text.optional(),
   caption: text.optional(),
   alt: text.optional(),
+  /** A short title for cards and link previews; the title when left out. */
+  headline: text.optional(),
   tags: tags.optional(),
+  /** Who took it. */
+  creator: text.optional(),
+  /** Who to credit, where it isn't the creator alone: "Photo by Jane Doe". */
   credit: text.optional(),
+  /** Its copyright notice, such as "© 2024 Mark Kurtz". */
+  copyright: text.optional(),
   license: text.optional(),
+  /** Whether the people it names have signed a model release. */
+  release: z.enum(RELEASES).optional(),
+  /** The software it was edited with, as Toolkit names it. */
+  software: text.optional(),
   preview: preview.optional(),
   /**
    * How large a picture shows in its album's grid of three columns: 1 (the default) one column, 2

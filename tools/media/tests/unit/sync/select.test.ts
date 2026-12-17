@@ -16,7 +16,7 @@ import {
   ruleText,
 } from "../../../src/sync/select.ts";
 
-const photo = { ...noFacts(), rating: 4, label: "Green", subject: ["Penguin"], keywords: ["ice"] };
+const photo = { ...noFacts(), rating: 4, label: "Green", what: ["Penguin"], keywords: ["ice"] };
 
 describe("select", { tags: ["sanity"] }, () => {
   test("ratings", () => {
@@ -32,8 +32,14 @@ describe("select", { tags: ["sanity"] }, () => {
     expect(passes({ rating: 1 }, noFacts())).toBe(false);
     expect(passes({ labels: ["green", "Red"] }, photo)).toBe(true);
     expect(passes({ labels: ["Red"] }, photo)).toBe(false);
-    expect(passes({ keywords: ["penguin", "subject|Penguin", "ICE"] }, photo)).toBe(true);
+    expect(passes({ keywords: ["penguin", "what|Penguin", "ICE"] }, photo)).toBe(true);
     expect(passes({ keywords: ["seal"] }, photo)).toBe(false);
+    // Every level of a nested tag matches, with its group or without.
+    const nested = { ...noFacts(), what: ["Animals|Birds|Penguin"] };
+    expect(
+      passes({ keywords: ["animals", "what|animals|birds", "Animals|Birds", "birds"] }, nested),
+    ).toBe(true);
+    expect(passes({ keywords: ["what|birds"] }, nested)).toBe(false);
     expect(passes({ notKeywords: ["private"] }, photo)).toBe(true);
     expect(passes({ notKeywords: ["Ice"] }, photo)).toBe(false);
   });

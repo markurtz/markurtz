@@ -46,16 +46,13 @@ export const labelsSchema = z.strictObject({
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
   /** The tags a photo or film may carry, by group. */
   media: z.strictObject({
-    subject: z.array(z.string()),
-    people: z.array(z.string()),
-    theme: z.array(z.string()),
+    who: z.array(z.string()),
+    what: z.array(z.string()),
+    scene: z.array(z.string()),
   }),
 });
 
-/** The tag groups, in the order they are listed. */
-export const TAG_GROUPS = ["subject", "people", "theme"] as const;
-/** One tag group. */
-export type TagGroup = (typeof TAG_GROUPS)[number];
+export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tags";
 
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
@@ -687,8 +684,17 @@ export interface Image {
   readonly tags?: RecordFile["tags"];
   readonly place?: RecordFile["place"];
   readonly alt?: string | undefined;
+  /** A short title for its page, cards and link previews. */
+  readonly headline?: string | undefined;
+  /** Who took it. */
+  readonly creator?: string | undefined;
+  /** Who to credit, where it isn't the creator alone. */
   readonly credit?: string | undefined;
+  /** Its copyright notice, such as "© 2024 Mark Kurtz". */
+  readonly copyright?: string | undefined;
   readonly license?: string | undefined;
+  /** The software it was edited with, as Toolkit names it. */
+  readonly software?: string | undefined;
   readonly caption?: string | undefined;
   readonly camera?: string | undefined;
   readonly lens?: string | undefined;

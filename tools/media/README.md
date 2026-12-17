@@ -21,9 +21,9 @@ media meta sheet ~/Exports/antarctica -o edits.csv --rating 3+        # a sheet 
 media meta apply edits.csv                                            # and back into the files
 ```
 
-- **What fix fills.** Capture time and its zone (`--shift`, `--zone`, or worked out from a GPX track), a place for files with none (`--track`, then neighbors within `--near 30m,2km`, then `--place <town>`), town, state and country from exiftool's own offline list of towns, tags (`--tags subject|penguin;theme|ice`), and title, caption and alt text. `--only times,places,tags,words,format` runs only some of them. When unsure it writes its best guess and lists it with the reason (`--list guesses`).
+- **What fix fills.** Capture time and its zone (`--shift`, `--zone`, or worked out from a GPX track), a place for files with none (`--track`, then neighbors within `--near 30m,2km`, then `--place <town>`), town, state and country from exiftool's own offline list of towns, tags (`--tags what|animals|penguin;scene|ice`), and title, headline, caption, alt text, creator, credit, copyright and model release (`--release unlimited`). `--only times,places,tags,words,format` runs only some of them. When unsure it writes its best guess and lists it with the reason (`--list guesses`).
 - **Pairs are one picture.** A RAW and a JPEG of the same name, a Live Photo's still and video, and an original RAW with its exports from another folder of the same run (by name, then by capture time and camera) get the same facts. Where they disagree, the export's facts win. A RAW's Lightroom sidecar (`IMG_0001.xmp`) is read over the RAW and written too; meta never makes one.
-- **The sheet.** One row per picture: `file`, `guess`, `taken`, `zone`, `town`, `state`, `country`, `title`, `caption`, `alt`, `subject`, `people`, `theme`, `rating`, `label`, and `also` (its paired files). A blank cell leaves a fact alone, a single `-` clears it, and several tags go in one cell split by `;`.
+- **The sheet.** One row per picture: `file`, `guess`, `taken`, `zone`, `town`, `state`, `country`, `title`, `headline`, `caption`, `alt`, `creator`, `credit`, `copyright`, `release`, `who`, `what`, `scene`, `rating`, `label`, and `also` (its paired files). A blank cell leaves a fact alone, a single `-` clears it, and several tags go in one cell split by `;`.
 
 The `catalog` group makes items and changes their records. It never needs the original files and uploads nothing. An item is named by its page path, such as `studio/albums/antarctica` or `lab/projects/coffee-table`, and its record is `apps/web/src/content/media/<page path>.yaml`: its numbered files, their facts, and a history of every run, newest first. Commit the record, and the site shows the change on its next deploy.
 
@@ -32,10 +32,10 @@ media catalog new album --from ~/Pictures/antarctica                 # an album'
 media catalog list album                                             # the items with records
 media catalog show studio/albums/antarctica                          # its facts and numbered files
 media catalog set studio/albums/antarctica --cover 7                 # title, summary, cover, order, captions, alt text, tags, name, select rule
-media catalog set studio/albums/antarctica 3 4 --tags 'subject|penguin'
+media catalog set studio/albums/antarctica 3 4 --tags 'what|animals|penguin'
 media catalog draft studio/albums/antarctica 5                       # off the site; live puts it back
 media catalog history --since 2026-12-01                             # past runs, newest first
-media catalog tags subject                                           # tags with counts, near-identical ones side by side
+media catalog tags what                                              # tags with counts, near-identical ones side by side
 media catalog tags merge penguins penguin                            # also rename and retire
 ```
 

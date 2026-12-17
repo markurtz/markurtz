@@ -38,6 +38,7 @@ import type {
   WorkPlace,
   WorkRecord,
 } from "./schema.ts";
+import { unreleased } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
@@ -258,6 +259,19 @@ export const assemble = (c: Collections): Content => {
     records,
     drafts,
   };
+  // A page never names a person with no model release.
+  failMedia(
+    c.media.flatMap((e) =>
+      e.data.files.flatMap((f) => {
+        const who = unreleased(f);
+        return who.length
+          ? [
+              `${e.id}.yaml: file ${f.n} names ${who.join(", ")} with no model release; set it in the file and sync it`,
+            ]
+          : [];
+      }),
+    ),
+  );
   // Every tag is one from its group's list.
   failMedia(
     c.media.flatMap((e) =>
@@ -363,8 +377,12 @@ const imageOf = (path: string, f: RecordFile): Image => ({
   tags: f.tags,
   place: f.place,
   alt: f.alt,
+  headline: f.headline,
+  creator: f.creator,
   credit: f.credit,
+  copyright: f.copyright,
   license: f.license,
+  software: f.software,
   caption: f.caption,
   camera: f.camera,
   lens: f.lens,

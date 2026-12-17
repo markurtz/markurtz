@@ -31,8 +31,12 @@ const facts = {
   title: "Harbor",
   caption: "Boats",
   alt: "Boats at dusk",
-  subject: ["Penguin", "Seal"],
-  people: ["Mark"],
+  headline: "Harbor at dusk",
+  creator: "Mark Kurtz",
+  copyright: "© 2024 Mark Kurtz",
+  release: "unlimited" as const,
+  what: ["Birds|Penguin", "Seal"],
+  who: ["Mark"],
   keywords: ["dusk"],
   rating: 4,
   label: "Green",
@@ -41,17 +45,17 @@ const ALL = new Set<Fact>(Object.keys(facts) as Fact[]);
 
 describe("write", { tags: ["sanity"] }, () => {
   test("keeps a tag's path in the tree and adds new tags under their group", () => {
-    const tree = ["subject|Birds|Penguin", "Places|Ushuaia", "Theme|Old"];
+    const tree = ["what|Birds|Penguin", "Places|Ushuaia", "Scene|Old"];
     expect(treeFor(tree, facts)).toEqual([
       "Places|Ushuaia",
-      "subject|Birds|Penguin",
-      "subject|Seal",
-      "People|Mark",
+      "Who|Mark",
+      "what|Birds|Penguin",
+      "what|Seal",
     ]);
     expect(flatFor(tree, { ...facts, keywords: ["dusk", "Penguin"] })).toEqual([
+      "Mark",
       "Penguin",
       "Seal",
-      "Mark",
       "dusk",
       "Ushuaia",
     ]);
@@ -69,6 +73,7 @@ describe("write", { tags: ["sanity"] }, () => {
         "IPTC:Caption-Abstract",
         "IFD0:ImageDescription",
         "IPTC:Keywords",
+        "IPTC:By-line",
       ]),
       facts,
       ALL,
@@ -91,12 +96,18 @@ describe("write", { tags: ["sanity"] }, () => {
         "-IPTC:Caption-Abstract=Boats",
         "-IFD0:ImageDescription=Boats",
         "-XMP-iptcCore:AltTextAccessibility=Boats at dusk",
-        "-XMP-lr:HierarchicalSubject=Subject|Penguin",
+        "-XMP-lr:HierarchicalSubject=What|Birds|Penguin",
         "-IPTC:Keywords=dusk",
         "-XMP-xmp:Rating=4",
         "-XMP-xmp:Label=Green",
+        "-XMP-photoshop:Headline=Harbor at dusk",
+        "-XMP-dc:Creator=Mark Kurtz",
+        "-IPTC:By-line=Mark Kurtz",
+        "-XMP-dc:Rights=© 2024 Mark Kurtz",
+        "-XMP-plus:ModelReleaseStatus#=MR-UMR",
       ]),
     );
+    expect(w.file).not.toContain("-IPTC:Headline=Harbor at dusk");
     expect(w.file).not.toContain("-IPTC:State=TdF");
     expect(w.sidecar).toEqual(
       expect.arrayContaining(["-XMP-exif:GPSLatitude=-54.8", "-XMP-dc:Title=Harbor"]),
@@ -128,7 +139,7 @@ describe("write", { tags: ["sanity"] }, () => {
       expect.arrayContaining([
         "-PDF:Title=Harbor",
         "-PDF:Subject=Boats",
-        "-PDF:Keywords=Penguin, Seal, Mark, dusk",
+        "-PDF:Keywords=Mark, Penguin, Seal, dusk",
       ]),
     );
     expect(w.file.some((a) => a.includes("GPS") || a.includes("Date"))).toBe(false);
@@ -138,7 +149,7 @@ describe("write", { tags: ["sanity"] }, () => {
     const w = writesFor(
       info("/a.jpg", "image"),
       noFacts(),
-      new Set<Fact>(["taken", "lat", "town", "rating", "subject"]),
+      new Set<Fact>(["taken", "lat", "town", "rating", "what"]),
     );
     expect(w.file).toEqual(
       expect.arrayContaining([

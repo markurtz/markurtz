@@ -21,10 +21,11 @@ import {
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
+import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { parseTags } from "../meta/tags.ts";
 import { parseRule, ruleText } from "../sync/select.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { EXIT } from "../shared/output.ts";
+import { andList, EXIT } from "../shared/output.ts";
 import { text } from "../shared/run.ts";
 import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
 import { learnTags } from "./labels.ts";
@@ -68,7 +69,7 @@ const which = (numbers: readonly number[]): string =>
   numbers.length ? `files ${numbers.map(fileNumber).join(" ")}` : "every file";
 
 /**
- * A file's tags with typed ones joined in. A plain word goes under subject.
+ * A file's tags with typed ones joined in. A plain word goes under what.
  *
  * @param mode add joins them; keep joins them only to a group the file has none in; replace
  *   makes them the file's tags.
@@ -150,10 +151,19 @@ const setRun = async (ctx: Context): Promise<number> => {
   if (!mode) throw new UsageError("--tags-mode is add, keep or replace", hint);
   if (tagWords !== undefined) {
     const tags = parseTags([tagWords]).map((t) => ({
-      group: t.group === "keywords" ? ("subject" as const) : t.group,
+      group: t.group === "keywords" ? ("what" as const) : t.group,
       name: t.name,
     }));
     next = { ...next, files: eachFile(next, numbers, (f) => joinTags(f, tags, mode)) };
+    // A page never names a person with no model release.
+    const unsigned = next.files.filter(
+      (f) => (!numbers.length || numbers.includes(f.n)) && unreleased(f).length,
+    );
+    if (unsigned.length)
+      throw new UsageError(
+        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release in the files (media meta fix <folder> --release unlimited) and sync them`,
+        hint,
+      );
     notes.push(
       `${which(numbers)}: tags ${mode} ${tags.map((t) => `${t.group}|${t.name}`).join("; ")}`,
     );
@@ -220,7 +230,7 @@ export const setCommand: Command = {
     alt: { value: "words", help: "The alt text of the numbered files" },
     tags: {
       value: "tags",
-      help: "Tags for the numbered files (all without numbers): subject|x;theme|y",
+      help: "Tags for the numbered files (all without numbers): what|x;scene|y",
     },
     "tags-mode": { value: "mode", help: "add (the default), keep or replace" },
     name: { value: "short name", help: "A new short name; the old address redirects" },
@@ -232,7 +242,7 @@ export const setCommand: Command = {
   more: [
     "Examples:",
     "  media catalog set studio/albums/antarctica --cover 7",
-    "  media catalog set studio/albums/antarctica 3 4 --tags 'subject|penguin'",
+    "  media catalog set studio/albums/antarctica 3 4 --tags 'what|animals|penguin'",
   ],
   run: setRun,
 };

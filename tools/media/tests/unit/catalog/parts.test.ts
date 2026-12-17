@@ -56,7 +56,7 @@ afterEach(() => {
 const read = (file: string, facts: Partial<Read["facts"]>, info: Partial<Read["info"]> = {}) =>
   ({
     info: { file, kind: "jpeg", ...info },
-    facts: { subject: [], people: [], theme: [], keywords: [], ...facts },
+    facts: { what: [], who: [], scene: [], keywords: [], ...facts },
   }) as unknown as Read;
 
 describe("names and dates", { tags: ["smoke"] }, () => {
@@ -98,7 +98,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       ),
       read(
         "/p/Iceland/a.mp4",
-        { taken: "2024-12-30 10:00:00", town: "Vík", subject: ["ice"] },
+        { taken: "2024-12-30 10:00:00", town: "Vík", what: ["ice"] },
         { kind: "video" },
       ),
       read("/p/Iceland/c.jpg", { town: "Reykjavík" }),
@@ -170,10 +170,10 @@ describe("names and dates", { tags: ["smoke"] }, () => {
 
 describe("tags", { tags: ["smoke"] }, () => {
   test("typed tags and near-identical ones", () => {
-    expect(tagOf("penguin")).toEqual({ group: "subject", name: "penguin" });
-    expect(tagOf(" People | Mark Kurtz ")).toEqual({ group: "people", name: "Mark Kurtz" });
-    expect(() => tagOf("subject|")).toThrow("is not a tag");
-    expect(tagText({ group: "theme", name: "ice" })).toBe("theme|ice");
+    expect(tagOf("penguin")).toEqual({ group: "what", name: "penguin" });
+    expect(tagOf("  Who | Mark Kurtz ")).toEqual({ group: "who", name: "Mark Kurtz" });
+    expect(() => tagOf("what|")).toThrow("is not a tag");
+    expect(tagText({ group: "scene", name: "ice" })).toBe("scene|ice");
     expect(fold("Sea-Lions")).toBe("sealion");
     expect(fold("boxes")).toBe("box");
     expect(lookAlike("penguin", "Penguins")).toBe(true);
@@ -194,21 +194,21 @@ describe("tags", { tags: ["smoke"] }, () => {
         {
           record: {
             ...emptyRecord("album", false),
-            files: [imageEntry(1, { tags: { subject: ["Penguin"] } })],
+            files: [imageEntry(1, { tags: { what: ["Penguin"] } })],
           } as never,
         },
       ],
-      { subject: ["penguin"], people: [], theme: [] },
+      { what: ["penguin"], who: [], scene: [] },
     );
-    expect([...counts.subject]).toEqual([["penguin", 1]]);
+    expect([...counts.what]).toEqual([["penguin", 1]]);
   });
 
   test("joining tags to a file's own", () => {
-    const f = imageEntry(1, { tags: { subject: ["seal"] } }) as never;
-    const t = [{ group: "theme", name: "ice" }] as const;
-    expect(joinTags(f, t, "add")).toMatchObject({ tags: { subject: ["seal"], theme: ["ice"] } });
-    expect(joinTags(f, [{ group: "subject", name: "Seal" }], "add")).toMatchObject({
-      tags: { subject: ["seal"] },
+    const f = imageEntry(1, { tags: { what: ["seal"] } }) as never;
+    const t = [{ group: "scene", name: "ice" }] as const;
+    expect(joinTags(f, t, "add")).toMatchObject({ tags: { what: ["seal"], scene: ["ice"] } });
+    expect(joinTags(f, [{ group: "what", name: "Seal" }], "add")).toMatchObject({
+      tags: { what: ["seal"] },
     });
     expect(joinTags(f, [], "replace")).not.toHaveProperty("tags");
   });
@@ -313,10 +313,10 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
 
   test("tag lists in a labels file with none", () => {
     writeFileSync(join(site, "src/content/labels.yaml"), "# labels\nother: 1\n");
-    expect(readTagLists()).toEqual({ subject: [], people: [], theme: [] });
-    writeTagLists({ subject: ["seal"], people: [], theme: [] });
+    expect(readTagLists()).toEqual({ what: [], who: [], scene: [] });
+    writeTagLists({ what: ["seal"], who: [], scene: [] });
     expect(readFileSync(join(site, "src/content/labels.yaml"), "utf8")).toBe(
-      "# labels\nother: 1\nmedia:\n  subject:\n    - seal\n  people: []\n  theme: []\n",
+      "# labels\nother: 1\nmedia:\n  who: []\n  what:\n    - seal\n  scene: []\n",
     );
   });
 

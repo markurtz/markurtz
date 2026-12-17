@@ -284,9 +284,9 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
 | `posts.section` | professional, lab, studio |
 | `posts.sub` | software, research, projects, recipes, experiments, travel |
-| `media.subject` | none yet |
-| `media.people` | none yet |
-| `media.theme` | none yet |
+| `media.who` | none yet |
+| `media.what` | none yet |
+| `media.scene` | none yet |
 
 ## Media and tags
 

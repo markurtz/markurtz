@@ -42,7 +42,9 @@ const list = studioItemsOf(s);
 const at = list.indexOf(which);
 const film = which === "film" ? s.film : undefined;
 const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
-const name = itemName(s, which);
+const record = content.media.images.find((i) => i.key === key);
+// A photo's headline, when it has one, is its title here and in its link previews.
+const name = record?.headline ?? itemName(s, which);
 const alt = itemAlt(s, which);
 const link = itemLinks(ctx, s)(which);
 const near = (d: number): [string, string] | null => {
@@ -55,7 +57,6 @@ const near = (d: number): [string, string] | null => {
       ];
 };
 const [w, h] = key ? dims(key) : [16, 9];
-const record = content.media.images.find((i) => i.key === key);
 const workHref = ctx.href(workPath(s));
 ---
 

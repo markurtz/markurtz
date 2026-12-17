@@ -18,15 +18,21 @@ import {
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
+import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
+import { OWNER } from "@markurtz/media-contract/files";
 import type { Facts, FileInfo } from "../meta/facts.ts";
-import { OWNER } from "../meta/engine.ts";
-import { recordName } from "../catalog/gear.ts";
+import { recordName, softwareName } from "../catalog/gear.ts";
 import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
 import type { Probe } from "./make/video.ts";
 
 /** The license public pictures and films carry. */
 export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+
+/** Where a public picture's or film's license is set out, written into its web copies. */
+export const LICENSE_URLS: Readonly<Record<string, string>> = {
+  [PUBLIC_LICENSE]: "https://creativecommons.org/licenses/by-nc/4.0/",
+};
 
 /** The license a talk's slides carry. */
 export const SLIDES_LICENSE = "All rights reserved";
@@ -42,6 +48,13 @@ export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string |
     : item === "talk" && kind === "pdf"
       ? SLIDES_LICENSE
       : undefined;
+
+/** A file's license: the one its record keeps, else the one it starts with. */
+export const licenseOf = (
+  kind: FileKind,
+  before: RecordFile | undefined,
+  item?: ItemKind,
+): string | undefined => before?.license ?? licenseFor(item, kind);
 
 /** The settings a picture was taken with, as exiftool gives them. */
 export interface Exposure {
@@ -116,9 +129,9 @@ export const placeOf = (p: Upload): RecordFile["place"] => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** A picture's tags, by group. */
+/** A picture's tags, by group, as they leave the file: without Lightroom's organizing levels. */
 export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
-  TAG_GROUPS.flatMap((group) => facts[group].map((name) => ({ group, name })));
+  TAG_GROUPS.flatMap((group) => publicPaths(facts[group]).map((name) => ({ group, name })));
 
 /**
  * What a picture or film lacks that the site needs: a time and its zone, a place, and alt text
@@ -127,6 +140,17 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
  */
 export const gapsOf = (p: Upload, before?: RecordFile): string[] =>
   isShot(p.kind) ? shotGaps(p, before) : [];
+
+/**
+ * The people a public picture or film would name with no model release that covers it: its Who
+ * tags as the record will have them (the file's joined with the record's), pets aside.
+ */
+export const unreleasedIn = (
+  p: Upload,
+  n: number,
+  before: RecordFile | undefined,
+  mode: (typeof TAG_MODES)[number],
+): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
 const shotGaps = (p: Upload, before?: RecordFile): string[] => [
   ...(p.facts.taken ? [] : ["time"]),
@@ -189,8 +213,13 @@ const SET_BY_SYNC = new Set([
   "caption",
   "alt",
   "tags",
+  "headline",
+  "creator",
   "credit",
+  "copyright",
   "license",
+  "release",
+  "software",
   "preview",
 ]);
 
@@ -220,10 +249,13 @@ export const entryFor = (
   mode: (typeof TAG_MODES)[number],
   item?: ItemKind,
 ): RecordFile => {
-  const word = (k: "title" | "caption" | "alt"): string | undefined => p.facts[k] ?? before?.[k];
+  const word = (k: "title" | "headline" | "caption" | "alt"): string | undefined =>
+    p.facts[k] ?? before?.[k];
   const alt = word("alt");
   const shot = isShot(p.kind);
-  const license = before?.license ?? licenseFor(item, p.kind);
+  const taken = shot ? takenOf(p.facts) : undefined;
+  const rights = shot ? rightsOf(p.facts, before) : {};
+  const license = licenseOf(p.kind, before, item);
   const base: RecordFile = {
     // What sync doesn't set, such as a size set by hand, stays as the record had it.
     ...kept(before),
@@ -239,21 +271,51 @@ export const entryFor = (
         made[k] === undefined ? [] : [[k, Array.isArray(made[k]) ? [...made[k]] : made[k]]],
       ),
     ),
-    ...some("taken", shot ? takenOf(p.facts) : undefined),
+    ...some("taken", taken),
     ...some("place", shot ? placeOf(p) : undefined),
     // Toolkit's names, so the site links each to it: "Canon EOS R5m2" is its EOS R5 Mark II.
     ...some("camera", shot ? recordName(cameraOf(p.info)) : undefined),
     ...some("lens", shot ? recordName(p.info?.lens) : undefined),
     ...some("exposure", p.kind === "image" ? exposureOf(p.exposure) : undefined),
     ...some("title", word("title")),
+    ...some("headline", word("headline")),
     ...some("caption", word("caption")),
     ...some("alt", alt),
     ...some("tags", before?.tags),
-    ...some("credit", before?.credit ?? (shot ? OWNER : undefined)),
+    ...rights,
     ...some("license", license),
+    ...some("release", p.facts.release ?? before?.release),
+    ...some("software", shot ? softwareName(p.info?.software) : undefined),
     ...some("preview", made.preview),
   };
   return shot ? joinTags(base, fileTags(p.facts), before ? mode : "replace") : base;
+};
+
+/** A copyright notice from who took it and the year it was taken: "© 2024 Mark Kurtz". */
+export const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
+  taken ? `© ${taken.slice(0, 4)} ${creator}` : undefined;
+
+/** Who took a picture or film, who to credit and its copyright notice. */
+export interface Rights {
+  readonly creator?: string;
+  readonly credit?: string;
+  readonly copyright?: string;
+}
+
+/**
+ * A picture's or film's rights: the file's words, else the record's, else Mark as the creator and
+ * a notice from him and the year it was taken. A credit is kept only where it says more than who
+ * took it.
+ */
+export const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
+  const creator = facts.creator ?? before?.creator ?? OWNER;
+  const credit = facts.credit ?? before?.credit;
+  const copyright = facts.copyright ?? before?.copyright ?? copyrightOf(creator, takenOf(facts));
+  return {
+    creator,
+    ...(credit && credit !== creator ? { credit } : {}),
+    ...(copyright ? { copyright } : {}),
+  };
 };
 
 /** A record file's web copies, to keep when nothing goes up. */

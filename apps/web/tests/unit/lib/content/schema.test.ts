@@ -271,7 +271,7 @@ describe("images and public/", { tags: ["sanity"] }, () => {
       readWith("photos.yaml", (data) => {
         const media = data as { images: Record<string, unknown>[] };
         media.images = media.images.map((m) =>
-          m["key"] === "site/avatar" ? { ...m, tags: { subject: ["unicorn"] } } : m,
+          m["key"] === "site/avatar" ? { ...m, tags: { what: ["unicorn"] } } : m,
         );
         return media;
       }),

@@ -117,7 +117,7 @@ export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts
   }
   const tagCount = new Map<string, number>();
   for (const r of reads)
-    for (const t of new Set([...r.facts.subject, ...r.facts.people, ...r.facts.theme]))
+    for (const t of new Set([...r.facts.who, ...r.facts.what, ...r.facts.scene]))
       tagCount.set(t, (tagCount.get(t) ?? 0) + 1);
   const cover = (timed.length ? timed : reads).find((r) => r.info.kind !== "video");
   return {

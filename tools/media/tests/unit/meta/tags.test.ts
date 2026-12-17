@@ -8,22 +8,22 @@ import { addTags, parseTags } from "../../../src/meta/tags.ts";
 
 describe("tags", { tags: ["sanity"] }, () => {
   test("groups, plain keywords and ; lists", () => {
-    expect(parseTags(["Subject|Penguin; theme|ice", "sunset", " "])).toEqual([
-      { group: "subject", name: "Penguin" },
-      { group: "theme", name: "ice" },
+    expect(parseTags(["What|Penguin; scene|ice", "sunset", " "])).toEqual([
+      { group: "what", name: "Penguin" },
+      { group: "scene", name: "ice" },
       { group: "keywords", name: "sunset" },
     ]);
-    expect(parseTags(["subject|Birds|Penguin"])).toEqual([{ group: "subject", name: "Penguin" }]);
+    expect(parseTags(["what|Birds|Penguin"])).toEqual([{ group: "what", name: "Birds|Penguin" }]);
     expect(() => parseTags(["places|Ushuaia"])).toThrow(/not a tag/);
-    expect(() => parseTags(["subject|"])).toThrow(/not a tag/);
+    expect(() => parseTags(["what|"])).toThrow(/not a tag/);
   });
 
   test("adds tags once, whatever their case", () => {
-    const facts = { ...noFacts(), subject: ["Penguin"] };
-    const out = addTags(facts, parseTags(["subject|penguin;subject|Seal;people|Mark;dusk"]));
-    expect(out.subject).toEqual(["Penguin", "Seal"]);
-    expect(out.people).toEqual(["Mark"]);
+    const facts = { ...noFacts(), what: ["Penguin"] };
+    const out = addTags(facts, parseTags(["what|penguin;what|Seal;who|Mark;dusk"]));
+    expect(out.what).toEqual(["Penguin", "Seal"]);
+    expect(out.who).toEqual(["Mark"]);
     expect(out.keywords).toEqual(["dusk"]);
-    expect(facts.subject).toEqual(["Penguin"]);
+    expect(facts.what).toEqual(["Penguin"]);
   });
 });

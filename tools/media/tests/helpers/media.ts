@@ -118,7 +118,7 @@ export const raw = (dir: string, name: string, tags: Tags = {}): string => {
   return tag(file, tags);
 };
 
-/** Lightroom's sidecar for a RAW, from the fixture (rated 4, Green, Subject|Birds|Penguin). */
+/** Lightroom's sidecar for a RAW, from the fixture (rated 4, Green, What|Birds|Penguin). */
 export const sidecar = (dir: string, name: string, tags: Tags = {}): string => {
   const file = join(dir, name);
   copyFileSync(join(FIXTURES, "IMG_0001.xmp"), file);

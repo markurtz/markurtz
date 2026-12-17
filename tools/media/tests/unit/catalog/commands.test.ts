@@ -38,10 +38,15 @@ const antarctica = (extra: Record<string, unknown> = {}) =>
       imageEntry(1, {
         taken: "2024-12-24T10:05:00-03:00",
         place: { town: "Ushuaia", country: "Argentina" },
-        tags: { subject: ["penguin"], theme: ["Wildlife"] },
+        tags: { what: ["penguin"], scene: ["Wildlife"] },
+        release: "unlimited",
       }),
-      imageEntry(2, { taken: "2024-12-23T10:05:00-03:00", tags: { subject: ["penguins"] } }),
-      imageEntry(3, { tags: { people: ["Mark Kurtz"] } }),
+      imageEntry(2, {
+        taken: "2024-12-23T10:05:00-03:00",
+        tags: { what: ["penguins"] },
+        release: "unlimited",
+      }),
+      imageEntry(3, { tags: { who: ["Mark Kurtz"] }, release: "unlimited" }),
       {
         ...imageEntry(4),
         kind: "video",
@@ -156,14 +161,14 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       "XMP-photoshop:City": "Gerlach",
       "XMP-photoshop:Country": "United States",
       "XMP-iptcCore:CountryCode": "US",
-      "XMP-lr:HierarchicalSubject": ["Subject|dust", "Theme|art"],
+      "XMP-lr:HierarchicalSubject": ["What|dust", "Scene|art"],
       "IFD0:Model": "Canon EOS R8",
     });
     await picture(d, "a.jpg", {
       "ExifIFD:DateTimeOriginal": "2025:09:07 10:00:00",
       "XMP-photoshop:City": "Reno",
       "XMP-photoshop:Country": "United States",
-      "XMP-lr:HierarchicalSubject": ["Subject|dust"],
+      "XMP-lr:HierarchicalSubject": ["What|dust"],
     });
     video(d, "c.mp4");
     const no = await run(["catalog", "new", "album", "--from", d], false);
@@ -285,15 +290,13 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       "--alt",
       "Two penguins",
       "--tags",
-      "seal;theme|Wildlife;people|Ana",
+      "seal;scene|Wildlife;who|Ana",
       "--select",
       "4+ stars, not private",
     ]);
     expect(r.code).toBe(0);
     expect(r.out).toContain(`${ANT}: title: Ice`);
-    expect(r.out).toContain(
-      `${ANT}: new tags for the site: subject|seal, theme|Wildlife, people|Ana`,
-    );
+    expect(r.out).toContain(`${ANT}: new tags for the site: what|seal, scene|Wildlife, who|Ana`);
     expect(r.out).toContain("Changed studio/albums/antarctica.");
     const rec = record(ANT);
     expect(rec).toMatchObject({
@@ -305,7 +308,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(rec.files[0]).toMatchObject({
       caption: "On the rocks",
       alt: "Two penguins",
-      tags: { subject: ["penguin", "seal"], theme: ["Wildlife"], people: ["Ana"] },
+      tags: { what: ["penguin", "seal"], scene: ["Wildlife"], who: ["Ana"] },
     });
     expect(rec.files[2]).toMatchObject({ alt: "A penguin on a rock" });
     expect(rec.runs[0]).toMatchObject({ command: expect.stringContaining("media catalog set") });
@@ -313,7 +316,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(album).toContain("title: Ice");
     expect(album).toContain("moment: Penguins.");
     expect(parse(content(site, "labels.yaml"))).toMatchObject({
-      media: { subject: ["seal"], people: ["Ana"], theme: ["Wildlife"] },
+      media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] },
     });
 
     await run([
@@ -322,13 +325,13 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       ANT,
       "3",
       "--tags",
-      "people|Bo",
+      "who|Bo",
       "--tags-mode",
       "keep",
       "--order",
       "time",
     ]);
-    expect(record(ANT).files[2]).toMatchObject({ tags: { people: ["Mark Kurtz"] } });
+    expect(record(ANT).files[2]).toMatchObject({ tags: { who: ["Mark Kurtz"] } });
     expect(record(ANT)).not.toHaveProperty("list");
     await run([
       "catalog",
@@ -336,7 +339,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       ANT,
       "3",
       "--tags",
-      "theme|ice",
+      "scene|ice",
       "--tags-mode",
       "replace",
       "--select",
@@ -344,7 +347,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       "--order",
       "name",
     ]);
-    expect(record(ANT).files[2]).toMatchObject({ tags: { theme: ["ice"] } });
+    expect(record(ANT).files[2]).toMatchObject({ tags: { scene: ["ice"] } });
     expect(record(ANT)).toMatchObject({ order: "name" });
     expect(record(ANT)).not.toHaveProperty("select");
     await run(["catalog", "set", ANT, "3", "--tags", "", "--tags-mode", "replace"]);
@@ -477,68 +480,90 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
   test("lists tags with counts and near-identical ones", async () => {
     antarctica();
     const lists = content(site, "labels.yaml").replace(
-      "media:\n  subject: []",
-      "media:\n  subject:\n    - penguin\n    - kayak",
+      "  what: []",
+      "  what:\n    - penguin\n    - kayak",
     );
     writeFileSync(join(site, "src/content/labels.yaml"), lists);
     const r = await run(["catalog", "tags"]);
     expect(r.out).toContain(
-      "subject:\n  penguin  1   looks like penguins\n  penguins  1   looks like penguin\n  kayak  0\n",
+      "what:\n  penguin  1   looks like penguins\n  penguins  1   looks like penguin\n  kayak  0\n",
     );
-    expect(r.out).toContain("people:\n  Mark Kurtz  1\n");
+    expect(r.out).toContain("who:\n  Mark Kurtz  1\n");
     expect(r.out).toContain("5 tags.");
-    expect((await run(["catalog", "tags", "theme"])).out).toBe("theme:\n  Wildlife  1\n1 tag.\n");
+    expect((await run(["catalog", "tags", "scene"])).out).toBe("scene:\n  Wildlife  1\n1 tag.\n");
     expect((await run(["catalog", "tags", "nope"])).err).toContain('no group "nope"');
     expect((await run(["catalog", "tags", "a", "b"])).err).toContain("one group at most");
     putRecord(site, ANT, { kind: "album" });
-    expect((await run(["catalog", "tags", "people"])).out).toBe("people:\n  (none yet)\n0 tags.\n");
+    expect((await run(["catalog", "tags", "who"])).out).toBe("who:\n  (none yet)\n0 tags.\n");
   });
 
   test("renames, merges and retires tags in records and lists", async () => {
     antarctica();
     writeFileSync(
       join(site, "src/content/labels.yaml"),
-      content(site, "labels.yaml").replace(
-        "media:\n  subject: []",
-        "media:\n  subject:\n    - penguin\n    - penguins",
-      ),
+      content(site, "labels.yaml").replace("  what: []", "  what:\n    - penguin\n    - penguins"),
     );
     await run(["catalog", "set", ANT, "1", "--tags", "penguins"]);
-    const merge = await run(["catalog", "tags", "merge", "penguins", "subject|penguin"], true);
+    const merge = await run(["catalog", "tags", "merge", "penguins", "what|penguin"], true);
     expect(merge.out).toContain(`${ANT}: files 01 02\n`);
-    expect(merge.out).toContain("merge subject|penguins into subject|penguin: 2 files in 1 item.");
-    expect(record(ANT).files[0]).toMatchObject({ tags: { subject: ["penguin"] } });
-    expect(record(ANT).files[1]).toMatchObject({ tags: { subject: ["penguin"] } });
-    expect(parse(content(site, "labels.yaml"))).toMatchObject({ media: { subject: ["penguin"] } });
+    expect(merge.out).toContain("merge what|penguins into what|penguin: 2 files in 1 item.");
+    expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["penguin"] } });
+    expect(record(ANT).files[1]).toMatchObject({ tags: { what: ["penguin"] } });
+    expect(parse(content(site, "labels.yaml"))).toMatchObject({ media: { what: ["penguin"] } });
 
-    const rename = await run(["catalog", "tags", "rename", "subject|penguin", "Penguin", "--yes"]);
+    const rename = await run(["catalog", "tags", "rename", "what|penguin", "Penguin", "--yes"]);
     expect(rename.out).toContain("2 files in 1 item");
-    expect(record(ANT).files[0]).toMatchObject({ tags: { subject: ["Penguin"] } });
+    expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["Penguin"] } });
 
-    expect((await run(["catalog", "tags", "retire", "theme|Wildlife", "--dry-run"])).out).toContain(
+    expect((await run(["catalog", "tags", "retire", "scene|Wildlife", "--dry-run"])).out).toContain(
       "Nothing was changed.",
     );
-    await run(["catalog", "tags", "retire", "theme|Wildlife", "--yes"]);
-    expect(record(ANT).files[0]).toMatchObject({ tags: { subject: ["Penguin"] } });
-    expect(record(ANT).files[0]?.["tags"]).not.toHaveProperty("theme");
-    await run(["catalog", "tags", "retire", "people|Mark Kurtz", "--yes"]);
+    await run(["catalog", "tags", "retire", "scene|Wildlife", "--yes"]);
+    expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["Penguin"] } });
+    expect(record(ANT).files[0]?.["tags"]).not.toHaveProperty("scene");
+    await run(["catalog", "tags", "retire", "who|Mark Kurtz", "--yes"]);
     expect(record(ANT).files[2]).not.toHaveProperty("tags");
-    expect(record(ANT).runs[0]).toMatchObject({ notes: ["tags: retire people|Mark Kurtz"] });
+    expect(record(ANT).runs[0]).toMatchObject({ notes: ["tags: retire who|Mark Kurtz"] });
+  });
+
+  test("refuses to name a person with no model release", async () => {
+    antarctica();
+    const r = await run(["catalog", "set", ANT, "4", "--tags", "who|Ana;who|Pets|Bo", "--yes"]);
+    expect(r.err).toContain("file 04 names Ana with no model release");
+    expect(record(ANT).files[3]).not.toHaveProperty("tags");
+  });
+
+  test("renames a level of a path, and every path under it", async () => {
+    const whats = (i: number): readonly string[] =>
+      (record(ANT).files[i]?.tags as { what?: string[] } | undefined)?.what ?? [];
+    antarctica();
+    await run(["catalog", "set", ANT, "1", "--tags", "what|Animals|Seals|Harbor"]);
+    await run(["catalog", "set", ANT, "2", "--tags", "what|Animals|Seals"]);
+    await run(["catalog", "tags", "rename", "what|Animals|Seals", "Seal", "--yes"]);
+    expect(whats(0)).toContain("Animals|Seal|Harbor");
+    expect(whats(1)).toContain("Animals|Seal");
+    await run(["catalog", "tags", "rename", "what|Animals|Seal", "Wildlife|Seal", "--yes"]);
+    expect(whats(0)).toContain("Wildlife|Seal|Harbor");
+    await run(["catalog", "tags", "rename", "what|Wildlife", "what|Animals", "--yes"]);
+    expect(whats(0)).toContain("Animals|Seal|Harbor");
+    await run(["catalog", "tags", "retire", "what|Animals|Seal", "--yes"]);
+    expect(whats(1) ?? []).not.toContain("Animals|Seal");
   });
 
   test("refuses what it can't change", async () => {
     antarctica();
     const cases: [string[], string][] = [
       [["rename", "penguin"], "rename takes a tag and its new name"],
-      [["rename", "penguin", "theme|"], "say the tag's new name"],
-      [["rename", "penguin", "penguins"], "subject|penguins is a tag already: use tags merge"],
+      [["rename", "penguin", " "], "say the tag's new name"],
+      [["rename", "penguin", "scene|x"], "rename keeps a tag in its group"],
+      [["rename", "penguin", "penguins"], "what|penguins is a tag already: use tags merge"],
       [["rename", "nope|x", "y"], '"nope|x" is not a tag'],
-      [["rename", "walrus", "seal"], "no tag subject|walrus"],
+      [["rename", "walrus", "seal"], "no tag what|walrus"],
       [["merge", "penguin"], "merge takes the tags to merge"],
-      [["merge", "penguin", "theme|x"], "merge tags from one group at a time"],
+      [["merge", "penguin", "scene|x"], "merge tags from one group at a time"],
       [["merge", "penguin", "penguin"], "name a tag to merge into another"],
       [["retire"], "name the tags to retire"],
-      [["retire", "penguin", "theme|Wildlife"], "retire tags from one group at a time"],
+      [["retire", "penguin", "scene|Wildlife"], "retire tags from one group at a time"],
     ];
     const results = await Promise.all(
       cases.map(([args]) => run(["catalog", "tags", ...args, "--yes"])),

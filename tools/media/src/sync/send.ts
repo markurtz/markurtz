@@ -32,6 +32,7 @@ import {
   type MediaRecord,
   type Outcome,
   type RecordFile,
+  tagLeaf,
 } from "@markurtz/media-contract/records";
 import { folderTitle, newCommand, slugOf } from "../catalog/new.ts";
 import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
@@ -70,6 +71,10 @@ import {
   entryFor,
   fileTags,
   gapsOf,
+  LICENSE_URLS,
+  licenseOf,
+  rightsOf,
+  unreleasedIn,
   isShot,
   madeOf,
   type Made,
@@ -273,12 +278,13 @@ const sendMade = async (
   }
   if (u.kind === "image") {
     // The words the record keeps where the file has none go into the copies too.
-    const facts = { ...u.facts };
-    for (const k of ["title", "caption", "alt"] as const) {
+    const facts = { ...u.facts, ...rightsOf(u.facts, before) };
+    for (const k of ["title", "headline", "caption", "alt"] as const) {
       const w = u.facts[k] ?? before?.[k];
       if (w !== undefined) facts[k] = w;
     }
-    const copies = await makeCopies(tool, u.file, facts, dir);
+    const license = licenseOf(u.kind, before);
+    const copies = await makeCopies(tool, u.file, facts, dir, license && LICENSE_URLS[license]);
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
@@ -347,6 +353,14 @@ const sendItem = async (
     const g = gapsOf(s.candidate as Upload, s.before);
     if (g.length) gaps[(s.candidate as Upload).name] = g;
   }
+  // Every file that goes, changed or not, as its record will have it: tags set with catalog set
+  // count too.
+  const unsigned: Record<string, string[]> = {};
+  for (const s of diff.steps) {
+    const u = s.candidate as Upload | undefined;
+    const who = u ? unreleasedIn(u, s.n, s.before, s.outcome === "same" ? "keep" : mode) : [];
+    if (who.length) unsigned[(u as Upload).name] = who;
+  }
   const newTags = learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
@@ -411,6 +425,23 @@ const sendItem = async (
     output.error(
       `${path}: ${fileNumber(f.n)} ${f.name} is on the site but no longer passes the rule; to take it off: media sync remove ${path} ${fileNumber(f.n)}`,
     );
+  // A page never names a person who hasn't signed a model release: --allow-gaps can't send it.
+  const unsignedNames = Object.keys(unsigned);
+  if (unsignedNames.length) {
+    for (const name of unsignedNames)
+      output.error(
+        `${name}: names ${andList((unsigned[name] as string[]).map(tagLeaf))} with no model release`,
+      );
+    output.error(
+      [
+        `${path}: ${count(unsignedNames.length, "file")} name people with no model release. Set each file's release once they sign one:`,
+        `  media meta fix ${shown(folder)} --release unlimited`,
+        "or take their Who tags off the files.",
+      ].join("\n"),
+    );
+    output.summary(`${path}: ${countsText(countsOf(diff.steps))}. Nothing sent: no model release.`);
+    return result(false, true);
+  }
   const gapNames = Object.keys(gaps);
   if (gapNames.length) {
     const all = [...new Set(Object.values(gaps).flat())];

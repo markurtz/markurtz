@@ -9,6 +9,12 @@
  * @module
  */
 
+import {
+  RELEASES,
+  TAG_GROUPS,
+  type Release,
+  type TagGroup,
+} from "@markurtz/media-contract/records";
 import { kindOf, type Kind } from "./files.ts";
 import { parseStamp, zoneMinutes, wallMs, wallText } from "./times.ts";
 
@@ -25,12 +31,23 @@ export interface Facts {
   country?: string;
   countryCode?: string;
   title?: string;
+  /** A short title for cards and link previews. */
+  headline?: string;
   caption?: string;
   alt?: string;
-  subject: string[];
-  people: string[];
-  theme: string[];
-  /** Keywords outside the subject, people and theme tree. */
+  /** Who took it. */
+  creator?: string;
+  /** Who to credit, where it isn't the creator alone. */
+  credit?: string;
+  /** Its copyright notice. */
+  copyright?: string;
+  /** Whether the people it names have signed a model release: unlimited, limited, not needed, none. */
+  release?: Release;
+  /** Tags: each the path under its group of the keyword tree, such as `Animals|Birds|Penguin`. */
+  who: string[];
+  what: string[];
+  scene: string[];
+  /** Keywords outside the who, what and scene tree. */
   keywords: string[];
   rating?: number;
   label?: string;
@@ -50,21 +67,42 @@ export const FACT_NAMES: readonly Fact[] = [
   "country",
   "countryCode",
   "title",
+  "headline",
   "caption",
   "alt",
-  "subject",
-  "people",
-  "theme",
+  "creator",
+  "credit",
+  "copyright",
+  "release",
+  "who",
+  "what",
+  "scene",
   "keywords",
   "rating",
   "label",
 ];
 
-/** The tag groups of the keyword tree. */
-export const TAG_GROUPS = ["subject", "people", "theme"] as const;
+export { RELEASES, TAG_GROUPS };
+export type { Release, TagGroup };
 
-/** A tag group. */
-export type TagGroup = (typeof TAG_GROUPS)[number];
+/**
+ * Model release statuses as Lightroom writes them (the PLUS vocabulary, maybe as a full address):
+ * MR-UMR unlimited, MR-LMR limited, MR-NAP not applicable, MR-NON none.
+ */
+export const RELEASE_CODES: Readonly<Record<Release, string>> = {
+  unlimited: "MR-UMR",
+  limited: "MR-LMR",
+  "not needed": "MR-NAP",
+  none: "MR-NON",
+};
+
+/** A release status from its code, or nothing for one that isn't. */
+export const releaseOf = (code: string): Release | undefined =>
+  (Object.keys(RELEASE_CODES) as Release[]).find((r) => code.endsWith(RELEASE_CODES[r]));
+
+/** A release status as people type it, any case, or nothing for one that isn't. */
+export const parseRelease = (word: string): Release | undefined =>
+  RELEASES.find((r) => r === word.trim().toLowerCase());
 
 /** What a file says about itself besides its facts. */
 export interface FileInfo {
@@ -86,9 +124,11 @@ export interface FileInfo {
   readonly colorSpace?: number;
   readonly profile?: string;
   readonly author?: string;
+  /** The software it was last edited with, as the file names it. */
+  readonly software?: string;
   /** A RAW file's Lightroom sidecar, whose facts were read over the file's. */
   readonly sidecar?: string;
-  /** Lightroom's keyword tree as the file has it: `Subject|Birds|Penguin`. */
+  /** Lightroom's keyword tree as the file has it: `What|Animals|Birds|Penguin`. */
   readonly tree: readonly string[];
   /** Tags the file already carries, by exiftool's group:name, so writes keep them in step. */
   readonly present: ReadonlySet<string>;
@@ -143,6 +183,18 @@ export const READ_TAGS = [
   "-XMP-iptcCore:AltTextAccessibility",
   "-XMP-lr:HierarchicalSubject",
   "-XMP-xmp:Rating",
+  "-XMP-photoshop:Headline",
+  "-IPTC:Headline",
+  "-XMP-dc:Creator",
+  "-IPTC:By-line",
+  "-IFD0:Artist",
+  "-XMP-photoshop:Credit",
+  "-IPTC:Credit",
+  "-XMP-dc:Rights",
+  "-IPTC:CopyrightNotice",
+  "-IFD0:Copyright",
+  "-XMP-plus:ModelReleaseStatus",
+  "-XMP-xmp:CreatorTool",
   "-XMP-xmp:Label",
   "-Keys:CreationDate",
   "-Keys:ContentIdentifier",
@@ -169,6 +221,10 @@ export const list = (v: unknown): string[] =>
     .map((x) => String(x).trim())
     .filter((x) => x !== "");
 
+/** Whether a fact is one of the tag groups. */
+export const isTagGroup = (fact: string): fact is TagGroup =>
+  (TAG_GROUPS as readonly string[]).includes(fact);
+
 /** A tag's group in the keyword tree, matched without case; nothing for a flat keyword. */
 const groupOf = (name: string): TagGroup | undefined =>
   TAG_GROUPS.find((g) => g === name.toLowerCase());
@@ -179,7 +235,7 @@ const addTo = (items: string[], item: string): void => {
 };
 
 /** Empty facts. */
-export const noFacts = (): Facts => ({ subject: [], people: [], theme: [], keywords: [] });
+export const noFacts = (): Facts => ({ who: [], what: [], scene: [], keywords: [] });
 
 /** Reads the first tag that has a value, recording which. */
 const first = (row: Row, tags: readonly string[]): [string, string] | undefined => {
@@ -253,19 +309,26 @@ export const readRow = (row: Row): Read => {
     "PDF:Subject",
   ]);
   textFact("alt", ["XMP-iptcCore:AltTextAccessibility"]);
+  textFact("headline", ["XMP-photoshop:Headline", "IPTC:Headline"]);
+  textFact("creator", ["XMP-dc:Creator", "IPTC:By-line", "IFD0:Artist"]);
+  textFact("credit", ["XMP-photoshop:Credit", "IPTC:Credit"]);
+  textFact("copyright", ["XMP-dc:Rights", "IPTC:CopyrightNotice", "IFD0:Copyright"]);
+  const release = first(row, ["XMP-plus:ModelReleaseStatus"]);
+  const status = release && releaseOf(release[0]);
+  if (release && status) set("release", status, release[1]);
   textFact("label", ["XMP-xmp:Label"]);
   const rating = num("XMP-xmp:Rating");
   if (rating !== undefined) set("rating", rating, "XMP-xmp:Rating");
 
-  // Tags: the tree's subject|, people| and theme| paths, then the keywords outside it.
+  // Tags: the tree's who|, what| and scene| paths, each kept whole under its group, then the
+  // keywords outside the tree.
   const tree = list(row["XMP-lr:HierarchicalSubject"]);
   const leaves = new Set<string>();
   for (const path of tree) {
     const [top = "", ...rest] = path.split("|").map((p) => p.trim());
     const group = groupOf(top);
-    const leaf = rest.at(-1);
-    if (group && leaf) {
-      addTo(facts[group], leaf);
+    if (group && rest.length && rest.every(Boolean)) {
+      addTo(facts[group], rest.join("|"));
       sources[group] = "XMP-lr:HierarchicalSubject";
     }
     for (const part of path.split("|")) leaves.add(part.trim().toLowerCase());
@@ -313,6 +376,7 @@ export const readRow = (row: Row): Read => {
     ...opt("colorSpace", num("ExifIFD:ColorSpace")),
     ...opt("profile", text(row["ICC_Profile:ProfileDescription"])),
     ...opt("author", text(row["PDF:Author"])),
+    ...opt("software", first(row, ["XMP-xmp:CreatorTool"])?.[0]),
   };
   return { info, facts, sources };
 };

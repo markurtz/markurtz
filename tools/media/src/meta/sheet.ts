@@ -22,7 +22,16 @@ import { EXIT } from "../shared/output.ts";
 import { type Flags, paths, text, withExifTool } from "../shared/run.ts";
 import { passes, ruleFromFlags, SELECT_FLAGS } from "../sync/select.ts";
 import { finish, merged, type Planned, planFix, readFiles, writePlan } from "./engine.ts";
-import { type Fact, FACT_NAMES, type Facts, factText, setFact } from "./facts.ts";
+import {
+  type Fact,
+  FACT_NAMES,
+  type Facts,
+  factText,
+  isTagGroup,
+  parseRelease,
+  RELEASES,
+  setFact,
+} from "./facts.ts";
 import { gather } from "./files.ts";
 import { FILL_FLAGS, fillOptions, listsFor, report } from "./fix.ts";
 import { ordered } from "./pairs.ts";
@@ -39,11 +48,16 @@ export const COLUMNS = [
   "state",
   "country",
   "title",
+  "headline",
   "caption",
   "alt",
-  "subject",
-  "people",
-  "theme",
+  "creator",
+  "credit",
+  "copyright",
+  "release",
+  "who",
+  "what",
+  "scene",
   "rating",
   "label",
   "also",
@@ -216,7 +230,12 @@ const cellValue = (
     if (!/^[0-5]$/.test(v)) throw new Error(`rating "${v}" is not 0 to 5 stars`);
     return { value: Number(v) };
   }
-  if (fact === "subject" || fact === "people" || fact === "theme")
+  if (fact === "release") {
+    const release = parseRelease(v);
+    if (!release) throw new Error(`release "${v}" is not one of ${RELEASES.join(", ")}`);
+    return { value: release };
+  }
+  if (isTagGroup(fact))
     return {
       value: v
         .split(";")
@@ -283,7 +302,7 @@ const applySheet = async (sheet: string, flags: Flags, output: Output): Promise<
       for (const [fact, edit] of w.edits) {
         if ("clear" in edit) {
           delete (facts as Partial<Facts>)[fact];
-          if (fact === "subject" || fact === "people" || fact === "theme") facts[fact] = [];
+          if (isTagGroup(fact)) facts[fact] = [];
           cleared.add(fact);
         } else {
           setFact(facts, fact, edit.value);

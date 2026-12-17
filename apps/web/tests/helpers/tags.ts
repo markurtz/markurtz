@@ -15,7 +15,7 @@ export const TAG_ALBUMS = {
 } as const;
 
 /** Every photo the fixtures may tag, by album and number, with its tags. */
-const PHOTOS: readonly [album: string, n: number, subject: readonly string[]][] = [
+const PHOTOS: readonly [album: string, n: number, what: readonly string[]][] = [
   ["tag-north", 1, ["penguin", "aurora"]],
   ["tag-south", 1, ["penguin"]],
   ["tag-south", 2, ["penguin"]],
@@ -32,13 +32,13 @@ export const withTaggedPhotos = async <T>(penguins: number, load: () => Promise<
   const records = Object.values(TAG_ALBUMS).map((w) => ({
     id: `studio/albums/${w.slug}`,
     data: buildRecord({
-      files: PHOTOS.flatMap(([album, n, subject], i) =>
+      files: PHOTOS.flatMap(([album, n, what], i) =>
         album === w.slug
           ? [
               buildRecordFile({
                 n,
                 alt: `A fixture photo, studio/albums/${album}/0${n}.`,
-                tags: { subject: subject.filter((s) => s !== "penguin" || i < penguins) },
+                tags: { what: what.filter((s) => s !== "penguin" || i < penguins) },
               }),
             ]
           : [],
@@ -55,7 +55,7 @@ export const withTaggedPhotos = async <T>(penguins: number, load: () => Promise<
     {
       studio: [...studio, ...entriesOf(Object.values(TAG_ALBUMS), (w) => w.slug)],
       media: [...media, ...records],
-      labels: { ...own, media: { ...own.media, subject: ["penguin", "aurora"] } },
+      labels: { ...own, media: { ...own.media, what: ["penguin", "aurora"] } },
     },
     load,
   );

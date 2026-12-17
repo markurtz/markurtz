@@ -6,7 +6,7 @@
 import { describe, expect, test } from "vitest";
 import { buildProject, buildWork } from "../../helpers/builders";
 import { withPlaces } from "../../helpers/places";
-import { content, type Work } from "../../../src/lib/content";
+import { content, type Image, type Work } from "../../../src/lib/content";
 import {
   albumChips,
   albumShare,
@@ -93,15 +93,29 @@ describe("photoChips", { tags: ["sanity"] }, () => {
   const s = buildWork({ place: "Hawaii", dates: "Jan 1–7, 2024" });
   const tags: PhotoTag[] = [
     {
-      name: "penguin",
-      group: "subject",
-      value: "penguin",
+      name: "Penguin",
+      path: "Animals|Penguin",
+      group: "what",
+      value: "animals-penguin",
       photos: [1, 2, 3].map((n) => ({ album: s, n, key: `k${n}` })),
     },
-    { name: "aurora", group: "theme", value: "aurora", photos: [{ album: s, n: 1, key: "k1" }] },
+    {
+      name: "Animals",
+      path: "Animals",
+      group: "what",
+      value: "animals",
+      photos: [1, 2, 3].map((n) => ({ album: s, n, key: `k${n}` })),
+    },
+    {
+      name: "aurora",
+      path: "aurora",
+      group: "scene",
+      value: "aurora",
+      photos: [{ album: s, n: 1, key: "k1" }],
+    },
   ];
 
-  test("its place, day, camera, lens, settings and tags, a tag on enough photos linked", () => {
+  test("its place, day, gear, settings, rights and own tags, each linked where it goes", () => {
     const chips = photoChips(
       ctx,
       s,
@@ -111,7 +125,11 @@ describe("photoChips", { tags: ["sanity"] }, () => {
         camera: "EOS R8",
         lens: "RF50mm",
         exposure: { shutter: "1/1000s", aperture: 8, iso: 200 },
-      },
+        software: "Adobe Lightroom",
+        creator: "Mark Kurtz",
+        credit: "Mark Kurtz for the expedition",
+        license: "CC BY-NC 4.0",
+      } as Image,
       tags,
     );
     expect(texts(chips)).toEqual([
@@ -120,14 +138,29 @@ describe("photoChips", { tags: ["sanity"] }, () => {
       "EOS R8",
       "RF50mm",
       "f/8 · 1/1000 s · ISO 200",
-      "penguin",
+      "Adobe Lightroom",
+      "Mark Kurtz",
+      "Photo by Mark Kurtz for the expedition",
+      "CC BY-NC 4.0",
+      "Penguin",
       "aurora",
     ]);
     // Toolkit lists the camera, so it opens there with the album's gear marked; the lens it doesn't.
     expect(chips[2]?.href).toMatch(/^toolkit\/\?for=studio\/albums\/[^#]+#cameras-eos-r8$/);
     expect(chips[3]?.href).toBeUndefined();
-    expect(chips.at(-2)?.href).toBe("studio/?tag=penguin#tag-penguin");
-    expect(chips.at(-1)?.href).toBeUndefined();
+    expect(chips[5]?.href).toMatch(/^toolkit\/\?for=studio\/albums\/[^#]+#[a-z-]*adobe-lightroom$/);
+    expect(chips[6]?.href).toBe("about/");
+    expect(chips[7]?.href).toBeUndefined();
+    expect(chips[8]?.href).toBe("colophon/#licenses");
+    // A tag Studio can filter by opens the search; without script, that filter.
+    expect(chips.at(-2)).toMatchObject({
+      href: "studio/?tag=animals-penguin#tag-animals-penguin",
+      search: "Penguin",
+    });
+    expect(chips.at(-1)).toEqual({ text: "aurora" });
+    // Someone else's photo names them, with no link to About.
+    const friend = photoChips(ctx, s, "k9", { creator: "Jane Doe" } as Image, tags);
+    expect(friend.find((c) => c.text === "Jane Doe")?.href).toBeUndefined();
   });
 
   test("with nothing recorded, the album's place and dates stand in, and a film has no tags", () => {
