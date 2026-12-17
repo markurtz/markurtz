@@ -184,15 +184,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       label: "Studio",
     },
   },
-  "ViewSwitch.astro": {
-    props: {
-      label: "Travels",
-      views: [
-        ["Timeline", "studio/", true],
-        ["Map", "studio/map/", false],
-      ],
-    },
-  },
+
   "Chip.astro": {
     props: { href: "software/#guidellm", logo: "guidellm", label: "GuideLLM" },
     slots: { default: "GuideLLM" },

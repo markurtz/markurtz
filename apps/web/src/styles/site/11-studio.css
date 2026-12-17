@@ -944,10 +944,6 @@
   height: 15px;
   color: var(--color-link);
 }
-.check.is-off {
-  opacity: 0.5;
-}
-
 .item-fig {
   margin: 0 0 clamp(24px, 4vw, 48px);
 }
@@ -1136,9 +1132,6 @@
 }
 
 /* ---------- Studio map and place pages ---------- */
-.view-switch {
-  margin: 0;
-}
 .smap {
   /* The marker's teal, as the page art draws it in each theme */
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
