@@ -553,7 +553,9 @@ export const editApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
         );
         const n = edits.length;
-        const title = `${tag} for ${n} ${n === 1 ? "picture" : "pictures"} of ${name}`;
+        const [group = "", ...path] = tag.split("|");
+        const shown = [group.charAt(0).toUpperCase() + group.slice(1), ...path].join(" › ");
+        const title = `${shown} for ${n} ${n === 1 ? "picture" : "pictures"} of ${name}`;
         const preview = await writeEdits(tool, plan, { dryRun: true });
         return c.json(
           shownOf(keep({ kind: "edit", title, plan, pictures: { edits, leads } }), title, preview, {

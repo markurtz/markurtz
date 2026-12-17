@@ -97,7 +97,8 @@ export const Review = (props: {
       <div className="review-body">
         {byFile(preview.changes).map(([file, changes]) => (
           <section key={file}>
-            {preview.pictures && (
+            {/* A picture's own file shows it; its paired files go under it. */}
+            {preview.pictures && changes[0]?.key.startsWith(`${file}\u0000`) && (
               <img className="review-thumb" src={thumbUrl(file, "thumb")} alt="" />
             )}
             <h3 title={file}>{lastName(file)}</h3>
@@ -134,6 +135,7 @@ export const Review = (props: {
         ))}
         {/* What is still missing matters to the fixer's guesses, not to an edit by hand. */}
         {preview.choose &&
+          !preview.pictures &&
           preview.gaps.map((g) => (
             <p key={g.file} className="muted">
               {lastName(g.file)} still has no {g.facts.join(", ")}.

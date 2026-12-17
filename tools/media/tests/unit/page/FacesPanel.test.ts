@@ -33,7 +33,10 @@ describe("faces", { tags: ["smoke"] }, () => {
   test("tags every picture of a face, by the path it goes by or another", async () => {
     const { calls, previews } = await open({
       "GET /faces": () => [200, FACES],
-      "POST /faces/tag": () => [200, { id: "1", title: "who|Family|Ana for 2 pictures of Ana" }],
+      "POST /faces/tag": () => [
+        200,
+        { id: "1", title: "Who › Family › Ana for 2 pictures of Ana" },
+      ],
     });
     fireEvent.click(await screen.findByRole("button", { name: /^Ana/ }));
     expect(screen.getByText("2 to tag")).toBeTruthy();

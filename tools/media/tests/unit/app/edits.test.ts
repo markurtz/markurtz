@@ -412,7 +412,7 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     const preview = await ask("/api/faces/tag", { name: "ana", tag: "who|Family|Ana" });
     expect(preview.json).toMatchObject({
-      title: "who|Family|Ana for 2 pictures of ana",
+      title: "Who › Family › Ana for 2 pictures of ana",
       choose: true,
       pictures: true,
     });

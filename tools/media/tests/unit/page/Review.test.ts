@@ -57,29 +57,34 @@ const writeButton = (): HTMLButtonElement =>
 
 describe("review", { tags: ["smoke"] }, () => {
   test("shows each picture of a choice a picture at a time", async () => {
+    const B = "/pics/trip/b.jpg\u0000who";
+    const C = "/pics/trip/c.jpg\u0000who";
     const { calls } = open(
       {
         ...FIX,
-        title: "who|Ana for 2 pictures of Ana",
+        title: "Who › Ana for 2 pictures of Ana",
         pictures: true,
         rounds: 0,
         guesses: [],
-        gaps: [],
+        gaps: [{ file: "/pics/trip/b.jpg", facts: ["town"] }],
         conflicts: [],
         skipped: [],
         changes: [
-          { file: "/pics/trip/b.jpg", field: "who", from: "", to: "Ana", key: "b" },
-          { file: "/pics/trip/c.jpg", field: "who", from: "", to: "Ana", key: "c" },
+          { file: "/pics/trip/b.jpg", field: "who", from: "", to: "Ana", key: B },
+          { file: "/pics/trip/b.CR3", field: "who", from: "", to: "Ana", key: B },
+          { file: "/pics/trip/c.jpg", field: "who", from: "", to: "Ana", key: C },
         ],
       },
       { "POST /previews/7/write": () => [200, WROTE] },
     );
+    // One picture each: a paired RAW shows under its picture, and what's missing isn't listed.
     expect(document.querySelectorAll("img.review-thumb")).toHaveLength(2);
+    expect(screen.queryByText(/still has no/)).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select every picture" }));
-    fireEvent.click(screen.getAllByRole("checkbox")[2] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("checkbox")[3] as HTMLElement);
     fireEvent.click(writeButton());
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]?.body).toEqual({ accept: ["c"] });
+    expect(calls[0]?.body).toEqual({ accept: [C] });
   });
 
   test("lets guesses be accepted one by one or all at once, then writes them", async () => {
