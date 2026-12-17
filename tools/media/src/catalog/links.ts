@@ -22,6 +22,7 @@ import { type Command, type Context, UsageError } from "../shared/args.ts";
 import {
   type Client,
   clientFromEnv,
+  devFlag,
   type LedgerEntry,
   ledgerKey,
   readJson,
@@ -159,7 +160,7 @@ const linkRun = async (ctx: Context): Promise<number> => {
   const client = clientFromEnv(flags["dev"] === true);
   if (!(await client.storage.has(keys.gallery(id))))
     throw new Error(
-      `${path} has no gallery in ${client.name}: send its photos with media sync <folder> --to ${path}`,
+      `${path} has no gallery in ${client.name}: send its photos with media sync <folder> --to ${path}${devFlag(client)}`,
     );
   const note = text(flags, "note");
   if (flags["dry-run"] === true) {
@@ -178,7 +179,7 @@ const linkRun = async (ctx: Context): Promise<number> => {
   const url = linkUrl(client, entry.token);
   output.line(url);
   output.summary(
-    `Link ${entry.id} to ${path}: ${entry.download ? "view and download" : "view only"}${entry.expires === undefined ? "" : `, until ${new Date(entry.expires * 1000).toISOString().slice(0, 10)}`}. Stop it with: media catalog revoke ${entry.id}`,
+    `Link ${entry.id} to ${path}: ${entry.download ? "view and download" : "view only"}${entry.expires === undefined ? "" : `, until ${new Date(entry.expires * 1000).toISOString().slice(0, 10)}`}. Stop it with: media catalog revoke ${entry.id}${devFlag(client)}`,
   );
   output.result({ path, id: entry.id, url, download: entry.download, expires: entry.expires });
   return EXIT.ok;
