@@ -209,6 +209,7 @@ const readSheet = (text: string, format: SheetFormat): SheetRow[] => {
  * @param text The sheet.
  * @param format CSV or YAML.
  * @param base The folder its file paths are from.
+ * @param allowed Checks each file before it is read, giving the path to read or throwing.
  * @throws InputError naming every bad cell.
  */
 export const planSheet = (
@@ -216,6 +217,7 @@ export const planSheet = (
   text: string,
   format: SheetFormat,
   base: string,
+  allowed: (file: string) => string = (file) => file,
 ): Promise<EditPlan> => {
   const rows = readSheet(text, format);
   const edits: FileEdit[] = rows.map((row) => {
@@ -231,7 +233,7 @@ export const planSheet = (
       files: [file, ...(row["also"] ?? "").split(";")]
         .map((f) => f.trim())
         .filter((f) => f !== "")
-        .map((f) => resolve(base, f)),
+        .map((f) => allowed(resolve(base, f))),
       set,
       clear,
     };

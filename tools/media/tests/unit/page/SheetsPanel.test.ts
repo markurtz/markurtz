@@ -16,6 +16,15 @@ const open = (routes: Routes) => {
   const calls: Call[] = fakeBrowser(routes);
   const previews: Previewed[] = [];
   const saved: { name: string; href: string }[] = [];
+  const revoked: string[] = [];
+  // A download's address is let go a minute later: hold that timer to run it here.
+  const later: (() => void)[] = [];
+  const wait = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => {
+    if (ms !== 60_000) return wait(run, ms);
+    later.push(run);
+    return undefined;
+  }) as typeof setTimeout);
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
     this: HTMLAnchorElement,
   ) {
@@ -23,7 +32,10 @@ const open = (routes: Routes) => {
   });
   vi.stubGlobal(
     "URL",
-    Object.assign(URL, { createObjectURL: () => "blob:sheet", revokeObjectURL() {} }),
+    Object.assign(URL, {
+      createObjectURL: () => "blob:sheet",
+      revokeObjectURL: (url: string) => revoked.push(url),
+    }),
   );
   show(
     createElement(SheetsPanel, {
@@ -31,12 +43,12 @@ const open = (routes: Routes) => {
       onPreview: (p: Previewed) => previews.push(p),
     }),
   );
-  return { calls, previews, saved };
+  return { calls, previews, saved, revoked, later };
 };
 
 describe("sheets", { tags: ["smoke"] }, () => {
   test("downloads the folder as a sheet, and applies one back as a preview", async () => {
-    const { calls, previews, saved } = open({
+    const { calls, previews, saved, revoked, later } = open({
       "POST /sheets": () => [200, { text: "file\na.jpg\n", rows: 1, skipped: [] }],
       "POST /sheets/apply": ({ body }) => [
         200,
@@ -45,6 +57,9 @@ describe("sheets", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     await waitFor(() => expect(saved).toEqual([{ name: "trip.csv", href: "blob:sheet" }]));
+    expect(revoked).toEqual([]);
+    for (const run of later) run();
+    expect(revoked).toEqual(["blob:sheet"]);
     fireEvent.click(screen.getByRole("button", { name: "Download YAML" }));
     await waitFor(() => expect(saved.at(-1)?.name).toBe("trip.yaml"));
     expect(calls.at(-1)?.body).toEqual({ folder: "/pics/trip", format: "yaml" });

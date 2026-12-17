@@ -171,6 +171,8 @@ export const facesOf = (unit: Unit, facts: Facts): string[] => {
 const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): Stack => {
   const lead = unit.members[0] as Unit["members"][number];
   const facts = merged(unit);
+  const gear = gearOf(unit);
+  const faces = facesOf(unit, facts);
   return {
     id: lead.info.file,
     files: unit.members.map((m) => ({
@@ -186,8 +188,8 @@ const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): St
     ...(aloneOf(unit) ? { alone: aloneOf(unit) as string } : {}),
     ...(cameraOf(unit) ? { camera: cameraOf(unit) as string } : {}),
     ...(disagreeing(unit).length ? { disagree: disagreeing(unit) } : {}),
-    ...(gearOf(unit).length ? { gear: gearOf(unit) } : {}),
-    ...(facesOf(unit, facts).length ? { faces: facesOf(unit, facts) } : {}),
+    ...(gear.length ? { gear } : {}),
+    ...(faces.length ? { faces } : {}),
   };
 };
 

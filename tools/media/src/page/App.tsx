@@ -13,6 +13,7 @@ import { MapView } from "./MapView.tsx";
 import { History } from "./History.tsx";
 import { Empty, Help, Preview, Skeleton, Toasts, useToasts } from "./Overlays.tsx";
 import { Review } from "./Review.tsx";
+import { FacesPanel } from "./FacesPanel.tsx";
 import { SheetsPanel } from "./SheetsPanel.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { TagsPanel } from "./TagsPanel.tsx";
@@ -173,6 +174,7 @@ export const App = () => {
         }}
       >
         {folder !== undefined && <SheetsPanel folder={folder} onPreview={setReview} />}
+        <FacesPanel onPreview={setReview} />
         <TagsPanel
           onPreview={setReview}
           onSearch={(words) => setFilter((f) => ({ ...f, words }))}

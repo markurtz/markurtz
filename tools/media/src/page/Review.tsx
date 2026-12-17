@@ -3,7 +3,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { answer, api, type Previewed, type Written } from "./api.ts";
+import { answer, api, type Previewed, thumbUrl, type Written } from "./api.ts";
 import { label, lastName } from "./model.ts";
 import { Dialog } from "./Overlays.tsx";
 
@@ -90,13 +90,16 @@ export const Review = (props: {
               checked={all}
               onChange={() => setAccept(new Set(all ? [] : keys))}
             />
-            Accept every guess
+            {preview.pictures ? "Select every picture" : "Accept every guess"}
           </label>
         )}
       </header>
       <div className="review-body">
         {byFile(preview.changes).map(([file, changes]) => (
           <section key={file}>
+            {preview.pictures && (
+              <img className="review-thumb" src={thumbUrl(file, "thumb")} alt="" />
+            )}
             <h3 title={file}>{lastName(file)}</h3>
             <ul className="changes">
               {changes.map((c) => (

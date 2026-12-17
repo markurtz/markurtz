@@ -8,9 +8,9 @@
  * @module
  */
 
-import { gearKey } from "@markurtz/media-contract/gear";
+import { gearId, gearKey } from "@markurtz/media-contract/gear";
 
-export { gearKey };
+export { gearId, gearKey };
 import type { Toolkit } from "./content/schema";
 
 type Section = Toolkit["sections"][number];
@@ -48,16 +48,6 @@ export interface Gear {
   readonly id: string;
   readonly past: boolean;
 }
-
-/**
- * A piece of gear's address on Toolkit's page: its card's id and its name, as
- * `woodworking-ryobi-table-saw`. (The content loader reads this file, so it keeps to itself.)
- */
-export const gearId = (card: string, name: string): string =>
-  `${card}-${name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")}`;
 
 /**
  * Every piece of gear on Toolkit's page, by its name as it's matched (gearKey), in the page's

@@ -40,3 +40,17 @@ export const gearKey = (name: string): string =>
   gearName(name)
     .toLowerCase()
     .replace(/^canon /, "");
+
+/**
+ * A piece of gear's address on Toolkit's page: its card's id and its name, as
+ * `woodworking-ryobi-table-saw`. The site's ids and the media app's links both come from here.
+ *
+ * @param card The Toolkit card's id.
+ * @param name The item's name on that card.
+ * @returns Its id.
+ */
+export const gearId = (card: string, name: string): string =>
+  `${card}-${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")}`;

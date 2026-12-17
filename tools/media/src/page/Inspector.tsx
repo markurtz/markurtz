@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { type Previewed, type Stack, thumbUrl } from "./api.ts";
+import { answer, api, type Previewed, type Stack, thumbUrl } from "./api.ts";
 import { filesOf, named } from "./edit.ts";
 import { Editor, usePreviewing } from "./Editors.tsx";
 import { dayText, groupOf, label } from "./model.ts";
@@ -94,21 +95,47 @@ const Faces = (props: {
   readonly onPreview: (preview: Previewed) => void;
 }) => {
   const run = usePreviewing(props.onPreview);
+  const known = useQuery({ queryKey: ["tags"], queryFn: () => answer(api.tags.$get()) });
+  // A name the library already tags under a longer path keeps that path.
+  const pathsOf = (face: string): string[] => {
+    const paths = (known.data?.who ?? [])
+      .map((t) => t.tag)
+      .filter((t) => (t.split("|").at(-1) as string).toLowerCase() === face.toLowerCase());
+    return paths.length ? paths : [face];
+  };
+  const add = (paths: readonly string[]): void =>
+    run.edit(`Who for ${named([props.stack])}`, [
+      { files: filesOf(props.stack), add: paths.map((p) => `who|${p}`) },
+    ]);
+  const choices = props.faces.map((f) => [f, pathsOf(f)] as const);
+  const plain = choices.every(([, paths]) => paths.length === 1);
   return (
     <div className="callout faces">
       <span>Lightroom's faces name {props.faces.join(", ")}.</span>
-      <button
-        type="button"
-        className="btn btn--sm"
-        disabled={run.pending}
-        onClick={() =>
-          run.edit(`Who for ${named([props.stack])}`, [
-            { files: filesOf(props.stack), add: props.faces.map((f) => `who|${f}`) },
-          ])
-        }
-      >
-        Add as Who
-      </button>
+      {plain ? (
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={run.pending}
+          onClick={() => add(choices.map(([, paths]) => paths[0] as string))}
+        >
+          Add as Who
+        </button>
+      ) : (
+        choices.flatMap(([, paths]) =>
+          paths.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="btn btn--sm"
+              disabled={run.pending}
+              onClick={() => add([p])}
+            >
+              Add as {p.replaceAll("|", " › ")}
+            </button>
+          )),
+        )
+      )}
       {run.error && <p className="problem">{run.error.message}</p>}
     </div>
   );

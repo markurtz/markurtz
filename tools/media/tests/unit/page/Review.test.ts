@@ -32,6 +32,7 @@ const FIX: Previewed = {
   skipped: ["/pics/trip/notes.txt"],
   records: { files: 1, items: ["studio/albums/antarctica"] },
   held: [],
+  pictures: false,
 };
 
 /** What a write did. */
@@ -55,6 +56,32 @@ const writeButton = (): HTMLButtonElement =>
   screen.getByRole("button", { name: /^Write/ }) as HTMLButtonElement;
 
 describe("review", { tags: ["smoke"] }, () => {
+  test("shows each picture of a choice a picture at a time", async () => {
+    const { calls } = open(
+      {
+        ...FIX,
+        title: "who|Ana for 2 pictures of Ana",
+        pictures: true,
+        rounds: 0,
+        guesses: [],
+        gaps: [],
+        conflicts: [],
+        skipped: [],
+        changes: [
+          { file: "/pics/trip/b.jpg", field: "who", from: "", to: "Ana", key: "b" },
+          { file: "/pics/trip/c.jpg", field: "who", from: "", to: "Ana", key: "c" },
+        ],
+      },
+      { "POST /previews/7/write": () => [200, WROTE] },
+    );
+    expect(document.querySelectorAll("img.review-thumb")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select every picture" }));
+    fireEvent.click(screen.getAllByRole("checkbox")[2] as HTMLElement);
+    fireEvent.click(writeButton());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.body).toEqual({ accept: ["c"] });
+  });
+
   test("lets guesses be accepted one by one or all at once, then writes them", async () => {
     const { calls, onClose, onWritten } = open(FIX, {
       "POST /previews/7/write": () => [200, WROTE],

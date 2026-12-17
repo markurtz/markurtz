@@ -337,7 +337,7 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
       "ExifIFD:LensModel": "RF24-105mm F4 L IS USM",
       "XMP-lr:HierarchicalSubject": ["Who|Family|Ana"],
       "XMP-mwg-rs:RegionInfo":
-        "{RegionList=[{Name=Ana,Type=Face},{Name=Ben,Type=Face},{Name=Rex,Type=Pet},{Name=Ben,Type=Face}]}",
+        "{RegionList=[{Type=Face},{Name=Ana,Type=Face},{Name=Ben,Type=Face},{Name=Rex,Type=Pet},{Name=Ben,Type=Face},{Name=Zoe}]}",
       ...at(9),
     });
     await photo(
@@ -362,7 +362,8 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(b?.gear).toEqual([{ kind: "camera", name: "Odd Cam 1" }]);
     expect(c?.gear).toBeUndefined();
-    expect(a?.faces).toEqual(["Ben"]);
+    // A region with no name shifts nothing, and one with no type is a face.
+    expect(a?.faces).toEqual(["Ben", "Zoe"]);
     expect(b?.faces).toBeUndefined();
     // Only the folders the shown pictures are in are read, so d.jpg, elsewhere, isn't matched.
     expect(view.duplicates.map((d) => d.files.map((f) => f.split("/").at(-1)))).toEqual([

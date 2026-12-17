@@ -45,6 +45,7 @@ import { type AppContext, checked, inLibrary } from "./server.ts";
 import {
   changeOf,
   changeTitle,
+  facesIn,
   picturesIn,
   type TagChangeInput,
   tagEdits,
@@ -83,7 +84,16 @@ const tagSchema = z.strictObject({
 
 /** A preview the server keeps until it is written. */
 type Kept =
-  | { readonly kind: "edit"; readonly title: string; readonly plan: EditPlan }
+  | {
+      readonly kind: "edit";
+      readonly title: string;
+      readonly plan: EditPlan;
+      /**
+       * For a preview chosen a picture at a time: its edits, and each file's picture by its lead
+       * file, which the page accepts or leaves.
+       */
+      readonly pictures?: { readonly edits: readonly FileEdit[]; readonly leads: Leads };
+    }
   | {
       readonly kind: "fix";
       readonly title: string;
@@ -121,6 +131,9 @@ const LINKED: Readonly<Record<string, string>> = {
 export const keyOf = (c: { readonly file: string; readonly field: string }): string =>
   `${c.file}\u0000${LINKED[c.field] ?? c.field}`;
 
+/** Each file's picture, by the picture's lead file. */
+type Leads = ReadonlyMap<string, string>;
+
 /** A field an undo leaves alone, since it changed after the write. */
 export interface Held {
   readonly file: string;
@@ -136,12 +149,17 @@ const shownOf = (
   id: string,
   title: string,
   r: FixResult,
-  more: { records?: TagChange; choose?: boolean; held?: readonly Held[] } = {},
+  more: { records?: TagChange; choose?: boolean; held?: readonly Held[]; leads?: Leads } = {},
 ) => ({
   id,
   title,
-  choose: more.choose === true,
-  changes: r.changes.map((c) => ({ ...c, key: keyOf(c) })),
+  choose: more.choose === true || more.leads !== undefined,
+  // Chosen a picture at a time, each file's changes go with its picture's.
+  pictures: more.leads !== undefined,
+  changes: r.changes.map((c) => ({
+    ...c,
+    key: keyOf({ file: more.leads?.get(c.file) ?? c.file, field: c.field }),
+  })),
   guesses: r.guesses,
   gaps: r.gaps,
   conflicts: r.conflicts,
@@ -384,6 +402,16 @@ export const editApiOf = (ctx: AppContext) => {
                 job,
               );
             }
+            if (preview.kind === "edit" && preview.pictures && accept) {
+              const { edits, leads } = preview.pictures;
+              const want = new Set(accept);
+              const chosen = edits.filter((e) =>
+                [...want].some((k) => k.startsWith(`${leads.get(e.files[0] as string)}\u0000`)),
+              );
+              if (!chosen.length) throw new InputError("accept a change to write");
+              unchangedSince(preview.plan.stamps);
+              return write(preview.title, await planEdits(tool, chosen), job);
+            }
             if (preview.kind === "undo") {
               const done = await write(preview.title, preview.plan, job, {
                 undoes: preview.undoes,
@@ -475,12 +503,63 @@ export const editApiOf = (ctx: AppContext) => {
         const title = `Sheet ${name}`;
         const plan = await ctx.jobs.run(
           `Previewing: ${title}`,
-          () => planSheet(tool, text, formatOf(name), base),
+          // Each file is checked before anything reads it.
+          () => planSheet(tool, text, formatOf(name), base, (f) => inLibrary(f, ctx.envFile)),
           c.req.raw.signal,
         );
-        own([...plan.stamps.keys()]);
         const preview = await writeEdits(tool, plan, { dryRun: true });
         return c.json(shownOf(keep({ kind: "edit", title, plan }), title, preview));
+      },
+    )
+    .get("/faces", async (c) =>
+      c.json(
+        await ctx.jobs.run(
+          "Reading the library's faces",
+          async () => facesIn(await picturesIn(tool, folders())),
+          c.req.raw.signal,
+        ),
+      ),
+    )
+    .post(
+      "/faces/tag",
+      checked(
+        "json",
+        z.strictObject({
+          name: z.string().min(1),
+          tag: z.string().min(1),
+          files: z.array(z.string()).optional(),
+        }),
+      ),
+      async (c) => {
+        const { name, tag, files } = c.req.valid("json");
+        const asked = files ? new Set(own(files)) : undefined;
+        const { plan, edits, leads } = await ctx.jobs.run(
+          `Finding ${name}'s faces`,
+          async () => {
+            const library = await picturesIn(tool, folders());
+            const face = facesIn(library).find((f) => f.name.toLowerCase() === name.toLowerCase());
+            const untagged = new Set(face?.untagged.filter((f) => !asked || asked.has(f)));
+            const pictures = library.filter((p) => untagged.has(p.files[0] as string));
+            if (!pictures.length) throw new InputError(`no picture of ${name} is left to tag`);
+            const these: FileEdit[] = pictures.map((p) => ({ files: [...p.files], add: [tag] }));
+            return {
+              plan: await planEdits(tool, these),
+              edits: these,
+              leads: new Map(
+                pictures.flatMap((p) => p.files.map((f) => [f, p.files[0] as string])),
+              ),
+            };
+          },
+          c.req.raw.signal,
+        );
+        const n = edits.length;
+        const title = `${tag} for ${n} ${n === 1 ? "picture" : "pictures"} of ${name}`;
+        const preview = await writeEdits(tool, plan, { dryRun: true });
+        return c.json(
+          shownOf(keep({ kind: "edit", title, plan, pictures: { edits, leads } }), title, preview, {
+            leads,
+          }),
+        );
       },
     )
     .get("/towns", checked("query", z.object({ q: z.string().min(1) })), async (c) => {

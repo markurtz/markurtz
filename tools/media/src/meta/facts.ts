@@ -198,8 +198,7 @@ export const READ_TAGS = [
   "-XMP-plus:ModelReleaseStatus",
   "-XMP-xmp:CreatorTool",
   "-XMP-xmp:Label",
-  "-XMP-mwg-rs:RegionName",
-  "-XMP-mwg-rs:RegionType",
+  "-XMP-mwg-rs:RegionInfo",
   "-Keys:CreationDate",
   "-Keys:ContentIdentifier",
   "-Apple:ContentIdentifier",
@@ -386,13 +385,22 @@ export const readRow = (row: Row): Read => {
   return { info, facts, sources };
 };
 
+/** A region as exiftool reads Lightroom's region list, read whole so each name keeps its type. */
+interface Region {
+  readonly Name?: unknown;
+  readonly Type?: unknown;
+}
+
 /** The names of a picture's face regions, as Lightroom keeps them; none for a picture with none. */
 const facesOf = (row: Row): string[] | undefined => {
-  const names = list(row["XMP-mwg-rs:RegionName"]);
-  const types = list(row["XMP-mwg-rs:RegionType"]);
+  const info = row["XMP-mwg-rs:RegionInfo"] as { RegionList?: readonly Region[] } | undefined;
   const faces = [
     ...new Set(
-      names.filter((n, i) => n.trim() && (types[i] ?? "Face") === "Face").map((n) => n.trim()),
+      (info?.RegionList ?? []).flatMap((r) =>
+        typeof r.Name === "string" && r.Name.trim() && (r.Type ?? "Face") === "Face"
+          ? [r.Name.trim()]
+          : [],
+      ),
     ),
   ];
   return faces.length ? faces : undefined;

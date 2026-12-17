@@ -7,13 +7,17 @@ import { answer, api, type Previewed } from "./api.ts";
 import { lastName } from "./model.ts";
 
 /** Hands the browser a file to save. */
+/** How long a download's address lives after its click. */
+const REVOKE_MS = 60_000;
+
 const download = (name: string, text: string, type: string): void => {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Safari may still be reading it just after the click.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_MS);
 };
 
 /**

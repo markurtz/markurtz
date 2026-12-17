@@ -46,10 +46,11 @@ export interface LibraryTags {
   readonly people: readonly Person[];
 }
 
-/** One picture: its files, the lead first, and their facts. */
+/** One picture: its files, the lead first, their facts, and the names its face regions give. */
 export interface Picture {
   readonly files: readonly string[];
   readonly facts: Facts;
+  readonly faces: readonly string[];
 }
 
 /** Every picture in some folders, each with its paired files. */
@@ -63,7 +64,11 @@ export const picturesIn = async (
     ...pairUp(reads.filter((r) => r.info.kind !== "pdf")).units,
     ...pdfs.map((r) => ({ members: [r], why: [] })),
   ];
-  return units.map((u) => ({ files: u.members.map((m) => m.info.file), facts: merged(u) }));
+  return units.map((u) => ({
+    files: u.members.map((m) => m.info.file),
+    facts: merged(u),
+    faces: [...new Set(u.members.flatMap((m) => m.info.faces ?? []))],
+  }));
 };
 
 /** Counts, each name once whatever its case (the first spelling met), most used first. */
@@ -173,4 +178,41 @@ export const changeTitle = (input: TagChangeInput): string => {
   const { from, into } = changeOf(input);
   const verb = `${input.verb.charAt(0).toUpperCase()}${input.verb.slice(1)}`;
   return `${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;
+};
+
+/** A name Lightroom's face regions give, and the pictures it is in. */
+export interface Face {
+  readonly name: string;
+  /** The pictures it is in whose Who tags don't name it yet, by their lead file. */
+  readonly untagged: readonly string[];
+  /** How many of its pictures name it under Who already. */
+  readonly tagged: number;
+  /** The Who paths that end in its name, as the library spells them, most used first. */
+  readonly paths: readonly string[];
+}
+
+/** The leaf of a tag's path, in lower case, which a face's name is matched by. */
+const leafOf = (path: string): string => (path.split("|").at(-1) as string).toLowerCase();
+
+/**
+ * Every name the library's face regions give, most untagged first: which pictures still need it
+ * under Who, and the Who paths it already goes by.
+ */
+export const facesIn = (pictures: readonly Picture[]): Face[] => {
+  const faces = new Map<string, { name: string; untagged: string[]; tagged: number }>();
+  for (const p of pictures)
+    for (const name of p.faces) {
+      const key = name.toLowerCase();
+      const face = faces.get(key) ?? { name, untagged: [], tagged: 0 };
+      if (p.facts.who.some((w) => leafOf(w) === key)) face.tagged += 1;
+      else face.untagged.push(p.files[0] as string);
+      faces.set(key, face);
+    }
+  const who = counted(pictures.map((p) => p.facts.who));
+  return [...faces.values()]
+    .map((f) => ({
+      ...f,
+      paths: who.filter((w) => leafOf(w.tag) === f.name.toLowerCase()).map((w) => w.tag),
+    }))
+    .toSorted((a, b) => b.untagged.length - a.untagged.length || a.name.localeCompare(b.name));
 };

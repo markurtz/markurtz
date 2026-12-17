@@ -379,6 +379,7 @@ const undoPreview = (id: string, title: string) => ({
   rounds: 0,
   skipped: [],
   held: [],
+  pictures: false,
 });
 
 /** The trip with a camera and a disagreement on its first picture. */
@@ -407,6 +408,7 @@ const withEdits = (): void => {
       rounds: 0,
       skipped: [],
       held: [],
+      pictures: false,
     },
   ];
   routes["POST /previews/1/write"] = () => [
@@ -587,7 +589,7 @@ describe("editing", { tags: ["smoke"] }, () => {
               }),
         ),
         duplicates: [
-          { fingerprint: "f1", files: ["/elsewhere/z.jpg", "/pics/trip/c.jpg"] },
+          { fingerprint: "f1", files: ["/pics/trip2/z.jpg", "/pics/trip/c.jpg"] },
           { fingerprint: "f2", files: ["/pics/trip/gone.jpg", "/pics/trip/zz.jpg"] },
         ],
       },
@@ -624,10 +626,28 @@ describe("editing", { tags: ["smoke"] }, () => {
       },
     ];
     routes["POST /edits"] = () => [400, { error: "a.jpg changed" }];
+    // Ana goes by two paths already: each is offered, never a new flat one.
+    routes["GET /tags"] = () => [
+      200,
+      {
+        who: [
+          { tag: "Family|Ana", pictures: 3 },
+          { tag: "Friends|Ana", pictures: 1 },
+        ],
+        what: [],
+        scene: [],
+        keywords: [],
+        people: [],
+      },
+    ];
     await openTrip();
     fireEvent.click(tile("a.jpg"));
-    fireEvent.click(screen.getByRole("button", { name: "Add as Who" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add as Family › Ana" }));
+    expect(screen.getByRole("button", { name: "Add as Friends › Ana" })).toBeTruthy();
     expect(await screen.findByText("a.jpg changed")).toBeTruthy();
+    expect(calls.findLast((c) => c.path === "/edits")?.body).toMatchObject({
+      edits: [expect.objectContaining({ add: ["who|Family|Ana"] })],
+    });
   });
 
   test("edits many pictures at once", async () => {

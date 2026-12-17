@@ -1359,3 +1359,49 @@ button.link:hover {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.faces-panel {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.face-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side .face-list li > button {
+  display: flex;
+  justify-content: space-between;
+}
+
+.side .face-list button[aria-pressed="true"] {
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.face-tag {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.face-tag label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+}
+
+.face-tag button[type="submit"] {
+  justify-self: start;
+}
+
+.review-thumb {
+  float: inline-end;
+  width: 96px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}

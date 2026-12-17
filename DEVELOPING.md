@@ -209,7 +209,7 @@ The deploy build checks that every recorded file is on the media host, fails if 
 Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
-2. Names Lightroom's face recognition gave a photo show in the media app's inspector, which can add them as Who tags.
+2. Names Lightroom's face recognition gave show in the media app: its inspector adds a photo's as Who tags, and its Faces panel tags every photo a face is in at once, after you check each one in the review.
 3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Setting tags on an item's files and syncing add a new tag to its list for you.
 4. The tag list gives every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; renaming, merging and retiring a tag changes it in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: renaming `what|Animals|Seals` to `Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
 
