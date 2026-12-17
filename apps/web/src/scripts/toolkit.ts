@@ -50,7 +50,10 @@ const showFor = (): void => {
     line.focus({ preventScroll: true });
   };
   if (document.readyState === "complete") settle();
-  else addEventListener("load", settle, { once: true });
+  // In a task after the load event, not in it: when Firefox couldn't jump to the name while the
+  // page loaded (its layout wasn't ready yet), it jumps right after the load event's handlers, to
+  // the name it kept from before it came off the address, and takes the focus off the line.
+  else addEventListener("load", () => setTimeout(settle), { once: true });
 };
 
 /** Takes the marks and the line away and drops `?for=` from the address. */
