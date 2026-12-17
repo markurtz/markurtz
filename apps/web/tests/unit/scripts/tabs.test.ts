@@ -160,6 +160,19 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
     expect(hrefs).toEqual(["../../", "../../studio/", "../blog/", "../../colophon/"]);
   });
 
+  test("search results left in the kept header neither take nor shift the page's links", async () => {
+    const { markHeader } = await load();
+    document.body.innerHTML = chrome("../");
+    document
+      .querySelector("header")
+      ?.insertAdjacentHTML("afterbegin", '<a class="search-hit" href="/blog/one/">One</a>');
+    const next = document.implementation.createHTMLDocument("next");
+    next.body.innerHTML = chrome("../../");
+    markHeader(next);
+    const hrefs = [...document.querySelectorAll("header a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/blog/one/", "../../", "../../studio/"]);
+  });
+
   test("a header link the incoming page lacks loses its mark", async () => {
     const { markHeader } = await load();
     const next = document.implementation.createHTMLDocument("next");

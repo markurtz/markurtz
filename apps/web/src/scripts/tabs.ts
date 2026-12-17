@@ -19,6 +19,12 @@ const TAB = "[data-tabs] a";
 /** The parts of the page that stay through a switch: the site header and footer. */
 const KEPT = "[data-astro-transition-persist]";
 
+/**
+ * The links the page wrote into a kept part, in order: not the search's results, which the script
+ * adds to the header's search box and the incoming page doesn't have.
+ */
+const KEPT_LINKS = "a[href]:not(.search-hit)";
+
 /** The name Astro keeps a part by. */
 const keptName = (el: Element): string | null => el.getAttribute("data-astro-transition-persist");
 
@@ -36,8 +42,8 @@ export const markHeader = (next: Document): void => {
   const twins = $$(KEPT, next);
   for (const kept of $$(KEPT)) {
     const twin = twins.find((el) => keptName(el) === keptName(kept));
-    const fresh = twin ? $$("a[href]", twin) : [];
-    $$<HTMLAnchorElement>("a[href]", kept).forEach((a, i) => {
+    const fresh = twin ? $$(KEPT_LINKS, twin) : [];
+    $$<HTMLAnchorElement>(KEPT_LINKS, kept).forEach((a, i) => {
       const other = fresh[i];
       const href = other?.getAttribute("href");
       if (href) a.setAttribute("href", href);
