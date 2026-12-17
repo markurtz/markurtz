@@ -220,7 +220,7 @@ export const WALKTHROUGHS: readonly string[] = [
   "1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
   "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
   "3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
-  "4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media command keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
+  "4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
   "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
   "",
   "### Add a recipe",
@@ -386,7 +386,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "## Media and tags",
     "",
-    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The `media` command keeps the records (`media catalog`, tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
+    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
     ...WALKTHROUGHS,
     "",
   );
