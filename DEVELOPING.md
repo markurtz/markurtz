@@ -209,8 +209,9 @@ The deploy build checks that every recorded file is on the media host, fails if 
 Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
-2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Setting tags on an item's files and syncing add a new tag to its list for you.
-3. The tag list gives every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; renaming, merging and retiring a tag changes it in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: renaming `what|Animals|Seals` to `Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
+2. Names Lightroom's face recognition gave show in the media app: its inspector adds a photo's as Who tags, and its Faces panel tags every photo a face is in at once, after you check each one in the review.
+3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Setting tags on an item's files and syncing add a new tag to its list for you.
+4. The tag list gives every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; renaming, merging and retiring a tag changes it in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: renaming `what|Animals|Seals` to `Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
 
 Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable, or set the release to unlimited when fixing the files. A Limited release may not cover the site, so it doesn't count. Syncing, setting tags on an item's files and the site build all refuse a named person with no release, even with gaps allowed.
 
@@ -222,7 +223,7 @@ A fix works on your files where they are and never uploads. It fills each file's
 
 A fix can also set the headline, creator, credit, copyright and model release on every file.
 
-For alt text, captions and tags in bulk, a sheet holds one row per picture (CSV or YAML), and applying it writes it back into the files: a blank cell leaves a fact alone and a single `-` clears it. Each shows what it would change first.
+Run a fix, or set tags, place, time and words on the files you pick, in the media app (`media`). For alt text, captions and tags in bulk, the folder's Sheets panel downloads one row per picture (CSV or YAML); edit it and apply it to write it back into the files: a blank cell leaves a fact alone and a single `-` clears it. Each shows what it would change first, and the history can undo a write.
 
 ### Send pictures, films and files
 

@@ -25,6 +25,7 @@ const preview = (title: string): Previewed => ({
   rounds: 0,
   skipped: [],
   held: [],
+  pictures: false,
 });
 
 /** The server's answers: every preview comes back titled as asked. */

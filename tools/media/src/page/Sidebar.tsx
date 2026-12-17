@@ -106,6 +106,8 @@ export const Sidebar = (props: {
   readonly item: string;
   readonly onItem: (item: string) => void;
   readonly view: FolderView | undefined;
+  /** Picks the picture a file is in, by the file's path, as a duplicate's line does. */
+  readonly onPick: (file: string) => void;
   /** More panels, below the library's. */
   readonly children?: ReactNode;
 }) => {
@@ -203,6 +205,27 @@ export const Sidebar = (props: {
           <ul className="problems">
             {problems.map((p) => (
               <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {view && view.duplicates.length > 0 && (
+        <section>
+          <h2>Duplicates</h2>
+          <ul className="problems">
+            {view.duplicates.map((d) => (
+              <li key={d.fingerprint}>
+                <button
+                  type="button"
+                  className="link"
+                  title={d.files.join("\n")}
+                  onClick={() =>
+                    props.onPick(d.files.find((f) => f.startsWith(`${view.folder}/`)) ?? "")
+                  }
+                >
+                  {d.files.map(lastName).join(", ")}: the same pixels
+                </button>
+              </li>
             ))}
           </ul>
         </section>

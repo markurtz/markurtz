@@ -329,6 +329,48 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
   });
 
+  test("links gear to Toolkit, offers faces as Who tags, and finds duplicates", async () => {
+    const root = scratch();
+    const other = scratch();
+    await photo(root, "a.jpg", {
+      ...CAMERA,
+      "ExifIFD:LensModel": "RF24-105mm F4 L IS USM",
+      "XMP-lr:HierarchicalSubject": ["Who|Family|Ana"],
+      "XMP-mwg-rs:RegionInfo":
+        "{RegionList=[{Type=Face},{Name=Ana,Type=Face},{Name=Ben,Type=Face},{Name=Rex,Type=Pet},{Name=Ben,Type=Face},{Name=Zoe}]}",
+      ...at(9),
+    });
+    await photo(
+      root,
+      "b.jpg",
+      { "IFD0:Make": "Odd", "IFD0:Model": "Odd Cam 1", ...at(10) },
+      { color: "#111111" },
+    );
+    await photo(root, "c.jpg", at(11), { color: "#111111" });
+    await photo(other, "d.jpg", at(12), { color: "#111111" });
+    await photo(other, "e.jpg", at(13), { color: "#222222" });
+    await photo(other, "f.jpg", at(14), { color: "#222222" });
+    const view = await scanFolder(scanner(), root, [root, other]);
+    const [a, b, c] = view.stacks;
+    expect(a?.gear).toEqual([
+      {
+        kind: "camera",
+        name: "EOS R8",
+        href: expect.stringMatching(/^https:\/\/markurtz\.com\/toolkit\/#.+-eos-r8$/),
+      },
+      expect.objectContaining({ kind: "lens" }),
+    ]);
+    expect(b?.gear).toEqual([{ kind: "camera", name: "Odd Cam 1" }]);
+    expect(c?.gear).toBeUndefined();
+    // A region with no name shifts nothing, and one with no type is a face.
+    expect(a?.faces).toEqual(["Ben", "Zoe"]);
+    expect(b?.faces).toBeUndefined();
+    // Only the folders the shown pictures are in are read, so d.jpg, elsewhere, isn't matched.
+    expect(view.duplicates.map((d) => d.files.map((f) => f.split("/").at(-1)))).toEqual([
+      ["b.jpg", "c.jpg"],
+    ]);
+  });
+
   test("stops when asked", async () => {
     const root = scratch();
     await photo(root, "a.jpg");

@@ -12,10 +12,10 @@
  * @module
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Document, isMap, isSeq, parseDocument, Scalar, type YAMLMap } from "yaml";
-import { gearKey, gearName } from "@markurtz/media-contract/gear";
+import { gearId, gearKey, gearName } from "@markurtz/media-contract/gear";
 import { andList } from "../shared/words.ts";
 import { contentDir } from "../shared/site.ts";
 
@@ -71,6 +71,35 @@ export const toolkitNames = (doc: Document = open()): ReadonlyMap<string, string
       ),
     ),
   );
+
+/** Toolkit's page ids for its gear, by key: each item's name, and its `exif` names too. */
+const toolkitIds = (doc: Document): Map<string, string> => {
+  const ids = new Map<string, string>();
+  for (const c of cardsOf(doc))
+    for (const g of c.groups)
+      for (const it of g.items)
+        for (const n of [it.name, ...(it.exif ?? [])])
+          if (!ids.has(gearKey(n))) ids.set(gearKey(n), gearId(c.id, it.name));
+  return ids;
+};
+
+/** Toolkit's page ids, read again when the site or its toolkit file changes. */
+let idsCached:
+  | { readonly path: string; readonly at: number; readonly ids: ReadonlyMap<string, string> }
+  | undefined;
+
+/**
+ * Where Toolkit's page shows a camera or lens, by any name it goes by.
+ *
+ * @returns The item's id on the page, or nothing for gear Toolkit doesn't list.
+ */
+export const toolkitId = (raw: string): string | undefined => {
+  const path = file();
+  const at = existsSync(path) ? statSync(path).mtimeMs : 0;
+  if (idsCached?.path !== path || idsCached.at !== at)
+    idsCached = { path, at, ids: at ? toolkitIds(open()) : new Map<string, string>() };
+  return idsCached.ids.get(gearKey(raw));
+};
 
 /**
  * A camera's or lens's name for a record: Toolkit's, when it lists the gear, else the name spelled

@@ -12,6 +12,7 @@
 
 import { existsSync } from "node:fs";
 import { dirname, relative, sep } from "node:path";
+import { recordName, toolkitId } from "../catalog/gear.ts";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import { type Fact, type Facts, has, same } from "../meta/facts.ts";
@@ -19,10 +20,12 @@ import { gather, kindOf, type Kind } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
 import type { Gazetteer } from "../meta/places.ts";
+import { ORIGINS } from "../shared/client.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, stepper } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
+import { cameraOf as cameraName } from "../sync/record.ts";
 import { type Absent, type Sources, type Standing, standingsOf } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
 
@@ -55,6 +58,24 @@ export interface Stack {
   readonly camera?: string;
   /** The facts its RAW's Lightroom sidecar and its export disagree on. */
   readonly disagree?: readonly Fact[];
+  /** Its camera and lens as its record would name them, each with its Toolkit page if listed. */
+  readonly gear?: readonly Gear[];
+  /** People Lightroom named in its face regions that its Who tags don't have yet. */
+  readonly faces?: readonly string[];
+}
+
+/** A camera or lens, with where Toolkit shows it. */
+export interface Gear {
+  readonly kind: "camera" | "lens";
+  readonly name: string;
+  /** Its item on the site's Toolkit page; none for gear Toolkit doesn't list yet. */
+  readonly href?: string;
+}
+
+/** Pictures with the same pixels, by their paths. */
+export interface Duplicate {
+  readonly fingerprint: string;
+  readonly files: readonly string[];
 }
 
 /** The facts a sidecar and its export should agree on: those the app writes into both. */
@@ -111,6 +132,8 @@ export interface FolderView {
   /** Files an item or gallery has that the folder lacks. */
   readonly absent: readonly Absent[];
   readonly problems: readonly string[];
+  /** Pictures in the folder whose pixels another picture in the library has too. */
+  readonly duplicates: readonly Duplicate[];
 }
 
 /** How the app reads: its cached exiftool, gazetteer and ffprobe, and where standings come from. */
@@ -121,10 +144,35 @@ export interface Scanner {
   readonly gallery: Sources["gallery"];
 }
 
+/** A unit's camera and lens, as a record names them, each linked to Toolkit where it's listed. */
+export const gearOf = (unit: Unit): Gear[] => {
+  const info = unit.members.find((m) => m.info.model)?.info;
+  const lens = unit.members.find((m) => m.info.lens)?.info.lens;
+  const named: [Gear["kind"], string | undefined][] = [
+    ["camera", recordName(cameraName(info))],
+    ["lens", recordName(lens)],
+  ];
+  return named.flatMap(([kind, name]) => {
+    if (!name) return [];
+    const id = toolkitId(name);
+    return [{ kind, name, ...(id ? { href: `${ORIGINS.production}/toolkit/#${id}` } : {}) }];
+  });
+};
+
+/** The people a unit's face regions name that its Who tags lack. */
+export const facesOf = (unit: Unit, facts: Facts): string[] => {
+  const who = new Set(facts.who.map((w) => (w.split("|").at(-1) as string).toLowerCase()));
+  return [...new Set(unit.members.flatMap((m) => m.info.faces ?? []))].filter(
+    (f) => !who.has(f.toLowerCase()),
+  );
+};
+
 /** A stack from a unit. */
 const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): Stack => {
   const lead = unit.members[0] as Unit["members"][number];
   const facts = merged(unit);
+  const gear = gearOf(unit);
+  const faces = facesOf(unit, facts);
   return {
     id: lead.info.file,
     files: unit.members.map((m) => ({
@@ -140,6 +188,8 @@ const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): St
     ...(aloneOf(unit) ? { alone: aloneOf(unit) as string } : {}),
     ...(cameraOf(unit) ? { camera: cameraOf(unit) as string } : {}),
     ...(disagreeing(unit).length ? { disagree: disagreeing(unit) } : {}),
+    ...(gear.length ? { gear } : {}),
+    ...(faces.length ? { faces } : {}),
   };
 };
 
@@ -192,6 +242,7 @@ export const scanFolder = async (
   const standings = new Map<string, readonly Standing[]>();
   const absent: Absent[] = [];
   const problems: string[] = [];
+  const prints = new Map<string, string[]>();
   for (const [dir, own] of byFolder) {
     checkStop(job);
     /* oxlint-disable no-await-in-loop -- one exiftool, one folder at a time */
@@ -199,6 +250,9 @@ export const scanFolder = async (
     const got = await standingsOf(dir, read, sources);
     /* oxlint-enable no-await-in-loop */
     for (const [file, st] of Object.entries(got.files)) standings.set(file, st);
+    for (const u of read.uploads)
+      if (u.kind === "image" || u.kind === "video")
+        prints.set(u.fingerprint, [...(prints.get(u.fingerprint) ?? []), u.file]);
     if (isIn(dir, folder)) {
       absent.push(...got.absent);
       problems.push(...got.problems);
@@ -219,5 +273,8 @@ export const scanFolder = async (
     .filter((f) => kindOf(f) !== "other" && isIn(f, folder))
     .map((f) => `${relative(folder, f)}: exiftool could not read it`);
   const unsure = paired.unsure;
-  return { folder, stacks, kept, unsure, absent, problems };
+  const duplicates = [...prints]
+    .filter(([, own]) => own.length > 1 && own.some((f) => isIn(f, folder)))
+    .map(([fingerprint, own]) => ({ fingerprint, files: own.toSorted() }));
+  return { folder, stacks, kept, unsure, absent, problems, duplicates };
 };

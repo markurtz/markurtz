@@ -383,6 +383,66 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+/** A picture whose face regions name some people. */
+const faced = (name: string, faces: string[], who: string[] = [], color = "#303030") =>
+  photo(
+    join(lib, "trip"),
+    name,
+    {
+      ...CAMERA,
+      "XMP-lr:HierarchicalSubject": who,
+      "XMP-mwg-rs:RegionInfo": `{RegionList=[${faces.map((f) => `{Name=${f},Type=Face}`).join(",")}]}`,
+    },
+    { color },
+  );
+
+/** A file's Who tags as written. */
+const whoIn = (f: string) =>
+  fileTags(f, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"];
+
+describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("lists each face, tags the pictures chosen, and leaves the rest", async () => {
+    const a = await faced("a.jpg", ["Ana", "Cy"], [], "#310000");
+    const b = await faced("b.jpg", ["Ana"], [], "#320000");
+    await faced("c.jpg", ["Ana"], ["Who|Family|Ana"], "#330000");
+    const faces = (await ask("/api/faces")).json;
+    expect(faces).toEqual([
+      { name: "Ana", untagged: [a, b], tagged: 1, paths: ["Family|Ana"] },
+      { name: "Cy", untagged: [a], tagged: 0, paths: [] },
+    ]);
+    const preview = await ask("/api/faces/tag", { name: "ana", tag: "who|Family|Ana" });
+    expect(preview.json).toMatchObject({
+      title: "Who › Family › Ana for 2 pictures of ana",
+      choose: true,
+      pictures: true,
+    });
+    expect(preview.json.changes.map((c: { key: string }) => c.key)).toEqual([
+      `${a}\u0000who`,
+      `${b}\u0000who`,
+    ]);
+    // Only the pictures left checked are written.
+    const done = await ask(`/api/previews/${preview.json.id}/write`, { accept: [`${b}\u0000who`] });
+    expect(done.json.written).toBe(1);
+    expect(whoIn(a)).toBeUndefined();
+    expect(whoIn(b)).toBe("Who|Family|Ana");
+    expect((await ask("/api/faces")).json[0]).toMatchObject({
+      name: "Ana",
+      untagged: [a],
+      tagged: 2,
+    });
+    // Unchecking every picture writes nothing.
+    const again = await ask("/api/faces/tag", { name: "Ana", tag: "who|Family|Ana", files: [a] });
+    expect((await ask(`/api/previews/${again.json.id}/write`, { accept: [] })).json.error).toBe(
+      "accept a change to write",
+    );
+    // Written whole when nothing is chosen.
+    expect((await ask(`/api/previews/${again.json.id}/write`, {})).json.written).toBe(1);
+    expect((await ask("/api/faces/tag", { name: "Ana", tag: "who|Ana" })).json.error).toBe(
+      "no picture of Ana is left to tag",
+    );
+  });
+});
+
 describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("counts every level, and the people's releases", async () => {
     const [a] = await pictures();
@@ -500,8 +560,8 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(
       tagEdits(
         [
-          { files: ["1.jpg"], facts },
-          { files: ["2.jpg"], facts: { ...noFacts(), what: ["a"] } },
+          { files: ["1.jpg"], facts, faces: [] },
+          { files: ["2.jpg"], facts: { ...noFacts(), what: ["a"] }, faces: [] },
         ],
         { verb: "retire", tags: ["a"] },
       ),
@@ -510,8 +570,60 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       { files: ["2.jpg"], clear: ["what"] },
     ]);
     expect(
-      tagsOf([{ files: ["k.jpg"], facts: { ...noFacts(), keywords: ["Snow", "snow"] } }]).keywords,
+      tagsOf([{ files: ["k.jpg"], facts: { ...noFacts(), keywords: ["Snow", "snow"] }, faces: [] }])
+        .keywords,
     ).toEqual([{ tag: "Snow", pictures: 1 }]);
+  });
+});
+
+describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("makes a folder's sheet, and previews one applied back", async () => {
+    const [a] = await pictures();
+    const trip = join(lib, "trip");
+    const made = await ask("/api/sheets", { folder: trip, format: "csv" });
+    expect(made.json.rows).toBe(2);
+    expect(made.json.text).toContain("IMG_0001.jpg");
+    expect((await ask("/api/sheets", { folder: trip, format: "yaml" })).json.text).toContain(
+      "- file: IMG_0001.jpg",
+    );
+    const edited = (made.json.text as string).replace(",Old,", ",From a sheet,");
+    const preview = await ask("/api/sheets/apply", {
+      folder: trip,
+      name: "trip.csv",
+      text: edited,
+    });
+    expect(preview.json.title).toBe("Sheet trip.csv");
+    expect(preview.json.changes).toContainEqual(
+      expect.objectContaining({ file: a, field: "title", to: "From a sheet" }),
+    );
+    await ask(`/api/previews/${preview.json.id}/write`, {});
+    expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From a sheet");
+    // A row outside the library, a sheet of another kind, and a folder outside it are refused.
+    const away = scratch();
+    await photo(away, "x.jpg", {});
+    expect(
+      (
+        await ask("/api/sheets/apply", {
+          folder: trip,
+          name: "trip.csv",
+          text: `file\n${join(away, "x.jpg")}\n`,
+        })
+      ).json.error,
+    ).toContain("is not in the library");
+    // Refused before it's read, even when it isn't there at all.
+    expect(
+      (
+        await ask("/api/sheets/apply", {
+          folder: trip,
+          name: "trip.csv",
+          text: "file\n../../nowhere/x.jpg\n",
+        })
+      ).json.error,
+    ).toContain("is not in the library");
+    expect(
+      (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
+    ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');
+    expect((await ask("/api/sheets", { folder: away, format: "csv" })).status).toBe(400);
   });
 });
 

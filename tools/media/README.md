@@ -11,10 +11,14 @@ Mark's media tools, run on his machine and never deployed: the media app, a loca
 
 `media` (on PATH anywhere in the repo, through mise) starts the app on `127.0.0.1:5180` and opens it in the browser; `--port` picks another port, `--no-open` only prints the address, and `--dev` starts with jobs on the dev bucket and client Worker (the Dev switch in the top bar does the same, and turns it amber).
 
-- **Library.** The folders it shows and the Google Maps Timeline exports it reads are `MEDIA_LIBRARY` and `MEDIA_TIMELINE` in the repo's `.env`, each paths joined by colons. The app changes only those two lines.
+- **Library.** The folders it shows and the Google Maps Timeline exports it reads are `MEDIA_LIBRARY` and `MEDIA_TIMELINE` in the repo's `.env`, each paths joined by colons. The app changes only those two lines. `MEDIA_ENV` names another file to read them from instead; only the end-to-end test sets it.
 - **Safety.** It answers only on 127.0.0.1, to a Host of 127.0.0.1 or localhost, so no other machine or web page reaches it. The address it prints carries a key made for that launch, which the page trades for a SameSite cookie; it sends no CORS headers. It reads and serves files inside the library's folders only, and upload keys stay in `.env`, out of the page.
 - **Cache.** Each folder it reads gets a `.media-cache/`: what exiftool and ffprobe said of each file, by its size and time, in SQLite, and its thumbnails (a picture's pixels, a RAW's or HEIC's embedded preview, a film's first frame, a PDF's first page). Every job skips it as a hidden folder. Each library folder's cache also keeps the history of the app's writes (`log.jsonl`), which Undo reads: deleting a cache loses time, and that folder's undo history.
 - **Stacks and statuses.** A folder shows every file beneath it, a RAW stacked with its exports and a Live Photo's still with its video, grouped by day. Each stack stands with each place it goes (the items its `.media.yaml` names, else the item with its pictures): Out of sync (changed, deselected, missing), Local (not selected, blocked with each reason, ready) or Online (public, client, draft), the most urgent shown on the grid. They come from the records and each gallery's `gallery.json`, matched as a sync matches them; the host itself isn't checked.
+- **Editing.** Tags, place, time and words for the files picked, a fix, a sheet, Lightroom's face names and an undo all open the same review first: what changes in which file, with linked guesses (a place's coordinates and names, a time and its zone) accepted together. Nothing is written until it's accepted, and a file changed since the review is refused. The history lists every write by day, and Undo reviews putting each file back; a field changed since stays as it is.
+- **Inspector.** A stack's camera and lenses link to the site's Toolkit (or say Toolkit doesn't list them yet), and names Lightroom gave faces that aren't among its Who tags can be added as Who, by the path the library already tags that name with.
+- **Faces.** The Faces panel lists every name Lightroom's face regions give across the library, with how many pictures still lack it. For one, it tags every such picture, as the face's Who path, its name, or any tag in any group, and the review shows each picture to keep or leave out.
+- **Duplicates and sheets.** Files with the same pixels as another in the library, by the fingerprint a sync uses, are listed in the sidebar. The Sheets panel downloads the folder's sheet as CSV or YAML, and applying an edited one opens its review.
 - **Watching.** A change in the library's folders rereads the folder shown.
 - **Keys.** Arrows move (Shift selects as it goes), Space previews, T, P, K and A open tags, place, time and words, ⌘A selects the day, / searches, and ? lists them.
 
@@ -26,12 +30,12 @@ Every job is a function that takes what it is asked and a `Job` (`src/shared/job
 
 ### Fixing files
 
-`fixFiles`, `showFiles`, `makeSheet` and `applySheet` work on files on this machine. They never take a destination, never go online and never upload.
+`fixFiles`, `showFiles`, `makeSheet`, `planSheet` and `writeEdits` work on files on this machine. They never take a destination, never go online and never upload.
 
 - **What a fix fills.** Capture time and its zone (a shift, a zone, a pair of photos that gives a camera's clock drift, or worked out from a track), a place for files with none (from a GPX track or a Google Maps Timeline export, then the same camera's neighbors by file number, then neighbors by time, then a town given), town, state and country from exiftool's own offline list of towns, tags (`what|animals|penguin;scene|ice`), and title, headline, caption, alt text, creator, credit, copyright and model release. `only` runs only some of times, places, tags, words and format. When unsure it writes its best guess and lists it with the reason.
 - **Rounds.** A place found can give a zone, and a zone a time, which can lend a place to a neighbor: the fix runs in rounds until nothing changes, five at most. A fact that comes back to an earlier value is listed as a conflict. With `rezone`, a zone from the place replaces the recorded one and the moment stays the same, so the wall time moves; a Timeline export's zones fill in the zone of a photo that has none.
 - **Pairs are one picture.** A RAW and a JPEG of the same name, a Live Photo's still and video, and an original RAW with its exports from another folder of the same run (by name, then by capture time and camera) get the same facts. Where they disagree, the export's facts win. A RAW's Lightroom sidecar (`IMG_0001.xmp`) is read over the RAW and written too; a fix never makes one.
-- **Sheets.** One row per picture, as CSV or YAML: `file`, `guess`, `taken`, `zone`, `town`, `state`, `country`, `title`, `headline`, `caption`, `alt`, `creator`, `credit`, `copyright`, `release`, `who`, `what`, `scene`, `rating`, `label`, and `also` (its paired files). A blank cell leaves a fact alone, a single `-` clears it, and several tags go in one cell split by `;`.
+- **Sheets.** One row per picture, as CSV or YAML: `file`, `guess`, `taken`, `zone`, `town`, `state`, `country`, `title`, `headline`, `caption`, `alt`, `creator`, `credit`, `copyright`, `release`, `who`, `what`, `scene`, `rating`, `label`, and `also` (its paired files). A blank cell leaves a fact alone, a single `-` clears it, and several tags go in one cell split by `;`. `planSheet` reads a sheet back into the same plan an edit makes, so the app reviews it before `writeEdits` writes it.
 
 ### Items and records
 
@@ -69,7 +73,7 @@ The catalog's jobs (`newItem`, `listItems`, `showItem`, `setItem`, `switchItem`,
 
 ```bash
 mise run test --block media                       # in memory, then the jobs on a copy of the repo
-MEDIA_E2E=1 mise run test --block media --e2e     # by hand: a sample gallery on the dev bucket and dev.markurtz.com
+MEDIA_E2E=1 mise run test --block media --e2e     # by hand: the app in Chromium, and a sample gallery on the dev bucket and dev.markurtz.com
 ```
 
 `format`, `lint`, `scan`, `setup` and `clean` do what they do everywhere; there are no other tasks.

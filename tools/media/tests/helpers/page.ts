@@ -92,6 +92,7 @@ export const TRIP: FolderView = {
   unsure: ["g.jpg and h.jpg may be one picture"],
   absent: [{ to: ANT, name: "gone.jpg" }],
   problems: ["e.jpg: an export with no original"],
+  duplicates: [],
 };
 
 /** The page's news stream, which a test speaks into. */

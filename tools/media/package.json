@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
+    "@playwright/test": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "catalog:",

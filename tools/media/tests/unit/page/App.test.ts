@@ -379,6 +379,7 @@ const undoPreview = (id: string, title: string) => ({
   rounds: 0,
   skipped: [],
   held: [],
+  pictures: false,
 });
 
 /** The trip with a camera and a disagreement on its first picture. */
@@ -407,6 +408,7 @@ const withEdits = (): void => {
       rounds: 0,
       skipped: [],
       held: [],
+      pictures: false,
     },
   ];
   routes["POST /previews/1/write"] = () => [
@@ -563,6 +565,89 @@ describe("editing", { tags: ["smoke"] }, () => {
     const drawer = await screen.findByRole("dialog", { name: "History" });
     fireEvent.click(await within(drawer).findByRole("button", { name: "Undo" }));
     expect(await within(drawer).findByText("Tags for a.jpg was undone already")).toBeTruthy();
+  });
+
+  test("links gear to Toolkit, adds Lightroom's faces as Who, and picks a duplicate", async () => {
+    withEdits();
+    routes["GET /folder"] = () => [
+      200,
+      {
+        ...TRIP,
+        stacks: TRIP.stacks.map((s, n) =>
+          n
+            ? s
+            : Object.assign({}, s, {
+                gear: [
+                  {
+                    kind: "camera",
+                    name: "EOS R8",
+                    href: "https://markurtz.com/toolkit/#cameras-eos-r8",
+                  },
+                  { kind: "lens", name: "Odd 50mm" },
+                ],
+                faces: ["Ana", "Ben"],
+              }),
+        ),
+        duplicates: [
+          { fingerprint: "f1", files: ["/pics/trip2/z.jpg", "/pics/trip/c.jpg"] },
+          { fingerprint: "f2", files: ["/pics/trip/gone.jpg", "/pics/trip/zz.jpg"] },
+        ],
+      },
+    ];
+    await openTrip();
+    fireEvent.click(screen.getByRole("button", { name: "z.jpg, c.jpg: the same pixels" }));
+    expect(pressed()).toEqual(["c.jpg"]);
+    fireEvent.click(screen.getByRole("button", { name: "gone.jpg, zz.jpg: the same pixels" }));
+    expect(pressed()).toEqual(["c.jpg"]);
+    fireEvent.click(tile("a.jpg"));
+    const gear = screen.getByRole("list", { name: "Gear" });
+    expect(within(gear).getByRole("link", { name: "EOS R8" }).getAttribute("href")).toBe(
+      "https://markurtz.com/toolkit/#cameras-eos-r8",
+    );
+    expect(within(gear).getByText("Odd 50mm").title).toBe(
+      "Toolkit doesn't list it yet: a sync adds it",
+    );
+    expect(screen.getByText("Lightroom's faces name Ana, Ben.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add as Who" }));
+    expect(await screen.findByRole("dialog", { name: "Who for a.jpg" })).toBeTruthy();
+    expect(calls.at(-1)?.body).toEqual({
+      title: "Who for a.jpg",
+      edits: [{ files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"], add: ["who|Ana", "who|Ben"] }],
+    });
+  });
+
+  test("says why faces couldn't be added", async () => {
+    withEdits();
+    routes["GET /folder"] = () => [
+      200,
+      {
+        ...TRIP,
+        stacks: TRIP.stacks.map((s, n) => (n ? s : Object.assign({}, s, { faces: ["Ana"] }))),
+      },
+    ];
+    routes["POST /edits"] = () => [400, { error: "a.jpg changed" }];
+    // Ana goes by two paths already: each is offered, never a new flat one.
+    routes["GET /tags"] = () => [
+      200,
+      {
+        who: [
+          { tag: "Family|Ana", pictures: 3 },
+          { tag: "Friends|Ana", pictures: 1 },
+        ],
+        what: [],
+        scene: [],
+        keywords: [],
+        people: [],
+      },
+    ];
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add as Family › Ana" }));
+    expect(screen.getByRole("button", { name: "Add as Friends › Ana" })).toBeTruthy();
+    expect(await screen.findByText("a.jpg changed")).toBeTruthy();
+    expect(calls.findLast((c) => c.path === "/edits")?.body).toMatchObject({
+      edits: [expect.objectContaining({ add: ["who|Family|Ana"] })],
+    });
   });
 
   test("edits many pictures at once", async () => {

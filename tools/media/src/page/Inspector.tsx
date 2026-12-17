@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { type Previewed, type Stack, thumbUrl } from "./api.ts";
-import { Editor } from "./Editors.tsx";
+import { answer, api, type Previewed, type Stack, thumbUrl } from "./api.ts";
+import { filesOf, named } from "./edit.ts";
+import { Editor, usePreviewing } from "./Editors.tsx";
 import { dayText, groupOf, label } from "./model.ts";
 import { Empty } from "./Overlays.tsx";
 
@@ -67,9 +69,77 @@ const Card = ({ stack }: { readonly stack: Stack }) => (
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {stack.gear && (
+        <ul className="gear" aria-label="Gear">
+          {stack.gear.map((g) => (
+            <li key={g.kind}>
+              {g.href ? (
+                <a href={g.href} target="_blank" rel="noreferrer" title="On the site's Toolkit">
+                  {g.name}
+                </a>
+              ) : (
+                <span title="Toolkit doesn't list it yet: a sync adds it">{g.name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   </div>
 );
+
+/** People Lightroom named in a picture's faces that its Who tags lack, to add as Who tags. */
+const Faces = (props: {
+  readonly stack: Stack;
+  readonly faces: readonly string[];
+  readonly onPreview: (preview: Previewed) => void;
+}) => {
+  const run = usePreviewing(props.onPreview);
+  const known = useQuery({ queryKey: ["tags"], queryFn: () => answer(api.tags.$get()) });
+  // A name the library already tags under a longer path keeps that path.
+  const pathsOf = (face: string): string[] => {
+    const paths = (known.data?.who ?? [])
+      .map((t) => t.tag)
+      .filter((t) => (t.split("|").at(-1) as string).toLowerCase() === face.toLowerCase());
+    return paths.length ? paths : [face];
+  };
+  const add = (paths: readonly string[]): void =>
+    run.edit(`Who for ${named([props.stack])}`, [
+      { files: filesOf(props.stack), add: paths.map((p) => `who|${p}`) },
+    ]);
+  const choices = props.faces.map((f) => [f, pathsOf(f)] as const);
+  const plain = choices.every(([, paths]) => paths.length === 1);
+  return (
+    <div className="callout faces">
+      <span>Lightroom's faces name {props.faces.join(", ")}.</span>
+      {plain ? (
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={run.pending}
+          onClick={() => add(choices.map(([, paths]) => paths[0] as string))}
+        >
+          Add as Who
+        </button>
+      ) : (
+        choices.flatMap(([, paths]) =>
+          paths.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="btn btn--sm"
+              disabled={run.pending}
+              onClick={() => add([p])}
+            >
+              Add as {p.replaceAll("|", " › ")}
+            </button>
+          )),
+        )
+      )}
+      {run.error && <p className="problem">{run.error.message}</p>}
+    </div>
+  );
+};
 
 /** Several pictures at the top: a few thumbnails, and how many. */
 const Many = ({ stacks }: { readonly stacks: readonly Stack[] }) => (
@@ -178,6 +248,9 @@ export const Inspector = (props: {
               <p className="callout warn">
                 The RAW's Lightroom sidecar says otherwise about {off.join(", ")}.
               </p>
+            )}
+            {sec.id === "tags" && one.faces && (
+              <Faces stack={one} faces={one.faces} onPreview={props.onPreview} />
             )}
             {editor(sec.id) || (
               <dl>

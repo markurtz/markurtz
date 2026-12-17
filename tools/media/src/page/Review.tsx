@@ -3,7 +3,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { answer, api, type Previewed, type Written } from "./api.ts";
+import { answer, api, type Previewed, thumbUrl, type Written } from "./api.ts";
 import { label, lastName } from "./model.ts";
 import { Dialog } from "./Overlays.tsx";
 
@@ -90,13 +90,17 @@ export const Review = (props: {
               checked={all}
               onChange={() => setAccept(new Set(all ? [] : keys))}
             />
-            Accept every guess
+            {preview.pictures ? "Select every picture" : "Accept every guess"}
           </label>
         )}
       </header>
       <div className="review-body">
         {byFile(preview.changes).map(([file, changes]) => (
           <section key={file}>
+            {/* A picture's own file shows it; its paired files go under it. */}
+            {preview.pictures && changes[0]?.key.startsWith(`${file}\u0000`) && (
+              <img className="review-thumb" src={thumbUrl(file, "thumb")} alt="" />
+            )}
             <h3 title={file}>{lastName(file)}</h3>
             <ul className="changes">
               {changes.map((c) => (
@@ -131,6 +135,7 @@ export const Review = (props: {
         ))}
         {/* What is still missing matters to the fixer's guesses, not to an edit by hand. */}
         {preview.choose &&
+          !preview.pictures &&
           preview.gaps.map((g) => (
             <p key={g.file} className="muted">
               {lastName(g.file)} still has no {g.facts.join(", ")}.

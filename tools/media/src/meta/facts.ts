@@ -116,6 +116,8 @@ export interface FileInfo {
   readonly model?: string;
   readonly lens?: string;
   readonly serial?: string;
+  /** The people Lightroom named in the picture's face regions. */
+  readonly faces?: readonly string[];
   /** The capture time in UTC, for a video that keeps only that. */
   readonly utc?: string;
   /** Apple's id tying a Live Photo's still to its video. */
@@ -196,6 +198,7 @@ export const READ_TAGS = [
   "-XMP-plus:ModelReleaseStatus",
   "-XMP-xmp:CreatorTool",
   "-XMP-xmp:Label",
+  "-XMP-mwg-rs:RegionInfo",
   "-Keys:CreationDate",
   "-Keys:ContentIdentifier",
   "-Apple:ContentIdentifier",
@@ -377,8 +380,30 @@ export const readRow = (row: Row): Read => {
     ...opt("profile", text(row["ICC_Profile:ProfileDescription"])),
     ...opt("author", text(row["PDF:Author"])),
     ...opt("software", first(row, ["XMP-xmp:CreatorTool"])?.[0]),
+    ...opt("faces", facesOf(row)),
   };
   return { info, facts, sources };
+};
+
+/** A region as exiftool reads Lightroom's region list, read whole so each name keeps its type. */
+interface Region {
+  readonly Name?: unknown;
+  readonly Type?: unknown;
+}
+
+/** The names of a picture's face regions, as Lightroom keeps them; none for a picture with none. */
+const facesOf = (row: Row): string[] | undefined => {
+  const info = row["XMP-mwg-rs:RegionInfo"] as { RegionList?: readonly Region[] } | undefined;
+  const faces = [
+    ...new Set(
+      (info?.RegionList ?? []).flatMap((r) =>
+        typeof r.Name === "string" && r.Name.trim() && (r.Type ?? "Face") === "Face"
+          ? [r.Name.trim()]
+          : [],
+      ),
+    ),
+  ];
+  return faces.length ? faces : undefined;
 };
 
 /** `{ key: value }`, or nothing when the value is missing (for optional fields). */
