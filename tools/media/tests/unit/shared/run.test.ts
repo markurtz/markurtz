@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// What every command's run shares.
+// What every job shares.
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { UsageError } from "../../../src/shared/args.ts";
-import { paths, text, texts, withExifTool } from "../../../src/shared/run.ts";
+import { describe, expect, test, vi } from "vitest";
+import { byOf, checkStop, InputError, stepper } from "../../../src/shared/job.ts";
+import { existing, withExifTool } from "../../../src/shared/run.ts";
+import { andList, count } from "../../../src/shared/words.ts";
 import { scratch } from "../../helpers/media.ts";
 
 describe("run", { tags: ["sanity"] }, () => {
-  test("flag values", () => {
-    expect(text({ a: "x", b: true }, "a")).toBe("x");
-    expect(text({ b: true }, "b")).toBeUndefined();
-    expect(texts({ a: ["x"] }, "a")).toEqual(["x"]);
-    expect(texts({ a: "x" }, "a")).toEqual([]);
-  });
-
   test("paths must be given and must exist", () => {
     const d = scratch();
-    expect(paths([d], "h")).toEqual([d]);
-    expect(() => paths([], "h", "sheet")).toThrow(new UsageError("name the sheet", "h"));
-    expect(() => paths([join(d, "nope")], "h")).toThrow(/no such file or folder/);
+    expect(existing([d])).toEqual([d]);
+    expect(() => existing([], "sheet")).toThrow(new InputError("name the sheet"));
+    expect(() => existing([join(d, "nope")])).toThrow(/no such file or folder/);
   });
 
   test("one exiftool for the work, stopped after, even when the work fails", async () => {
@@ -28,5 +22,34 @@ describe("run", { tags: ["sanity"] }, () => {
       true,
     );
     await expect(withExifTool(() => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
+  });
+});
+
+describe("job", { tags: ["smoke"] }, () => {
+  test("a job is recorded as the app unless it says", () => {
+    expect(byOf({}, "sync")).toBe("media app: sync");
+    expect(byOf({ by: "test" }, "sync")).toBe("test");
+  });
+
+  test("steps report progress and stop when asked", () => {
+    const progress = vi.fn<(done: number, total: number, label: string) => void>();
+    const stop = new AbortController();
+    const step = stepper({ progress, signal: stop.signal }, 2);
+    step("a.jpg");
+    expect(progress).toHaveBeenCalledWith(1, 2, "a.jpg");
+    stop.abort(new Error("stopped"));
+    expect(() => step("b.jpg")).toThrow("stopped");
+    expect(() => checkStop({})).not.toThrow();
+    stepper({}, 1)("quiet");
+  });
+});
+
+describe("words", { tags: ["smoke"] }, () => {
+  test("lists and counts", () => {
+    expect(andList([])).toBe("");
+    expect(andList(["A"])).toBe("A");
+    expect(andList(["A", "B", "C"])).toBe("A, B and C");
+    expect(count(1, "file")).toBe("1 file");
+    expect(count(2, "copy", "copies")).toBe("2 copies");
   });
 });

@@ -6,11 +6,11 @@
  * with, the address the links open, and the client Worker's KV namespace (the revoked list and the
  * shares). Nothing about a client enters the repo.
  *
- * With `MEDIA_DRIVER=r2` it is the real bucket, secret and namespace (`--dev`: the dev ones, which
+ * With `MEDIA_DRIVER=r2` it is the real bucket, secret and namespace (a dev job: the dev ones, which
  * only ever hold sample galleries); KV is reached through wrangler, so it needs `wrangler login`
  * once. Otherwise everything is local: the bucket is a folder (`MEDIA_CLIENT_DIR`, or
  * tools/media/.clients), KV is a JSON file in it, links are signed with LOCAL_SECRET. The local
- * client Worker keeps its own bucket, so those links open nothing: they are for trying the commands.
+ * client Worker keeps its own bucket, so those links open nothing: they are for trying the app.
  *
  * @module
  */
@@ -189,9 +189,6 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
   };
   /* v8 ignore stop */
 };
-
-/** `--dev` for a follow-up command when a run used the dev bucket, so a hint never aims at production. */
-export const devFlag = (client: Pick<Client, "dev">): string => (client.dev ? " --dev" : "");
 
 /** A JSON file from the bucket; undefined when it is missing. */
 export const readJson = async <T>(storage: Storage, key: string): Promise<T | undefined> => {

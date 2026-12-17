@@ -2,11 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media catalog new <kind> [path] --from <folder>`: makes an item, filled from its files: its
- * title from the folder's name, its dates and towns from the files, its camera and lenses, and the
- * tags its files share. It shows everything and asks once. An album or a project gets a new file
- * of its own, with each fact it can't know marked for Mark to write before the release; every
- * other kind is written by hand first, and gets only its record here.
+ * Making items, filled from their files.
  *
  * @module
  */
@@ -24,17 +20,14 @@ import {
 import { gather, kindOf } from "../meta/files.ts";
 import { readFiles } from "../meta/engine.ts";
 import type { Read } from "../meta/facts.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { goAhead } from "../shared/ask.ts";
-import { andList, count, EXIT } from "../shared/output.ts";
-import { paths, text, withExifTool } from "../shared/run.ts";
+import { byOf, InputError, type Job } from "../shared/job.ts";
+import { andList } from "../shared/words.ts";
+import { existing, withExifTool } from "../shared/run.ts";
 import { contentDir } from "../shared/site.ts";
 import { cameraOf } from "../sync/record.ts";
 import { recordName } from "./gear.ts";
 import { itemFileOf, lastOrder, writeItemFile } from "./items.ts";
 import { emptyRecord, readRecord, recordPath, withRun, writeRecord } from "./records.ts";
-
-const HINT = "media catalog new --help";
 
 /** What a folder's files say about the item they make. */
 export interface FolderFacts {
@@ -229,108 +222,117 @@ const projectTags = (): string[] => {
   return labels.projects?.tag ?? [];
 };
 
-/** The short name a command's words give an item of a kind, or the folder's. */
+/** The short name an item gets: the one given (or a page path's), or its title's. */
 const slugFor = (kind: ItemKind, word: string | undefined, title: string): string => {
   if (word !== undefined) {
     const at = parseItemPath(word);
     if (at && at.kind !== kind)
-      throw new UsageError(`${word} is a ${at.kind}'s page path, not a ${kind}'s`, HINT);
+      throw new InputError(`${word} is a ${at.kind}'s page path, not a ${kind}'s`);
     const slug = at?.slug ?? word;
-    if (!SLUG.test(slug))
-      throw new UsageError(`"${word}" is not a short name such as burning-man`, HINT);
+    if (!SLUG.test(slug)) throw new InputError(`"${word}" is not a short name such as burning-man`);
     return slug;
   }
   const slug = slugOf(title);
-  if (!slug) throw new UsageError("name the item, or give --from a folder to name it after", HINT);
+  if (!slug) throw new InputError("name the item, or give a folder to name it after");
   return slug;
 };
 
-/** Reads the files of `--from`. */
+/** Reads a folder's files, RAWs left out, for what they say about their item. */
 const readFolder = async (folder: string): Promise<FolderFacts> => {
   const files = gather([folder]).filter((f) => kindOf(f) !== "raw");
   const { reads } = await withExifTool((tool) => readFiles(tool, files));
   return folderFacts(folder, reads);
 };
 
-const run = async (ctx: Context): Promise<number> => {
-  const { output, flags, words } = ctx;
-  const [kindWord, pathWord, ...extra] = words;
-  if (extra.length) throw new UsageError(`one item at a time, not ${extra.join(" ")}`, HINT);
-  const kind = ITEM_KINDS.find((k) => k === kindWord);
-  if (!kind)
-    throw new UsageError(
-      `name the kind first: ${ITEM_KINDS.filter((k) => k !== "gallery" && k !== "experiment").join(", ")}`,
-      HINT,
-    );
-  if (kind === "gallery")
-    throw new UsageError("client galleries are made by sync, with --to gallery", HINT);
-  if (kind === "experiment") throw new UsageError("Lab experiments have no pages yet", HINT);
-  const from = text(flags, "from");
-  const folder = from === undefined ? undefined : (paths([from], HINT, "folder")[0] as string);
+/** The kinds an item can be made as: galleries come from a sync, and experiments have no pages. */
+export const NEW_KINDS = ITEM_KINDS.filter((k) => k !== "gallery" && k !== "experiment");
+
+/** An item to make. */
+export interface NewInput {
+  readonly kind: string;
+  /** Its short name or page path; the folder's or title's otherwise. */
+  readonly name?: string;
+  /** The folder its files are in: its title, dates, places and camera come from them. */
+  readonly from?: string;
+  /** Its title; the folder's name otherwise. */
+  readonly title?: string;
+  /** A project's tags. */
+  readonly tags?: readonly string[];
+  /** Keep it off every page until it is switched live. */
+  readonly draft?: boolean;
+}
+
+/** An item made, or with `dryRun` to be made. */
+export interface Made {
+  readonly path: string;
+  readonly draft: boolean;
+  /** Its record's file. */
+  readonly record: string;
+  /** Its own file, made or kept. */
+  readonly item: string | undefined;
+  /** The new file's facts, for an album or project made here. */
+  readonly facts: Record<string, unknown> | undefined;
+  /** What its folder's files say. */
+  readonly folder: FolderFacts | undefined;
+  readonly made: boolean;
+}
+
+/**
+ * Makes an item, filled from its files: its title from the folder's name, its dates and towns
+ * from the files, its camera and lenses, and the tags its files share. An album or a project gets
+ * a new file of its own, with each fact it can't know marked for Mark to write before the release;
+ * every other kind is written by hand first, and gets only its record here.
+ *
+ * @throws InputError for an item that can't be made as asked.
+ */
+export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => {
+  const kind = NEW_KINDS.find((k) => k === input.kind);
+  if (!kind) throw new InputError(`the kinds an item can be made as are ${NEW_KINDS.join(", ")}`);
+  const folder =
+    input.from === undefined ? undefined : (existing([input.from], "folder")[0] as string);
   const facts = folder ? await readFolder(folder) : undefined;
-  const title = text(flags, "title") ?? facts?.title ?? "";
-  const slug = slugFor(kind, pathWord, title);
+  const title = input.title ?? facts?.title ?? "";
+  const slug = slugFor(kind, input.name, title);
   const path = itemPath(kind, slug);
-  if (readRecord(path))
-    throw new Error(`${path} has a record already: change it with media catalog set ${path}`);
-  const tags = (text(flags, "tags") ?? "")
-    .split(/[,;]/)
-    .map((t) => t.trim())
-    .filter(Boolean);
+  if (readRecord(path)) throw new InputError(`${path} has a record already`);
+  const tags = input.tags ?? [];
   const file = itemFileOf({ kind, slug });
   const makes = (kind === "album" || kind === "project") && file && !existsSync(file);
   if (!makes && (!file || !existsSync(file)))
-    throw new Error(
-      `${path} has no ${kind} yet: write ${file ?? `its folder in posts/ (<yyyy-mm>-${slug}/index.mdx)`} first, then run this again`,
+    throw new InputError(
+      `${path} has no ${kind} yet: write ${file ?? `its folder in posts/ (<yyyy-mm>-${slug}/index.mdx)`} first`,
     );
   if (kind === "album" && !facts)
-    throw new UsageError("a new album needs --from <folder>, to fill its facts", HINT);
+    throw new InputError("a new album needs the folder its files are in, to fill its facts");
   if (makes && kind === "album" && !facts?.first)
-    throw new Error(
-      `the files in ${from} have no capture times, which an album's dates come from: fix them with media meta fix ${from}`,
+    throw new InputError(
+      `the files in ${input.from} have no capture times, which an album's dates come from: fix their times first`,
     );
   if (tags.length && kind !== "project")
-    throw new UsageError(`--tags is for projects; a ${kind}'s tags come from its files`, HINT);
+    throw new InputError(`tags are given for projects; a ${kind}'s tags come from its files`);
   const allowed = kind === "project" ? projectTags() : [];
   const unknown = tags.filter((t) => !allowed.includes(t));
   if (unknown.length)
-    throw new UsageError(
+    throw new InputError(
       `unknown project tag ${unknown.map((t) => `"${t}"`).join(", ")}: use ${allowed.join(", ")}`,
-      HINT,
     );
-  const draft = flags["draft"] === true;
+  const draft = input.draft === true;
   const itemFacts =
     !makes || !file
       ? undefined
       : kind === "album"
         ? albumFacts(slug, title, facts as FolderFacts, lastOrder("album"))
         : projectFacts(title || slug, facts, tags, lastOrder("project"));
-
-  output.line(`${path}${draft ? " (draft)" : ""}`);
-  output.line(`  record  ${recordPath(path)} (new)`);
-  output.line(`  item    ${file} (${itemFacts ? "new" : "kept as it is"})`);
-  for (const [k, v] of Object.entries(itemFacts ?? {}))
-    output.line(`    ${k}: ${Array.isArray(v) ? v.join(", ") : JSON.stringify(v)}`);
-  if (facts) {
-    output.line(
-      `  from    ${count(facts.files, "file")}${facts.cover ? `, cover ${facts.cover}` : ""}${
-        facts.towns.length ? `, ${count(facts.towns.length, "town")}` : ""
-      }`,
-    );
-    if (facts.tags.length)
-      output.line(
-        `  tags    ${facts.tags
-          .slice(0, 8)
-          .map(([t, n]) => `${t} (${n})`)
-          .join(", ")}`,
-      );
-  }
-  const result = { path, draft, record: recordPath(path), item: file, facts: itemFacts };
-  if (!(await goAhead(ctx, `Make ${path}?`))) {
-    output.summary(flags["dry-run"] === true ? "Dry run: nothing was written." : "Nothing made.");
-    output.result({ ...result, made: false });
-    return EXIT.ok;
-  }
+  const made = (done: boolean): Made => ({
+    path,
+    draft,
+    record: recordPath(path),
+    item: file,
+    facts: itemFacts,
+    folder: facts,
+    made: done,
+  });
+  if (job.dryRun === true) return made(false);
   if (itemFacts && file)
     writeItemFile(
       file,
@@ -339,33 +341,7 @@ const run = async (ctx: Context): Promise<number> => {
     );
   writeRecord(
     path,
-    withRun(emptyRecord(kind, draft), ctx.line ?? "media catalog new", [
-      `made${draft ? " as a draft" : ""}`,
-    ]),
+    withRun(emptyRecord(kind, draft), byOf(job, "new"), [`made${draft ? " as a draft" : ""}`]),
   );
-  output.summary(
-    `Made ${path}${draft ? " as a draft" : ""}. Its files go up with: media sync ${from ?? "<folder>"} --to ${path}`,
-  );
-  output.result({ ...result, made: true });
-  return EXIT.ok;
-};
-
-export const newCommand: Command = {
-  name: "new",
-  summary: "Make an item, filled from its files, and ask once",
-  usage: "<kind> [path] --from <folder>",
-  flags: {
-    from: { value: "folder", help: "The files it is made from: title, dates, places and camera" },
-    title: { help: "Its title; the folder's name otherwise", value: "words" },
-    tags: { value: "tags", help: "A project's tags, split by commas" },
-    draft: { help: "Keep it off every page until `media catalog live`" },
-  },
-  more: [
-    "Kinds: album, project, recipe, talk, paper, post. An album or a project gets a new file;",
-    "a recipe, talk, paper or post is written by hand first and gets its record here.",
-    "",
-    "Example:",
-    "  media catalog new album --from ~/Pictures/2025-08\\ Burning\\ Man",
-  ],
-  run,
+  return made(true);
 };

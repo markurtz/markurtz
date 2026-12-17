@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The files a command is given: folders are walked (hidden files and folders left out), and
+ * The files a job is given: folders are walked (hidden files and folders left out), and
  * each file gets its kind from its extension.
  *
  * @module

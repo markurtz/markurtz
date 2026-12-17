@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Small helpers every command's run uses.
+ * Small helpers every job uses.
  *
  * @module
  */
@@ -10,30 +10,18 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { UsageError } from "./args.ts";
+import { InputError } from "./job.ts";
 import { ExifTool } from "./exiftool.ts";
 
-/** The flags' values a command reads. */
-export type Flags = Readonly<Record<string, string | boolean | string[] | undefined>>;
-
-/** A flag's text value. */
-export const text = (flags: Flags, name: string): string | undefined =>
-  typeof flags[name] === "string" ? flags[name] : undefined;
-
-/** A repeatable flag's values. */
-export const texts = (flags: Flags, name: string): string[] =>
-  Array.isArray(flags[name]) ? flags[name] : [];
-
-/** Paths the command was given, each checked to exist. */
-export const paths = (
-  words: readonly string[],
-  hint: string,
-  what = "files or folders",
-): string[] => {
-  if (!words.length) throw new UsageError(`name the ${what}`, hint);
-  for (const w of words)
-    if (!existsSync(w)) throw new UsageError(`no such file or folder: ${w}`, hint);
-  return words.map((w) => resolve(w));
+/**
+ * Paths a job was given, each checked to exist, as absolute paths.
+ *
+ * @throws InputError when none is given or one doesn't exist.
+ */
+export const existing = (given: readonly string[], what = "files or folders"): string[] => {
+  if (!given.length) throw new InputError(`name the ${what}`);
+  for (const w of given) if (!existsSync(w)) throw new InputError(`no such file or folder: ${w}`);
+  return given.map((w) => resolve(w));
 };
 
 /** Runs work with one exiftool, stopping it after. */

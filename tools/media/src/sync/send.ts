@@ -2,41 +2,36 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media sync <files or folders…> [--to <item>]`: sends a folder's files to its item. It matches
- * the files with the item's record by their fingerprints (so the Mac keeps no state), applies the
- * select rule to the pictures, shows what changes, asks, then makes each file's web copies (a
- * picture's WebP sizes with only the published facts in them, a film's 1080p and 4K copies and
- * poster, a PDF's cover) and uploads them with the PDFs and other downloads as they are, four at a
- * time, writing the record after each, so a rerun picks up where one stopped.
+ * Sending folders' files to their items, in two steps. {@link planSync} reads the files, matches
+ * them with each item's record by fingerprint (so the Mac keeps no state), applies the select rule
+ * to the pictures and works out what changes, sending nothing. {@link sendSync} then makes each
+ * file's web copies (a picture's WebP sizes with only the published facts in them, a film's 1080p
+ * and 4K copies and poster, a PDF's cover) and uploads them with the PDFs and other downloads as
+ * they are, four at a time, writing the record after each, so a run that stops can be run again.
  *
- * Each folder is its own item: the one whose record shares its pictures, the album named after
- * the folder, or a new album made the way `media catalog new` makes one. `--to` sends everything
- * given to one item.
+ * Where a folder's files go: the item a run names; else the items its `.media.yaml` lists, each
+ * with its own rule; else the one whose record shares its files, the album named after the
+ * folder, or a new album. A client gallery, by its page path `studio/clients/<name>`, gets its
+ * photos the gallery's way (gallery.ts).
  *
  * @module
  */
 
-import { existsSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
   fileNumber,
-  ITEM_KINDS,
   ITEMS,
   itemPath,
-  OUTCOMES,
-  parseItemPath,
-  SLUG,
   type FileKind,
   type MediaRecord,
   type Outcome,
   type RecordFile,
-  tagLeaf,
 } from "@markurtz/media-contract/records";
-import { folderTitle, newCommand, slugOf } from "../catalog/new.ts";
+import { folderTitle, type Made as MadeItem, newItem, slugOf } from "../catalog/new.ts";
 import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
-import { albumFactsFor, factNotes, showFacts, writeFacts } from "../catalog/album-gear.ts";
+import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
 import {
@@ -51,15 +46,12 @@ import { TAG_MODES } from "../catalog/set.ts";
 import { shown } from "../meta/engine.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { goAhead } from "../shared/ask.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { andList, count, EXIT } from "../shared/output.ts";
+import { byOf, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
-import { paths, text, withExifTool, withScratch } from "../shared/run.ts";
-import { clientFromEnv } from "../shared/client.ts";
+import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
-import { sendGallery } from "./gallery.ts";
+import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import { MADE, makeCopies, versionFor, type Copies } from "./make/image.ts";
 import { makeCover, MADE_PDF } from "./make/pdf.ts";
@@ -80,9 +72,8 @@ import {
   type Made,
   type Upload,
 } from "./record.ts";
-import { passes, ruleFor, ruleText, SELECT_FLAGS } from "./select.ts";
-
-const HINT = "media sync --help";
+import { passes, ruleFor, ruleText } from "./select.ts";
+import { readSettings } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -103,46 +94,6 @@ const KIND_WORDS: Readonly<Record<FileKind, string>> = {
   file: "3D, CAD or data files",
 };
 
-/** The item `--to` names: a page path, or a kind and then a page path or short name. */
-export const targetOf = (
-  to: string | undefined,
-  words: readonly string[],
-): { path?: string; words: string[] } => {
-  if (to === undefined) return { words: [...words] };
-  const kind = ITEM_KINDS.find((k) => k === to);
-  if (!kind) return { path: itemOf(to, HINT).path, words: [...words] };
-  const at = words.findIndex(
-    (w) => parseItemPath(w)?.kind === kind || (!existsSync(w) && SLUG.test(w)),
-  );
-  if (at === -1)
-    throw new UsageError(
-      `--to ${kind} needs the item after it, such as ${ITEMS[kind].folder}/<name>`,
-      HINT,
-    );
-  const word = words[at] as string;
-  return {
-    path: itemPath(kind, parseItemPath(word)?.slug ?? word),
-    words: words.filter((_, i) => i !== at),
-  };
-};
-
-/** The files of a run, one list per item: everything for `--to`, else each folder's own. */
-export const groupsOf = (files: readonly string[], to: string | undefined): string[][] => {
-  if (to !== undefined) return [[...files]];
-  const byFolder = new Map<string, string[]>();
-  for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
-  return [...byFolder.values()];
-};
-
-/** Where an outcome's lines start, lined up. */
-const WIDTH = Math.max(...OUTCOMES.map((o) => o.length));
-
-/** One step as a line of the diff. */
-export const stepLine = (s: Step<Upload>): string =>
-  `  ${s.outcome.padEnd(WIDTH)}  ${fileNumber(s.n)}  ${(s.candidate ?? (s.before as RecordFile)).name}${
-    s.outcome === "renamed" ? ` (was ${(s.before as RecordFile).name})` : ""
-  }`;
-
 /** How many steps had each outcome, leaving out outcomes none had. */
 export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number>> => {
   const out: Partial<Record<Outcome, number>> = {};
@@ -150,70 +101,12 @@ export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number
   return out;
 };
 
-/** The counts as words: "2 new, 1 re-edited, 40 same". */
-export const countsText = (counts: Partial<Record<Outcome, number>>): string =>
-  OUTCOMES.filter((o) => counts[o])
-    .map((o) => `${counts[o]} ${o}`)
-    .join(", ") || "no files";
-
-/** The commands that fill a folder's gaps. */
-export const gapFixes = (folder: string, gaps: readonly string[]): string[] => [
-  ...(gaps.some((g) => g !== "alt text")
-    ? [`media meta fix ${folder} --track <your.gpx>   (or --place <town>, --zone <±hh:mm>)`]
-    : []),
-  ...(gaps.includes("alt text")
-    ? [`media meta sheet ${folder} -o edits.csv   then fill it in and: media meta apply edits.csv`]
-    : []),
-];
-
-/** What one item's run did, for --json. */
-interface ItemResult {
-  readonly path: string;
-  readonly rule: string;
-  readonly counts: Partial<Record<Outcome, number>>;
-  readonly leftOut: number;
-  readonly notPassing: number[];
-  readonly gaps: Record<string, string[]>;
-  readonly newTags: string[];
-  /** Cameras and lenses Toolkit didn't list: added to it, or to add by hand. */
-  readonly newGear: string[];
-  /** The album's camera and lenses facts this run writes (or, on a dry run, would). */
-  readonly albumFacts: Readonly<Record<string, string | null>>;
-  readonly kept: string[];
-  readonly sent: boolean;
-  /** Whether it stopped on gaps. */
-  readonly stopped: boolean;
-}
-
 /** Puts a file into a record by its number, keeping the files in number order. */
 export const withFile = (r: MediaRecord, f: RecordFile): MediaRecord => ({
   ...r,
   files: [...r.files.filter((x) => x.n !== f.n), f].toSorted((a, b) => a.n - b.n),
   next: Math.max(r.next, f.n + 1),
 });
-
-/** The record a folder with no match goes to: its album by name, made first if it is new. */
-const albumFor = async (
-  ctx: Context,
-  folder: string,
-): Promise<{ path: string; record: MediaRecord } | undefined> => {
-  const path = itemPath("album", slugOf(folderTitle(basename(folder))));
-  const known = readRecord(path);
-  if (known) return { path, record: known };
-  ctx.output.line(`${shown(folder)}: no item has these files, so it becomes a new album.`);
-  const flags = Object.fromEntries(
-    ["yes", "dry-run"].filter((f) => ctx.flags[f] === true).map((f) => [f, true]),
-  );
-  await newCommand.run({
-    ...ctx,
-    output: ctx.output.nested(),
-    words: ["album"],
-    flags: { ...flags, from: folder },
-  });
-  const made = readRecord(path);
-  if (made) return { path, record: made };
-  return ctx.flags["dry-run"] === true ? { path, record: emptyRecord("album", false) } : undefined;
-};
 
 /** A picture's or PDF cover's copies as the record keeps them. */
 const madeFromCopies = (version: string, c: Copies): Made => ({
@@ -294,40 +187,146 @@ const sendMade = async (
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
 
-/** Sends one item's files. */
-const sendItem = async (
-  ctx: Context,
-  tool: ExifTool,
-  storage: Storage,
-  places: Gazetteer,
-  files: readonly string[],
-  to: string | undefined,
-): Promise<ItemResult | undefined> => {
-  const { output, flags } = ctx;
-  const dry = flags["dry-run"] === true;
-  const mode = (text(flags, "tags-mode") ?? "add") as (typeof TAG_MODES)[number];
-  const folder = dirname(files[0] as string);
+/** How a run's files join the record's tags. */
+export type TagMode = (typeof TAG_MODES)[number];
 
-  // Which item: the one named, else the one sharing these files, else the folder's album.
-  const read = await readFolder({ tool, places }, files);
-  let path = to ?? matchItem(allRecords(), read.uploads);
-  let record = path === undefined ? undefined : readRecord(path);
-  if (to !== undefined && !record)
-    throw new Error(
-      `${to} has no record: make it with media catalog new ${(parseItemPath(to) as { kind: string }).kind} ${to} --from ${shown(folder)}`,
+/** What a sync is asked to do. */
+export interface SyncInput {
+  /** The item everything goes to, by its page path. */
+  readonly to?: string;
+  /** This run's select rule, such as `4+ stars` or `every file`. */
+  readonly select?: string;
+  /** How the files' tags join the record's: add (the default), keep or replace. */
+  readonly tagsMode?: TagMode;
+  /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
+  readonly allowGaps?: boolean;
+}
+
+/** One step of a run as the app shows it: a file's outcome and number. */
+export interface StepView {
+  readonly outcome: Outcome;
+  readonly n: number;
+  readonly name: string;
+  /** A renamed file's name before. */
+  readonly was?: string;
+}
+
+/** What a run will do to one item, worked out and sent nothing. */
+export interface ItemPlan {
+  readonly kind: "item";
+  readonly path: string;
+  /** The folder its files are in. */
+  readonly folder: string;
+  /** The album this run makes first, when no item has these files. */
+  readonly makes?: MadeItem;
+  /** The rule for pictures, and where it came from. */
+  readonly rule: string;
+  readonly steps: readonly StepView[];
+  readonly counts: Partial<Record<Outcome, number>>;
+  /** How many of the folder's pictures the rule left out. */
+  readonly leftOut: number;
+  /** Published files the rule now leaves out: they stay until removed by name. */
+  readonly notPassing: readonly number[];
+  /** Each file that doesn't go, and why. */
+  readonly kept: readonly string[];
+  /** Facts the site needs that files lack, by file name. */
+  readonly gaps: Readonly<Record<string, readonly string[]>>;
+  /** People named with no model release, by file name. */
+  readonly unreleased: Readonly<Record<string, readonly string[]>>;
+  readonly newTags: readonly string[];
+  /** Cameras and lenses Toolkit doesn't list: added to it, or to add by hand. */
+  readonly newGear: readonly string[];
+  /** The album's camera and lenses facts the run writes. */
+  readonly albumFacts: Readonly<Record<string, string | null>>;
+  /** Why nothing can go: a person with no release, or gaps the run doesn't allow. */
+  readonly blocked?: "release" | "gaps";
+  /** What sending needs. */
+  readonly diff: Diff<Upload>;
+  readonly record: MediaRecord;
+  readonly shots: readonly Shot[];
+  readonly facts: AlbumFacts | undefined;
+  readonly tagsMode: TagMode;
+}
+
+/** What a run will do: each item's plan, each client gallery's, and the host. */
+export interface SyncPlan {
+  readonly host: string;
+  readonly items: readonly (ItemPlan | GalleryPlan)[];
+}
+
+/** What sending one item did. */
+export interface ItemResult {
+  readonly path: string;
+  readonly counts: Partial<Record<Outcome, number>>;
+  /** How many files went up. */
+  readonly sent: number;
+  /** Whether its record (or Toolkit, or the album's facts) changed. */
+  readonly written: boolean;
+}
+
+/** One item's files and the rule its folder gives them. */
+interface Target {
+  readonly files: readonly string[];
+  readonly to?: string;
+  readonly folderRule?: string;
+}
+
+/** Where a run's files go: everything to the item named, else each folder by its settings. */
+export const targetsOf = (files: readonly string[], to: string | undefined): Target[] => {
+  if (to !== undefined) return [{ files, to: itemOf(to).path }];
+  const byFolder = new Map<string, string[]>();
+  for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
+  return [...byFolder].flatMap(([folder, own]): Target[] => {
+    const settings = readSettings(folder);
+    const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
+    const left = own.filter((f) => !skip.has(basename(f).toLowerCase()));
+    if (!settings?.to.length) return [{ files: left }];
+    return settings.to.map((t) =>
+      Object.assign(
+        { files: left, to: itemOf(t.item).path },
+        t.select === undefined ? {} : { folderRule: t.select },
+      ),
     );
+  });
+};
+
+/** Whether a target is a client gallery. */
+const isGallery = (t: Target): boolean => t.to !== undefined && itemOf(t.to).kind === "gallery";
+
+/** Plans one item's files. */
+const planItem = async (
+  tool: ExifTool,
+  places: Gazetteer,
+  storage: Storage,
+  target: Target,
+  input: SyncInput,
+): Promise<ItemPlan> => {
+  const mode = input.tagsMode ?? "add";
+  const folder = dirname(target.files[0] as string);
+  const read = await readFolder({ tool, places }, target.files);
+  // Which item: the one named, else the one sharing these files, else the folder's album.
+  let path = target.to ?? matchItem(allRecords(), read.uploads);
+  let record = path === undefined ? undefined : readRecord(path);
+  let makes: MadeItem | undefined;
+  if (target.to !== undefined && !record)
+    throw new InputError(`${target.to} has no record: make the item first`);
   if (path === undefined) {
-    const album = await albumFor(ctx, folder);
-    if (!album) {
-      output.summary(`${shown(folder)}: nothing sent.`);
-      return undefined;
+    path = itemPath("album", slugOf(folderTitle(basename(folder))));
+    record = readRecord(path);
+    if (!record) {
+      makes = await newItem({ kind: "album", from: folder }, { dryRun: true });
+      record = emptyRecord("album", false);
     }
-    ({ path, record } = album);
   }
   const item = record as MediaRecord;
   const takes = ITEMS[item.kind].takes;
-
-  const { rule, from } = ruleFor(flags, item.select);
+  let picked;
+  try {
+    picked = ruleFor({ run: input.select, folder: target.folderRule, item: item.select });
+  } catch (error) {
+    throw new InputError((error as Error).message);
+  }
+  const { rule, from } = picked;
   const kept = [
     ...read.kept,
     ...read.uploads
@@ -365,7 +364,6 @@ const sendItem = async (
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
   );
-  // Every file that goes, sent before or not: gear Toolkit lacks is added even when nothing changed.
   // What the record names once this run is done: changed files as they are now, the rest as
   // recorded (so a run after one that stopped partway still adds their gear), and the published
   // files the rule now leaves out, which stay on the site.
@@ -389,7 +387,6 @@ const sendItem = async (
   const newGear = learnGear(shots, true)
     .filter((g) => g.to || changed.has(gearKey(g.name)))
     .map(newGearText);
-  // The album's facts, from its record as this run leaves it.
   const facts =
     item.kind === "album"
       ? albumFactsFor(
@@ -397,104 +394,117 @@ const sendItem = async (
           shots.map((x) => ({ camera: recordName(x.camera), lens: recordName(x.lens) })),
         )
       : undefined;
-  const result = (sent: boolean, stopped = false): ItemResult => ({
-    path: path as string,
+  // A page never names a person who hasn't signed a model release: allowing gaps can't send it.
+  const blocked = Object.keys(unsigned).length
+    ? "release"
+    : Object.keys(gaps).length && input.allowGaps !== true
+      ? "gaps"
+      : undefined;
+  return {
+    kind: "item",
+    path,
+    folder,
+    ...(makes ? { makes } : {}),
     rule: `${ruleText(rule)} (${from})`,
+    steps: diff.steps.map((s) => ({
+      outcome: s.outcome,
+      n: s.n,
+      name: (s.candidate ?? (s.before as RecordFile)).name,
+      ...(s.outcome === "renamed" ? { was: (s.before as RecordFile).name } : {}),
+    })),
     counts: countsOf(diff.steps),
     leftOut: diff.leftOut,
     notPassing: diff.notPassing.map((f) => f.n),
+    kept,
     gaps,
+    unreleased: unsigned,
     newTags,
     newGear,
     albumFacts: facts?.changed ?? {},
-    kept,
-    sent,
-    stopped,
+    ...(blocked ? { blocked } : {}),
+    diff,
+    record: item,
+    shots,
+    facts,
+    tagsMode: mode,
+  };
+};
+
+/**
+ * Works out what a sync of some files and folders will do, sending nothing.
+ *
+ * @throws InputError for a request that can't be sent as asked.
+ */
+export const planSync = async (
+  paths: readonly string[],
+  input: SyncInput = {},
+  job: Job = {},
+): Promise<SyncPlan> => {
+  const mode = input.tagsMode ?? "add";
+  if (!TAG_MODES.includes(mode))
+    throw new InputError(`tags join as add, keep or replace, not "${mode}"`);
+  const files = gather(existing(paths));
+  if (!files.length) throw new InputError(`no files in ${paths.join(", ")}`);
+  const targets = targetsOf(files, input.to);
+  if (job.dev === true && targets.some((t) => !isGallery(t)))
+    throw new InputError(
+      "public pictures have one bucket, so only client galleries go to dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
+    );
+  const storage = storageFromEnv();
+  const step = stepper(job, targets.length);
+  const items = await withExifTool(async (tool) => {
+    const places = new Gazetteer(tool);
+    const out: (ItemPlan | GalleryPlan)[] = [];
+    for (const t of targets) {
+      /* oxlint-disable no-await-in-loop -- one item at a time, one exiftool */
+      out.push(
+        isGallery(t)
+          ? await planGallery(
+              tool,
+              t.files,
+              t.to as string,
+              { ...input, select: input.select ?? t.folderRule },
+              job,
+            )
+          : await planItem(tool, places, storage, t, input),
+      );
+      /* oxlint-enable no-await-in-loop */
+      step(t.to ?? shown(dirname(t.files[0] as string)));
+    }
+    return out;
   });
+  return { host: storage.name, items };
+};
 
-  output.line(`${path} ← ${shown(folder)}`);
-  if (candidates.some((u) => u.kind === "image"))
-    output.line(
-      `  rule for pictures: ${ruleText(rule)}, from ${from}; it left out ${count(diff.leftOut, "picture")}`,
-    );
-  for (const s of diff.steps) if (s.outcome !== "same") output.line(stepLine(s));
-  for (const k of kept) output.line(`  kept    ${k}`);
-  if (newTags.length) output.line(`  new tags: ${newTags.join(", ")}`);
-  for (const g of newGear) output.line(`  new gear: ${g}`);
-  for (const f of diff.notPassing)
-    output.error(
-      `${path}: ${fileNumber(f.n)} ${f.name} is on the site but no longer passes the rule; to take it off: media sync remove ${path} ${fileNumber(f.n)}`,
-    );
-  // A page never names a person who hasn't signed a model release: --allow-gaps can't send it.
-  const unsignedNames = Object.keys(unsigned);
-  if (unsignedNames.length) {
-    for (const name of unsignedNames)
-      output.error(
-        `${name}: names ${andList((unsigned[name] as string[]).map(tagLeaf))} with no model release`,
-      );
-    output.error(
-      [
-        `${path}: ${count(unsignedNames.length, "file")} name people with no model release. Set each file's release once they sign one:`,
-        `  media meta fix ${shown(folder)} --release unlimited`,
-        "or take their Who tags off the files.",
-      ].join("\n"),
-    );
-    output.summary(`${path}: ${countsText(countsOf(diff.steps))}. Nothing sent: no model release.`);
-    return result(false, true);
-  }
-  const gapNames = Object.keys(gaps);
-  if (gapNames.length) {
-    const all = [...new Set(Object.values(gaps).flat())];
-    for (const name of gapNames) output.error(`${name}: no ${andList(gaps[name] as string[])}`);
-    if (flags["allow-gaps"] !== true) {
-      output.error(
-        [
-          `${path}: ${count(gapNames.length, "file")} lack facts the site needs. Fill them with:`,
-          ...gapFixes(shown(folder), all).map((c) => `  ${c}`),
-          "or add --allow-gaps to send them anyway (a picture or film with no alt text stays a draft).",
-        ].join("\n"),
-      );
-      output.summary(
-        `${path}: ${countsText(countsOf(diff.steps))}. Nothing sent: fill the gaps first.`,
-      );
-      return result(false, true);
-    }
-  }
-  const up = todo.filter((s) => uploads(s.outcome));
-  if (!todo.length) {
-    if (!newGear.length && !facts) {
-      output.summary(`${path}: ${countsText(countsOf(diff.steps))}. Nothing to send.`);
-      return result(false);
-    }
-    if (facts) showFacts(ctx, facts);
-    const done = await goAhead(ctx, `No files to send. Bring ${path}'s gear up to date?`);
-    if (done) {
-      learnGear(shots, false);
-      writeFacts(facts);
-      writeRecord(
-        path,
-        withRun(item, ctx.line ?? "media sync", [
-          ...newGear.map((g) => `new gear: ${g}`),
-          ...factNotes(facts),
-        ]),
-      );
-    }
-    output.summary(
-      `${path}: ${countsText(countsOf(diff.steps))}. ${done ? "Its gear is up to date." : dry ? "Dry run: nothing was changed." : "Nothing changed."}`,
-    );
-    return result(false);
-  }
-  if (facts) showFacts(ctx, facts);
-  const question = up.length
-    ? `Send ${count(up.length, "file")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its record` : ""}?`
-    : `Update ${count(todo.length, "file")} in ${path}'s record?`;
-  if (!(await goAhead(ctx, question))) {
-    output.summary(
-      `${path}: ${countsText(countsOf(diff.steps))}. ${dry ? "Dry run: nothing was sent." : "Nothing sent."}`,
-    );
-    return result(false);
-  }
+/** Brings an item's gear up to date when no file changes: Toolkit and the album's facts. */
+const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
+  const result = { path: plan.path, counts: plan.counts, sent: 0 };
+  if (!plan.newGear.length && !plan.facts) return { ...result, written: false };
+  learnGear(plan.shots, false);
+  writeFacts(plan.facts);
+  writeRecord(
+    plan.path,
+    withRun(plan.record, byOf(job, "sync"), [
+      ...plan.newGear.map((g) => `new gear: ${g}`),
+      ...factNotes(plan.facts),
+    ]),
+  );
+  return { ...result, written: true };
+};
 
+/** Sends one item's plan. */
+const sendItem = async (
+  tool: ExifTool,
+  storage: Storage,
+  plan: ItemPlan,
+  job: Job,
+): Promise<ItemResult> => {
+  if (plan.blocked) return { path: plan.path, counts: plan.counts, sent: 0, written: false };
+  const { diff, path, tagsMode: mode } = plan;
+  const todo = diff.steps.filter((s) => changes(s.outcome));
+  if (!todo.length) return updateGear(plan, job);
+  if (plan.makes) await newItem({ kind: "album", from: plan.folder }, job);
+  const item = readRecord(path) ?? plan.record;
   // The record is written after each file, so a run that stops can be run again.
   learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
@@ -503,30 +513,32 @@ const sendItem = async (
   let current: MediaRecord = item;
   const save = (f: RecordFile): void => {
     current = withFile(current, f);
-    writeRecord(path as string, current);
+    writeRecord(path, current);
   };
   for (const s of todo)
     if (!uploads(s.outcome)) {
       const before = s.before as RecordFile;
       save(entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind));
     }
-  const bar = output.progress(up.length, "sent");
+  const up = todo.filter((s) => uploads(s.outcome));
+  const step = stepper(job, up.length);
   await pool(up, UPLOADS, async (s) => {
     const u = s.candidate as Upload;
-    const made = await sendFile(tool, storage, fileKey(path as string, s.n), u, s.before);
+    job.signal?.throwIfAborted();
+    const made = await sendFile(tool, storage, fileKey(path, s.n), u, s.before);
     save(entryFor(u, s.n, made, s.before, mode, item.kind));
-    bar.tick(u.name);
+    step(u.name);
   });
-  bar.done();
   // Toolkit and the album's facts change once every file is sent, with the run that says so.
-  learnGear(shots, false);
-  writeFacts(facts);
-  const counts = countsOf(diff.steps);
-  const ran = withRun(current, ctx.line ?? "media sync", [
-    ...(newTags.length ? [`new tags: ${newTags.join(", ")}`] : []),
-    ...newGear.map((g) => `new gear: ${g}`),
-    ...factNotes(facts),
-    ...(gapNames.length ? [`sent with gaps: ${gapNames.join(", ")}`] : []),
+  learnGear(plan.shots, false);
+  writeFacts(plan.facts);
+  const ran = withRun(current, byOf(job, "sync"), [
+    ...(plan.newTags.length ? [`new tags: ${plan.newTags.join(", ")}`] : []),
+    ...plan.newGear.map((g) => `new gear: ${g}`),
+    ...factNotes(plan.facts),
+    ...(Object.keys(plan.gaps).length
+      ? [`sent with gaps: ${Object.keys(plan.gaps).join(", ")}`]
+      : []),
   ]);
   const [run, ...older] = ran.runs;
   writeRecord(path, {
@@ -534,100 +546,30 @@ const sendItem = async (
     runs: [
       {
         ...(run as (typeof ran.runs)[0]),
-        counts,
+        counts: plan.counts,
         files: Object.fromEntries(diff.steps.map((s) => [fileNumber(s.n), s.outcome])),
       },
       ...older,
     ],
   });
-  output.summary(
-    `${path}: ${countsText(counts)}. Sent ${count(up.length, "file")}. Commit its record, and the site shows them on its next deploy.`,
-  );
-  return result(true);
+  return { path, counts: plan.counts, sent: up.length, written: true };
 };
 
-const run = async (ctx: Context): Promise<number> => {
-  const { output, flags } = ctx;
-  const mode = text(flags, "tags-mode") ?? "add";
-  if (!(TAG_MODES as readonly string[]).includes(mode))
-    throw new UsageError(`--tags-mode is add, keep or replace, not "${mode}"`, HINT);
-  const target = targetOf(text(flags, "to"), ctx.words);
-  const gallery = target.path !== undefined && parseItemPath(target.path)?.kind === "gallery";
-  if (flags["dev"] === true && !gallery)
-    throw new UsageError(
-      "public pictures have one bucket, so only client galleries take --dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
-      HINT,
-    );
-  const named = paths(target.words, HINT);
-  const files = gather(named);
-  if (!files.length) throw new UsageError(`no files in ${target.words.join(", ")}`, HINT);
-  if (gallery) {
-    // A gallery's photos are matched by file name, and its gallery.yaml sits beside them, so they
-    // come from one folder: two subfolders' p1.jpg would be one photo.
-    const folders = [...new Set(files.map((f) => dirname(f)))];
-    if (folders.length > 1)
-      throw new UsageError(
-        `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => shown(f)).join(", ")}`,
-        HINT,
-      );
-    const holder = folders[0] as string;
-    const above = named.find((n) => statSync(n).isDirectory() && n !== holder);
-    if (above !== undefined)
-      throw new UsageError(
-        `a client gallery is sent from the folder that holds its photos: ${shown(above)} has them in ${shown(holder)}, so name that folder`,
-        HINT,
-      );
-    const client = clientFromEnv(flags["dev"] === true);
-    const r = await withExifTool((tool) =>
-      sendGallery(ctx, tool, client, files, target.path as string),
-    );
-    output.result({ storage: client.name, items: [r] });
-    return EXIT.ok;
-  }
-  const storage = storageFromEnv();
-  const results = await withExifTool(async (tool) => {
-    const places = new Gazetteer(tool);
-    const out: ItemResult[] = [];
-    for (const group of groupsOf(files, target.path)) {
-      // oxlint-disable-next-line no-await-in-loop -- one item at a time, each asked about in turn
-      const r = await sendItem(ctx, tool, storage, places, group, target.path);
-      if (r) out.push(r);
+/**
+ * Sends what a plan says: each item's files, then its record; each gallery's photos. An item the
+ * plan blocked sends nothing. The records change in this repo: commit them, and the site shows
+ * the files on its next deploy.
+ */
+export const sendSync = (plan: SyncPlan, job: Job = {}): Promise<(ItemResult | GalleryResult)[]> =>
+  withExifTool(async (tool) => {
+    const storage = storageFromEnv();
+    const out: (ItemResult | GalleryResult)[] = [];
+    for (const p of plan.items) {
+      /* oxlint-disable no-await-in-loop -- one item at a time */
+      const sent =
+        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(p, job);
+      /* oxlint-enable no-await-in-loop */
+      out.push(sent);
     }
     return out;
   });
-  output.result({ storage: storage.name, items: results });
-  return results.some((r) => r.stopped) ? EXIT.failed : EXIT.ok;
-};
-
-export const sendCommand: Command = {
-  name: "send",
-  summary: "Send a folder's files to its item: match, select, show, ask, upload, record",
-  usage: "<files or folders…> [--to <item>]",
-  flags: {
-    to: {
-      value: "item",
-      help: "The item everything goes to, by its page path (or its kind, then its path)",
-    },
-    ...SELECT_FLAGS,
-    "tags-mode": {
-      value: "mode",
-      help: "How the files' tags join the record's: add (default), keep or replace",
-    },
-    "allow-gaps": {
-      help: "Send pictures and films that lack a time, place or alt text, and list them",
-    },
-  },
-  more: [
-    "Each folder is its own item: the one whose record shares its files, the album named",
-    "after the folder, or a new album. Nothing is removed: see media sync remove.",
-    "",
-    "Pictures go up as WebP at the site's widths; films as 1080p and 4K H.264 with a poster;",
-    "PDFs as they are, with a cover; 3D, CAD and data files as they are. The select rule",
-    "picks pictures only. Each item takes only its own kinds of file.",
-    "",
-    "Examples:",
-    "  media sync ~/Pictures/Exports/Antarctica --to studio/albums/antarctica --dry-run",
-    "  media sync ~/Pictures/Exports --rating 4+",
-  ],
-  run,
-};

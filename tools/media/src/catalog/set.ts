@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media catalog set <item> [numbers…]` changes records and items' files only, and uploads
- * nothing: an item's title and summary, its cover, its files' order, captions, alt text and tags,
- * its short name, and its select rule. `media catalog live` and `draft` switch a whole item, or
- * single files, on and off the site.
+ * Changing items: records and items' files only, uploading nothing. An item's title and summary,
+ * its cover, its files' order, captions, alt text and tags, its short name, and its select rule;
+ * and switching a whole item, or single files, on and off the site.
  *
  * @module
  */
@@ -24,36 +23,31 @@ import {
 import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { parseTags } from "../meta/tags.ts";
 import { parseRule, ruleText } from "../sync/select.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { andList, EXIT } from "../shared/output.ts";
-import { text } from "../shared/run.ts";
+import { byOf, InputError, type Job } from "../shared/job.ts";
+import { andList } from "../shared/words.ts";
 import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
 import { learnTags } from "./labels.ts";
-import { itemOf, moveRecord, readRecord, withRun, writeRecord, type Item } from "./records.ts";
+import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
 
 /** How new tags join a file's own. */
 export const TAG_MODES = ["add", "keep", "replace"] as const;
 
-/** The item a command names, its record, and the file numbers after it. */
+/**
+ * An item, its record, and file numbers checked against it.
+ *
+ * @throws InputError for an item with no record, or a number it has no file for.
+ */
 export const target = (
-  words: readonly string[],
-  hint: string,
+  path: string,
+  numbers: readonly number[] = [],
 ): { item: Item; record: MediaRecord; numbers: number[] } => {
-  const [word, ...rest] = words;
-  const item = itemOf(word, hint);
-  const record = readRecord(item.path);
-  if (!record)
-    throw new Error(`${item.path} has no record: make one with media catalog new ${item.kind}`);
-  const numbers = rest.map((w) => {
-    const n = /^\d+$/.test(w) ? Number(w) : Number.NaN;
+  const { item, record } = recordOf(path);
+  for (const n of numbers)
     if (!record.files.some((f) => f.n === n))
-      throw new UsageError(
-        `${item.path} has no file ${w}: its files are ${record.files.map((f) => fileNumber(f.n)).join(" ") || "none yet"}`,
-        hint,
+      throw new InputError(
+        `${item.path} has no file ${n}: its files are ${record.files.map((f) => fileNumber(f.n)).join(" ") || "none yet"}`,
       );
-    return n;
-  });
-  return { item, record, numbers };
+  return { item, record, numbers: [...numbers] };
 };
 
 /** Each file of a record, changed where it is one of the numbers (every file when none). */
@@ -93,64 +87,98 @@ export const joinTags = (
   return Object.keys(out).length ? { ...rest, tags: out } : rest;
 };
 
-const setRun = async (ctx: Context): Promise<number> => {
-  const { output, flags, words } = ctx;
-  const hint = "media catalog set --help";
-  const { item, record, numbers } = target(words, hint);
-  const dry = flags["dry-run"] === true;
+/** What to change in an item; each part optional, and at least one given. */
+export interface SetInput {
+  /** The files the per-file parts change; every file when none. */
+  readonly numbers?: readonly number[];
+  readonly title?: string;
+  /** Its one line: an album's moment, a project's desc. */
+  readonly summary?: string;
+  /** The picture its card and share preview show, by number. */
+  readonly cover?: number;
+  /** Its files' order: by time, by name, or as a list (the numbers, in their new order). */
+  readonly order?: string;
+  readonly caption?: string;
+  readonly alt?: string;
+  /** Tags for the numbered files: `what|x;scene|y`. */
+  readonly tags?: string;
+  /** How they join the files' own: add (the default), keep or replace. */
+  readonly tagsMode?: string;
+  /** A new short name, before its files go up. */
+  readonly name?: string;
+  /** Which files a sync sends, such as `4+ stars, not private`; `default` clears it. */
+  readonly select?: string;
+}
+
+/** What a change to an item did, or with `dryRun` would do. */
+export interface Changed {
+  readonly path: string;
+  readonly notes: readonly string[];
+  readonly written: boolean;
+}
+
+/**
+ * Changes an item's record and its own file only; uploads nothing.
+ *
+ * @throws InputError for a change that can't be made as asked.
+ */
+export const setItem = (path: string, input: SetInput, job: Job = {}): Changed => {
+  const { item, record, numbers } = target(path, input.numbers);
+  const dry = job.dryRun === true;
   const notes: string[] = [];
   let next: MediaRecord = record;
-  let path = item.path;
+  let to = item.path;
 
   // The item's own file: its title and summary.
   const itemWords: Record<string, unknown> = {};
-  const title = text(flags, "title");
-  const summary = text(flags, "summary");
-  if (title !== undefined) itemWords["title"] = title;
-  if (summary !== undefined) {
+  if (input.title !== undefined) itemWords["title"] = input.title;
+  if (input.summary !== undefined) {
     const field = SUMMARY_FIELD[item.kind];
-    if (!field) throw new UsageError(`a ${item.kind} has no summary`, hint);
-    itemWords[field] = summary;
+    if (!field) throw new InputError(`a ${item.kind} has no summary`);
+    itemWords[field] = input.summary;
   }
   const file = itemFileOf(item);
   if (Object.keys(itemWords).length && !(file && existsSync(file)))
-    throw new Error(`${item.path} has no file of its own to hold its title or summary`);
+    throw new InputError(`${item.path} has no file of its own to hold its title or summary`);
   for (const [k, v] of Object.entries(itemWords)) notes.push(`${k}: ${String(v)}`);
 
-  const cover = text(flags, "cover");
-  if (cover !== undefined) {
-    const n = Number(cover);
+  if (input.cover !== undefined) {
+    const n = input.cover;
     const f = record.files.find((x) => x.n === n);
     if (!f || f.kind !== "image")
-      throw new UsageError(`the cover is a picture's number, and ${cover} isn't one`, hint);
+      throw new InputError(`the cover is a picture's number, and ${n} isn't one`);
     next = { ...next, cover: n };
     notes.push(`cover ${fileNumber(n)}`);
   }
 
-  const order = text(flags, "order");
-  if (order !== undefined) {
-    const o = ORDERS.find((x) => x === order);
-    if (!o) throw new UsageError(`--order is time, name or list, not "${order}"`, hint);
+  if (input.order !== undefined) {
+    const o = ORDERS.find((x) => x === input.order);
+    if (!o) throw new InputError(`the order is time, name or list, not "${input.order}"`);
     if (o === "list" && !numbers.length)
-      throw new UsageError("--order list takes the numbers in their new order", hint);
+      throw new InputError("an order by list takes the numbers in their new order");
     const { list: _list, ...rest } = next;
     next = o === "list" ? { ...rest, order: o, list: numbers } : { ...rest, order: o };
     notes.push(o === "list" ? `order ${numbers.map(fileNumber).join(" ")}` : `order by ${o}`);
   }
 
   for (const key of ["caption", "alt"] as const) {
-    const value = text(flags, key);
+    const value = input[key];
     if (value === undefined) continue;
-    if (!numbers.length) throw new UsageError(`--${key} needs the numbers of its files`, hint);
+    if (!numbers.length) throw new InputError(`a ${key} needs the numbers of its files`);
     next = { ...next, files: eachFile(next, numbers, (f) => ({ ...f, [key]: value })) };
     notes.push(`${which(numbers)}: ${key}`);
   }
 
-  const tagWords = text(flags, "tags");
-  const mode = TAG_MODES.find((m) => m === (text(flags, "tags-mode") ?? "add"));
-  if (!mode) throw new UsageError("--tags-mode is add, keep or replace", hint);
-  if (tagWords !== undefined) {
-    const tags = parseTags([tagWords]).map((t) => ({
+  const mode = TAG_MODES.find((m) => m === (input.tagsMode ?? "add"));
+  if (!mode) throw new InputError("tags join as add, keep or replace");
+  if (input.tags !== undefined) {
+    let parsed;
+    try {
+      parsed = parseTags([input.tags]);
+    } catch (error) {
+      throw new InputError((error as Error).message);
+    }
+    const tags = parsed.map((t) => ({
       group: t.group === "keywords" ? ("what" as const) : t.group,
       name: t.name,
     }));
@@ -160,9 +188,8 @@ const setRun = async (ctx: Context): Promise<number> => {
       (f) => (!numbers.length || numbers.includes(f.n)) && unreleased(f).length,
     );
     if (unsigned.length)
-      throw new UsageError(
-        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release in the files (media meta fix <folder> --release unlimited) and sync them`,
-        hint,
+      throw new InputError(
+        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release in the files and sync them`,
       );
     notes.push(
       `${which(numbers)}: tags ${mode} ${tags.map((t) => `${t.group}|${t.name}`).join("; ")}`,
@@ -171,122 +198,69 @@ const setRun = async (ctx: Context): Promise<number> => {
     if (fresh.length) notes.push(`new tags for the site: ${fresh.join(", ")}`);
   }
 
-  const select = text(flags, "select");
-  if (select !== undefined) {
-    if (select === "default") {
+  if (input.select !== undefined) {
+    if (input.select === "default") {
       const { select: _s, ...rest } = next;
       next = rest;
       notes.push("select: the default rule");
     } else {
-      const rule = ruleText(parseRule(select));
+      let rule;
+      try {
+        rule = ruleText(parseRule(input.select));
+      } catch (error) {
+        throw new InputError((error as Error).message);
+      }
       next = { ...next, select: rule };
       notes.push(`select: ${rule}`);
     }
   }
 
-  const name = text(flags, "name");
+  const { name } = input;
   if (name !== undefined) {
-    if (!SLUG.test(name))
-      throw new UsageError(`"${name}" is not a short name such as burning-man`, hint);
+    if (!SLUG.test(name)) throw new InputError(`"${name}" is not a short name such as burning-man`);
     if (record.files.length)
-      throw new Error(
+      throw new InputError(
         `${item.path} has files on the media host under its address: rename an item before its files go up`,
       );
-    path = itemPath(item.kind, name);
-    if (readRecord(path)) throw new Error(`${path} has a record already`);
+    to = itemPath(item.kind, name);
+    if (readRecord(to)) throw new InputError(`${to} has a record already`);
     next = { ...next, names: [...(next.names ?? []), item.path] };
     notes.push(`renamed from ${item.path}`);
   }
 
-  if (!notes.length) throw new UsageError("say what to change", hint);
-  for (const n of notes) output.line(`${path}: ${n}`);
-  if (dry) {
-    output.summary("Dry run: nothing was written.");
-    output.result({ path, notes, written: false });
-    return EXIT.ok;
-  }
+  if (!notes.length) throw new InputError("say what to change");
+  if (dry) return { path: to, notes, written: false };
   if (Object.keys(itemWords).length) editFacts(file as string, itemWords);
-  const changed = withRun(next, ctx.line ?? "media catalog set", notes);
-  if (path === item.path) writeRecord(path, changed);
+  const changed = withRun(next, byOf(job, "set"), notes);
+  if (to === item.path) writeRecord(to, changed);
   else {
     if (file && existsSync(file)) renameItemFile(item, name as string);
-    moveRecord(item.path, path, changed);
+    moveRecord(item.path, to, changed);
   }
-  output.summary(`Changed ${path}. Commit it, and the site shows it on its next deploy.`);
-  output.result({ path, notes, written: true });
-  return EXIT.ok;
+  return { path: to, notes, written: true };
 };
 
-export const setCommand: Command = {
-  name: "set",
-  summary: "Change an item's record and words (uploads nothing)",
-  usage: "<item> [numbers…]",
-  flags: {
-    title: { value: "words", help: "Its title" },
-    summary: { value: "words", help: "Its one line: an album's moment, a project's desc" },
-    cover: { value: "number", help: "The picture its card and share preview show" },
-    order: { value: "how", help: "Order its files by time, name, or list (the numbers given)" },
-    caption: { value: "words", help: "The caption of the numbered files" },
-    alt: { value: "words", help: "The alt text of the numbered files" },
-    tags: {
-      value: "tags",
-      help: "Tags for the numbered files (all without numbers): what|x;scene|y",
-    },
-    "tags-mode": { value: "mode", help: "add (the default), keep or replace" },
-    name: { value: "short name", help: "A new short name; the old address redirects" },
-    select: {
-      value: "rule",
-      help: 'Which files sync sends, such as "4+ stars, not private"; default to clear',
-    },
-  },
-  more: [
-    "Examples:",
-    "  media catalog set studio/albums/antarctica --cover 7",
-    "  media catalog set studio/albums/antarctica 3 4 --tags 'what|animals|penguin'",
-  ],
-  run: setRun,
-};
-
-/** Switches an item, or some of its files, live or draft. */
-const switcher =
-  (draft: boolean) =>
-  async (ctx: Context): Promise<number> => {
-    const { output, flags, words } = ctx;
-    const hint = `media catalog ${draft ? "draft" : "live"} --help`;
-    const { item, record, numbers } = target(words, hint);
-    const state = draft ? "draft" : "live";
-    const flip = <T extends { draft?: true | undefined }>(x: T): T => {
-      const { draft: _d, ...rest } = x;
-      return (draft ? { ...rest, draft: true } : rest) as T;
-    };
-    const next: MediaRecord = numbers.length
-      ? { ...record, files: eachFile(record, numbers, flip) }
-      : flip(record);
-    const note = `${numbers.length ? which(numbers) : "the item"} ${state}`;
-    output.line(`${item.path}: ${note}`);
-    if (flags["dry-run"] === true) {
-      output.summary("Dry run: nothing was written.");
-      output.result({ path: item.path, state, numbers, written: false });
-      return EXIT.ok;
-    }
-    writeRecord(item.path, withRun(next, ctx.line ?? `media catalog ${state}`, [note]));
-    output.summary(`${item.path}: ${note}. Commit it, and the site shows it on its next deploy.`);
-    output.result({ path: item.path, state, numbers, written: true });
-    return EXIT.ok;
+/**
+ * Puts an item, or some of its files, on the site (`draft` false), or keeps it off every page,
+ * search, the sitemap and feeds (`draft` true).
+ */
+export const switchItem = (
+  path: string,
+  draft: boolean,
+  numbers: readonly number[] = [],
+  job: Job = {},
+): Changed => {
+  const { item, record } = target(path, numbers);
+  const state = draft ? "draft" : "live";
+  const flip = <T extends { draft?: true | undefined }>(x: T): T => {
+    const { draft: _d, ...rest } = x;
+    return (draft ? { ...rest, draft: true } : rest) as T;
   };
-
-export const liveCommand: Command = {
-  name: "live",
-  summary: "Put an item, or some of its files, on the site",
-  usage: "<item> [numbers…]",
-  flags: {},
-  run: switcher(false),
-};
-
-export const draftCommand: Command = {
-  name: "draft",
-  summary: "Keep an item, or some of its files, off every page, search, the sitemap and feeds",
-  usage: "<item> [numbers…]",
-  flags: {},
-  run: switcher(true),
+  const next: MediaRecord = numbers.length
+    ? { ...record, files: eachFile(record, numbers, flip) }
+    : flip(record);
+  const note = `${numbers.length ? which(numbers) : "the item"} ${state}`;
+  if (job.dryRun === true) return { path: item.path, notes: [note], written: false };
+  writeRecord(item.path, withRun(next, byOf(job, state), [note]));
+  return { path: item.path, notes: [note], written: true };
 };

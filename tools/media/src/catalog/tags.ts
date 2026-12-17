@@ -2,26 +2,22 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media catalog tags [group]` lists the tags on files, with how many files carry each and
- * look-alike tags side by side. `tags rename <tag> <name>`, `tags merge <from…> <into>` and `tags
- * retire <tag…>` change them in every record and in the site's lists, and nothing else.
+ * The tags on files: listed with how many files carry each and look-alike tags side by side, and
+ * renamed, merged or retired in every record and in the site's lists, and nothing else.
  *
  * A tag is written `group|path`, such as `what|Animals|Birds|Penguin`; a plain name is a what.
  *
  * @module
  */
 
-import { isUnder, levelsOf } from "@markurtz/media-contract/tags";
 import {
-  fileNumber,
   TAG_GROUPS,
   type MediaRecord,
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
-import { goAhead } from "../shared/ask.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { count, EXIT } from "../shared/output.ts";
+import { isUnder, levelsOf } from "@markurtz/media-contract/tags";
+import { byOf, InputError, type Job } from "../shared/job.ts";
 import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
 import { allRecords, withRun, writeRecord } from "./records.ts";
 
@@ -30,8 +26,6 @@ export interface Tag {
   readonly group: TagGroup;
   readonly name: string;
 }
-
-const HINT = "media catalog tags --help";
 
 /** A tag as typed: `group|path`, or a plain name for a what. */
 export const tagOf = (word: string): Tag => {
@@ -45,7 +39,7 @@ export const tagOf = (word: string): Tag => {
     .filter(Boolean)
     .join("|");
   if (!group || !name)
-    throw new UsageError(`"${word}" is not a tag: use who|name, what|name or scene|name`, HINT);
+    throw new InputError(`"${word}" is not a tag: use who|name, what|name or scene|name`);
   return { group, name };
 };
 
@@ -94,14 +88,23 @@ export const tagCounts = (
   return out;
 };
 
-const listRun = async ({ output, words }: Context): Promise<number> => {
-  if (words.length > 1) throw new UsageError("one group at most", HINT);
-  const group = words[0];
+/** A tag in a list: how many files carry it, and the tags in its group that look like it. */
+export interface TagRow {
+  readonly tag: string;
+  readonly files: number;
+  readonly alike: readonly string[];
+}
+
+/**
+ * The tags on files, by group, most used first, with look-alike tags side by side.
+ *
+ * @throws InputError for a group that isn't one.
+ */
+export const listTags = (group?: string): Partial<Record<TagGroup, TagRow[]>> => {
   if (group !== undefined && !TAG_GROUPS.some((g) => g === group))
-    throw new UsageError(`no group "${group}": the groups are ${TAG_GROUPS.join(", ")}`, HINT);
+    throw new InputError(`no group "${group}": the groups are ${TAG_GROUPS.join(", ")}`);
   const counts = tagCounts(allRecords(), readTagLists());
-  const result: Record<string, { tag: string; files: number; alike: string[] }[]> = {};
-  let total = 0;
+  const result: Partial<Record<TagGroup, TagRow[]>> = {};
   for (const g of TAG_GROUPS.filter((x) => group === undefined || x === group)) {
     const tags = [...counts[g].entries()].toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b));
     result[g] = tags.map(([tag, files]) => ({
@@ -109,17 +112,8 @@ const listRun = async ({ output, words }: Context): Promise<number> => {
       files,
       alike: tags.map(([t]) => t).filter((t) => t !== tag && lookAlike(t, tag)),
     }));
-    total += tags.length;
-    output.line(`${g}:`);
-    if (!tags.length) output.line("  (none yet)");
-    for (const { tag, files, alike } of result[g])
-      output.line(
-        `  ${tag}  ${files}${alike.length ? `   looks like ${alike.join(", ")}` : ""}`.trimEnd(),
-      );
   }
-  output.summary(`${count(total, "tag")}.`);
-  output.result(result);
-  return EXIT.ok;
+  return result;
 };
 
 /**
@@ -156,56 +150,54 @@ const swap = (f: RecordFile, from: readonly Tag[], into: Tag | undefined): Recor
   return Object.keys(tags).length ? { ...rest, tags } : rest;
 };
 
+/** What a change of tags did, or with `dryRun` would do. */
+export interface TagChange {
+  readonly from: readonly string[];
+  readonly into?: string;
+  /** The files it changes, by item. */
+  readonly items: readonly { readonly path: string; readonly numbers: readonly number[] }[];
+  readonly files: number;
+  readonly written: boolean;
+}
+
 /**
- * Swaps tags in every record and in the site's lists, after showing what changes and asking.
+ * Swaps tags in every record and in the site's lists.
  *
  * @param from The tags to take away, all in one group.
  * @param into The tag they become, or undefined to drop them.
  */
-const change = async (
-  ctx: Context,
-  from: readonly Tag[],
-  into: Tag | undefined,
-  verb: string,
-): Promise<number> => {
-  const { output } = ctx;
+const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: Job): TagChange => {
   const lists = readTagLists();
   const group = (from[0] as Tag).group;
   const known = [...tagCounts(allRecords(), lists)[group].keys()];
   for (const t of from)
-    if (!known.some((k) => isUnder(k, t.name)))
-      throw new UsageError(`no tag ${tagText(t)}: see media catalog tags ${group}`, HINT);
+    if (!known.some((k) => isUnder(k, t.name))) throw new InputError(`no tag ${tagText(t)}`);
   const changed = allRecords().flatMap(({ path, record }) => {
     const numbers = record.files.filter((f) => swap(f, from, into) !== f).map((f) => f.n);
     return numbers.length ? [{ path, record, numbers }] : [];
   });
-  for (const { path, numbers } of changed)
-    output.line(`${path}: files ${numbers.map(fileNumber).join(" ")}`);
   const files = changed.reduce((n, c) => n + c.numbers.length, 0);
-  const what = `${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;
-  output.line(`${what}: ${count(files, "file")} in ${count(changed.length, "item")}.`);
-  if (!(await goAhead(ctx, `${what[0]?.toUpperCase()}${what.slice(1)}?`))) {
-    output.summary("Nothing was changed.");
-    output.result({ from: from.map(tagText), into: into && tagText(into), files, written: false });
-    return EXIT.ok;
-  }
-  const note = `tags: ${what}`;
+  const result = (written: boolean): TagChange => ({
+    from: from.map(tagText),
+    ...(into ? { into: tagText(into) } : {}),
+    items: changed.map(({ path, numbers }) => ({ path, numbers })),
+    files,
+    written,
+  });
+  if (job.dryRun === true) return result(false);
+  const note = `tags: ${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;
   for (const { path, record } of changed)
     writeRecord(
       path,
       withRun(
         { ...record, files: record.files.map((f) => swap(f, from, into)) },
-        ctx.line ?? `media catalog tags ${verb}`,
+        byOf(job, `tags ${verb}`),
         [note],
       ),
     );
   lists[group] = movedAll(lists[group], from, into);
   writeTagLists(lists);
-  output.summary(
-    `Changed ${count(files, "file")} in ${count(changed.length, "item")}. Commit it, and the site shows it on its next deploy.`,
-  );
-  output.result({ from: from.map(tagText), into: into && tagText(into), files, written: true });
-  return EXIT.ok;
+  return result(true);
 };
 
 /**
@@ -218,68 +210,43 @@ const newName = (from: Tag, word: string): string => {
   if (!word.includes("|")) return [...levelsOf(from.name).slice(-2, -1), word.trim()].join("|");
   const head = word.slice(0, word.indexOf("|")).trim().toLowerCase();
   const typed = tagOf(TAG_GROUPS.some((g) => g === head) ? word : `${from.group}|${word}`);
-  if (typed.group !== from.group) throw new UsageError("rename keeps a tag in its group", HINT);
+  if (typed.group !== from.group) throw new InputError("a rename keeps a tag in its group");
   return typed.name;
 };
 
-const renameRun = async (ctx: Context, words: readonly string[]): Promise<number> => {
-  if (words.length !== 2)
-    throw new UsageError("rename takes a tag and its new name: tags rename what|seals seal", HINT);
-  const from = tagOf(words[0] as string);
-  const into = { group: from.group, name: newName(from, words[1] as string) };
-  if (!into.name) throw new UsageError("say the tag's new name", HINT);
+/**
+ * Renames a tag, or a level and every path under it, in every record and the site's lists.
+ *
+ * @param tag The tag, as `group|path` or a plain name for a what.
+ * @param name Its new name: a last level alone, or a whole path in the same group.
+ */
+export const renameTag = (tag: string, name: string, job: Job = {}): TagChange => {
+  const from = tagOf(tag);
+  const into = { group: from.group, name: newName(from, name) };
+  if (!into.name) throw new InputError("say the tag's new name");
   const known = [...tagCounts(allRecords(), readTagLists())[from.group].keys()];
   if (!same(from.name, into.name) && known.some((k) => isUnder(k, into.name)))
-    throw new UsageError(
-      `${tagText(into)} is a tag already: use tags merge ${tagText(from)} ${tagText(into)}`,
-      HINT,
-    );
-  return change(ctx, [from], into, "rename");
+    throw new InputError(`${tagText(into)} is a tag already: merge the two instead`);
+  return change([from], into, "rename", job);
 };
 
-const mergeRun = async (ctx: Context, words: readonly string[]): Promise<number> => {
-  if (words.length < 2)
-    throw new UsageError("merge takes the tags to merge, then the one they become", HINT);
-  const tags = words.map(tagOf);
-  const into = tags.at(-1) as Tag;
-  const from = tags.slice(0, -1).filter((t) => !same(t.name, into.name));
-  if (tags.some((t) => t.group !== into.group))
-    throw new UsageError("merge tags from one group at a time", HINT);
-  if (!from.length) throw new UsageError("name a tag to merge into another", HINT);
-  return change(ctx, from, into, "merge");
+/** Merges tags of one group into one of them (or a new one), in every record and the site's lists. */
+export const mergeTags = (tags: readonly string[], into: string, job: Job = {}): TagChange => {
+  const target = tagOf(into);
+  const from = tags
+    .map(tagOf)
+    .filter((t) => !same(t.name, target.name) || t.group !== target.group);
+  if (from.some((t) => t.group !== target.group))
+    throw new InputError("merge tags from one group at a time");
+  if (!from.length) throw new InputError("name a tag to merge into another");
+  return change(from, target, "merge", job);
 };
 
-const retireRun = async (ctx: Context, words: readonly string[]): Promise<number> => {
-  if (!words.length) throw new UsageError("name the tags to retire", HINT);
-  const tags = words.map(tagOf);
-  if (tags.some((t) => t.group !== (tags[0] as Tag).group))
-    throw new UsageError("retire tags from one group at a time", HINT);
-  return change(ctx, tags, undefined, "retire");
-};
-
-const ACTIONS: Record<string, (ctx: Context, words: readonly string[]) => Promise<number>> = {
-  rename: renameRun,
-  merge: mergeRun,
-  retire: retireRun,
-};
-
-export const tagsCommand: Command = {
-  name: "tags",
-  summary: "List the tags on files, or rename, merge or retire them (records only)",
-  usage: "[group] | rename <tag> <name> | merge <from…> <into> | retire <tag…>",
-  flags: {},
-  more: [
-    "A tag is group|path, such as what|Animals|Penguin or who|Mark Kurtz; a plain name is a what.",
-    "",
-    "Examples:",
-    "  media catalog tags what",
-    "  media catalog tags rename what|seals seal",
-    "  media catalog tags merge penguins penguin",
-    "  media catalog tags retire scene|old",
-  ],
-  run: async (ctx) => {
-    const [first, ...rest] = ctx.words;
-    const action = first === undefined ? undefined : ACTIONS[first];
-    return action ? action(ctx, rest) : listRun(ctx);
-  },
+/** Takes tags of one group off every file and out of the site's lists. */
+export const retireTags = (tags: readonly string[], job: Job = {}): TagChange => {
+  if (!tags.length) throw new InputError("name the tags to retire");
+  const from = tags.map(tagOf);
+  if (from.some((t) => t.group !== (from[0] as Tag).group))
+    throw new InputError("retire tags from one group at a time");
+  return change(from, undefined, "retire", job);
 };

@@ -30,7 +30,7 @@ posts:
 # top-level keyword named Who (people and pets), What (what it shows) or Scene (a trip's
 # theme, or a part of the day); a tag is its full path under the group, such as
 # Animals|Birds|Penguin; a level in [brackets] only organizes Lightroom and is dropped.
-# media sync adds a tag it hasn't seen to its list here.
+# A media sync adds a tag it hasn't seen to its list here.
 media:
   who: []
   what: []

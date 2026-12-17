@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A copy of the site's content in a scratch folder, for the catalog to change: MEDIA_SITE points
-// the media command at it.
+// the media app at it.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -46,7 +46,7 @@ export const imageEntry = (n: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Writes a record into a scratch site, its times quoted as the media command writes them. */
+/** Writes a record into a scratch site, its times quoted as the media app writes them. */
 export const putRecord = (site: string, path: string, record: Record<string, unknown>): string => {
   const file = join(site, "src/content/media", `${path}.yaml`);
   mkdirSync(dirname(file), { recursive: true });

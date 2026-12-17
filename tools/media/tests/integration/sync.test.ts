@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// sync as Mark runs it, through bin/media, on a copy of the site's content, uploading to the
-// site's local media folder: a Lightroom export goes up with its RAW's rating, and what it
-// writes is what the site reads.
-import { spawnSync } from "node:child_process";
+// Syncing as the app does, on a copy of the site's content, uploading to the site's local media
+// folder: a Lightroom export goes up with its RAW's rating, and what it writes is what the site
+// reads.
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { describe, expect, test } from "vitest";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import {
   fakePdftoppm,
@@ -21,27 +20,24 @@ import {
   video,
 } from "../helpers/media.ts";
 import { putRecord, siteCopy } from "../helpers/site.ts";
+import { syncNow } from "../helpers/sync.ts";
+import { checkHosts } from "../../src/catalog/upkeep.ts";
+import { linkGallery } from "../../src/catalog/links.ts";
+import { removeItem } from "../../src/catalog/remove.ts";
+import type { ItemPlan } from "../../src/sync/send.ts";
 
-const BIN = resolve("tools/media/bin/media");
 const ANT = "studio/albums/antarctica";
 
-/**
- * Runs bin/media on a site with MEDIA_DRIVER set to nothing, so it uploads to the site's own media
- * folder and galleries to a local one, even when your .env says r2.
- */
-const media = (site: string, cwd: string, ...args: (string | Record<string, string>)[]) => {
-  const env = { ...process.env, MEDIA_DRIVER: "" };
-  const extra = args.filter((a): a is Record<string, string> => typeof a !== "string");
-  const words = args.filter((a): a is string => typeof a === "string");
-  const r = spawnSync(BIN, words, {
-    cwd,
-    encoding: "utf8",
-    env: { ...env, ...Object.assign({}, ...extra), MEDIA_SITE: site },
-  });
-  return { code: r.status, out: r.stdout, err: r.stderr };
-};
+/** Uploads go to the scratch site's own media folder and galleries to a local one, whatever .env says. */
+beforeEach(() => {
+  vi.stubEnv("MEDIA_DRIVER", "");
+});
 
-describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("an export goes up by its RAW's Lightroom rating, stripped, and the site reads it", async () => {
     const site = siteCopy(true);
     const d = join(scratch(), "Antarctica");
@@ -63,11 +59,16 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
     raw(d, "IMG_0003.CR3");
     putRecord(site, ANT, { kind: "album" });
 
-    const sent = media(site, d, "sync", ".", "--to", ANT, "--yes");
-    expect(sent).toMatchObject({ code: 0 });
-    expect(sent.out).toContain("it left out 1 picture");
-    expect(sent.out).toMatch(/new +01 +IMG_0001\.jpg/);
-    expect(sent.out).toContain("IMG_0003.CR3: a RAW file never goes up; export it from Lightroom");
+    vi.stubEnv("MEDIA_SITE", site);
+    const sent = await syncNow([d], { to: ANT });
+    const plan = sent.plan.items[0] as ItemPlan;
+    expect(plan).toMatchObject({
+      leftOut: 1,
+      steps: [{ outcome: "new", n: 1, name: "IMG_0001.jpg" }],
+    });
+    expect(plan.kept.join("\n")).toContain(
+      "IMG_0003.CR3: a RAW file never goes up; export it from Lightroom",
+    );
 
     const host = join(site, "public/media", ANT, "01");
     const copies = readdirSync(host).toSorted();
@@ -81,10 +82,9 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(album?.photos).toEqual([`${ANT}/01`]);
 
     // A second run sends nothing.
-    expect(media(site, d, "sync", ".", "--quiet")).toMatchObject({
-      code: 0,
-      out: `${ANT}: 1 same. Nothing to send.\n`,
-    });
+    expect((await syncNow([d])).results).toEqual([
+      { path: ANT, counts: { same: 1 }, sent: 0, written: false },
+    ]);
     expect(existsSync(join(site, "public/media", ANT, "02"))).toBe(false);
   });
 
@@ -107,10 +107,11 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
     other(d, "leg.3mf");
     const project = "lab/projects/coffee-table";
     putRecord(site, project, { kind: "project" });
-    const env = { MEDIA_PDFTOPPM: await fakePdftoppm() };
-    const sent = media(site, d, env, "sync", ".", "--to", project, "--yes");
-    expect(sent).toMatchObject({ code: 0, err: "" });
-    expect(sent.out).toContain(`${project}: 3 new. Sent 3 files.`);
+    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    expect((await syncNow([d], { to: project })).results).toEqual([
+      { path: project, counts: { new: 3 }, sent: 3, written: true },
+    ]);
 
     const c = readContent(join(site, "src/content"));
     const table = c.projects.find((w) => w.slug === "coffee-table");
@@ -126,27 +127,33 @@ describe("media sync", { tags: ["sanity"], timeout: 60_000 }, () => {
   });
 });
 
-describe("media sync to a client gallery", { tags: ["sanity"], timeout: 60_000 }, () => {
+describe("syncing to a client gallery", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("sends to the private bucket, makes a link the Worker's token check accepts, and removes it all", async () => {
     const { importSecret, verifyToken } = await import("@markurtz/media-contract/token");
     const { LOCAL_SECRET } = await import("../../src/shared/client.ts");
     const site = siteCopy();
     const bucket = scratch();
-    const env = { MEDIA_CLIENT_DIR: bucket, CI: "" };
+    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+    vi.stubEnv("CI", "");
     const d = join(scratch(), "Lee party");
     mkdirSync(d);
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
     await photo(d, "p2.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" });
     const G = "studio/clients/lee-party";
-    const sent = media(site, d, "sync", ".", "--to", "gallery", "lee-party", "--yes", env);
-    expect(sent).toMatchObject({ code: 0, out: expect.stringContaining("2 new. Sent 2 photos.") });
+    expect((await syncNow([d], { to: G })).results[0]).toMatchObject({
+      counts: { new: 2 },
+      sent: 2,
+    });
     expect(existsSync(join(bucket, "galleries/lee-party/all.zip"))).toBe(true);
-    const link = media(site, d, "catalog", "link", G, "--json", env);
-    const url = (JSON.parse(link.out) as { url: string }).url;
-    const claims = await verifyToken(url.split("#")[1] as string, await importSecret(LOCAL_SECRET));
+    const { url } = await linkGallery(G, {});
+    const claims = await verifyToken(
+      url?.split("#")[1] as string,
+      await importSecret(LOCAL_SECRET),
+    );
     expect(claims).toMatchObject({ gallery: "lee-party", kind: "client" });
-    expect(media(site, d, "catalog", "hosts", G, env)).toMatchObject({ code: 0 });
-    expect(media(site, d, "catalog", "remove", G, "--yes", env)).toMatchObject({ code: 0 });
+    expect(await checkHosts(G)).toMatchObject({ missing: [], strays: [] });
+    expect((await removeItem(G)).removed).toBe(true);
     const left = readdirSync(join(bucket, "galleries/lee-party"), {
       recursive: true,
       withFileTypes: true,

@@ -2,7 +2,7 @@
 # run of kinds with their sub-groups. Every item is one tool: it's a chip on the page with its own
 # address, so a project, recipe or album names it by that name. The Photography kinds must agree
 # with Studio's kit line and each album's camera facts.
-# `media sync` names each photo's camera and lens as this file does, and adds a camera or lens it
+# A media sync names each photo's camera and lens as this file does, and adds a camera or lens it
 # doesn't list yet. `exif` lists the names a camera writes into its photos, where they differ from
 # the item's, so those photos find it.
 updated: December 2026

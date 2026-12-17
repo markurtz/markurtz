@@ -160,7 +160,7 @@ export const schemasFor = (labels: Labels) => {
     cites: z.number().int().nonnegative().optional(),
     /**
      * Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes
-     * from its media record (`media sync <pdf> --to paper <id>`) and leads them.
+     * from its media record (a PDF synced to the paper) and leads them.
      */
     links: z.array(z.strictObject({ label: text, url })),
     tags: z.array(oneOf(labels.research.topic, "research topic")),
@@ -170,7 +170,7 @@ export const schemasFor = (labels: Labels) => {
   });
   /**
    * A talk: its recording (`yt`), its event page (`event`), or both. Its slides come from its media
-   * record (`media sync <pdf> --to talk <id>`); a talk with none of the three is refused.
+   * record (a PDF synced to the talk); a talk with none of the three is refused.
    */
   const talk = z.strictObject({
     order,

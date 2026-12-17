@@ -3,15 +3,14 @@
 
 /**
  * An album's camera and lenses facts, kept in step with what its files were taken with, so they are
- * never typed: `media sync` and `media sync remove` both bring them up to date.
+ * never typed: sending and removing files both bring them up to date.
  *
  * @module
  */
 
 import { existsSync } from "node:fs";
 import { parseItemPath } from "@markurtz/media-contract/records";
-import type { Context } from "../shared/args.ts";
-import { andList } from "../shared/output.ts";
+import { andList } from "../shared/words.ts";
 import { albumGear, recordName, type Shot } from "./gear.ts";
 import { editFacts, itemFileOf, readFacts } from "./items.ts";
 
@@ -81,11 +80,6 @@ export const albumFactsFor = (
     if (was[k] !== text) changed[k] = text;
   }
   return Object.keys(changed).length ? { file, changed } : undefined;
-};
-
-/** Prints the facts a run changes, one line each. */
-export const showFacts = (ctx: Context, facts: AlbumFacts): void => {
-  for (const note of factNotes(facts)) ctx.output.line(`  ${note}`);
 };
 
 /** The facts' changes, as a run's notes say them. */

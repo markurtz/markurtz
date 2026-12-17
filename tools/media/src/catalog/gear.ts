@@ -16,7 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Document, isMap, isSeq, parseDocument, Scalar, type YAMLMap } from "yaml";
 import { gearKey, gearName } from "@markurtz/media-contract/gear";
-import { andList } from "../shared/output.ts";
+import { andList } from "../shared/words.ts";
 import { contentDir } from "../shared/site.ts";
 
 /** What a photo was taken with, as its record names it. */

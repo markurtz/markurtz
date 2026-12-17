@@ -8,7 +8,7 @@
  * made, so a replaced or remade photo gets a new address and the one-year immutable cache stays
  * correct.
  *
- * The site reads these names and the media command writes them, so this module imports nothing and runs under plain Node.
+ * The site reads these names and the media tools write them, so this module imports nothing and runs under plain Node.
  *
  * @module
  */

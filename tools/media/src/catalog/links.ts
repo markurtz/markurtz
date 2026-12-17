@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Client links: `media catalog link <gallery>` makes a signed link to a client gallery,
- * `links [gallery]` lists them with the shares each has made, and `revoke <id>` stops one for
- * good. The links are recorded beside the gallery's photos in the private bucket, never in the
+ * Client links: signed links to a client gallery, listed with the shares each has made, and
+ * stopped for good. The links are recorded beside the gallery's photos in the private bucket, never in the
  * repo; the revoked list and the shares are in the client Worker's KV.
  *
  * @module
@@ -18,30 +17,24 @@ import {
   signToken,
   type Claims,
 } from "@markurtz/media-contract/token";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
+import { InputError, type Job } from "../shared/job.ts";
 import {
   type Client,
   clientFromEnv,
-  devFlag,
   type LedgerEntry,
   ledgerKey,
   readJson,
   writeJson,
 } from "../shared/client.ts";
-import { EXIT } from "../shared/output.ts";
-import { text } from "../shared/run.ts";
 import { itemOf } from "./records.ts";
 
 const SECONDS_PER_DAY = 86_400;
 
 /** The gallery a word names, as `studio/clients/<name>`, and its name. */
-export const galleryOf = (word: string | undefined, hint: string): { path: string; id: string } => {
-  const item = itemOf(word, hint);
+export const galleryOf = (word: string): { path: string; id: string } => {
+  const item = itemOf(word);
   if (item.kind !== "gallery")
-    throw new UsageError(
-      `${item.path} is not a client gallery: name one as studio/clients/<name>`,
-      hint,
-    );
+    throw new InputError(`${item.path} is not a client gallery: name one as studio/clients/<name>`);
   return { path: item.path, id: item.slug };
 };
 
@@ -149,114 +142,68 @@ export const galleriesIn = async (client: Client): Promise<string[]> =>
     .filter((k) => k.endsWith("/gallery.json"))
     .map((k) => k.split("/")[1] as string);
 
-const linkRun = async (ctx: Context): Promise<number> => {
-  const { output, flags, words } = ctx;
-  const hint = "media catalog link --help";
-  const { path, id } = galleryOf(words[0], hint);
-  const expires = text(flags, "expires");
-  const days = expires === undefined ? undefined : Number(expires);
+/** A new link, and its address. */
+export type NewLink = Pick<LedgerEntry, "id" | "download" | "expires"> & {
+  readonly path: string;
+  /** Its address; none on a dry run, which makes no link. */
+  readonly url?: string;
+};
+
+/**
+ * Makes a client link to a gallery.
+ *
+ * @param opts `download` lets the client download the originals and the zip; `days` stops it
+ *   working after that many days (never otherwise); `note` says what it is for.
+ * @throws InputError for a gallery the bucket lacks, or days that aren't a whole number above 0.
+ */
+export const linkGallery = async (
+  path: string,
+  opts: { readonly download?: boolean; readonly days?: number; readonly note?: string },
+  job: Job = {},
+): Promise<NewLink> => {
+  const { path: at, id } = galleryOf(path);
+  const { days, note } = opts;
   if (days !== undefined && !(Number.isInteger(days) && days > 0))
-    throw new UsageError("--expires takes a whole number of days", hint);
-  const client = clientFromEnv(flags["dev"] === true);
+    throw new InputError("a link lasts a whole number of days");
+  const client = clientFromEnv(job.dev === true);
   if (!(await client.storage.has(keys.gallery(id))))
-    throw new Error(
-      `${path} has no gallery in ${client.name}: send its photos with media sync <folder> --to ${path}${devFlag(client)}`,
-    );
-  const note = text(flags, "note");
-  if (flags["dry-run"] === true) {
-    output.summary(`Dry run: no link made for ${path}.`);
-    return EXIT.ok;
-  }
+    throw new InputError(`${at} has no gallery in ${client.name}: send its photos first`);
+  const download = opts.download === true;
+  if (job.dryRun === true) return { path: at, id: "", download };
   const entry = await makeLink(
     client,
     id,
     Object.assign(
-      { download: flags["download"] === true },
+      { download },
       days === undefined ? {} : { days },
       note === undefined ? {} : { note },
     ),
   );
-  const url = linkUrl(client, entry.token);
-  output.line(url);
-  output.summary(
-    `Link ${entry.id} to ${path}: ${entry.download ? "view and download" : "view only"}${entry.expires === undefined ? "" : `, until ${new Date(entry.expires * 1000).toISOString().slice(0, 10)}`}. Stop it with: media catalog revoke ${entry.id}${devFlag(client)}`,
-  );
-  output.result({ path, id: entry.id, url, download: entry.download, expires: entry.expires });
-  return EXIT.ok;
+  return {
+    path: at,
+    id: entry.id,
+    download: entry.download,
+    ...(entry.expires === undefined ? {} : { expires: entry.expires }),
+    url: linkUrl(client, entry.token),
+  };
 };
 
-export const linkCommand: Command = {
-  name: "link",
-  summary: "Make a client link to a gallery",
-  usage: "<gallery>",
-  flags: {
-    download: { help: "Let the client download the originals and the zip" },
-    expires: { value: "days", help: "Stop working after this many days (never otherwise)" },
-    note: { value: "text", help: "What the link is for, shown in media catalog links" },
-  },
-  more: ["Example:", "  media catalog link studio/clients/alex-and-sam --download --expires 90"],
-  run: linkRun,
+/** Every client link, live or not, of one gallery or all, with the shares each made. */
+export const listLinks = async (path?: string, job: Job = {}): Promise<LinkRow[]> => {
+  const client = clientFromEnv(job.dev === true);
+  const ids = path === undefined ? await galleriesIn(client) : [galleryOf(path).id];
+  return (await Promise.all(ids.map((g) => linksOf(client, g)))).flat();
 };
 
-const linksRun = async (ctx: Context): Promise<number> => {
-  const { output, flags, words } = ctx;
-  const client = clientFromEnv(flags["dev"] === true);
-  const ids =
-    words[0] === undefined
-      ? await galleriesIn(client)
-      : [galleryOf(words[0], "media catalog links --help").id];
-  const rows = (await Promise.all(ids.map((g) => linksOf(client, g)))).flat();
-  for (const r of rows) {
-    output.line(
-      `${r.id}  studio/clients/${r.gallery}  ${r.download ? "download" : "view"}  ${r.made}  ${r.state}${r.note ? `  ${r.note}` : ""}`,
-    );
-    if (r.url) output.line(`  ${r.url}`);
-    for (const s of r.shares)
-      output.line(
-        `  share ${s.id}  ${s.download ? "download" : "view"}  ${s.photos === "all" ? "whole gallery" : `${s.photos} photos`}  ${s.made}`,
-      );
-  }
-  output.summary(
-    rows.length
-      ? `${rows.length} links, ${rows.filter((r) => r.state === "live").length} live.`
-      : "No client links yet: make one with media catalog link studio/clients/<name>.",
-  );
-  output.result({ links: rows });
-  return EXIT.ok;
-};
-
-export const linksCommand: Command = {
-  name: "links",
-  summary: "List client links, live or not, and the shares each made",
-  usage: "[gallery]",
-  flags: {},
-  run: linksRun,
-};
-
-const revokeRun = async (ctx: Context): Promise<number> => {
-  const { output, flags, words } = ctx;
-  const id = words[0];
-  if (id === undefined || !LINK_ID.test(id))
-    throw new UsageError(
-      `${id === undefined ? "name the link" : `"${id}" is not a link id`}: media catalog links lists them`,
-      "media catalog revoke --help",
-    );
-  const client = clientFromEnv(flags["dev"] === true);
-  if (flags["dry-run"] === true) {
-    output.summary(`Dry run: ${id} was not revoked.`);
-    return EXIT.ok;
-  }
+/**
+ * Stops a client link, and the shares it made, for good: within a minute.
+ *
+ * @throws InputError for an id that isn't a link's.
+ */
+export const revokeLink = (id: string, job: Job = {}): { revoked: string; written: boolean } => {
+  if (!LINK_ID.test(id)) throw new InputError(`"${id}" is not a link id`);
+  if (job.dryRun === true) return { revoked: id, written: false };
   // The value is never read, but wrangler refuses an empty one.
-  client.kv(["put", `revoked:${id}`, "1"]);
-  output.summary(`Revoked ${id}. It and its shares stop working within a minute.`);
-  output.result({ revoked: id });
-  return EXIT.ok;
-};
-
-export const revokeCommand: Command = {
-  name: "revoke",
-  summary: "Stop a client link, and the shares it made, for good",
-  usage: "<link id>",
-  flags: {},
-  run: revokeRun,
+  clientFromEnv(job.dev === true).kv(["put", `revoked:${id}`, "1"]);
+  return { revoked: id, written: true };
 };

@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Client links and removing items: catalog link, links, revoke and remove, on a scratch site and a
+// Client links and removing items: making, listing and revoking links, and removing items, on a scratch site and a
 // local private bucket whose KV is a file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, verifyToken } from "@markurtz/media-contract/token";
-import { main } from "../../../src/cli.ts";
-import { isRevoked, linksOf, makeLink } from "../../../src/catalog/links.ts";
+import {
+  isRevoked,
+  linkGallery,
+  linksOf,
+  listLinks,
+  makeLink,
+  revokeLink,
+} from "../../../src/catalog/links.ts";
+import { removeItem } from "../../../src/catalog/remove.ts";
+import { InputError } from "../../../src/shared/job.ts";
 import {
   type Client,
   clientFromEnv,
@@ -19,17 +27,10 @@ import {
 } from "../../../src/shared/client.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { sink } from "../shared/output.test.ts";
+import { syncNow } from "../../helpers/sync.ts";
 
 let bucket = "";
 let site = "";
-
-const run = async (args: string[], answer?: boolean) => {
-  const out = sink();
-  const err = sink();
-  const code = await main(args, out, err, async () => answer);
-  return { code, out: out.text, err: err.text };
-};
 
 const G = "studio/clients/lee-party";
 
@@ -39,7 +40,7 @@ const gallery = async (): Promise<void> => {
   mkdirSync(d);
   await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
   await photo(d, "p2.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" });
-  expect((await run(["sync", d, "--to", G, "--yes"])).code).toBe(0);
+  await syncNow([d], { to: G });
 };
 
 beforeEach(() => {
@@ -85,38 +86,27 @@ describe("where galleries live", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("media catalog link, links and revoke", { tags: ["smoke"], timeout: 60_000 }, () => {
+describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("makes signed links, lists them with their shares, and revokes them", async () => {
-    expect(await run(["catalog", "link", G])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no gallery"),
-    });
+    await expect(linkGallery(G, {})).rejects.toThrow("has no gallery");
     await gallery();
-    expect(await run(["catalog", "link", "studio/albums/antarctica"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("is not a client gallery"),
+    await expect(linkGallery("studio/albums/antarctica", {})).rejects.toThrow(
+      "is not a client gallery",
+    );
+    const zero = linkGallery(G, { days: 0 });
+    await expect(zero).rejects.toBeInstanceOf(InputError);
+    await expect(zero).rejects.toThrow("whole number of days");
+    expect(await linkGallery(G, {}, { dryRun: true })).toEqual({
+      path: G,
+      id: "",
+      download: false,
     });
-    expect(await run(["catalog", "link", G, "--expires", "0"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("whole number of days"),
-    });
-    expect((await run(["catalog", "link", G, "--dry-run"])).out).toContain("Dry run: no link made");
 
-    const made = await run([
-      "catalog",
-      "link",
-      G,
-      "--download",
-      "--expires",
-      "30",
-      "--note",
-      "for Lee",
-      "--json",
-    ]);
-    const link = JSON.parse(made.out) as { id: string; url: string; expires: number };
+    const link = await linkGallery(G, { download: true, days: 30, note: "for Lee" });
     expect(link.url).toMatch(/^http:\/\/localhost:4321\/studio\/clients\/#/);
+    expect(link.expires).toBeGreaterThan(Date.now() / 1000);
     const claims = await verifyToken(
-      link.url.split("#")[1] as string,
+      link.url?.split("#")[1] as string,
       await importSecret(LOCAL_SECRET),
     );
     expect(claims).toMatchObject({
@@ -125,9 +115,7 @@ describe("media catalog link, links and revoke", { tags: ["smoke"], timeout: 60_
       download: true,
       id: link.id,
     });
-    const view = await run(["catalog", "link", G]);
-    expect(view.out).toContain("view only. Stop it with: media catalog revoke");
-    expect(made.err).toBe("");
+    expect(await linkGallery(G, {})).not.toHaveProperty("expires");
 
     // A share the client made, one they deleted, and an expired link.
     const kv = join(bucket, "kv.json");
@@ -150,69 +138,56 @@ describe("media catalog link, links and revoke", { tags: ["smoke"], timeout: 60_
     );
     const c = clientFromEnv(false);
     await makeLink(c, "lee-party", { download: false, days: 1 }, Date.parse("2020-01-01"));
-    const listed = await run(["catalog", "links"]);
-    expect(listed.out).toContain("share s1  view  3 photos  2026-06-20");
-    expect(listed.out).toContain("share s3  download  whole gallery  2026-06-22");
-    // The deleted share is left out (a link's random id could hold the letters "s2" itself).
-    expect(listed.out).not.toContain("share s2");
-    expect(listed.out).toContain("for Lee");
-    expect(listed.out).toMatch(/expired/);
-    expect(listed.out).toContain("3 links, 2 live.");
+    const listed = await listLinks();
+    expect(listed).toHaveLength(3);
+    expect(listed[0]).toMatchObject({
+      note: "for Lee",
+      state: "live",
+      shares: [
+        { id: "s1", download: false, photos: 3, made: "2026-06-20" },
+        { id: "s3", download: true, photos: "all", made: "2026-06-22" },
+      ],
+    });
+    expect(listed.map((l) => l.state)).toEqual(["live", "live", "expired"]);
 
-    expect(await run(["catalog", "revoke"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("name the link"),
-    });
-    expect(await run(["catalog", "revoke", "x!"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("is not a link id"),
-    });
-    expect((await run(["catalog", "revoke", link.id, "--dry-run"])).out).toContain(
-      "was not revoked",
-    );
-    expect((await run(["catalog", "revoke", link.id])).out).toContain(`Revoked ${link.id}`);
+    expect(() => revokeLink("x!")).toThrow(InputError);
+    expect(() => revokeLink("x!")).toThrow("is not a link id");
+    expect(revokeLink(link.id, { dryRun: true })).toEqual({ revoked: link.id, written: false });
+    expect(isRevoked(c, link.id)).toBe(false);
+    expect(revokeLink(link.id)).toEqual({ revoked: link.id, written: true });
     const rows = await linksOf(c, "lee-party");
     expect(rows.find((r) => r.id === link.id)).toMatchObject({ state: "revoked", shares: [] });
-    expect((await run(["catalog", "links", G])).out).toContain("3 links, 1 live.");
+    expect((await listLinks(G)).filter((l) => l.state === "live")).toHaveLength(1);
     expect(
       JSON.parse(readFileSync(join(bucket, "galleries/lee-party/links.json"), "utf8")),
     ).toHaveLength(3);
   });
 
-  test("says so when there are no links yet", async () => {
-    expect((await run(["catalog", "links"])).out).toContain("No client links yet");
+  test("lists none when there are no links yet", async () => {
+    expect(await listLinks()).toEqual([]);
   });
 });
 
-describe("media catalog remove", { tags: ["smoke"], timeout: 60_000 }, () => {
+describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a gallery: its links are revoked and its files deleted", async () => {
-    expect(await run(["catalog", "remove", G, "--yes"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no gallery"),
-    });
+    await expect(removeItem(G)).rejects.toThrow("has no gallery");
     await gallery();
-    const { out } = await run(["catalog", "link", G, "--json"]);
-    const id = (JSON.parse(out) as { id: string }).id;
-    const dry = await run(["catalog", "remove", G, "--dry-run"]);
-    expect(dry.out).toContain(`1 client link revoked: ${id}`);
-    expect(dry.out).toContain("Dry run: nothing was removed.");
-    expect((await run(["catalog", "remove", G], false)).out).toContain("Nothing removed.");
-    const gone = await run(["catalog", "remove", G, "--yes"]);
-    expect(gone.out).toMatch(
-      /Removed studio\/clients\/lee-party: \d+ files deleted, 1 link revoked/,
-    );
+    const { id } = await linkGallery(G, {});
+    const dry = await removeItem(G, { dryRun: true });
+    expect(dry).toMatchObject({ path: G, links: [id], removed: false });
+    expect(dry.hosted).toBeGreaterThan(2);
+    expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(true);
+    expect(await removeItem(G)).toMatchObject({ links: [id], removed: true });
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(false);
     expect(isRevoked(clientFromEnv(false), id)).toBe(true);
   });
 
-  test("a gallery with no links says none", async () => {
+  test("a gallery with no links revokes none", async () => {
     await gallery();
-    expect((await run(["catalog", "remove", G, "--dry-run"])).out).toContain(
-      "0 client links revoked: none",
-    );
+    expect(await removeItem(G, { dryRun: true })).toMatchObject({ links: [] });
   });
 
-  test("a public item: its record and its own file go, its copies wait for clean", async () => {
+  test("a public item: its record and its own file go, its copies wait for a clean-up", async () => {
     const path = "studio/albums/antarctica";
     const record = putRecord(site, path, {
       kind: "album",
@@ -222,28 +197,23 @@ describe("media catalog remove", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const own = join(site, "src/content/studio/antarctica.yaml");
     expect(existsSync(own)).toBe(true);
-    const dry = await run(["catalog", "remove", path, "--dry-run"]);
-    expect(dry.out).toContain("1 file stay on the host until media catalog clean");
-    expect(dry.out).toContain("Dry run: nothing was removed.");
-    expect((await run(["catalog", "remove", path], false)).out).toContain("Nothing removed.");
-    const r = await run(["catalog", "remove", path, "--yes"]);
-    expect(r.out).toContain("Removed studio/albums/antarctica.");
+    expect(await removeItem(path, { dryRun: true })).toEqual({
+      path,
+      files: [`src/content/media/${path}.yaml`, "src/content/studio/antarctica.yaml"],
+      hosted: 1,
+      links: [],
+      removed: false,
+    });
+    expect(existsSync(record)).toBe(true);
+    expect((await removeItem(path)).removed).toBe(true);
     expect(existsSync(record)).toBe(false);
     expect(existsSync(own)).toBe(false);
-    expect(await run(["catalog", "remove", path, "--yes"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no record and no file of its own"),
-    });
+    await expect(removeItem(path)).rejects.toThrow("has no record and no file of its own");
   });
 
   test("an item with its own file but no record", async () => {
-    const r = await run([
-      "catalog",
-      "remove",
-      "professional/speaking/what-survives-compression",
-      "--dry-run",
-    ]);
-    expect(r.code).toBe(0);
-    expect(r.out).not.toContain("stay on the host");
+    expect(
+      await removeItem("professional/speaking/what-survives-compression", { dryRun: true }),
+    ).toMatchObject({ hosted: 0, removed: false });
   });
 });

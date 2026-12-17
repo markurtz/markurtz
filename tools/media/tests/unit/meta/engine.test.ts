@@ -7,14 +7,19 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
+  fileNumberOf,
   FIX_KINDS,
   type FixOptions,
+  inRounds,
+  MAX_ROUNDS,
   type Plan,
   planFix,
   readFiles,
+  Settle,
   sidecarOf,
   writePlan,
 } from "../../../src/meta/engine.ts";
+import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer, NEAR_DEFAULT, parseGpx } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import {
@@ -33,15 +38,14 @@ import {
 const tool = new ExifTool();
 afterAll(() => tool.close());
 const gazetteer = new Gazetteer(tool);
-const TRACK = parseGpx(readFileSync(join(FIXTURES, "track.gpx"), "utf8"));
+const TRACK = { points: parseGpx(readFileSync(join(FIXTURES, "track.gpx"), "utf8")), zones: [] };
 const options = (more: Partial<FixOptions> = {}): FixOptions => ({
   only: new Set(FIX_KINDS),
-  track: [],
+  track: { points: [], zones: [] },
   near: NEAR_DEFAULT,
   tags: [],
   ...more,
 });
-const quiet = { tick: () => {}, done: () => {} };
 const time = (t: string, sub?: string) => ({
   "ExifIFD:DateTimeOriginal": t,
   ...(sub ? { "ExifIFD:SubSecTimeOriginal": sub } : {}),
@@ -139,13 +143,21 @@ describe("engine", { tags: ["sanity"] }, () => {
       lat: "-54.8085",
       lon: "-68.3025",
     });
-    expect(plan.guesses.map((g) => g.reason)).toEqual([
-      "the track fits these photos' times at -03:00",
-      "the track fits these photos' times at -03:00",
+    // Each guess with its round, the chain of reasons a file's facts came by.
+    expect(
+      plan.guesses
+        .filter((g) => g.file.endsWith("clip.mp4"))
+        .map((g) => [g.round, g.facts.join(), g.reason]),
+    ).toEqual([
+      [1, "place", "from the track at its time"],
+      [1, "zone", "the time zone where it was taken (America/Argentina/Ushuaia)"],
     ]);
+    expect(plan.guesses.filter((g) => g.facts.includes("zone") && !g.round)).toHaveLength(2);
+    expect(plan.rounds).toBe(2);
+    expect(plan.conflicts).toEqual([]);
     expect(plan.gaps.map((g) => g.facts)).toEqual([["alt"], ["alt"], ["alt"], ["alt"]]);
 
-    const { written, failed } = await writePlan(tool, plan, false, quiet);
+    const { written, failed } = await writePlan(tool, plan, false);
     expect(failed).toEqual([]);
     expect(written).toBe(plan.writes.length);
     expect(
@@ -182,7 +194,7 @@ describe("engine", { tags: ["sanity"] }, () => {
       "the camera clock looks -2h off: the track fits only after moving it",
     );
     const given = await fix(files, { track: TRACK, shiftMs: -7_200_000 });
-    expect(given.guesses).toEqual([]);
+    expect(given.guesses.filter((g) => g.facts.includes("taken"))).toEqual([]);
     expect(changesOf(given, "b.jpg").taken).toBe("2024-12-24 10:35:00");
   });
 
@@ -248,9 +260,9 @@ describe("engine", { tags: ["sanity"] }, () => {
     });
     expect(plan.guesses.map((g) => `${g.file.split("/").at(-1)}: ${g.reason}`)).toEqual([
       "b.jpg: from a.jpg, 10 min before",
-      "c.jpg: the center of Puerto Williams, from --place",
-      "d.jpg: the center of Puerto Williams, from --place",
-      "v.mov: the center of Puerto Williams, from --place",
+      "c.jpg: the center of Puerto Williams, the town given",
+      "d.jpg: the center of Puerto Williams, the town given",
+      "v.mov: the center of Puerto Williams, the town given",
     ]);
     expect(plan.gaps.find((g) => g.file.endsWith("d.jpg"))?.facts).toEqual([
       "taken",
@@ -273,9 +285,7 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(changesOf(plan, "region.jpg").town).toBeUndefined();
     expect(changesOf(plan, "region.jpg").country).toBe("Argentina");
     expect(changesOf(plan, "sea.jpg")).toEqual({});
-    expect(plan.gaps.find((g) => g.file.endsWith("sea.jpg"))?.fix).toContain(
-      "no town within 250 km",
-    );
+    expect(plan.gaps.find((g) => g.file.endsWith("sea.jpg"))?.facts).toEqual(["town", "alt"]);
     expect(changesOf(plan, "kept.jpg").town).toBeUndefined();
   });
 
@@ -333,13 +343,13 @@ describe("engine", { tags: ["sanity"] }, () => {
     const keep = [files[2], files[3]].map((f) => readFileSync(f as string));
     writeFileSync(files[2] as string, "not xmp");
     writeFileSync(files[3] as string, "not a jpeg");
-    const { written, failed } = await writePlan(tool, plan, false, quiet);
+    const { written, failed } = await writePlan(tool, plan, false);
     expect(written).toBe(1);
     expect(failed.map((f) => f.file.split("/").at(-1))).toEqual(["b.jpg", "IMG_1.xmp"]);
     expect(failed[0]?.error).toMatch(/JPEG|JPG/);
     writeFileSync(files[2] as string, keep[0] as Buffer);
     writeFileSync(files[3] as string, keep[1] as Buffer);
-    const ok = await writePlan(tool, plan, true, quiet);
+    const ok = await writePlan(tool, plan, true);
     expect(ok.failed).toEqual([]);
     expect(existsSync(`${files[3] as string}_original`)).toBe(true);
     expect(
@@ -347,5 +357,133 @@ describe("engine", { tags: ["sanity"] }, () => {
         "XMP-iptcCore:AltTextAccessibility"
       ],
     ).toBe("Alt");
+  });
+});
+
+describe("rounds", { tags: ["sanity"] }, () => {
+  const PHONE = { "IFD0:Make": "Apple", "IFD0:Model": "iPhone 16 Pro" };
+  const ushuaia = {
+    "GPS:GPSLatitude": 54.8,
+    "GPS:GPSLatitudeRef": "S",
+    "GPS:GPSLongitude": 68.3,
+    "GPS:GPSLongitudeRef": "W",
+  };
+
+  test("a place from the next file number first, then its zone and time from the place", async () => {
+    const d = scratch();
+    // The camera kept its home zone, -05:00, and placed only its first photo.
+    const home = { ...CAMERA, "ExifIFD:OffsetTimeOriginal": "-05:00" };
+    const files = [
+      await picture(d, "IMG_0100.jpg", { ...home, ...time("2024:12:24 08:00:00"), ...ushuaia }),
+      await picture(d, "IMG_0101.jpg", { ...home, ...time("2024:12:24 08:05:00") }),
+    ];
+    const plan = await fix(files, { rezone: true });
+    expect(changesOf(plan, "IMG_0101.jpg")).toMatchObject({
+      lat: "-54.8",
+      zone: "-03:00",
+      taken: "2024-12-24 10:05:00",
+      town: "Ushuaia",
+    });
+    expect(
+      plan.guesses.filter((g) => g.file.endsWith("IMG_0101.jpg")).map((g) => [g.round, g.reason]),
+    ).toEqual([
+      [1, "the same camera's from IMG_0100.jpg, 1 file before"],
+      [1, "the time zone where it was taken (America/Argentina/Ushuaia)"],
+    ]);
+    // Without rezone, a zone the file has stays.
+    expect(changesOf(await fix(files), "IMG_0101.jpg").zone).toBeUndefined();
+  });
+
+  test("a zone from the Timeline's offsets, and clocks set by a pair of photos", async () => {
+    const d = scratch();
+    const timeline = {
+      points: [],
+      zones: [{ from: Date.UTC(2024, 11, 24, 12), to: Date.UTC(2024, 11, 24, 14), minutes: -180 }],
+    };
+    const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));
+    expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
+
+    const zoned = { "ExifIFD:OffsetTimeOriginal": "-03:00" };
+    const cam = await picture(d, "IMG_0001.jpg", {
+      ...CAMERA,
+      ...zoned,
+      ...time("2024:12:24 12:05:00"),
+    });
+    const later = await picture(d, "IMG_0002.jpg", {
+      ...CAMERA,
+      ...zoned,
+      ...time("2024:12:24 12:35:00"),
+    });
+    const phone = await picture(d, "phone.jpg", {
+      ...PHONE,
+      ...zoned,
+      ...time("2024:12:24 10:05:00"),
+    });
+    const plan = await fix([cam, later, phone], { pairs: [{ camera: cam, phone }] });
+    expect(changesOf(plan, "IMG_0002.jpg").taken).toBe("2024-12-24 10:35:00");
+    expect(changesOf(plan, "phone.jpg").taken).toBeUndefined();
+    expect(plan.guesses[0]?.reason).toBe(
+      "its camera's clock is +2h off, by the pair of photos given",
+    );
+    await expect(
+      fix([cam, zoneless], { pairs: [{ camera: cam, phone: zoneless }] }),
+    ).rejects.toThrow(InputError);
+  });
+
+  test("a time zone that changes in the night settles over more rounds", async () => {
+    const d = scratch();
+    const newYork = {
+      "GPS:GPSLatitude": 40.7128,
+      "GPS:GPSLatitudeRef": "N",
+      "GPS:GPSLongitude": 74.006,
+      "GPS:GPSLongitudeRef": "W",
+    };
+    // 07:30 UTC, the morning the clocks went forward there: 03:30 EDT.
+    const f = await picture(d, "dst.jpg", {
+      ...time("2024:03:10 01:30:00"),
+      "ExifIFD:OffsetTimeOriginal": "-06:00",
+      ...newYork,
+    });
+    const plan = await fix([f], { rezone: true });
+    expect(changesOf(plan, "dst.jpg")).toMatchObject({
+      zone: "-04:00",
+      taken: "2024-03-10 03:30:00",
+    });
+    expect(plan.rounds).toBe(3);
+  });
+
+  test("a value coming back is a conflict, and rounds that never settle stop", async () => {
+    const settle = new Settle();
+    const facts: { zone?: string } = { zone: "-03:00" };
+    const owner = {};
+    expect(settle.set(owner, "a.jpg", facts, { zone: "-04:00" })).toBe(true);
+    expect(settle.set(owner, "a.jpg", facts, { zone: "-04:00" })).toBe(false);
+    expect(settle.set(owner, "a.jpg", facts, { zone: "-03:00" })).toBe(false);
+    expect(settle.set(owner, "a.jpg", facts, { zone: "-03:00" })).toBe(false);
+    expect(settle.conflicts).toEqual([
+      { file: "a.jpg", fact: "zone", values: ["-03:00", "-04:00"] },
+    ]);
+    expect(facts.zone).toBe("-04:00");
+
+    const runs: [number, boolean][] = [];
+    const never = new Settle();
+    expect(
+      await inRounds(async (n, fallback) => (runs.push([n, fallback]), true), true, never),
+    ).toBe(MAX_ROUNDS);
+    expect(runs).toHaveLength(MAX_ROUNDS);
+    expect(never.conflicts[0]?.fact).toBe("rounds");
+    const calm = new Settle();
+    const seen: boolean[] = [];
+    expect(await inRounds(async (_n, fallback) => (seen.push(fallback), false), true, calm)).toBe(
+      2,
+    );
+    expect(seen).toEqual([false, true]);
+    expect(calm.conflicts).toEqual([]);
+  });
+
+  test("file numbers and cameras", () => {
+    expect(fileNumberOf("/a/IMG_0412.CR3")).toBe(412);
+    expect(fileNumberOf("/a/2024-12-24 trip 7.jpg")).toBe(7);
+    expect(fileNumberOf("/a/sunset.jpg")).toBeUndefined();
   });
 });

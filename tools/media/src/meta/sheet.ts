@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Bulk edits: `media meta sheet <files or folders…> -o edits.csv` writes one row per picture
- * (its paired files go with it), with the facts fix would give it and its guesses;
- * `media meta apply edits.csv` writes the sheet back into the files. CSV or YAML, by the
- * file's extension.
+ * Bulk edits: a sheet has one row per picture (its paired files go with it), with the facts a fix
+ * would give it and its guesses; applying the edited sheet writes it back into the files. CSV or
+ * YAML.
  *
  * In a cell, blank leaves the fact alone, a single `-` clears it, and several tags are split by
  * `;`. Columns that are deleted are ignored, and so is `guess`.
@@ -13,15 +12,12 @@
  * @module
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, extname, relative, resolve } from "node:path";
+import { extname, relative, resolve } from "node:path";
 import { parse as parseYaml, stringify as yamlText } from "yaml";
-import { type Command, UsageError } from "../shared/args.ts";
-import type { Output } from "../shared/output.ts";
-import { EXIT } from "../shared/output.ts";
-import { type Flags, paths, text, withExifTool } from "../shared/run.ts";
-import { passes, ruleFromFlags, SELECT_FLAGS } from "../sync/select.ts";
-import { finish, merged, type Planned, planFix, readFiles, writePlan } from "./engine.ts";
+import { InputError, type Job } from "../shared/job.ts";
+import { existing, withExifTool } from "../shared/run.ts";
+import { parseRule, passes, type Rule } from "../sync/select.ts";
+import { finish, merged, type Planned, planFix, readFiles, shown, writePlan } from "./engine.ts";
 import {
   type Fact,
   FACT_NAMES,
@@ -33,7 +29,7 @@ import {
   setFact,
 } from "./facts.ts";
 import { gather } from "./files.ts";
-import { FILL_FLAGS, fillOptions, listsFor, report } from "./fix.ts";
+import { type FixInput, fixOptions, type FixResult, resultOf } from "./fix.ts";
 import { ordered } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { normalZone, parseStamp } from "./times.ts";
@@ -134,12 +130,15 @@ export const fromYaml = (source: string): SheetRow[] => {
 export const toYaml = (rows: readonly SheetRow[]): string =>
   yamlText(rows.map((r) => Object.fromEntries(COLUMNS.map((c) => [c, r[c] ?? ""]))));
 
-/** Whether a sheet path is YAML (else CSV); any other extension is an error. */
-const yamlPath = (file: string, hint: string): boolean => {
+/** How a sheet is written: CSV or YAML. */
+export type SheetFormat = "csv" | "yaml";
+
+/** A sheet's format from its file name; any other extension is an error. */
+export const formatOf = (file: string): SheetFormat => {
   const ext = extname(file).toLowerCase();
-  if (ext === ".csv") return false;
-  if (ext === ".yaml" || ext === ".yml") return true;
-  throw new UsageError(`a sheet is .csv, .yaml or .yml, not "${file}"`, hint);
+  if (ext === ".csv") return "csv";
+  if (ext === ".yaml" || ext === ".yml") return "yaml";
+  throw new InputError(`a sheet is .csv, .yaml or .yml, not "${file}"`);
 };
 
 /** The sheet rows for a plan, with paths from a folder. */
@@ -156,56 +155,51 @@ export const rowsFor = (planned: readonly Planned[], from: string): SheetRow[] =
     return out;
   });
 
-const SHEET_HINT = "media meta sheet --help";
-const APPLY_HINT = "media meta apply --help";
+/** A sheet of files' facts, made. */
+export interface Sheet {
+  readonly text: string;
+  readonly rows: number;
+  readonly items: number;
+  readonly skipped: readonly string[];
+}
 
-export const sheetCommand: Command = {
-  name: "sheet",
-  summary: "Write a sheet of files' facts (with fix's guesses) to edit in bulk",
-  usage: "<files or folders…> [-o edits.csv|edits.yaml]",
-  flags: {
-    out: {
-      value: "file",
-      short: "o",
-      help: "Write the sheet here (.csv, .yaml or .yml); CSV on stdout without it",
-    },
-    ...FILL_FLAGS,
-    ...SELECT_FLAGS,
-  },
-  more: [
-    "Edit the sheet, then write it back with `media meta apply <sheet>`.",
-    "A blank cell leaves a fact alone, a single - clears it, and several tags are split by ;.",
-  ],
-  run: (ctx) => {
-    const files = gather(paths(ctx.words, SHEET_HINT));
-    const out = text(ctx.flags, "out");
-    const yaml = out === undefined ? false : yamlPath(out, SHEET_HINT);
-    let rule: ReturnType<typeof ruleFromFlags>;
-    try {
-      rule = ruleFromFlags(ctx.flags);
-    } catch (error) {
-      throw new UsageError((error as Error).message, SHEET_HINT);
-    }
-    return withExifTool(async (tool) => {
-      const gazetteer = new Gazetteer(tool);
-      const options = await fillOptions(ctx.flags, gazetteer, SHEET_HINT);
-      const { reads, skipped } = await readFiles(tool, files);
-      const plan = await planFix(reads, options, gazetteer);
-      const picked = plan.planned.filter((p) => !rule || passes(rule, p.facts));
-      const rows = rowsFor(picked, out === undefined ? process.cwd() : dirname(resolve(out)));
-      const body = yaml ? toYaml(rows) : toCsv(rows);
-      if (out === undefined) {
-        process.stdout.write(body);
-      } else {
-        writeFileSync(out, body);
-        ctx.output.summary(
-          `media meta sheet: ${rows.length} of ${plan.planned.length} items to ${out}${skipped.length ? `; ${skipped.length} files meta doesn't read` : ""}`,
-        );
-        ctx.output.result({ sheet: out, rows: rows.length, items: plan.planned.length });
-      }
-      return EXIT.ok;
-    });
-  },
+/**
+ * A sheet of files' facts, with the facts a fix would give them and its guesses, to edit in bulk
+ * and write back with {@link applySheet}. A blank cell leaves a fact alone, a single `-` clears
+ * it, and several tags are split by `;`.
+ *
+ * @param paths Files and folders.
+ * @param input The fix whose results fill the sheet, and an optional select rule for its rows.
+ * @param format CSV or YAML.
+ * @param base The folder the sheet's file paths are written from.
+ */
+export const makeSheet = async (
+  paths: readonly string[],
+  input: FixInput & { readonly select?: string },
+  format: SheetFormat,
+  base: string,
+): Promise<Sheet> => {
+  const files = gather(existing(paths));
+  let rule: Rule | undefined;
+  try {
+    rule = input.select === undefined ? undefined : parseRule(input.select);
+  } catch (error) {
+    throw new InputError((error as Error).message);
+  }
+  return withExifTool(async (tool) => {
+    const gazetteer = new Gazetteer(tool);
+    const options = await fixOptions(input, gazetteer);
+    const { reads, skipped } = await readFiles(tool, files);
+    const plan = await planFix(reads, options, gazetteer);
+    const picked = plan.planned.filter((p) => !rule || passes(rule, p.facts));
+    const rows = rowsFor(picked, base);
+    return {
+      text: format === "yaml" ? toYaml(rows) : toCsv(rows),
+      rows: rows.length,
+      items: plan.planned.length,
+      skipped: skipped.map(shown),
+    };
+  });
 };
 
 /** A row's cell for a fact as the fact's value; nothing for a blank, "clear" for a `-`. */
@@ -245,21 +239,31 @@ const cellValue = (
   return { value: v };
 };
 
-/** Reads a sheet file into rows. */
-const readSheet = (file: string, hint: string): SheetRow[] => {
-  const yaml = yamlPath(file, hint);
-  const body = readFileSync(file, "utf8");
+/** A sheet's text as rows. */
+const readSheet = (text: string, format: SheetFormat): SheetRow[] => {
   try {
-    return yaml ? fromYaml(body) : fromCsv(body);
+    return format === "yaml" ? fromYaml(text) : fromCsv(text);
   } catch (error) {
-    throw new UsageError(`can't read the sheet ${file}: ${(error as Error).message}`, hint);
+    throw new InputError(`can't read the sheet: ${(error as Error).message}`);
   }
 };
 
-/** Writes a sheet back into its files. */
-const applySheet = async (sheet: string, flags: Flags, output: Output): Promise<number> => {
-  const rows = readSheet(sheet, APPLY_HINT);
-  const base = dirname(resolve(sheet));
+/**
+ * Writes an edited sheet back into its files. Every row is checked first: one bad cell and
+ * nothing is written.
+ *
+ * @param text The sheet.
+ * @param format CSV or YAML.
+ * @param base The folder its file paths are from.
+ * @throws InputError naming every bad cell.
+ */
+export const applySheet = async (
+  text: string,
+  format: SheetFormat,
+  base: string,
+  job: Job = {},
+): Promise<FixResult> => {
+  const rows = readSheet(text, format);
   const errors: string[] = [];
   const wanted = rows.map((row, n) => {
     const line = n + 2;
@@ -280,11 +284,7 @@ const applySheet = async (sheet: string, flags: Flags, output: Output): Promise<
     }
     return { files, edits };
   });
-  if (errors.length) {
-    for (const e of errors) output.error(e);
-    output.error("Nothing was written. Fix the sheet and run apply again.");
-    return EXIT.failed;
-  }
+  if (errors.length) throw new InputError(errors.join("\n"));
   return withExifTool(async (tool) => {
     const all = [...new Set(wanted.flatMap((w) => w.files))];
     const { reads, skipped } = await readFiles(tool, all);
@@ -312,26 +312,10 @@ const applySheet = async (sheet: string, flags: Flags, output: Output): Promise<
       return [{ unit, facts, guesses: [], cleared }];
     });
     const plan = finish(planned, [], new Set(EDITED), false);
-    const dryRun = flags["dry-run"] === true;
-    const lists = listsFor(flags, dryRun, APPLY_HINT);
+    const dryRun = job.dryRun === true;
     const { written, failed } = dryRun
       ? { written: 0, failed: [] }
-      : await writePlan(tool, plan, false, output.progress(plan.writes.length, "writing"));
-    report(output, "apply", plan, { files: all.length, skipped, dryRun, failed, written, lists });
-    return failed.length ? EXIT.failed : EXIT.ok;
+      : await writePlan(tool, plan, false, job);
+    return resultOf(plan, { files: all.length, skipped, dryRun, failed, written });
   });
-};
-
-export const applyCommand: Command = {
-  name: "apply",
-  summary: "Write an edited sheet back into its files",
-  usage: "<sheet>",
-  flags: {
-    list: { value: "changes", help: "Print the changes in full after the summary" },
-  },
-  run: (ctx) => {
-    const [sheet] = paths(ctx.words, APPLY_HINT, "sheet");
-    if (ctx.words.length > 1) throw new UsageError("apply takes one sheet", APPLY_HINT);
-    return applySheet(sheet as string, ctx.flags, ctx.output);
-  },
 };

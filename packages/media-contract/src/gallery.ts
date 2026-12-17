@@ -52,7 +52,7 @@ export interface Photo {
   readonly delivery: string;
   /** The original's file name, for its download. */
   readonly file: string;
-  /** A sha256 of the original's pixels, which the media command matches photos by. */
+  /** A sha256 of the original's pixels, which the media tools match photos by. */
   readonly fp?: string;
   /** Set for a film. */
   readonly film?: Film;

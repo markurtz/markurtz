@@ -5,7 +5,7 @@
  * A file's entry in its item's record, from its facts. A picture or film keeps its time with its
  * zone, its town (never its own spot), its camera, its words and its tags, and a picture its
  * exposure; a PDF its pages, size and title; any other download its size and media type. The
- * file's words win; where it has none, the record keeps its own (set with `media catalog set`).
+ * file's words win; where it has none, the record keeps its own (set on the item).
  * Tags join by the run's mode.
  *
  * @module
@@ -135,7 +135,7 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
 
 /**
  * What a picture or film lacks that the site needs: a time and its zone, a place, and alt text
- * (which the record may have already, from `media catalog set --alt`). A PDF or download needs
+ * (which the record may have already, set on the item). A PDF or download needs
  * none of them.
  */
 export const gapsOf = (p: Upload, before?: RecordFile): string[] =>

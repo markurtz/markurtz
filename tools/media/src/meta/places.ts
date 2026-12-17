@@ -12,7 +12,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { parseShift } from "./times.ts";
 
 /** A point on the earth. */
 export interface Point {
@@ -89,25 +88,17 @@ export const meters = (a: Point, b: Point): number => {
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 };
 
-/** How close a neighbor must be, in time and in distance. */
+/** How close a neighbor must be: in time, in distance, and in the camera's file numbers. */
 export interface Near {
   readonly ms: number;
   readonly meters: number;
+  readonly files: number;
 }
 
-/** The default for `--near`: 30 minutes, 2 km. */
-export const NEAR_DEFAULT: Near = { ms: 30 * 60_000, meters: 2000 };
+/** The default: 30 minutes, 2 km, 10 file numbers. */
+export const NEAR_DEFAULT: Near = { ms: 30 * 60_000, meters: 2000, files: 10 };
 
-/** `--near 30m,2km` (a time, then a distance in m or km); nothing if it isn't one. */
-export const parseNear = (text: string): Near | undefined => {
-  const [time = "", dist = ""] = text.split(",").map((s) => s.trim());
-  const ms = parseShift(time);
-  const d = /^(\d+(?:\.\d+)?)(m|km)$/.exec(dist);
-  if (ms === undefined || ms <= 0 || !d) return undefined;
-  return { ms, meters: Number(d[1]) * (d[2] === "km" ? 1000 : 1) };
-};
-
-/** A placed thing and when it was taken. */
+/** A placed thing and where it falls on a line: when it was taken, or its file number. */
 export interface Placed extends Point {
   readonly at: number;
   readonly name: string;
@@ -121,36 +112,54 @@ export interface Lent extends Point {
 /** A time for people, in whole minutes. */
 const min = (ms: number): string => `${Math.round(ms / 60_000)} min`;
 
+/** A gap in file numbers for people. */
+const numbers = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
+
 /**
- * The place a file's neighbors lend it: between the nearest placed files before and after it,
- * if both are close enough in time and to each other; else the nearer one alone, if it is close
- * enough in time.
+ * The place the nearest placed things on a line lend a file: between the nearest before and
+ * after it, if both are close enough on the line and to each other; else the nearer one alone, if
+ * it is close enough on the line.
  */
-export const fromNeighbors = (
+const lend = (
   at: number,
   placed: readonly Placed[],
-  near: Near,
+  max: number,
+  meterLimit: number,
+  say: (gap: number) => string,
 ): Lent | undefined => {
-  const before = placed.findLast((p) => p.at <= at && at - p.at <= near.ms);
-  const after = placed.find((p) => p.at > at && p.at - at <= near.ms);
-  if (before && after && meters(before, after) <= near.meters) {
+  const before = placed.findLast((p) => p.at <= at && at - p.at <= max);
+  const after = placed.find((p) => p.at > at && p.at - at <= max);
+  if (before && after && meters(before, after) <= meterLimit) {
     const f = (at - before.at) / (after.at - before.at);
     return {
       lat: round6(before.lat + (after.lat - before.lat) * f),
       lon: round6(before.lon + (after.lon - before.lon) * f),
-      reason: `between ${before.name} (${min(at - before.at)} before) and ${after.name} (${min(after.at - at)} after)`,
+      reason: `between ${before.name} (${say(at - before.at)} before) and ${after.name} (${say(after.at - at)} after)`,
     };
   }
   const one =
     before && after ? (at - before.at <= after.at - at ? before : after) : (before ?? after);
   if (!one) return undefined;
-  const gap = Math.abs(one.at - at);
   return {
     lat: one.lat,
     lon: one.lon,
-    reason: `from ${one.name}, ${min(gap)} ${one.at <= at ? "before" : "after"}`,
+    reason: `from ${one.name}, ${say(Math.abs(one.at - at))} ${one.at <= at ? "before" : "after"}`,
   };
 };
+
+/** The place the files taken nearest in time lend a file (placed sorted by time). */
+export const fromNeighbors = (
+  at: number,
+  placed: readonly Placed[],
+  near: Near,
+): Lent | undefined => lend(at, placed, near.ms, near.meters, min);
+
+/**
+ * The place the same camera's nearest file numbers lend a file (placed sorted by number): a
+ * camera numbers its files in the order it takes them, whatever its clock says.
+ */
+export const fromNumbers = (n: number, placed: readonly Placed[], near: Near): Lent | undefined =>
+  lend(n, placed, near.files, near.meters, numbers);
 
 let probeFile: string | undefined;
 
