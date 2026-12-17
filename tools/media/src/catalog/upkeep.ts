@@ -120,9 +120,10 @@ export const keptReleases = (releases: readonly Release[], now: number): Release
 export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   const prefix = (git(["rev-parse", "--show-prefix"]) ?? "").trim();
   const dir = `${prefix}${RECORDS_DIR}`;
-  const files = (git(["ls-tree", "-r", "--name-only", ref, "--", dir]) ?? "")
-    .split("\n")
-    .filter((f) => f.endsWith(".yaml"));
+  // --full-tree: git runs in the site's folder, and the records' path is from the repository's top.
+  const listed = git(["ls-tree", "-r", "--full-tree", "--name-only", ref, "--", dir]);
+  if (listed === undefined) throw new Error(`git can't list the media records at ${ref}`);
+  const files = listed.split("\n").filter((f) => f.endsWith(".yaml"));
   if (!files.length) return undefined;
   return keysOf(
     files.map((f) => {
@@ -154,6 +155,8 @@ export const inUse = (git: Git, now: number): InUse => {
   const used = keysOf(allRecords());
   let main = false;
   for (const ref of ["origin/main", "main"]) {
+    // A ref this clone doesn't have is skipped; one it has must be read.
+    if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined) continue;
     const at = keysAt(git, ref);
     if (at) for (const k of at) used.add(k);
     main ||= at !== undefined;

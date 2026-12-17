@@ -139,6 +139,17 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       cover: "a.jpg",
     });
     expect(folderFacts("/p/x", [])).toMatchObject({ cover: undefined, towns: [] });
+    const later = folderFacts("/p/x", [
+      read("/p/x/a.jpg", { town: "Vik", taken: "2025-01-01 10:00:00" }),
+      read("/p/x/b.jpg", {
+        town: "Vik",
+        country: "Iceland",
+        countryCode: "IS",
+        taken: "2025-01-01 11:00:00",
+      }),
+    ]);
+    expect(later.towns).toEqual([{ town: "Vik", country: "Iceland", code: "IS" }]);
+    expect(albumFacts("x", "X", later, 0)).toMatchObject({ region: "Europe" });
     expect(projectFacts("Desk", f, ["plans"], 2)).toMatchObject({
       order: 3,
       year: 2024,

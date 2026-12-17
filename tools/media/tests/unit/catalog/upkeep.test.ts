@@ -4,7 +4,7 @@
 // Upkeep: catalog hosts, clean and fill, on a scratch site whose host is its local media folder.
 // git is a fake the tests give, or a real repository made here.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -93,9 +93,11 @@ const fakeGit =
       return Object.entries(releases)
         .map(([tag, r]) => `${tag} ${r.at / 1000}`)
         .join("\n");
+    if (args[0] === "rev-parse" && args[1] === "--verify")
+      return refs[(args[3] as string).replace("^{commit}", "")] ? "0123\n" : undefined;
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
-      const files = refs[args[3] as string]?.files;
+      const files = refs[args[args.indexOf("--") - 1] as string]?.files;
       return files
         ? Object.keys(files)
             .map((f) => `apps/web/src/content/media/${f}.yaml`)
@@ -167,12 +169,22 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(inUse(noTags, NOW)).toEqual({ unknown: expect.stringContaining("git fetch --tags") });
     const unreadable: Git = (args) => (args[0] === "show" ? undefined : fakeGit(v1)(args));
     expect(() => inUse(unreadable, NOW)).toThrow(/git can't read .* at main/);
+    // main is there but can't be listed: fail, never read it as "no records".
+    const unlisted: Git = (args) => (args[0] === "ls-tree" ? undefined : fakeGit(v1)(args));
+    expect(() => inUse(unlisted, NOW)).toThrow(/git can't list the media records at main/);
     expect("keys" in inUse(fakeGit(v1), NOW)).toBe(true);
   });
 
-  test("real git: main's records and a release's", () => {
+  test("real git: main's records and a release's, with the site in a subfolder", () => {
+    // As in the repository: git's top is above the site's folder.
+    const root = scratch();
+    const nested = join(root, "apps", "web");
+    mkdirSync(dirname(nested), { recursive: true });
+    renameSync(site, nested);
+    site = nested;
+    vi.stubEnv("MEDIA_SITE", site);
     const g = (...args: string[]) =>
-      execFileSync("git", ["-C", site, ...args], { stdio: "ignore" });
+      execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
     g("init", "-q", "-b", "main");
     g("config", "user.email", "t@example.com");
     g("config", "user.name", "T");

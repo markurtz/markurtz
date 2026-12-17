@@ -68,6 +68,13 @@ const CROP_QUALITY = 78;
 const POOL = 4;
 /** The largest zip one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
 export const ZIP_LIMIT_BYTES = 4.9 * 1024 ** 3;
+/**
+ * What zip adds per file besides its name (written twice): the local and central headers, zip's
+ * time and owner fields, and the zip64 fields a big zip needs; a generous upper bound.
+ */
+const ZIP_FILE_OVERHEAD = 256;
+/** The end records, zip64's included, with a margin. */
+const ZIP_END_OVERHEAD = 256;
 /** Content types for the originals, by extension. */
 const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
   ".jpg": "image/jpeg",
@@ -110,8 +117,8 @@ export interface Shot {
   readonly file: string;
   /** Local wall time, YYYY-MM-DDTHH:MM:SS. */
   readonly taken: string;
-  /** Its fingerprint. */
-  readonly fp: string;
+  /** Its fingerprint; unknown for a photo sent before galleries kept them. */
+  readonly fp?: string | undefined;
   /** Its pixel size, once known. */
   readonly w: number;
   readonly h: number;
@@ -232,8 +239,8 @@ export const galleryOf = (
         part: (parts[partIndex] as { id: string }).id,
         delivery: shot.before?.delivery ?? newDelivery,
         file: shot.file,
-        fp: shot.fp,
       },
+      shot.fp ? { fp: shot.fp } : {},
       shot.film ? { film: shot.film } : {},
       t.who?.length ? { who: t.who } : {},
       t.where ? { where: t.where } : {},
@@ -372,6 +379,13 @@ const sendPhotoIn = async (
   };
 };
 
+/** An upper bound on the size of the uncompressed zip of these files, without making it. */
+export const zipBytes = (files: readonly string[]): number =>
+  files.reduce(
+    (n, f) => n + statSync(f).size + ZIP_FILE_OVERHEAD + 2 * Buffer.byteLength(basename(f)),
+    ZIP_END_OVERHEAD,
+  );
+
 /**
  * Zips the originals, uncompressed (photos don't compress), and puts it up as "Download all".
  *
@@ -508,7 +522,7 @@ export const sendGallery = async (
       : {
           file: (s.before as Photo).file,
           taken: (s.before as Photo).taken,
-          fp: (s.before as Photo).fp ?? "",
+          fp: (s.before as Photo).fp,
           w: (s.before as Photo).w,
           h: (s.before as Photo).h,
           film: (s.before as Photo).film,
@@ -524,8 +538,7 @@ export const sendGallery = async (
   const details = previous !== undefined && !isDeepStrictEqual(checked, previous);
   // "Download all" needs every photo in the folder and a zip small enough for one upload; a
   // gallery that can't have one isn't asked about again on every run.
-  const bytes = uploads.reduce((n, u) => n + statSync(u.file).size, 0);
-  const zipFits = !missing.length && bytes <= ZIP_LIMIT_BYTES;
+  const zipFits = !missing.length && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
   const wantsZip = zipFits && !hosted.has(keys.zip(id));
   if (details) output.line(`  details  ${GALLERY_YAML} changed the gallery's details`);
   if (!todo.length && previous && !details && !wantsZip) {

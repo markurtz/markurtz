@@ -16,7 +16,7 @@
  * @module
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
@@ -535,15 +535,23 @@ const run = async (ctx: Context): Promise<number> => {
       "public pictures have one bucket, so only client galleries take --dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
       HINT,
     );
-  const files = gather(paths(target.words, HINT));
+  const named = paths(target.words, HINT);
+  const files = gather(named);
   if (!files.length) throw new UsageError(`no files in ${target.words.join(", ")}`, HINT);
   if (gallery) {
-    // A gallery's photos are matched by file name, so they come from one folder: two
-    // subfolders' p1.jpg would be one photo.
+    // A gallery's photos are matched by file name, and its gallery.yaml sits beside them, so they
+    // come from one folder: two subfolders' p1.jpg would be one photo.
     const folders = [...new Set(files.map((f) => dirname(f)))];
     if (folders.length > 1)
       throw new UsageError(
         `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => shown(f)).join(", ")}`,
+        HINT,
+      );
+    const holder = folders[0] as string;
+    const above = named.find((n) => statSync(n).isDirectory() && n !== holder);
+    if (above !== undefined)
+      throw new UsageError(
+        `a client gallery is sent from the folder that holds its photos: ${shown(above)} has them in ${shown(holder)}, so name that folder`,
         HINT,
       );
     const client = clientFromEnv(flags["dev"] === true);

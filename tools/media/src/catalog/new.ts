@@ -97,13 +97,19 @@ export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts
     .filter((r) => r.facts.taken)
     .toSorted((a, b) => (a.facts.taken as string).localeCompare(b.facts.taken as string));
   const towns = new Map<string, { town: string; country?: string; code?: string }>();
-  for (const r of timed.length ? timed : reads)
-    if (r.facts.town && !towns.has(r.facts.town))
-      towns.set(r.facts.town, {
-        town: r.facts.town,
-        ...(r.facts.country ? { country: r.facts.country } : {}),
-        ...(r.facts.countryCode ? { code: r.facts.countryCode } : {}),
-      });
+  // A town keeps its first place in the list, and takes its country and code from whichever file
+  // names them: one file may have the town without them.
+  for (const r of timed.length ? timed : reads) {
+    if (!r.facts.town) continue;
+    const had = towns.get(r.facts.town);
+    const country = had?.country ?? r.facts.country;
+    const code = had?.code ?? r.facts.countryCode;
+    towns.set(r.facts.town, {
+      town: r.facts.town,
+      ...(country ? { country } : {}),
+      ...(code ? { code } : {}),
+    });
+  }
   const tagCount = new Map<string, number>();
   for (const r of reads)
     for (const t of new Set([...r.facts.subject, ...r.facts.people, ...r.facts.theme]))
