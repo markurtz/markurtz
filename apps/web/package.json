@@ -53,13 +53,18 @@
       "name": "JavaScript",
       "path": [
         "dist/_astro/*.js",
-        "!dist/_astro/client.*.js",
+        "!dist/_astro/clients.*.js",
         "!dist/_astro/art-*.js",
         "!dist/_astro/search-dialog.*.js",
         "!dist/_astro/tabs.*.js",
         "!dist/_astro/share.*.js"
       ],
       "limit": "50 kB"
+    },
+    {
+      "name": "Client portal",
+      "path": "dist/_astro/clients.*.js",
+      "limit": "8 kB"
     },
     {
       "name": "Share menu",
