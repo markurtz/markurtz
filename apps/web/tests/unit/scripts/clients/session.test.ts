@@ -49,6 +49,12 @@ describe("a session", { tags: ["sanity"] }, () => {
   });
 
   test("a photo's address is under its own link", () => {
-    expect(photoUrl({ base: "/b/" } as Session, "p1", "thumb")).toBe("/b/photo/p1/thumb");
+    const s = {
+      base: "/b/",
+      gallery: { photos: [{ id: "p1" }, { id: "p2", fp: "0123456789abcdef0123" }] },
+    } as unknown as Session;
+    expect(photoUrl(s, "p1", "thumb")).toBe("/b/photo/p1/thumb");
+    // A fingerprint in the address: a re-edit, with the same id, is a new address.
+    expect(photoUrl(s, "p2", "web")).toBe("/b/photo/p2/web?v=0123456789ab");
   });
 });

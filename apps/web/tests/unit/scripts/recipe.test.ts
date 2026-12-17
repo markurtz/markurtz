@@ -5,6 +5,7 @@
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { SCALE_MAX } from "../../../src/lib/recipe-scale";
+import { choicesOf } from "../../../src/scripts/cook";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
 
@@ -312,5 +313,11 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     el<HTMLButtonElement>('[data-rc-scale="2"]').click();
     expect(amount(0)).toBe("4 lb");
     expect(localStorage.getItem("recipe.weeknight-chili")).toBeNull();
+    // The dock still sees the choice, kept for this visit.
+    expect(choicesOf("weeknight-chili").scale).toBe(2);
+    vi.restoreAllMocks();
+    // A later save that the store takes goes back to the store.
+    el<HTMLButtonElement>('[data-rc-scale="1"]').click();
+    expect(saved("weeknight-chili")).toMatchObject({ scale: 1 });
   });
 });

@@ -105,6 +105,8 @@ describe("initShare", { tags: ["sanity"] }, () => {
     vi.advanceTimersByTime(2000);
     expect(say.textContent).toBe("Share");
     expect(button("a").classList.contains("is-said")).toBe(false);
+    // Emptied, so the same copy again is news to a screen reader.
+    expect(button("a").parentElement?.querySelector("[data-share-live]")?.textContent).toBe("");
   });
 
   test("a copy the browser refuses says it failed", async () => {
