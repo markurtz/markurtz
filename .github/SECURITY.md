@@ -13,11 +13,11 @@ This is the vulnerability disclosure policy for markurtz.com, Mark Kurtz's perso
 
 - The live site at [markurtz.com](https://markurtz.com) and its pages, feeds and embeds.
 - This repository: its code, build and deploy workflows, and configuration.
-- The client galleries: the pages and API under `/clients/` and the share links under `/s/`. Test only with a link you were given, and never try to open someone else's gallery.
+- The client galleries: the page at `/studio/clients/`, the API under `/clients/api/` and the share links under `/s/`. Test only with a link you were given, and never try to open someone else's gallery.
 
 **Out of scope:**
 
-- Third-party services the site uses or links to, such as GitHub, GitHub Pages, Cloudflare and social networks. Report those to their owners.
+- Third-party services the site uses or links to, such as GitHub, Cloudflare and social networks. Report those to their owners.
 - Social engineering, phishing or physical attacks against Mark or anyone else.
 - Denial of service, load testing, and automated scanning that sends large amounts of traffic.
 - Reports from automated scanners without a demonstrated impact, and missing best-practice headers or settings with no exploit.
@@ -25,7 +25,7 @@ This is the vulnerability disclosure policy for markurtz.com, Mark Kurtz's perso
 
 ## Supported Versions
 
-Only the latest release is supported: it is the version served at [markurtz.com](https://markurtz.com). Fixes land on `main` and ship in the next release. The preview of `main` at `/dev/` is in scope too, and has each fix as soon as it merges. No packages are published.
+Only the latest release is supported: it is the version served at [markurtz.com](https://markurtz.com). Fixes land on `main` and ship in the next release. The preview of `main` at [dev.markurtz.com](https://dev.markurtz.com) is in scope too, and has each fix as soon as it merges. No packages are published.
 
 ## Reporting a Vulnerability
 
