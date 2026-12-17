@@ -30,6 +30,13 @@ describe("filters", { tags: ["smoke"] }, () => {
     expect(
       ids(filtered(TRIP.stacks, { ...all, item: "studio/clients/lee", status: "changed" })),
     ).toEqual([]);
+    expect(ids(filtered(TRIP.stacks, { ...all, noAlt: true }))).toEqual([
+      "b.jpg",
+      "c.jpg",
+      "d.jpg",
+      "e.jpg",
+      "f.jpg",
+    ]);
   });
 
   test("badges show the most urgent standing", () => {

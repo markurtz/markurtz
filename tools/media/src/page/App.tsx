@@ -157,7 +157,7 @@ export const App = () => {
             picked={picked}
             focus={focus}
             guesses={guessedPlaces(review)}
-            onPick={(id) => pick(id, "one")}
+            onPick={pick}
             onPreview={setReview}
           />
         ) : view === "timeline" ? (

@@ -6,7 +6,7 @@
 // inspector, the dev switch, the library editor and the job tray.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../../src/page/App.tsx";
 import {
   type Call,
@@ -17,7 +17,19 @@ import {
   type Routes,
   show,
   tidyPage,
+  TRIP,
 } from "../../helpers/page.ts";
+
+// The map view's MapLibre, which needs WebGL: a stand-in that draws nothing.
+vi.mock("maplibre-gl", () => ({
+  Map: class {
+    on(): void {}
+    getSource(): undefined {}
+    remove(): void {}
+  },
+  Marker: vi.fn<() => void>(),
+  LngLatBounds: vi.fn<() => void>(),
+}));
 
 let routes: Routes;
 let calls: Call[];
@@ -338,5 +350,109 @@ describe("news", { tags: ["smoke"] }, () => {
     expect(events.url).toBe("/api/events");
     unmount();
     expect(events.closed).toBe(true);
+  });
+});
+
+/** The trip with a camera and a disagreement on its first picture. */
+const withEdits = (): void => {
+  routes["GET /folder"] = () => [
+    200,
+    {
+      ...TRIP,
+      stacks: TRIP.stacks.map((s, n) =>
+        n ? s : Object.assign({}, s, { camera: "Canon EOS R8 #9012", disagree: ["alt", "what"] }),
+      ),
+    },
+  ];
+  routes["POST /edits"] = ({ body }) => [
+    200,
+    {
+      id: "1",
+      title: (body as { title: string }).title,
+      choose: false,
+      changes: [
+        { file: "/pics/trip/a.jpg", field: "alt", from: "A penguin", to: "A seal", key: "k" },
+      ],
+      guesses: [],
+      gaps: [],
+      conflicts: [],
+      rounds: 0,
+      skipped: [],
+    },
+  ];
+  routes["POST /previews/1/write"] = () => [
+    200,
+    { written: 1, failed: [], lightroom: ["/pics/trip"], log: "L1" },
+  ];
+  routes["GET /tags"] = () => [
+    200,
+    { who: [], what: [{ tag: "penguin", pictures: 1 }], scene: [], keywords: [], people: [] },
+  ];
+};
+
+describe("editing", { tags: ["smoke"] }, () => {
+  test("edits a picture from the inspector, reviews the write, and rereads the folder", async () => {
+    withEdits();
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    expect(screen.getByText("Canon EOS R8 #9012")).toBeTruthy();
+    expect(screen.getByText("The RAW's Lightroom sidecar says otherwise about alt.")).toBeTruthy();
+    expect(screen.getByText("The RAW's Lightroom sidecar says otherwise about what.")).toBeTruthy();
+    press("a");
+    fireEvent.change(screen.getByRole("textbox", { name: "Alt" }), { target: { value: "A seal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const review = await screen.findByRole("dialog", { name: "Words for a.jpg" });
+    // Keys go to the review while it is open.
+    press("?");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    const before = read("/folder");
+    fireEvent.click(within(review).getByRole("button", { name: "Write" }));
+    expect(await within(review).findByText("Wrote 1 file.")).toBeTruthy();
+    await waitFor(() => expect(read("/folder")).toBeGreaterThan(before));
+    fireEvent.click(within(review).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A heading opens its editor, and closes it again.
+    const words = screen.getByRole("button", { name: "Words" });
+    expect(words.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(words);
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+    fireEvent.click(words);
+    expect(screen.getByRole("textbox", { name: "Alt" })).toBeTruthy();
+  });
+
+  test("edits many pictures at once", async () => {
+    withEdits();
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Words" }));
+    expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).placeholder).toBe(
+      "Several values",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    expect(screen.getByRole("combobox", { name: "Add what" })).toBeTruthy();
+  });
+
+  test("shows the map and the timeline, finds tags, and filters for missing alt text", async () => {
+    withEdits();
+    await openTrip();
+    fireEvent.click(screen.getByRole("checkbox", { name: "No alt text" }));
+    expect(count()).toBe("5 of 6");
+    fireEvent.click(screen.getByRole("checkbox", { name: "No alt text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("region", { name: "Map" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    expect(screen.getByRole("region", { name: "Unknown camera" })).toBeTruthy();
+    const details = screen
+      .getByText("Tags", { selector: "summary" })
+      .closest("details") as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(await screen.findByRole("button", { name: "1" }));
+    expect((screen.getByRole("searchbox", { name: "Search" }) as HTMLInputElement).value).toBe(
+      "penguin",
+    );
   });
 });

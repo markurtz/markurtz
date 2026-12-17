@@ -119,6 +119,8 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       ],
     );
     expect(preview.json.changes[0].key).toContain("title");
+    // An edit is written whole; only the fixer's guesses are chosen among.
+    expect(preview.json.choose).toBe(false);
     const done = await ask(`/api/previews/${preview.json.id}/write`, {});
     expect(done.json).toMatchObject({ written: 1, failed: [], lightroom: [join(lib, "trip")] });
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("New");
@@ -186,6 +188,7 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
     const [a, b] = await pictures();
     const fix = { files: [a, b], only: ["times"], shift: "+1h" };
     const preview = await ask("/api/fixes", { title: "Times", fix });
+    expect(preview.json.choose).toBe(true);
     const changes = preview.json.changes as { file: string; field: string; key: string }[];
     expect(changes.map((c) => [c.file, c.field])).toEqual([
       [a, "taken"],

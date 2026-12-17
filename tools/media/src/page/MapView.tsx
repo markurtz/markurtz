@@ -44,7 +44,7 @@ export const MapView = (props: {
   readonly focus: string | undefined;
   /** Places a preview guessed, each with why. */
   readonly guesses: readonly { file: string; lat: number; lon: number; reason: string }[];
-  readonly onPick: (id: string) => void;
+  readonly onPick: (id: string, how: "one") => void;
   readonly onPreview: (preview: Previewed) => void;
 }) => {
   const box = useRef<HTMLElement>(null);
@@ -118,7 +118,7 @@ export const MapView = (props: {
     });
     m.on("click", "points", (e) => {
       const id = e.features?.[0]?.properties["id"];
-      if (typeof id === "string") now.current.props.onPick(id);
+      if (typeof id === "string") now.current.props.onPick(id, "one");
     });
     m.on("click", (e) => {
       const hit = m.queryRenderedFeatures(e.point, { layers: ["clusters", "points"] });
@@ -136,8 +136,7 @@ export const MapView = (props: {
   // The pins, the guesses and the focused pin's handle, whenever they change.
   const key = JSON.stringify([pins, props.focus]);
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
+    const m = map.current as MapLibre;
     (m.getSource("pins") as GeoJSONSource | undefined)?.setData(dataOf(pins));
     for (const old of markers.current) old.remove();
     markers.current = [];
