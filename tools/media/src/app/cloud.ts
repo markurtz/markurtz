@@ -24,7 +24,7 @@ import { showItem } from "../catalog/list.ts";
 import { NEW_KINDS, newItem, type NewInput } from "../catalog/new.ts";
 import { removeItem } from "../catalog/remove.ts";
 import { type SetInput, setItem, switchItem, TAG_MODES } from "../catalog/set.ts";
-import { checkHosts, cleanHosts, fillRecords } from "../catalog/upkeep.ts";
+import { checkHosts, cleanHosts, type Filled, fillRecords } from "../catalog/upkeep.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../sync/gallery.ts";
 import { removeFiles } from "../sync/remove.ts";
@@ -94,6 +94,10 @@ export type SyncView = ReturnType<typeof syncView>;
 
 /** What a send did, as the page shows it: each item's and gallery's counts. */
 export type Sent = readonly (ItemResult | GalleryResult)[];
+
+/** What a fill adds, as its preview lists it for the run to confirm: `<path> <note>`. */
+export const filledOf = (f: Filled): string[] =>
+  f.items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`));
 
 /** A sync as the page asks for it. */
 const syncSchema = z.strictObject({
@@ -335,7 +339,7 @@ export const cloudApiOf = (ctx: AppContext) => {
           (job, f) =>
             fillRecords(path, {
               ...job,
-              confirm: f.items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`)),
+              confirm: filledOf(f),
             }),
         );
         return c.json({ id, title, filled: found });

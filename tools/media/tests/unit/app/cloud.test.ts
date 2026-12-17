@@ -7,7 +7,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { KEEP_PREVIEWS } from "../../../src/app/edits.ts";
 import { Jobs, type News } from "../../../src/app/jobs.ts";
+import { filledOf } from "../../../src/app/cloud.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { readRecord } from "../../../src/catalog/records.ts";
@@ -195,6 +197,10 @@ describe("items", { tags: ["smoke"], timeout: 60_000 }, () => {
     await call(app, `/cloud/${set.id}/run`, {});
     expect(readRecord("studio/albums/ice")?.cover).toBe(2);
 
+    const fill = await call<Preview>(app, "/hosts/fill", { path: "studio/albums/ice" });
+    expect(fill.title).toBe("Fill in studio/albums/ice");
+    await call(app, `/cloud/${fill.id}/run`, {});
+
     const live = await call<Preview>(app, "/items/switch", {
       path: "studio/albums/ice",
       draft: false,
@@ -291,6 +297,27 @@ describe("client galleries", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+describe("previews", { tags: ["smoke"] }, () => {
+  test("of a fill list each note to confirm", () => {
+    expect(
+      filledOf({
+        items: [{ path: ANT, added: ["01 a.jpg: pin", "02 b.jpg: license"] }],
+        written: false,
+      }),
+    ).toEqual([`${ANT} 01 a.jpg: pin`, `${ANT} 02 b.jpg: license`]);
+  });
+
+  test("are kept until there are too many, oldest going first", async () => {
+    const app = appOf(ctx);
+    const ask = () => call<Preview>(app, "/links/revoke", { id: "abcdefghijklmnop" });
+    const first = await ask();
+    for (let i = 0; i < KEEP_PREVIEWS; i += 1)
+      // oxlint-disable-next-line no-await-in-loop -- one preview after another, in order
+      await ask();
+    await expect(call(app, `/cloud/${first.id}/run`, {})).rejects.toThrow("that preview is gone");
+  });
+});
+
 describe("the hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("are checked, cleaned and filled in, each as previewed", async () => {
     const app = appOf(ctx);
@@ -298,6 +325,7 @@ describe("the hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(check.title).toBe("Check the host");
     const clean = await call<Preview & { cleaned: { old: string[] } }>(app, "/hosts/clean", {});
     expect(clean.title).toBe("Clean up the host");
+    await call(app, `/cloud/${clean.id}/run`, {});
     const fill = await call<Preview & { filled: { items: unknown[] } }>(app, "/hosts/fill", {});
     expect(fill.title).toBe("Fill in every item");
     await call(app, `/cloud/${fill.id}/run`, {});

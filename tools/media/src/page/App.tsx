@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answer, api, type Previewed, useNews, type Written } from "./api.ts";
 import { guessedPlaces } from "./edit.ts";
+import { CloudPanel } from "./Cloud.tsx";
 import { Grid, type GridHandle } from "./Grid.tsx";
 import { Inspector, type Section } from "./Inspector.tsx";
 import { JobTray } from "./JobTray.tsx";
@@ -177,6 +178,7 @@ export const App = () => {
         onItem={(item) => setFilter((f) => ({ ...f, item }))}
         view={shown.data}
       >
+        <CloudPanel folder={folder} item={filter.item} onTell={toasts.push} />
         <TagsPanel
           onPreview={setReview}
           onSearch={(words) => setFilter((f) => ({ ...f, words }))}

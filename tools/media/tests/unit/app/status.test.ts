@@ -29,5 +29,9 @@ describe("a gallery's gallery.json", { tags: ["smoke"] }, () => {
     writeFileSync(file, "{ half");
     expect(await read("lee")).toEqual({ title: "Lee", photos: [] });
     expect(await read("none")).toBeUndefined();
+    // After a send changes it, it is read again.
+    writeFileSync(file, JSON.stringify({ title: "Lee's party", photos: [] }));
+    read.forget();
+    expect(await read("lee")).toEqual({ title: "Lee's party", photos: [] });
   });
 });
