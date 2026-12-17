@@ -16,24 +16,42 @@ import { $, $$, closest, ownClick } from "./dom";
 /** A tab in a tab band. */
 const TAB = "[data-tabs] a";
 
-/** The links whose current mark follows the page. */
-const HEAD_LINKS = ".site-head a[href]";
+/** The parts of the page that stay through a switch: the site header and footer. */
+const KEPT = "[data-astro-transition-persist]";
+
+/**
+ * The links the page wrote into a kept part, in order: not the search's results, which the script
+ * adds to the header's search box and the incoming page doesn't have.
+ */
+const KEPT_LINKS = "a[href]:not(.search-hit)";
+
+/** The name Astro keeps a part by. */
+const keptName = (el: Element): string | null => el.getAttribute("data-astro-transition-persist");
 
 /** How the page changes: Astro's router, or a stand-in in tests. */
 export type Go = (href: string, options: { sourceElement: Element }) => Promise<void>;
 
 /**
- * Marks the header's links as the incoming page marks them; the header itself stays on the page.
+ * Makes the header and footer, which stay on the page, link and mark as the incoming page's do.
+ * Their links are relative to the page, so a tab one folder deeper or shallower needs each link
+ * written again, or every one would lead a folder off; the current marks follow too.
  *
  * @param next The incoming page.
  */
 export const markHeader = (next: Document): void => {
-  const fresh = $$(HEAD_LINKS, next);
-  $$<HTMLAnchorElement>(HEAD_LINKS).forEach((a, i) => {
-    const current = fresh[i]?.getAttribute("aria-current");
-    if (current) a.setAttribute("aria-current", current);
-    else a.removeAttribute("aria-current");
-  });
+  const twins = $$(KEPT, next);
+  for (const kept of $$(KEPT)) {
+    const twin = twins.find((el) => keptName(el) === keptName(kept));
+    const fresh = twin ? $$(KEPT_LINKS, twin) : [];
+    $$<HTMLAnchorElement>(KEPT_LINKS, kept).forEach((a, i) => {
+      const other = fresh[i];
+      const href = other?.getAttribute("href");
+      if (href) a.setAttribute("href", href);
+      const current = other?.getAttribute("aria-current");
+      if (current) a.setAttribute("aria-current", current);
+      else a.removeAttribute("aria-current");
+    });
+  }
 };
 
 /**
