@@ -66,6 +66,33 @@ test.describe("the search pop-up", { tag: "@smoke" }, () => {
       await expect(theme).toBeFocused();
     });
 
+  test("its close button closes it and focus goes back to the header button", async ({ page }) => {
+    await page.goto("./about/");
+    const s = parts(page);
+    await s.open.click();
+    await expect(s.dialog).toBeVisible();
+    await s.dialog.locator("[data-search-close]").click();
+    await expect(s.dialog).toBeHidden();
+    await expect(s.open).toBeFocused();
+  });
+
+  test("a click outside it, on the backdrop, closes it and focus goes back", async ({ page }) => {
+    await page.goto("./about/");
+    const s = parts(page);
+    await s.open.click();
+    await expect(s.dialog).toBeVisible();
+    const box = await s.dialog.boundingBox();
+    if (!box) throw new Error("the dialog has no box");
+    // Below the dialog, still inside the window: only the backdrop is there.
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    await page.mouse.click(
+      box.x + box.width / 2,
+      Math.min(box.y + box.height + 20, viewport.height - 5),
+    );
+    await expect(s.dialog).toBeHidden();
+    await expect(s.open).toBeFocused();
+  });
+
   test("a bare k or slash types into the page and opens nothing", async ({ page }) => {
     await page.goto("./about/");
     const s = parts(page);
