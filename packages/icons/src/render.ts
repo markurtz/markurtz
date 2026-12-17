@@ -171,25 +171,24 @@ export const dotsOf = (g: Leaned, size: IconSize = "sm"): Dot[] => {
 };
 
 /**
- * The inner SVG of one glyph: one chisel marker stroke in a single color, like the monogram, with
- * ink dots at every corner and line end.
+ * The inner SVG of one glyph: one chisel marker stroke in the text's color (currentColor), like
+ * the monogram, with ink dots at every corner and line end. The page's CSS picks the color, so no
+ * caller's text ever lands in its attributes.
  *
  * @param name Glyph or alias name.
  * @param size Detail level.
- * @param ink Stroke and dot color.
  * @param weight Line thickness option.
  * @returns The SVG group markup.
  */
 export const glyph = (
   name: string,
   size: IconSize = "sm",
-  ink = "currentColor",
   weight: keyof typeof WEIGHTS = DEFAULT_WEIGHT,
 ): string => {
   const key = resolve(name);
   const brand = SOURCES[key]?.brand;
   if (brand)
-    return `<g fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${brand}</g>`;
+    return `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${brand}</g>`;
   const g = LEANED[key];
   if (!g) throw new Error(`Unknown icon: ${name}`);
   const d = g.p
@@ -207,7 +206,7 @@ export const glyph = (
   }
   const joints = dotsOf(g, size).filter((p) => p.node);
   return (
-    `<g class="icon-lines" fill="none" stroke="${ink}" stroke-width="${r2(thin)}" stroke-linecap="round" stroke-linejoin="round">${copies}</g>` +
-    `<g class="icon-dots" fill="${ink}" stroke="none">${joints.map((p) => `<circle class="n" cx="${p[0]}" cy="${p[1]}" r="${r2(nib * 0.8)}"/>`).join("")}</g>`
+    `<g class="icon-lines" fill="none" stroke="currentColor" stroke-width="${r2(thin)}" stroke-linecap="round" stroke-linejoin="round">${copies}</g>` +
+    `<g class="icon-dots" fill="currentColor" stroke="none">${joints.map((p) => `<circle class="n" cx="${p[0]}" cy="${p[1]}" r="${r2(nib * 0.8)}"/>`).join("")}</g>`
   );
 };

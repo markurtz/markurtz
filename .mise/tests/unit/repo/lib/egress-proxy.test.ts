@@ -151,6 +151,15 @@ describe("the proxy", { tags: ["sanity"] }, () => {
     expect(refused).toEqual(["evil.example.com"]);
   });
 
+  test("answers 400 to a tunnel to something that isn't a host and port, and keeps running", async () => {
+    const { port, refused } = await start(["127.0.0.1"]);
+    const { head, socket } = await tunnel(port, "host:port");
+    onTestFinished(() => void socket.destroy());
+    expect(head).toMatch(/^HTTP\/1\.1 400 /);
+    expect(refused).toEqual([]);
+    expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(400);
+  });
+
   test("lets a wildcard cover subdomains only, as the firewall does", async () => {
     const { port, refused } = await start(["*.localhost"]);
     expect((await get(port, "http://localhost/")).status).toBe(403);

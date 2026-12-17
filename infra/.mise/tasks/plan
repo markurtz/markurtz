@@ -5,7 +5,10 @@
 #USAGE flag "--drift" help="Exit 2 when the plan has changes, for the weekly drift check"
 #
 # Needs CLOUDFLARE_API_TOKEN (read-only is enough), CLOUDFLARE_ACCOUNT_ID and the
-# state bucket's TOFU_STATE_ACCESS_KEY_ID and TOFU_STATE_SECRET_ACCESS_KEY.
+# state bucket's TOFU_STATE_ACCESS_KEY_ID and TOFU_STATE_SECRET_ACCESS_KEY (read-only is
+# enough too). A plan never takes the state's lock: it writes nothing, and an apply refuses
+# a saved plan whose state has changed since, so a pull request's plan can run on a
+# token that can't change the state.
 # INFRA_DRIFT=1 is the same as --drift, for the workflow that runs the check.
 set -euo pipefail
 # shellcheck source=infra/.mise/lib/tofu.sh
@@ -14,6 +17,6 @@ source .mise/lib/tofu.sh
 tofu_require CLOUDFLARE_API_TOKEN
 tofu_backend_init
 mkdir -p "$INFRA_DIR/dist"
-args=(plan -input=false -lock-timeout=5m -out="$INFRA_PLAN")
+args=(plan -input=false -lock=false -out="$INFRA_PLAN")
 if [ "${usage_drift:-false}" = "true" ] || [ "${INFRA_DRIFT:-}" = "1" ]; then args+=(-detailed-exitcode); fi
 tofu_state "${args[@]}"
