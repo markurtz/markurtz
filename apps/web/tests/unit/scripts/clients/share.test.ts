@@ -27,7 +27,7 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
       "Share this photo",
       "Anyone with the link can view this photo. They can't share it onward.",
     ]);
-    q('.cg-pop .chip[data-f="kind"][data-v="Candid"]').click();
+    q('.cg-pop .chip[data-f="what"][data-v="Candid"]').click();
     q("[data-share-view]").click();
     expect(sheet()).toEqual([
       "Share these 2 photos",

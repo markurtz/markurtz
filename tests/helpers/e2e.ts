@@ -40,7 +40,7 @@ const WEDDING: Gallery = {
     part: (PARTS[Math.floor(i / PER_PART)] as { id: string }).id,
     delivery: i < PER_PART ? "1" : "2",
     file: `IMG_${i + 1}.jpg`,
-    kind: i % 2 === 0 ? "Candid" : "Portrait",
+    what: [i % 2 === 0 ? "Candid" : "Portrait"],
   })),
 };
 

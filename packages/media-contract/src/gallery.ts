@@ -9,7 +9,10 @@
  * @module
  */
 
-/** One part of the day: a heading on the timeline and a stop on the "Jump to" line. */
+/**
+ * One part of the day, a top-level Scene keyword: a heading on the timeline and a stop on the
+ * "Jump to" line.
+ */
 export interface Part {
   readonly id: string;
   readonly title: string;
@@ -53,9 +56,12 @@ export interface Photo {
   readonly fp?: string;
   /** Set for a film. */
   readonly film?: Film;
+  /** Its Who, What and Scene keyword paths, such as `Smith family|Ana` (see records' tagLeaf). */
   readonly who?: readonly string[];
+  readonly what?: readonly string[];
+  readonly scene?: readonly string[];
+  /** The town it was taken in. */
   readonly where?: string;
-  readonly kind?: string;
 }
 
 /** A whole gallery, in capture order. */

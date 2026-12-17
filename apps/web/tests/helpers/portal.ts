@@ -40,10 +40,21 @@ export const GALLERY: Gallery = {
     { id: "2", date: "2026-06-28" },
   ],
   photos: [
-    photo("p1", "a", { who: ["Alex"], kind: "Candid" }),
-    photo("p2", "a", { who: ["Sam"], kind: "Detail" }),
-    photo("p3", "b", { who: ["Alex", "Sam"], kind: "Candid", where: "Garden" }),
-    photo("p4", "b", { who: ["Family"], kind: "Group", where: "Garden", delivery: "2" }),
+    photo("p1", "a", { who: ["Alex"], what: ["Candid"], scene: ["Getting ready"] }),
+    photo("p2", "a", { who: ["Sam"], what: ["Detail"], scene: ["Getting ready|Rings"] }),
+    photo("p3", "b", {
+      who: ["Alex", "Sam"],
+      what: ["Candid"],
+      scene: ["Ceremony|Vows"],
+      where: "Garden",
+    }),
+    photo("p4", "b", {
+      who: ["Family|Alex's parents"],
+      what: ["Group"],
+      scene: ["Ceremony"],
+      where: "Garden",
+      delivery: "2",
+    }),
   ],
 };
 

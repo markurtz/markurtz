@@ -292,33 +292,23 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try the commands: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it with `--dev` and open its link on dev.markurtz.com. A folder needs no more than its photos: the gallery is titled after the folder, dated by its first photo, and has one part. For parts of the day, tags or another title, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
+Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try the commands: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it with `--dev` and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), and parts come in the order their first photos were taken. A photo with no Scene stays in the part before it. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam
 place: Lakeside Inn
 date: 2026-06-14
 cover: DSC_0412.jpg # optional; the first photo otherwise
-parts: # the timeline's headings, each from its first photo
-  - title: Getting ready
-    from: DSC_0001.jpg
-    where: Suite # optional tags for the whole part
-  - title: Ceremony
-    from: DSC_0100.jpg
-    where: Garden
-photos: # optional: a range or one photo overrides its part
-  DSC_0100.jpg..DSC_0160.jpg: { kind: Candid }
-  DSC_0142.jpg: { who: [Alex, Sam], kind: Portrait }
 ```
 
-Tags (`who`, `where`, `kind`) are never required: a gallery with none works, and a facet with no tags is left out of the Filter menu. Then:
+Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then:
 
 ```bash
 media sync ~/Pictures/smith-wedding --to gallery smith-wedding          # shows what goes, asks, uploads
 media catalog link studio/clients/smith-wedding --download --note "for Alex and Sam"
 ```
 
-Every photo in the folder goes unless you pass a rule (`--rating 4+` and the rest, as for any sync). Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out with `media sync remove studio/clients/smith-wedding DSC_0042.jpg`, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up as it is, for download and the zip. A part whose first photo isn't there yet waits for the delivery that has it.
+Every photo in the folder goes unless you pass a rule (`--rating 4+` and the rest, as for any sync). Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out with `media sync remove studio/clients/smith-wedding DSC_0042.jpg`, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up as it is, for download and the zip.
 
 | Command                                   | What it does                                                                                                                                                                                         |
 | :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
