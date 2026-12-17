@@ -19,10 +19,12 @@ describe("matches", { tags: ["sanity"] }, () => {
     const ids = (words = ""): string[] =>
       GALLERY.photos.filter((p) => matches(p, f, words)).map((p) => p.id);
     expect(ids()).toEqual(["p1", "p2", "p3", "p4"]);
+    // A parent keyword holds what is under it.
     f.who.add("Alex").add("Family");
     expect(ids()).toEqual(["p1", "p3", "p4"]);
-    f.kind.add("Candid");
+    f.what.add("Candid");
     expect(ids()).toEqual(["p1", "p3"]);
+    expect(ids("vows")).toEqual(["p3"]);
     expect(ids("garden")).toEqual(["p3"]);
     expect(ids("ceremony alex")).toEqual(["p3"]);
     expect(ids("nowhere")).toEqual([]);
@@ -32,11 +34,18 @@ describe("matches", { tags: ["sanity"] }, () => {
 describe("facetValues", { tags: ["sanity"] }, () => {
   test("a facet is offered only with two or more values, with how many photos have each", () => {
     const values = facetValues(GALLERY);
-    expect([...values.keys()]).toEqual(["part", "who", "kind", "delivery"]);
+    expect([...values.keys()]).toEqual(["who", "what", "scene", "delivery"]);
     expect([...(values.get("who") ?? [])]).toEqual([
       ["Alex", 2],
       ["Sam", 2],
       ["Family", 1],
+      ["Family|Alex's parents", 1],
+    ]);
+    expect([...(values.get("scene") ?? [])]).toEqual([
+      ["Getting ready", 2],
+      ["Getting ready|Rings", 1],
+      ["Ceremony", 2],
+      ["Ceremony|Vows", 1],
     ]);
   });
 });
@@ -47,18 +56,21 @@ const chip = (f: string, v: string): HTMLElement =>
 describe("the Filter menu", { tags: ["regression"] }, () => {
   test("narrows the photos, and Share and Download follow what is showing", async () => {
     await openPortal(fakeWorker());
-    chip("kind", "Candid").click();
+    chip("what", "Candid").click();
     expect(visible()).toEqual(["p1", "p3"]);
-    chip("part", "b").click();
+    chip("scene", "Ceremony").click();
     expect(visible()).toEqual(["p3"]);
+    // A nested keyword shows by its own name.
+    expect(chip("scene", "Ceremony|Vows").textContent).toBe("Vows 1");
     expect(q("[data-count]").textContent).toContain("1 of 4 photos");
     expect(q("[data-share-view]").textContent).toBe("Share these 1");
     expect(q("[data-download-label]").textContent).toBe("Download 1 photo");
     expect(q("[data-badge]").textContent).toBe("2");
-    expect(chip("part", "b").getAttribute("aria-pressed")).toBe("true");
-    // The first active tag is the part: removing it widens back to every candid photo.
-    expect(q("[data-active] .chip").getAttribute("aria-label")).toBe("Remove filter Ceremony");
-    q("[data-active] .chip").click();
+    expect(chip("scene", "Ceremony").getAttribute("aria-pressed")).toBe("true");
+    // The last active tag is the scene: removing it widens back to every candid photo.
+    const tags = [...document.querySelectorAll<HTMLElement>("[data-active] .chip")];
+    expect(tags.at(-1)?.getAttribute("aria-label")).toBe("Remove filter Ceremony");
+    tags.at(-1)?.click();
     expect(visible()).toEqual(["p1", "p3"]);
     q("[data-count] [data-clear]").click();
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
@@ -85,7 +97,7 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
     await openPortal(fakeWorker());
     const menu = q<HTMLDetailsElement>("[data-filter]");
     menu.open = true;
-    chip("kind", "Candid").click();
+    chip("what", "Candid").click();
     expect(menu.open).toBe(true);
     q("[data-title]").click();
     expect(menu.open).toBe(false);

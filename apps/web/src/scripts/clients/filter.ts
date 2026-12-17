@@ -3,17 +3,19 @@
 
 /**
  * Filtering a gallery: any number of tags can be on. Tags in the same facet widen the result, and
- * different facets narrow it; the search must match too.
+ * different facets narrow it; the search must match too. Who, What and Scene tags are Lightroom
+ * keyword paths, and every level is a tag of its own: `Smith family` holds each Smith.
  *
  * @module
  */
 
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
+import { allLevels, tagLeaf } from "@markurtz/media-contract/tags";
 import { $, $$ } from "../dom";
 import { day, type Portal } from "./page";
 
 /** The facets, in the Filter menu's order. */
-export const FACETS = ["part", "who", "where", "kind", "delivery"] as const;
+export const FACETS = ["who", "what", "scene", "where", "delivery"] as const;
 export type Facet = (typeof FACETS)[number];
 /** What is switched on, per facet. */
 export type Filters = Record<Facet, Set<string>>;
@@ -21,25 +23,21 @@ export type Filters = Record<Facet, Set<string>>;
 /** The value of a photo for a facet: always a list, empty when it has no tag. */
 export const tagsOf = (p: Photo, facet: Facet): readonly string[] => {
   switch (facet) {
-    case "part":
-      return [p.part];
     case "delivery":
       return [p.delivery];
-    case "who":
-      return p.who ?? [];
     case "where":
       return p.where ? [p.where] : [];
-    case "kind":
-      return p.kind ? [p.kind] : [];
+    default:
+      return allLevels(p[facet]);
   }
 };
 
 /** An empty set of filters. */
 export const noFilters = (): Filters => ({
-  part: new Set(),
   who: new Set(),
+  what: new Set(),
+  scene: new Set(),
   where: new Set(),
-  kind: new Set(),
   delivery: new Set(),
 });
 
@@ -60,24 +58,22 @@ export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string)
     const words = [
       parts.get(p.part),
       deliveries.get(p.delivery),
-      ...(p.who ?? []),
+      ...[...allLevels(p.who), ...allLevels(p.what), ...allLevels(p.scene)].map(tagLeaf),
       p.where,
-      p.kind,
     ];
     searchTexts.set(p, words.filter(Boolean).join(" ").toLowerCase());
   }
 };
 
 /**
- * Each facet's values and how many photos have each, in the order they first appear (parts and
- * deliveries in the gallery's order). A facet with fewer than two values is left out: there is
+ * Each facet's values and how many photos have each, in the order they first appear (deliveries in
+ * the gallery's order, a keyword's levels from the top). A facet with fewer than two values is left out: there is
  * nothing to choose.
  */
 export const facetValues = (g: Gallery): Map<Facet, Map<string, number>> => {
   const out = new Map<Facet, Map<string, number>>();
   for (const facet of FACETS) {
     const counts = new Map<string, number>();
-    if (facet === "part") for (const p of g.parts) counts.set(p.id, 0);
     if (facet === "delivery") for (const d of g.deliveries) counts.set(d.id, 0);
     for (const p of g.photos)
       for (const t of tagsOf(p, facet)) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -97,10 +93,9 @@ export const anyOn = ({ state }: Portal): boolean =>
 
 /** A tag's name as the page shows it. */
 const labelOf = (p: Portal, g: Gallery, facet: Facet, value: string): string => {
-  if (facet === "part") return g.parts.find((x) => x.id === value)?.title ?? value;
   if (facet === "delivery")
     return p.t("added", { date: day(g.deliveries.find((d) => d.id === value)?.date ?? "") });
-  return value;
+  return tagLeaf(value);
 };
 
 /** A tag's button. */

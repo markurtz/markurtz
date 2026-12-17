@@ -25,7 +25,7 @@ import {
   galleryDiff,
   galleryOf,
   idOf,
-  keyMatches,
+  partsOf,
   photoId,
   readYaml,
   sendGallery,
@@ -33,6 +33,7 @@ import {
   zipBytes,
   wallTime,
   type Shot,
+  type ShotTags,
 } from "../../../src/sync/gallery.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
@@ -78,13 +79,20 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const shot = (file: string, taken: string, before?: Photo): Shot => ({
+const shot = (file: string, taken: string, before?: Photo, tags?: ShotTags): Shot => ({
   file,
   taken,
   fp: file,
   w: 60,
   h: 40,
+  tags,
   before,
+});
+
+/** A photo for partsOf, with its Scene keywords if any. */
+const scened = (file: string, scene?: string[]) => ({
+  file,
+  tags: scene ? { scene } : undefined,
 });
 
 /** A folder file, as the diff sees it. */
@@ -113,9 +121,6 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(photoId(`${"a".repeat(62)}-x.jpg`, new Set([`${"a".repeat(62)}-x`]))).toBe(
       `${"a".repeat(62)}-2`,
     );
-    expect(keyMatches("a2.jpg..a10.jpg", "a3.jpg")).toBe(true);
-    expect(keyMatches("a2.jpg..a10.jpg", "a11.jpg")).toBe(false);
-    expect(keyMatches("a2.jpg", "a2.jpg")).toBe(true);
     expect(wallTime("2026-06-14 18:00:00.25")).toBe("2026-06-14T18:00:00");
   });
 
@@ -125,36 +130,55 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         shot("b", "2026-06-15T10:00:00"),
         shot("a", "2026-06-14T09:00:00"),
       ]),
-    ).toEqual({
-      title: "Lee party",
-      date: "2026-06-14",
-      parts: [{ title: "Lee party", from: "a" }],
-    });
+    ).toEqual({ title: "Lee party", date: "2026-06-14" });
     expect(defaultYaml("/x/2026-06", [shot("a", "2026-06-14T09:00:00")]).title).toBe("2026-06");
   });
 
   test("gallery.yaml is checked", () => {
     const d = scratch();
     expect(readYaml(d)).toBeUndefined();
+    writeFileSync(join(d, "gallery.yaml"), "cover: a.jpg\n");
+    expect(readYaml(d)).toEqual({ cover: "a.jpg" });
+    // Parts and tags come from the photos' keywords now.
     writeFileSync(join(d, "gallery.yaml"), "title: Lee\ndate: 2026-06-14\nparts: []\n");
     expect(() => readYaml(d)).toThrow(/parts/);
     writeFileSync(join(d, "gallery.yaml"), "- not a gallery\n");
     expect(() => readYaml(d)).toThrow(/the file/);
   });
 
+  test("parts are top-level Scenes in capture order; a photo with none stays put", () => {
+    expect(
+      partsOf(
+        [
+          scened("a"),
+          scened("b", ["Ceremony|Vows"]),
+          scened("c"),
+          scened("d", ["Reception|First dance", "Ceremony"]),
+          scened("e", ["Reception", "Ceremony"]),
+          scened("f", ["Toasts", "Ceremony"]),
+          scened("g", ["Ceremony|Recessional"]),
+        ],
+        "Lee",
+      ),
+    ).toEqual({
+      titles: ["Lee", "Ceremony", "Reception", "Ceremony"],
+      partOf: new Map([
+        ["a", 0],
+        ["b", 1],
+        ["c", 1],
+        // The most specific Scene wins; on a tie the part stays, else the first by name.
+        ["d", 2],
+        ["e", 2],
+        ["f", 3],
+        // The day comes back to a Scene: a part of its own.
+        ["g", 3],
+      ]),
+    });
+    expect(partsOf([scened("a", ["B", "A"])], "Lee").titles).toEqual(["A"]);
+  });
+
   test("parts, tags, deliveries and the cover", () => {
-    const yaml = {
-      title: "Lee",
-      place: "Garden",
-      date: "2026-06-14",
-      cover: "b",
-      parts: [
-        { title: "Day", from: "a", where: "Lawn" },
-        { title: "Night", from: "c", kind: "Candid" },
-        { title: "Later", from: "z" },
-      ],
-      photos: { "b..c": { who: ["Lee"] }, c: { where: "Porch" } },
-    };
+    const yaml = { title: "Lee", place: "Garden", date: "2026-06-14", cover: "b" };
     const before: Photo = {
       id: "old-a",
       taken: "",
@@ -168,9 +192,13 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       "lee",
       yaml,
       [
-        shot("c", "2026-06-14T20:00:00"),
-        shot("a", "2026-06-14T18:00:00", before),
-        shot("b", "2026-06-14T19:00:00"),
+        shot("c", "2026-06-14T20:00:00", undefined, {
+          scene: ["Night|Fire"],
+          who: ["Lee family|Lee"],
+          where: "Porch",
+        }),
+        shot("a", "2026-06-14T18:00:00", before, { scene: ["Day"], where: "Lawn" }),
+        shot("b", "2026-06-14T19:00:00", undefined, { what: ["Cake"], who: [] }),
       ],
       {
         id: "lee",
@@ -183,48 +211,41 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       },
       "2026-06-20",
     );
-    expect(g.photos.map((p) => [p.id, p.part, p.delivery, p.where, p.who, p.kind])).toEqual([
-      ["old-a", "day", "1", "Lawn", undefined, undefined],
-      ["b", "day", "2", "Lawn", ["Lee"], undefined],
-      ["c", "night", "2", "Porch", ["Lee"], "Candid"],
+    expect(
+      g.photos.map((p) => [p.id, p.part, p.delivery, p.where, p.who, p.what, p.scene]),
+    ).toEqual([
+      ["old-a", "day", "1", "Lawn", undefined, undefined, ["Day"]],
+      ["b", "day", "2", undefined, undefined, ["Cake"], undefined],
+      ["c", "night", "2", "Porch", ["Lee family|Lee"], undefined, ["Night|Fire"]],
     ]);
     expect(g).toMatchObject({
       place: "Garden",
       cover: "b",
       deliveries: [{ id: "1" }, { id: "2", date: "2026-06-20" }],
     });
-    expect(g.parts.map((p) => p.id)).toEqual(["day", "night"]);
+    expect(g.parts).toEqual([
+      { id: "day", title: "Day" },
+      { id: "night", title: "Night" },
+    ]);
     const shots = [shot("a", "2026-06-14T18:00:00"), shot("c", "2026-06-14T20:00:00")];
-    expect(() =>
-      galleryOf("lee", { ...yaml, parts: [{ title: "x", from: "z" }] }, shots, undefined, ""),
-    ).toThrow(/first part starts at z/);
-    expect(() =>
-      galleryOf(
-        "lee",
-        {
-          ...yaml,
-          parts: [
-            { title: "x", from: "c" },
-            { title: "y", from: "a" },
-          ],
-        },
-        shots,
-        undefined,
-        "",
-      ),
-    ).toThrow(/capture order/);
     expect(() => galleryOf("lee", { ...yaml, cover: "q" }, shots, undefined, "")).toThrow(
       /cover q/,
     );
-    expect(
-      galleryOf(
-        "lee",
-        { title: "t", date: "2026-06-14", parts: [{ title: "x", from: "a" }] },
-        shots,
-        undefined,
-        "d",
-      ).cover,
-    ).toBe("a");
+    const plain = galleryOf("lee", { title: "t", date: "2026-06-14" }, shots, undefined, "d");
+    expect(plain).toMatchObject({ cover: "a", parts: [{ id: "t", title: "t" }] });
+    const back = galleryOf(
+      "lee",
+      { title: "t", date: "2026-06-14" },
+      [
+        shot("a", "2026-06-14T18:00:00", undefined, { scene: ["Dancing"] }),
+        shot("b", "2026-06-14T19:00:00", undefined, { scene: ["Cake"] }),
+        shot("c", "2026-06-14T20:00:00", undefined, { scene: ["Dancing"] }),
+      ],
+      undefined,
+      "d",
+    );
+    expect(back.parts.map((p) => p.id)).toEqual(["dancing", "cake", "dancing-2"]);
+    expect(back.photos.map((p) => p.part)).toEqual(["dancing", "cake", "dancing-2"]);
   });
 
   test("each file's outcome", () => {
@@ -438,27 +459,44 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     expect(galleryJson().photos.find((p) => p.id === "p0")).not.toHaveProperty("fp");
   });
 
-  test("gallery.yaml sets parts, and a rule picks photos", async () => {
+  test("Lightroom keywords make the parts and tags, and a rule picks photos", async () => {
     const d = await party();
-    writeFileSync(
-      join(d, "gallery.yaml"),
-      "title: Lee turns 30\ndate: 2026-06-14\nparts:\n  - title: Dinner\n    from: p1.jpg\n  - title: Dancing\n    from: p3.jpg\n",
+    const tagged = (time: string, keywords: string[], extra = {}) => ({
+      ...at(time),
+      "XMP-lr:HierarchicalSubject": keywords,
+      "XMP-photoshop:City": "Austin",
+      ...extra,
+    });
+    await photo(
+      d,
+      "p1.jpg",
+      tagged("2026:06:14 18:00:00", ["Scene|Dinner|Toasts", "Who|Lee family|Lee"]),
+      {
+        color: "#111111",
+      },
     );
+    await photo(d, "p3.jpg", tagged("2026:06:14 20:00:00", ["Scene|Dancing", "What|Cake"]), {
+      color: "#333333",
+    });
+    writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\n");
     await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
     const r = await run(["sync", d, "--to", G, "--rating", "5+", "--yes"]);
     expect(r.out).toContain("rule: 5+ stars");
     expect(r.out).toMatch(/kept +.*p1\.jpg: it doesn't pass/);
-    // p9 alone can't start the first part, which starts at p1.
-    expect(r).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("first part starts at p1.jpg"),
-    });
     const all = await run(["sync", d, "--to", G, "--all", "--yes"]);
     expect(all.code).toBe(0);
-    expect(galleryJson()).toMatchObject({
+    const g = galleryJson();
+    expect(g).toMatchObject({
       title: "Lee turns 30",
+      date: "2026-06-14",
       parts: [{ id: "dinner" }, { id: "dancing" }],
     });
+    expect(g.photos.map((p) => [p.file, p.part, p.who, p.what, p.scene, p.where])).toEqual([
+      ["p1.jpg", "dinner", ["Lee family|Lee"], undefined, ["Dinner|Toasts"], "Austin"],
+      ["p2.jpg", "dinner", undefined, undefined, undefined, undefined],
+      ["p3.jpg", "dancing", undefined, ["Cake"], ["Dancing"], "Austin"],
+      ["p9.jpg", "dancing", undefined, undefined, undefined, undefined],
+    ]);
   });
 
   test("keeps what a gallery doesn't take, and sends nothing when nothing is left", async () => {
@@ -515,10 +553,7 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
   test("a gallery.yaml edit alone updates the gallery, and a gallery with no zip isn't asked about again", async () => {
     const d = await party();
     await run(["sync", d, "--to", G, "--yes"]);
-    writeFileSync(
-      join(d, "gallery.yaml"),
-      "title: Lee turns 30\ndate: 2026-06-14\nparts:\n  - title: Lee party\n    from: p1.jpg\n",
-    );
+    writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\ndate: 2026-06-14\n");
     const dry = await run(["sync", d, "--to", G, "--dry-run"]);
     expect(dry.out).toContain("details  gallery.yaml changed the gallery's details");
     expect(dry.out).toContain("Dry run: nothing was sent.");

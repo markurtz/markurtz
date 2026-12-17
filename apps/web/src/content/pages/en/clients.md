@@ -31,10 +31,10 @@ strings:
   clearAll: Clear all
   clear: Clear
   remove: Remove filter {name}
-  facetPart: Part of the day
   facetWho: Who
+  facetWhat: What
+  facetScene: Scene
   facetWhere: Where
-  facetKind: Kind
   facetDelivery: Added
   added: Added {date}
   countOf: "{shown} of {total} photos"

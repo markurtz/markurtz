@@ -12,8 +12,12 @@
  * stays in the gallery (`media sync remove` takes it out). The zip for "Download all" is made again
  * whenever the photos change, while the folder has every one of them.
  *
- * The folder's `gallery.yaml` gives the title, date, parts of the day and tags; without one the
- * gallery is titled after the folder, dated by its first photo and has one part.
+ * A photo's Lightroom keywords tag it: its Who, What and Scene paths, and its town as where. Its
+ * top-level Scene (`Scene > Reception > First dance` is Reception) is its part of the day, a heading
+ * on the gallery's timeline; parts come in the order their first photos were taken, and a photo
+ * with no Scene stays in the part before it. The folder's optional `gallery.yaml` gives the title,
+ * date, place and cover; without one the gallery is titled after the folder and dated by its first
+ * photo.
  *
  * @module
  */
@@ -35,8 +39,9 @@ import {
   type Gallery,
   type Photo,
 } from "@markurtz/media-contract/gallery";
+import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
-import { OUTCOMES, type Outcome } from "@markurtz/media-contract/records";
+import { OUTCOMES, TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
 import { shown } from "../meta/engine.ts";
 import { kindOf } from "../meta/files.ts";
@@ -93,26 +98,25 @@ const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
 /** Pictures sharp can't read, so they need exporting first. */
 const UNSIZED = /\.(?:hei[cf]|dng)$/i;
 
-/** Tags a part, a range or one photo can set. Never required. */
-const tags = z.object({
-  who: z.array(z.string().min(1)).optional(),
-  where: z.string().min(1).optional(),
-  kind: z.string().min(1).optional(),
-});
-
-/** gallery.yaml: the title, date and parts of the day with the first photo of each, and any tags. */
-export const gallerySchema = z.object({
-  title: z.string().min(1),
+/** gallery.yaml: the title, date, place and cover, each optional. Tags come from the photos. */
+export const gallerySchema = z.strictObject({
+  title: z.string().min(1).optional(),
   place: z.string().min(1).optional(),
-  date: z.iso.date(),
-  /** The photo on the gallery's card; the first photo when left out. */
+  date: z.iso.date().optional(),
+  /** The photo on the gallery's card, by file name; the first photo when left out. */
   cover: z.string().optional(),
-  /** Parts of the day, in order, each starting at its `from` photo. */
-  parts: z.array(tags.extend({ title: z.string().min(1), from: z.string().min(1) })).min(1),
-  /** Tags for one photo (`DSC_0101.jpg`) or a range (`DSC_0100.jpg..DSC_0150.jpg`), overriding the part's. */
-  photos: z.record(z.string(), tags).optional(),
 });
 export type GalleryYaml = z.infer<typeof gallerySchema>;
+/** A gallery's details, its title and date filled in where gallery.yaml leaves them out. */
+export type GalleryDetails = Omit<GalleryYaml, "title" | "date"> & { title: string; date: string };
+
+/** A photo's tags in a gallery: its keyword paths by group, and its town. */
+export interface ShotTags {
+  readonly who?: readonly string[] | undefined;
+  readonly what?: readonly string[] | undefined;
+  readonly scene?: readonly string[] | undefined;
+  readonly where?: string | undefined;
+}
 
 /** One photo of the gallery to be: in the folder, or only in the gallery (missing). */
 export interface Shot {
@@ -127,6 +131,8 @@ export interface Shot {
   readonly h: number;
   /** A film's copies and length, once known. */
   readonly film?: Film | undefined;
+  /** Its tags, from its keywords; a missing photo keeps the gallery's. */
+  readonly tags?: ShotTags | undefined;
   /** The gallery's photo it was. */
   readonly before?: Photo | undefined;
 }
@@ -150,24 +156,54 @@ export const photoId = (file: string, taken: ReadonlySet<string>): string => {
   return id;
 };
 
-/** Whether a gallery.yaml key names this file: the file itself, or a range `A..B` holding it. */
-export const keyMatches = (key: string, file: string): boolean => {
-  const [from, to] = key.split("..");
-  if (to === undefined) return key === file;
-  return (
-    file.localeCompare(from as string, "en", { numeric: true }) >= 0 &&
-    file.localeCompare(to, "en", { numeric: true }) <= 0
-  );
-};
-
 /** A capture time as the gallery keeps it: `YYYY-MM-DDTHH:MM:SS`. */
 export const wallTime = (taken: string): string => taken.slice(0, 19).replace(" ", "T");
 
-/** The gallery.yaml a folder without one gets: its name, its first day, one part. */
-export const defaultYaml = (folder: string, shots: readonly Shot[]): GalleryYaml => {
+/** What a folder's gallery says of itself without a gallery.yaml: its name and its first day. */
+export const defaultYaml = (folder: string, shots: readonly Shot[]): GalleryDetails => {
   const first = shots.toSorted((a, b) => a.taken.localeCompare(b.taken))[0] as Shot;
   const title = folderTitle(basename(folder)) || basename(folder);
-  return { title, date: first.taken.slice(0, 10), parts: [{ title, from: first.file }] };
+  return { title, date: first.taken.slice(0, 10) };
+};
+
+/**
+ * A photo's part of the day: the top level of its most specific Scene. On a tie, the part it would
+ * be in stays, else the first by name; undefined for a photo with no Scene.
+ */
+const sceneTop = (paths: readonly string[] | undefined, current?: string): string | undefined => {
+  const depth = Math.max(0, ...(paths ?? []).map((p) => levelsOf(p).length));
+  const tops = (paths ?? [])
+    .filter((p) => levelsOf(p).length === depth)
+    .map(tagTop)
+    .filter(Boolean)
+    .toSorted((a, b) => a.localeCompare(b));
+  return current !== undefined && tops.includes(current) ? current : tops[0];
+};
+
+/**
+ * The parts of the day, in capture order: a part starts where a photo's Scene (see
+ * {@link sceneTop}) differs from the part before it, so a Scene the day comes back to, such as a
+ * second round of dancing, is a part of its own. A photo with no Scene stays in the part before
+ * it; one before any Scene goes in a part named `title`.
+ *
+ * @param ordered The photos, in capture order.
+ * @param title The name of a part for photos before any Scene.
+ * @returns Each part's title, in order (a title can come twice), and each photo's part by file
+ *   name, as its place in `titles`.
+ */
+export const partsOf = (
+  ordered: readonly Pick<Shot, "file" | "tags">[],
+  title: string,
+): { titles: string[]; partOf: Map<string, number> } => {
+  const titles: string[] = [];
+  const partOf = new Map<string, number>();
+  for (const shot of ordered) {
+    const current = titles.at(-1);
+    const top = sceneTop(shot.tags?.scene, current);
+    if (current === undefined || (top !== undefined && top !== current)) titles.push(top ?? title);
+    partOf.set(shot.file, titles.length - 1);
+  }
+  return { titles, partOf };
 };
 
 /** The folder's gallery.yaml, checked; undefined when it has none. */
@@ -183,14 +219,14 @@ export const readYaml = (folder: string): GalleryYaml | undefined => {
 };
 
 /**
- * The gallery: the shots in capture order, split into parts at each part's first photo, tagged by
- * part, then range, then single photo, each in its delivery. A shot that was a photo keeps its id
+ * The gallery: the shots in capture order, each tagged from its keywords, in its part of the day
+ * (see {@link partsOf}) and in its delivery. A shot that was a photo keeps its id
  * and delivery; new shots join a new delivery dated `today`, with ids no photo of the gallery had
  * before (`retired`): a share names its photos by id, so an old share never shows a new photo.
  */
 export const galleryOf = (
   id: string,
-  yaml: GalleryYaml,
+  yaml: GalleryDetails,
   shots: readonly Shot[],
   previous: Gallery | undefined,
   today: string,
@@ -200,59 +236,36 @@ export const galleryOf = (
     (a, b) =>
       a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
   );
-  // A part whose first photo isn't here yet waits for a later delivery; the first part must be.
-  const starts = new Map<string, number>();
-  yaml.parts.forEach((part, i) => {
-    if (ordered.some((s) => s.file === part.from)) starts.set(part.from, i);
-  });
-  if (!starts.has(yaml.parts[0]?.from as string))
-    throw new Error(
-      `${GALLERY_YAML}: the first part starts at ${yaml.parts[0]?.from}, which isn't in the folder`,
-    );
-  const firsts = [...starts.keys()].map((file) => ordered.findIndex((s) => s.file === file));
-  if (firsts.some((at, i) => i > 0 && at <= (firsts[i - 1] as number)))
-    throw new Error(`${GALLERY_YAML}: the parts' first photos must be in capture order`);
-  const partIds = new Set<string>();
-  const parts = yaml.parts.map((p) => {
-    const partId = photoId(p.title, partIds);
-    partIds.add(partId);
-    return { id: partId, title: p.title };
-  });
+  const { titles, partOf } = partsOf(ordered, yaml.title);
+  const partIds: string[] = [];
+  for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  const parts = titles.map((title, i) => ({ id: partIds[i] as string, title }));
 
   const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
   const newDelivery = String(Math.max(0, ...deliveries.map((d) => Number(d.id) || 0)) + 1);
   if (ordered.some((s) => !s.before)) deliveries.push({ id: newDelivery, date: today });
   const ids = new Set([...retired, ...ordered.flatMap((s) => (s.before ? [s.before.id] : []))]);
-  // Ranges first, then single photos, so the more specific key wins.
-  const keyed = Object.entries(yaml.photos ?? {}).toSorted(
-    ([a], [b]) => Number(b.includes("..")) - Number(a.includes("..")),
-  );
-  let partIndex = 0;
   const photos: Photo[] = ordered.map((shot) => {
-    partIndex = starts.get(shot.file) ?? partIndex;
-    const part = yaml.parts[partIndex] as GalleryYaml["parts"][number];
     let pid = shot.before?.id;
     if (pid === undefined) {
       pid = photoId(shot.file, ids);
       ids.add(pid);
     }
-    const t = { who: part.who, where: part.where, kind: part.kind };
-    for (const [key, value] of keyed) if (keyMatches(key, shot.file)) Object.assign(t, value);
+    const t = shot.tags ?? {};
     return Object.assign(
       {
         id: pid,
         taken: shot.taken,
         w: shot.w,
         h: shot.h,
-        part: (parts[partIndex] as { id: string }).id,
+        part: partIds[partOf.get(shot.file) as number] as string,
         delivery: shot.before?.delivery ?? newDelivery,
         file: shot.file,
       },
       shot.fp ? { fp: shot.fp } : {},
       shot.film ? { film: shot.film } : {},
-      t.who?.length ? { who: t.who } : {},
+      ...TAG_GROUPS.map((g) => (t[g]?.length ? { [g]: [...(t[g] ?? [])] } : {})),
       t.where ? { where: t.where } : {},
-      t.kind ? { kind: t.kind } : {},
     );
   });
   const coverFile = yaml.cover ?? (ordered[0] as Shot).file;
@@ -261,7 +274,7 @@ export const galleryOf = (
   return Object.assign({ id, title: yaml.title }, yaml.place ? { place: yaml.place } : {}, {
     date: yaml.date,
     cover: cover.id,
-    parts: parts.filter((p) => photos.some((ph) => ph.part === p.id)),
+    parts,
     deliveries: deliveries.filter((d) => photos.some((p) => p.delivery === d.id)),
     photos,
   });
@@ -568,6 +581,12 @@ export const sendGallery = async (
           w: s.before?.w ?? 0,
           h: s.before?.h ?? 0,
           film: s.before?.film,
+          tags: {
+            who: publicPaths(s.upload.facts.who),
+            what: publicPaths(s.upload.facts.what),
+            scene: publicPaths(s.upload.facts.scene),
+            where: s.upload.facts.town,
+          },
           before: s.before,
         }
       : {
@@ -577,15 +596,22 @@ export const sendGallery = async (
           w: (s.before as Photo).w,
           h: (s.before as Photo).h,
           film: (s.before as Photo).film,
+          tags: s.before,
           before: s.before,
         },
   );
-  const yaml = readYaml(folder) ?? defaultYaml(folder, shots);
+  const own = readYaml(folder) ?? {};
+  const fallback = defaultYaml(folder, shots);
+  const yaml: GalleryDetails = {
+    ...own,
+    title: own.title ?? fallback.title,
+    date: own.date ?? fallback.date,
+  };
   // Checked before anything goes up: a bad gallery.yaml stops the run here.
   const checked = galleryOf(id, yaml, shots, previous, today, retired);
   const todo = steps.filter((s) => s.outcome !== "same" && s.outcome !== "missing");
   const up = todo.filter((s) => sends(s.outcome));
-  // A gallery.yaml edit (a title, a part, a cover) changes gallery.json with no photo sent.
+  // A gallery.yaml edit (a title, a cover) or a retagged photo changes gallery.json with no photo sent.
   const details = previous !== undefined && !isDeepStrictEqual(checked, previous);
   // "Download all" needs every photo in the folder and a zip small enough for one upload; a
   // gallery that can't have one isn't asked about again on every run.

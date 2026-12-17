@@ -25,10 +25,10 @@ const copy = pageCopy("clients");
 const s = copy.strings ?? {};
 const str = (key: string): string => s[key] ?? key;
 const FACETS = [
-  ["part", "facetPart"],
   ["who", "facetWho"],
+  ["what", "facetWhat"],
+  ["scene", "facetScene"],
   ["where", "facetWhere"],
-  ["kind", "facetKind"],
   ["delivery", "facetDelivery"],
 ] as const;
 ---

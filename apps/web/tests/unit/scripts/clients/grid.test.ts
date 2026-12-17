@@ -36,7 +36,7 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
     expect(q("#part-a [data-sub]").textContent).toBe("3 photos · Garden, Porch, Barn");
     expect(q("#part-b h2 small").textContent).toBe("4:04 PM");
-    q('.cg-pop .chip[data-f="kind"][data-v="Candid"]').click();
+    q('.cg-pop .chip[data-f="what"][data-v="Candid"]').click();
     expect(q("#part-a [data-sub]").textContent).toBe("2 photos · Garden and Barn");
     expect(q('[data-jump="part-b"]').classList.contains("is-off")).toBe(true);
   });
@@ -67,7 +67,7 @@ describe("selecting", { tags: ["regression"] }, () => {
     pick("p1").click();
     expect(q("[data-sel-count]").textContent).toBe("1 selected");
     expect(pick("p2").getAttribute("aria-pressed")).toBe("true");
-    const candid = q('.cg-pop .chip[data-f="kind"][data-v="Candid"]');
+    const candid = q('.cg-pop .chip[data-f="what"][data-v="Candid"]');
     candid.click();
     expect(q("[data-dock='pick']").hidden).toBe(true);
     candid.click();
