@@ -17,7 +17,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { kindOf } from "../meta/files.ts";
-import { ExifTool } from "../shared/exiftool.ts";
+import { ExifTools } from "../shared/exiftool.ts";
 
 /** The cache's folder, in each folder the app reads. */
 export const CACHE_DIR = ".media-cache";
@@ -110,16 +110,17 @@ export class Caches {
 type Row = Readonly<Record<string, unknown>>;
 
 /**
- * An exiftool that answers `-j` questions from the caches. The files of a question are its
+ * A few exiftools that answer `-j` questions from the caches. The files of a question are its
  * arguments that are pictures, films, PDFs or sidecars on disk (the jobs pass absolute paths); the
  * rest is the question, so a scratch file a job asks through (the gazetteer's) is never cached. A
  * file exiftool says nothing of is remembered as saying nothing.
  */
-export class CachedExifTool extends ExifTool {
+export class CachedExifTool extends ExifTools {
   private readonly caches: Caches;
 
-  constructor(caches: Caches, bin?: string) {
-    super(bin);
+  /** @param count How many exiftools read side by side. */
+  constructor(caches: Caches, bin?: string, count?: number) {
+    super(bin, count);
     this.caches = caches;
   }
 

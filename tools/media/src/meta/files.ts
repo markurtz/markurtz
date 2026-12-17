@@ -36,6 +36,8 @@ const KINDS: Readonly<Record<string, Kind>> = {
   m4v: "video",
   pdf: "pdf",
   xmp: "sidecar",
+  // Camera Raw's own data beside a RAW (its AI masks and denoise), which only Lightroom reads.
+  acr: "sidecar",
 };
 
 /** A file's kind, from its extension. */

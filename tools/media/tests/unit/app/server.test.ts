@@ -13,7 +13,8 @@ import {
   inLibrary,
   KEY_COOKIE,
   ownPage,
-  pickFolder,
+  PICK_SCRIPT,
+  pickFolders,
   treeOf,
 } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -251,24 +252,30 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
   });
 });
 
-describe("choosing a folder", { tags: ["smoke"] }, () => {
-  test("with macOS's picker, or not at all elsewhere", async () => {
-    await expect(pickFolder("linux")).rejects.toThrow("needs macOS");
-    expect(await pickFolder("darwin", () => Promise.resolve("/Users/me/Pictures/\n"))).toBe(
-      "/Users/me/Pictures",
-    );
-    expect(await pickFolder("darwin", () => Promise.resolve("/\n"))).toBe("/");
+describe("choosing folders", { tags: ["smoke"] }, () => {
+  test("with macOS's picker, several at once, or not at all elsewhere", async () => {
+    await expect(pickFolders("linux")).rejects.toThrow("needs macOS");
+    const asked: string[] = [];
     expect(
-      await pickFolder("darwin", () => Promise.reject(new Error("cancelled"))),
-    ).toBeUndefined();
+      await pickFolders("darwin", (script) => {
+        asked.push(script);
+        return Promise.resolve("/Users/me/Pictures/Iceland/\n/Users/me/Pictures/Egypt/\n\n");
+      }),
+    ).toEqual(["/Users/me/Pictures/Iceland", "/Users/me/Pictures/Egypt"]);
+    expect(asked).toEqual([PICK_SCRIPT]);
+    expect(PICK_SCRIPT).toContain("with multiple selections allowed");
+    expect(await pickFolders("darwin", () => Promise.resolve("/\n"))).toEqual(["/"]);
+    expect(await pickFolders("darwin", () => Promise.reject(new Error("cancelled")))).toEqual([]);
   });
 
   test("through the API", async () => {
-    ctx = { ...ctx, pickFolder: () => Promise.resolve(lib) };
-    expect(await (await ask("/api/pick-folder", { method: "POST" })).json()).toEqual({ path: lib });
-    ctx = { ...ctx, pickFolder: () => Promise.resolve(undefined) };
-    expect(await (await ask("/api/pick-folder", { method: "POST" })).json()).toEqual({
-      path: null,
+    ctx = { ...ctx, pickFolders: () => Promise.resolve([lib, `${lib}/b`]) };
+    expect(await (await ask("/api/pick-folders", { method: "POST" })).json()).toEqual({
+      paths: [lib, `${lib}/b`],
+    });
+    ctx = { ...ctx, pickFolders: () => Promise.resolve([]) };
+    expect(await (await ask("/api/pick-folders", { method: "POST" })).json()).toEqual({
+      paths: [],
     });
   });
 });

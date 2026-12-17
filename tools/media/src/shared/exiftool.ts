@@ -6,12 +6,16 @@
  * takes longer than most of what it is asked, so a run of a thousand files starts it once.
  *
  * Commands go one at a time. Each ends with `-execute<n>`, and exiftool marks the end of its
- * answer with `{ready<n>}` on stdout and, through `-echo4`, the same on stderr.
+ * answer with `{ready<n>}` on stdout and, through `-echo4`, the same on stderr. Where reading many
+ * files is the work (the media app), {@link ExifTools} keeps a few running and gives each command
+ * to the least busy, so reading uses more than one core.
  *
  * @module
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { checkStop, type Job } from "./job.ts";
+import { pool } from "./pool.ts";
 
 /** What exiftool printed for one command. */
 export interface Answer {
@@ -75,6 +79,11 @@ export class ExifTool {
     w.done(answer);
   }
 
+  /** How many commands it works on at once. */
+  get lanes(): number {
+    return 1;
+  }
+
   /** Runs one command, after any before it. */
   run(args: readonly string[]): Promise<Answer> {
     const turn = this.chain.then(
@@ -110,3 +119,72 @@ export class ExifTool {
     await exited;
   }
 }
+
+/**
+ * A few running exiftools as one: each command goes to the one with the fewest waiting, so
+ * commands given together run side by side. A command still runs after any its caller awaited.
+ */
+export class ExifTools extends ExifTool {
+  private readonly more: readonly ExifTool[];
+  /** Commands given to each, the first being this one's own, not yet answered. */
+  private readonly busy: number[];
+
+  /** @param count How many to keep running: at least one. */
+  constructor(bin = "exiftool", count = 1) {
+    super(bin);
+    const n = Math.max(1, Math.floor(count));
+    this.more = Array.from({ length: n - 1 }, () => new ExifTool(bin));
+    this.busy = Array.from({ length: n }, () => 0);
+  }
+
+  override get lanes(): number {
+    return this.busy.length;
+  }
+
+  override async run(args: readonly string[]): Promise<Answer> {
+    const i = this.busy.indexOf(Math.min(...this.busy));
+    this.busy[i] = (this.busy[i] as number) + 1;
+    try {
+      return await (i === 0 ? super.run(args) : (this.more[i - 1] as ExifTool).run(args));
+    } finally {
+      this.busy[i] = (this.busy[i] as number) - 1;
+    }
+  }
+
+  override async close(): Promise<void> {
+    await Promise.all([super.close(), ...this.more.map((t) => t.close())]);
+  }
+}
+
+/** How many files go to one command when many are read: small enough to show steady progress. */
+export const BATCH = 50;
+
+/**
+ * Asks one `-j` question of many files, a batch to a command and as many batches at once as the
+ * tool has lanes. After each batch it reports how many files are done, and it stops between
+ * batches when the job is stopped.
+ *
+ * @param args The question, without the files.
+ * @returns Every row exiftool gave, in the files' order.
+ */
+export const askAll = async <T>(
+  tool: ExifTool,
+  args: readonly string[],
+  files: readonly string[],
+  job: Job = {},
+  label = "Reading files",
+): Promise<T[]> => {
+  const batches: (readonly string[])[] = [];
+  for (let i = 0; i < files.length; i += BATCH) batches.push(files.slice(i, i + BATCH));
+  const rows: T[][] = [];
+  let done = 0;
+  await pool([...batches.keys()], tool.lanes, async (n) => {
+    checkStop(job);
+    const batch = batches[n] as readonly string[];
+    rows[n] = await tool.json<T>([...args, ...batch]);
+    done += batch.length;
+    job.progress?.(done, files.length, label);
+  });
+  checkStop(job);
+  return rows.flat();
+};

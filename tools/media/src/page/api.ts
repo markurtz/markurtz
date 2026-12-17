@@ -41,12 +41,23 @@ export const thumbUrl = (file: string, size: Size): string =>
 const within = (changed: string, shown: string): boolean =>
   changed === shown || changed.startsWith(`${shown}/`);
 
-/** Listens to the server's news: keeps the job tray, and rereads folders that change. */
+/**
+ * Listens to the server's news: keeps the job tray, and rereads folders that change. A folder
+ * still being read when it changes again is read again once that read ends, never stopped and
+ * started over: a folder that keeps changing (Lightroom saving to its files) still gets shown.
+ */
 export const useNews = (): readonly JobView[] => {
   const queries = useQueryClient();
   const [jobs, setJobs] = useState<readonly JobView[]>([]);
   useEffect(() => {
     void answer(api.jobs.$get()).then(setJobs);
+    /** Folder reads that heard a change while they ran, by their query's hash. */
+    const late = new Set<string>();
+    const unwatch = queries.getQueryCache().subscribe((event) => {
+      const { query } = event;
+      if (query.state.fetchStatus === "fetching" || !late.delete(query.queryHash)) return;
+      void queries.invalidateQueries({ queryKey: query.queryKey, exact: true });
+    });
     const events = new EventSource("/api/events");
     const hear = (e: MessageEvent<string>): void => {
       const news = JSON.parse(e.data) as News;
@@ -56,17 +67,21 @@ export const useNews = (): readonly JobView[] => {
         void queries.invalidateQueries({
           predicate: (q) => q.queryKey[0] === "library" || q.queryKey[0] === "tree",
         });
-      else
-        void queries.invalidateQueries({
-          predicate: (q) =>
-            (q.queryKey[0] === "folder" && within(news.folder, String(q.queryKey[1]))) ||
-            q.queryKey[0] === "tree",
-        });
+      else {
+        void queries.invalidateQueries({ queryKey: ["tree"] });
+        for (const q of queries.getQueryCache().findAll({ queryKey: ["folder"] }))
+          if (within(news.folder, String(q.queryKey[1])))
+            if (q.state.fetchStatus === "fetching") late.add(q.queryHash);
+            else void queries.invalidateQueries({ queryKey: q.queryKey, exact: true });
+      }
     };
     events.addEventListener("job", hear);
     events.addEventListener("changed", hear);
     events.addEventListener("library", hear);
-    return () => events.close();
+    return () => {
+      events.close();
+      unwatch();
+    };
   }, [queries]);
   return jobs;
 };

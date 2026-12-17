@@ -11,7 +11,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { dirname, relative, sep } from "node:path";
+import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
@@ -22,7 +22,7 @@ import { merged } from "../meta/engine.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { ORIGINS } from "../shared/client.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { checkStop, type Job, stepper } from "../shared/job.ts";
+import { checkStop, type Job, partOf } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
@@ -136,11 +136,15 @@ export interface FolderView {
   readonly duplicates: readonly Duplicate[];
 }
 
-/** How the app reads: its cached exiftool, gazetteer and ffprobe, and where standings come from. */
+/**
+ * How the app reads: its cached exiftool, gazetteer, ffprobe and file fingerprints, and where
+ * standings come from.
+ */
 export interface Scanner {
   readonly tool: ExifTool;
   readonly places: Gazetteer;
   readonly probe: (file: string) => Promise<Probe>;
+  readonly hash?: (file: string) => Promise<string>;
   readonly gallery: Sources["gallery"];
 }
 
@@ -214,6 +218,10 @@ export const aloneOf = (unit: Unit): string | undefined => {
  * Reads a folder and every folder beneath it, its files stacked with their pairs anywhere in the
  * library (a RAW in Originals with its export in Exports).
  *
+ * Its progress counts files: first every file of the library is read (from the cache, but for
+ * those new or changed), then each folder that holds a stack shown is checked, in a share of the
+ * bar as large as the folder's part of the folder shown.
+ *
  * @param folder An absolute path, in the library.
  * @param library The library's folders; those that are gone are left out.
  */
@@ -224,9 +232,13 @@ export const scanFolder = async (
   job: Job = {},
 ): Promise<FolderView> => {
   const files = gather([folder, ...library.filter((f) => existsSync(f))]);
-  const step = stepper(job, 2);
-  const { reads, skipped } = await readFiles(scanner.tool, files);
-  step("files");
+  const span = Math.max(1, files.filter((f) => isIn(f, folder)).length);
+  const total = files.length + span;
+  const { reads, skipped } = await readFiles(
+    scanner.tool,
+    files,
+    partOf(job, 0, files.length, total),
+  );
   const pdfs = reads.filter((r) => r.info.kind === "pdf");
   const paired = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
   const units = [...paired.units, ...pdfs.map((r) => ({ members: [r], why: [] }))].filter((u) =>
@@ -243,12 +255,22 @@ export const scanFolder = async (
   const absent: Absent[] = [];
   const problems: string[] = [];
   const prints = new Map<string, string[]>();
+  const sizes = [...byFolder.values()].reduce((sum, own) => sum + own.length, 0);
+  let at = files.length;
   for (const [dir, own] of byFolder) {
     checkStop(job);
-    /* oxlint-disable no-await-in-loop -- one exiftool, one folder at a time */
-    const read = await readFolder(scanner, own);
+    const size = (span * own.length) / sizes;
+    const name = relative(folder, dir) || basename(dir);
+    const part = partOf(job, at, size, total);
+    /* oxlint-disable no-await-in-loop -- one folder at a time, each read on every exiftool */
+    const read = await readFolder(scanner, own, {
+      ...part,
+      progress: (done, of) => part.progress?.(done, of, `Checking ${name}`),
+    });
     const got = await standingsOf(dir, read, sources);
     /* oxlint-enable no-await-in-loop */
+    at += size;
+    part.progress?.(1, 1, `Checking ${name}`);
     for (const [file, st] of Object.entries(got.files)) standings.set(file, st);
     for (const u of read.uploads)
       if (u.kind === "image" || u.kind === "video")
@@ -259,7 +281,6 @@ export const scanFolder = async (
       pruneThumbs(dir, own);
     }
   }
-  step("statuses");
   const stacks = units
     .map((u) => stackOf(folder, u, standings.get(u.members[0]?.info.file ?? "") ?? []))
     .toSorted(

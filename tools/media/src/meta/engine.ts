@@ -11,7 +11,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { OWNER } from "@markurtz/media-contract/files";
-import type { ExifTool } from "../shared/exiftool.ts";
+import { askAll, type ExifTool } from "../shared/exiftool.ts";
 import { InputError, type Job, stepper } from "../shared/job.ts";
 import {
   type Fact,
@@ -223,8 +223,15 @@ const withSidecar = (raw: Read, side: Read, path: string): Read => {
   };
 };
 
-/** Reads every file meta fixes, 200 to a command, with the sidecars of RAW files. */
-export const readFiles = async (tool: ExifTool, files: readonly string[]): Promise<ReadResult> => {
+/**
+ * Reads every file meta fixes, with the sidecars of RAW files, reporting its progress in files
+ * read and stopping between batches when the job is stopped.
+ */
+export const readFiles = async (
+  tool: ExifTool,
+  files: readonly string[],
+  job: Job = {},
+): Promise<ReadResult> => {
   const take = files.filter((f) => fixable(kindOf(f)));
   const skipped = files.filter((f) => !fixable(kindOf(f)) && kindOf(f) !== "sidecar");
   const sides = new Map<string, string>();
@@ -233,12 +240,9 @@ export const readFiles = async (tool: ExifTool, files: readonly string[]): Promi
     if (s) sides.set(f, s);
   }
   const all = [...take, ...sides.values()];
-  const rows: Row[] = [];
   // Structures too, so each face region's name keeps its type.
   const args = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
-  for (let i = 0; i < all.length; i += 200)
-    // oxlint-disable-next-line no-await-in-loop -- one exiftool takes its commands in turn
-    rows.push(...(await tool.json<Row>([...args, ...all.slice(i, i + 200)])));
+  const rows = await askAll<Row>(tool, args, all, job);
   const byFile = new Map(rows.map((r) => [String(r["SourceFile"]), readRow(r)]));
   const reads = take.flatMap((f) => {
     const r = byFile.get(f);
