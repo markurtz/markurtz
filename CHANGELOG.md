@@ -12,6 +12,60 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- animated coming-soon drawings for albums, films and project pages (#114)
+- photos' cameras and lenses connect to Toolkit, and sync adds new gear (#93)
+- album tabs, a three-column photo grid and the viewer on any picture (#74)
+- plain pages: Home picks, About and Toolkit chips, one text column, one message layout (#90)
+- client galleries through media sync, with films, client links and host upkeep (#88)
+- cook in a dock that holds one recipe or several across pages (#85)
+- open every single-thing page with the details view and one Share menu (#84)
+- recipe drawings by course and drawings for photos, experiments, explainers and notes (#87)
+- media sync sends films, PDFs and downloads (#86)
+- cards with no picture draw one of three for their kind (#82)
+- one chip part, with role and gear chips that land where they point (#83)
+- media sync sends pictures to their items (#81)
+- one row card and one sized card, each clickable as a whole (#78)
+- per-item media records and the media catalog group (#77)
+- one list toolbar with sort, filters panel and chips (#76)
+- software logos rest in ink and fade to their own colors (#75)
+- one tab band for Professional, Lab, Studio and Blog, switching in place (#72)
+- page tops and cards tell a small story, and the MIT lecture card gets its picture (#71)
+- add the media command and its meta group (#70)
+
+### Changed
+
+- move the last five drawings onto their own motions (#115)
+- remove dead code, styles and assets (#107)
+- use current web platform features (#106)
+- cut the art runtime's hidden web and eight unused drawings (#105)
+- draw every small icon from one cached sprite (#104)
+
+### Fixed
+
+- Firefox nightly: cooking tests skip the region-name crash, and Toolkit keeps focus on its line (#118)
+- GuideLLM's arrow takes its own blue (#117)
+- dev review fixes for logos, card drawings, chips, roles, tabs and the colophon (#116)
+- any client share can be stopped, HEAD reads no file, sizes and ranges are right (#97)
+- e2e builds what it tests, scans and tooling fail loudly (#113)
+- album grid photo sizes, tab links, dock room, re-edited client photos and film names (#112)
+- clean-up keeps what the deployed release and open pull requests use (#111)
+- gallery photos keep their own ids, re-edits drop old copies, and hints keep --dev (#110)
+- temperature ranges with the scale on both ends convert as one range (#108)
+- Safari header lists, film previews and maps after a tab, failed art loads, long timelines, list address (#101)
+- media tools' clean-up fails closed, scratch files go, and gallery sync edge cases (#103)
+- recipe Metric, scaled yields, swap reset and Cook's timers, sound, Esc and focus (#100)
+- album gear facts follow every sync, and more camera and lens names find their Toolkit group (#102)
+- embeds keep their style, and only embeds can be framed (#96)
+- kept header and footer links follow a tab switch, and a Studio tag hides the albums (#98)
+- plans need no state write, the egress proxy survives bad tunnels, icons take no color text (#99)
+- private pages send no referrer, load no visit counter and log no addresses (#95)
+- answer the albums review (#94)
+- check the tag filter's region without the name query that crashes Firefox (#68)
+
 ## [0.3.0] - 2026-12-14
 
 ### Added
@@ -124,7 +178,8 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/markurtz/markurtz/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/markurtz/markurtz/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/markurtz/markurtz/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/markurtz/markurtz/compare/v0.1.0...v0.2.0
