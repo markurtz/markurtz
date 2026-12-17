@@ -12,6 +12,23 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- media app duplicates, sheets, gear and faces (#127)
+- the media app's cloud: send, items, gallery links and host upkeep (#125)
+- editing in the media app: tags, words, places, times, previews and undo (#124)
+- the media app's shell and library (#123)
+- shared media jobs in place of the media command (#122)
+- client galleries built from Lightroom Who, What and Scene keywords (#120)
+- Who, What and Scene tags with release, rights and software facts (#119)
+
+### Fixed
+
+- saving a folder's settings refuses when its file changed since the preview (#128)
+- media app editing review fixes: previewed undo, linked guesses, place names (#126)
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
@@ -178,7 +195,8 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/markurtz/markurtz/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/markurtz/markurtz/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/markurtz/markurtz/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/markurtz/markurtz/compare/v0.2.0...v0.2.1
