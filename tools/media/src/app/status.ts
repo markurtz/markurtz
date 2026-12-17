@@ -130,6 +130,8 @@ const withItem = (
     // As sync marks them: each place sets whether a file passes its own rule.
     .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
   const diff = diffItem(to, record, candidates, {
+    // As a sync in the default tag mode (add) would see it; a run in another mode shows as
+    // its next default sync would.
     version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, "add", record.kind),
     hosted: () => true,
