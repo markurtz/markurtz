@@ -227,6 +227,28 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(to(half)).toEqual({ lon: "1" });
   });
 
+  test("an undo puts a place back as it was, naming nothing new", async () => {
+    const [a] = await pictures();
+    const unnamed = await ask("/api/edits", {
+      title: "Place",
+      edits: [
+        {
+          files: [a],
+          set: { lat: "-54.8019", lon: "-68.303" },
+          clear: ["town", "state", "country", "countryCode"],
+        },
+      ],
+    });
+    await ask(`/api/previews/${unnamed.json.id}/write`, {});
+    const sea = await ask("/api/edits", {
+      title: "Sea",
+      edits: [{ files: [a], set: { lat: "-60", lon: "-140" } }],
+    });
+    const moved = await ask(`/api/previews/${sea.json.id}/write`, {});
+    const undo = await ask(`/api/log/${moved.json.log}/undo`, {});
+    expect(to(undo)).toEqual({ lat: "-54.8019", lon: "-68.303" });
+  });
+
   test("refuses files outside the library, and bad values", async () => {
     const [a] = await pictures();
     expect(
@@ -336,6 +358,22 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(undoNow([{ files: ["a.jpg"], clear: ["alt"] }], [], wrote).edits).toEqual([
       { files: ["a.jpg"], clear: ["alt"] },
     ]);
+    // A time changed since holds its zone too, and a place's names stay with its point.
+    const linked = undoNow(
+      [{ files: ["a.jpg"], set: { taken: "2024:12:28 09:00:00", zone: "-03:00", lat: "1" } }],
+      [{ file: "a.jpg", field: "taken", from: "2024:12:28 11:00:00", to: "2024:12:28 09:00:00" }],
+      [
+        { file: "a.jpg", field: "taken", to: "2024:12:28 10:00:00" },
+        { file: "a.jpg", field: "zone", to: "-02:00" },
+      ],
+    );
+    expect(linked).toEqual({
+      edits: [{ files: ["a.jpg"], set: { lat: "1" } }],
+      held: [
+        { file: "a.jpg", field: "taken" },
+        { file: "a.jpg", field: "zone" },
+      ],
+    });
   });
 
   test("finds towns", async () => {
@@ -384,6 +422,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     const renamed = await ask(`/api/previews/${preview.json.id}/write`, {});
     expect(renamed.json.written).toBe(2);
+    expect(renamed.json.records).toBe(true);
     expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toContain(
       "What|Animals|Seal|Harbor",
     );

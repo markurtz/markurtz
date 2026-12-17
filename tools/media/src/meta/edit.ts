@@ -241,7 +241,8 @@ const namesAt = async (gazetteer: Gazetteer, facts: Facts): Promise<readonly Fac
 
 /**
  * Works out what edits would change, reading their files. A picture moved to a new lat and lon,
- * with no town given, gets the names of the place it is now at.
+ * with no town given, gets the names of the place it is now at, unless `naming` is off: a fix
+ * has named its places already, and an undo puts back exactly what was there.
  *
  * @throws InputError for a bad value, naming each.
  */
@@ -249,6 +250,7 @@ export const planEdits = async (
   tool: ExifTool,
   edits: readonly FileEdit[],
   where?: (n: number, edit: FileEdit) => string,
+  { naming = true }: { readonly naming?: boolean } = {},
 ): Promise<EditPlan> => {
   const wanted = checkEdits(edits, where);
   const all = [...new Set(wanted.flatMap((w) => w.files))];
@@ -279,7 +281,7 @@ export const planEdits = async (
     return [{ w, unit, facts }];
   });
   const named = await Promise.all(
-    edited.map(({ w, facts }) => (movedOnly(w) ? namesAt(gazetteer, facts) : [])),
+    edited.map(({ w, facts }) => (naming && movedOnly(w) ? namesAt(gazetteer, facts) : [])),
   );
   const planned: Planned[] = edited.map(({ w, unit, facts }, n) => {
     const cleared = new Set(w.clear);
