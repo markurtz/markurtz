@@ -21,16 +21,11 @@ const GROUPS=[
  {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle"]},
  {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","ph-frame","ph-instant","ph-view"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
-/* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
-   variant, the resting phase, fixed corners */
-const CFG={
- research:{skip:[0,1,2,3,4,5,6,7,8,9,10,11,12,14],p:[.13,.9],max:2500},
- "link-expired":{skip:[3],p:[0,1],max:2300,grow:3},
- home:{skip:[0],p:[0,.45],max:1700,id:"S",rest:.45,ends:true}};
-/* pictures that tell their own small story (page tops and recipe card placeholders): each subject's script brings its
-   settings and its motion, MOT[k](stage, phase, q), which takes the place of the working loop. Its settings replace the
-   table above, and may add env (points the picture reaches while it moves, so field rows stop around them) and jin. */
-const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
+/* every picture tells its own small story: each subject's script brings its settings and its motion, MOT[k](stage,
+   phase, q, e), in window.ART_MOT. Settings: which pieces the marker leaves to the motion (skip), how long the motion may
+   run (max), points the picture reaches while it moves (env, so field rows stop around them), and where the marker
+   comes in and leaves (jin, jout, or ends: the first part's two ends). */
+const CFG={},MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure each subject once, when its first picture is set up: box, unit, and the two corners the stroke uses
@@ -100,8 +95,7 @@ function mkStage(host,k){
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
   host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
-  const cfg=CFG[k]||{},r=window.ArtMotion.rig(svg,"x/"+k),id=cfg.id||window.ArtMotion.PICK[k]||"A";
-  if(!MOT[k])window.ArtMotion.pose(r,0,id);
+  const cfg=CFG[k],r=window.ArtMotion.rig(svg);
   const bg=document.createElementNS(SVGNS,"g"),lg=document.createElementNS(SVGNS,"g"),tip=document.createElementNS(SVGNS,"path");
   r.oAttrs.forEach(a=>lg.setAttribute(a.name,a.value));lg.style.stroke="var(--mk)";
   const mk=()=>r.copyT.map(t=>{const p=document.createElementNS(SVGNS,"path");if(t)p.setAttribute("transform",t);p.setAttribute("pathLength","1");lg.appendChild(p);return p;});
@@ -112,7 +106,7 @@ function mkStage(host,k){
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
   if(cfg.jout)M[k].jout=cfg.jout;if(cfg.jin)M[k].jin=cfg.jin;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);
-  const st={host,k,cfg,vb,svg,r,id,mode:host.dataset.pageArtMode||"loop",inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
+  const st={host,k,cfg,vb,svg,r,mode:host.dataset.pageArtMode||"loop",inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
   stages.push(st);io.observe(host);draw(st,RM.matches?-1:0);return st;
 }
 function jpos(st,j,fb){/* v8 ignore next -- every stage has both joints */ if(!j)return fb;try{const src=j.el||j.p.og,a=st.svg.getScreenCTM(),b=src.getScreenCTM();if(a&&b){const m=a.inverse().multiply(b),x=j.el?+j.el.getAttribute("cx"):j.x,y=j.el?+j.el.getAttribute("cy"):j.y;if(isFinite(x)&&isFinite(y))return j.last=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}}catch(e){}/* v8 ignore next -- a picture on the page always has a screen matrix */ return j.last||fb;}
@@ -144,19 +138,12 @@ function pen(st,t){const T=st.T;
     if(t<T.out[1]){st.mid.setAttribute("d",st.d2);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
   }catch(e){}return null;
 }
-const ez=x=>x*x*(3-2*x);
 function draw(st,t){
-  const A=window.ArtMotion,T=st.T,c=st.cfg,still=t<0,P=c.p||[0,1],rest=c.rest||0;
+  const T=st.T,still=t<0;
   const a=still?1:cl(t,T.ic),e=still?0:cl(t,T.eIc),ph=still?"post":(e>=1||t<=T.fn[0])?"pre":t<T.fn[1]?"fn":"post",q=cl(t,T.fn);
-  /* pre: content the marker does not draw is held back. fn: the working loop plays once. post: the finished still. */
-  if(MOT[st.k])MOT[st.k](st,ph,q);
-  else if(ph==="fn"){st.r.lastSig="";A.pose(st.r,P[0]+(P[1]-P[0])*q,st.id);}
-  else if(st.ph!==ph){st.r.lastSig="";A.pose(st.r,ph==="pre"?P[0]:rest,st.id);}
+  /* pre: content the marker does not draw is held back. fn: the working motion plays once. post: the finished still. */
+  MOT[st.k](st,ph,q,e);
   if(st.ph!==ph){st.ph=ph;extras(st,ph==="fn");}
-  if(c.grow!=null){const p=st.r.parts[c.grow],s=ph==="pre"?0:ph==="fn"?ez(Math.min(1,q/.8)):1,b=p.bb,tr=`translate(${f1((b[0]+b[2])/2)} ${f1(b[3])}) scale(${s.toFixed(3)}) translate(${f1(-(b[0]+b[2])/2)} ${f1(-b[3])})`;
-    p.og.setAttribute("transform",tr);p.dg.setAttribute("transform",tr);p.wrap.style.visibility=s<.03?"hidden":"";}
-  if(c.id==="S")st.r.parts[0].wrap.style.visibility=ph==="pre"?"hidden":"";
-  if(st.r.tipG)st.r.tipG.style.visibility=(c.id==="S"&&(ph==="fn"||(ph==="post"&&e<=0)))?"":"hidden";
   if(still||ph==="fn")icon(st,1,0);else if(e>=1)icon(st,0,0);else if(e>0)icon(st,1,e);else icon(st,a,0);
   /* teal while the marker draws and while the icon works, then it sets to ink */
   const live=still?0:(t<T.set[0]?1:1-cl(t,T.set)),key=Math.round(live*20);

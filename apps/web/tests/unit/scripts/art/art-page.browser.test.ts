@@ -107,16 +107,16 @@ describe("init", { tags: ["sanity"] }, () => {
     const inner = outer.firstElementChild as HTMLElement;
     const mounted: string[] = [];
     const rig = art().ArtMotion.rig;
-    art().ArtMotion.rig = (svg, name) => {
-      mounted.push(name);
-      return rig(svg, name);
+    art().ArtMotion.rig = (svg) => {
+      mounted.push((svg.parentElement as HTMLElement).dataset["pageArt"] ?? "");
+      return rig(svg);
     };
     pageArt().init(document.body);
     await vi.waitFor(() => expect(outer.querySelector(".fld")).not.toBeNull());
     await wait(100);
     art().ArtMotion.rig = rig;
     expect(inner.isConnected).toBe(false);
-    expect(mounted).toEqual(["x/studio"]);
+    expect(mounted).toEqual(["studio"]);
   });
 
   test("setting up never writes a style attribute as text, which a strict CSP could block", async () => {
@@ -282,13 +282,13 @@ describe("the clock", { tags: ["regression"] }, () => {
     const broken = mount("speaking", attrs);
     const fine = mount("about");
     await wait(100);
-    const st = broken.st as unknown as { cfg: unknown; vis: boolean };
-    const cfg = st.cfg;
-    st.cfg = null;
+    const st = broken.st as unknown as { r: unknown; vis: boolean };
+    const r = st.r;
+    st.r = null;
     if ("data-page-art-mode" in attrs)
       broken.host.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     await wait(300);
-    st.cfg = cfg;
+    st.r = r;
     expect(errors).toHaveBeenCalledWith("[page-art]", expect.any(Error));
     expect(st.vis).toBe(false);
     const stopped = broken.host.querySelector("svg")?.innerHTML;
@@ -319,6 +319,18 @@ describe("the loop, frame by frame", { tags: ["regression"] }, () => {
     }
     pageArt()["_test"](null);
     expect(frames.size).toBeGreaterThan(5);
+  });
+
+  test.each(SUBJECTS)("%s moves by its own motion while it works", (k) => {
+    const { host, st } = mount(k);
+    const [f0, f1] = st.T["fn"] as number[];
+    const frames = new Set<string>();
+    for (let i = 0; i <= 20; i++) {
+      pageArt()["_test"]((f0 as number) + (((f1 as number) - (f0 as number)) * i) / 20);
+      frames.add(host.querySelector("svg")?.innerHTML ?? "");
+    }
+    pageArt()["_test"](null);
+    expect(frames.size).toBeGreaterThan(3);
   });
 
   test.each(SUBJECTS)("%s draws, works, sets, holds, erases and blanks over one loop", (k) => {
