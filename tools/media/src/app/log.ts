@@ -9,7 +9,14 @@
  * @module
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { join, sep } from "node:path";
 import type { FileEdit } from "../meta/edit.ts";
 import { InputError } from "../shared/job.ts";
@@ -119,10 +126,13 @@ export const markUndone = (folders: readonly string[], id: string, by: string): 
   for (const folder of folders) {
     const entries = readOne(folder);
     if (!entries.some((e) => e.id === id)) continue;
+    // Written beside it, then moved over it: a crash leaves the old log, never half of one.
+    const next = `${fileOf(folder)}.next`;
     writeFileSync(
-      fileOf(folder),
+      next,
       entries.map((e) => JSON.stringify(e.id === id ? { ...e, undoneBy: by } : e)).join("\n") +
         "\n",
     );
+    renameSync(next, fileOf(folder));
   }
 };
