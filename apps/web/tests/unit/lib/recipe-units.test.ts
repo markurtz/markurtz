@@ -155,6 +155,10 @@ describe("celsius", { tags: ["sanity"] }, () => {
     expect(celsius("Bake at 325-330°F.")).toBe("Bake at 165°C.");
     expect(celsius("Bake at 325°F to 330°F.")).toBe("Bake at 165°C.");
     expect(celsius("Heat 115 to 165°C.")).toBe("Heat 115 to 165°C.");
+    // Below zero and with a decimal, each read whole.
+    expect(celsius("Freeze at -4°F.")).toBe("Freeze at -20°C.");
+    expect(celsius("Warm to 98.6°F.")).toBe("Warm to 37°C.");
+    expect(celsius("Hold at -10 to 0°F.")).toBe("Hold at -23 to -18°C.");
   });
 
   test("keeps the Celsius a recipe already gives, and drops the Fahrenheit", () => {

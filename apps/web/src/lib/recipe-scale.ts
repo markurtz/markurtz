@@ -118,11 +118,12 @@ const MARKS: readonly (readonly [number, string])[] = [
 ];
 
 /**
- * A scaled count as a yield writes it, and the value it shows: whole when it's large, else to a
- * common fraction, never less than an eighth.
+ * A scaled count as a yield writes it, and the value it shows: one written in fractions stays in
+ * them at any size, to a common fraction and never less than an eighth; any other is whole when
+ * it's large.
  */
 const countText = (v: number, fractions: boolean): { text: string; shown: number } => {
-  if (v >= 10 || !fractions) {
+  if (!fractions) {
     const shown = v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
     return { text: String(shown), shown };
   }

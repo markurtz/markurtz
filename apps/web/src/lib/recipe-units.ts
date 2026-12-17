@@ -157,9 +157,12 @@ export const amountText = (a: Amount, metric = false): string => {
   return unit ? `${value} ${unit}` : value;
 };
 
+/** One temperature, whole, below zero or with a decimal: "350", "-4", "98.6". */
+const DEGREE = String.raw`(?<![\d.])-?\d{1,3}(?:\.\d+)?`;
+
 /** A temperature or a range of them, in one scale: "350", "130-135", "70 to 90". */
 const degrees = (scale: "F" | "C"): string =>
-  String.raw`\d{1,3}(?:\s*(?:[–-]|to)\s*\d{1,3})?\s?°${scale}`;
+  String.raw`${DEGREE}(?:\s*(?:[–-]|to)\s*${DEGREE})?\s?°${scale}`;
 
 /** A Fahrenheit temperature followed by the Celsius the recipe already gives for it. */
 const BOTH = new RegExp(
@@ -190,10 +193,12 @@ export const celsius = (text: string): string =>
   text
     .replace(BOTH, (_, inBrackets?: string, afterOr?: string) => inBrackets ?? afterOr ?? "")
     .replace(FAHRENHEIT, (found) =>
-      found.replace(/\s?°F$/, "°C").replace(/\d{1,3}/g, (f) => String(toCelsius(Number(f)))),
+      found
+        .replace(/\s?°F$/, "°C")
+        .replace(new RegExp(DEGREE, "g"), (f) => String(toCelsius(Number(f)))),
     )
     // A range whose two ends round to one setting, written either way, is just that setting.
-    .replace(/\b(\d{1,3})(?:°C)?\s*(?:[–-]|to)\s*\1°C/g, "$1°C");
+    .replace(new RegExp(String.raw`(${DEGREE})(?:°C)?\s*(?:[–-]|to)\s*\1°C`, "g"), "$1°C");
 
 /**
  * Minutes as a cook reads them: "45 min", "1 hr 15 min".
