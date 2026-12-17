@@ -153,7 +153,7 @@ describe("syncing to a client gallery", { tags: ["sanity"], timeout: 60_000 }, (
     );
     expect(claims).toMatchObject({ gallery: "lee-party", kind: "client" });
     expect(await checkHosts(G)).toMatchObject({ missing: [], strays: [] });
-    expect((await removeItem(G)).removed).toBe(true);
+    expect((await removeItem(G, { confirm: [G] })).removed).toBe(true);
     const left = readdirSync(join(bucket, "galleries/lee-party"), {
       recursive: true,
       withFileTypes: true,

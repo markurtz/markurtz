@@ -14,7 +14,7 @@ import {
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { localStorage } from "../../../src/storage.ts";
@@ -38,7 +38,7 @@ import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
 import { other, photo, scratch, video } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
-import { refused, syncNow } from "../../helpers/sync.ts";
+import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { planSync } from "../../../src/sync/send.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
@@ -576,7 +576,10 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       undefined,
     ]);
     expect(galleryJson().photos.find((p) => p.id === "toast")?.film).toBeDefined();
-    await removeFiles(G, ["toast.mp4"]);
+    await previewed(
+      (job) => removeFiles(G, ["toast.mp4"], job),
+      (preview) => preview.removed,
+    );
     expect(has(keys.film("lee-party", "toast", 1080))).toBe(false);
   });
 
@@ -609,6 +612,10 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(join(d, "More"), "p1.jpg", at("2026:06:14 23:00:00"));
     await expect(send(d)).rejects.toThrow("sent from one folder, with no subfolders");
     expect(has(keys.gallery("lee-party"))).toBe(false);
+    rmSync(join(d, "More"), { recursive: true });
+    await expect(send(dirname(d))).rejects.toThrow(
+      `a client gallery is sent from the folder that holds its photos: ${dirname(d)} has them in ${d}, so name that folder`,
+    );
   });
 
   test("dev uses the dev bucket where there is one", async () => {
@@ -621,7 +628,10 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a new photo never takes a removed photo's id", async () => {
     const d = await party();
     await send(d);
-    await removeFiles(G, ["p1.jpg"]);
+    await previewed(
+      (job) => removeFiles(G, ["p1.jpg"], job),
+      (preview) => preview.removed,
+    );
     await photo(d, "p1.jpg", at("2026:06:14 18:00:00"), { color: "#777777" });
     expect(steps(await plan(d))).toContainEqual(["new", "p1.jpg", undefined]);
     await send(d);
@@ -713,13 +723,23 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
       written: false,
     });
     expect(galleryJson().photos).toHaveLength(3);
-    expect((await removeFiles(G, ["P1.JPG", "p1.jpg"])).removed).toEqual(["p1.jpg"]);
+    expect(
+      (
+        await previewed(
+          (job) => removeFiles(G, ["P1.JPG", "p1.jpg"], job),
+          (preview) => preview.removed,
+        )
+      ).removed,
+    ).toEqual(["p1.jpg"]);
     const g = galleryJson();
     expect(g.photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(g.cover).toBe("p2");
     expect(has(keys.original("lee-party", "p1"))).toBe(false);
     expect(has(keys.zip("lee-party"))).toBe(false);
-    await removeFiles(G, ["p3.jpg"]);
+    await previewed(
+      (job) => removeFiles(G, ["p3.jpg"], job),
+      (preview) => preview.removed,
+    );
     expect(galleryJson().cover).toBe("p2");
     await refused(removeFiles("studio/clients/nobody", ["a.jpg"]), "has no gallery");
   });
@@ -731,7 +751,7 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     const original = join(bucket, keys.original("lee-party", "p1"));
     rmSync(original);
     mkdirSync(join(original, "stuck"), { recursive: true });
-    await expect(removeFiles(G, ["p1.jpg"])).rejects.toThrow(
+    await expect(removeFiles(G, ["p1.jpg"], { confirm: ["p1.jpg"] })).rejects.toThrow(
       `a host check of ${G} deletes the files left`,
     );
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);

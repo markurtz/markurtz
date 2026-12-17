@@ -16,13 +16,14 @@
  *
  * `to` lists one or more items by page path (a client gallery's is `studio/clients/<name>`), each
  * with an optional select rule that overrides the item's own. `skip` names files, by name, that
- * never sync from this folder.
+ * never sync from this folder. A folder with no file of its own takes the nearest folder above's,
+ * so `Exports/.media.yaml` also covers `Exports/Day 2/`.
  *
  * @module
  */
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { itemOf } from "../catalog/records.ts";
@@ -81,6 +82,22 @@ export const readSettings = (folder: string): FolderSettings | undefined => {
       `${file}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
     );
   return checked.data;
+};
+
+/**
+ * The settings that cover a folder: its own, else the nearest folder above's; undefined when none
+ * has a file.
+ *
+ * @throws InputError naming each part of that file that isn't right.
+ */
+export const settingsFor = (folder: string): FolderSettings | undefined => {
+  let at = folder;
+  let own = readSettings(at);
+  while (!own && dirname(at) !== at) {
+    at = dirname(at);
+    own = readSettings(at);
+  }
+  return own;
 };
 
 /**

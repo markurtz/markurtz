@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { InputError, type Job } from "../shared/job.ts";
+import { confirmed, InputError, type Job } from "../shared/job.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import {
   type ClockPair,
@@ -22,7 +22,6 @@ import {
   type Plan,
   planFix,
   readFiles,
-  shown,
   WORD_FACTS,
   writePlan,
 } from "./engine.ts";
@@ -163,7 +162,13 @@ export interface FixResult {
   /** Files it doesn't read. */
   readonly skipped: readonly string[];
   readonly failed: readonly Failure[];
+  /** Every change, as `job.confirm` takes it back to write exactly what was previewed. */
+  readonly confirm: readonly string[];
 }
+
+/** A plan's changes as a fix's confirmation lists them. */
+export const confirmOf = (changes: Plan["changes"]): string[] =>
+  changes.map((c) => `${c.file}\u0000${c.field}\u0000${c.from}\u0000${c.to}`);
 
 /** A plan's result, once written (or not). */
 export const resultOf = (
@@ -188,8 +193,9 @@ export const resultOf = (
   conflicts: plan.conflicts,
   rounds: plan.rounds,
   unsure: plan.unsure,
-  skipped: extra.skipped.map(shown),
+  skipped: extra.skipped,
   failed: extra.failed,
+  confirm: confirmOf(plan.changes),
 });
 
 /** Fixes files already gathered, with one exiftool. */
@@ -204,6 +210,7 @@ export const fixWith = async (
   const { reads, skipped } = await readFiles(tool, files);
   const plan = await planFix(reads, options, gazetteer);
   const dryRun = job.dryRun === true;
+  confirmed(job, confirmOf(plan.changes));
   const { written, failed } = dryRun
     ? { written: 0, failed: [] }
     : await writePlan(tool, plan, job.backup === true, job);
@@ -215,7 +222,8 @@ export const fixWith = async (
  * folder given together get the same facts: matched by name, then by capture time and camera.
  *
  * @param paths Files and folders.
- * @param job With `backup`, an untouched copy is kept beside each changed file.
+ * @param job With `backup`, an untouched copy is kept beside each changed file; with `confirm`, the
+ *   preview's `confirm`, it writes only if the changes are still the ones previewed.
  */
 export const fixFiles = async (
   paths: readonly string[],

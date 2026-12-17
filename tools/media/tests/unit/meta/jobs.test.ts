@@ -43,7 +43,14 @@ describe("fix", { tags: ["sanity"] }, () => {
       "XMP-iptcCore:AltTextAccessibility",
     );
     const progress: number[] = [];
-    const real = await fixFiles([d], input, { backup: true, progress: (n) => progress.push(n) });
+    await expect(fixFiles([d], input, { confirm: dry.confirm.slice(1) })).rejects.toThrow(
+      "changed since the preview",
+    );
+    const real = await fixFiles([d], input, {
+      backup: true,
+      confirm: dry.confirm,
+      progress: (n) => progress.push(n),
+    });
     expect(real.written).toBe(3);
     expect(progress).toEqual([1, 2, 3]);
     expect((await fixFiles([d], {})).changes).toEqual([]);

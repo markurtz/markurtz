@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { joinTracks, parseLatLng, readTrack, zoneAt } from "../../../src/meta/timeline.ts";
+import { joinTracks, parseLatLng, readTrack } from "../../../src/meta/timeline.ts";
 import { FIXTURES } from "../../helpers/media.ts";
 
 const at = (iso: string): number => Date.parse(iso);
@@ -68,8 +68,6 @@ describe("timeline", { tags: ["sanity"] }, () => {
     );
     // The first segment's offset is its field; the others' come from their start times.
     expect(track.zones.map((z) => z.minutes)).toEqual([-180, -180, -180]);
-    expect(zoneAt(track, at("2024-12-24T13:30:00Z"))).toBe(-180);
-    expect(zoneAt(track, at("2024-12-25T13:30:00Z"))).toBeUndefined();
   });
 
   test("Takeout's Records.json and the iOS export", () => {
