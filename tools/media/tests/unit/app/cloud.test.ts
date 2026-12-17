@@ -376,6 +376,12 @@ describe("folder settings and kinds", { tags: ["smoke"] }, () => {
       before: { to: [], skip: ["drafts"] },
       after: { to: [{ item: ANT, select: "4+ stars" }], skip: ["drafts"] },
     });
+    // Edited by hand since the preview: the stale preview refuses rather than overwrite it.
+    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n  - raw\n");
+    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow(
+      "changed since the preview",
+    );
+    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n");
     await call(app, `/cloud/${shown.id}/run`, {});
     expect(news).toContainEqual({ type: "changed", folder: d });
     expect(

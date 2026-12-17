@@ -17,6 +17,7 @@
  * @module
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { Hono } from "hono";
 import { z } from "zod";
 import { historyOf } from "../catalog/history.ts";
@@ -29,7 +30,13 @@ import { checkHosts, cleanHosts, type Filled, fillRecords } from "../catalog/upk
 import { InputError, type Job } from "../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../sync/gallery.ts";
 import { removeFiles } from "../sync/remove.ts";
-import { checkSettings, readSettings, settingsFor, writeSettings } from "../sync/settings.ts";
+import {
+  checkSettings,
+  readSettings,
+  SETTINGS_FILE,
+  settingsFor,
+  writeSettings,
+} from "../sync/settings.ts";
 import {
   type ItemPlan,
   type ItemResult,
@@ -432,6 +439,10 @@ export const cloudApiOf = (ctx: AppContext) => {
             after: checkSettings({ to, skip: skip ?? readSettings(folder)?.skip ?? [] }),
           }),
           async (_job, f) => {
+            if (!isDeepStrictEqual(readSettings(folder) ?? null, f.before))
+              throw new InputError(
+                `${folder}'s ${SETTINGS_FILE} changed since the preview: look again`,
+              );
             writeSettings(folder, f.after);
             ctx.jobs.tell({ type: "changed", folder });
             return f.after;
