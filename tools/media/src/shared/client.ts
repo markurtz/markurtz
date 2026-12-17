@@ -190,6 +190,9 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
   /* v8 ignore stop */
 };
 
+/** `--dev` for a follow-up command when a run used the dev bucket, so a hint never aims at production. */
+export const devFlag = (client: Pick<Client, "dev">): string => (client.dev ? " --dev" : "");
+
 /** A JSON file from the bucket; undefined when it is missing. */
 export const readJson = async <T>(storage: Storage, key: string): Promise<T | undefined> => {
   const text = await storage.read(key);

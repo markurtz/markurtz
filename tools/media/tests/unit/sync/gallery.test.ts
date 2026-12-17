@@ -3,6 +3,7 @@
 
 // Client galleries through sync, into a local private bucket (MEDIA_CLIENT_DIR), with fixture
 // photos made here.
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +11,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -104,6 +106,13 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(idOf("  Alex & Sam!  ")).toBe("alex-sam");
     expect(photoId("DSC 01.JPG", new Set(["dsc-01"]))).toBe("dsc-01-2");
     expect(photoId("!!!.jpg", new Set())).toBe("photo");
+    // A suffix never takes an id past the Worker's 64 characters.
+    const long = "a".repeat(70);
+    const second = photoId(`${long}.jpg`, new Set(["a".repeat(64)]));
+    expect(second).toBe(`${"a".repeat(62)}-2`);
+    expect(photoId(`${"a".repeat(62)}-x.jpg`, new Set([`${"a".repeat(62)}-x`]))).toBe(
+      `${"a".repeat(62)}-2`,
+    );
     expect(keyMatches("a2.jpg..a10.jpg", "a3.jpg")).toBe(true);
     expect(keyMatches("a2.jpg..a10.jpg", "a11.jpg")).toBe(false);
     expect(keyMatches("a2.jpg", "a2.jpg")).toBe(true);
@@ -255,7 +264,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       ["same", "same"],
       ["new-name", "renamed"],
       ["edit", "re-edited"],
-      ["legacy", "details changed"],
+      ["legacy", "re-edited"],
       ["broken", "repaired"],
       ["fresh", "new"],
       ["twin", "new"],
@@ -263,6 +272,32 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     ]);
     expect(galleryDiff([upload("a", "1")], undefined, new Set())).toEqual([
       { outcome: "new", upload: expect.anything() },
+    ]);
+  });
+
+  test("two files with the same pixels keep their own photos, and an old name goes to no new photo", () => {
+    const prev = {
+      id: "g",
+      photos: [pic("a", "1"), pic("b", "1"), pic("c", "3")],
+    } as unknown as Gallery;
+    const hosted = new Set(
+      ["a", "b", "c"].flatMap((id) => [
+        keys.original("g", id),
+        keys.size("g", "thumb", id),
+        keys.size("g", "web", id),
+        keys.size("g", "crop", id),
+      ]),
+    );
+    const steps = galleryDiff(
+      [upload("a", "1"), upload("b", "1"), upload("d", "3"), upload("c", "4")],
+      prev,
+      hosted,
+    );
+    expect(steps.map((s) => [s.upload?.name, s.outcome, s.before?.id])).toEqual([
+      ["a", "same", "a"],
+      ["b", "same", "b"],
+      ["d", "renamed", "c"],
+      ["c", "new", undefined],
     ]);
   });
 
@@ -383,7 +418,8 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     );
     await photo(d, "p0.jpg", at("2026:06:14 17:00:00"), { color: "#555555" });
     const legacy = await run(["sync", d, "--to", G, "--yes"]);
-    expect(legacy.out).toMatch(/details changed +p1\.jpg/);
+    // Its pixels can't be compared, so it goes again.
+    expect(legacy.out).toMatch(/re-edited +p1\.jpg/);
     expect(legacy.out).toContain('"Download all" goes photo by photo');
     expect(has(keys.zip("lee-party"))).toBe(false);
     expect(galleryJson().photos.find((p) => p.id === "p1")?.fp).toMatch(/^[0-9a-f]{64}$/);
@@ -525,10 +561,80 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     expect(has(keys.gallery("lee-party"))).toBe(false);
   });
 
-  test("--dev uses the dev bucket where there is one", async () => {
+  test("--dev uses the dev bucket where there is one, and its hints keep --dev", async () => {
     const d = await party();
-    expect((await run(["sync", d, "--to", G, "--dev", "--yes"])).code).toBe(0);
+    const first = await run(["sync", d, "--to", G, "--dev", "--yes"]);
+    expect(first.code).toBe(0);
+    expect(first.out).toContain(`media catalog link ${G} --dev`);
+    rmSync(join(d, "p3.jpg"));
+    expect((await run(["sync", d, "--to", G, "--dev"])).out).toContain(
+      `media sync remove ${G} <file names> --dev`,
+    );
     expect(clientFromEnv(true).dev).toBe(true);
+  });
+
+  test("a new photo never takes a removed photo's id", async () => {
+    const d = await party();
+    await run(["sync", d, "--to", G, "--yes"]);
+    expect((await run(["sync", "remove", G, "p1.jpg", "--yes"])).code).toBe(0);
+    await photo(d, "p1.jpg", at("2026:06:14 18:00:00"), { color: "#777777" });
+    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/new +p1\.jpg/);
+    expect(galleryJson().photos.find((p) => p.file === "p1.jpg")?.id).toBe("p1-2");
+  });
+
+  test("a renamed photo that needed repair makes the zip again, with its new name", async () => {
+    const d = await party();
+    await run(["sync", d, "--to", G, "--yes"]);
+    renameSync(join(d, "p2.jpg"), join(d, "p2-final.jpg"));
+    rmSync(join(bucket, keys.size("lee-party", "web", "p2")));
+    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/repaired +p2-final\.jpg/);
+    const names = execFileSync("unzip", ["-Z1", join(bucket, keys.zip("lee-party"))], {
+      encoding: "utf8",
+    });
+    expect(names).toContain("p2-final.jpg");
+    expect(names).not.toContain("p2.jpg\n");
+  });
+
+  test("a re-edited film loses the copies its new version doesn't have", async () => {
+    const d = await party();
+    video(d, "toast.mp4", { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" });
+    await run(["sync", d, "--to", G, "--yes"]);
+    // As if the film had gone up in 4K before.
+    const g = galleryJson();
+    writeFileSync(
+      join(bucket, keys.gallery("lee-party")),
+      JSON.stringify({
+        ...g,
+        photos: g.photos.map((p) =>
+          p.id === "toast"
+            ? Object.assign({}, p, { film: { copies: [1080, 2160], duration: "0:01" } })
+            : p,
+        ),
+      }),
+    );
+    writeFileSync(join(bucket, keys.film("lee-party", "toast", 2160)), "4k");
+    rmSync(join(d, "toast.mp4"));
+    video(
+      d,
+      "toast.mp4",
+      { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" },
+      { color: "#224488" },
+    );
+    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/re-edited +toast\.mp4/);
+    expect(has(keys.film("lee-party", "toast", 2160))).toBe(false);
+    expect(has(keys.film("lee-party", "toast", 1080))).toBe(true);
+  });
+
+  test("a film named like a still, and a file too big for one upload, stay with a reason", async () => {
+    const d = await party();
+    await photo(d, "clip.jpg", at("2026:06:14 18:10:00"));
+    video(d, "clip.mp4", { "Keys:CreationDate": "2026:06:14 18:10:00-05:00" });
+    // A sparse file: over the limit on disk, with no 5 GB written.
+    truncateSync(join(d, "p3.jpg"), 5 * 1024 ** 3);
+    const r = await run(["sync", d, "--to", G, "--yes"]);
+    expect(r.out).toMatch(/clip\.mp4: it goes with a still of the same name/);
+    expect(r.out).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
+    expect(galleryJson().photos.map((p) => p.file)).toEqual(["p1.jpg", "clip.jpg", "p2.jpg"]);
   });
 });
 
@@ -565,5 +671,21 @@ describe("media sync remove for a gallery", { tags: ["smoke"], timeout: 60_000 }
       code: 1,
       err: expect.stringContaining("has no gallery"),
     });
+  });
+
+  test("a file that won't delete is left as a stray, with the command that deletes it", async () => {
+    const d = await party();
+    await run(["sync", d, "--to", G, "--yes"]);
+    // A folder where the original was: the local bucket can't delete it as a file.
+    const original = join(bucket, keys.original("lee-party", "p1"));
+    rmSync(original);
+    mkdirSync(join(original, "stuck"), { recursive: true });
+    const r = await run(["sync", "remove", G, "p1.jpg", "--yes"]);
+    expect(r).toMatchObject({
+      code: 1,
+      err: expect.stringContaining(`media catalog hosts ${G} --delete-stray`),
+    });
+    expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);
+    expect(has(keys.zip("lee-party"))).toBe(false);
   });
 });

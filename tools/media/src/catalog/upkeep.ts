@@ -37,7 +37,7 @@ import {
 import { Gazetteer } from "../meta/places.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
-import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
+import { clientFromEnv, devFlag, ledgerKey, readJson, runsKey } from "../shared/client.ts";
 import { count, EXIT } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
 import { withExifTool } from "../shared/run.ts";
@@ -255,7 +255,9 @@ const galleryHosts = async (ctx: Context): Promise<number> => {
   const missing = gallery.photos.filter((p) => entryFiles(id, p).some((k) => !have.has(k)));
   const strays = galleryStrays(gallery, files);
   for (const p of missing)
-    output.line(`  missing  ${p.file}: put it back with media sync <its folder> --to ${path}`);
+    output.line(
+      `  missing  ${p.file}: put it back with media sync <its folder> --to ${path}${devFlag(client)}`,
+    );
   for (const s of strays) output.line(`  stray    ${s}`);
   if (
     strays.length &&
@@ -264,7 +266,7 @@ const galleryHosts = async (ctx: Context): Promise<number> => {
   )
     await pool(strays, 4, (k) => client.storage.delete(k));
   output.summary(
-    `${path}: ${count(gallery.photos.length, "photo")}, ${missing.length} missing files, ${count(strays.length, "stray file")}.`,
+    `${path}: ${count(gallery.photos.length, "photo")}, ${count(missing.length, "photo")} with missing files, ${count(strays.length, "stray file")}.`,
   );
   output.result({ path, missing: missing.map((p) => p.file), strays });
   return missing.length ? EXIT.failed : EXIT.ok;
