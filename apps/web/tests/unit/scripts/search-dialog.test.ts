@@ -385,11 +385,11 @@ describe("initSearch", { tags: ["sanity"] }, () => {
   test("a tag chip opens it with the tag; a click for a new tab follows the link", async () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<a href="/blog/?q=penguin" data-search-words="Penguin">Penguin</a>`,
+      `<a href="/blog/?q=penguin" data-search-tag="Penguin">Penguin</a>`,
     );
     const { load } = fakeIndex({ penguin: [], "": [] });
     start(load);
-    const chip = $<HTMLAnchorElement>("[data-search-words]");
+    const chip = $<HTMLAnchorElement>("[data-search-tag]");
     const newTab = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
     chip.dispatchEvent(newTab);
     expect(newTab.defaultPrevented).toBe(false);

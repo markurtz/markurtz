@@ -52,7 +52,7 @@ const Tag = href ? "a" : "span";
   href={href}
   rel={href ? (rel ?? (external ? "noopener" : undefined)) : undefined}
   title={label}
-  data-search-words={search}
+  data-search-tag={search}
 >
   {logo ? (
     <LogoTile logo={logo} icon={pic ?? "book"} cls="chip-pic" />

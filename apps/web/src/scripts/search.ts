@@ -58,11 +58,11 @@ export const initSearch = (loadDialog: () => Promise<DialogScript> = importDialo
   });
   // A chip that searches for its words (a photo's tag) opens the search instead of its link.
   // A click that opens a new tab or window follows the link.
-  for (const link of $$<HTMLElement>("[data-search-words]"))
+  for (const link of $$<HTMLElement>("[data-search-tag]"))
     link.addEventListener("click", (e) => {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      open(link.dataset["searchWords"]);
+      open(link.dataset["searchTag"]);
     });
   // A search box elsewhere on the page, such as the not-found page's, opens this one with its words.
   // Without JavaScript it submits as a plain form instead.
