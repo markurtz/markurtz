@@ -94,6 +94,7 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
     ["apps/web/tests/unit/mise/colors.test.ts", "apps/web/.mise/lib/colors.ts"],
     ["apps/api/tests/unit/links.test.ts", "apps/api/src/links.ts"],
     ["tools/media/tests/unit/storage.test.ts", "tools/media/src/storage.ts"],
+    ["tools/media/tests/unit/page/App.test.ts", "tools/media/src/page/App.tsx"],
     ["packages/icons/tests/unit/render.test.ts", "packages/icons/src/render.ts"],
     ["infra/tests/unit/ts/plan-check.test.ts", "infra/.mise/lib/plan-check.ts"],
     [".github/tests/unit/scripts/release.test.ts", ".github/scripts/release.mjs"],
