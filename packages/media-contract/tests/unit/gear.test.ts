@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { describe, expect, test } from "vitest";
-import { gearKey, gearName } from "../../src/gear";
+import { gearId, gearKey, gearName } from "../../src/gear";
 
 describe("gear names", { tags: ["sanity"] }, () => {
   test("spells out Canon's short Mark, and keeps every other name", () => {
@@ -19,5 +19,12 @@ describe("gear names", { tags: ["sanity"] }, () => {
     expect(gearKey("Canon EOS R5m2")).toBe(gearKey("EOS R5 Mark II"));
     expect(gearKey("Canon EOS R8")).toBe("eos r8");
     expect(gearKey("RF50mm F1.8 STM")).toBe("rf50mm f1.8 stm");
+  });
+});
+
+describe("gear ids", { tags: ["sanity"] }, () => {
+  test("make a Toolkit item's address from its card and name", () => {
+    expect(gearId("woodworking", "Ryobi table saw")).toBe("woodworking-ryobi-table-saw");
+    expect(gearId("lenses", " RF 50mm F1.8 ")).toBe("lenses-rf-50mm-f1-8");
   });
 });
