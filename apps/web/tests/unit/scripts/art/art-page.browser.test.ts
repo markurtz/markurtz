@@ -77,7 +77,7 @@ describe("mount", { tags: ["sanity"] }, () => {
   });
 
   test("a label left on a host, with quotes and angle brackets, never reaches the picture", () => {
-    const { host } = mount("code", { "data-page-art-label": 'A "b" <i>c</i>' });
+    const { host } = mount("software", { "data-page-art-label": 'A "b" <i>c</i>' });
     expect(host.querySelector("i")).toBeNull();
     expect(host.querySelector("svg")?.hasAttribute("aria-label")).toBe(false);
   });
@@ -200,7 +200,7 @@ describe("the clock", { tags: ["regression"] }, () => {
     document.body.append(card);
     const host = artHost({ "data-page-art-mode": "hover", "data-page-art-aspect": "1.6667" });
     card.append(host);
-    const { st } = { st: pageArt().mount(host, "builds") };
+    const { st } = { st: pageArt().mount(host, "projects") };
     await wait(200);
     const rest = host.querySelector("svg")?.innerHTML;
     card.dispatchEvent(
@@ -233,7 +233,7 @@ describe("the clock", { tags: ["regression"] }, () => {
 
   test("with reduced motion every picture shows its finished still", async () => {
     reduce = true;
-    const loop = mount("designs");
+    const loop = mount("lab");
     const once = mount("home", { "data-page-art-once": "" });
     const hover = mount("blog", { "data-page-art-mode": "hover" });
     await wait(300);
@@ -269,7 +269,7 @@ describe("the clock", { tags: ["regression"] }, () => {
   });
 
   test("while a test holds the clock, the page's own clock leaves the pictures alone", async () => {
-    const { host } = mount("code");
+    const { host } = mount("software");
     pageArt()["_test"](500);
     const held = host.querySelector("svg")?.innerHTML;
     await wait(200);
