@@ -722,6 +722,20 @@ describe("the dock", { tags: ["sanity"] }, () => {
     Reflect.deleteProperty(navigator, "clipboard");
   });
 
+  test("a dock emptied with no Cook button on view puts the focus on the page's main", async () => {
+    const page = await openRecipe();
+    page.press();
+    await flush();
+    const clear = $<HTMLButtonElement>("[data-dock-clear]");
+    clear.focus();
+    expect(document.activeElement).toBe(clear);
+    clear.click();
+    expect(page.dock.hidden).toBe(true);
+    const main = $<HTMLElement>("main");
+    expect(document.activeElement).toBe(main);
+    expect(main.tabIndex).toBe(-1);
+  });
+
   test("follows another tab, and keeps the page's latest copy of a recipe it holds", async () => {
     addToDock({ ...BEANS, slug: "garlic-green-beans", title: "Old title" });
     const page = await openRecipe();
