@@ -5,7 +5,7 @@
 // and siteConfig.url (or SITE_URL for one build) the public address for canonicals and feeds. Pages build their own HTML from
 // src/lib; Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
-import { iconGallery } from "@markurtz/icons/integration";
+import { iconGallery, iconSprite } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
 import { satteri } from "@astrojs/markdown-satteri";
 import { MARKDOWN } from "./src/lib/markdown.ts";
@@ -28,7 +28,7 @@ export default defineConfig({
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
   // MDX for hosted posts; it uses the Markdown processor and plugins below.
-  integrations: [mdx(), iconGallery(), searchIndex()],
+  integrations: [mdx(), iconSprite(), iconGallery(), searchIndex()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
   // Code blocks stay plain, styled by the site's CSS: the highlighter's colors are inline
   // style attributes, which the Content-Security-Policy (style-src 'self') refuses.

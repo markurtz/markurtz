@@ -17,6 +17,7 @@ import {
   ICONS,
   glyph,
   icon,
+  iconUse,
   sprite,
   type IconSize,
 } from "../../../src/index.ts";
@@ -62,6 +63,16 @@ describe("the icon set", { tags: ["smoke"] }, () => {
 
   test("an unknown name throws", () => {
     expect(() => icon("no-such-icon")).toThrow(/no-such-icon/);
+  });
+
+  test("a sprite icon points at its glyph, an alias at the glyph it draws", () => {
+    expect(iconUse("studio", "", "/icons.svg")).toBe(
+      '<svg class="icon icon-studio" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="/icons.svg#camera"/></svg>',
+    );
+    expect(iconUse("mail", 'Write "now"', "/i.svg")).toContain(
+      'role="img" aria-label="Write &#34;now&#34;"',
+    );
+    expect(() => iconUse("no-such-icon", "", "/i.svg")).toThrow(/no-such-icon/);
   });
 
   test("the sprite holds every glyph once", () => {

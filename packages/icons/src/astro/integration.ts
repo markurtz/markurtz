@@ -2,19 +2,39 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * An Astro integration that adds the icon gallery at /dev/icons while `astro dev` runs.
- * A build never has the page.
+ * The library's Astro integrations: the icon sprite that every page's icons draw from, and the
+ * icon gallery at /dev/icons while `astro dev` runs (a build never has the gallery).
  *
  * @module
  */
 
 import type { AstroIntegration } from "astro";
+import { SPRITE_FILE } from "../index.ts";
+
+/**
+ * The integration that serves the sprite at /_astro/icons.<hash>.svg, under `astro dev` and in a
+ * build.
+ *
+ * @returns It, for `integrations` in astro.config.
+ */
+export const iconSprite = (): AstroIntegration => ({
+  name: "@markurtz/icons/sprite",
+  hooks: {
+    "astro:config:setup": ({ injectRoute }) => {
+      injectRoute({
+        pattern: `/${SPRITE_FILE}`,
+        entrypoint: new URL("./sprite.ts", import.meta.url),
+        prerender: true,
+      });
+    },
+  },
+});
 
 /** The gallery's address. */
 export const GALLERY_PATH = "/dev/icons";
 
 /**
- * The integration.
+ * The gallery integration.
  *
  * @returns It, for `integrations` in astro.config.
  */

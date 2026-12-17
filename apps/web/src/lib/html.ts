@@ -26,8 +26,6 @@ import { markHeld, unmark } from "./held";
 export { unmark };
 import { YT_THUMB_SIZE, ytThumb } from "./youtube";
 
-export { icon } from "@markurtz/icons";
-
 const ENTITIES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
