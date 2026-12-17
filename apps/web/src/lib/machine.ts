@@ -245,8 +245,8 @@ export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
 ];
 
 /**
- * Each renamed item's earlier addresses, from its media record's `names` (`media catalog set
- * --name`): the old page and everything under it go to the new one.
+ * Each renamed item's earlier addresses, from its media record's `names` (a rename keeps them):
+ * the old page and everything under it go to the new one.
  */
 export const renamed = (): readonly (readonly [from: string, to: string])[] =>
   [...content.records].flatMap(([path, r]) =>

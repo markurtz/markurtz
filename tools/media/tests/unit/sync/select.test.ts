@@ -11,8 +11,8 @@ import {
   defaultRule,
   parseRating,
   passes,
+  parseRule,
   ruleFor,
-  ruleFromFlags,
   ruleText,
 } from "../../../src/sync/select.ts";
 
@@ -44,24 +44,18 @@ describe("select", { tags: ["sanity"] }, () => {
     expect(passes({ notKeywords: ["Ice"] }, photo)).toBe(false);
   });
 
-  test("rules from flags, and for people", () => {
-    expect(ruleFromFlags({})).toBeUndefined();
-    expect(ruleFromFlags({ all: true, rating: "3+" })).toBeUndefined();
-    const rule = ruleFromFlags({
-      rating: "3+",
-      label: ["Green"],
-      keyword: ["penguin"],
-      "not-keyword": ["private"],
-    });
+  test("rules from words, and back", () => {
+    const rule = parseRule("3+ stars, label Green or Red, keyword penguin, not private");
     expect(rule).toEqual({
       rating: 3,
-      labels: ["Green"],
+      labels: ["Green", "Red"],
       keywords: ["penguin"],
       notKeywords: ["private"],
     });
-    expect(ruleText(rule ?? {})).toBe("3+ stars, label Green, keyword penguin, not private");
+    expect(ruleText(rule)).toBe("3+ stars, label Green or Red, keyword penguin, not private");
+    expect(parseRule("every file")).toEqual({});
     expect(ruleText({})).toBe("every file");
-    expect(() => ruleFromFlags({ rating: "lots" })).toThrow(/--rating/);
+    expect(() => parseRule("lots of stars")).toThrow(/not part of a rule/);
   });
 });
 
@@ -79,17 +73,18 @@ describe("the rule a run uses", { tags: ["sanity"] }, () => {
     expect(() => defaultRule(file("rule: 3\n"))).toThrow(/needs a rule/);
   });
 
-  test("the run's flags first, then the item's rule, then the default", () => {
+  test("the run's rule first, then the folder's, the item's, then the default", () => {
     const def = file("rule: 2+ stars\n");
-    expect(ruleFor({ all: true }, "5+ stars", def)).toEqual({ rule: {}, from: "--all" });
-    expect(ruleFor({ rating: "4+" }, "5+ stars", def)).toMatchObject({
+    const all = { run: "every file", folder: "4+ stars", item: "5+ stars" };
+    expect(ruleFor(all, def)).toEqual({ rule: {}, from: "this run's rule" });
+    expect(ruleFor({ ...all, run: undefined }, def)).toMatchObject({
       rule: { rating: 4 },
-      from: "this run's flags",
+      from: "the folder's settings",
     });
-    expect(ruleFor({}, "5+ stars", def)).toMatchObject({
+    expect(ruleFor({ item: "5+ stars" }, def)).toMatchObject({
       rule: { rating: 5 },
       from: "the item's own rule",
     });
-    expect(ruleFor({}, undefined, def)).toMatchObject({ rule: { rating: 2 } });
+    expect(ruleFor({}, def)).toMatchObject({ rule: { rating: 2 } });
   });
 });

@@ -102,7 +102,7 @@ describe("content", { tags: ["smoke"] }, () => {
       readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
     );
     expect(error.message).toContain("genai-at-scale: a talk needs a video (yt), an event page");
-    expect(error.message).toContain("slides (media sync <pdf> --to talk genai-at-scale)");
+    expect(error.message).toContain("slides (a PDF synced to its media record)");
     const read = readWith(
       "talks/genai-at-scale.yaml",
       changed({ yt: undefined, event: "https://example.com/event" }),

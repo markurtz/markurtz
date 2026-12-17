@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Upkeep: catalog hosts, clean and fill, on a scratch site whose host is its local media folder.
+// Upkeep: checking hosts, cleaning and filling records, on a scratch site whose host is its local media folder.
 // git is a fake the tests give, or a real repository made here.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,6 @@ import { parse } from "yaml";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import { keys } from "@markurtz/media-contract/gallery";
 import type { RecordFile } from "@markurtz/media-contract/records";
-import { main } from "../../../src/cli.ts";
 import {
   fillFile,
   type Git,
@@ -23,13 +22,15 @@ import {
   previewSource,
   releasesOf,
   siteGit,
-  upkeepFor,
+  checkHosts,
+  cleanHosts,
+  fillRecords,
 } from "../../../src/catalog/upkeep.ts";
-import { Output } from "../../../src/shared/output.ts";
+import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { sink } from "../shared/output.test.ts";
+import { previewed, syncNow } from "../../helpers/sync.ts";
 import { readFileSync } from "node:fs";
 
 let site = "";
@@ -37,32 +38,6 @@ let bucket = "";
 const DAY = 86_400_000;
 const NOW = Date.parse("2027-02-01T00:00:00Z");
 const ANT = "studio/albums/antarctica";
-
-const run = async (args: string[], answer?: boolean) => {
-  const out = sink();
-  const err = sink();
-  const code = await main(args, out, err, async () => answer);
-  return { code, out: out.text, err: err.text };
-};
-
-/** Runs one upkeep command with a fake git and clock. */
-const upkeep = async (
-  name: "hosts" | "clean",
-  words: string[],
-  flags: Record<string, boolean>,
-  git: Git,
-  answer?: boolean,
-) => {
-  const out = sink();
-  const err = sink();
-  const code = await upkeepFor(git, NOW)[name]({
-    words,
-    flags,
-    output: new Output({ json: false, quiet: false }, out, err),
-    ask: async () => answer,
-  });
-  return { code, out: out.text, err: err.text };
-};
 
 /** A file on the local host. */
 const host = (key: string, body = "x"): string => {
@@ -285,8 +260,8 @@ describe("what releases use", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("lists missing copies with their sync command, and strays", async () => {
+describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("lists missing copies and strays, and deletes strays when asked", async () => {
     putRecord(site, ANT, {
       kind: "album",
       next: 3,
@@ -299,22 +274,35 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     const stray = host(imageFile(`${ANT}/01`, "deadbeef", 480));
     const old = host("lab/projects/bench/01/v-1.pdf");
     const git = fakeGit({ v1: { at: NOW - DAY, files: MAIN } });
-    const r = await upkeep("hosts", [], {}, git);
-    expect(r.code).toBe(1);
-    expect(r.out).toContain(
-      `missing  ${ANT} 02 IMG_0002.jpg (2 copies): put it back with media sync <its folder> --to ${ANT}`,
-    );
-    expect(r.out).toContain(`stray    ${stray}`);
-    expect(r.out).toContain(`stray    ${old}`);
-    expect(r.out).toContain("1 item checked: 1 file missing, 2 stray files.");
+    const r = await checkHosts(undefined, {}, {}, git, NOW);
+    expect(r).toMatchObject({
+      checked: 1,
+      missing: [
+        {
+          path: ANT,
+          n: 2,
+          name: "IMG_0002.jpg",
+          keys: [imageFile(`${ANT}/02`, "0123abcd", 960), imageFile(`${ANT}/02`, "0123abcd", 1600)],
+        },
+      ],
+      deleted: 0,
+    });
+    expect(r.strays.toSorted()).toEqual([old, stray].toSorted());
+    expect(r).not.toHaveProperty("unknown");
 
-    const one = await upkeep("hosts", [ANT], { "delete-stray": true }, git, true);
-    expect(one.out).toContain("1 deleted");
+    const dry = await checkHosts(ANT, { deleteStray: true }, { dryRun: true }, git, NOW);
+    expect(dry).toMatchObject({ strays: [stray], deleted: 0 });
+    expect(hosted(stray)).toBe(true);
+    expect(
+      await previewed(
+        (job) => checkHosts(ANT, { deleteStray: true }, job, git, NOW),
+        (preview) => preview.strays,
+      ),
+    ).toMatchObject({
+      deleted: 1,
+    });
     expect(hosted(stray)).toBe(false);
     expect(hosted(old)).toBe(true);
-    expect((await upkeep("hosts", [ANT], { "delete-stray": true }, git, false)).out).not.toContain(
-      "deleted",
-    );
   });
 
   test("keeps strays a recent release uses, and refuses to judge before records existed", async () => {
@@ -332,19 +320,19 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
         files: { [ANT]: { files: [imageEntry(1, { version: "aaaaaaaa", widths: [480] })] } },
       },
     });
-    const r = await upkeep("hosts", [], {}, git);
-    expect(r).toMatchObject({
-      code: 0,
-      out: expect.stringContaining("0 files missing, 0 stray files."),
+    expect(await checkHosts(undefined, {}, {}, git, NOW)).toMatchObject({
+      missing: [],
+      strays: [],
     });
     expect(hosted(used)).toBe(true);
     const unknown = fakeGit({ v1: { at: NOW - DAY } });
-    const listed = await upkeep("hosts", [], {}, unknown);
-    expect(listed.out).toContain("predates the media records");
-    await expect(upkeep("hosts", [], { "delete-stray": true }, unknown)).rejects.toThrow(
-      /can't delete stray files/,
+    expect((await checkHosts(undefined, {}, {}, unknown, NOW)).unknown).toContain(
+      "predates the media records",
     );
-    await expect(upkeep("hosts", ["studio/albums/none"], {}, noGit)).rejects.toThrow(
+    const refused = checkHosts(undefined, { deleteStray: true }, {}, unknown, NOW);
+    await expect(refused).rejects.toBeInstanceOf(InputError);
+    await expect(refused).rejects.toThrow(/can't delete stray files/);
+    await expect(checkHosts("studio/albums/none", {}, {}, noGit, NOW)).rejects.toThrow(
       /has no record/,
     );
   });
@@ -354,27 +342,32 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     mkdirSync(d);
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
     const G = "studio/clients/lee";
-    expect((await run(["sync", d, "--to", G, "--yes"])).code).toBe(0);
+    await syncNow([d], { to: G });
     rmSync(join(bucket, keys.size("lee", "crop", "p1")));
     writeFileSync(join(bucket, "galleries/lee/stray.txt"), "x");
-    const r = await run(["catalog", "hosts", G]);
-    expect(r.code).toBe(1);
-    expect(r.out).toContain(`missing  p1.jpg: put it back with media sync <its folder> --to ${G}`);
-    expect(r.out).toContain("stray    galleries/lee/stray.txt");
-    expect((await run(["catalog", "hosts", G, "--delete-stray"], false)).out).toContain(
-      "1 stray file",
-    );
-    expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(true);
-    await run(["catalog", "hosts", G, "--delete-stray", "--yes"]);
-    expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(false);
-    expect(await run(["catalog", "hosts", "studio/clients/none"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no gallery"),
+    expect(await checkHosts(G)).toMatchObject({
+      checked: 1,
+      missing: [{ path: G, name: "p1.jpg", keys: [keys.size("lee", "crop", "p1")] }],
+      strays: ["galleries/lee/stray.txt"],
+      deleted: 0,
     });
+    expect(await checkHosts(G, { deleteStray: true }, { dryRun: true })).toMatchObject({
+      deleted: 0,
+    });
+    expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(true);
+    expect(
+      await previewed(
+        (job) => checkHosts(G, { deleteStray: true }, job),
+        (preview) => preview.strays,
+      ),
+    ).toMatchObject({ deleted: 1 });
+    expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(false);
+    expect(await checkHosts(G)).toMatchObject({ missing: [{ name: "p1.jpg" }], strays: [] });
+    await expect(checkHosts("studio/clients/none")).rejects.toThrow("has no gallery");
   });
 });
 
-describe("media catalog clean", { tags: ["smoke"] }, () => {
+describe("cleaning hosts", { tags: ["smoke"] }, () => {
   test("deletes copies no record or kept release uses", async () => {
     putRecord(site, ANT, {
       kind: "album",
@@ -397,38 +390,41 @@ describe("media catalog clean", { tags: ["smoke"] }, () => {
       },
       v3: { at: NOW - 5 * DAY, files: { [ANT]: {} } },
     });
-    expect(await upkeep("clean", ["x"], {}, git).catch((e: Error) => e.message)).toContain(
-      "takes no item",
-    );
-    const dry = await upkeep("clean", [], { "dry-run": true }, git);
-    expect(dry.out).toContain(`deleted  ${stale}`);
-    expect(dry.out).not.toContain(recent);
-    expect(dry.out).toContain("Dry run: nothing was deleted.");
-    expect((await upkeep("clean", [], {}, git, false)).out).toContain("Nothing deleted.");
-    expect((await upkeep("clean", [], { yes: true }, git)).out).toContain("Deleted 1 old copy");
+    expect(await cleanHosts({ dryRun: true }, git, NOW)).toMatchObject({
+      old: [stale],
+      deleted: 0,
+    });
+    expect(hosted(stale)).toBe(true);
+    await expect(cleanHosts({}, git, NOW)).rejects.toThrow("confirm what this deletes");
+    expect(
+      await previewed(
+        (job) => cleanHosts(job, git, NOW),
+        (preview) => preview.old,
+      ),
+    ).toMatchObject({ old: [stale], deleted: 1 });
     expect([hosted(now), hosted(recent), hosted(stale), hosted(outside)]).toEqual([
       true,
       true,
       false,
       true,
     ]);
-    expect((await upkeep("clean", [], {}, git)).out).toContain("Nothing to clean");
-    expect((await upkeep("clean", [], {}, fakeGit({ v1: { at: NOW } }))).out).toContain(
-      "Nothing deleted: release v1 predates",
+    expect(await cleanHosts({}, git, NOW)).toMatchObject({ old: [], deleted: 0 });
+    expect((await cleanHosts({}, fakeGit({ v1: { at: NOW } }), NOW)).unknown).toContain(
+      "release v1 predates",
     );
     const blind = [noGit, fakeGit({}), fakeGit({ v4: { at: NOW } }, null)];
-    for (const r of await Promise.all(blind.map((g) => upkeep("clean", [], { yes: true }, g))))
-      expect(r.out).toContain("Nothing deleted:");
+    for (const r of await Promise.all(blind.map((g) => cleanHosts({}, g, NOW))))
+      expect(r).toMatchObject({ unknown: expect.any(String), deleted: 0 });
     expect(hosted(now)).toBe(true);
   });
 
-  test("runs as a command", async () => {
-    expect((await run(["catalog", "clean", "--dry-run"])).code).toBe(0);
-    expect((await run(["catalog", "hosts", ANT])).code).toBe(1);
+  test("reads this clone's git by default", async () => {
+    expect(await cleanHosts({ dryRun: true })).toMatchObject({ deleted: 0 });
+    expect(await checkHosts(undefined)).toMatchObject({ checked: 0 });
   });
 });
 
-describe("media catalog fill", { tags: ["smoke"], timeout: 60_000 }, () => {
+describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("previews from the host's copies, pins from towns, licenses by kind", async () => {
     const {
       preview: _p,
@@ -441,12 +437,15 @@ describe("media catalog fill", { tags: ["smoke"], timeout: 60_000 }, () => {
     await sharp({ create: { width: 48, height: 32, channels: 3, background: "#123456" } })
       .webp()
       .toFile(copy);
-    const dry = await run(["catalog", "fill", "--dry-run"]);
-    expect(dry.err).toBe("");
-    expect(dry.out).toContain("added  01 IMG_0001.jpg: preview, pin, license");
-    expect(dry.out).toContain("Dry run: nothing was written.");
-    expect((await run(["catalog", "fill", ANT], false)).out).toContain("Nothing written.");
-    expect((await run(["catalog", "fill", ANT, "--yes"])).out).toContain("Filled 1 record.");
+    expect(await fillRecords(undefined, { dryRun: true })).toEqual({
+      items: [{ path: ANT, added: ["01 IMG_0001.jpg: preview, pin, license"] }],
+      written: false,
+    });
+    await expect(fillRecords(ANT, { confirm: [] })).rejects.toThrow("changed since the preview");
+    expect(
+      (await fillRecords(ANT, { confirm: [`${ANT} 01 IMG_0001.jpg: preview, pin, license`] }))
+        .written,
+    ).toBe(true);
     const r = parse(readFileSync(join(site, "src/content/media", `${ANT}.yaml`), "utf8")) as {
       files: RecordFile[];
       runs: { command: string }[];
@@ -456,14 +455,10 @@ describe("media catalog fill", { tags: ["smoke"], timeout: 60_000 }, () => {
       license: "CC BY-NC 4.0",
       place: { pin: [expect.any(Number), expect.any(Number)] },
     });
-    expect(r.runs[0]?.command).toContain("media catalog fill");
-    expect((await run(["catalog", "fill"])).out).toContain("Every record has its details.");
-    expect(await run(["catalog", "fill", "studio/albums/none"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no record"),
-    });
+    expect(r.runs[0]?.command).toBe("media app: fill");
+    expect(await fillRecords()).toEqual({ items: [], written: false });
+    await expect(fillRecords("studio/albums/none")).rejects.toThrow("has no record");
   });
-
   test("one file's details", async () => {
     const storage = localStorage(scratch());
     const nowhere = { named: async () => undefined };

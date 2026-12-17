@@ -16,8 +16,7 @@ import {
   writeItemFile,
 } from "../../../src/catalog/items.ts";
 import { readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
-import { andList } from "../../../src/shared/output.ts";
-import { fileLine } from "../../../src/catalog/list.ts";
+import { andList } from "../../../src/shared/words.ts";
 import {
   albumFacts,
   datesText,
@@ -290,18 +289,18 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     expect(allRecords()).toEqual([]);
     const r = withRun(
       emptyRecord("album", true),
-      "media catalog new",
+      "media app: new",
       [],
       new Date("2026-12-15T10:00:00.123Z"),
     );
-    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media catalog new" }]);
+    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media app: new" }]);
     expect(recordText("studio/albums/x", { ...r, order: "name" })).toBe(
-      '# studio/albums/x: its files and history, written by the media command (media catalog, media sync).\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: media catalog new\n',
+      '# studio/albums/x: its files and history, written by the media app.\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: "media app: new"\n',
     );
     expect(
       quoteAmbiguous(new Document({ a: "yes", b: "2026-01-02", c: "2026", d: 1 })).toString(),
     ).toBe('a: yes\nb: "2026-01-02"\nc: "2026"\nd: 1\n');
-    expect(itemOf("/lab/projects/desk/", "h")).toEqual({
+    expect(itemOf("/lab/projects/desk/")).toEqual({
       kind: "project",
       slug: "desk",
       path: "lab/projects/desk",
@@ -318,11 +317,5 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     expect(readFileSync(join(site, "src/content/labels.yaml"), "utf8")).toBe(
       "# labels\nother: 1\nmedia:\n  who: []\n  what:\n    - seal\n  scene: []\n",
     );
-  });
-
-  test("a file's line in show", () => {
-    expect(
-      fileLine({ ...imageEntry(7), draft: true, place: { country: "Chile" } } as never, false),
-    ).toBe(" 07  image  draft         IMG_0007.jpg    Chile");
   });
 });

@@ -15,7 +15,6 @@ import { resolve } from "node:path";
 import { parse } from "yaml";
 import { levelsOf, tagLeaf } from "@markurtz/media-contract/tags";
 import { type Facts, TAG_GROUPS } from "../meta/facts.ts";
-import type { Flag } from "../shared/args.ts";
 
 /** A select rule; empty, every file passes. */
 export interface Rule {
@@ -24,23 +23,6 @@ export interface Rule {
   readonly keywords?: readonly string[];
   readonly notKeywords?: readonly string[];
 }
-
-/** The flags that set a rule for one run. */
-export const SELECT_FLAGS = {
-  rating: { value: "N+", help: "Only files with at least N stars (3+ is 3, 4 or 5)" },
-  label: { value: "color", multiple: true, help: "Only files with this color label; repeatable" },
-  keyword: {
-    value: "tag",
-    multiple: true,
-    help: "Only files with this keyword or tag; repeatable",
-  },
-  "not-keyword": {
-    value: "tag",
-    multiple: true,
-    help: "Leave out files with this keyword or tag; repeatable",
-  },
-  all: { help: "Every file, whatever the rule says" },
-} as const satisfies Record<string, Flag>;
 
 /** A star rating such as `3+` or `3`; nothing if it isn't one. */
 export const parseRating = (text: string): number | undefined => {
@@ -89,25 +71,6 @@ export const ruleText = (rule: Rule): string => {
   return parts.length ? parts.join(", ") : "every file";
 };
 
-/** The rule a run's flags set, or nothing for --all or no select flag at all. */
-export const ruleFromFlags = (
-  flags: Readonly<Record<string, string | boolean | string[] | undefined>>,
-): Rule | undefined => {
-  if (flags["all"] === true) return undefined;
-  const list = (name: string): string[] => (flags[name] as string[] | undefined) ?? [];
-  const rating = flags["rating"] as string | undefined;
-  const stars = rating === undefined ? undefined : parseRating(rating);
-  if (rating !== undefined && stars === undefined)
-    throw new Error(`--rating takes stars such as 3+, not "${rating}"`);
-  const rule: Rule = {
-    ...(stars === undefined ? {} : { rating: stars }),
-    ...(list("label").length ? { labels: list("label") } : {}),
-    ...(list("keyword").length ? { keywords: list("keyword") } : {}),
-    ...(list("not-keyword").length ? { notKeywords: list("not-keyword") } : {}),
-  };
-  return Object.keys(rule).length ? rule : undefined;
-};
-
 /**
  * A rule from its words, as ruleText writes them: "4+ stars, label Red or Green, keyword birds,
  * not private". "every file" is the empty rule.
@@ -150,17 +113,20 @@ export const defaultRule = (file = SELECT_FILE): Rule => {
 };
 
 /**
- * The rule a run uses, and where it came from: the run's flags first, then the item's own rule,
- * then the default. `--all`, or a rule of "every file", lets every file through.
+ * The rule a run uses, and where it came from: the run's own first, then the folder's settings,
+ * then the item's own rule, then the default. A rule of "every file" lets every file through.
  */
 export const ruleFor = (
-  flags: Readonly<Record<string, string | boolean | string[] | undefined>>,
-  itemRule: string | undefined,
+  rules: {
+    readonly run?: string | undefined;
+    readonly folder?: string | undefined;
+    readonly item?: string | undefined;
+  },
   file = SELECT_FILE,
 ): { readonly rule: Rule; readonly from: string } => {
-  if (flags["all"] === true) return { rule: {}, from: "--all" };
-  const typed = ruleFromFlags(flags);
-  if (typed) return { rule: typed, from: "this run's flags" };
-  if (itemRule !== undefined) return { rule: parseRule(itemRule), from: "the item's own rule" };
-  return { rule: defaultRule(file), from: "the default rule (tools/media/select.yaml)" };
+  if (rules.run !== undefined) return { rule: parseRule(rules.run), from: "this run's rule" };
+  if (rules.folder !== undefined)
+    return { rule: parseRule(rules.folder), from: "the folder's settings" };
+  if (rules.item !== undefined) return { rule: parseRule(rules.item), from: "the item's own rule" };
+  return { rule: defaultRule(file), from: "the default rule in tools/media/select.yaml" };
 };

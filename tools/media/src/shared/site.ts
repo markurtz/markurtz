@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Where the site's content lives: the items' files and their media records. The media command
+ * Where the site's content lives: the items' files and their media records. The media app
  * edits them in this repo; Mark reviews and commits the change, and the site updates on its next
  * deploy. `MEDIA_SITE` names another site folder, for the tests.
  *

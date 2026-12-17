@@ -94,7 +94,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `venue` | yes | text | Where it was published or given. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `cites` | no | a whole number | Its citations when Google Scholar has no count for it. |
-| `links` | yes | a list of fields: `label`, `url` | Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes from its media record (`media sync <pdf> --to paper <id>`) and leads them. |
+| `links` | yes | a list of fields: `label`, `url` | Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes from its media record (a PDF synced to the paper) and leads them. |
 | `tags` | yes | a list of one of the research topic labels | What it's about: its filters on the site. |
 | `org` | yes | one of the org labels | The organization it was for. |
 | `result` | no | text | One line on what came of it. Kept for later; the site doesn't show it yet. |

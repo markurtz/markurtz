@@ -326,7 +326,7 @@ export const assemble = (c: Collections): Content => {
       .filter((k) => !(k.yt ?? k.event ?? k.slides))
       .map(
         (k) =>
-          `${k.id}: a talk needs a video (yt), an event page (event) or slides (media sync <pdf> --to talk ${k.id})`,
+          `${k.id}: a talk needs a video (yt), an event page (event) or slides (a PDF synced to its media record)`,
       ),
   ]);
   return content;

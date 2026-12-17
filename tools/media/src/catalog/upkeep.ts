@@ -4,13 +4,12 @@
 /**
  * Upkeep of the hosts and records:
  *
- * - `media catalog hosts [item] [--delete-stray]` checks the host against the records: each file a
- *   record names but the host lacks, with the sync command that puts it back, and each stray file
- *   no record or recent release uses, deleted only with the flag.
- * - `media catalog clean` deletes old web copies 30 days after the newest release stopped using
- *   them.
- * - `media catalog fill` adds the small details a record lacks and can get without the
- *   originals: blurred previews (from the host's copies), map pins (from the town) and licenses.
+ * - The host check compares the host with the records: each file a record names but the host
+ *   lacks, which a sync puts back, and each stray file no record or recent release uses, deleted
+ *   only when asked.
+ * - The clean-up deletes old web copies 30 days after the newest release stopped using them.
+ * - The fill adds the small details a record lacks and can get without the originals: blurred
+ *   previews (from the host's copies), map pins (from the town) and licenses.
  *
  * What a release uses is read from its tag's records with git, so nothing is deleted that a
  * deployed site still shows. The current records and main's count as in use too.
@@ -35,10 +34,8 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { Gazetteer } from "../meta/places.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { goAhead } from "../shared/ask.ts";
-import { clientFromEnv, devFlag, ledgerKey, readJson, runsKey } from "../shared/client.ts";
-import { count, EXIT } from "../shared/output.ts";
+import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
+import { byOf, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { withExifTool } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
@@ -264,147 +261,129 @@ const galleryStrays = (gallery: Gallery, files: readonly string[]): string[] => 
   return files.filter((f) => !known.has(f));
 };
 
+/** What a host check found, and what it deleted. */
+export interface HostCheck {
+  /** The host it checked. */
+  readonly host: string;
+  /** How many items (or a gallery's photos) it checked. */
+  readonly checked: number;
+  /** Files a record names that the host lacks: by item and number, or a gallery's file name. */
+  readonly missing: readonly {
+    readonly path: string;
+    readonly n?: number;
+    readonly name: string;
+    readonly keys: readonly string[];
+  }[];
+  /** Files on the host no record or recent release uses. */
+  readonly strays: readonly string[];
+  /** Why strays must stay, when what is in use can't be told. */
+  readonly unknown?: string;
+  readonly deleted: number;
+}
+
 /** Checks one client gallery's files in the private bucket. */
-const galleryHosts = async (ctx: Context): Promise<number> => {
-  const { output, flags } = ctx;
-  const { path, id } = galleryOf(ctx.words[0], "media catalog hosts --help");
-  const client = clientFromEnv(flags["dev"] === true);
+const galleryHosts = async (word: string, strays: boolean, job: Job): Promise<HostCheck> => {
+  const { path, id } = galleryOf(word);
+  const client = clientFromEnv(job.dev === true);
   const gallery = await readJson<Gallery>(client.storage, keys.gallery(id));
-  if (!gallery) throw new Error(`${path} has no gallery in ${client.name}`);
+  if (!gallery) throw new InputError(`${path} has no gallery in ${client.name}`);
   const files = await client.storage.list(`galleries/${id}/`);
   const have = new Set(files);
-  const missing = gallery.photos.filter((p) => entryFiles(id, p).some((k) => !have.has(k)));
-  const strays = galleryStrays(gallery, files);
-  for (const p of missing)
-    output.line(
-      `  missing  ${p.file}: put it back with media sync <its folder> --to ${path}${devFlag(client)}`,
-    );
-  for (const s of strays) output.line(`  stray    ${s}`);
-  if (
-    strays.length &&
-    flags["delete-stray"] === true &&
-    (await goAhead(ctx, `Delete ${count(strays.length, "stray file")}?`))
-  )
-    await pool(strays, 4, (k) => client.storage.delete(k));
-  output.summary(
-    `${path}: ${count(gallery.photos.length, "photo")}, ${count(missing.length, "photo")} with missing files, ${count(strays.length, "stray file")}.`,
-  );
-  output.result({ path, missing: missing.map((p) => p.file), strays });
-  return missing.length ? EXIT.failed : EXIT.ok;
+  const missing = gallery.photos
+    .map((p) => ({ path, name: p.file, keys: entryFiles(id, p).filter((k) => !have.has(k)) }))
+    .filter((m) => m.keys.length);
+  const found = galleryStrays(gallery, files);
+  const deletes = strays && found.length && job.dryRun !== true;
+  if (deletes) confirmed(job, found, true);
+  if (deletes) await pool(found, 4, (k) => client.storage.delete(k));
+  return {
+    host: client.name,
+    checked: gallery.photos.length,
+    missing,
+    strays: found,
+    deleted: deletes ? found.length : 0,
+  };
 };
 
-const hostsRun = async (ctx: Context, git: Git = siteGit, now = Date.now()): Promise<number> => {
-  const { output, flags } = ctx;
-  const hint = "media catalog hosts --help";
-  if (ctx.words[0] !== undefined && itemOf(ctx.words[0], hint).kind === "gallery")
-    return galleryHosts(ctx);
-  const only = ctx.words[0] === undefined ? undefined : itemOf(ctx.words[0], hint).path;
+/**
+ * Checks a host against the records: each file a record names but the host lacks, and each stray
+ * file no record, origin's branches' records or a release the deploy may show uses. A client
+ * gallery is checked in the private bucket.
+ *
+ * @param path One item; every public item otherwise.
+ * @param opts `deleteStray` deletes the strays (not on a dry run), which can't be told apart from
+ *   files in use without git, so it fails then.
+ */
+export const checkHosts = async (
+  path: string | undefined,
+  opts: { readonly deleteStray?: boolean } = {},
+  job: Job = {},
+  git: Git = siteGit,
+  now = Date.now(),
+): Promise<HostCheck> => {
+  const deleteStray = opts.deleteStray === true;
+  const item = path === undefined ? undefined : itemOf(path);
+  if (item?.kind === "gallery") return galleryHosts(path as string, deleteStray, job);
   const storage = storageFromEnv();
-  const records = allRecords().filter((r) => only === undefined || r.path === only);
-  if (only !== undefined && !records.length) throw new Error(`${only} has no record`);
-  const hosted = new Set(await publicFiles(storage, only));
-  const missing: { path: string; file: RecordFile; keys: string[] }[] = [];
-  for (const { path, record } of records)
+  const records = allRecords().filter((r) => item === undefined || r.path === item.path);
+  if (item !== undefined && !records.length) throw new InputError(`${item.path} has no record`);
+  const hosted = new Set(await publicFiles(storage, item?.path));
+  const missing: HostCheck["missing"][number][] = [];
+  for (const { path: p, record } of records)
     for (const f of record.files) {
-      const gone = copiesOf(path, f).filter((k) => !hosted.has(k));
-      if (gone.length) missing.push({ path, file: f, keys: gone });
+      const gone = copiesOf(p, f).filter((k) => !hosted.has(k));
+      if (gone.length) missing.push({ path: p, n: f.n, name: f.name, keys: gone });
     }
   const use = inUse(git, now);
   const current = keysOf(records);
   const strays = [...hosted].filter((k) => !current.has(k) && !("keys" in use && use.keys.has(k)));
-  output.line(`${only ?? "every item"} on ${storage.name}`);
-  for (const m of missing)
-    output.line(
-      `  missing  ${m.path} ${fileNumber(m.file.n)} ${m.file.name} (${count(m.keys.length, "copy", "copies")}): put it back with media sync <its folder> --to ${m.path}`,
-    );
-  for (const s of strays) output.line(`  stray    ${s}`);
-  if ("unknown" in use && strays.length)
-    output.line(`  These files are in no record, but ${use.unknown}, so they stay.`);
   let deleted = 0;
-  if (strays.length && flags["delete-stray"] === true) {
-    if ("unknown" in use) throw new Error(`can't delete stray files: ${use.unknown}`);
-    if (await goAhead(ctx, `Delete ${count(strays.length, "stray file")} from ${storage.name}?`)) {
+  if (strays.length && deleteStray) {
+    if ("unknown" in use) throw new InputError(`can't delete stray files: ${use.unknown}`);
+    if (job.dryRun !== true) {
+      confirmed(job, strays, true);
       await pool(strays, 4, (k) => storage.delete(k));
       deleted = strays.length;
     }
   }
-  output.summary(
-    `${count(records.length, "item")} checked: ${count(missing.length, "file")} missing, ${count(strays.length, "stray file")}${deleted ? `, ${deleted} deleted` : ""}.`,
-  );
-  output.result({
-    missing: missing.map((m) => ({ path: m.path, n: m.file.n, keys: m.keys })),
+  return {
+    host: storage.name,
+    checked: records.length,
+    missing,
     strays,
+    ...("unknown" in use ? { unknown: use.unknown } : {}),
     deleted,
-  });
-  return missing.length ? EXIT.failed : EXIT.ok;
+  };
 };
 
-export const hostsCommand: Command = {
-  name: "hosts",
-  summary: "Check the host against the records: missing files and strays",
-  usage: "[item]",
-  flags: {
-    "delete-stray": { help: "Delete the files no record or recent release uses (asks first)" },
-  },
-  more: [
-    "A missing file comes with the sync command that puts it back. A stray file is one no",
-    "record, origin's branches' records or a release the deploy may show uses. A client gallery is",
-    "checked in the private bucket: media catalog hosts studio/clients/<name>.",
-  ],
-  run: (ctx) => hostsRun(ctx),
-};
+/** What a clean-up deleted, or with `dryRun` would delete. */
+export interface Cleaned {
+  readonly host: string;
+  readonly old: readonly string[];
+  /** Why nothing may be deleted, when what is in use can't be told. */
+  readonly unknown?: string;
+  readonly deleted: number;
+}
 
-const cleanRun = async (ctx: Context, git: Git = siteGit, now = Date.now()): Promise<number> => {
-  const { output, flags } = ctx;
-  if (ctx.words.length)
-    throw new UsageError(
-      "clean takes no item: it looks at every one",
-      "media catalog clean --help",
-    );
-  const use = inUse(git, now);
-  if ("unknown" in use) {
-    output.summary(`Nothing deleted: ${use.unknown}.`);
-    output.result({ deleted: 0, reason: use.unknown });
-    return EXIT.ok;
-  }
+/**
+ * Deletes old web copies 30 days after the newest release stopped using them. A copy stays while
+ * the records, origin's branches' records (main's and open pull requests'), the deployed release,
+ * the newest release or any release replaced less than 30 days ago use it. Client galleries are
+ * never cleaned: their files go when their photos do.
+ */
+export const cleanHosts = async (
+  job: Job = {},
+  git: Git = siteGit,
+  now = Date.now(),
+): Promise<Cleaned> => {
   const storage = storageFromEnv();
+  const use = inUse(git, now);
+  if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
   const old = (await publicFiles(storage)).filter((k) => !use.keys.has(k));
-  for (const k of old) output.line(`  deleted  ${k}`);
-  if (!old.length) {
-    output.summary(`Nothing to clean on ${storage.name}.`);
-    output.result({ deleted: 0 });
-    return EXIT.ok;
-  }
-  if (
-    !(await goAhead(
-      ctx,
-      `Delete ${count(old.length, "old copy", "old copies")} from ${storage.name}?`,
-    ))
-  ) {
-    output.summary(
-      flags["dry-run"] === true ? "Dry run: nothing was deleted." : "Nothing deleted.",
-    );
-    output.result({ deleted: 0 });
-    return EXIT.ok;
-  }
+  if (!old.length || job.dryRun === true) return { host: storage.name, old, deleted: 0 };
+  confirmed(job, old, true);
   await pool(old, 4, (k) => storage.delete(k));
-  output.summary(`Deleted ${count(old.length, "old copy", "old copies")} from ${storage.name}.`);
-  output.result({ deleted: old.length });
-  return EXIT.ok;
-};
-
-export const cleanCommand: Command = {
-  name: "clean",
-  summary: "Delete old web copies 30 days after the newest release stopped using them",
-  usage: "",
-  flags: {},
-  more: [
-    "A copy stays while the records, origin's branches' records (main's and open pull",
-    "requests'), the deployed release, the newest release or any release",
-    "replaced less than 30 days ago use it. Client galleries are never cleaned: their files go",
-    "when their photos do.",
-  ],
-  run: (ctx) => cleanRun(ctx),
+  return { host: storage.name, old, deleted: old.length };
 };
 
 /** The smallest picture copy a file has on the host, which a preview is made from. */
@@ -456,69 +435,47 @@ export const fillFile = async (
   return { file, added };
 };
 
-const fillRun = async (ctx: Context): Promise<number> => {
-  const { output } = ctx;
-  const only =
-    ctx.words[0] === undefined ? undefined : itemOf(ctx.words[0], "media catalog fill --help").path;
+/** What a fill added, or with `dryRun` would add, by item: one note per file. */
+export interface Filled {
+  readonly items: readonly { readonly path: string; readonly added: readonly string[] }[];
+  readonly written: boolean;
+}
+
+/**
+ * Adds the small details records lack and can get without the originals: blurred previews (from
+ * the host's smallest copy), map pins (from the town) and licenses (from the item's kind).
+ *
+ * @param path One item; every item otherwise.
+ */
+export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled> => {
+  const only = path === undefined ? undefined : itemOf(path).path;
   const records = allRecords().filter((r) => only === undefined || r.path === only);
-  if (only !== undefined && !records.length) throw new Error(`${only} has no record`);
+  if (only !== undefined && !records.length) throw new InputError(`${only} has no record`);
   const storage = storageFromEnv();
+  const step = stepper(job, records.length);
   const changed = await withExifTool(async (tool) => {
     const places = new Gazetteer(tool);
     const out: { path: string; record: MediaRecord; notes: string[] }[] = [];
-    for (const { path, record } of records) {
+    for (const { path: p, record } of records) {
       const notes: string[] = [];
       const files: RecordFile[] = [];
       for (const f of record.files) {
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, one exiftool
-        const { file, added } = await fillFile(path, record.kind, f, storage, places);
+        const { file, added } = await fillFile(p, record.kind, f, storage, places);
         if (added.length) notes.push(`${fileNumber(f.n)} ${f.name}: ${added.join(", ")}`);
         files.push(file);
       }
-      if (notes.length) out.push({ path, record: { ...record, files }, notes });
+      if (notes.length) out.push({ path: p, record: { ...record, files }, notes });
+      step(p);
     }
     return out;
   });
-  for (const c of changed) {
-    output.line(c.path);
-    for (const n of c.notes) output.line(`  added  ${n}`);
-  }
-  const result = changed.map((c) => ({ path: c.path, added: c.notes }));
-  if (!changed.length) {
-    output.summary("Every record has its details.");
-    output.result({ items: result, written: false });
-    return EXIT.ok;
-  }
-  if (!(await goAhead(ctx, `Write ${count(changed.length, "record")}?`))) {
-    output.summary(
-      ctx.flags["dry-run"] === true ? "Dry run: nothing was written." : "Nothing written.",
-    );
-    output.result({ items: result, written: false });
-    return EXIT.ok;
-  }
-  for (const c of changed)
-    writeRecord(c.path, withRun(c.record, ctx.line ?? "media catalog fill", c.notes));
-  output.summary(
-    `Filled ${count(changed.length, "record")}. Commit them, and the site shows them on its next deploy.`,
+  const items = changed.map((c) => ({ path: c.path, added: c.notes }));
+  confirmed(
+    job,
+    items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`)),
   );
-  output.result({ items: result, written: true });
-  return EXIT.ok;
+  if (!changed.length || job.dryRun === true) return { items, written: false };
+  for (const c of changed) writeRecord(c.path, withRun(c.record, byOf(job, "fill"), c.notes));
+  return { items, written: true };
 };
-
-export const fillCommand: Command = {
-  name: "fill",
-  summary: "Add missing small details: blurred previews, map pins, licenses",
-  usage: "[item]",
-  flags: {},
-  more: [
-    "A preview is made from the file's smallest copy on the host, a pin from its town, and a",
-    "license from the item's kind. It never needs the originals.",
-  ],
-  run: fillRun,
-};
-
-/** For the tests: the commands with their git and clock. */
-export const upkeepFor = (git: Git, now: number) => ({
-  hosts: (ctx: Context) => hostsRun(ctx, git, now),
-  clean: (ctx: Context) => cleanRun(ctx, git, now),
-});

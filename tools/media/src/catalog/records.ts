@@ -23,7 +23,7 @@ import {
   type MediaRecord,
   type Run,
 } from "@markurtz/media-contract/records";
-import { UsageError } from "../shared/args.ts";
+import { InputError } from "../shared/job.ts";
 import { siteDir } from "../shared/site.ts";
 
 /** An item: its kind, short name and page path. */
@@ -36,20 +36,28 @@ export interface Item {
 /**
  * The item a page path names, such as `studio/albums/antarctica`.
  *
- * @param word The page path, as typed; slashes at either end are ignored.
- * @param hint The help to point at when it names no item.
- * @throws UsageError when it is not an item's page path.
+ * @param word The page path; slashes at either end are ignored.
+ * @throws InputError when it is not an item's page path.
  */
-export const itemOf = (word: string | undefined, hint: string): Item => {
-  const at = word === undefined ? undefined : parseItemPath(word);
+export const itemOf = (word: string): Item => {
+  const at = parseItemPath(word);
   if (!at)
-    throw new UsageError(
-      word === undefined
-        ? "name the item by its page path, such as studio/albums/antarctica"
-        : `"${word}" is not an item's page path: use ${ITEM_KINDS.map((k) => `${ITEMS[k].folder}/<name>`).join(", ")}`,
-      hint,
+    throw new InputError(
+      `"${word}" is not an item's page path: use ${ITEM_KINDS.map((k) => `${ITEMS[k].folder}/<name>`).join(", ")}`,
     );
   return { ...at, path: `${ITEMS[at.kind].folder}/${at.slug}` };
+};
+
+/**
+ * An item and its record.
+ *
+ * @throws InputError when the path names no item, or the item has no record.
+ */
+export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
+  const item = itemOf(word);
+  const record = readRecord(item.path);
+  if (!record) throw new InputError(`${item.path} has no record yet`);
+  return { item, record };
 };
 
 /** A record's file, in the site. */
@@ -112,7 +120,7 @@ export const recordText = (path: string, r: MediaRecord): string => {
       r[k],
     ]),
   );
-  return `# ${path}: its files and history, written by the media command (media catalog, media sync).\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
+  return `# ${path}: its files and history, written by the media app.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
 };
 
 /** Writes one item's record, checked first. */
@@ -154,7 +162,7 @@ export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
  * A record with one more run in its history, newest first.
  *
  * @param r The record.
- * @param command The command as typed.
+ * @param command What ran it, such as `media app: sync`.
  * @param notes What changed, one line each.
  * @param at When, for the tests; now otherwise.
  */

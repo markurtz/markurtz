@@ -58,7 +58,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                      | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
 | `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                     | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
 | `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                 | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply` |
-| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`, and the `media` command                 |
+| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
 | `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
 | `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                         | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
 
@@ -90,7 +90,7 @@ Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. The `media` command and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. The media tools and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable                                                                     | What it does                                                                                                                                                                                                                                       |
 | :--------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,7 +101,7 @@ mise loads a local `.env` (ignored by git) if you keep one. The `media` command 
 | `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview.                                                                                          |
 | `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
-| `MEDIA_DRIVER`, `R2_*`                                                       | Where `media sync` uploads, client galleries included: see [Photos and films](#photos-and-films).                                                                                                                                                  |
+| `MEDIA_DRIVER`, `R2_*`                                                       | Where a sync uploads, client galleries included: see [Photos and films](#photos-and-films).                                                                                                                                                        |
 | `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What client galleries are signed with and uploaded to: see [Client galleries](#client-galleries).                                                                                                                                                  |
 | `CLOUDFLARE_*`, `TOFU_STATE_*`                                               | What `//infra:plan` and `//infra:apply` read: see [Infrastructure](#infrastructure).                                                                                                                                                               |
 | `WEB_PREVIEW_PORT`, `WEB_DEV_PORT`                                           | The ports the site's browser tests serve the build on (4173) and start the dev server on for the one test that opens it (4322), so two runs on one machine can keep apart.                                                                         |
@@ -166,7 +166,7 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [`media` command](tools/media/README.md) keeps them: `media meta` fixes the facts inside your files, `media catalog` makes items and changes their records, and `media sync` sends pictures, films, PDFs and downloads up and records them. Each runs as `media <group> <command>` anywhere in the repo; `media` alone prints the groups, and every command takes `--help`, `--dry-run`, `--yes`, `--json` and `--quiet`. Nothing keeps state on your machine: sync matches a folder with its record by the files' pixels.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [media tools](tools/media/README.md) keep them: their jobs fix the facts inside your files, make items and change their records, and send pictures, films, PDFs and downloads up and record them. Each job shows what it would change before it changes anything. Nothing keeps state on your machine: a sync matches a folder with its record by the files' pixels.
 
 ### Set up the bucket (once)
 
@@ -176,7 +176,7 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
 
-4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and `media` refuses to upload when `CI` is set.
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the media tools refuse to upload when `CI` is set.
 
    ```bash
    MEDIA_DRIVER=r2
@@ -192,18 +192,13 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 ### Items and their records
 
-```bash
-media catalog new album --from ~/Pictures/antarctica   # the album's file and its empty record
-media catalog show studio/albums/antarctica      # its facts and numbered files
-media catalog set studio/albums/antarctica --cover 7
-media catalog draft studio/albums/antarctica 5   # one file off the site; live puts it back
-```
+An album is made from a folder of its files: its file in the site, with its title, dates, places and camera filled in from them, and an empty record. An item's title, summary, cover, order, captions, alt text, tags and select rule change in its record and its own file, and an item or any of its files can be switched to draft and back.
 
 A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels. A PDF or other download keeps its own name under its version, `<item>/<number>/<version>/<name>`, and a PDF's cover sits beside it like a picture's copies.
 
-A draft item, or a draft file, is left off every page, search, the sitemap and feeds. `media catalog set --name` gives an item a new short name before its files go up, and the old address redirects.
+A draft item, or a draft file, is left off every page, search, the sitemap and feeds. An item can get a new short name only before its files go up; its record keeps its old names.
 
-A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once `media sync <pdf> --to talk <id>` (or `--to paper <id>`) has sent it; a Lab project lists its PDFs and other files under Downloads.
+A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once a sync to the talk (or paper) has sent it; a Lab project lists its PDFs and other files under Downloads.
 
 Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
 
@@ -214,35 +209,30 @@ The deploy build checks that every recorded file is on the media host, fails if 
 Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
-2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
-3. `media catalog tags` lists every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; `tags rename`, `tags merge` and `tags retire` change them in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: `tags rename what|Animals|Seals Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
+2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Setting tags on an item's files and syncing add a new tag to its list for you.
+3. The tag list gives every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; renaming, merging and retiring a tag changes it in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: renaming `what|Animals|Seals` to `Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
 
-Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable, or `media meta fix <folder> --release unlimited`. A Limited release may not cover the site, so it doesn't count. Sync, `media catalog set --tags` and the site build all refuse a named person with no release, even with `--allow-gaps`.
+Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable, or set the release to unlimited when fixing the files. A Limited release may not cover the site, so it doesn't count. Syncing, setting tags on an item's files and the site build all refuse a named person with no release, even with gaps allowed.
 
 Sync also keeps each file's headline (a short title for its page and link previews), creator, credit (only where it says more than the creator), copyright (`© <year> Mark Kurtz` when the file has none) and the software it was edited with, as Toolkit names it. The web copies carry the creator, credit, copyright and a link to the license. The web copies also carry the headline. On a photo's page the camera, lens and software link to Toolkit, the creator to About (when it's me) and the license to the Colophon. The software is what Lightroom or another editor writes as the file's creator tool; a camera's firmware is never shown as one.
 
 ### Fix the facts in your files
 
-`media meta` works on your files where they are and never uploads. `media meta fix <folder>` fills each file's capture time and zone, a place for files with none (from `--track <gpx>`, then nearby photos, then `--place <town>`), and its town, state and country. Name an originals folder and an exports folder in one run, and each original and its exports get the same facts; where they disagree, the export's win. `media meta show <file>` prints every fact and where it came from.
+A fix works on your files where they are and never uploads. It fills each file's capture time and zone, a place for files with none (from a GPX track or a Google Maps Timeline export, then the same camera's photos by file number, then photos taken near the same time, then a town you give), and its town, state and country. It runs in rounds until nothing changes, as a place found can give a zone and a zone a time. Fix an originals folder and an exports folder together, and each original and its exports get the same facts; where they disagree, the export's win. Every fact can be shown with the field it came from.
 
-`--headline`, `--creator`, `--credit`, `--copyright` and `--release` set those on every file.
+A fix can also set the headline, creator, credit, copyright and model release on every file.
 
-For alt text, captions and tags in bulk, `media meta sheet <folder> -o edits.csv` writes one row per picture (CSV, or YAML by its extension), and `media meta apply edits.csv` writes the sheet back into the files: a blank cell leaves a fact alone and a single `-` clears it. `--dry-run` shows what any of them would change.
+For alt text, captions and tags in bulk, a sheet holds one row per picture (CSV or YAML), and applying it writes it back into the files: a blank cell leaves a fact alone and a single `-` clears it. Each shows what it would change first.
 
 ### Send pictures, films and files
 
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
 
-2. **Fill the gaps** with `media meta` ([Fix the facts in your files](#fix-the-facts-in-your-files)). sync stops on a picture with no time, zone, place or alt text and prints the command that fills it.
+2. **Fill the gaps** ([Fix the facts in your files](#fix-the-facts-in-your-files)). A sync holds back an item with a picture that has no time, zone, place or alt text, and lists what each lacks.
 
-3. **Send them**, looking first:
+3. **Send them**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A folder's `.media.yaml` can say which items its files go to (`to`, each with its own select rule) and which files it skips (`skip`).
 
-   ```bash
-   media sync ~/Exports/antarctica --to studio/albums/antarctica --dry-run
-   media sync ~/Exports/antarctica --to studio/albums/antarctica
-   ```
-
-   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item (`media catalog set --select`) or the run (`--rating 4+`, `--label Green`, `--keyword`, `--not-keyword`, `--all`) says otherwise. The default rule is in `tools/media/select.yaml`.
+   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item, the folder's settings or the run say otherwise (by stars, color label or keywords, or every file). The default rule is in `tools/media/select.yaml`.
 
 4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
 
@@ -250,24 +240,17 @@ Films, PDFs and 3D, CAD or data files go the same way, from the same folder or t
 
 Each picture's and film's record names its camera and lens as Toolkit does (`apps/web/src/content/toolkit.yaml`), so its page links them there: Canon's short `EOS R5m2` is Toolkit's EOS R5 Mark II, and an item's `exif` list adds names a camera writes for itself, such as a phone's. A camera or lens Toolkit doesn't list yet is added to it: a Canon body to Canon bodies, an action camera to Action and 360, a Canon lens to Wide, Standard, Telephoto or APS-C by its range. Gear with no such home is listed with the line to add. An album's camera and lenses facts are filled in from its photos. Commit `toolkit.yaml` and the album's file with the record.
 
-A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site; `media sync remove <item> <numbers or names>` takes named ones off. Their numbers are never given out again.
+A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site until it is removed by number or name. Their numbers are never given out again.
 
 Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
 
 ### Keep the host tidy
 
-```bash
-media catalog hosts                  # files a record names but the host lacks, and strays
-media catalog clean --dry-run        # old copies no release still uses
-media catalog fill                   # previews, map pins and licenses a record lacks
-media catalog remove studio/albums/old-trip
-```
-
-`hosts` lists each missing file with the sync command that puts it back, and each stray file (one no record, main's records or a recent release uses); `--delete-stray` deletes those after asking. `clean` deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so clean deletes nothing until the first release with records is out. `remove` takes a whole item away: its record and its own file in the site go, and its copies wait for `clean`. `fill` makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
+A host check lists each file a record names but the host lacks (a sync of its folder puts it back), and each stray file (one no record, main's records or a recent release uses), which it deletes when asked. A clean-up deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so a clean-up deletes nothing until the first release with records is out. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up. Filling records makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with `media sync` and `media catalog`, which refuse to run in CI.
+A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with the media tools, which refuse to run in CI.
 
 ### Set up (once)
 
@@ -280,7 +263,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
    env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
 
-   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. `media` drops it the same way when it calls wrangler.
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The media tools drop it the same way when they call wrangler.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>
@@ -292,7 +275,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Galleries go through `media sync` with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try the commands: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it with `--dev` and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
+Galleries go through a sync to `studio/clients/<name>`, with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try a run: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it to dev and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam
@@ -301,31 +284,26 @@ date: 2026-06-14
 cover: DSC_0412.jpg # optional; the first photo otherwise
 ```
 
-Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then:
+Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then sync the folder to `studio/clients/smith-wedding`, and make a client link to it.
 
-```bash
-media sync ~/Pictures/smith-wedding --to gallery smith-wedding          # shows what goes, asks, uploads
-media catalog link studio/clients/smith-wedding --download --note "for Alex and Sam"
-```
+Every photo in the folder goes unless the run or the folder's settings give a rule, as for any sync. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up as it is, for download and the zip.
 
-Every photo in the folder goes unless you pass a rule (`--rating 4+` and the rest, as for any sync). Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out with `media sync remove studio/clients/smith-wedding DSC_0042.jpg`, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up as it is, for download and the zip.
+| Job                     | What it does                                                                                                                                                                                         |
+| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sync to a gallery       | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
+| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                        |
+| List client links       | Every client link, live or not, and the shares each has made                                                                                                                                         |
+| Revoke a link           | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
+| Remove a gallery        | Deletes its files and revokes its links                                                                                                                                                              |
+| Check a gallery's files | Lists photos whose files are missing from the bucket, and stray files, which it deletes when asked                                                                                                   |
 
-| Command                                   | What it does                                                                                                                                                                                         |
-| :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `media sync <folder> --to gallery <name>` | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| `media catalog link <gallery>`            | Prints a new client link. `--download` lets it download originals and the zip; `--expires <days>` ends it; `--note` says what it is for                                                              |
-| `media catalog links [gallery]`           | Every client link, live or not, and the shares each has made                                                                                                                                         |
-| `media catalog revoke <id>`               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
-| `media catalog remove <gallery>`          | Deletes its files and revokes its links, after asking (`--yes` skips the question)                                                                                                                   |
-| `media catalog hosts <gallery>`           | Lists photos whose files are missing from the bucket, and stray files (`--delete-stray` deletes them)                                                                                                |
-
-A gallery is named by its page path, `studio/clients/<name>`. Add `--dev` to any of them to work on the dev bucket and secret, for sample galleries only.
+A gallery is named by its page path, `studio/clients/<name>`. Any of them can work on the dev bucket and secret instead, for sample galleries only.
 
 A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo. So does a gallery whose folder no longer has every photo.
 
 ### Check the whole flow on dev
 
-Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample gallery to the dev bucket through `media sync --dev`, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
+Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample gallery to the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
 
 ### Limits
 
@@ -333,7 +311,7 @@ Workers KV's free plan allows 1,000 writes a day across the whole account, count
 
 ### Rotate the signing secret
 
-If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then make each live gallery's client links again (`media catalog links` lists them) and send them out. Old links, and the shares made from them, stop at once.
+If a secret might have leaked, every link signed with it can be forged. Set a new one with `wrangler secret put` and in your `.env`, then make each live gallery's client links again (listing client links gives them) and send them out. Old links, and the shares made from them, stop at once.
 
 ## Domain and page counts
 

@@ -2,18 +2,19 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media meta fix <files or folders…>`: fixes the facts inside files, in place. It never takes a
- * destination, never goes online and never uploads.
+ * Fixing the facts inside files, in place: times, places, tags, words and format. It never takes
+ * a destination, never goes online and never uploads. Run with `dryRun` first, it returns the
+ * field-by-field changes, the guesses with their reasons, the gaps left and any conflicts.
  *
  * @module
  */
 
 import { readFileSync } from "node:fs";
-import { type Command, type Context, type Flag, UsageError } from "../shared/args.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { count, EXIT, type Output } from "../shared/output.ts";
-import { type Flags, paths, text, texts, withExifTool } from "../shared/run.ts";
+import { confirmed, InputError, type Job } from "../shared/job.ts";
+import { existing, withExifTool } from "../shared/run.ts";
 import {
+  type ClockPair,
   type Failure,
   FIX_KINDS,
   type FixKind,
@@ -21,157 +22,156 @@ import {
   type Plan,
   planFix,
   readFiles,
-  shown,
-  WORD_FLAGS,
+  WORD_FACTS,
   writePlan,
 } from "./engine.ts";
-import { parseRelease, RELEASES, type Release } from "./facts.ts";
+import { parseRelease, RELEASES } from "./facts.ts";
 import { gather } from "./files.ts";
-import { Gazetteer, NEAR_DEFAULT, parseGpx, parseNear } from "./places.ts";
+import { Gazetteer, type Near, NEAR_DEFAULT } from "./places.ts";
 import { parseTags } from "./tags.ts";
+import { joinTracks, readTrack, type Track } from "./timeline.ts";
 import { normalZone, offsetIn, parseShift } from "./times.ts";
 
-const HINT = "media meta fix --help";
+/** What a fix is asked to do: each part optional. */
+export interface FixInput {
+  /** Only these kinds of fix; every kind otherwise. */
+  readonly only?: readonly FixKind[];
+  /** GPX files and Google Maps Timeline exports to place files and check clocks by. */
+  readonly tracks?: readonly string[];
+  /** Move every capture time by this much: `+1h02m`, `-30m`, `+01:02`. */
+  readonly shift?: string;
+  /** The zone for files with none: `-03:00` or `America/Argentina/Ushuaia`. */
+  readonly zone?: string;
+  /** Place files nothing else places at this town's center: `Ushuaia` or `Paris,FR`. */
+  readonly place?: string;
+  /** How close a neighbor must be to lend its place. */
+  readonly near?: Partial<Near>;
+  /** Pairs of photos of one moment that set each camera's clock by the phone's. */
+  readonly pairs?: readonly ClockPair[];
+  /** Change a zone the place contradicts too, keeping the instant. */
+  readonly rezone?: boolean;
+  /** Tags to add to every file: `what|animals|penguin`, `scene|antarctica`, or a keyword. */
+  readonly tags?: readonly string[];
+  readonly title?: string;
+  readonly headline?: string;
+  readonly caption?: string;
+  readonly alt?: string;
+  readonly creator?: string;
+  readonly credit?: string;
+  readonly copyright?: string;
+  /** A model release, as Lightroom or a sheet writes it: unlimited, limited, none or not needed. */
+  readonly release?: string;
+}
 
-/** The flags that say how gaps are filled: fix's, and sheet's too. */
-export const FILL_FLAGS = {
-  track: {
-    value: "gpx",
-    multiple: true,
-    help: "GPX track to place files and check clocks; repeatable",
-  },
-  shift: { value: "±1h02m", help: "Move every capture time by this much" },
-  zone: {
-    value: "zone",
-    help: "Time zone for files with none: -03:00 or America/Argentina/Ushuaia",
-  },
-  place: {
-    value: "town",
-    help: "Place files with no location at this town's center (Ushuaia, or Paris,FR)",
-  },
-  near: {
-    value: "30m,2km",
-    help: "How close in time and distance a neighbor must be to lend its place",
-  },
-  tags: {
-    value: "tags",
-    multiple: true,
-    help: "Add tags to every file: what|animals|penguin;scene|antarctica, or a keyword",
-  },
-  title: { value: "text", help: "Set this title on every file" },
-  headline: { value: "text", help: "Set this headline, a short title for cards, on every file" },
-  caption: { value: "text", help: "Set this caption on every file" },
-  alt: { value: "text", help: "Set this alt text on every file" },
-  creator: { value: "name", help: "Set who took every file" },
-  credit: { value: "name", help: "Set who to credit, where it isn't the creator alone" },
-  copyright: { value: "text", help: "Set this copyright notice on every file" },
-  release: { value: "status", help: `Set the model release: ${RELEASES.join(", ")}` },
-  only: { value: "kinds", help: `Run only these kinds of fix: ${FIX_KINDS.join(",")}` },
-} as const satisfies Record<string, Flag>;
-
-/** The lists `--list` can print. */
-const LISTS = ["changes", "guesses", "gaps"] as const;
-
-/** `{ key: value }`, or nothing for a flag that wasn't given. */
-const optional = <K extends string>(k: K, v: string | undefined): { [P in K]?: string } =>
-  v === undefined ? {} : ({ [k]: v } as { [P in K]: string });
-
-/** A fix run's options from its flags, with the town `--place` names looked up. */
-export const fillOptions = async (
-  flags: Flags,
-  gazetteer: Gazetteer,
-  hint: string,
-): Promise<FixOptions> => {
-  const fail = (message: string): never => {
-    throw new UsageError(message, hint);
-  };
-  const only = text(flags, "only");
-  const kinds = only === undefined ? [...FIX_KINDS] : only.split(",").map((k) => k.trim());
-  const bad = kinds.find((k) => !(FIX_KINDS as readonly string[]).includes(k));
-  if (bad) fail(`--only takes ${FIX_KINDS.join(", ")}, not "${bad}"`);
-  const shift = text(flags, "shift");
-  const shiftMs = shift === undefined ? undefined : parseShift(shift);
-  if (shift !== undefined && shiftMs === undefined)
-    fail(`--shift takes a time such as +1h02m or -30m, not "${shift}"`);
-  const zone = text(flags, "zone");
-  if (zone !== undefined && !normalZone(zone) && !offsetIn(zone, "2000-01-01 00:00:00"))
-    fail(`--zone takes -03:00 or a zone name such as America/Argentina/Ushuaia, not "${zone}"`);
-  const release = text(flags, "release");
-  if (release !== undefined && !parseRelease(release))
-    fail(`--release takes ${RELEASES.join(", ")}, not "${release}"`);
-  const nearText = text(flags, "near");
-  const near = nearText === undefined ? NEAR_DEFAULT : parseNear(nearText);
-  if (!near) fail(`--near takes a time and a distance such as 30m,2km, not "${nearText}"`);
-  const track = texts(flags, "track")
-    .flatMap((file) => {
-      let xml = "";
+/** Reads the tracks a fix names, as one. */
+export const readTracks = (files: readonly string[]): Track =>
+  joinTracks(
+    files.map((file) => {
+      let text: string;
       try {
-        xml = readFileSync(file, "utf8");
+        text = readFileSync(file, "utf8");
       } catch {
-        fail(`can't read the track ${file}`);
+        throw new InputError(`can't read the track ${file}`);
       }
-      const points = parseGpx(xml);
-      if (!points.length) fail(`the track ${file} has no timed points`);
-      return points;
-    })
-    .toSorted((a, b) => a.at - b.at);
-  let tags: FixOptions["tags"] = [];
+      try {
+        return readTrack(text, file);
+      } catch (error) {
+        throw new InputError((error as Error).message);
+      }
+    }),
+  );
+
+/**
+ * A fix's options from what it was asked, checked, with the town it names looked up.
+ *
+ * @throws InputError for a part that isn't what it should be.
+ */
+export const fixOptions = async (input: FixInput, gazetteer: Gazetteer): Promise<FixOptions> => {
+  const kinds = input.only ?? FIX_KINDS;
+  const bad = kinds.find((k) => !FIX_KINDS.includes(k));
+  if (bad) throw new InputError(`the kinds of fix are ${FIX_KINDS.join(", ")}, not "${bad}"`);
+  const shiftMs = input.shift === undefined ? undefined : parseShift(input.shift);
+  if (input.shift !== undefined && shiftMs === undefined)
+    throw new InputError(`a shift is a time such as +1h02m or -30m, not "${input.shift}"`);
+  const { zone, release } = input;
+  if (zone !== undefined && !normalZone(zone) && !offsetIn(zone, "2000-01-01 00:00:00"))
+    throw new InputError(
+      `a zone is -03:00 or a zone name such as America/Argentina/Ushuaia, not "${zone}"`,
+    );
+  const released = release === undefined ? undefined : parseRelease(release);
+  if (release !== undefined && !released)
+    throw new InputError(`a model release is ${RELEASES.join(", ")}, not "${release}"`);
+  const near = { ...NEAR_DEFAULT, ...input.near };
+  if (!(near.ms > 0 && near.meters > 0 && near.files > 0))
+    throw new InputError("a neighbor's time, distance and file numbers must each be above 0");
+  let tags: FixOptions["tags"];
   try {
-    tags = parseTags(texts(flags, "tags"));
+    tags = parseTags(input.tags ?? []);
   } catch (error) {
-    fail((error as Error).message);
+    throw new InputError((error as Error).message);
   }
-  const placeName = text(flags, "place");
   let place: FixOptions["place"];
-  if (placeName !== undefined) {
-    const town = await gazetteer.named(placeName);
+  if (input.place !== undefined) {
+    const town = await gazetteer.named(input.place);
     if (!town?.at)
-      fail(
-        `no town named "${placeName}" in exiftool's list of towns: try "Town,CC" with its country code`,
+      throw new InputError(
+        `no town named "${input.place}" in exiftool's list of towns: try "Town,CC" with its country code`,
       );
-    const t = town as NonNullable<typeof town> & { at: { lat: number; lon: number } };
     place = {
-      name: t.town ?? placeName,
-      lat: t.at.lat,
-      lon: t.at.lon,
-      ...(t.town ? { town: t.town } : {}),
-      ...(t.state ? { state: t.state } : {}),
-      ...(t.country ? { country: t.country } : {}),
-      ...(t.countryCode ? { countryCode: t.countryCode } : {}),
+      name: town.town ?? input.place,
+      lat: town.at.lat,
+      lon: town.at.lon,
+      ...(town.town ? { town: town.town } : {}),
+      ...(town.state ? { state: town.state } : {}),
+      ...(town.country ? { country: town.country } : {}),
+      ...(town.countryCode ? { countryCode: town.countryCode } : {}),
     };
   }
   return {
-    only: new Set(kinds as FixKind[]),
-    track,
-    near: near as NonNullable<typeof near>,
+    only: new Set(kinds),
+    track: input.tracks?.length ? readTracks(input.tracks) : { points: [], zones: [] },
+    near,
     tags,
     ...(shiftMs === undefined ? {} : { shiftMs }),
-    ...optional("zone", zone),
+    ...(zone === undefined ? {} : { zone }),
     ...(place ? { place } : {}),
+    ...(input.pairs?.length ? { pairs: input.pairs } : {}),
+    ...(input.rezone ? { rezone: true } : {}),
     ...Object.fromEntries(
-      WORD_FLAGS.flatMap((k) =>
-        k === "release" || text(flags, k) === undefined ? [] : [[k, text(flags, k)]],
-      ),
+      WORD_FACTS.flatMap((k) => (k === "release" || input[k] === undefined ? [] : [[k, input[k]]])),
     ),
-    ...(release ? { release: parseRelease(release) as Release } : {}),
+    ...(released ? { release: released } : {}),
   };
 };
 
-/** The lines of one list. */
-export const listLines = (plan: Plan, list: (typeof LISTS)[number]): string[] => {
-  if (list === "changes")
-    return plan.changes.map(
-      (c) => `  ${c.file}  ${c.field}: ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`,
-    );
-  if (list === "guesses")
-    return plan.guesses.map((g) => `  ${g.file}  ${g.facts.join(", ")}: ${g.reason}`);
-  return plan.gaps.map((g) => `  ${g.file}  missing ${g.facts.join(", ")}: ${g.fix}`);
-};
+/** What a fix did, or with `dryRun` would do. */
+export interface FixResult {
+  /** How many files it was given. */
+  readonly files: number;
+  readonly items: number;
+  readonly paired: number;
+  readonly dryRun: boolean;
+  readonly written: number;
+  readonly changes: Plan["changes"];
+  readonly guesses: Plan["guesses"];
+  readonly gaps: Plan["gaps"];
+  readonly problems: Plan["problems"];
+  readonly conflicts: Plan["conflicts"];
+  readonly rounds: number;
+  readonly unsure: readonly string[];
+  /** Files it doesn't read. */
+  readonly skipped: readonly string[];
+  readonly failed: readonly Failure[];
+  /** Every change, as `job.confirm` takes it back to write exactly what was previewed. */
+  readonly confirm: readonly string[];
+}
 
-/** Prints a plan's summary, its problems, and the lists asked for. */
-export const report = (
-  output: Output,
-  verb: string,
+/** A plan's changes as a fix's confirmation lists them. */
+export const confirmOf = (changes: Plan["changes"]): string[] =>
+  changes.map((c) => `${c.file}\u0000${c.field}\u0000${c.from}\u0000${c.to}`);
+
+/** A plan's result, once written (or not). */
+export const resultOf = (
   plan: Plan,
   extra: {
     files: number;
@@ -179,118 +179,57 @@ export const report = (
     dryRun: boolean;
     failed: readonly Failure[];
     written: number;
-    lists: readonly string[];
   },
-): void => {
-  const pictures = plan.planned.length;
-  const paired = plan.planned.filter((p) => p.unit.members.length > 1).length;
-  const changed = new Set(plan.changes.map((c) => c.file)).size;
-  const rows: [string, string][] = [
-    ["changes", `${plan.changes.length} in ${count(changed, "file")}`],
-    ["guesses", String(plan.guesses.length)],
-    ["gaps", count(plan.gaps.length, "file")],
-    ["problems", String(plan.problems.length)],
-  ];
-  if (extra.skipped.length)
-    rows.push(["skipped", `${count(extra.skipped.length, "file")} meta doesn't read`]);
-  rows.push(
-    extra.dryRun ? ["written", "nothing (dry run)"] : ["written", count(extra.written, "file")],
-  );
-  if (extra.failed.length) rows.push(["failed", count(extra.failed.length, "file")]);
-  output.summary(
-    [
-      `media meta ${verb}: ${count(extra.files, "file")}, ${count(pictures, "item")} (${paired} paired)`,
-      ...rows.map(([k, v]) => `  ${k.padEnd(9)} ${v}`),
-    ].join("\n"),
-  );
-  for (const f of extra.failed) output.error(`  failed  ${f.file}: ${f.error}`);
-  if (plan.problems.length) {
-    output.line("\nProblems:");
-    for (const p of plan.problems) output.line(`  ${p.file} ${p.problem}`);
-  }
-  if (plan.unsure.length) {
-    output.line("\nUnsure pairs:");
-    for (const u of plan.unsure) output.line(`  ${u}`);
-  }
-  for (const list of LISTS) {
-    if (!extra.lists.includes(list)) continue;
-    const lines = listLines(plan, list);
-    output.line(`\n${list[0]?.toUpperCase()}${list.slice(1)}:`);
-    for (const l of lines.length ? lines : ["  none"]) output.line(l);
-  }
-  const hints = (["guesses", "gaps"] as const).filter(
-    (l) => !extra.lists.includes(l) && (l === "guesses" ? plan.guesses.length : plan.gaps.length),
-  );
-  if (hints.length) output.line(`\nSee them in full with --list ${hints.join(",")}.`);
-  output.result({
-    files: extra.files,
-    items: pictures,
-    paired,
-    dryRun: extra.dryRun,
-    written: extra.written,
-    changes: plan.changes,
-    guesses: plan.guesses,
-    gaps: plan.gaps,
-    problems: plan.problems,
-    unsure: plan.unsure,
-    skipped: extra.skipped.map(shown),
-    failed: extra.failed,
-  });
-};
+): FixResult => ({
+  files: extra.files,
+  items: plan.planned.length,
+  paired: plan.planned.filter((p) => p.unit.members.length > 1).length,
+  dryRun: extra.dryRun,
+  written: extra.written,
+  changes: plan.changes,
+  guesses: plan.guesses,
+  gaps: plan.gaps,
+  problems: plan.problems,
+  conflicts: plan.conflicts,
+  rounds: plan.rounds,
+  unsure: plan.unsure,
+  skipped: extra.skipped,
+  failed: extra.failed,
+  confirm: confirmOf(plan.changes),
+});
 
-/** Which lists to print: --list's, and every change in a dry run. */
-export const listsFor = (flags: Flags, dryRun: boolean, hint: string): string[] => {
-  const asked =
-    text(flags, "list")
-      ?.split(",")
-      .map((l) => l.trim()) ?? [];
-  const bad = asked.find((l) => !(LISTS as readonly string[]).includes(l));
-  if (bad) throw new UsageError(`--list takes ${LISTS.join(", ")}, not "${bad}"`, hint);
-  return dryRun && !asked.includes("changes") ? [...asked, "changes"] : asked;
-};
-
-/** Runs a fix over files already gathered. */
-const fixFiles = async (tool: ExifTool, ctx: Context, files: string[]): Promise<number> => {
-  const { flags, output } = ctx;
-  const dryRun = flags["dry-run"] === true;
-  const lists = listsFor(flags, dryRun, HINT);
+/** Fixes files already gathered, with one exiftool. */
+export const fixWith = async (
+  tool: ExifTool,
+  files: readonly string[],
+  input: FixInput,
+  job: Job & { readonly backup?: boolean },
+): Promise<FixResult> => {
   const gazetteer = new Gazetteer(tool);
-  const options = await fillOptions(flags, gazetteer, HINT);
+  const options = await fixOptions(input, gazetteer);
   const { reads, skipped } = await readFiles(tool, files);
   const plan = await planFix(reads, options, gazetteer);
+  const dryRun = job.dryRun === true;
+  confirmed(job, confirmOf(plan.changes));
   const { written, failed } = dryRun
     ? { written: 0, failed: [] }
-    : await writePlan(
-        tool,
-        plan,
-        flags["backup"] === true,
-        output.progress(plan.writes.length, "writing"),
-      );
-  report(output, "fix", plan, { files: files.length, skipped, dryRun, failed, written, lists });
-  return failed.length ? EXIT.failed : EXIT.ok;
+    : await writePlan(tool, plan, job.backup === true, job);
+  return resultOf(plan, { files: files.length, skipped, dryRun, failed, written });
 };
 
-export const fixCommand: Command = {
-  name: "fix",
-  summary: "Fix the facts inside files, in place: times, places, tags, words and format",
-  usage: "<files or folders…>",
-  flags: {
-    ...FILL_FLAGS,
-    backup: { help: "Keep an untouched copy beside each changed file (<name>_original)" },
-    list: { value: "changes,guesses,gaps", help: "Print these in full after the summary" },
-  },
-  more: [
-    "Give an originals (RAW) folder and its exports folder together, and each original and its",
-    "exports get the same facts: matched by name, then by capture time and camera.",
-    "With --dry-run it only shows the field-by-field changes: that is also the look-only report.",
-    "",
-    "Examples:",
-    "  media meta fix ~/Pictures/antarctica --track ~/gps/antarctica.gpx",
-    "  media meta fix ~/Originals/antarctica ~/Exports/antarctica --dry-run",
-    '  media meta fix talk.pdf --title "What Survives Compression"',
-  ],
-  run: (ctx) => {
-    const files = gather(paths(ctx.words, HINT));
-    return withExifTool((tool) => fixFiles(tool, ctx, files));
-  },
+/**
+ * Fixes the facts inside files and folders, in place. An originals (RAW) folder and its exports
+ * folder given together get the same facts: matched by name, then by capture time and camera.
+ *
+ * @param paths Files and folders.
+ * @param job With `backup`, an untouched copy is kept beside each changed file; with `confirm`, the
+ *   preview's `confirm`, it writes only if the changes are still the ones previewed.
+ */
+export const fixFiles = async (
+  paths: readonly string[],
+  input: FixInput,
+  job: Job & { readonly backup?: boolean } = {},
+): Promise<FixResult> => {
+  const files = gather(existing(paths));
+  return withExifTool((tool) => fixWith(tool, files, input, job));
 };

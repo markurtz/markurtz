@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Client galleries through sync, into a local private bucket (MEDIA_CLIENT_DIR), with fixture
+// Client galleries through a sync, into a local private bucket (MEDIA_CLIENT_DIR), with fixture
 // photos made here.
 import { execFileSync } from "node:child_process";
 import {
@@ -17,8 +17,6 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
-import { main } from "../../../src/cli.ts";
-import { Output } from "../../../src/shared/output.ts";
 import { localStorage } from "../../../src/storage.ts";
 import {
   defaultYaml,
@@ -27,8 +25,9 @@ import {
   idOf,
   partsOf,
   photoId,
+  planGallery,
   readYaml,
-  sendGallery,
+  type GalleryPlan,
   sendZip,
   zipBytes,
   wallTime,
@@ -39,16 +38,12 @@ import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
 import { other, photo, scratch, video } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
-import { sink } from "../shared/output.test.ts";
+import { previewed, refused, syncNow } from "../../helpers/sync.ts";
+import { InputError } from "../../../src/shared/job.ts";
+import { planSync } from "../../../src/sync/send.ts";
+import { removeFiles } from "../../../src/sync/remove.ts";
 
 let bucket = "";
-
-const run = async (args: string[], answer?: boolean) => {
-  const out = sink();
-  const err = sink();
-  const code = await main(args, out, err, async () => answer);
-  return { code, out: out.text, err: err.text };
-};
 
 const G = "studio/clients/lee-party";
 const galleryJson = (id = "lee-party"): Gallery =>
@@ -337,38 +332,40 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
   });
 
   test("a gallery's name must fit the Worker's", async () => {
-    const ctx = {
-      flags: {},
-      words: [],
-      output: new Output({ json: false, quiet: true }, sink(), sink()),
-    };
-    await expect(
-      sendGallery(
-        ctx,
-        undefined as never,
-        clientFromEnv(false),
-        ["x/a.jpg"],
-        "studio/clients/Bad_Name",
-      ),
-    ).rejects.toThrow(/lowercase letters/);
+    const call = planGallery(undefined as never, ["x/a.jpg"], "studio/clients/Bad_Name", {});
+    await expect(call).rejects.toBeInstanceOf(InputError);
+    await expect(call).rejects.toThrow(/lowercase letters/);
   });
 });
 
-describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
+/** Sends a folder to the gallery. */
+const send = (d: string, input: { select?: string } = {}, dev = false) =>
+  syncNow([d], { to: G, ...input }, dev ? { dev } : {});
+
+/** The gallery's plan for a folder. */
+const plan = async (d: string, dev = false) =>
+  (await planSync([d], { to: G }, dev ? { dev } : {})).items[0] as GalleryPlan;
+
+/** The plan's steps as outcome and name. */
+const steps = (p: GalleryPlan) => p.steps.map((s) => [s.outcome, s.name, s.was]);
+
+describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("sends a folder, then only what changed, delivery by delivery", async () => {
     const d = await party();
-    const dry = await run(["sync", d, "--to", "gallery", "lee-party", "--dry-run"]);
-    expect(dry).toMatchObject({ code: 0 });
-    expect(dry.out).toMatch(/new +p1\.jpg/);
-    expect(dry.out).toContain("Dry run: nothing was sent.");
-    expect(has(keys.gallery("lee-party"))).toBe(false);
-    expect((await run(["sync", d, "--to", G], false)).out).toContain("Nothing sent.");
-
-    const sent = await run(["sync", d, "--to", G, "--yes", "--json"]);
-    expect(sent.code).toBe(0);
-    expect(JSON.parse(sent.out)).toMatchObject({
-      items: [{ path: G, rule: "every picture", counts: { new: 3 }, sent: true }],
+    const dry = await plan(d);
+    expect(dry).toMatchObject({
+      kind: "gallery",
+      path: G,
+      id: "lee-party",
+      rule: "every picture",
+      counts: { new: 3 },
+      zip: true,
+      todo: true,
     });
+    expect(has(keys.gallery("lee-party"))).toBe(false);
+
+    const sent = await send(d);
+    expect(sent.results).toEqual([{ path: G, counts: { new: 3 }, sent: 3, written: true }]);
     let g = galleryJson();
     expect(g).toMatchObject({
       id: "lee-party",
@@ -387,21 +384,26 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     expect(has(keys.original("lee-party", "p2"))).toBe(true);
     expect(has(keys.zip("lee-party"))).toBe(true);
 
-    const again = await run(["sync", d, "--to", G]);
-    expect(again.out).toContain("3 same. Nothing to send.");
+    const again = await send(d);
+    expect(again.plan.items[0]).toMatchObject({ counts: { same: 3 }, todo: false });
+    expect(again.results[0]).toMatchObject({ sent: 0, written: false });
 
     // A new photo, a re-edit and a rename.
     await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
     await photo(d, "p1.jpg", at("2026:06:14 18:00:00"), { color: "#999999" });
     rmSync(join(d, "p3.jpg"));
     await photo(d, "p3-final.jpg", at("2026:06:14 20:00:00"), { color: "#333333" });
-    const more = await run(["sync", d, "--to", G, "--yes"]);
-    expect(more.out).toMatch(/re-edited +p1\.jpg/);
-    expect(more.out).toMatch(/renamed +p3-final\.jpg \(was p3\.jpg\)/);
-    expect(more.out).toContain("1 new, 1 re-edited, 1 same, 1 renamed. Sent 2 photos.");
+    const more = await send(d);
+    const p = more.plan.items[0] as GalleryPlan;
+    expect(steps(p)).toContainEqual(["re-edited", "p1.jpg", undefined]);
+    expect(steps(p)).toContainEqual(["renamed", "p3-final.jpg", "p3.jpg"]);
+    expect(more.results[0]).toMatchObject({
+      counts: { new: 1, "re-edited": 1, same: 1, renamed: 1 },
+      sent: 2,
+    });
     g = galleryJson();
     expect(g.deliveries.map((x) => x.id)).toEqual(["1", "2"]);
-    expect(g.photos.map((p) => [p.id, p.file, p.delivery])).toEqual([
+    expect(g.photos.map((x) => [x.id, x.file, x.delivery])).toEqual([
       ["p1", "p1.jpg", "1"],
       ["p2", "p2.jpg", "1"],
       ["p3", "p3-final.jpg", "1"],
@@ -409,22 +411,26 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     ]);
     const runs = JSON.parse(
       readFileSync(join(bucket, "galleries/lee-party/runs.json"), "utf8"),
-    ) as { files: object }[];
+    ) as { command: string; files: object }[];
     expect(runs).toHaveLength(2);
-    expect(runs[0]?.files).toMatchObject({ "p4.jpg": "new", "p1.jpg": "re-edited" });
+    expect(runs[0]).toMatchObject({
+      command: "media app: sync",
+      files: { "p4.jpg": "new", "p1.jpg": "re-edited" },
+    });
   });
 
   test("a photo gone from the folder stays, a missing file is repaired, and an old gallery gets its fingerprints", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
+    await send(d);
     rmSync(join(d, "p3.jpg"));
     rmSync(join(bucket, keys.size("lee-party", "web", "p2")));
-    const kept = await run(["sync", d, "--to", G, "--yes"]);
-    expect(kept.out).toMatch(/missing +p3\.jpg/);
-    expect(kept.out).toContain(
-      "1 photo not in the folder stay in the gallery; to take them out: media sync remove",
+    const kept = await send(d);
+    expect(steps(kept.plan.items[0] as GalleryPlan)).toEqual(
+      expect.arrayContaining([
+        ["missing", "p3.jpg", undefined],
+        ["repaired", "p2.jpg", undefined],
+      ]),
     );
-    expect(kept.out).toMatch(/repaired +p2\.jpg/);
     expect(has(keys.size("lee-party", "web", "p2"))).toBe(true);
     expect(galleryJson().photos).toHaveLength(3);
 
@@ -438,10 +444,14 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
       }),
     );
     await photo(d, "p0.jpg", at("2026:06:14 17:00:00"), { color: "#555555" });
-    const legacy = await run(["sync", d, "--to", G, "--yes"]);
+    const legacy = await send(d);
     // Its pixels can't be compared, so it goes again.
-    expect(legacy.out).toMatch(/re-edited +p1\.jpg/);
-    expect(legacy.out).toContain('"Download all" goes photo by photo');
+    expect(steps(legacy.plan.items[0] as GalleryPlan)).toContainEqual([
+      "re-edited",
+      "p1.jpg",
+      undefined,
+    ]);
+    expect(legacy.results[0]).toMatchObject({ zipNote: "missing" });
     expect(has(keys.zip("lee-party"))).toBe(false);
     expect(galleryJson().photos.find((p) => p.id === "p1")?.fp).toMatch(/^[0-9a-f]{64}$/);
 
@@ -455,7 +465,7 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
       }),
     );
     rmSync(join(d, "p0.jpg"));
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toContain("Nothing to send.");
+    expect((await send(d)).results[0]).toMatchObject({ written: false });
     expect(galleryJson().photos.find((p) => p.id === "p0")).not.toHaveProperty("fp");
   });
 
@@ -480,23 +490,33 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     });
     writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\n");
     await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
-    const r = await run(["sync", d, "--to", G, "--rating", "5+", "--yes"]);
-    expect(r.out).toContain("rule: 5+ stars");
-    expect(r.out).toMatch(/kept +.*p1\.jpg: it doesn't pass/);
-    const all = await run(["sync", d, "--to", G, "--all", "--yes"]);
-    expect(all.code).toBe(0);
+    const r = await send(d, { select: "5+ stars" });
+    const p = r.plan.items[0] as GalleryPlan;
+    expect(p.rule).toBe("5+ stars");
+    expect(p.kept.join("\n")).toMatch(/p1\.jpg: it doesn't pass 5\+ stars/);
+    await expect(send(d, { select: "lots of stars" })).rejects.toBeInstanceOf(InputError);
+    await send(d);
     const g = galleryJson();
     expect(g).toMatchObject({
       title: "Lee turns 30",
       date: "2026-06-14",
       parts: [{ id: "dinner" }, { id: "dancing" }],
     });
-    expect(g.photos.map((p) => [p.file, p.part, p.who, p.what, p.scene, p.where])).toEqual([
+    expect(g.photos.map((x) => [x.file, x.part, x.who, x.what, x.scene, x.where])).toEqual([
       ["p1.jpg", "dinner", ["Lee family|Lee"], undefined, ["Dinner|Toasts"], "Austin"],
       ["p2.jpg", "dinner", undefined, undefined, undefined, undefined],
       ["p3.jpg", "dancing", undefined, ["Cake"], ["Dancing"], "Austin"],
       ["p9.jpg", "dancing", undefined, undefined, undefined, undefined],
     ]);
+  });
+
+  test("a folder's settings send it to a gallery, with its rule", async () => {
+    const d = await party();
+    await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
+    writeFileSync(join(d, ".media.yaml"), `to:\n  - item: ${G}\n    select: 5+ stars\n`);
+    const { plan: p } = await syncNow([d]);
+    expect(p.items[0]).toMatchObject({ kind: "gallery", rule: "5+ stars", counts: { new: 1 } });
+    expect(galleryJson().photos.map((x) => x.file)).toEqual(["p9.jpg"]);
   });
 
   test("keeps what a gallery doesn't take, and sends nothing when nothing is left", async () => {
@@ -505,13 +525,16 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     other(d, "plans.3mf");
     await photo(d, "notime.jpg");
     renameSync(await photo(d, "phone.jpg", at("2026:06:14 18:00:00")), join(d, "phone.heic"));
-    const r = await run(["sync", d, "--to", G, "--yes"]);
-    expect(r.out).toContain(
+    const r = await send(d);
+    const p = r.plan.items[0] as GalleryPlan;
+    const kept = p.kept.join("\n");
+    expect(kept).toContain(
       "plans.3mf: a client gallery takes pictures and films only, so it stays",
     );
-    expect(r.out).toContain("notime.jpg: it has no capture time; set one with media meta fix");
-    expect(r.out).toContain("phone.heic: export it as a JPEG to send it");
-    expect(r.out).toContain("no photos to send.");
+    expect(kept).toContain("notime.jpg: it has no capture time; set one first");
+    expect(kept).toContain("phone.heic: export it as a JPEG to send it");
+    expect(p.todo).toBe(false);
+    expect(r.results[0]).toMatchObject({ sent: 0, written: false });
   });
 
   test("a film goes up as 1080p (and 4K) copies, its sizes made from its poster", async () => {
@@ -522,8 +545,7 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
       { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" },
       { color: "#884422", width: 64, height: 36 },
     );
-    const r = await run(["sync", d, "--to", G, "--yes"]);
-    expect(r.out).toContain("4 new. Sent 4 photos.");
+    expect((await send(d)).results[0]).toMatchObject({ counts: { new: 4 }, sent: 4 });
     const film = galleryJson().photos.find((p) => p.file === "toast.mp4") as Photo;
     expect(film).toMatchObject({
       id: "toast",
@@ -536,93 +558,96 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
       expect(has(keys.size("lee-party", k, "toast"))).toBe(true);
     expect(has(keys.original("lee-party", "toast"))).toBe(true);
     // A film kept as it was stays a film; one taken out loses its copies too.
-    expect((await run(["sync", d, "--to", G])).out).toContain("4 same. Nothing to send.");
+    expect((await plan(d)).counts).toEqual({ same: 4 });
     rmSync(join(bucket, keys.film("lee-party", "toast", 1080)));
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/repaired +toast\.mp4/);
+    expect(steps((await send(d)).plan.items[0] as GalleryPlan)).toContainEqual([
+      "repaired",
+      "toast.mp4",
+      undefined,
+    ]);
     expect(galleryJson().photos.find((p) => p.id === "toast")?.film).toEqual({
       copies: [1080],
       duration: "0:01",
     });
     rmSync(join(d, "toast.mp4"));
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/missing +toast\.mp4/);
+    expect(steps((await send(d)).plan.items[0] as GalleryPlan)).toContainEqual([
+      "missing",
+      "toast.mp4",
+      undefined,
+    ]);
     expect(galleryJson().photos.find((p) => p.id === "toast")?.film).toBeDefined();
-    expect((await run(["sync", "remove", G, "toast.mp4", "--yes"])).code).toBe(0);
+    await previewed(
+      (job) => removeFiles(G, ["toast.mp4"], job),
+      (preview) => preview.removed,
+    );
     expect(has(keys.film("lee-party", "toast", 1080))).toBe(false);
   });
 
   test("a gallery.yaml edit alone updates the gallery, and a gallery with no zip isn't asked about again", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
+    await send(d);
     writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\ndate: 2026-06-14\n");
-    const dry = await run(["sync", d, "--to", G, "--dry-run"]);
-    expect(dry.out).toContain("details  gallery.yaml changed the gallery's details");
-    expect(dry.out).toContain("Dry run: nothing was sent.");
-    const edited = await run(["sync", d, "--to", G, "--yes"]);
-    expect(edited.out).toContain("3 same. Sent 0 photos.");
+    expect(await plan(d)).toMatchObject({ details: true, todo: true, counts: { same: 3 } });
+    expect((await send(d)).results[0]).toMatchObject({ sent: 0, written: true });
     expect(galleryJson().title).toBe("Lee turns 30");
-    expect((await run(["sync", d, "--to", G])).out).toContain("3 same. Nothing to send.");
+    expect((await plan(d)).todo).toBe(false);
 
     // With a photo gone from the folder there can be no zip, so nothing is left to do.
     rmSync(join(d, "p3.jpg"));
     rmSync(join(bucket, keys.zip("lee-party")));
-    expect((await run(["sync", d, "--to", G])).out).toContain("Nothing to send.");
+    expect((await plan(d)).todo).toBe(false);
     // Back in the folder, the zip is made again.
     await photo(d, "p3.jpg", at("2026:06:14 20:00:00"), { color: "#333333" });
-    const zipped = await run(["sync", d, "--to", G, "--yes"]);
-    expect(zipped.out).not.toContain("Nothing to send.");
+    expect(await plan(d)).toMatchObject({ zip: true, todo: true });
+    await send(d);
     expect(has(keys.zip("lee-party"))).toBe(true);
   });
 
   test("an empty folder, or photos in subfolders, are refused before anything is read", async () => {
     const empty = join(scratch(), "Empty");
     mkdirSync(empty);
-    expect(await run(["sync", empty, "--to", G, "--yes"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("no files in"),
-    });
+    await expect(send(empty)).rejects.toThrow("no files in");
     const d = await party();
     mkdirSync(join(d, "More"));
     await photo(join(d, "More"), "p1.jpg", at("2026:06:14 23:00:00"));
-    expect(await run(["sync", d, "--to", G, "--yes"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("sent from one folder, with no subfolders"),
-    });
-    // A folder whose photos are all in one subfolder is named by that subfolder instead.
-    rmSync(join(d, "More"), { recursive: true });
-    expect(await run(["sync", dirname(d), "--to", G, "--yes"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("so name that folder"),
-    });
+    await expect(send(d)).rejects.toThrow("sent from one folder, with no subfolders");
     expect(has(keys.gallery("lee-party"))).toBe(false);
+    rmSync(join(d, "More"), { recursive: true });
+    await expect(send(dirname(d))).rejects.toThrow(
+      `a client gallery is sent from the folder that holds its photos: ${dirname(d)} has them in ${d}, so name that folder`,
+    );
   });
 
-  test("--dev uses the dev bucket where there is one, and its hints keep --dev", async () => {
+  test("dev uses the dev bucket where there is one", async () => {
     const d = await party();
-    const first = await run(["sync", d, "--to", G, "--dev", "--yes"]);
-    expect(first.code).toBe(0);
-    expect(first.out).toContain(`media catalog link ${G} --dev`);
-    rmSync(join(d, "p3.jpg"));
-    expect((await run(["sync", d, "--to", G, "--dev"])).out).toContain(
-      `media sync remove ${G} <file names> --dev`,
-    );
+    expect((await send(d, {}, true)).plan.items[0]).toMatchObject({ dev: true });
     expect(clientFromEnv(true).dev).toBe(true);
+    expect((await plan(d, true)).counts).toEqual({ same: 3 });
   });
 
   test("a new photo never takes a removed photo's id", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
-    expect((await run(["sync", "remove", G, "p1.jpg", "--yes"])).code).toBe(0);
+    await send(d);
+    await previewed(
+      (job) => removeFiles(G, ["p1.jpg"], job),
+      (preview) => preview.removed,
+    );
     await photo(d, "p1.jpg", at("2026:06:14 18:00:00"), { color: "#777777" });
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/new +p1\.jpg/);
+    expect(steps(await plan(d))).toContainEqual(["new", "p1.jpg", undefined]);
+    await send(d);
     expect(galleryJson().photos.find((p) => p.file === "p1.jpg")?.id).toBe("p1-2");
   });
 
   test("a renamed photo that needed repair makes the zip again, with its new name", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
+    await send(d);
     renameSync(join(d, "p2.jpg"), join(d, "p2-final.jpg"));
     rmSync(join(bucket, keys.size("lee-party", "web", "p2")));
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/repaired +p2-final\.jpg/);
+    expect(steps((await send(d)).plan.items[0] as GalleryPlan)).toContainEqual([
+      "repaired",
+      "p2-final.jpg",
+      undefined,
+    ]);
     const names = execFileSync("unzip", ["-Z1", join(bucket, keys.zip("lee-party"))], {
       encoding: "utf8",
     });
@@ -633,7 +658,7 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
   test("a re-edited film loses the copies its new version doesn't have", async () => {
     const d = await party();
     video(d, "toast.mp4", { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" });
-    await run(["sync", d, "--to", G, "--yes"]);
+    await send(d);
     // As if the film had gone up in 4K before.
     const g = galleryJson();
     writeFileSync(
@@ -655,7 +680,11 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
       { "Keys:CreationDate": "2026:06:14 18:30:00-05:00" },
       { color: "#224488" },
     );
-    expect((await run(["sync", d, "--to", G, "--yes"])).out).toMatch(/re-edited +toast\.mp4/);
+    expect(steps((await send(d)).plan.items[0] as GalleryPlan)).toContainEqual([
+      "re-edited",
+      "toast.mp4",
+      undefined,
+    ]);
     expect(has(keys.film("lee-party", "toast", 2160))).toBe(false);
     expect(has(keys.film("lee-party", "toast", 1080))).toBe(true);
   });
@@ -666,60 +695,65 @@ describe("media sync --to gallery", { tags: ["smoke"], timeout: 60_000 }, () => 
     video(d, "clip.mp4", { "Keys:CreationDate": "2026:06:14 18:10:00-05:00" });
     // A sparse file: over the limit on disk, with no 5 GB written.
     truncateSync(join(d, "p3.jpg"), 5 * 1024 ** 3);
-    const r = await run(["sync", d, "--to", G, "--yes"]);
-    expect(r.out).toMatch(/clip\.mp4: it goes with a still of the same name/);
-    expect(r.out).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
+    const kept = (await send(d)).plan.items[0] as GalleryPlan;
+    expect(kept.kept.join("\n")).toMatch(/clip\.mp4: it goes with a still of the same name/);
+    expect(kept.kept.join("\n")).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
     expect(galleryJson().photos.map((p) => p.file)).toEqual(["p1.jpg", "clip.jpg", "p2.jpg"]);
+  });
+
+  test("a run can be stopped between photos", async () => {
+    const d = await party();
+    const stop = new AbortController();
+    stop.abort(new Error("stopped"));
+    await expect(syncNow([d], { to: G }, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 });
 
-describe("media sync remove for a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
+describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("takes named photos out and deletes their files at once", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
-    expect(await run(["sync", "remove", G])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("nothing goes unnamed"),
+    await send(d);
+    await refused(removeFiles(G, []), "nothing goes unnamed");
+    await refused(removeFiles(G, ["nope.jpg"]), "has no photo nope.jpg");
+    await refused(removeFiles(G, ["p1.jpg", "p2.jpg", "p3.jpg"]), "remove the whole gallery");
+    expect(await removeFiles(G, ["p1.jpg"], { dryRun: true })).toEqual({
+      path: G,
+      removed: ["p1.jpg"],
+      albumFacts: {},
+      written: false,
     });
-    expect(await run(["sync", "remove", G, "nope.jpg"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("has no photo nope.jpg"),
-    });
-    expect(await run(["sync", "remove", G, "p1.jpg", "p2.jpg", "p3.jpg"])).toMatchObject({
-      code: 2,
-      err: expect.stringContaining("media catalog remove"),
-    });
-    expect((await run(["sync", "remove", G, "p1.jpg", "--dry-run"])).out).toContain(
-      "Dry run: nothing was removed.",
-    );
-    expect((await run(["sync", "remove", G, "p1.jpg"], false)).out).toContain("Nothing removed.");
-    const r = await run(["sync", "remove", G, "P1.JPG", "p1.jpg", "--yes"]);
-    expect(r.out).toContain("Removed 1 photo from studio/clients/lee-party");
+    expect(galleryJson().photos).toHaveLength(3);
+    expect(
+      (
+        await previewed(
+          (job) => removeFiles(G, ["P1.JPG", "p1.jpg"], job),
+          (preview) => preview.removed,
+        )
+      ).removed,
+    ).toEqual(["p1.jpg"]);
     const g = galleryJson();
     expect(g.photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(g.cover).toBe("p2");
     expect(has(keys.original("lee-party", "p1"))).toBe(false);
     expect(has(keys.zip("lee-party"))).toBe(false);
-    expect((await run(["sync", "remove", G, "p3.jpg", "--yes"])).code).toBe(0);
+    await previewed(
+      (job) => removeFiles(G, ["p3.jpg"], job),
+      (preview) => preview.removed,
+    );
     expect(galleryJson().cover).toBe("p2");
-    expect(await run(["sync", "remove", "studio/clients/nobody", "a.jpg", "--yes"])).toMatchObject({
-      code: 1,
-      err: expect.stringContaining("has no gallery"),
-    });
+    await refused(removeFiles("studio/clients/nobody", ["a.jpg"]), "has no gallery");
   });
 
-  test("a file that won't delete is left as a stray, with the command that deletes it", async () => {
+  test("a file that won't delete is left as a stray, for a host check to delete", async () => {
     const d = await party();
-    await run(["sync", d, "--to", G, "--yes"]);
+    await send(d);
     // A folder where the original was: the local bucket can't delete it as a file.
     const original = join(bucket, keys.original("lee-party", "p1"));
     rmSync(original);
     mkdirSync(join(original, "stuck"), { recursive: true });
-    const r = await run(["sync", "remove", G, "p1.jpg", "--yes"]);
-    expect(r).toMatchObject({
-      code: 1,
-      err: expect.stringContaining(`media catalog hosts ${G} --delete-stray`),
-    });
+    await expect(removeFiles(G, ["p1.jpg"], { confirm: ["p1.jpg"] })).rejects.toThrow(
+      `a host check of ${G} deletes the files left`,
+    );
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(has(keys.zip("lee-party"))).toBe(false);
   });

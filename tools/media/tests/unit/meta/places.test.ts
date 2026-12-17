@@ -11,7 +11,7 @@ import {
   meters,
   NEAR_DEFAULT,
   parseGpx,
-  parseNear,
+  fromNumbers,
   trackAt,
 } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
@@ -45,12 +45,19 @@ describe("places", { tags: ["sanity"] }, () => {
     expect(trackAt([a, { ...a }, { ...b, at: T0 + MIN }], T0)).toEqual(a);
   });
 
-  test("distances and --near", () => {
+  test("distances", () => {
     expect(Math.round(meters({ lat: 0, lon: 0 }, { lat: 0, lon: 1 }))).toBe(111_195);
-    expect(parseNear("30m,2km")).toEqual(NEAR_DEFAULT);
-    expect(parseNear("1h,500m")).toEqual({ ms: 60 * MIN, meters: 500 });
-    expect(parseNear("30m")).toBeUndefined();
-    expect(parseNear("-5m,1km")).toBeUndefined();
+  });
+
+  test("the same camera's nearest file numbers lend a place", () => {
+    const a = { lat: -54.8, lon: -68.3, at: 100, name: "IMG_0100.CR3" };
+    const b = { lat: -54.802, lon: -68.3, at: 104, name: "IMG_0104.CR3" };
+    expect(fromNumbers(101, [a, b], NEAR_DEFAULT)).toEqual({
+      lat: -54.8005,
+      lon: -68.3,
+      reason: "between IMG_0100.CR3 (1 file before) and IMG_0104.CR3 (3 files after)",
+    });
+    expect(fromNumbers(120, [a, b], NEAR_DEFAULT)).toBeUndefined();
   });
 
   test("neighbors lend a place between them, or the nearer one's", () => {

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-# Which files `media sync` sends when neither the run nor the item says, in Lightroom's terms:
+# Which files a sync sends when neither the run nor the item says, in Lightroom's terms:
 # star rating ("3+ stars"), color label ("label Red or Green"), keywords ("keyword birds") and
 # keywords to leave out ("not private"), joined by commas. A file must pass every part.
-# One item overrides it with `media catalog set <item> --select "…"`; one run with --rating,
-# --label, --keyword, --not-keyword or --all.
+# An item, a folder's .media.yaml or one run can set its own.
 rule: 3+ stars, not private

@@ -2,23 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * `media sync remove <item> <numbers or file names…>`: takes files out of an item, naming each
- * one. It shows them and asks. Their numbers are never given out again, and their web copies stay
- * on the host until `media catalog clean` deletes them, once no release uses them.
+ * Taking named files out of an item.
  *
  * @module
  */
 
 import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
-import { albumFactsFor, factNotes, showFacts, writeFacts } from "../catalog/album-gear.ts";
+import { albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
-import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { goAhead } from "../shared/ask.ts";
-import { clientFromEnv } from "../shared/client.ts";
-import { count, EXIT } from "../shared/output.ts";
+import { byOf, confirmed, InputError, type Job } from "../shared/job.ts";
 import { removePhotos } from "./gallery.ts";
-
-const HINT = "media sync remove --help";
 
 /** The files the words name: by number (`3`, `03`) or by file name, in any case. */
 export const named = (
@@ -27,18 +20,14 @@ export const named = (
   path: string,
 ): RecordFile[] => {
   if (!words.length)
-    throw new UsageError(
-      "name the files to remove, by number or file name: nothing goes unnamed",
-      HINT,
-    );
+    throw new InputError("name the files to remove, by number or file name: nothing goes unnamed");
   const files = words.map((w) => {
     const f = /^\d+$/.test(w)
       ? record.files.find((x) => x.n === Number(w))
       : record.files.find((x) => x.name.toLowerCase() === w.toLowerCase());
     if (!f)
-      throw new UsageError(
+      throw new InputError(
         `${path} has no file ${w}: its files are ${record.files.map((x) => fileNumber(x.n)).join(" ") || "none yet"}`,
-        HINT,
       );
     return f;
   });
@@ -57,47 +46,54 @@ export const without = (record: MediaRecord, gone: readonly RecordFile[]): Media
   };
 };
 
-const run = async (ctx: Context): Promise<number> => {
-  const { output, words } = ctx;
-  const [word, ...rest] = words;
-  const item = itemOf(word, HINT);
+/** Files taken out of an item, or with `dryRun` to be. */
+export interface FilesRemoved {
+  readonly path: string;
+  /** The files, by number (an item's) or by name (a gallery's). */
+  readonly removed: readonly (number | string)[];
+  /** The album's camera and lenses facts the removal changes. */
+  readonly albumFacts: Readonly<Record<string, string | null>>;
+  readonly written: boolean;
+}
+
+/**
+ * Takes named files out of an item, by number or file name: nothing goes unnamed. Their numbers
+ * are never given out again, and their web copies stay on the host until a clean-up deletes them,
+ * once no release uses them. A client gallery's photos are named by file name, and their files
+ * are deleted at once. It runs only when `job.confirm` lists what its preview removes: the files'
+ * numbers (a gallery's file names).
+ *
+ * @throws InputError for an item with no record, or a file it lacks.
+ */
+export const removeFiles = async (
+  path: string,
+  names: readonly string[],
+  job: Job = {},
+): Promise<FilesRemoved> => {
+  const item = itemOf(path);
   if (item.kind === "gallery") {
-    const gone = await removePhotos(ctx, clientFromEnv(ctx.flags["dev"] === true), item.path, rest);
-    output.summary(
-      gone
-        ? `Removed ${count(gone.length, "photo")} from ${item.path}; their files are deleted. Make the zip again with a sync of the folder.`
-        : ctx.flags["dry-run"] === true
-          ? "Dry run: nothing was removed."
-          : "Nothing removed.",
-    );
-    output.result({
-      path: item.path,
-      removed: gone?.map((p) => p.file) ?? [],
-      written: Boolean(gone),
-    });
-    return EXIT.ok;
+    const gone = await removePhotos(item.path, names, job);
+    return { path: item.path, removed: gone.removed, albumFacts: {}, written: gone.written };
   }
   const record = readRecord(item.path);
-  if (!record) throw new Error(`${item.path} has no record, so it has no files to remove`);
-  const gone = named(record, rest, item.path);
-  for (const f of gone) output.line(`  removed  ${fileNumber(f.n)}  ${f.name}`);
+  if (!record) throw new InputError(`${item.path} has no record, so it has no files to remove`);
+  const gone = named(record, names, item.path);
   const kept = without(record, gone);
   const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files, gone) : undefined;
-  if (facts) showFacts(ctx, facts);
-  const result = {
+  const result = (written: boolean): FilesRemoved => ({
     path: item.path,
     removed: gone.map((f) => f.n),
     albumFacts: facts?.changed ?? {},
-  };
-  if (!(await goAhead(ctx, `Remove ${count(gone.length, "file")} from ${item.path}?`))) {
-    output.summary(
-      ctx.flags["dry-run"] === true ? "Dry run: nothing was removed." : "Nothing removed.",
-    );
-    output.result({ ...result, written: false });
-    return EXIT.ok;
-  }
+    written,
+  });
+  if (job.dryRun === true) return result(false);
+  confirmed(
+    job,
+    gone.map((f) => String(f.n)),
+    true,
+  );
   writeFacts(facts);
-  const ran = withRun(kept, ctx.line ?? "media sync remove", factNotes(facts));
+  const ran = withRun(kept, byOf(job, "remove"), factNotes(facts));
   const [latest, ...older] = ran.runs;
   writeRecord(item.path, {
     ...ran,
@@ -110,24 +106,5 @@ const run = async (ctx: Context): Promise<number> => {
       ...older,
     ],
   });
-  output.summary(
-    `Removed ${count(gone.length, "file")} from ${item.path}. Commit its record; the web copies stay on the host until media catalog clean.`,
-  );
-  output.result({ ...result, written: true });
-  return EXIT.ok;
-};
-
-export const removeCommand: Command = {
-  name: "remove",
-  summary: "Take named files out of an item (shows them and asks)",
-  usage: "<item> <numbers or file names…>",
-  flags: {},
-  more: [
-    "A client gallery's photos are named by file name, and their files are deleted at once.",
-    "",
-    "Examples:",
-    "  media sync remove studio/albums/antarctica 03 IMG_0412.jpg",
-    "  media sync remove studio/clients/alex-and-sam DSC_0101.jpg",
-  ],
-  run,
+  return result(true);
 };

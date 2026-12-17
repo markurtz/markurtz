@@ -5,7 +5,7 @@
  * Where prepared photos and films are kept: one interface with a local
  * driver, for the site's own `apps/web/public/media/` folder, and an R2 driver for the public and client buckets. R2
  * speaks the S3 API; the driver signs its requests (AWS Signature Version 4) with node:crypto, so it
- * needs no SDK. `media sync` and `media catalog` work through it.
+ * needs no SDK. Sync and the item jobs work through it.
  *
  * @module
  */
