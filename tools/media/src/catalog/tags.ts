@@ -132,7 +132,7 @@ const moved = (path: string, from: readonly Tag[], into: Tag | undefined): strin
 };
 
 /** Paths with every `from` tag moved to `into`, each once (case ignored), in their order. */
-const movedAll = (paths: readonly string[], from: readonly Tag[], into: Tag | undefined) =>
+export const movedAll = (paths: readonly string[], from: readonly Tag[], into: Tag | undefined) =>
   paths
     .map((t) => moved(t, from, into))
     .filter((t): t is string => t !== undefined)
@@ -205,7 +205,7 @@ const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: 
  * (`Animals|Seals` to `Seal` is `Animals|Seal`); a path, with or without its group, is the whole
  * new path.
  */
-const newName = (from: Tag, word: string): string => {
+export const newName = (from: Tag, word: string): string => {
   if (!word.trim()) return "";
   if (!word.includes("|")) return [...levelsOf(from.name).slice(-2, -1), word.trim()].join("|");
   const head = word.slice(0, word.indexOf("|")).trim().toLowerCase();
