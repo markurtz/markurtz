@@ -22,6 +22,14 @@ import {
 import type { Section } from "./Inspector.tsx";
 import { label } from "./model.ts";
 
+/** An example of each group's tags, for its box. */
+const EXAMPLES: Readonly<Record<TagGroup, string>> = {
+  who: "Ana; Pets|Rex",
+  what: "Animals|Seal; Ice",
+  scene: "Zodiac; Shore",
+  keywords: "blue; cold",
+};
+
 /** What every editor is given: the pictures picked, and where a preview goes. */
 interface EditorProps {
   readonly stacks: readonly Stack[];
@@ -169,7 +177,7 @@ export const TagsEditor = (props: EditorProps) => {
           <input
             aria-label={`Add ${group}`}
             list={`known-${group}`}
-            placeholder="Add: Animals|Seal; Penguin"
+            placeholder={`Add: ${EXAMPLES[group]}`}
             value={typed[group] ?? ""}
             onChange={(e) => setTyped((t) => ({ ...t, [group]: e.target.value }))}
             onKeyDown={(e) => {

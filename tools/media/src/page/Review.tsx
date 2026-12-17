@@ -133,11 +133,13 @@ export const Review = (props: { readonly preview: Previewed; readonly onClose: (
               {lastName(c.file)}: {c.fact} kept going {c.values.join(", then ")}, so it stays.
             </p>
           ))}
-          {preview.gaps.map((g) => (
-            <p key={g.file} className="muted">
-              {lastName(g.file)} still has no {g.facts.join(", ")}.
-            </p>
-          ))}
+          {/* What is still missing matters to the fixer's guesses, not to an edit by hand. */}
+          {preview.choose &&
+            preview.gaps.map((g) => (
+              <p key={g.file} className="muted">
+                {lastName(g.file)} still has no {g.facts.join(", ")}.
+              </p>
+            ))}
           {preview.records && preview.records.items.length > 0 && (
             <p>Records too: {preview.records.items.join(", ")}.</p>
           )}

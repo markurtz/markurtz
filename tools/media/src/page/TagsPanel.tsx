@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type SyntheticEvent, useState } from "react";
 import { answer, api, type Previewed } from "./api.ts";
 import { label } from "./model.ts";
 
@@ -42,6 +42,10 @@ export const TagsPanel = (props: {
       props.onPreview(preview);
     },
   });
+  /** Reads the tags the first time a panel opens, and keeps them. */
+  const opened = (e: SyntheticEvent<HTMLDetailsElement>): void => {
+    if (e.currentTarget.open) setOpen(true);
+  };
   const toggle = (path: string): void =>
     setPicked((p) => (p.includes(path) ? p.filter((x) => x !== path) : [...p, path]));
   const submit = (e: FormEvent<HTMLFormElement>): void => {
@@ -51,7 +55,7 @@ export const TagsPanel = (props: {
   };
   return (
     <>
-      <details className="tags" onToggle={(e) => setOpen((o) => o || e.currentTarget.open)}>
+      <details className="tags" onToggle={opened}>
         <summary>Tags</summary>
         {tags.isFetching && !tags.data && <p className="muted">Reading the library's tags…</p>}
         {tags.error && <p className="problem">{tags.error.message}</p>}
@@ -109,7 +113,7 @@ export const TagsPanel = (props: {
           </form>
         )}
       </details>
-      <details className="people" onToggle={(e) => setOpen((o) => o || e.currentTarget.open)}>
+      <details className="people" onToggle={opened}>
         <summary>People</summary>
         {tags.data?.people.length === 0 && <p className="muted">No one is tagged yet.</p>}
         {tags.data && tags.data.people.length > 0 && (

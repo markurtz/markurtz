@@ -58,7 +58,9 @@ export const Inspector = (props: {
   readonly onPreview: (preview: Previewed) => void;
 }) => {
   const open = useRef<HTMLElement>(null);
-  useEffect(() => open.current?.scrollIntoView({ block: "nearest" }), [props.section]);
+  useEffect(() => {
+    open.current?.scrollIntoView({ block: "nearest" });
+  }, [props.section]);
   const { stack } = props;
   const editing = props.picked.length ? props.picked : stack ? [stack] : [];
   const editor = (id: Section) =>

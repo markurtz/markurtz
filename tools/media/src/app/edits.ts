@@ -218,7 +218,7 @@ export const editApiOf = (ctx: AppContext) => {
           Object.assign({}, e, { files: own(e.files) }),
         );
         const plan = await ctx.jobs.run(
-          `Previewing ${title.toLowerCase()}`,
+          `Previewing: ${title}`,
           () => planEdits(tool, asked),
           c.req.raw.signal,
         );
@@ -235,7 +235,7 @@ export const editApiOf = (ctx: AppContext) => {
         const { files: _files, ...input } = fix as FixInput & { files: string[] };
         const tracks = readLibrary(ctx.envFile).timeline;
         const result = await ctx.jobs.run(
-          `Working out ${title.toLowerCase()}`,
+          `Working out: ${title}`,
           (job) => fixWith(tool, files, { ...input, tracks }, { ...job, dryRun: true }),
           c.req.raw.signal,
         );
