@@ -22,12 +22,11 @@ const layoutWith = async (vars: Record<string, string | undefined>): Promise<Lay
   return import("../../../src/lib/layout");
 };
 
-describe("scriptHash and styleHash", { tags: ["sanity"] }, () => {
+describe("scriptHash", { tags: ["sanity"] }, () => {
   test("the CSP source is the script's base64 SHA-256", async () => {
     const l = await layoutWith({});
     const want = `'sha256-${createHash("sha256").update(l.THEME_SCRIPT).digest("base64")}'`;
     expect(l.scriptHash(l.THEME_SCRIPT)).toBe(want);
-    expect(l.styleHash(l.THEME_SCRIPT)).toBe(want);
   });
 });
 

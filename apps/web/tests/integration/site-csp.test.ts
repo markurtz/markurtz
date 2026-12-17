@@ -17,9 +17,13 @@ const metaPolicy = (page: BuiltPage): string =>
   page.doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ??
   "";
 
-/** The one policy the built _headers sends for an address. */
-const headerPolicy = (path: string): string =>
+/** The one policy the built _headers sends for an address, and who may frame it. */
+const sentPolicy = (path: string): string =>
   headersFor(HEADERS, path).get("content-security-policy") ?? "";
+
+/** The same, less who may frame it, which no meta element can say. */
+const headerPolicy = (path: string): string =>
+  sentPolicy(path).replace(/; frame-ancestors [^;]*$/, "");
 
 /** A built page, which must exist. */
 const page = (path: string): BuiltPage => {
@@ -60,10 +64,10 @@ describe("the public pages' CSP", { tags: ["sanity"] }, () => {
 });
 
 describe("every page's CSP", { tags: ["regression"] }, () => {
-  // Embeds carry a stricter policy of their own, which the browser enforces beside the header's.
-  const PAGES = [...site.pages.values()].filter((p) => /default-src 'self'/.test(metaPolicy(p)));
+  const PAGES = [...site.pages.values()];
+  const EMBEDS = PAGES.filter((p) => p.path.startsWith("embed/"));
 
-  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+  test.each(PAGES.filter((p) => !EMBEDS.includes(p)).map((p) => [p.path || "/", p] as const))(
     "%s is sent the same single policy its meta element carries",
     (_, p) => {
       const sent = headerPolicy(`/${p.path}`);
@@ -71,4 +75,32 @@ describe("every page's CSP", { tags: ["regression"] }, () => {
       expect(sent).not.toContain(", ");
     },
   );
+
+  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+    "%s may be framed only if it is an embed",
+    (_, p) => {
+      expect(sentPolicy(`/${p.path}`)).toMatch(
+        p.path.startsWith("embed/") ? /; frame-ancestors \*$/ : /; frame-ancestors 'none'$/,
+      );
+    },
+  );
+
+  // A browser enforces the header's policy and the meta element's both, so an embed's stylesheet
+  // must pass the two: it is a file of the site's own, never an inline style.
+  test.each(EMBEDS.map((p) => [p.path, p] as const))(
+    "%s is sent the public policy, and its own narrower one keeps its stylesheet",
+    (_, p) => {
+      expect(headerPolicy(`/${p.path}`)).toBe(metaPolicy(page("studio/")));
+      expect(metaPolicy(p)).toMatch(/style-src 'self'/);
+      expect(p.doc.querySelector("style")).toBeNull();
+      expect(p.doc.querySelector('link[rel="stylesheet"]')?.getAttribute("href")).toMatch(
+        /embed\/style\.css$/,
+      );
+    },
+  );
+
+  test("the embeds are among them, with their stylesheet", () => {
+    expect(EMBEDS.length).toBeGreaterThan(0);
+    expect(site.text("embed/style.css")).toContain(".cr{");
+  });
 });
