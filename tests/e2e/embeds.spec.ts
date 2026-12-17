@@ -4,19 +4,11 @@
 // The embed pages as the site's Worker serves them, with the built _headers applied: the policy a
 // browser gets in the header and the one in the page's meta must both let the embed's stylesheet
 // in, and only an embed may be framed by another site.
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { expect, watchCsp } from "../../apps/web/tests/helpers/e2e";
-import { WEB_DIR } from "../../apps/web/tests/helpers/site";
 import { test } from "../helpers/e2e";
 
-/** The first album embed in the build. */
-const embedPath = (): string => {
-  const albums = join(WEB_DIR, "dist/embed/studio/albums");
-  const [album] = readdirSync(albums);
-  const [which] = readdirSync(join(albums, album as string));
-  return `/embed/studio/albums/${album}/${which}/`;
-};
+/** A photo embed with a blurred preview: the photo the site's own tests use (helpers/places.ts). */
+const EMBED = "/embed/studio/albums/antarctica/01/";
 
 test.describe("embeds", { tag: ["@sanity"] }, () => {
   test("an embed may be framed anywhere, is styled, and breaks no policy", async ({
@@ -24,7 +16,7 @@ test.describe("embeds", { tag: ["@sanity"] }, () => {
     portal,
   }) => {
     const violations = await watchCsp(page);
-    const res = await page.goto(new URL(embedPath(), portal.url).href);
+    const res = await page.goto(new URL(EMBED, portal.url).href);
     expect(res?.status()).toBe(200);
     const policy = (await res?.headerValue("content-security-policy")) ?? "";
     expect(policy).toMatch(/; frame-ancestors \*$/);
