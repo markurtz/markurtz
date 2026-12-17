@@ -76,7 +76,8 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("");
   });
 
-  test("while the page is still loading, it waits for the load to scroll and focus", () => {
+  test("while the page is still loading, it scrolls and focuses in a task after the load", () => {
+    vi.useFakeTimers();
     const scroll = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scroll;
     usedPage();
@@ -85,9 +86,13 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     initToolkit();
     expect(scroll).not.toHaveBeenCalled();
     dispatchEvent(new Event("load"));
+    // Not yet: Firefox may still jump to the link's name right after the load event's handlers.
+    expect(scroll).not.toHaveBeenCalled();
+    vi.runOnlyPendingTimers();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(line("studio/albums/a"));
     state.mockRestore();
+    vi.useRealTimers();
   });
 
   test("a page Toolkit doesn't know, or one that used nothing marked, is handled quietly", () => {

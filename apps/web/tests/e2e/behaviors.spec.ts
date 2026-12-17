@@ -5,6 +5,7 @@
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
 // fading in over their blurred previews, Cook and the dock with one recipe or several; and the
 // shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 
 /**
@@ -432,14 +433,23 @@ test(
     await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
   },
 );
+/**
+ * The cooking dock. Not getByRole("region", { name }): Playwright 1.65's Firefox crashes when axe
+ * runs on a page where Playwright has worked out a region's name (1.66 doesn't). The first test
+ * checks the role and the name as attributes instead.
+ */
+const cookDock = (page: Page): Locator => page.locator('[data-dock="cook"]');
+
 test.describe("cooking", { tag: "@sanity" }, () => {
   test("Cook opens the dock over the page at the first step; Close leaves the bar with its step and timer", async ({
     page,
   }) => {
     // A real recipe of five steps: the first has a 5 to 6 minute timer.
     await page.goto("./lab/recipes/refried-black-beans/");
-    const dock = page.getByRole("region", { name: "Cooking" });
+    const dock = cookDock(page);
     await expect(dock).toBeHidden();
+    await expect(dock).toHaveRole("region");
+    await expect(dock).toHaveAttribute("aria-label", "Cooking");
     await page.getByRole("button", { name: "Cook", exact: true }).click();
     await expect(dock.locator("[data-dock-sheet]")).toBeVisible();
     await expect(dock.getByRole("heading", { name: "Cooking Refried black beans" })).toBeFocused();
@@ -478,7 +488,7 @@ test.describe("cooking", { tag: "@sanity" }, () => {
   }) => {
     await page.goto("./lab/recipes/refried-black-beans/");
     await page.getByRole("button", { name: "Cook", exact: true }).click();
-    const dock = page.getByRole("region", { name: "Cooking" });
+    const dock = cookDock(page);
     await dock.getByRole("link", { name: "Add another" }).click();
     await expect(page).toHaveURL(/lab\/recipes\/$/);
     // Still there on the recipes list, closed.
