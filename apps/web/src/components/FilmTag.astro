@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A film player, or the placeholder image while the film has no file. A film with a 4K copy
+// A film player, or one of the film drawings while the film has no file. A film with a 4K copy
 // plays it on screens wider than 1920 px, and its 1080p copy everywhere else.
+import ArtPic from "./ArtPic.astro";
+import { placeholder } from "../lib/card-art";
 import { fill } from "../lib/cards";
 import type { FilmSource } from "../lib/html";
 import { BIG_SCREEN, unmark } from "../lib/html";
@@ -14,9 +16,11 @@ interface Props {
   label: string;
   /** Whether to reserve the film's 960×540 box. */
   sized?: boolean;
+  /** The drawing shown while the film has no file. */
+  art?: string | undefined;
 }
 
-const { film, label, sized = true } = Astro.props;
+const { film, label, sized = true, art = placeholder("film", 0) } = Astro.props;
 const size = sized ? { width: "960", height: "540" } : {};
 const name = unmark(label);
 ---
@@ -39,5 +43,7 @@ const name = unmark(label);
     />
   )
 ) : (
-  <img src={film.poster} {...size} alt={fill("studio.soon", { label: name })} decoding="async" />
+  <div class="film-soon" role="img" aria-label={fill("studio.soon", { label: name })}>
+    <ArtPic kind="covers" name={art} width={640} height={384} />
+  </div>
 )}

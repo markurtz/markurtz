@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Studio work: title on the photo, a mosaic for sets, and a film that plays on hover.
+// A Studio work: title on the photo, a mosaic for sets, and a film that plays on hover. An album
+// with nothing posted yet shows one of the album drawings instead.
 import PhotoCard from "./PhotoCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { stLine } from "../lib/cards";
 import type { Work } from "../lib/content";
-import { photoCount, workPath } from "../lib/studio";
+import { albumArt } from "../lib/card-art";
+import { comingSoon, photoCount, workPath } from "../lib/studio";
 
 interface Props {
   work: Work;
@@ -27,7 +29,8 @@ const t = useTranslations();
   eye={stLine(s)}
   hover={hover}
   title={s.title}
-  photos={s.photos}
+  photos={comingSoon(s) ? [] : s.photos}
+  art={comingSoon(s) ? albumArt(s.slug) : undefined}
   film={s.film ?? null}
   count={s.yt ? t("studio.video") : photoCount(s)}
   over

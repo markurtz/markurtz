@@ -903,6 +903,20 @@
 .cin-box {
   position: relative;
 }
+/* A film with no file yet: one of the film drawings in the player's place */
+.film-soon {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  aspect-ratio: 16 / 9;
+}
+.film-soon .art.page-art,
+.film-soon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .pv-acts {
   top: 14px;
   right: 68px;

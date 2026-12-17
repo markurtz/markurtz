@@ -6,12 +6,14 @@ import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
 describe("FilmTag", { tags: ["sanity"] }, () => {
-  test("a film still to come shows its poster, named as not posted yet with its held marks plain", async () => {
-    const img = (await mountSample("FilmTag.astro", { label: "The ⟦film⟧" })).querySelector(
-      "img",
-    ) as HTMLElement;
-    expect(img.getAttribute("alt")).toBe("The film, not posted yet");
-    expect(img.getAttribute("width")).toBe("960");
+  test("a film still to come shows a film drawing, named as not posted yet with its held marks plain", async () => {
+    const root = await mountSample("FilmTag.astro", { label: "The ⟦film⟧" });
+    const soon = root.querySelector(".film-soon") as HTMLElement;
+    expect(soon.getAttribute("role")).toBe("img");
+    expect(soon.getAttribute("aria-label")).toBe("The film, not posted yet");
+    expect(soon.querySelector("[data-page-art]")?.getAttribute("data-page-art")).toBe("film-play");
+    const other = await mountSample("FilmTag.astro", { label: "F", art: "film-cap" });
+    expect(other.querySelector("[data-page-art]")?.getAttribute("data-page-art")).toBe("film-cap");
   });
 
   test("an uploaded film plays in a named player; unsized, it reserves no box", async () => {

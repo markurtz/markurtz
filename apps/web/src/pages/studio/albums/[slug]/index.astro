@@ -23,6 +23,7 @@ import PlaceList from "../../../../components/PlaceList.astro";
 import StudioMap from "../../../../components/StudioMap.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
+import { albumArt } from "../../../../lib/card-art";
 import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
 import { content, type Work } from "../../../../lib/content";
@@ -103,7 +104,7 @@ const more3 = content.studio
         up={[t("nav.studio"), "studio/"]}
         title={s.title}
         mode="behind"
-        cover={{ img: first }}
+        cover={comingSoon(s) ? { art: albumArt(s.slug) } : { img: first }}
         chips={albumChips(ctx, s)}
         chipsLabel={t("studio.factsLabel")}
         share={albumShare(s)}

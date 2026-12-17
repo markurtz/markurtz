@@ -3,12 +3,13 @@
 
 /**
  * The animated drawings a card shows when its record has no picture of its own: three for each
- * kind of card, taken in turn so cards side by side never show the same one.
+ * kind of card, taken in turn so cards side by side never show the same one. Albums with nothing
+ * posted yet, films with no file and project pages with no photo have coming-soon sets of their own.
  *
  * @module
  */
 
-import { content } from "./content";
+import { COMING_SOON, content } from "./content";
 
 /** Each kind's three drawings (page-art subjects), in the order they take turns. */
 export const CARD_ART = {
@@ -23,6 +24,9 @@ export const CARD_ART = {
   experiment: ["ex-magnet", "ex-plot", "ex-cradle"],
   explainer: ["xp-flow", "xp-book", "xp-puzzle"],
   note: ["nt-check", "nt-high", "nt-tape"],
+  album: ["alb-stack", "alb-sea", "alb-city"],
+  film: ["film-play", "film-phone", "film-cap"],
+  plan: ["proj-plan", "proj-box", "proj-bracket"],
 } as const;
 
 /** A kind of card with drawings of its own. */
@@ -59,6 +63,20 @@ export const placeholderTurns = (
     }),
   );
 };
+
+/**
+ * The drawing an album with nothing posted yet shows, on its card and at the top of its page: one
+ * of the album set's three, taking turns in Studio's order.
+ *
+ * @param slug The album's slug.
+ */
+export const albumArt = (slug: string): string =>
+  placeholderTurns(
+    content.studio
+      .filter((s) => s.photos.length === 1 && s.photos[0] === COMING_SOON)
+      .map((s) => s.slug),
+    "album",
+  ).get(slug) ?? placeholder("album", 0);
 
 /** A Lab project type's drawings; a type with none of its own takes woodworking's. */
 export const projectSet = (type: string): PlaceholderSet =>
