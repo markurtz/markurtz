@@ -148,6 +148,22 @@ test(
   },
 );
 
+test(
+  "a page in a header list opens on a click, in every engine",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./");
+    const arrow = page.locator(".nav-arrow").first();
+    await arrow.click();
+    await expect(arrow).toHaveAttribute("aria-expanded", "true");
+    const link = page.locator(".nav-pages:visible a").first();
+    const to = new URL((await link.getAttribute("href")) as string, page.url()).href;
+    // A click focuses nothing in Safari, so the list must not close before the link takes it.
+    await link.click();
+    await expect(page).toHaveURL(to);
+  },
+);
+
 test("an uncaught error in the page fails the test", { tag: "@sanity" }, async ({ page }) => {
   test.fail();
   await page.goto("./");
