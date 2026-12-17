@@ -8,12 +8,7 @@
 export interface ArtWindow {
   Field2: { build: (vb: number[], S: unknown, o: Record<string, unknown>) => string; TH: number };
   SUBJ: Record<string, string>;
-  ArtMotion: {
-    rig: (svg: SVGSVGElement, name: string) => Rig;
-    pose: (r: Rig, p: number, id: string, k?: number, md?: string, once?: boolean) => void;
-    LOOPS: Record<string, { id: string }[]>;
-    PICK: Record<string, string>;
-  };
+  ArtMotion: { rig: (svg: SVGSVGElement) => Rig };
   PageArt?: {
     init: (root?: ParentNode) => void;
     mount: (el: HTMLElement, k: string) => Stage;
@@ -27,11 +22,17 @@ export interface ArtWindow {
 
 /** A rigged picture (only what tests read). */
 export interface Rig {
-  readonly parts: { wrap: SVGGElement }[];
-  readonly kind: string;
-  /** The loop it last posed, after any fallback to the subject's first. */
-  readonly var: string;
-  lastSig: string;
+  readonly parts: {
+    wrap: SVGGElement;
+    path: SVGPathElement;
+    copies: SVGPathElement[];
+    dots: { el: SVGCircleElement; t: number }[];
+  }[];
+  /** The picture's size, the larger side of its box. */
+  readonly S: number;
+  readonly dotR: number;
+  /** What a motion adds goes before this marker: above the drawing, below what the page art adds. */
+  readonly end: Comment;
 }
 
 /** One page-art stage (only what tests read). */
