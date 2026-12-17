@@ -37,7 +37,7 @@ export const artSubjects = (root: ParentNode): string[] => [
 
 /**
  * The subjects a tab band says its section's other pages show, so they load with this page's own:
- * the runtime measures every subject once, when it loads, and knows no others.
+ * the runtime knows only the subjects whose scripts it has loaded.
  *
  * @param root Where to look.
  * @returns Each subject named.

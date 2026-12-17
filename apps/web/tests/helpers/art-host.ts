@@ -10,13 +10,9 @@ export interface ArtWindow {
   SUBJ: Record<string, string>;
   ArtMotion: {
     rig: (svg: SVGSVGElement, name: string) => Rig;
-    toSvg: (text: string, view: string) => SVGSVGElement;
     pose: (r: Rig, p: number, id: string, k?: number, md?: string, once?: boolean) => void;
     LOOPS: Record<string, { id: string }[]>;
     PICK: Record<string, string>;
-    HEAD_PICK: Record<string, string>;
-    WEB_STROKE: { v: unknown };
-    restyle: (st: unknown) => void;
   };
   PageArt?: {
     init: (root?: ParentNode) => void;
@@ -47,17 +43,6 @@ export interface Stage {
 
 /** The window, with the runtime's globals. */
 export const art = (): ArtWindow => window as unknown as ArtWindow;
-
-/** Every art picture in src/assets/art, as text, by its path from that folder (`heroes/home.svg`). */
-export const PICTURES: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(
-    import.meta.glob<string>("../../src/assets/art/{heroes,covers,edge}/*.svg", {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    }),
-  ).map(([path, text]) => [path.replace(/^.*\/art\//, ""), text]),
-);
 
 /** The subjects with a script, from src/scripts/art/subj. */
 export const SUBJECTS: readonly string[] = Object.keys(
