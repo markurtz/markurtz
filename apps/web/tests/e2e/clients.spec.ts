@@ -24,7 +24,7 @@ const PHOTOS = Array.from({ length: 12 }, (_, i) => ({
   part: (PARTS[Math.floor(i / 4)] as { id: string }).id,
   delivery: "1",
   file: `IMG_${i + 1}.jpg`,
-  kind: i % 2 === 0 ? "Candid" : "Portrait",
+  what: [i % 2 === 0 ? "Candid" : "Portrait"],
 }));
 const SESSION = {
   link: { id: LINK, kind: "client", download: true, whole: true },
