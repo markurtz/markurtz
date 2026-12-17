@@ -93,8 +93,12 @@ const fakeGit =
       return Object.entries(releases)
         .map(([tag, r]) => `${tag} ${r.at / 1000}`)
         .join("\n");
-    if (args[0] === "rev-parse" && args[1] === "--verify")
-      return refs[(args[3] as string).replace("^{commit}", "")] ? "0123\n" : undefined;
+    if (args[0] === "show-ref")
+      return refs[(args[3] as string).replace(/^refs\/(heads|remotes)\//, "")] ? "" : undefined;
+    if (args[0] === "ls-remote")
+      return Object.keys(releases)
+        .map((tag) => `0123\trefs/tags/${tag}`)
+        .join("\n");
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
       const files = refs[args[args.indexOf("--") - 1] as string]?.files;
@@ -172,6 +176,14 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     // main is there but can't be listed: fail, never read it as "no records".
     const unlisted: Git = (args) => (args[0] === "ls-tree" ? undefined : fakeGit(v1)(args));
     expect(() => inUse(unlisted, NOW)).toThrow(/git can't list the media records at main/);
+    // origin's tags are the list: one this clone lacks, or no answer from origin, stops it.
+    const shallow: Git = (args) =>
+      args[0] === "ls-remote" ? "0123\trefs/tags/v0\n0124\trefs/tags/v1" : fakeGit(v1)(args);
+    expect(inUse(shallow, NOW)).toEqual({
+      unknown: expect.stringContaining("origin has release tags this clone lacks (v0)"),
+    });
+    const offline: Git = (args) => (args[0] === "ls-remote" ? undefined : fakeGit(v1)(args));
+    expect(inUse(offline, NOW)).toEqual({ unknown: expect.stringContaining("try again online") });
     expect("keys" in inUse(fakeGit(v1), NOW)).toBe(true);
   });
 
@@ -186,6 +198,8 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     const g = (...args: string[]) =>
       execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
     g("init", "-q", "-b", "main");
+    // The clone is its own origin, so origin's tags are the ones here.
+    g("remote", "add", "origin", root);
     g("config", "user.email", "t@example.com");
     g("config", "user.name", "T");
     putRecord(site, ANT, {

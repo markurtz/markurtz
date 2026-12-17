@@ -146,17 +146,21 @@ export type InUse = { readonly keys: Set<string> } | { readonly unknown: string 
 /**
  * The keys the current records, main's records and the kept releases use.
  *
- * It fails closed: with no repository, no main with records or no release tags (a shallow clone,
- * tags not fetched), what is in use can't be told, and nothing may be deleted.
+ * It fails closed: with no repository, no main with records, or release tags that don't match
+ * origin's (a shallow clone, tags not fetched, origin out of reach), what is in use can't be told,
+ * and nothing may be deleted.
  */
 export const inUse = (git: Git, now: number): InUse => {
   if (git(["rev-parse", "--git-dir"]) === undefined)
     return { unknown: "the site's folder is not a git repository git can read" };
   const used = keysOf(allRecords());
   let main = false;
-  for (const ref of ["origin/main", "main"]) {
-    // A ref this clone doesn't have is skipped; one it has must be read.
-    if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === undefined) continue;
+  for (const [ref, full] of [
+    ["origin/main", "refs/remotes/origin/main"],
+    ["main", "refs/heads/main"],
+  ] as const) {
+    // A ref this clone doesn't have is skipped; one it has must be read, even if its commit is gone.
+    if (git(["show-ref", "--verify", "--quiet", full]) === undefined) continue;
     const at = keysAt(git, ref);
     if (at) for (const k of at) used.add(k);
     main ||= at !== undefined;
@@ -165,6 +169,20 @@ export const inUse = (git: Git, now: number): InUse => {
   const releases = releasesOf(git);
   if (!releases?.length)
     return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
+  // A clone can hold the newest tag but not the one before it, which may still be kept: origin's
+  // tags are the list to trust.
+  const remote = git(["ls-remote", "--tags", "--refs", "origin", "refs/tags/v*"]);
+  if (remote === undefined)
+    return { unknown: "git can't list origin's release tags to check them; try again online" };
+  const local = new Set(releases.map((r) => r.tag));
+  const lacking = remote
+    .split("\n")
+    .map((line) => line.split("refs/tags/")[1])
+    .filter((tag): tag is string => tag !== undefined && !local.has(tag));
+  if (lacking.length)
+    return {
+      unknown: `origin has release tags this clone lacks (${lacking.join(", ")}); fetch them with git fetch --tags`,
+    };
   for (const r of keptReleases(releases, now)) {
     const at = keysAt(git, r.tag);
     if (!at)
