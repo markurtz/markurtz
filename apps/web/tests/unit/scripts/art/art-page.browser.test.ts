@@ -151,14 +151,16 @@ describe("init", { tags: ["sanity"] }, () => {
   });
 
   test("a subject is measured when its first picture is set up, and only once", async () => {
-    const getBBox = Object.getOwnPropertyDescriptor(SVGGraphicsElement.prototype, "getBBox");
+    const proto = SVGGraphicsElement.prototype;
+    const getBBox = Object.getOwnPropertyDescriptor(proto, "getBBox") as PropertyDescriptor;
+    const original = proto.getBBox;
     let measured = 0;
-    Object.defineProperty(SVGGraphicsElement.prototype, "getBBox", {
+    Object.defineProperty(proto, "getBBox", {
       ...getBBox,
       value(this: SVGGraphicsElement) {
         // The measuring picture is the one parked off screen.
         if (this instanceof SVGSVGElement && this.style.left === "-9999px") measured += 1;
-        return (getBBox?.value as () => DOMRect).call(this);
+        return original.call(this);
       },
     });
     try {
