@@ -3,9 +3,10 @@
 
 /* ---------- the dock: a bar at the foot of the window, a sheet over the page when open ---------- */
 
-/* Room under the page for the bar, so it never covers the footer. */
+/* Room under the page for the bar, so it never covers the footer: the bar's own height where its
+   script measures it (the client selection's bar, which wraps on a phone), else one line's. */
 html.has-dock body {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  padding-bottom: var(--dock-room, calc(72px + env(safe-area-inset-bottom)));
 }
 html.dock-shown {
   overflow: hidden;
@@ -155,7 +156,8 @@ html.dock-shown {
   .dock-status {
     display: none;
   }
-  .dock-bar-in {
+  /* The selection's buttons wrap; the cooking bar keeps one line, its title cut short. */
+  [data-dock="pick"] .dock-bar-in {
     flex-wrap: wrap;
   }
 }

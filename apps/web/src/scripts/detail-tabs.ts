@@ -60,7 +60,9 @@ const initSet = (set: HTMLElement): void => {
       choose(tabs[to] as HTMLElement, true);
     });
   }
-  const asked = tabs.find((tab) => `#${tab.getAttribute("aria-controls") ?? ""}` === location.hash);
+  // The address names a part, or something in one (the map's place list, from its skip link).
+  const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const asked = tabs.find((tab) => target !== null && (panelOf(tab)?.contains(target) ?? false));
   const first = asked ?? tabs[0];
   if (first) show(first);
 };

@@ -601,8 +601,13 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect($("[data-dock-quiet]").hidden).toBe(true);
     // The page's own timer for step 3: two at once, soonest first.
     vi.advanceTimersByTime(60_000);
+    // The running timer keeps focus as the new, sooner one goes in above it.
+    const held = page.runs()[0] as HTMLButtonElement;
+    held.focus();
     $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
     expect(page.runs().map((b) => text($(".dock-run-left", b)))).toEqual(["2:00", "3:00"]);
+    expect(page.runs()[1]).toBe(held);
+    expect(document.activeElement).toBe(held);
     expect(text(page.runs()[0] as Element)).toContain(`${TITLE}, step 3`);
     vi.advanceTimersByTime(119_000);
     expect(oscillator.start).not.toHaveBeenCalled();

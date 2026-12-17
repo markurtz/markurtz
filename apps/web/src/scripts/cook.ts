@@ -38,7 +38,11 @@ export const TIMERS_KEY = "cook.timers";
 const kept = new Map<string, string>();
 const unsaved = new Set<string>();
 
-const raw = (key: string): string | null => {
+/**
+ * A saved value's text, from the store, or from this visit's own writes where the store wouldn't
+ * keep it. The recipe page keeps its choices through this too, so the dock sees them either way.
+ */
+export const storedText = (key: string): string | null => {
   if (!unsaved.has(key))
     try {
       return localStorage.getItem(key);
@@ -49,13 +53,14 @@ const raw = (key: string): string | null => {
 };
 const read = <T>(key: string, fallback: T): T => {
   try {
-    const v = JSON.parse(raw(key) ?? "null") as unknown;
+    const v = JSON.parse(storedText(key) ?? "null") as unknown;
     return v === null || typeof v !== typeof fallback ? fallback : (v as T);
   } catch {
     return fallback;
   }
 };
-const write = (key: string, value: unknown): void => {
+/** Saves a value as JSON: in the store, or for this visit where the store won't keep it. */
+export const store = (key: string, value: unknown): void => {
   const text = JSON.stringify(value);
   kept.set(key, text);
   try {
@@ -82,28 +87,28 @@ export const dockRecipes = (): CookRecipe[] => {
 };
 
 /** Keeps a recipe's latest copy, so the dock shows it as its page is now. */
-const remember = (r: CookRecipe): void => write(DATA_KEY, { ...readData(), [r.slug]: r });
+const remember = (r: CookRecipe): void => store(DATA_KEY, { ...readData(), [r.slug]: r });
 
 /** Puts a recipe in the dock, last, unless it is already there. */
 export const addToDock = (r: CookRecipe): void => {
   remember(r);
   const set = readSet();
-  if (!set.includes(r.slug)) write(SET_KEY, [...set, r.slug]);
+  if (!set.includes(r.slug)) store(SET_KEY, [...set, r.slug]);
 };
 
 /** Takes a recipe out of the dock, with its step and its timers. */
 export const removeFromDock = (slug: string): void => {
-  write(
+  store(
     SET_KEY,
     readSet().filter((s) => s !== slug),
   );
   const data = readData();
   delete data[slug];
-  write(DATA_KEY, data);
+  store(DATA_KEY, data);
   const at = readAt();
   delete at[slug];
-  write(AT_KEY, at);
-  write(
+  store(AT_KEY, at);
+  store(
     TIMERS_KEY,
     Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !timerOf(slug, id))),
   );
@@ -111,7 +116,7 @@ export const removeFromDock = (slug: string): void => {
 
 /** Empties the dock: every recipe, step and timer. */
 export const clearDock = (): void => {
-  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) write(key, key === SET_KEY ? [] : {});
+  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) store(key, key === SET_KEY ? [] : {});
 };
 
 /** A recipe's choices as its page saved them: scale, units and swaps. */
@@ -245,7 +250,7 @@ const keepTicking = (): void => {
 
 const startTimer = (id: string, what: string, ms: number): void => {
   rang.delete(id);
-  write(TIMERS_KEY, { ...readTimers(), [id]: { what, end: Date.now() + ms } });
+  store(TIMERS_KEY, { ...readTimers(), [id]: { what, end: Date.now() + ms } });
   keepTicking();
   paint();
 };
@@ -253,7 +258,7 @@ const startTimer = (id: string, what: string, ms: number): void => {
 const stopTimer = (id: string): void => {
   const timers = readTimers();
   delete timers[id];
-  write(TIMERS_KEY, timers);
+  store(TIMERS_KEY, timers);
   paint();
 };
 
@@ -691,12 +696,15 @@ export const initDock = (): Dock | undefined => {
         : clock(t.end - now);
       return li;
     });
-    // Rows move only when the timers change, not on every tick.
+    // Rows move only when the timers change, not on every tick; a row with focus keeps it.
     if (
       runs &&
       (runs.children.length !== order.length || order.some((li, i) => runs.children[i] !== li))
-    )
+    ) {
+      const focused = document.activeElement;
       runs.replaceChildren(...order);
+      if (focused instanceof HTMLElement && runs.contains(focused)) focused.focus();
+    }
     if (quiet) quiet.hidden = all.length > 0;
   };
   const painter = (now: number, timers: Record<string, Timer>): void => {
@@ -736,7 +744,7 @@ export const initDock = (): Dock | undefined => {
     const go = (by: number): void => {
       const at = readAt();
       at[r.slug] = Math.min(Math.max(0, stepAt(r, at) + by), Math.max(0, r.steps.length - 1));
-      write(AT_KEY, at);
+      store(AT_KEY, at);
       show(at[r.slug] as number);
     };
     prev?.addEventListener("click", () => go(-1));

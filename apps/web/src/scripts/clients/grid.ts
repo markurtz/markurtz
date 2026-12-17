@@ -157,6 +157,9 @@ export const makeGrid = (p: Portal): Grid => {
   const measure = (): void => {
     root.style.setProperty("--cg-stick", `${headHeight()}px`);
     root.style.setProperty("--cg-line", `${stick.offsetHeight}px`);
+    // The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css).
+    const bar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
+    document.documentElement.style.setProperty("--dock-room", `${bar.offsetHeight}px`);
   };
 
   const onScroll = (): void => {

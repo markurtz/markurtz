@@ -135,6 +135,11 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
       // A film tile is one of the gallery's own, so the viewer opens on it, not the next.
       expect(dlg.querySelectorAll(".pv-frame")[n]).toHaveClass("on");
       expect(dlg.querySelectorAll("video")[n]?.getAttribute("poster")).toMatch(/\/t\/[ab]\.webp$/);
+      // Each film is named by its own tile, in the player and the strip.
+      expect(dlg.querySelectorAll("video")[n]?.getAttribute("aria-label")).toBe(`Film ${n + 1}`);
+      expect(dlg.querySelector(`[data-go="${n}"]`)?.getAttribute("aria-label")).toBe(
+        `Film ${n + 1}`,
+      );
       dlg.close();
       vi.unstubAllGlobals();
       return got;

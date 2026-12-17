@@ -53,7 +53,8 @@ const copyPick = async (share: HTMLElement, pick: HTMLElement): Promise<void> =>
   say.textContent = ok ? (pick.dataset["done"] as string) : uiText("copy.failed");
   // The button's own name stays "Share …", so screen readers hear what happened here.
   // ShareButton.astro writes it beside the menu.
-  ($("[data-share-live]", share) as HTMLElement).textContent = say.textContent;
+  const live = $("[data-share-live]", share) as HTMLElement;
+  live.textContent = say.textContent;
   button.classList.add("is-said");
   clearTimeout(timers.get(button));
   timers.set(
@@ -61,6 +62,8 @@ const copyPick = async (share: HTMLElement, pick: HTMLElement): Promise<void> =>
     setTimeout(() => {
       say.textContent = before;
       button.classList.remove("is-said");
+      // Emptied, so the same copy again is new text, and is heard again.
+      live.textContent = "";
     }, SAID_MS),
   );
 };
