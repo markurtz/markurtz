@@ -101,18 +101,27 @@ export const settingsFor = (folder: string): FolderSettings | undefined => {
 };
 
 /**
- * Writes a folder's settings, checked first; settings with nothing in them delete the file.
+ * Settings, checked.
  *
  * @throws InputError naming each part that isn't right.
  */
-export const writeSettings = (folder: string, settings: FolderSettings): void => {
+export const checkSettings = (settings: unknown): FolderSettings => {
   const checked = settingsSchema.safeParse(settings);
   if (!checked.success)
     throw new InputError(
       checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
     );
+  return checked.data;
+};
+
+/**
+ * Writes a folder's settings, checked first; settings with nothing in them delete the file.
+ *
+ * @throws InputError naming each part that isn't right.
+ */
+export const writeSettings = (folder: string, settings: FolderSettings): void => {
   const file = join(folder, SETTINGS_FILE);
-  const { to, skip } = checked.data;
+  const { to, skip } = checkSettings(settings);
   if (!to.length && !skip.length) {
     rmSync(file, { force: true });
     return;

@@ -3,10 +3,10 @@
 
 /**
  * A picture's web copies: WebP at the site's widths (never wider than the picture) and a blurred
- * preview. Every copy starts with no metadata at all; only what may be published is written back:
- * the camera, lens and exposure, the time and its zone, the town, state and country, and the
- * title, caption and alt text. So GPS, serial numbers, the owner's name, editing history, face
- * regions and street lines never leave the Mac.
+ * preview. Every copy starts with no metadata at all; what the site shows is written back: the
+ * camera, lens and exposure, the time and its zone, the town, state and country, the words, the
+ * tags, who made it and its rights, and the software it was edited in. So GPS, serial numbers,
+ * the owner's name, the edit history, face regions and street lines never leave the Mac.
  *
  * HEIC is turned into a JPEG with macOS's `sips` first; sharp can't read it.
  *
@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { extname, join } from "node:path";
 import sharp from "sharp";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
+import { isPet, tagLeaf, TAG_GROUPS, type Tags } from "@markurtz/media-contract/tags";
 import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
@@ -107,6 +108,7 @@ export const readable = (file: string, dir: string, platform = process.platform)
 const CAMERA_TAGS = [
   "-IFD0:Make",
   "-IFD0:Model",
+  "-ExifIFD:LensMake",
   "-ExifIFD:LensModel",
   "-ExifIFD:FocalLength",
   "-ExifIFD:FNumber",
@@ -114,23 +116,45 @@ const CAMERA_TAGS = [
   "-ExifIFD:ISO",
 ];
 
+/** What a copy says beyond its file's facts, as its record has it. */
+export interface Published {
+  /** Where its license is set out, a web address. */
+  readonly license?: string | undefined;
+  /** Its tags by group, each a path as it leaves the files. */
+  readonly tags?: Tags | undefined;
+  /** The software it was edited in, as the site names it. */
+  readonly software?: string | undefined;
+}
+
+/** Each tag group's top keyword, as Lightroom's tree has it. */
+const GROUP_KEYWORDS = { who: "Who", what: "What", scene: "Scene" } as const;
+
 /**
- * The exiftool arguments that write what a web copy may say: the camera's tags copied from the
- * picture, the time, place and words from its facts, and who made it, its copyright and its
- * license. Nothing else is written.
- *
- * @param license Where its license is set out, a web address.
+ * The exiftool arguments for the tags: each path under its group's keyword, as Lightroom reads
+ * them back; each name once as a plain keyword; and the people named (pets aside).
  */
-export const publishedArgs = (source: string, facts: Facts, license?: string): string[] => {
-  const args = ["-tagsFromFile", source, ...CAMERA_TAGS];
+export const tagArgs = (tags: Tags | undefined): string[] => {
+  const paths = TAG_GROUPS.flatMap((g) => (tags?.[g] ?? []).map((path) => ({ g, path })));
+  const names = [...new Set(paths.map((t) => tagLeaf(t.path)))];
+  const people = [
+    ...new Set(paths.filter((t) => t.g === "who" && !isPet(t.path)).map((t) => tagLeaf(t.path))),
+  ];
+  return [
+    ...paths.map((t) => `-XMP-lr:HierarchicalSubject=${GROUP_KEYWORDS[t.g]}|${t.path}`),
+    ...names.map((n) => `-XMP-dc:Subject=${n}`),
+    ...people.map((n) => `-XMP-iptcExt:PersonInImage=${n}`),
+  ];
+};
+
+/**
+ * The exiftool arguments, in XMP, that a picture's and a film's copies share: the place, the
+ * words, who made it and its rights, the tags and the software.
+ */
+export const sharedArgs = (facts: Facts, more: Published = {}): string[] => {
+  const args: string[] = [];
   const put = (tag: string, value: string | undefined): void => {
     if (value !== undefined) args.push(`-${tag}=${value}`);
   };
-  if (facts.taken) {
-    put("ExifIFD:DateTimeOriginal", exifDate(facts.taken));
-    put("ExifIFD:SubSecTimeOriginal", hundredthsOf(facts.taken));
-    put("ExifIFD:OffsetTimeOriginal", facts.zone);
-  }
   put("XMP-photoshop:City", facts.town);
   put("XMP-photoshop:State", facts.state);
   put("XMP-photoshop:Country", facts.country);
@@ -140,12 +164,50 @@ export const publishedArgs = (source: string, facts: Facts, license?: string): s
   put("XMP-dc:Description", facts.caption);
   put("XMP-iptcCore:AltTextAccessibility", facts.alt);
   put("XMP-dc:Creator", facts.creator);
-  put("IFD0:Artist", facts.creator);
   put("XMP-photoshop:Credit", facts.credit);
   put("XMP-dc:Rights", facts.copyright);
+  put("XMP-xmpRights:WebStatement", more.license);
+  put("XMP-xmp:CreatorTool", more.software);
+  return [...args, ...tagArgs(more.tags)];
+};
+
+/**
+ * The exiftool arguments that write what a picture's web copy may say: the camera's tags copied
+ * from the picture, the time from its facts, and {@link sharedArgs}, with the EXIF the site's
+ * readers look for first. Nothing else is written.
+ */
+export const publishedArgs = (source: string, facts: Facts, more: Published = {}): string[] => {
+  const args = ["-tagsFromFile", source, ...CAMERA_TAGS];
+  const put = (tag: string, value: string | undefined): void => {
+    if (value !== undefined) args.push(`-${tag}=${value}`);
+  };
+  if (facts.taken) {
+    put("ExifIFD:DateTimeOriginal", exifDate(facts.taken));
+    put("ExifIFD:SubSecTimeOriginal", hundredthsOf(facts.taken));
+    put("ExifIFD:OffsetTimeOriginal", facts.zone);
+  }
+  put("IFD0:Artist", facts.creator);
   put("IFD0:Copyright", facts.copyright);
-  put("XMP-xmpRights:WebStatement", license);
-  return args;
+  put("IFD0:Software", more.software);
+  return [...args, ...sharedArgs(facts, more)];
+};
+
+/**
+ * Writes metadata into copies, which start with none.
+ *
+ * @param what The file the copies are of, for the error.
+ * @throws When exiftool can't write them.
+ */
+export const writeCopies = async (
+  tool: ExifTool,
+  what: string,
+  args: readonly string[],
+  files: readonly string[],
+): Promise<void> => {
+  // -m: a fresh copy has no EXIF yet, which exiftool would otherwise warn about.
+  const { err } = await tool.run(["-q", "-m", "-overwrite_original", ...args, ...files]);
+  if (/^Error/m.test(err))
+    throw new Error(`exiftool could not write ${what}'s copies: ${err.trim()}`);
 };
 
 /** A picture's web copies, made in a scratch folder. */
@@ -188,26 +250,22 @@ export const webCopies = async (input: string, dir: string): Promise<Copies> => 
  * @param file The picture.
  * @param facts Its facts, as the record will have them.
  * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
- * @param license Where its license is set out, a web address.
+ * @param more What else the record says of it: its license, tags and software.
  */
 export const makeCopies = async (
   tool: ExifTool,
   file: string,
   facts: Facts,
   dir: string,
-  license?: string,
+  more: Published = {},
 ): Promise<Copies> => {
   const input = readable(file, dir);
   const copies = await webCopies(input, dir);
-  // -m: sharp's WebP has no EXIF yet, which exiftool would otherwise warn about.
-  const { err } = await tool.run([
-    "-q",
-    "-m",
-    "-overwrite_original",
-    ...publishedArgs(input, facts, license),
-    ...copies.files.map((f) => f.file),
-  ]);
-  if (/^Error/m.test(err))
-    throw new Error(`exiftool could not write ${file}'s copies: ${err.trim()}`);
+  await writeCopies(
+    tool,
+    file,
+    publishedArgs(input, facts, more),
+    copies.files.map((f) => f.file),
+  );
   return copies;
 };

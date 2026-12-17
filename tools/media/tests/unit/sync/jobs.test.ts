@@ -223,7 +223,8 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const later = await syncNow([d]);
     const p = only(later.plan);
-    expect(steps(p)).toContainEqual(["details changed", 1, "a.jpg"]);
+    // New alt text is in the copies too, so they go up again.
+    expect(steps(p)).toContainEqual(["repaired", 1, "a.jpg"]);
     expect(steps(p)).toContainEqual(["missing", 3, "c.jpg"]);
     expect(p.notPassing).toEqual([4]);
     const r = record(ANT);
@@ -233,7 +234,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       [3, "c.jpg", "A penguin"],
       [4, "d.jpg", "A penguin"],
     ]);
-    expect(r.runs[0]).toMatchObject({ counts: { "details changed": 1, same: 1, missing: 1 } });
+    expect(r.runs[0]).toMatchObject({ counts: { repaired: 1, same: 1, missing: 1 } });
   });
 
   test("never sends a named person with no model release, even with gaps allowed", async () => {
@@ -386,6 +387,11 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
     setItem(ANT, { numbers: [2], caption: "Resting", tags: "what|ice" });
+    // The copies say the new caption and tag, so 02's go up again; then all is the same.
+    expect(only((await syncNow([d], { tagsMode: "keep" })).plan).counts).toEqual({
+      same: 2,
+      repaired: 1,
+    });
     expect(only((await syncNow([d], { tagsMode: "keep" })).plan).counts).toEqual({ same: 3 });
     expect(record(ANT).files[1]).toMatchObject({
       caption: "Resting",
@@ -608,7 +614,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
       "03/<v>/bench-plans.pdf",
       "04/<v>/leg.3mf",
     ]);
-    // A film's copies carry no metadata: no place, no time, no words.
+    // A film's copies say what the site shows, in XMP, and nothing else: no GPS, no QuickTime tags.
     const copy = join(
       site,
       "public/media",
@@ -619,7 +625,13 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
       ) as string,
     );
     const tags = tagsOf(copy, "-XMP:all", "-Keys:all", "-UserData:all", "-ItemList:all");
-    expect(Object.keys(tags).filter((k) => k !== "SourceFile")).toEqual([]);
+    expect(tags).toMatchObject({
+      "XMP-exif:DateTimeOriginal": "2024:12:28 10:30:00-03:00",
+      "XMP-photoshop:City": "Ushuaia",
+      "XMP-iptcCore:AltTextAccessibility": "Penguins on the shore",
+      "XMP-xmpRights:WebStatement": "https://creativecommons.org/licenses/by-nc/4.0/",
+    });
+    expect(Object.keys(tags).filter((k) => !/^(SourceFile|XMP-)/.test(k))).toEqual([]);
 
     // Nothing changed: all the same. A new name for a download is a new address.
     expect(only((await syncNow([d], { to: PROJECT })).plan).counts).toEqual({ same: 4 });
