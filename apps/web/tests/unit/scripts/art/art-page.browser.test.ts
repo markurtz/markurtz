@@ -150,6 +150,34 @@ describe("init", { tags: ["sanity"] }, () => {
     expect(writes).toEqual([]);
   });
 
+  test("a subject is measured when its first picture is set up, and only once", async () => {
+    const getBBox = Object.getOwnPropertyDescriptor(SVGGraphicsElement.prototype, "getBBox");
+    let measured = 0;
+    Object.defineProperty(SVGGraphicsElement.prototype, "getBBox", {
+      ...getBBox,
+      value(this: SVGGraphicsElement) {
+        // The measuring picture is the one parked off screen.
+        if (this instanceof SVGSVGElement && this.style.left === "-9999px") measured += 1;
+        return (getBBox?.value as () => DOMRect).call(this);
+      },
+    });
+    try {
+      Reflect.deleteProperty(window, "PageArt");
+      await import(
+        /* @vite-ignore */ `../../../../src/scripts/art/art-page.js?measure=${Date.now()}`
+      );
+      expect(measured).toBe(0);
+      mount("software").host.remove();
+      expect(measured).toBe(1);
+      mount("software").host.remove();
+      expect(measured).toBe(1);
+      mount("lab").host.remove();
+      expect(measured).toBe(2);
+    } finally {
+      Object.defineProperty(SVGGraphicsElement.prototype, "getBBox", getBBox as PropertyDescriptor);
+    }
+  });
+
   test("a picture that fails to mount is logged", async () => {
     const host = artHost({ "data-page-art": "studio" });
     const rig = art().ArtMotion.rig;
