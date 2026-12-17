@@ -19,8 +19,8 @@ import {
   type TagGroup,
 } from "@markurtz/media-contract/records";
 import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
+import { OWNER } from "@markurtz/media-contract/files";
 import type { Facts, FileInfo } from "../meta/facts.ts";
-import { OWNER } from "../meta/engine.ts";
 import { recordName, softwareName } from "../catalog/gear.ts";
 import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";

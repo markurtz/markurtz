@@ -78,3 +78,6 @@ export const versionOf = (m: {
     );
   return m.version;
 };
+
+/** The site's owner: who a file is by when it names no creator, and whose photos link to About. */
+export const OWNER = "Mark Kurtz";
