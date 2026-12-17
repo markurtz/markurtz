@@ -95,12 +95,19 @@ describe("bodyErrors and section", { tags: ["sanity"] }, () => {
 
 describe("needsTestReminder", { tags: ["sanity"] }, () => {
   test("source changes need a test change", () => {
-    expect(needsTestReminder([{ filename: "src/a.ts" }])).toBe(true);
+    expect(needsTestReminder([{ filename: "apps/web/src/a.ts" }])).toBe(true);
+    expect(needsTestReminder([{ filename: "apps/api/src/a.ts" }])).toBe(true);
+    expect(needsTestReminder([{ filename: "tools/media/src/a.ts" }])).toBe(true);
     expect(needsTestReminder([{ filename: "packages/icons/src/a.mjs" }])).toBe(true);
     expect(
-      needsTestReminder([{ filename: "src/a.ts" }, { filename: "tests/unit/a.test.ts" }]),
+      needsTestReminder([
+        { filename: "apps/web/src/a.ts" },
+        { filename: "apps/web/tests/unit/a.test.ts" },
+      ]),
     ).toBe(false);
-    expect(needsTestReminder([{ filename: "src/a.test.ts" }])).toBe(false);
+    expect(needsTestReminder([{ filename: "apps/web/src/a.test.ts" }])).toBe(false);
+    // The root has no src/ of its own any more.
+    expect(needsTestReminder([{ filename: "src/a.ts" }])).toBe(false);
     expect(needsTestReminder([{ filename: "docs/a.md" }, { filename: "scripts/a.ts" }])).toBe(
       false,
     );
@@ -134,7 +141,7 @@ describe("check", { tags: ["sanity"] }, () => {
     const out = tempDir();
     withEnv({ GITHUB_STEP_SUMMARY: `${out}/s.md` });
     const f = fake({ title: "feat: a", body: null, user: { login: "someone" } }, [
-      { filename: "src/a.ts" },
+      { filename: "apps/web/src/a.ts" },
     ]);
     await check(f.api, 1);
     expect(f.seen.failed[0]).toMatch(
@@ -146,7 +153,7 @@ describe("check", { tags: ["sanity"] }, () => {
     const good = fake({ title: "feat: a", body: GOOD, user: { login: "renovate[bot]" } });
     await check(good.api, 1);
     expect(good.seen.info).toHaveLength(1);
-    const quiet = fake({ title: "feat: a", body: GOOD }, [{ filename: "src/a.ts" }]);
+    const quiet = fake({ title: "feat: a", body: GOOD }, [{ filename: "apps/web/src/a.ts" }]);
     await check(quiet.api, 1);
     expect(quiet.seen).toEqual({ failed: [], notices: [expect.any(String)], info: [] });
   });

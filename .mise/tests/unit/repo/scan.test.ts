@@ -59,6 +59,18 @@ describe("the security scan", { tags: ["sanity"] }, () => {
     expect(JSON.parse(readIn(run.dir, "sarif/osv-scanner.sarif")).version).toBe("2.1.0");
   });
 
+  test("gitleaks reads the history HEAD reaches, every branch's only when asked, and the staged changes", () => {
+    const run = scan();
+    const log = readIn(run.dir, "gitleaks.log");
+    expect(log).toContain(
+      "git --config .config/gitleaks.toml --redact --no-banner --log-opts=HEAD --report-format sarif --report-path sarif/gitleaks.sarif .",
+    );
+    expect(log).toContain("git --pre-commit --staged --config .config/gitleaks.toml");
+    expect(log).toMatch(/^dir --config/m);
+    const daily = scan({}, { usage_sarif_dir: "", SECRETS_ALL_BRANCHES: "1" });
+    expect(readIn(daily.dir, "gitleaks.log")).toContain("--no-banner --log-opts=--all .");
+  });
+
   test("without --sarif-dir runs each scanner on its target", () => {
     const run = scan({}, { usage_sarif_dir: "", GH_TOKEN: "" });
     expect(run.code).toBe(0);

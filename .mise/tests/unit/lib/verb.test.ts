@@ -71,6 +71,53 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a --block that names no project fails, naming the ones there are", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: LISTING } },
+      { env: { usage_block: "repo wbe" }, args: ["task"], shell: BASH },
+    );
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain("error: --block wbe names no project; one of: apps icons");
+    expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
+  });
+
+  test("a SARIF folder is passed on in full, since each project runs in its own folder", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: "//:repo:task  The repo's" } },
+      { env: { usage_sarif_dir: "sarif" }, args: ["task"], shell: BASH },
+    );
+    expect(readIn(run.dir, "mise.log")).toContain(
+      `run --quiet //:repo:task --sarif-dir ${run.dir}/sarif`,
+    );
+  });
+
+  test("serve serves the site unless told otherwise, and named servers run side by side", () => {
+    const servers = [
+      "//apps/api:serve   The Worker",
+      "//apps/web:serve   The site",
+      "//apps/web:build   Another verb",
+    ].join("\n");
+    const site = runTask(TASK, { mise: { out: servers } }, { args: ["serve"], shell: BASH });
+    expect(site.code).toBe(0);
+    expect(readIn(site.dir, "mise.log").split("\n").slice(1)).toEqual([
+      "run --quiet //apps/web:serve",
+      "",
+    ]);
+    const both = runTask(
+      TASK,
+      { mise: { out: servers } },
+      { env: { usage_block: "api web" }, args: ["serve"], shell: BASH },
+    );
+    expect(both.code).toBe(0);
+    expect(readIn(both.dir, "mise.log").split("\n").slice(1).toSorted()).toEqual([
+      "",
+      "run --quiet //apps/api:serve",
+      "run --quiet //apps/web:serve",
+    ]);
+  });
+
   test("fails when a project's task fails, after running the rest", () => {
     const run = runTask(
       TASK,

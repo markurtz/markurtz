@@ -83,7 +83,7 @@ export const main = async (
         continue;
       }
       let kind = kindOf(address, res.headers.get("content-type") ?? "");
-      let body = Buffer.from(await res.arrayBuffer());
+      let body: Buffer = Buffer.from(await res.arrayBuffer());
       if (logoFrom.keep) {
         body = await markOf(
           kind === "svg" ? await sharp(body).png().toBuffer() : body,
