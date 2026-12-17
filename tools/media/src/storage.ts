@@ -123,6 +123,11 @@ export interface R2Options {
   readonly secretAccessKey: string;
   /** The bucket's public address, such as `https://media.example.com/`. */
   readonly publicUrl: string;
+  /**
+   * The Cache-Control each file is stored with. Default: a year, immutable, since a public copy's
+   * key carries its version. A private bucket's files (gallery.json is rewritten) pass another.
+   */
+  readonly cacheControl?: string;
   /** The S3 endpoint; defaults to the account's R2 endpoint. Tests point it at a fake. */
   readonly endpoint?: string;
   /** The fetch to use; tests pass a fake. */
@@ -197,7 +202,7 @@ export const signS3 = (o: {
   );
   const query = [...o.url.searchParams]
     .map(([k, v]) => [enc(k), enc(v)] as const)
-    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    .toSorted(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
   const canonical = [
     o.method,
     o.url.pathname
@@ -218,7 +223,16 @@ export const signS3 = (o: {
   };
 };
 
-/** The R2 driver: the public bucket, through its S3 API. */
+/** Lets go of a response's body that won't be read, so its connection is freed. */
+const discard = async (res: Response): Promise<void> => {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // Already read or gone: nothing holds the connection.
+  }
+};
+
+/** The R2 driver: a bucket, through its S3 API. */
 export const r2Storage = (o: R2Options): Storage => {
   const endpoint = (o.endpoint ?? `https://${o.accountId}.r2.cloudflarestorage.com`).replace(
     /\/$/,
@@ -270,6 +284,8 @@ export const r2Storage = (o: R2Options): Storage => {
         // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
         const res = await once(method, url, body, headers);
         if ((res.status !== 429 && res.status < 500) || attempt === ATTEMPTS) return res;
+        // oxlint-disable-next-line no-await-in-loop -- the failed answer goes before the next try
+        await discard(res);
       } catch (error) {
         if (attempt === ATTEMPTS) throw error;
       }
@@ -283,24 +299,28 @@ export const r2Storage = (o: R2Options): Storage => {
     async put(key, body, type) {
       const res = await call("PUT", `/${checkKey(key)}`, body, {
         "content-type": type,
-        "cache-control": "public, max-age=31536000, immutable",
+        "cache-control": o.cacheControl ?? "public, max-age=31536000, immutable",
       });
       if (!res.ok) throw new Error(`R2 put ${key} failed: ${res.status} ${await res.text()}`);
+      await discard(res);
     },
     async has(key) {
       const res = await call("HEAD", `/${checkKey(key)}`);
+      await discard(res);
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`R2 head ${key} failed: ${res.status}`);
       return true;
     },
     async read(key) {
       const res = await call("GET", `/${checkKey(key)}`);
+      if (!res.ok) await discard(res);
       if (res.status === 404) return undefined;
       if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
       return res.text();
     },
     async bytes(key) {
       const res = await call("GET", `/${checkKey(key)}`);
+      if (!res.ok) await discard(res);
       if (res.status === 404) return undefined;
       if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
       return new Uint8Array(await res.arrayBuffer());
@@ -314,7 +334,10 @@ export const r2Storage = (o: R2Options): Storage => {
           ...(token ? { "continuation-token": token } : {}),
         });
         const res = await call("GET", "", "", {}, `?${q}`);
-        if (!res.ok) throw new Error(`R2 list failed: ${res.status}`);
+        if (!res.ok) {
+          await discard(res);
+          throw new Error(`R2 list failed: ${res.status}`);
+        }
         const xml = await res.text();
         const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => unescapeXml(m[1] ?? ""));
         const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
@@ -329,6 +352,7 @@ export const r2Storage = (o: R2Options): Storage => {
       const res = await call("DELETE", `/${checkKey(key)}`);
       if (!res.ok && res.status !== 404)
         throw new Error(`R2 delete ${key} failed: ${res.status} ${await res.text()}`);
+      await discard(res);
     },
     url: (key) => `${publicUrl}${checkKey(key)}`,
   };

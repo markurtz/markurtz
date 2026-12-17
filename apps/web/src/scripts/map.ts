@@ -45,7 +45,20 @@ const initOne = (fig: HTMLElement): void => {
     }
   };
 
+  /** Where the pin last focused sat, for the focus to come back near it. */
+  let last: [number, number] | undefined;
+  layer.addEventListener("focusin", (e) => {
+    if (e.target instanceof SVGElement && e.target.dataset["x"]) last = at(e.target);
+  });
+
   const draw = (): void => {
+    // The pin that has the focus may be redrawn as a group or split, and Zoom back out may hide:
+    // the focus then moves to the pin nearest where it was.
+    const focused = document.activeElement as SVGElement | HTMLElement | null;
+    const fromOut = focused !== null && focused === out;
+    const onPin = focused !== null && layer.contains(focused);
+    // From Zoom back out, the pin nearest the one last focused.
+    const keep = onPin ? at(focused as SVGElement) : fromOut ? last : undefined;
     svg.setAttribute("viewBox", view.join(" "));
     const k = view[2] / (svg.clientWidth || 1200);
     nib(k);
@@ -99,11 +112,22 @@ const initOne = (fig: HTMLElement): void => {
     }
     // One Tab stop for every pin; the arrow keys move between them.
     const stops = $$<SVGElement>(".smap-pin:not([display])", layer);
-    stops.forEach((p, i) => p.setAttribute("tabindex", i === 0 ? "0" : "-1"));
+    let stop = stops[0];
+    if (keep) {
+      const gap = (p: SVGElement): number => Math.hypot(at(p)[0] - keep[0], at(p)[1] - keep[1]);
+      stop = stops.reduce((a, b) => (gap(b) < gap(a) ? b : a), stop as SVGElement);
+    }
+    for (const p of stops) p.setAttribute("tabindex", p === stop ? "0" : "-1");
     if (out) out.hidden = view.join() === home.join();
+    // Only a focus the redraw took away moves: Zoom back out keeps it while it still shows.
+    if ((onPin && !layer.contains(document.activeElement)) || (fromOut && out?.hidden))
+      stop?.focus();
   };
 
+  /** The zoom running, if any: a new one takes over from where it has got to. */
+  let frame = 0;
   const go = (to: View): void => {
+    cancelAnimationFrame(frame);
     const from = [...view] as View;
     if (reducedMotion()) {
       view = to;
@@ -117,10 +141,10 @@ const initOne = (fig: HTMLElement): void => {
       view = from.map((v, i) => v + ((to[i] as number) - v) * e) as View;
       svg.setAttribute("viewBox", view.join(" "));
       nib(view[2] / (svg.clientWidth || 1200));
-      if (f < 1) requestAnimationFrame(step);
+      if (f < 1) frame = requestAnimationFrame(step);
       else draw();
     };
-    requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
   };
 
   const zoomTo = (pts: readonly [number, number][]): void => {
@@ -152,13 +176,27 @@ const initOne = (fig: HTMLElement): void => {
     next?.focus();
   });
   out?.addEventListener("click", () => go([...home]));
-  addEventListener("resize", draw);
-  // A map in a hidden tab is laid out again once it shows, at its real width.
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => draw()).observe(svg);
+  // The map is drawn again at each new width, also in a hidden tab once it shows; a map a tab band
+  // has taken away stops listening.
+  const stopped = new AbortController();
+  const redraw = (): void => {
+    if (fig.isConnected) draw();
+    else stopped.abort();
+  };
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(redraw);
+    watch.observe(svg);
+    stopped.signal.addEventListener("abort", () => watch.disconnect());
+  } else addEventListener("resize", redraw, { signal: stopped.signal });
+  document.addEventListener("astro:after-swap", redraw, { signal: stopped.signal });
   draw();
 };
 
-/** Wires every map on the page. */
+/** Wires every map on the page, each once. */
 export const initMaps = (): void => {
-  for (const fig of $$("[data-map]")) initOne(fig);
+  for (const fig of $$("[data-map]")) {
+    if (fig.dataset["mapWired"] !== undefined) continue;
+    fig.dataset["mapWired"] = "";
+    initOne(fig);
+  }
 };

@@ -196,7 +196,8 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     expect(sign("https://s.test/b/it's (1)*.webp?b=2&a=1")).toBe(
       sign("https://s.test/b/it%27s%20%281%29%2A.webp?a=1&b=2"),
     );
-    expect(sign("https://s.test/b/k?a=1&a=1")).toBe(sign("https://s.test/b/k?a=1&a=1"));
+    // A key given twice is sorted by its values too.
+    expect(sign("https://s.test/b/k?a=2&a=1")).toBe(sign("https://s.test/b/k?a=1&a=2"));
   });
 
   test.each([
@@ -212,6 +213,37 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     ["delete", (s: Storage) => s.delete("a.webp"), "R2 delete a.webp failed: 500 nope"],
   ])("a failed %s says so, with its status", async (_name, call, message) => {
     await expect(call(answering(500))).rejects.toThrow(message);
+  });
+
+  test("every answer's body is read or let go, and the bucket's Cache-Control is kept", async () => {
+    const cancelled: string[] = [];
+    const sent: Record<string, string>[] = [];
+    let status = 503;
+    const s = r2Storage({
+      accountId: "acct",
+      bucket: "b",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      publicUrl: "https://m.test",
+      cacheControl: "private, no-store",
+      fetch: async (_url, init) => {
+        sent.push(init?.headers as Record<string, string>);
+        const answer = status;
+        status = answer === 503 ? 404 : 200;
+        if (answer === 200) return new Response(null, { status: 200 });
+        const body = new ReadableStream({
+          cancel: () => {
+            cancelled.push(String(answer));
+          },
+        });
+        return new Response(body, { status: answer });
+      },
+      sleep: async () => undefined,
+    });
+    expect(await s.read("a.json")).toBeUndefined();
+    expect(cancelled).toEqual(["503", "404"]);
+    await s.put("a.json", new Uint8Array([1]), "application/json");
+    expect(sent.at(-1)?.["cache-control"]).toBe("private, no-store");
   });
 
   test("a missing file is no error to head or delete, and the public URL gains its slash", async () => {

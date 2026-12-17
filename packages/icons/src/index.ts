@@ -9,8 +9,9 @@
  * @module
  */
 
+import { createHash } from "node:crypto";
 import { ALIASES } from "./aliases.ts";
-import { glyph, SOURCES } from "./render.ts";
+import { glyph, resolve, SOURCES } from "./render.ts";
 import type { Category, IconSize, Source } from "./types.ts";
 
 export { ALIASES } from "./aliases.ts";
@@ -63,6 +64,24 @@ export const icon = (name: string, label = "", size: IconSize = "sm"): string =>
   } focusable="false">${glyph(name, size)}</svg>`;
 
 /**
+ * One icon drawn from the sprite: the page holds only a `<use>` reference, and the browser fetches
+ * and caches the sprite once for every page. Decorative unless a label is given.
+ *
+ * @param name Glyph or alias name.
+ * @param label Accessible name; empty for decorative icons.
+ * @param href The sprite's address, as the site serves it.
+ * @returns The SVG markup.
+ * @throws On a name the library does not have.
+ */
+export const iconUse = (name: string, label: string, href: string): string => {
+  const key = resolve(name);
+  if (!SOURCES[key]) throw new Error(`Unknown icon: ${name}`);
+  return `<svg class="icon icon-${name}" viewBox="0 0 24 24" width="20" height="20" ${
+    label ? `role="img" aria-label="${attr(label)}"` : 'aria-hidden="true"'
+  } focusable="false"><use href="${attr(href)}#${key}"/></svg>`;
+};
+
+/**
  * One icon as a standalone SVG file.
  *
  * @param name Glyph or alias name.
@@ -80,5 +99,12 @@ export const svgFile = (name: string, size: IconSize = "sm"): string =>
  */
 export const sprite = (size: IconSize = "sm"): string =>
   `<svg xmlns="http://www.w3.org/2000/svg">${GLYPH_NAMES.map(
-    (name) => `<symbol id="${name}" viewBox="0 0 24 24">${glyph(name, size)}</symbol>`,
+    (name) =>
+      `<symbol id="${name}" viewBox="0 0 24 24" overflow="visible">${glyph(name, size)}</symbol>`,
   ).join("")}</svg>\n`;
+
+/**
+ * The sprite's path under the site: with the bundled files in `_astro/`, named by a hash of its
+ * content so a changed sprite gets a new address and a cached one is never stale.
+ */
+export const SPRITE_FILE = `_astro/icons.${createHash("sha256").update(sprite()).digest("hex").slice(0, 10)}.svg`;

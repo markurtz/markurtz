@@ -98,6 +98,21 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     expect(mains?.querySelector(":scope > h2")?.textContent).toBe("Mains");
   });
 
+  test("a year with more cards than the stylesheet names gives each its place for a phone", () => {
+    const box = document.createElement("div");
+    const items = Array.from({ length: 24 }, (_, i) => card(`c${i}`, 2022, i % 5 === 0 ? 3 : 1));
+    refitTimeline(box, items, TIME);
+    const places = [...box.querySelectorAll<HTMLElement>("section li")].map((li) => [
+      li.dataset["o"],
+      li.style.getPropertyValue("--o"),
+    ]);
+    expect(places).toHaveLength(24);
+    for (const [o, v] of places) expect(v).toBe(o);
+    expect(places.map(([o]) => Number(o)).toSorted((x, y) => x - y)).toEqual(
+      Array.from({ length: 24 }, (_, i) => i),
+    );
+  });
+
   test("an even list keeps every item a third, three to a row", () => {
     const box = document.createElement("div");
     refitTimeline(box, [card("a", 1, 3), card("b", 1), card("c", 1, 2), card("d", 1)], TIME, true);

@@ -11,7 +11,7 @@
  */
 
 import { $, $$ } from "./dom";
-import { initRecipeCook } from "./cook";
+import { initRecipeCook, store, storedText } from "./cook";
 import { uiText } from "./strings";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 import { clampScale, parseScale, plain, scaleCount, scaleForServings } from "../lib/recipe-scale";
@@ -65,18 +65,14 @@ const initOne = (root: HTMLElement): void => {
   const servingsText = servingsFact?.textContent?.trim() ?? "";
   let state: State = { scale: 1, system: "us", swaps: {} };
   try {
-    state = { ...state, ...(JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<State>) };
+    state = { ...state, ...(JSON.parse(storedText(key) ?? "{}") as Partial<State>) };
   } catch {
     // A bad saved value starts over.
   }
   state.scale = clampScale(Number(state.scale) || 1);
-  const save = (): void => {
-    try {
-      localStorage.setItem(key, JSON.stringify(state));
-    } catch {
-      // Private windows may refuse; the page still works.
-    }
-  };
+  // Where the browser won't store them (a private window), the choices stay for this visit, and
+  // the dock still reads them.
+  const save = (): void => store(key, state);
   const say = (text: string): void => {
     if (live) live.textContent = text;
   };
@@ -145,8 +141,10 @@ const initOne = (root: HTMLElement): void => {
       b.setAttribute("aria-pressed", String(Number(b.dataset["rcScale"]) === state.scale));
     for (const b of $$<HTMLButtonElement>("[data-rc-units]", root))
       b.setAttribute("aria-pressed", String(b.dataset["rcUnits"] === state.system));
-    for (const sel of $$<HTMLSelectElement>("[data-rc-swap]", root))
-      sel.value = String(state.swaps[sel.dataset["rcSwap"] ?? ""] ?? "");
+    for (const sel of $$<HTMLSelectElement>("[data-rc-swap]", root)) {
+      const n = state.swaps[sel.dataset["rcSwap"] ?? ""] ?? -1;
+      sel.value = n >= 0 ? String(n) : "";
+    }
   };
 
   /** Says the scale and servings now, for a screen reader. */
@@ -196,7 +194,9 @@ const initOne = (root: HTMLElement): void => {
     sel.hidden = false;
     sel.addEventListener("change", () => {
       const i = sel.dataset["rcSwap"] ?? "";
-      state.swaps[i] = sel.value === "" ? -1 : Number(sel.value);
+      // The recipe's own ingredient is no swap at all, so nothing is kept for it.
+      if (sel.value === "") delete state.swaps[i];
+      else state.swaps[i] = Number(sel.value);
       save();
       render();
     });

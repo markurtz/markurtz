@@ -45,5 +45,5 @@ export const manifest = {
 
 export const GET: APIRoute = () =>
   new Response(`${JSON.stringify(manifest, null, 2)}\n`, {
-    headers: { "content-type": "application/manifest+json" },
+    headers: { "content-type": "application/manifest+json; charset=utf-8" },
   });

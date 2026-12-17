@@ -184,9 +184,11 @@ const sentence = (host, known) => {
  */
 export const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
   const lines = [];
+  // GitHub's runner hosts are blocked on every job, passing or not: never the failure's cause.
+  const blocked = hosts.filter((h) => h.known !== RUNNER);
   if (status === "failure") {
-    if (mode === "block" && hosts.length)
-      for (const h of hosts) {
+    if (mode === "block" && blocked.length)
+      for (const h of blocked) {
         const fix = advice(h.host, h.known);
         lines.push(
           command(

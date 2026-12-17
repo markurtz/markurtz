@@ -13,6 +13,7 @@ import {
   RATIO_MIN,
   RATIO_STEPS,
   gridClass,
+  gridSizes,
   ratioClass,
 } from "../../../src/lib/gallery";
 import { csp } from "../../../src/lib/layout";
@@ -91,5 +92,10 @@ describe("gridClass", { tags: ["sanity"] }, () => {
   test("every class it gives has a rule in the stylesheet", () => {
     const css = readFileSync("src/styles/site/11-studio.css", "utf8");
     for (const c of ["pg-2", "pg-3", "pg-p", "pg-l"]) expect(css).toContain(`.${c}`);
+  });
+  test("a grid photo asks for the width of the columns it spans", () => {
+    expect(gridSizes(1.5)).toBe("(max-width: 600px) 50vw, (min-width: 1200px) 379px, 34vw");
+    expect(gridSizes(2 / 3, 2)).toBe("(max-width: 600px) 100vw, (min-width: 1200px) 757px, 67vw");
+    expect(gridSizes(1.5, 3)).toBe("(max-width: 600px) 100vw, (min-width: 1200px) 1136px, 100vw");
   });
 });

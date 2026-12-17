@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A stand-in for the Workers runtime's HTMLRewriter, over jsdom, with what the Worker uses of it:
-// reading and setting attributes, removing an element and appending HTML. The integration tests
+// reading and setting attributes, removing an element and adding HTML at either end. The integration tests
 // run the real one.
 import { JSDOM } from "jsdom";
 import { onTestFinished, vi } from "vitest";
@@ -13,6 +13,7 @@ interface Handler {
     setAttribute(name: string, value: string): void;
     remove(): void;
     append(html: string, options: { html: boolean }): void;
+    prepend(html: string, options: { html: boolean }): void;
   }): void;
 }
 
@@ -36,6 +37,7 @@ class FakeRewriter {
               setAttribute: (name, value) => el.setAttribute(name, value),
               remove: () => el.remove(),
               append: (html) => el.insertAdjacentHTML("beforeend", html),
+              prepend: (html) => el.insertAdjacentHTML("afterbegin", html),
             });
         controller.enqueue(new TextEncoder().encode(dom.serialize()));
         controller.close();

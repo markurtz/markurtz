@@ -188,6 +188,10 @@ describe("api", { tags: ["sanity"] }, () => {
       http.get("https://api.github.com/boom", () => new HttpResponse("down", { status: 500 })),
     );
     await expect(api("GET", "/boom")).rejects.toThrow("GET /boom: 500 down");
+    server.use(
+      http.get("https://api.github.com/old", () => new HttpResponse("bad", { status: 401 })),
+    );
+    await expect(api("GET", "/old")).rejects.toThrow("GET /old: 401: GitHub refused the token");
   });
 });
 
@@ -307,6 +311,23 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     expect(await main("drift")).toBe(0);
     expect(printed.log.join("\n")).toMatch(
       /skipped repository: [^\n]*allow_squash_merge[^\n]*: the token may not read them/,
+    );
+  });
+
+  test("a token that may touch no setting fails, for drift and apply alike", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    fakeGitHub();
+    server.use(http.all("https://api.github.com/*", () => new HttpResponse("", { status: 403 })));
+    expect(await main("drift")).toBe(1);
+    expect(printed.error).toContain(
+      "settings: the token may not read any setting, so nothing was compared",
+    );
+    expect(await main("apply")).toBe(1);
+    expect(printed.error.at(-1)).toBe(
+      "settings: the token may not write any setting, so nothing was applied",
     );
   });
 

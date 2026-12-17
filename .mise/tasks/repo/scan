@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Scan for secrets, vulnerable tools and dependencies, and workflow issues"
-#USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports (osv-scanner.sarif, zizmor.sarif) into <dir>"
+#USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports (gitleaks.sarif, osv-scanner.sarif, zizmor.sarif) into <dir>"
 #USAGE flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml"
 #
-# gitleaks over git history and the files not yet committed; mise audit over the
+# gitleaks over the history HEAD reaches (every branch's with SECRETS_ALL_BRANCHES=1, as
+# the daily scan runs it, so a stale branch's finding is reported there without turning
+# every pull request red), the staged changes and the files not yet committed; mise audit over the
 # tool pins (fails on an advisory with a fix, or of high or critical severity);
 # osv-scanner over every lockfile; zizmor over the workflows (online audits need
 # GH_TOKEN). SECURITY_OFFLINE=1 skips the scanners that need the network.
@@ -35,6 +37,10 @@ secrets_uncommitted() {
 		if [ -f "$path" ]; then printf '%s\0' "$path"; fi
 	done | tar --null -T - -cf - | tar -xf - -C "$work"
 	gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$work"
+	# What is staged, as the next commit will hold it, even where the file has changed since.
+	if git rev-parse --verify --quiet HEAD >/dev/null; then
+		gitleaks git --pre-commit --staged --config .config/gitleaks.toml --redact --no-banner .
+	fi
 }
 
 # tools: mise audit, failing on an advisory with a fix or of high or critical
@@ -99,7 +105,13 @@ PY
 }
 
 if git rev-parse --verify --quiet HEAD >/dev/null; then
-	step secrets gitleaks git --config .config/gitleaks.toml --redact --no-banner .
+	secrets=(gitleaks git --config .config/gitleaks.toml --redact --no-banner)
+	if [ "${SECRETS_ALL_BRANCHES:-0}" = "1" ]; then secrets+=(--log-opts=--all); else secrets+=(--log-opts=HEAD); fi
+	if [ -n "$sarif_dir" ]; then
+		mkdir -p "$sarif_dir"
+		secrets+=(--report-format sarif --report-path "$sarif_dir/gitleaks.sarif")
+	fi
+	step secrets "${secrets[@]}" .
 fi
 step "secrets (uncommitted)" secrets_uncommitted
 

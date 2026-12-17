@@ -186,6 +186,22 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(changesOf(given, "b.jpg").taken).toBe("2024-12-24 10:35:00");
   });
 
+  test("a video that kept only UTC, given a zone, is moved with the camera clock", async () => {
+    const d = scratch();
+    const zoned = { "ExifIFD:OffsetTimeOriginal": "-03:00" };
+    const files = [
+      await picture(d, "a.jpg", { ...time("2024:12:24 12:05:00"), ...zoned }),
+      await picture(d, "b.jpg", { ...time("2024:12:24 12:35:00"), ...zoned }),
+      video(d, "v.mov", { "QuickTime:CreateDate": "2024:12:24 15:20:00" }),
+    ];
+    const plan = await fix(files, { track: TRACK, zone: "-03:00" });
+    expect(changesOf(plan, "v.mov")).toMatchObject({
+      taken: "2024-12-24 10:20:00",
+      zone: "-03:00",
+    });
+    expect(changesOf(plan, "a.jpg").taken).toBe("2024-12-24 10:05:00");
+  });
+
   test("a zone, a shift, neighbors and a town by name, in that order", async () => {
     const d = scratch();
     const placed = {

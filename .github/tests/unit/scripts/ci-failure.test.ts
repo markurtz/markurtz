@@ -25,7 +25,9 @@ const fake = ({
   event = "push",
   sha = "a".repeat(40),
   head = "a".repeat(40),
+  ref = "refs/heads/main",
 } = {}) => {
+  const branches: string[] = [];
   const writes: [string, Record<string, unknown>][] = [];
   const notices: string[] = [];
   const lists = new Map<unknown, unknown[]>();
@@ -43,7 +45,10 @@ const fake = ({
     actions: { listJobsForWorkflowRun: () => undefined },
     repos: {
       get: async () => ({ data: { default_branch: "main" } }),
-      getBranch: async () => ({ data: { commit: { sha: head } } }),
+      getBranch: async (a: { branch: string }) => {
+        branches.push(a.branch);
+        return { data: { commit: { sha: head } } };
+      },
     },
   };
   lists.set(rest.issues.listForRepo, issues);
@@ -59,13 +64,13 @@ const fake = ({
       runNumber: 7,
       eventName: event,
       sha,
-      ref: "refs/heads/main",
+      ref,
     },
     core: { notice: (m: string) => void notices.push(m) },
   };
   const out = tempDir();
   withEnv({ GITHUB_STEP_SUMMARY: `${out}/summary.md` });
-  return { api, writes, notices, summary: () => readIn(out, "summary.md") };
+  return { api, writes, notices, branches, summary: () => readIn(out, "summary.md") };
 };
 
 const ISSUE: Issue = {
@@ -164,6 +169,23 @@ describe("report", { tags: ["sanity"] }, () => {
     });
     await report(behind.api, { status: "success" });
     expect(behind.notices[0]).toBe("Kept #3 open: aaaaaaa is behind main at bbbbbbb.");
+    // A release branch's push is checked against its own tip, and closes the issue there.
+    const release = fake({
+      issues: [ISSUE],
+      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
+      ref: "refs/heads/release/0.4",
+    });
+    await report(release.api, { status: "success" });
+    expect(release.branches).toEqual(["release/0.4"]);
+    expect(release.writes.map(([kind]) => kind)).toEqual(["comment", "update"]);
+    // A tag's push has no branch: main's tip.
+    const tag = fake({
+      issues: [ISSUE],
+      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
+      ref: "refs/tags/v1",
+    });
+    await report(tag.api, { status: "success" });
+    expect(tag.branches).toEqual(["main"]);
     const schedule = fake({
       issues: [ISSUE],
       jobs: [{ name: "CI / Test (web)", conclusion: "success" }],

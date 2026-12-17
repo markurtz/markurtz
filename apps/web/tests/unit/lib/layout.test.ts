@@ -22,12 +22,11 @@ const layoutWith = async (vars: Record<string, string | undefined>): Promise<Lay
   return import("../../../src/lib/layout");
 };
 
-describe("scriptHash and styleHash", { tags: ["sanity"] }, () => {
+describe("scriptHash", { tags: ["sanity"] }, () => {
   test("the CSP source is the script's base64 SHA-256", async () => {
     const l = await layoutWith({});
     const want = `'sha256-${createHash("sha256").update(l.THEME_SCRIPT).digest("base64")}'`;
     expect(l.scriptHash(l.THEME_SCRIPT)).toBe(want);
-    expect(l.styleHash(l.THEME_SCRIPT)).toBe(want);
   });
 });
 
@@ -67,15 +66,23 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
     expect(l.csp("private")).not.toContain("wasm-unsafe-eval");
   });
 
-  test.each([{}, { PUBLIC_CF_ANALYTICS_TOKEN: "ffffffffffffffffffffffffffffffff", PROD: "1" }])(
-    "the two differ in 'wasm-unsafe-eval' alone (%o)",
-    async (vars) => {
-      const l = await layoutWith(vars);
-      expect(l.csp("public").replace(" 'wasm-unsafe-eval'", "")).toBe(l.csp("private"));
-      expect(l.csp("public").match(/wasm-unsafe-eval/g)).toHaveLength(1);
-      expect(l.csp("public")).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
-    },
-  );
+  test("the two differ in 'wasm-unsafe-eval' alone", async () => {
+    const l = await layoutWith({});
+    expect(l.csp("public").replace(" 'wasm-unsafe-eval'", "")).toBe(l.csp("private"));
+    expect(l.csp("public").match(/wasm-unsafe-eval/g)).toHaveLength(1);
+    expect(l.csp("public")).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
+  });
+
+  test("only a public page lets the production beacon load and report", async () => {
+    const l = await layoutWith({
+      PUBLIC_CF_ANALYTICS_TOKEN: "ffffffffffffffffffffffffffffffff",
+      PROD: "1",
+    });
+    expect(l.counted("public")).toBe(true);
+    expect(l.counted("private")).toBe(false);
+    expect(l.csp("public")).toContain("cloudflareinsights.com");
+    expect(l.csp("private")).not.toContain("cloudflareinsights.com");
+  });
 });
 
 describe("cspKindOf", { tags: ["sanity"] }, () => {

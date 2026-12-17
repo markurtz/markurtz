@@ -21,7 +21,7 @@ import {
 } from "../../../src/lib/machine";
 import { routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
-import { PRIVATE_PATHS, csp } from "../../../src/lib/layout";
+import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
@@ -78,7 +78,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(all.split("\n")[0]).toBe("/*");
     expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
-    expect(all).toContain(`Content-Security-Policy: ${csp("public")}\n`);
+    expect(all).toContain(`Content-Security-Policy: ${sentCsp("public")}\n`);
     expect(all).not.toContain("X-Robots-Tag");
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
     expect(headers(true).split("\n\n")[0]).toContain("X-Robots-Tag: noindex");
@@ -128,7 +128,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
       const lines = (blocks[at] ?? "").split("\n").slice(1);
       expect(lines.slice(0, 2)).toEqual([
         "  ! Content-Security-Policy",
-        `  Content-Security-Policy: ${csp("private")}`,
+        `  Content-Security-Policy: ${sentCsp("private")}`,
       ]);
       expect(lines.slice(2)).toEqual(["  ! Referrer-Policy", "  Referrer-Policy: no-referrer"]);
     }
@@ -143,11 +143,17 @@ describe("machine files", { tags: ["sanity"] }, () => {
     ["/s/a-token", "private"],
   ] as const)("%s answers with only the %s CSP", (path, kind) => {
     const sent = headersFor(headers(false), path);
-    expect(sent.get("content-security-policy")).toBe(csp(kind));
+    expect(sent.get("content-security-policy")).toBe(`${csp(kind)}; frame-ancestors 'none'`);
     expect(sent.get("strict-transport-security")).toBe(HSTS);
     expect(sent.get("referrer-policy")).toBe(
       kind === "private" ? "no-referrer" : "strict-origin-when-cross-origin",
     );
+  });
+
+  test("any site may frame an embed, whose header keeps the public policy for a missing one's 404", () => {
+    const sent = headersFor(headers(false), "/embed/studio/albums/antarctica/1/");
+    expect(sent.get("content-security-policy")).toBe(`${csp("public")}; frame-ancestors *`);
+    expect(sent.get("content-security-policy")).not.toContain(", ");
   });
 
   test("without its detach line, a private rule would add a second policy to the public one", () => {

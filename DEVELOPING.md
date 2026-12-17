@@ -42,7 +42,7 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 | Verify    | `mise run test`   | Tests by type and level: every type at sanity by default (see [Testing](#testing))                                                                                                                                                                                                                                                                                                                        |
 | Verify    | `mise run scan`   | Secret, tool, dependency, workflow and license scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed                                                                                                                                                                                        |
 | Build     | `mise run build`  | Builds the site into `apps/web/dist/` for `/`; `--target dev` builds for `/dev/` and `--target pr-<n>` for `/pr-<n>/`                                                                                                                                                                                                                                                                                     |
-| Build     | `mise run serve`  | Runs the site's dev server with live reload                                                                                                                                                                                                                                                                                                                                                               |
+| Build     | `mise run serve`  | Runs the site's dev server with live reload; `--block api` runs the client Worker, and `--block web --block api` both side by side                                                                                                                                                                                                                                                                        |
 | Build     | `mise run check`  | The quick check: `format --check`, `lint` and `test --unit --smoke`. The commit hook runs `check --changed`                                                                                                                                                                                                                                                                                               |
 
 File paths limit `format`, `lint` and `check`, such as `mise run format README.md`. `--changed` limits them to the tracked files that differ from `HEAD`, and `test` to the tests related to them. `--block <name>` (repeatable) runs one block's part of any verb, down its tiers, such as `mise run lint --block web`; CI runs each block this way. Every block task takes its verb's whole flag set and ignores the flags that mean nothing to it.
@@ -62,7 +62,7 @@ The tasks run in three tiers. A root verb runs the same-named task of `repo` and
 | `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
 | `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                         | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
 
-Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`, `mise run //apps/web:logos`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
+Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
 
 Key locations:
 
@@ -138,7 +138,7 @@ Every merge to `main` plans the account against `main`'s `infra/` and applies th
 
 1. **Create the state bucket.** In R2, create a bucket named `markurtz-tofu-state` (Standard storage, automatic location) with no public address. `infra/storage.tf` imports it on the first apply.
 
-2. **Make a token for the state bucket.** In R2, Manage API tokens, create an API token with **Object Read & Write** on **`markurtz-tofu-state` only**. Copy its Access Key ID and Secret Access Key.
+2. **Make two tokens for the state bucket.** In R2, Manage API tokens, create two API tokens, each on **`markurtz-tofu-state` only**: _State write_ with **Object Read & Write**, for the apply, and _State read_ with **Object Read only**, for every plan. A plan never takes the state's lock, so it needs no write once the state exists; on a new, empty bucket, make the first plan and apply with State write. Copy each one's Access Key ID and Secret Access Key.
 
 3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
    - _Plan_ (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
@@ -150,11 +150,11 @@ Every merge to `main` plans the account against `main`'s `infra/` and applies th
    ```bash
    CLOUDFLARE_ACCOUNT_ID=<account id>
    CLOUDFLARE_API_TOKEN=<the plan token>
-   TOFU_STATE_ACCESS_KEY_ID=<state access key id>
-   TOFU_STATE_SECRET_ACCESS_KEY=<state secret access key>
+   TOFU_STATE_ACCESS_KEY_ID=<state read access key id>
+   TOFU_STATE_SECRET_ACCESS_KEY=<state read secret access key>
    ```
 
-   The apply and deploy tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
+   The apply, deploy and state write tokens go only to GitHub ([.github/SECRETS.md](.github/SECRETS.md)).
 
 ### Switch on domains and routes
 

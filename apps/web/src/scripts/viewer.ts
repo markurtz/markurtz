@@ -178,10 +178,13 @@ export const initViewer = (): void => {
     const cap = esc(caption);
     const frame = (it: ViewItem): string =>
       it.kind === "film"
-        ? `<video controls playsinline preload="none" poster="${esc(it.thumb)}" src="${esc(it.src)}" aria-label="${esc(uiText("viewer.filmOf", { caption }))}"></video>`
+        ? `<video controls playsinline preload="none" poster="${esc(it.thumb)}" src="${esc(it.src)}" aria-label="${esc(it.alt || uiText("viewer.filmOf", { caption }))}"></video>`
         : `<img data-src="${esc(it.src)}" alt="${esc(it.alt as string)}" width="${esc(it.w ?? "")}" height="${esc(it.h ?? "")}">`;
     const name = (it: ViewItem, i: number): string =>
-      it.kind === "film" ? uiText("viewer.film") : uiText("viewer.photo", { n: i + 1 - offset });
+      // A client gallery's films are numbered tiles, each named by its own alt text.
+      it.kind === "film"
+        ? it.alt || uiText("viewer.film")
+        : uiText("viewer.photo", { n: i + 1 - offset });
     const thumb = (it: ViewItem, i: number): string =>
       `<li><button type="button" data-go="${i}" aria-label="${esc(name(it, i))}"><img src="${esc(it.thumb)}" alt="" width="60" height="40" loading="lazy">${
         it.kind === "film"

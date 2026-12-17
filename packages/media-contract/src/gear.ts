@@ -12,8 +12,8 @@
 const MARKS = ["", "", "II", "III", "IV", "V"];
 
 /**
- * A camera's or lens's name as people write it: Canon's short Mark (`EOS R5m2`) spelled out, and
- * spaces made single.
+ * A camera's or lens's name as people write it: Canon's short Mark (`EOS R5m2`) spelled out,
+ * Insta360's company name (`Arashi Vision`) left off, and spaces made single.
  *
  * @param raw The name, as a photo or a list gives it.
  * @returns The name, the maker kept as given.
@@ -22,6 +22,8 @@ export const gearName = (raw: string): string =>
   raw
     .trim()
     .replaceAll(/\s+/g, " ")
+    // Insta360's cameras give their maker's company name as Make: the camera is its model.
+    .replace(/^Arashi Vision (?=Insta360 )/i, "")
     .replace(
       /^((?:Canon )?EOS \S+?)m(\d)$/i,
       (_, model: string, mark: string) => `${model} Mark ${MARKS[Number(mark)] ?? mark}`,

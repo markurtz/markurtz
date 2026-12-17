@@ -30,8 +30,22 @@ export const ratioClass = (ratio: number): string =>
  * @param ratio Width over height.
  * @param priority 1 (the default), 2 or 3.
  */
-export const gridClass = (ratio: number, priority = 1): string => {
-  const portrait = ratio < 1;
-  const wide = Math.min(Math.max(1, Math.round(priority)), portrait ? 2 : 3);
-  return `pg-${wide} ${portrait ? "pg-p" : "pg-l"}`;
+export const gridClass = (ratio: number, priority = 1): string =>
+  `pg-${gridSpan(ratio, priority)} ${ratio < 1 ? "pg-p" : "pg-l"}`;
+
+/** How many of the grid's three columns a photo spans (see gridClass). */
+export const gridSpan = (ratio: number, priority = 1): number =>
+  Math.min(Math.max(1, Math.round(priority)), ratio < 1 ? 2 : 3);
+
+/** The album grid's widest: the 1200px frame less its 32px padding each side. */
+const GRID_MAX = 1136;
+
+/**
+ * A grid photo's `sizes`, from the columns it spans: on phones the grid has two columns (a
+ * one-column photo is half the window, a wider one all of it), else three, up to the frame's width.
+ */
+export const gridSizes = (ratio: number, priority = 1): string => {
+  const span = gridSpan(ratio, priority);
+  const narrow = span === 1 ? 50 : 100;
+  return `(max-width: 600px) ${narrow}vw, (min-width: 1200px) ${Math.round((GRID_MAX * span) / 3)}px, ${Math.ceil((100 * span) / 3)}vw`;
 };

@@ -67,11 +67,13 @@ export const report = async ({ github, context, core }, { status, key = "", allo
       const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
       const reason = keepOpenReason(reportedJobs([issue.body, ...comments.map((c) => c.body)]), jobs);
       if (reason || context.eventName !== "push") return reason;
-      const { data: repoInfo } = await github.rest.repos.get({ owner, repo });
-      const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: repoInfo.default_branch });
+      // The pushed branch's tip (a release/* push is checked against release/*, not main).
+      const pushed = context.ref?.startsWith("refs/heads/") ? context.ref.slice("refs/heads/".length) : "";
+      const name = pushed || (await github.rest.repos.get({ owner, repo })).data.default_branch;
+      const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: name });
       return context.sha === branch.commit.sha
         ? ""
-        : `${context.sha.slice(0, 7)} is behind ${repoInfo.default_branch} at ${branch.commit.sha.slice(0, 7)}`;
+        : `${context.sha.slice(0, 7)} is behind ${name} at ${branch.commit.sha.slice(0, 7)}`;
     };
     const reason = await keep();
     if (reason) {

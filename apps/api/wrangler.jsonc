@@ -15,7 +15,10 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  // No logs are kept: a request's address can hold a live share link (/s/<token>), and Workers
+  // Logs attach the request's whole address to every entry, the code's own and its errors'.
+  // `wrangler tail` still shows them live.
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "markurtz-clients" }],
   // The KV namespace ids are OpenTofu's output links_namespace_ids (infra/clients.tf).
   "kv_namespaces": [{ "binding": "LINKS", "id": "4c5c4f385ab24e32b04eedd247792241" }],

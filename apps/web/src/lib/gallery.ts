@@ -50,4 +50,4 @@ export const creditLine = (title: string, film: boolean, url: string): string =>
     url,
   });
 
-export { RATIO_MAX, RATIO_MIN, RATIO_STEPS, gridClass, ratioClass } from "./ratio";
+export { RATIO_MAX, RATIO_MIN, RATIO_STEPS, gridClass, gridSizes, ratioClass } from "./ratio";

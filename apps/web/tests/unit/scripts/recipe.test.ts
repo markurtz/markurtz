@@ -5,6 +5,7 @@
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { SCALE_MAX } from "../../../src/lib/recipe-scale";
+import { choicesOf } from "../../../src/scripts/cook";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
 
@@ -161,6 +162,20 @@ describe("units", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("weights", { tags: ["sanity"] }, () => {
+  test("the page's grams in a cup are Cook's, so a swap's ingredient converts too", () => {
+    for (const slug of Object.keys(pages)) {
+      const root = open(slug);
+      const cook = JSON.parse(root.querySelector("[data-cook-recipe]")?.textContent ?? "{}") as {
+        weights: Record<string, number>;
+        swaps: unknown;
+      };
+      expect(JSON.parse(root.dataset["weights"] ?? "")).toEqual(cook.weights);
+      expect(JSON.parse(root.dataset["swaps"] ?? "")).toEqual(cook.swaps);
+    }
+  });
+});
+
 describe("swaps", { tags: ["sanity"] }, () => {
   test("a swap renames the ingredient everywhere, changes its amount and shows its note", () => {
     open();
@@ -180,7 +195,9 @@ describe("swaps", { tags: ["sanity"] }, () => {
     expect(amount(0)).toBe("2 lb");
     expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
     expect(note.hidden).toBe(true);
-    expect(saved()).toMatchObject({ swaps: { 0: -1 } });
+    expect(saved()).toEqual(expect.objectContaining({ swaps: {} }));
+    expect(sel.value).toBe("");
+    expect(sel.selectedIndex).toBe(0);
   });
 
   test("an ingredient that is another recipe loses its link while swapped, and gets it back", () => {
@@ -263,6 +280,15 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     expect(el<HTMLInputElement>("[data-rc-servings-in]").value).toBe("12");
   });
 
+  test("a swap saved as reset by an older visit shows the recipe's own ingredient", () => {
+    localStorage.setItem("recipe.weeknight-chili", JSON.stringify({ swaps: { 0: -1 } }));
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="0"]');
+    expect(sel.value).toBe("");
+    expect(sel.selectedIndex).toBe(0);
+    expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
+  });
+
   test("a bad saved value starts over at 1×", () => {
     localStorage.setItem("recipe.weeknight-chili", "{not json");
     open();
@@ -287,5 +313,11 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     el<HTMLButtonElement>('[data-rc-scale="2"]').click();
     expect(amount(0)).toBe("4 lb");
     expect(localStorage.getItem("recipe.weeknight-chili")).toBeNull();
+    // The dock still sees the choice, kept for this visit.
+    expect(choicesOf("weeknight-chili").scale).toBe(2);
+    vi.restoreAllMocks();
+    // A later save that the store takes goes back to the store.
+    el<HTMLButtonElement>('[data-rc-scale="1"]').click();
+    expect(saved("weeknight-chili")).toMatchObject({ scale: 1 });
   });
 });

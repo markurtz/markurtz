@@ -12,6 +12,7 @@
     "@markurtz/testing": "workspace:*",
     "@markurtz/web": "workspace:*",
     "@playwright/test": "catalog:",
+    "msw": "catalog:",
     "sharp": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"

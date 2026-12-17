@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import sharp from "sharp";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -38,13 +39,15 @@ import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { OUTCOMES, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
 import { shown } from "../meta/engine.ts";
+import { kindOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import { type Context, UsageError } from "../shared/args.ts";
 import { goAhead } from "../shared/ask.ts";
-import { type Client, readJson, runsKey, writeJson } from "../shared/client.ts";
+import { type Client, devFlag, readJson, runsKey, writeJson } from "../shared/client.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/output.ts";
 import { pool } from "../shared/pool.ts";
+import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { readFolder } from "./read.ts";
@@ -64,8 +67,17 @@ const WEB_QUALITY = 82;
 const CROP_QUALITY = 78;
 /** Photos prepared and sent at once. */
 const POOL = 4;
-/** The largest zip one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
-export const ZIP_LIMIT_BYTES = 4.9 * 1024 ** 3;
+/** The largest file one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
+export const PUT_LIMIT_BYTES = 4.9 * 1024 ** 3;
+/** The largest zip, which goes up in one upload too. */
+export const ZIP_LIMIT_BYTES = PUT_LIMIT_BYTES;
+/**
+ * What zip adds per file besides its name (written twice): the local and central headers, zip's
+ * time and owner fields, and the zip64 fields a big zip needs; a generous upper bound.
+ */
+const ZIP_FILE_OVERHEAD = 256;
+/** The end records, zip64's included, with a margin. */
+const ZIP_END_OVERHEAD = 256;
 /** Content types for the originals, by extension. */
 const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
   ".jpg": "image/jpeg",
@@ -108,8 +120,8 @@ export interface Shot {
   readonly file: string;
   /** Local wall time, YYYY-MM-DDTHH:MM:SS. */
   readonly taken: string;
-  /** Its fingerprint. */
-  readonly fp: string;
+  /** Its fingerprint; unknown for a photo sent before galleries kept them. */
+  readonly fp?: string | undefined;
   /** Its pixel size, once known. */
   readonly w: number;
   readonly h: number;
@@ -127,11 +139,14 @@ export const idOf = (text: string): string =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 64);
 
-/** A photo id from its file name, unique among those taken. */
+/** A photo id from its file name, unique among those taken, and never past the Worker's 64. */
 export const photoId = (file: string, taken: ReadonlySet<string>): string => {
   const base = idOf(basename(file, extname(file))) || "photo";
   let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  for (let n = 2; taken.has(id); n++) {
+    const suffix = `-${n}`;
+    id = `${base.slice(0, 64 - suffix.length).replace(/-+$/, "")}${suffix}`;
+  }
   return id;
 };
 
@@ -170,7 +185,8 @@ export const readYaml = (folder: string): GalleryYaml | undefined => {
 /**
  * The gallery: the shots in capture order, split into parts at each part's first photo, tagged by
  * part, then range, then single photo, each in its delivery. A shot that was a photo keeps its id
- * and delivery; new shots join a new delivery dated `today`.
+ * and delivery; new shots join a new delivery dated `today`, with ids no photo of the gallery had
+ * before (`retired`): a share names its photos by id, so an old share never shows a new photo.
  */
 export const galleryOf = (
   id: string,
@@ -178,6 +194,7 @@ export const galleryOf = (
   shots: readonly Shot[],
   previous: Gallery | undefined,
   today: string,
+  retired: ReadonlySet<string> = new Set(),
 ): Gallery => {
   const ordered = shots.toSorted(
     (a, b) =>
@@ -205,7 +222,7 @@ export const galleryOf = (
   const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
   const newDelivery = String(Math.max(0, ...deliveries.map((d) => Number(d.id) || 0)) + 1);
   if (ordered.some((s) => !s.before)) deliveries.push({ id: newDelivery, date: today });
-  const ids = new Set(ordered.flatMap((s) => (s.before ? [s.before.id] : [])));
+  const ids = new Set([...retired, ...ordered.flatMap((s) => (s.before ? [s.before.id] : []))]);
   // Ranges first, then single photos, so the more specific key wins.
   const keyed = Object.entries(yaml.photos ?? {}).toSorted(
     ([a], [b]) => Number(b.includes("..")) - Number(a.includes("..")),
@@ -230,8 +247,8 @@ export const galleryOf = (
         part: (parts[partIndex] as { id: string }).id,
         delivery: shot.before?.delivery ?? newDelivery,
         file: shot.file,
-        fp: shot.fp,
       },
+      shot.fp ? { fp: shot.fp } : {},
       shot.film ? { film: shot.film } : {},
       t.who?.length ? { who: t.who } : {},
       t.where ? { where: t.where } : {},
@@ -260,10 +277,12 @@ export interface GalleryStep {
 }
 
 /**
- * What a run does to each file: by fingerprint first (same, or renamed), then by name
- * (re-edited, or details changed for a photo sent before fingerprints were kept), else new; a
- * gallery photo the folder lacks is missing. A same photo whose files are not all in the bucket is
- * repaired.
+ * What a run does to each file. Each gallery photo is matched once: by name and fingerprint first
+ * (same), then by fingerprint alone (renamed), then by name alone (re-edited), else the file is
+ * new; so two files with the same pixels keep their own photos, and a new photo under a renamed
+ * photo's old name doesn't take its id. A photo sent before fingerprints were kept is sent again
+ * (re-edited), as its pixels can't be compared. A same photo whose files are not all in the bucket
+ * is repaired, and a gallery photo the folder lacks is missing.
  */
 export const galleryDiff = (
   uploads: readonly Upload[],
@@ -271,17 +290,37 @@ export const galleryDiff = (
   hosted: ReadonlySet<string>,
 ): GalleryStep[] => {
   const photos = previous?.photos ?? [];
-  const byFp = new Map(photos.filter((p) => p.fp).map((p) => [p.fp as string, p]));
-  const byName = new Map(photos.map((p) => [p.file, p]));
   const used = new Set<string>();
+  const matched = new Map<Upload, Photo>();
+  const by = (key: (p: Photo) => string | undefined): Map<string, Photo[]> => {
+    const m = new Map<string, Photo[]>();
+    for (const p of photos) {
+      const k = key(p);
+      if (k !== undefined) m.set(k, [...(m.get(k) ?? []), p]);
+    }
+    return m;
+  };
+  const rounds: [Map<string, Photo[]>, (u: Upload) => string][] = [
+    [
+      by((p) => (p.fp === undefined ? undefined : `${p.file}\n${p.fp}`)),
+      (u) => `${u.name}\n${u.fingerprint}`,
+    ],
+    [by((p) => p.fp), (u) => u.fingerprint],
+    [by((p) => p.file), (u) => u.name],
+  ];
+  for (const [index, keyOf] of rounds)
+    for (const u of uploads) {
+      if (matched.has(u)) continue;
+      const before = index.get(keyOf(u))?.find((p) => !used.has(p.id));
+      if (!before) continue;
+      used.add(before.id);
+      matched.set(u, before);
+    }
   const steps: GalleryStep[] = uploads.map((u) => {
-    const sameFp = byFp.get(u.fingerprint);
-    const before = sameFp && !used.has(sameFp.id) ? sameFp : byName.get(u.name);
-    if (!before || used.has(before.id)) return { outcome: "new", upload: u };
-    used.add(before.id);
-    const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
-    if (before.fp === undefined) return { outcome: "details changed", upload: u, before };
+    const before = matched.get(u);
+    if (!before) return { outcome: "new", upload: u };
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
+    const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
     if (!whole) return { outcome: "repaired", upload: u, before };
     return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
   });
@@ -303,17 +342,27 @@ export interface Sent {
  * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
  * the photo, a film's from its poster frame, after its 1080p (and 4K) copies.
  */
-export const sendPhoto = async (
+export const sendPhoto = (
   storage: Storage,
   gallery: string,
   photo: string,
   u: Pick<Upload, "file" | "kind" | "probe">,
+): Promise<Sent> =>
+  withScratch("media-gallery", (dir) => sendPhotoIn(storage, gallery, photo, u, dir));
+
+/** {@link sendPhoto}, with a film's copies made in a scratch folder the caller deletes. */
+const sendPhotoIn = async (
+  storage: Storage,
+  gallery: string,
+  photo: string,
+  u: Pick<Upload, "file" | "kind" | "probe">,
+  dir: string,
 ): Promise<Sent> => {
   const { file } = u;
   let film: (Film & { w: number; h: number }) | undefined;
   let still = file;
   if (u.kind === "video") {
-    const made = await makeFilm(file, u.probe as Probe);
+    const made = await makeFilm(file, u.probe as Probe, dir);
     for (const c of made.copies)
       // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
       await storage.put(keys.film(gallery, photo, c.copy), { path: c.file }, "video/mp4");
@@ -360,6 +409,13 @@ export const sendPhoto = async (
   };
 };
 
+/** An upper bound on the size of the uncompressed zip of these files, without making it. */
+export const zipBytes = (files: readonly string[]): number =>
+  files.reduce(
+    (n, f) => n + statSync(f).size + ZIP_FILE_OVERHEAD + 2 * Buffer.byteLength(basename(f)),
+    ZIP_END_OVERHEAD,
+  );
+
 /**
  * Zips the originals, uncompressed (photos don't compress), and puts it up as "Download all".
  *
@@ -389,7 +445,13 @@ export interface GalleryRun {
   readonly command: string;
   readonly counts: Partial<Record<Outcome, number>>;
   readonly files: Record<string, Outcome>;
+  /** The ids of the photos it took out, which no later photo gets. */
+  readonly retired?: readonly string[];
 }
+
+/** Every id the gallery's runs took out. */
+const retiredOf = (runs: readonly GalleryRun[]): Set<string> =>
+  new Set(runs.flatMap((r) => r.retired ?? []));
 
 /** The counts as words: "2 new, 1 re-edited, 40 same". */
 const countsText = (steps: readonly GalleryStep[]): string =>
@@ -439,6 +501,14 @@ export const sendGallery = async (
     files.filter((f) => basename(f) !== GALLERY_YAML),
   );
   const left: string[] = [...read.kept];
+  // A film named like a still goes with it as a Live Photo's video, so only the still is read.
+  const takes = new Set(read.uploads.map((u) => u.file));
+  const said = `\n${read.kept.join("\n")}`;
+  for (const f of files)
+    if (kindOf(f) === "video" && !takes.has(f) && !said.includes(`\n${shown(f)}:`))
+      left.push(
+        `${shown(f)}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
+      );
   const uploads: Upload[] = [];
   for (const u of read.uploads)
     if (u.kind !== "image" && u.kind !== "video")
@@ -448,10 +518,17 @@ export const sendGallery = async (
       left.push(`${shown(u.file)}: it has no capture time; set one with media meta fix`);
     else if (!passes(rule, u.facts))
       left.push(`${shown(u.file)}: it doesn't pass ${ruleText(rule)}`);
+    else if (statSync(u.file).size > PUT_LIMIT_BYTES)
+      left.push(
+        `${shown(u.file)}: it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`,
+      );
     else uploads.push(u);
   const kept = left.toSorted();
+  const dev = devFlag(client);
 
   const previous = await readJson<Gallery>(storage, keys.gallery(id));
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const retired = retiredOf(runs);
   const hosted = new Set(await storage.list(`galleries/${id}/`));
   const steps = galleryDiff(uploads, previous, hosted);
   const counts: Partial<Record<Outcome, number>> = {};
@@ -475,7 +552,7 @@ export const sendGallery = async (
   const missing = steps.filter((s) => s.outcome === "missing");
   if (missing.length)
     output.line(
-      `  ${count(missing.length, "photo")} not in the folder stay in the gallery; to take them out: media sync remove ${path} <file names>`,
+      `  ${count(missing.length, "photo")} not in the folder stay in the gallery; to take them out: media sync remove ${path} <file names>${dev}`,
     );
   if (!previous && !uploads.length) {
     output.summary(`${path}: no photos to send.`);
@@ -496,7 +573,7 @@ export const sendGallery = async (
       : {
           file: (s.before as Photo).file,
           taken: (s.before as Photo).taken,
-          fp: (s.before as Photo).fp ?? "",
+          fp: (s.before as Photo).fp,
           w: (s.before as Photo).w,
           h: (s.before as Photo).h,
           film: (s.before as Photo).film,
@@ -505,14 +582,27 @@ export const sendGallery = async (
   );
   const yaml = readYaml(folder) ?? defaultYaml(folder, shots);
   // Checked before anything goes up: a bad gallery.yaml stops the run here.
-  galleryOf(id, yaml, shots, previous, today);
+  const checked = galleryOf(id, yaml, shots, previous, today, retired);
   const todo = steps.filter((s) => s.outcome !== "same" && s.outcome !== "missing");
   const up = todo.filter((s) => sends(s.outcome));
-  if (!todo.length && previous && hosted.has(keys.zip(id))) {
+  // A gallery.yaml edit (a title, a part, a cover) changes gallery.json with no photo sent.
+  const details = previous !== undefined && !isDeepStrictEqual(checked, previous);
+  // "Download all" needs every photo in the folder and a zip small enough for one upload; a
+  // gallery that can't have one isn't asked about again on every run.
+  const zipFits = !missing.length && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
+  const wantsZip = zipFits && !hosted.has(keys.zip(id));
+  if (details) output.line(`  details  ${GALLERY_YAML} changed the gallery's details`);
+  if (!todo.length && previous && !details && !wantsZip) {
     output.summary(`${path}: ${countsText(steps)}. Nothing to send.`);
     return result(false);
   }
-  const question = `Send ${count(up.length, "photo")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its gallery` : ""}?`;
+  const updates = [
+    ...(details ? ["its details"] : []),
+    ...(wantsZip ? ['its "Download all" zip'] : []),
+  ].join(" and ");
+  const question = todo.length
+    ? `Send ${count(up.length, "photo")} to ${path}${todo.length > up.length ? ` and update ${todo.length - up.length} in its gallery` : ""}?`
+    : `Update ${path}: ${updates}?`;
   if (!(await goAhead(ctx, question))) {
     output.summary(
       `${path}: ${countsText(steps)}. ${flags["dry-run"] === true ? "Dry run: nothing was sent." : "Nothing sent."}`,
@@ -522,7 +612,7 @@ export const sendGallery = async (
 
   // New photos get their ids from the gallery, then their files go up before gallery.json does,
   // so the Worker never lists a photo whose files aren't there yet.
-  const planned = galleryOf(id, yaml, shots, previous, today);
+  const planned = galleryOf(id, yaml, shots, previous, today, retired);
   const sized = new Map<string, Sent>();
   const bar = output.progress(up.length, "sent");
   await pool(up, POOL, async (s) => {
@@ -538,16 +628,26 @@ export const sendGallery = async (
     shots.map((s) => Object.assign({}, s, sized.get(s.file))),
     previous,
     today,
+    retired,
   );
-  // An old zip goes first: until the new one is up, "Download all" goes photo by photo.
-  const changed = todo.some((s) => s.outcome !== "details changed" && s.outcome !== "repaired");
+  // An old zip goes first: until the new one is up, "Download all" goes photo by photo. A repair
+  // that also renames changes the zip's file names, so it goes too.
+  const changed = todo.some((s) => s.outcome !== "repaired" || s.before?.file !== s.upload?.name);
   if (changed) await storage.delete(keys.zip(id));
   await writeJson(storage, keys.gallery(id), gallery);
+  // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.
+  const obsolete = up.flatMap((s) => {
+    if (!s.before) return [];
+    const now = new Set(entryFiles(id, gallery.photos.find((p) => p.id === s.before?.id) as Photo));
+    return entryFiles(id, s.before).filter((k) => !now.has(k));
+  });
+  await pool(obsolete, POOL, (k) => storage.delete(k));
   let zipNote = "";
   if (changed || !hosted.has(keys.zip(id)))
     if (missing.length)
       zipNote = ` "Download all" goes photo by photo until the folder has every photo again.`;
     else if (
+      !zipFits ||
       !(await sendZip(
         storage,
         id,
@@ -556,7 +656,6 @@ export const sendGallery = async (
     )
       /* v8 ignore next -- a zip this big can't be made in a test; sendZip's own test covers the limit */
       zipNote = ` The zip is over ${Math.floor(ZIP_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so "Download all" goes photo by photo.`;
-  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const run: GalleryRun = {
     at: `${new Date().toISOString().slice(0, 19)}Z`,
     command: ctx.line ?? "media sync",
@@ -567,14 +666,16 @@ export const sendGallery = async (
   };
   await writeJson(storage, runsKey(id), [run, ...runs]);
   output.summary(
-    `${path}: ${countsText(steps)}. Sent ${count(up.length, "photo")}.${zipNote}${previous ? "" : ` Make its client link with: media catalog link ${path}`}`,
+    `${path}: ${countsText(steps)}. Sent ${count(up.length, "photo")}.${zipNote}${previous ? "" : ` Make its client link with: media catalog link ${path}${dev}`}`,
   );
   return result(true);
 };
 
 /**
- * Takes named photos out of a gallery: they leave gallery.json first, then their files go at once
- * (a client's photos never wait for a clean-up), and so does the zip, which held them.
+ * Takes named photos out of a gallery: the zip, which held them, goes first, then they leave
+ * gallery.json, then their files go at once (a client's photos never wait for a clean-up). A
+ * file that fails to go is a stray from then on, which `media catalog hosts --delete-stray`
+ * deletes. Their ids are kept in runs.json, so no later photo takes one.
  *
  * @returns The photos taken out.
  */
@@ -620,6 +721,17 @@ export const removePhotos = async (
   const photos = gallery.photos.filter((p) => !out.has(p.id));
   const parts = new Set(photos.map((p) => p.part));
   const deliveries = new Set(photos.map((p) => p.delivery));
+  await storage.delete(keys.zip(id));
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const run: GalleryRun = {
+    at: `${new Date().toISOString().slice(0, 19)}Z`,
+    command: ctx.line ?? "media sync remove",
+    counts: { removed: gone.length },
+    files: Object.fromEntries(gone.map((p) => [p.file, "removed" as const])),
+    retired: [...out],
+  };
+  // Kept before gallery.json changes, so the ids are never free for a new photo.
+  await writeJson(storage, runsKey(id), [run, ...runs]);
   await writeJson(storage, keys.gallery(id), {
     ...gallery,
     cover: out.has(gallery.cover) ? (photos[0] as Photo).id : gallery.cover,
@@ -627,16 +739,17 @@ export const removePhotos = async (
     deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
     photos,
   });
-  await pool([keys.zip(id), ...gone.flatMap((p) => entryFiles(id, p))], POOL, (k) =>
-    storage.delete(k),
-  );
-  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
-  const run: GalleryRun = {
-    at: `${new Date().toISOString().slice(0, 19)}Z`,
-    command: ctx.line ?? "media sync remove",
-    counts: { removed: gone.length },
-    files: Object.fromEntries(gone.map((p) => [p.file, "removed" as const])),
-  };
-  await writeJson(storage, runsKey(id), [run, ...runs]);
+  try {
+    await pool(
+      gone.flatMap((p) => entryFiles(id, p)),
+      POOL,
+      (k) => storage.delete(k),
+    );
+  } catch (error) {
+    throw new Error(
+      `${(error as Error).message}; the photos are out of the gallery, and media catalog hosts ${path} --delete-stray${devFlag(client)} deletes the files left`,
+      { cause: error },
+    );
+  }
   return gone;
 };
