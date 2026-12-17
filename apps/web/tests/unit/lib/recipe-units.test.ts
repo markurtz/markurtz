@@ -151,6 +151,10 @@ describe("celsius", { tags: ["sanity"] }, () => {
       "Smoke at 107-121°C until 91 to 96°C inside.",
     );
     expect(celsius("Pull it at 130°F.")).toBe("Pull it at 54°C.");
+    // Ends that round to one oven setting show it once.
+    expect(celsius("Bake at 325-330°F.")).toBe("Bake at 165°C.");
+    expect(celsius("Bake at 325°F to 330°F.")).toBe("Bake at 165°C.");
+    expect(celsius("Heat 115 to 165°C.")).toBe("Heat 115 to 165°C.");
   });
 
   test("keeps the Celsius a recipe already gives, and drops the Fahrenheit", () => {

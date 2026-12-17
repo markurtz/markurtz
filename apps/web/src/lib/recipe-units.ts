@@ -191,7 +191,9 @@ export const celsius = (text: string): string =>
     .replace(BOTH, (_, inBrackets?: string, afterOr?: string) => inBrackets ?? afterOr ?? "")
     .replace(FAHRENHEIT, (found) =>
       found.replace(/\s?°F$/, "°C").replace(/\d{1,3}/g, (f) => String(toCelsius(Number(f)))),
-    );
+    )
+    // A range whose two ends round to one setting, written either way, is just that setting.
+    .replace(/\b(\d{1,3})(?:°C)?\s*(?:[–-]|to)\s*\1°C/g, "$1°C");
 
 /**
  * Minutes as a cook reads them: "45 min", "1 hr 15 min".
