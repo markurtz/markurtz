@@ -34,6 +34,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { folderTitle, type Made as MadeItem, newItem, slugOf } from "../catalog/new.ts";
 import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
+import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
@@ -57,9 +58,16 @@ import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
-import { MADE, makeCopies, versionFor, type Copies } from "./make/image.ts";
+import {
+  MADE,
+  makeCopies,
+  versionFor,
+  writeCopies,
+  type Copies,
+  type Published,
+} from "./make/image.ts";
 import { makeCover, MADE_PDF } from "./make/pdf.ts";
-import { MADE_VIDEO, makeFilm, type Probe } from "./make/video.ts";
+import { filmArgs, MADE_VIDEO, makeFilm, type Probe } from "./make/video.ts";
 import { changes, diffItem, matchItem, uploads, type Diff, type Step } from "./match.ts";
 import { readFolder } from "./read.ts";
 import {
@@ -68,8 +76,6 @@ import {
   fileTags,
   gapsOf,
   LICENSE_URLS,
-  licenseOf,
-  rightsOf,
   unreleasedIn,
   isShot,
   madeOf,
@@ -128,9 +134,65 @@ const putWidths = async (storage: Storage, key: string, version: string, c: Copi
     await storage.put(imageFile(key, version, f.width), { path: f.file }, "image/webp");
 };
 
+/** The fields of a file's record entry its web copies carry, beside its camera's own tags. */
+const PUBLISHED = [
+  "taken",
+  "title",
+  "headline",
+  "caption",
+  "alt",
+  "tags",
+  "creator",
+  "credit",
+  "copyright",
+  "license",
+  "software",
+] as const satisfies readonly (keyof RecordFile)[];
+
+/** What a picture's or film's copies say, from its record entry: its place without the pin too. */
+export const publishedOf = (entry: RecordFile): string => {
+  const { pin: _, ...place } = entry.place ?? {};
+  return JSON.stringify([...PUBLISHED.map((k) => entry[k] ?? null), place]);
+};
+
+/**
+ * A file's version: from its fingerprint and the way its copies are made, and for a picture or
+ * film what its copies say too, so a changed word, tag or place sends new copies.
+ *
+ * @param entry Its record entry, as the run will write it.
+ */
+export const versionOf = (u: Pick<Upload, "fingerprint" | "kind">, entry: RecordFile): string =>
+  versionFor(
+    u.fingerprint,
+    isShot(u.kind) ? `${MADE_BY[u.kind]}\n${publishedOf(entry)}` : MADE_BY[u.kind],
+  );
+
+/** The words and rights fields a record entry gives the copies' facts. */
+const RECORDED = ["title", "headline", "caption", "alt", "creator", "credit", "copyright"] as const;
+
+/** A file's facts with its words and rights as its record entry has them. */
+const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
+  const facts: Facts = { ...u.facts };
+  for (const k of RECORDED) {
+    const v = entry[k];
+    if (v === undefined) delete facts[k];
+    else facts[k] = v;
+  }
+  return facts;
+};
+
+/** What the copies say beyond the facts, from the record entry. */
+const publishedMore = (entry: RecordFile): Published => ({
+  license: entry.license && LICENSE_URLS[entry.license],
+  tags: entry.tags,
+  software: entry.software,
+});
+
 /**
  * Makes one file's web copies and puts them on the host.
  *
+ * @param entry Its record entry as the run will write it (its copies aside), which the copies
+ *   say.
  * @returns Its web copies as the record keeps them.
  */
 export const sendFile = async (
@@ -138,14 +200,14 @@ export const sendFile = async (
   storage: Storage,
   key: string,
   u: Upload,
-  before: RecordFile | undefined,
+  entry: RecordFile,
 ): Promise<Made> => {
-  const version = versionFor(u.fingerprint, MADE_BY[u.kind]);
+  const version = versionOf(u, entry);
   if (u.kind === "file") {
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
   }
-  return withScratch("media-sync", (dir) => sendMade(tool, storage, key, u, before, version, dir));
+  return withScratch("media-sync", (dir) => sendMade(tool, storage, key, u, entry, version, dir));
 };
 
 /** Makes a film's, picture's or PDF's copies in a scratch folder and puts them on the host. */
@@ -154,12 +216,18 @@ const sendMade = async (
   storage: Storage,
   key: string,
   u: Upload,
-  before: RecordFile | undefined,
+  entry: RecordFile,
   version: string,
   dir: string,
 ): Promise<Made> => {
   if (u.kind === "video") {
     const film = await makeFilm(u.file, u.probe as Probe, dir);
+    await writeCopies(
+      tool,
+      u.file,
+      filmArgs(u.info, recordedFacts(u, entry), publishedMore(entry)),
+      film.copies.map((c) => c.file),
+    );
     for (const c of film.copies)
       // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
       await storage.put(filmFile(key, version, c.copy), { path: c.file }, "video/mp4");
@@ -174,14 +242,13 @@ const sendMade = async (
     };
   }
   if (u.kind === "image") {
-    // The words the record keeps where the file has none go into the copies too.
-    const facts = { ...u.facts, ...rightsOf(u.facts, before) };
-    for (const k of ["title", "headline", "caption", "alt"] as const) {
-      const w = u.facts[k] ?? before?.[k];
-      if (w !== undefined) facts[k] = w;
-    }
-    const license = licenseOf(u.kind, before);
-    const copies = await makeCopies(tool, u.file, facts, dir, license && LICENSE_URLS[license]);
+    const copies = await makeCopies(
+      tool,
+      u.file,
+      recordedFacts(u, entry),
+      dir,
+      publishedMore(entry),
+    );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
@@ -398,7 +465,7 @@ const planItem = async (
     .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
   const hosted = new Set(await storage.list(`${path}/`));
   const diff: Diff<Upload> = diffItem(path, item, candidates, {
-    version: (c) => versionFor(c.fingerprint, MADE_BY[c.kind]),
+    version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
   });
@@ -607,8 +674,8 @@ const sendItem = async (
   await pool(up, UPLOADS, async (s) => {
     const u = s.candidate as Upload;
     checkStop(job);
-    const made = await sendFile(tool, storage, fileKey(path, s.n), u, s.before);
-    save(entryFor(u, s.n, made, s.before, mode, item.kind));
+    const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
+    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }))));
     step(u.name);
   });
   // Toolkit and the album's facts change once every file is sent, with the run that says so.

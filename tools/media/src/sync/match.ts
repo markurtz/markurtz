@@ -8,9 +8,11 @@
  * - new: a file the item has never had; it takes the next free number.
  * - re-edited: a file of the same name with new pixels (or bytes); new web copies go up.
  * - renamed: a new name for pixels already published.
- * - details changed: the same pixels with new facts; the record changes and nothing goes up.
- * - repaired: the same pixels, but the host lacks a web copy (or the copies are made a new way,
- *   or a download's new name needs a new address).
+ * - details changed: the same pixels with new facts the copies don't carry; the record changes
+ *   and nothing goes up.
+ * - repaired: the same pixels, but the host lacks a web copy, the copies are made a new way, a
+ *   picture's or film's copies would say something new (its words, place, tags or rights), or a
+ *   download's new name needs a new address.
  * - same: nothing changed.
  * - missing: in the record, gone from the folder; reported and left alone.
  *
@@ -101,7 +103,8 @@ export const diffItem = <C extends Candidate>(
   record: MediaRecord,
   candidates: readonly C[],
   on: {
-    readonly version: (c: C) => string;
+    /** A file's version, from its record entry as the run would write it. */
+    readonly version: (c: C, entry: RecordFile) => string;
     readonly entry: (c: C, before: RecordFile) => RecordFile;
     readonly hosted: (key: string) => boolean;
   },
@@ -137,7 +140,7 @@ export const diffItem = <C extends Candidate>(
     const outcome: Outcome =
       before.fingerprint !== c.fingerprint
         ? "re-edited"
-        : before.version !== on.version(c) ||
+        : before.version !== on.version(c, on.entry(c, before)) ||
             // A download's address carries its name, so a new name must go up too.
             copiesOf(path, on.entry(c, before)).some((k) => !on.hosted(k))
           ? "repaired"
