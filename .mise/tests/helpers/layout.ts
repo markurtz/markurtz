@@ -61,7 +61,7 @@ export const layoutProblem = (file: string): string | undefined => {
 };
 
 /** The endings a mirrored source file may have; mise tasks may be bash, with none, or a .sh library. */
-const CODE = [".ts", ".js", ".astro", ""];
+const CODE = [".ts", ".tsx", ".js", ".astro", ""];
 const SCRIPT = [".ts", "", ".sh"];
 
 /** Every ending in `exts` on `base`. */
