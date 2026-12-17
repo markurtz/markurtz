@@ -25,7 +25,7 @@ import {
   WORD_FLAGS,
   writePlan,
 } from "./engine.ts";
-import { RELEASES, type Release } from "./facts.ts";
+import { parseRelease, RELEASES, type Release } from "./facts.ts";
 import { gather } from "./files.ts";
 import { Gazetteer, NEAR_DEFAULT, parseGpx, parseNear } from "./places.ts";
 import { parseTags } from "./tags.ts";
@@ -97,7 +97,7 @@ export const fillOptions = async (
   if (zone !== undefined && !normalZone(zone) && !offsetIn(zone, "2000-01-01 00:00:00"))
     fail(`--zone takes -03:00 or a zone name such as America/Argentina/Ushuaia, not "${zone}"`);
   const release = text(flags, "release");
-  if (release !== undefined && !(RELEASES as readonly string[]).includes(release))
+  if (release !== undefined && !parseRelease(release))
     fail(`--release takes ${RELEASES.join(", ")}, not "${release}"`);
   const nearText = text(flags, "near");
   const near = nearText === undefined ? NEAR_DEFAULT : parseNear(nearText);
@@ -153,7 +153,7 @@ export const fillOptions = async (
         k === "release" || text(flags, k) === undefined ? [] : [[k, text(flags, k)]],
       ),
     ),
-    ...(release ? { release: release as Release } : {}),
+    ...(release ? { release: parseRelease(release) as Release } : {}),
   };
 };
 

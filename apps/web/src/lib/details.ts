@@ -12,7 +12,7 @@ import { useTranslations } from "../i18n/utils";
 import { gearNamed, gearUse, type GearUse } from "./gear";
 import { albumGearNames, gearKey } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
-import { absolute } from "./config";
+import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
 import { creditLine, embedFrame } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
@@ -138,9 +138,9 @@ const settingsOf = (record: Image | undefined): string =>
 
 /**
  * A photo's chips: where and when it was taken, its camera, lens, settings and editing software
- * (each Toolkit lists linked there), who took it (linked to About), its credit, its license (linked
- * to the Colophon's licenses), and its tags. A tag opens the site search for it; without script it
- * links to Studio's filter once enough photos carry it, else to a search of the blog.
+ * (each Toolkit lists linked there), who took it (About, when it is Mark), its credit, its license (linked
+ * to the Colophon's licenses), and its tags. A tag on enough photos for Studio's filter opens the
+ * site search for it, or without script that filter; any other tag is plain text.
  *
  * @param record The photo's media record, when it has one.
  * @param tags Every photo tag (for tests).
@@ -160,19 +160,23 @@ export const photoChips = (
     gearChip(ctx, s, record?.lens),
     { text: settingsOf(record) },
     gearChip(ctx, s, record?.software, "monitor"),
-    { text: record?.creator ?? "", href: ctx.href("about/"), icon: "user" },
+    {
+      text: record?.creator ?? "",
+      href: record?.creator === OWNER ? ctx.href("about/") : undefined,
+      icon: "user",
+    },
     { text: record?.credit ? fill("item.credit", { name: record.credit }) : "" },
     { text: record?.license ?? "", href: ctx.href("colophon/#licenses") },
-    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) => ({
-      text: tag.name,
-      href: ctx.href(
-        linked
-          ? `studio/?tag=${tag.value}#tag-${tag.value}`
-          : `blog/?q=${encodeURIComponent(tag.name)}`,
-      ),
-      icon: "search",
-      search: tag.name,
-    })),
+    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) =>
+      linked
+        ? {
+            text: tag.name,
+            href: ctx.href(`studio/?tag=${tag.value}#tag-${tag.value}`),
+            icon: "search",
+            search: tag.name,
+          }
+        : { text: tag.name },
+    ),
   ]);
 };
 

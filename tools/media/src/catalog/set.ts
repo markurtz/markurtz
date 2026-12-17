@@ -21,10 +21,11 @@ import {
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
+import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { parseTags } from "../meta/tags.ts";
 import { parseRule, ruleText } from "../sync/select.ts";
 import { type Command, type Context, UsageError } from "../shared/args.ts";
-import { EXIT } from "../shared/output.ts";
+import { andList, EXIT } from "../shared/output.ts";
 import { text } from "../shared/run.ts";
 import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
 import { learnTags } from "./labels.ts";
@@ -154,6 +155,15 @@ const setRun = async (ctx: Context): Promise<number> => {
       name: t.name,
     }));
     next = { ...next, files: eachFile(next, numbers, (f) => joinTags(f, tags, mode)) };
+    // A page never names a person with no model release.
+    const unsigned = next.files.filter(
+      (f) => (!numbers.length || numbers.includes(f.n)) && unreleased(f).length,
+    );
+    if (unsigned.length)
+      throw new UsageError(
+        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release in the files (media meta fix <folder> --release unlimited) and sync them`,
+        hint,
+      );
     notes.push(
       `${which(numbers)}: tags ${mode} ${tags.map((t) => `${t.group}|${t.name}`).join("; ")}`,
     );

@@ -11,6 +11,7 @@
  * @module
  */
 
+import { isUnder, levelsOf } from "@markurtz/media-contract/tags";
 import {
   fileNumber,
   TAG_GROUPS,
@@ -121,13 +122,34 @@ const listRun = async ({ output, words }: Context): Promise<number> => {
   return EXIT.ok;
 };
 
-/** One file's tags with every `from` tag swapped for `into` (or dropped, with no `into`). */
+/**
+ * A path with a `from` tag, or the level it sits under, moved to `into`: `Animals|Seals|Harbor`
+ * becomes `Animals|Seal|Harbor` when `Animals|Seals` is renamed. Undefined drops it (no `into`);
+ * a path under no `from` tag stays as it is.
+ */
+const moved = (path: string, from: readonly Tag[], into: Tag | undefined): string | undefined => {
+  const x = from.find((t) => isUnder(path, t.name));
+  if (!x) return path;
+  if (!into) return undefined;
+  const below = levelsOf(path)
+    .slice(levelsOf(x.name).length)
+    .map((level) => level.split("|").at(-1));
+  return [into.name, ...below].join("|");
+};
+
+/** Paths with every `from` tag moved to `into`, each once (case ignored), in their order. */
+const movedAll = (paths: readonly string[], from: readonly Tag[], into: Tag | undefined) =>
+  paths
+    .map((t) => moved(t, from, into))
+    .filter((t): t is string => t !== undefined)
+    .filter((t, i, all) => all.findIndex((x) => same(x, t)) === i);
+
+/** One file's tags with every `from` tag moved to `into` (or dropped, with no `into`). */
 const swap = (f: RecordFile, from: readonly Tag[], into: Tag | undefined): RecordFile => {
   const group = from[0]?.group as TagGroup;
   const own = f.tags?.[group] ?? [];
-  if (!own.some((t) => from.some((x) => same(x.name, t)))) return f;
-  const kept = own.filter((t) => !from.some((x) => same(x.name, t)));
-  const next = into && !kept.some((t) => same(t, into.name)) ? [...kept, into.name] : kept;
+  if (!own.some((t) => from.some((x) => isUnder(t, x.name)))) return f;
+  const next = movedAll(own, from, into);
   const tags = { ...f.tags, [group]: next };
   if (!next.length) delete tags[group];
   const { tags: _old, ...rest } = f;
@@ -151,7 +173,7 @@ const change = async (
   const group = (from[0] as Tag).group;
   const known = [...tagCounts(allRecords(), lists)[group].keys()];
   for (const t of from)
-    if (!known.some((k) => same(k, t.name)))
+    if (!known.some((k) => isUnder(k, t.name)))
       throw new UsageError(`no tag ${tagText(t)}: see media catalog tags ${group}`, HINT);
   const changed = allRecords().flatMap(({ path, record }) => {
     const numbers = record.files.filter((f) => swap(f, from, into) !== f).map((f) => f.n);
@@ -177,8 +199,7 @@ const change = async (
         [note],
       ),
     );
-  const kept = lists[group].filter((t) => !from.some((x) => same(x.name, t)));
-  lists[group] = into && !kept.some((t) => same(t, into.name)) ? [...kept, into.name] : kept;
+  lists[group] = movedAll(lists[group], from, into);
   writeTagLists(lists);
   output.summary(
     `Changed ${count(files, "file")} in ${count(changed.length, "item")}. Commit it, and the site shows it on its next deploy.`,
@@ -187,14 +208,28 @@ const change = async (
   return EXIT.ok;
 };
 
+/**
+ * A renamed tag's path. A name with no `|` renames the tag's last level in place
+ * (`Animals|Seals` to `Seal` is `Animals|Seal`); a path, with or without its group, is the whole
+ * new path.
+ */
+const newName = (from: Tag, word: string): string => {
+  if (!word.trim()) return "";
+  if (!word.includes("|")) return [...levelsOf(from.name).slice(-2, -1), word.trim()].join("|");
+  const head = word.slice(0, word.indexOf("|")).trim().toLowerCase();
+  const typed = tagOf(TAG_GROUPS.some((g) => g === head) ? word : `${from.group}|${word}`);
+  if (typed.group !== from.group) throw new UsageError("rename keeps a tag in its group", HINT);
+  return typed.name;
+};
+
 const renameRun = async (ctx: Context, words: readonly string[]): Promise<number> => {
   if (words.length !== 2)
     throw new UsageError("rename takes a tag and its new name: tags rename what|seals seal", HINT);
   const from = tagOf(words[0] as string);
-  const into = { group: from.group, name: (words[1] as string).replace(/^[^|]*\|/, "").trim() };
+  const into = { group: from.group, name: newName(from, words[1] as string) };
   if (!into.name) throw new UsageError("say the tag's new name", HINT);
   const known = [...tagCounts(allRecords(), readTagLists())[from.group].keys()];
-  if (!same(from.name, into.name) && known.some((k) => same(k, into.name)))
+  if (!same(from.name, into.name) && known.some((k) => isUnder(k, into.name)))
     throw new UsageError(
       `${tagText(into)} is a tag already: use tags merge ${tagText(from)} ${tagText(into)}`,
       HINT,

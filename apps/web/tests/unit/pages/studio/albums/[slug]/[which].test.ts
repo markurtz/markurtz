@@ -3,7 +3,8 @@
 
 // A photo or film page: a photo page previews its own photo, and a film page
 // exists only once its film is uploaded; its one row of chips shows its facts, each linked where it
-// goes, and its tags, which open the site search (fixture tags: the site's own photos carry none yet).
+// goes, and its tags, which open the site search once Studio can filter by them (fixture tags: the
+// site's own photos carry none yet).
 import { describe, expect, test } from "vitest";
 import { hasRoute, renderRoute } from "../../../../../helpers/pages";
 import { withTaggedPhotos } from "../../../../../helpers/tags";
@@ -48,26 +49,28 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     expect(links).toContainEqual(["CC BY-NC 4.0", "../../../../colophon/#licenses"]);
   });
 
-  test("a tag opens the search; without script, Studio's filter at three photos, else a search", async () => {
+  test("a tag Studio can filter by opens the search, or without script that filter", async () => {
     const pages = await withTaggedPhotos(3, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
-    const tags = [
-      ...(doc
-        .querySelector(`.dv-chips[aria-label="${t("item.factsLabel")}"]`)
-        ?.querySelectorAll("[data-search-tag]") ?? []),
-    ].map((a) => [a.getAttribute("data-search-tag"), a.getAttribute("href")]);
-    expect(tags).toEqual([
-      ["penguin", "../../../../studio/?tag=penguin#tag-penguin"],
-      ["aurora", "../../../../blog/?q=aurora"],
+    const row = doc.querySelector(`.dv-chips[aria-label="${t("item.factsLabel")}"]`);
+    const tags = [...(row?.querySelectorAll("[data-search-tag]") ?? [])].map((a) => [
+      a.getAttribute("data-search-tag"),
+      a.getAttribute("href"),
     ]);
+    expect(tags).toEqual([["penguin", "../../../../studio/?tag=penguin#tag-penguin"]]);
+    const plain = [...(row?.querySelectorAll("span.chip--fact") ?? [])].at(-1);
+    expect(plain?.textContent?.trim()).toBe("aurora");
   });
 
-  test("with the penguin on two photos, it searches without script too", async () => {
+  test("with the penguin on two photos, it is plain text, not a link", async () => {
     const pages = await withTaggedPhotos(2, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
-    expect(doc.querySelector('[data-search-tag="penguin"]')?.getAttribute("href")).toBe(
-      "../../../../blog/?q=penguin",
-    );
+    expect(doc.querySelector("[data-search-tag]")).toBeNull();
+    expect(
+      [...doc.querySelectorAll(".dv-chips span.chip--fact")]
+        .slice(-2)
+        .map((s) => s.textContent?.trim()),
+    ).toEqual(["penguin", "aurora"]);
   });
 
   test("the tags sit above the figure, so the caption stays the figure's last child", async () => {

@@ -14,11 +14,11 @@
 import {
   TAG_GROUPS,
   type FileKind,
-  type Release,
   type ItemKind,
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
+import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { OWNER } from "../meta/engine.ts";
 import { recordName, softwareName } from "../catalog/gear.ts";
@@ -48,6 +48,13 @@ export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string |
     : item === "talk" && kind === "pdf"
       ? SLIDES_LICENSE
       : undefined;
+
+/** A file's license: the one its record keeps, else the one it starts with. */
+export const licenseOf = (
+  kind: FileKind,
+  before: RecordFile | undefined,
+  item?: ItemKind,
+): string | undefined => before?.license ?? licenseFor(item, kind);
 
 /** The settings a picture was taken with, as exiftool gives them. */
 export interface Exposure {
@@ -122,9 +129,9 @@ export const placeOf = (p: Upload): RecordFile["place"] => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** A picture's tags, by group. */
+/** A picture's tags, by group, as they leave the file: without Lightroom's organizing levels. */
 export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
-  TAG_GROUPS.flatMap((group) => facts[group].map((name) => ({ group, name })));
+  TAG_GROUPS.flatMap((group) => publicPaths(facts[group]).map((name) => ({ group, name })));
 
 /**
  * What a picture or film lacks that the site needs: a time and its zone, a place, and alt text
@@ -134,22 +141,16 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
 export const gapsOf = (p: Upload, before?: RecordFile): string[] =>
   isShot(p.kind) ? shotGaps(p, before) : [];
 
-/** The releases that let a page show a named person: a full one, a limited one, or none needed. */
-const RELEASED: ReadonlySet<Release> = new Set(["unlimited", "limited", "not needed"]);
-
-/** Whether a Who tag names a pet, under Who's Pets branch, which needs no release. */
-const isPet = (path: string): boolean => /^pets(?:\||$)/i.test(path.trim());
-
 /**
- * The people a public picture or film names with no model release: its Who tags, pets aside,
- * when its release is missing or none. A page can't name them until they sign one.
+ * The people a public picture or film would name with no model release that covers it: its Who
+ * tags as the record will have them (the file's joined with the record's), pets aside.
  */
-export const unreleased = (p: Upload, before?: RecordFile): string[] => {
-  if (!isShot(p.kind)) return [];
-  const release = p.facts.release ?? before?.release;
-  if (release && RELEASED.has(release)) return [];
-  return p.facts.who.filter((path) => !isPet(path));
-};
+export const unreleasedIn = (
+  p: Upload,
+  n: number,
+  before: RecordFile | undefined,
+  mode: (typeof TAG_MODES)[number],
+): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
 const shotGaps = (p: Upload, before?: RecordFile): string[] => [
   ...(p.facts.taken ? [] : ["time"]),
@@ -254,7 +255,7 @@ export const entryFor = (
   const shot = isShot(p.kind);
   const taken = shot ? takenOf(p.facts) : undefined;
   const rights = shot ? rightsOf(p.facts, before) : {};
-  const license = before?.license ?? licenseFor(item, p.kind);
+  const license = licenseOf(p.kind, before, item);
   const base: RecordFile = {
     // What sync doesn't set, such as a size set by hand, stays as the record had it.
     ...kept(before),

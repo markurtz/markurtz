@@ -39,9 +39,14 @@ const antarctica = (extra: Record<string, unknown> = {}) =>
         taken: "2024-12-24T10:05:00-03:00",
         place: { town: "Ushuaia", country: "Argentina" },
         tags: { what: ["penguin"], scene: ["Wildlife"] },
+        release: "unlimited",
       }),
-      imageEntry(2, { taken: "2024-12-23T10:05:00-03:00", tags: { what: ["penguins"] } }),
-      imageEntry(3, { tags: { who: ["Mark Kurtz"] } }),
+      imageEntry(2, {
+        taken: "2024-12-23T10:05:00-03:00",
+        tags: { what: ["penguins"] },
+        release: "unlimited",
+      }),
+      imageEntry(3, { tags: { who: ["Mark Kurtz"] }, release: "unlimited" }),
       {
         ...imageEntry(4),
         kind: "video",
@@ -521,11 +526,36 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(record(ANT).runs[0]).toMatchObject({ notes: ["tags: retire who|Mark Kurtz"] });
   });
 
+  test("refuses to name a person with no model release", async () => {
+    antarctica();
+    const r = await run(["catalog", "set", ANT, "4", "--tags", "who|Ana;who|Pets|Bo", "--yes"]);
+    expect(r.err).toContain("file 04 names Ana with no model release");
+    expect(record(ANT).files[3]).not.toHaveProperty("tags");
+  });
+
+  test("renames a level of a path, and every path under it", async () => {
+    const whats = (i: number): readonly string[] =>
+      (record(ANT).files[i]?.tags as { what?: string[] } | undefined)?.what ?? [];
+    antarctica();
+    await run(["catalog", "set", ANT, "1", "--tags", "what|Animals|Seals|Harbor"]);
+    await run(["catalog", "set", ANT, "2", "--tags", "what|Animals|Seals"]);
+    await run(["catalog", "tags", "rename", "what|Animals|Seals", "Seal", "--yes"]);
+    expect(whats(0)).toContain("Animals|Seal|Harbor");
+    expect(whats(1)).toContain("Animals|Seal");
+    await run(["catalog", "tags", "rename", "what|Animals|Seal", "Wildlife|Seal", "--yes"]);
+    expect(whats(0)).toContain("Wildlife|Seal|Harbor");
+    await run(["catalog", "tags", "rename", "what|Wildlife", "what|Animals", "--yes"]);
+    expect(whats(0)).toContain("Animals|Seal|Harbor");
+    await run(["catalog", "tags", "retire", "what|Animals|Seal", "--yes"]);
+    expect(whats(1) ?? []).not.toContain("Animals|Seal");
+  });
+
   test("refuses what it can't change", async () => {
     antarctica();
     const cases: [string[], string][] = [
       [["rename", "penguin"], "rename takes a tag and its new name"],
-      [["rename", "penguin", "scene|"], "say the tag's new name"],
+      [["rename", "penguin", " "], "say the tag's new name"],
+      [["rename", "penguin", "scene|x"], "rename keeps a tag in its group"],
       [["rename", "penguin", "penguins"], "what|penguins is a tag already: use tags merge"],
       [["rename", "nope|x", "y"], '"nope|x" is not a tag'],
       [["rename", "walrus", "seal"], "no tag what|walrus"],

@@ -136,6 +136,7 @@ export const publishedArgs = (source: string, facts: Facts, license?: string): s
   put("XMP-photoshop:Country", facts.country);
   put("XMP-iptcCore:CountryCode", facts.countryCode);
   put("XMP-dc:Title", facts.title);
+  put("XMP-photoshop:Headline", facts.headline);
   put("XMP-dc:Description", facts.caption);
   put("XMP-iptcCore:AltTextAccessibility", facts.alt);
   put("XMP-dc:Creator", facts.creator);

@@ -72,9 +72,9 @@ import {
   fileTags,
   gapsOf,
   LICENSE_URLS,
-  PUBLIC_LICENSE,
+  licenseOf,
   rightsOf,
-  unreleased,
+  unreleasedIn,
   isShot,
   madeOf,
   type Made,
@@ -279,12 +279,12 @@ const sendMade = async (
   if (u.kind === "image") {
     // The words the record keeps where the file has none go into the copies too.
     const facts = { ...u.facts, ...rightsOf(u.facts, before) };
-    for (const k of ["title", "caption", "alt"] as const) {
+    for (const k of ["title", "headline", "caption", "alt"] as const) {
       const w = u.facts[k] ?? before?.[k];
       if (w !== undefined) facts[k] = w;
     }
-    const license = LICENSE_URLS[before?.license ?? PUBLIC_LICENSE];
-    const copies = await makeCopies(tool, u.file, facts, dir, license);
+    const license = licenseOf(u.kind, before);
+    const copies = await makeCopies(tool, u.file, facts, dir, license && LICENSE_URLS[license]);
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
@@ -349,12 +349,17 @@ const sendItem = async (
   });
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const gaps: Record<string, string[]> = {};
-  const unsigned: Record<string, string[]> = {};
   for (const s of todo) {
     const g = gapsOf(s.candidate as Upload, s.before);
     if (g.length) gaps[(s.candidate as Upload).name] = g;
-    const who = unreleased(s.candidate as Upload, s.before);
-    if (who.length) unsigned[(s.candidate as Upload).name] = who;
+  }
+  // Every file that goes, changed or not, as its record will have it: tags set with catalog set
+  // count too.
+  const unsigned: Record<string, string[]> = {};
+  for (const s of diff.steps) {
+    const u = s.candidate as Upload | undefined;
+    const who = u ? unreleasedIn(u, s.n, s.before, s.outcome === "same" ? "keep" : mode) : [];
+    if (who.length) unsigned[(u as Upload).name] = who;
   }
   const newTags = learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
