@@ -18,7 +18,7 @@ describe("manifest", { tags: ["sanity"] }, () => {
 describe("GET", { tags: ["smoke"] }, () => {
   test("serves the manifest as JSON", async () => {
     const res = await GET({} as Parameters<typeof GET>[0]);
-    expect(res.headers.get("content-type")).toBe("application/manifest+json");
+    expect(res.headers.get("content-type")).toBe("application/manifest+json; charset=utf-8");
     expect(JSON.parse(await res.text())).toEqual(manifest);
   });
 });

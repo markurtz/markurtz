@@ -64,24 +64,12 @@ html.dock-shown {
 }
 .dock-bar .btn {
   margin-left: auto;
-  background: var(--palette-white);
-  border-color: transparent;
-  color: var(--palette-navy-900);
+  border-color: light-dark(transparent, var(--color-line));
+  background: light-dark(var(--palette-white), var(--color-surface));
+  color: light-dark(var(--palette-navy-900), var(--color-ink));
 }
 .dock-bar .btn + .btn {
   margin-left: 0;
-}
-:root[data-theme="dark"] .dock-bar .btn {
-  border-color: var(--color-line);
-  background: var(--color-surface);
-  color: var(--color-ink);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .dock-bar .btn {
-    border-color: var(--color-line);
-    background: var(--color-surface);
-    color: var(--color-ink);
-  }
 }
 .dock-open .icon {
   transform: rotate(180deg);
