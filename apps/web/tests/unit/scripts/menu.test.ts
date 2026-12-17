@@ -3,7 +3,7 @@
 
 // The header's page lists: an arrow opens its list on a click, one list at a time, and Escape, a
 // click elsewhere or focus leaving close it.
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { initMenu } from "../../../src/scripts/menu";
 
 const item = (id: string): string =>
@@ -65,6 +65,22 @@ describe("initMenu", { tags: ["sanity"] }, () => {
     expect(isOpen("blog")).toBe(true);
     li.dispatchEvent(new FocusEvent("focusout", { relatedTarget: null }));
     expect(isOpen("blog")).toBe(false);
+  });
+
+  test("a press on a page in the list keeps it open in Safari, which focuses no link", () => {
+    vi.useFakeTimers();
+    arrow("blog").click();
+    const li = arrow("blog").closest("li") as HTMLElement;
+    const link = list("blog").querySelector("a") as HTMLAnchorElement;
+    link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    li.dispatchEvent(new FocusEvent("focusout", { relatedTarget: null }));
+    expect(isOpen("blog")).toBe(true);
+    // Once let go, focus leaving for nothing closes it again.
+    link.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    vi.runAllTimers();
+    li.dispatchEvent(new FocusEvent("focusout", { relatedTarget: null }));
+    expect(isOpen("blog")).toBe(false);
+    vi.useRealTimers();
   });
 
   test("an arrow whose list is missing still says it's open", () => {

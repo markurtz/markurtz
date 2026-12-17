@@ -22,29 +22,36 @@ export const searchIndex = (): AstroIntegration => ({
       const out = fileURLToPath(dir);
       const { index } = await pagefind.createIndex({ forceLanguage: "en" });
       if (!index) throw new Error("Pagefind could not start");
-      const { page_count: pages, errors } = await index.addDirectory({ path: out });
-      if (errors.length > 0) throw new Error(`Pagefind: ${errors.join("; ")}`);
-      // Each tag Studio's filter offers is a result of its own, opening that filter. Studio's
-      // page lists them (src/pages/studio/index.astro), so the index reads them from there.
-      const studio = await readFile(`${out}studio/index.html`, "utf8");
-      const heading = /data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}";
-      await Promise.all(
-        [...studio.matchAll(/data-tag="([^"]+)" data-name="([^"]+)"/g)].map(
-          // Both groups always match.
-          (m) => {
-            const [, value, name] = m as unknown as [string, string, string];
-            const title = heading.replace("{tag}", name);
-            return index.addCustomRecord({
-              url: `/studio/?tag=${value}`,
-              content: `${title}. ${name}`,
-              language: "en",
-              meta: { title, section: "studio" },
-            });
-          },
-        ),
-      );
-      await index.writeFiles({ outputPath: `${out}pagefind` });
-      await pagefind.close();
+      // Pagefind runs as a process of its own, which a failed step must stop too.
+      let pages = 0;
+      try {
+        const added = await index.addDirectory({ path: out });
+        if (added.errors.length > 0) throw new Error(`Pagefind: ${added.errors.join("; ")}`);
+        pages = added.page_count;
+        // Each tag Studio's filter offers is a result of its own, opening that filter. Studio's
+        // page lists them and their heading (src/pages/studio/index.astro), so the index reads
+        // them from there.
+        const studio = await readFile(`${out}studio/index.html`, "utf8");
+        const heading = /data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}";
+        await Promise.all(
+          [...studio.matchAll(/data-tag="([^"]+)" data-name="([^"]+)"/g)].map(
+            // Both groups always match.
+            (m) => {
+              const [, value, name] = m as unknown as [string, string, string];
+              const title = heading.replace("{tag}", name);
+              return index.addCustomRecord({
+                url: `/studio/?tag=${value}`,
+                content: `${title}. ${name}`,
+                language: "en",
+                meta: { title, section: "studio" },
+              });
+            },
+          ),
+        );
+        await index.writeFiles({ outputPath: `${out}pagefind` });
+      } finally {
+        await pagefind.close();
+      }
       // The pop-up is the site's own, so Pagefind's ready-made ones are not shipped.
       const files = await readdir(`${out}pagefind`);
       await Promise.all(

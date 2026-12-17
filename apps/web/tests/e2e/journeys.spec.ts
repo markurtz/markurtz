@@ -40,7 +40,8 @@ test.describe("lists", { tag: "@sanity" }, () => {
     expect(shown).toBeLessThan(all);
     await page.locator("#q").fill("");
     await expect(page.locator("[data-item]:visible")).toHaveCount(all);
-    expect(new URL(page.url()).search).toBe("");
+    // The address follows once the typing pauses.
+    await expect.poll(() => new URL(page.url()).search).toBe("");
   });
 
   test("a filter from the panel narrows the list, a sort reorders it, and its chip clears it", async ({

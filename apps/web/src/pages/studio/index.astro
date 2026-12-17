@@ -64,7 +64,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       </div>
     )}
     {tags.length > 0 && (
-      <div class="tag-results" slot="results" data-tag-results>
+      <div class="tag-results" slot="results" data-tag-results data-tag-heading={t("search.tag")}>
         {tags.map((tag) => (
           <section
             class="tag-set"

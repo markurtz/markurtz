@@ -627,66 +627,75 @@
   height: 100%;
   object-fit: cover;
 }
+/* A phone shows a timeline's cards one under another in the sort's order, not the rows' order.
+   The script writes each card's place as --o; without it, the first 21 places come from here and
+   any later card goes after them. */
 @media (max-width: 899.98px) {
+  .view--priority > [data-o] {
+    order: var(--o, 99);
+  }
+  .view--priority > [data-o="0"] {
+    --o: 0;
+  }
   .view--priority > [data-o="1"] {
-    order: 1;
+    --o: 1;
   }
   .view--priority > [data-o="2"] {
-    order: 2;
+    --o: 2;
   }
   .view--priority > [data-o="3"] {
-    order: 3;
+    --o: 3;
   }
   .view--priority > [data-o="4"] {
-    order: 4;
+    --o: 4;
   }
   .view--priority > [data-o="5"] {
-    order: 5;
+    --o: 5;
   }
   .view--priority > [data-o="6"] {
-    order: 6;
+    --o: 6;
   }
   .view--priority > [data-o="7"] {
-    order: 7;
+    --o: 7;
   }
   .view--priority > [data-o="8"] {
-    order: 8;
+    --o: 8;
   }
   .view--priority > [data-o="9"] {
-    order: 9;
+    --o: 9;
   }
   .view--priority > [data-o="10"] {
-    order: 10;
+    --o: 10;
   }
   .view--priority > [data-o="11"] {
-    order: 11;
+    --o: 11;
   }
   .view--priority > [data-o="12"] {
-    order: 12;
+    --o: 12;
   }
   .view--priority > [data-o="13"] {
-    order: 13;
+    --o: 13;
   }
   .view--priority > [data-o="14"] {
-    order: 14;
+    --o: 14;
   }
   .view--priority > [data-o="15"] {
-    order: 15;
+    --o: 15;
   }
   .view--priority > [data-o="16"] {
-    order: 16;
+    --o: 16;
   }
   .view--priority > [data-o="17"] {
-    order: 17;
+    --o: 17;
   }
   .view--priority > [data-o="18"] {
-    order: 18;
+    --o: 18;
   }
   .view--priority > [data-o="19"] {
-    order: 19;
+    --o: 19;
   }
   .view--priority > [data-o="20"] {
-    order: 20;
+    --o: 20;
   }
 }
 @media (min-width: 900px) {

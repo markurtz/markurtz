@@ -59,15 +59,42 @@ const load = async (file: string): Promise<void> => {
 };
 
 /**
+ * Shows each host's still drawing where the runtime won't draw: a host it never marked as its own
+ * is marked ready, which lets its still show.
+ */
+const showStills = (root: ParentNode): void => {
+  for (const el of root.querySelectorAll<HTMLElement>(HOSTS)) el.dataset["pageArtReady"] ??= "1";
+};
+
+/** The runtime's first load, while it runs, so a page brought in meanwhile waits for it. */
+let loading: Promise<void> | undefined;
+
+/** Loads the runtime for the given subjects; it starts itself once its last script has run. */
+const loadRuntime = async (root: ParentNode, subjects: string[]): Promise<void> => {
+  const { withScript, loadSubjects } = await import("./art-subjects");
+  const drawn = withScript(subjects);
+  if (drawn.length === 0) {
+    showStills(root);
+    return;
+  }
+  await load("art-field2.js");
+  await loadSubjects(drawn);
+  await load("art-motion.js");
+  await load("art-page.js");
+};
+
+/**
  * Loads the art runtime if the page shows art and the visitor has not asked for less motion; the
  * runtime starts itself once loaded. A page brought in later by a tab band has new hosts: the
- * runtime looks again, and a host whose subject it never measured keeps its still drawing.
+ * runtime looks again, once it has loaded if it is still loading, and a host whose subject it never
+ * measured keeps its still drawing. A load that fails leaves every host its still, not a blank.
  *
  * @param root Where to look for art.
  */
 export const initArt = async (root: ParentNode = document): Promise<void> => {
   const subjects = [...new Set([...artSubjects(root), ...tabArt(root)])];
   if (subjects.length === 0 || reducedMotion()) return;
+  if (loading) await loading.catch(() => undefined);
   const art = window as ArtWindow;
   if (art.PageArt) {
     const known = art.SUBJ ?? {};
@@ -76,11 +103,14 @@ export const initArt = async (root: ParentNode = document): Promise<void> => {
     art.PageArt.init();
     return;
   }
-  const { withScript, loadSubjects } = await import("./art-subjects");
-  const drawn = withScript(subjects);
-  if (drawn.length === 0) return;
-  await load("art-field2.js");
-  await loadSubjects(drawn);
-  await load("art-motion.js");
-  await load("art-page.js");
+  const run = loadRuntime(root, subjects);
+  loading = run;
+  try {
+    await run;
+  } catch (error) {
+    showStills(root);
+    throw error;
+  } finally {
+    if (loading === run) loading = undefined;
+  }
 };

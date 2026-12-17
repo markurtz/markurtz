@@ -27,6 +27,9 @@ export interface SortInfo {
   readonly names: Readonly<Record<string, string>>;
 }
 
+/** How long the address waits after the last key typed in the search box, in milliseconds. */
+const TYPING_PAUSE = 400;
+
 /** The fewest stops the jump row shows. */
 const MIN_JUMPS = 3;
 
@@ -163,6 +166,8 @@ export const refitTimeline = (
         const el = shown[id] as HTMLElement;
         el.dataset["w"] = String(r.widths[k]);
         el.dataset["o"] = String(byOrder.indexOf(id));
+        // Any number of cards: the stylesheet only knows the first places by name.
+        el.style.setProperty("--o", el.dataset["o"]);
         ul.append(el);
       });
     return ul;
@@ -218,6 +223,19 @@ export const rebuildJumps = (nav: HTMLElement, box: HTMLElement): void => {
     }),
   );
   nav.hidden = groups.length < MIN_JUMPS;
+};
+
+/**
+ * Puts the choices in the address, keeping the router's own state on the entry. Safari refuses
+ * more than a hundred such writes in a few seconds, so a refusal only leaves the address behind.
+ */
+const writeAddress = (params: URLSearchParams): void => {
+  const qs = params.toString();
+  try {
+    history.replaceState(history.state, "", `${qs ? `?${qs}` : location.pathname}${location.hash}`);
+  } catch {
+    // The list still shows the choices; the address catches up with the next one.
+  }
 };
 
 /** The address's query as it stands. */
@@ -285,8 +303,7 @@ export const initList = (): void => {
     }
   };
 
-  const apply = (): void => {
-    const params = new URLSearchParams(location.search);
+  const apply = (params = new URLSearchParams(location.search)): void => {
     const facets = facetsOf(params, keys);
     const q = (params.get("q") ?? "").trim();
     if (input && document.activeElement !== input) input.value = params.get("q") ?? "";
@@ -343,14 +360,36 @@ export const initList = (): void => {
     list.dispatchEvent(new CustomEvent("list:apply", { detail: { params, shown } }));
   };
 
-  const go = (params: URLSearchParams): void => {
-    const qs = params.toString();
-    history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
-    apply();
+  /** The address waiting to be written while someone types, and its timer. */
+  let pending: URLSearchParams | undefined;
+  let writing = 0;
+  /** The choices as they stand, with any still waiting to reach the address. */
+  const now = (): URLSearchParams => new URLSearchParams(pending ?? current());
+  /** Writes an address held back while typing, now. */
+  const flush = (): void => {
+    clearTimeout(writing);
+    if (pending) writeAddress(pending);
+    pending = undefined;
+  };
+  /**
+   * Shows the list for a set of choices and puts them in the address; while typing, the address
+   * waits for a pause in the keys.
+   */
+  const go = (params: URLSearchParams, typing = false): void => {
+    if (typing) {
+      pending = params;
+      clearTimeout(writing);
+      writing = window.setTimeout(flush, TYPING_PAUSE);
+    } else {
+      pending = undefined;
+      clearTimeout(writing);
+      writeAddress(params);
+    }
+    apply(params);
   };
   /** The address with the filters swapped for another set's. */
   const withFacets = (from: URLSearchParams): URLSearchParams => {
-    const params = current();
+    const params = now();
     for (const k of keys) params.delete(k);
     for (const [k, v] of from) if (keys.has(k)) params.append(k, v);
     return params;
@@ -359,7 +398,7 @@ export const initList = (): void => {
   const setOpen = (on: boolean): void => {
     if (panel) panel.hidden = !on;
     open?.setAttribute("aria-expanded", String(on));
-    staged = current();
+    staged = now();
     syncPicks(staged);
     showCount();
   };
@@ -392,7 +431,7 @@ export const initList = (): void => {
       const clear = closest(e, "[data-clear]");
       if (drop) {
         const [k = "", v = ""] = (drop.dataset["drop"] ?? "").split("=");
-        const params = current();
+        const params = now();
         const vs = params.getAll(k).filter((x) => x !== v);
         params.delete(k);
         for (const x of vs) params.append(k, x);
@@ -414,14 +453,17 @@ export const initList = (): void => {
   });
   $("[data-search]", list)?.addEventListener("submit", (e) => e.preventDefault());
   input?.addEventListener("input", () => {
-    const params = current();
+    const params = now();
     const q = input.value.trim();
     if (q) params.set("q", q);
     else params.delete("q");
-    go(params);
+    go(params, true);
   });
+  // Leaving the page, or the box, writes what was typed at once.
+  input?.addEventListener("change", flush);
+  addEventListener("pagehide", flush);
   menu?.addEventListener("change", () => {
-    const params = current();
+    const params = now();
     const opening = sorts.find((s) => s.id === first);
     if (menu.value === opening?.name) params.delete("sort");
     else params.set("sort", menu.value);
@@ -429,7 +471,7 @@ export const initList = (): void => {
   });
   for (const x of extras)
     x.addEventListener("change", () => {
-      const params = current();
+      const params = now();
       if (x.value) params.set(x.name, x.value);
       else params.delete(x.name);
       go(params);

@@ -3,7 +3,7 @@
 
 // The list's script: search, sort and filters in the address; the Filters panel, its chips and its
 // count; the rail and jump row regrouped under each sort.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import ListTemplate from "../../../src/components/ListTemplate.astro";
 import { TOPIC_SORT, postItems } from "../../../src/lib/items";
 import {
@@ -319,15 +319,26 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
 
   test("typing keeps what is typed while the address follows; the search box never submits", async () => {
     await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    history.replaceState({ router: "kept" }, "");
     const input = $<HTMLInputElement>("#q");
+    const before = $("[data-count]").textContent;
     input.focus();
     input.value = "  Serv ";
     input.dispatchEvent(new Event("input"));
     expect(input.value).toBe("  Serv ");
+    // The list follows each key; the address waits for a pause, and keeps the router's state.
+    expect($("[data-count]").textContent).not.toBe(before);
+    expect(location.search).toBe("");
+    vi.advanceTimersByTime(400);
     expect(location.search).toBe("?q=Serv");
+    expect(history.state).toEqual({ router: "kept" });
     input.value = "";
     input.dispatchEvent(new Event("input"));
+    // Leaving the box writes it at once.
+    input.dispatchEvent(new Event("change"));
     expect(location.search).toBe("");
+    vi.useRealTimers();
     const submit = new Event("submit", { cancelable: true });
     $("[data-search]").dispatchEvent(submit);
     expect(submit.defaultPrevented).toBe(true);

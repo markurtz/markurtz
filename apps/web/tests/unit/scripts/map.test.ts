@@ -97,6 +97,53 @@ describe("the map", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(first);
   });
 
+  test("the focus stays on the map through a zoom in and back out", () => {
+    const g = group() as SVGGElement;
+    g.focus();
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    // The shared pin is gone; the focus is on the nearest of the pins it split into.
+    expect(stops()).toContain(document.activeElement);
+    expect((document.activeElement as SVGElement).getAttribute("tabindex")).toBe("0");
+    out().focus();
+    out().click();
+    expect(out().hidden).toBe(true);
+    expect(stops()).toContain(document.activeElement);
+  });
+
+  test("a new zoom takes over from one still easing there", () => {
+    reduce = false;
+    const frames: FrameRequestCallback[] = [];
+    const cancel = vi.fn<(id: number) => void>();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    group()?.dispatchEvent(new MouseEvent("click"));
+    out().click();
+    expect(cancel).toHaveBeenLastCalledWith(1);
+  });
+
+  test("a map a tab band takes away stops listening for new sizes", () => {
+    let seen: (() => void) | undefined;
+    const disconnect = vi.fn<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(fn: () => void) {
+          seen = fn;
+        }
+        observe(): void {}
+        disconnect = disconnect;
+      },
+    );
+    document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(0, 0, "a")}</g></svg></figure>`;
+    initMaps();
+    // Wiring the same page again leaves its map wired once.
+    initMaps();
+    document.body.innerHTML = "";
+    seen?.();
+    expect(disconnect).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
   test("a tall cluster zooms to its height", () => {
     document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(700, 100, "a")}${pin(700, 115, "b")}</g></svg></figure>`;
     initMaps();

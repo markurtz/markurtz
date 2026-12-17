@@ -41,8 +41,23 @@ export const initMenu = (): void => {
       setOpen(b, false);
       b.focus();
     });
+    // Safari doesn't focus a link that's clicked, so pressing a page in the list moves the focus to
+    // nothing, before the click; the list stays open through a press inside it, and the click
+    // outside it or the page it opens closes it.
+    let pressing = false;
+    item?.addEventListener("pointerdown", () => {
+      pressing = true;
+    });
+    const release = (): void => {
+      pressing = false;
+    };
+    // Let go anywhere, after the click that follows it.
+    document.addEventListener("pointerup", () => setTimeout(release));
+    document.addEventListener("pointercancel", release);
     item?.addEventListener("focusout", (e) => {
-      if (!item.contains(e.relatedTarget as Node | null)) setOpen(b, false);
+      const to = e.relatedTarget as Node | null;
+      if (item.contains(to) || (to === null && pressing)) return;
+      setOpen(b, false);
     });
   }
   document.addEventListener("click", (e) => {

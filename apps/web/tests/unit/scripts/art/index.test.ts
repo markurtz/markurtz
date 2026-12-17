@@ -11,6 +11,10 @@ const page = (html: string): HTMLElement => {
   return root;
 };
 
+/** A page's first host's mark: "1" once its still shows. */
+const still = (root: HTMLElement): string | undefined =>
+  root.querySelector<HTMLElement>("[data-page-art]")?.dataset["pageArtReady"];
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -67,6 +71,45 @@ describe("the art loader", { tags: ["sanity"] }, () => {
     await initArt(root);
     expect(init).toHaveBeenCalledOnce();
     expect(root.querySelector<HTMLElement>("[data-page-art]")?.dataset["pageArtReady"]).toBe("1");
+  });
+
+  test("a host whose subject has no drawing shows its still rather than a blank", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const root = page('<div data-page-art="nowhere"></div>');
+    await initArt(root);
+    expect(root.querySelector<HTMLElement>("[data-page-art]")?.dataset["pageArtReady"]).toBe("1");
+  });
+
+  test("a load that fails shows every host's still, and a page brought in meanwhile waits", async () => {
+    vi.resetModules();
+    const loads: ((error: Error) => void)[] = [];
+    vi.doMock("../../../../src/scripts/art/art-subjects", () => ({
+      withScript: (subjects: string[]) => subjects,
+      loadSubjects: async () =>
+        new Promise<void>((_, reject) => {
+          loads.push(reject);
+        }),
+    }));
+    try {
+      const fresh = await import("../../../../src/scripts/art");
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const first = page('<div data-page-art="blog"></div>');
+      const next = page('<div data-page-art="studio"></div>');
+      const loadingFirst = fresh.initArt(first);
+      const loadingNext = fresh.initArt(next);
+      await vi.waitFor(() => expect(loads).toHaveLength(1));
+      loads[0]?.(new Error("offline"));
+      await expect(loadingFirst).rejects.toThrow("offline");
+      expect(still(first)).toBe("1");
+      // The page that came in during the load tries again on its own, after it.
+      await vi.waitFor(() => expect(loads).toHaveLength(2));
+      loads[1]?.(new Error("still offline"));
+      await expect(loadingNext).rejects.toThrow("still offline");
+      expect(still(next)).toBe("1");
+    } finally {
+      vi.doUnmock("../../../../src/scripts/art/art-subjects");
+      vi.resetModules();
+    }
   });
 
   test("loads nothing on a page without art", async () => {

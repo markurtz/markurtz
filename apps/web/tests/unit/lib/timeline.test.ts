@@ -79,6 +79,14 @@ describe("fitGroup", { tags: ["sanity"] }, () => {
     expect(Math.min(...times)).toBeLessThan(500);
   });
 
+  test("a group fitted again, as each key typed in a search does, gives the same rows of its own", () => {
+    const ps = seeded(20, 3);
+    const first = fitGroup(ps);
+    const again = fitGroup(ps);
+    expect(again).toEqual(first);
+    expect(again).not.toBe(first);
+  });
+
   test("equal priorities in a row keep their date order", () => {
     for (const r of fitGroup([1, 1, 1])) expect(r.ids).toEqual(r.ids.toSorted((a, b) => a - b));
   });
