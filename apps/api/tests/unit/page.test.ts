@@ -44,6 +44,23 @@ describe("sharePage", { tags: ["sanity"] }, () => {
     expect(html).toContain("A &quot;B&quot;");
   });
 
+  test("sends no referrer and loads no visit counter, whatever the site's page carries", async () => {
+    useFakeRewriter();
+    const shell = SHELL.replace(
+      "<head>",
+      '<head><meta name="referrer" content="strict-origin-when-cross-origin"><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{}"></script>',
+    );
+    const res = sharePage(new Response(shell), {
+      title: "Alex and Sam",
+      description: "2 photos",
+      image: "https://markurtz.com/s/t/preview.jpg",
+    });
+    const html = await res.text();
+    expect(html).toContain('<head><meta name="referrer" content="no-referrer">');
+    expect(html.match(/name="referrer"/g)).toHaveLength(1);
+    expect(html).not.toContain("data-cf-beacon");
+  });
+
   test("keeps the site's strict CSP for shared links as it was sent, adding none of its own", async () => {
     useFakeRewriter();
     const strict = "default-src 'self'; script-src 'self' 'sha256-x'; object-src 'none'";

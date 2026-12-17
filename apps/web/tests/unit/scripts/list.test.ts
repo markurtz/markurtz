@@ -3,7 +3,7 @@
 
 // The list's script: search, sort and filters in the address; the Filters panel, its chips and its
 // count; the rail and jump row regrouped under each sort.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import ListTemplate from "../../../src/components/ListTemplate.astro";
 import { TOPIC_SORT, postItems } from "../../../src/lib/items";
 import {
@@ -319,18 +319,82 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
 
   test("typing keeps what is typed while the address follows; the search box never submits", async () => {
     await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    history.replaceState({ router: "kept" }, "");
     const input = $<HTMLInputElement>("#q");
+    const before = $("[data-count]").textContent;
     input.focus();
     input.value = "  Serv ";
     input.dispatchEvent(new Event("input"));
     expect(input.value).toBe("  Serv ");
+    // The list follows each key; the address waits for a pause, and keeps the router's state.
+    expect($("[data-count]").textContent).not.toBe(before);
+    expect(location.search).toBe("");
+    vi.advanceTimersByTime(400);
     expect(location.search).toBe("?q=Serv");
+    expect(history.state).toEqual({ router: "kept" });
     input.value = "";
     input.dispatchEvent(new Event("input"));
+    // Leaving the box writes it at once.
+    input.dispatchEvent(new Event("change"));
     expect(location.search).toBe("");
+    vi.useRealTimers();
     const submit = new Event("submit", { cancelable: true });
     $("[data-search]").dispatchEvent(submit);
     expect(submit.defaultPrevented).toBe(true);
+  });
+
+  test("a choice the browser refuses to write stays when the next one is made", async () => {
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const write = vi.spyOn(history, "replaceState").mockImplementationOnce(() => {
+      throw new Error("too many writes");
+    });
+    const menu = $<HTMLSelectElement>("#sort");
+    menu.value = "az";
+    menu.dispatchEvent(new Event("change"));
+    expect(location.search).toBe("");
+    expect(count()).toBe("3 posts, A to Z");
+    const input = $<HTMLInputElement>("#q");
+    input.value = "Serv";
+    input.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("?sort=az&q=Serv");
+    write.mockRestore();
+    vi.useRealTimers();
+  });
+
+  test("Back or a page swap drops what was typed from the address; a link writes it first", async () => {
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const input = $<HTMLInputElement>("#q");
+    const type = (q: string): void => {
+      input.value = q;
+      input.dispatchEvent(new Event("input"));
+    };
+    type("Serv");
+    // Back has already moved the address to another entry.
+    dispatchEvent(new PopStateEvent("popstate"));
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("");
+    // The router may announce Back first: what was typed stays off the entry it goes to.
+    type("Back");
+    document.dispatchEvent(
+      Object.assign(new Event("astro:before-preparation"), { navigationType: "traverse" }),
+    );
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("");
+    type("Comp");
+    document.dispatchEvent(
+      Object.assign(new Event("astro:before-preparation"), { navigationType: "push" }),
+    );
+    expect(location.search).toBe("?q=Comp");
+    type("Serv");
+    document.dispatchEvent(new Event("astro:before-swap"));
+    vi.advanceTimersByTime(400);
+    dispatchEvent(new Event("pagehide"));
+    expect(location.search).toBe("?q=Comp");
+    vi.useRealTimers();
   });
 
   test("a click asking for a new tab, or outside the controls, does nothing", async () => {

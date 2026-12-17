@@ -7,8 +7,9 @@
  * @module
  */
 
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { UsageError } from "./args.ts";
 import { ExifTool } from "./exiftool.ts";
 
@@ -42,5 +43,21 @@ export const withExifTool = async <T>(work: (tool: ExifTool) => Promise<T>): Pro
     return await work(tool);
   } finally {
     await tool.close();
+  }
+};
+
+/**
+ * Runs work with a scratch folder of its own, deleted after, whether the work succeeds or not:
+ * web copies and film encodes can be gigabytes, which /tmp must not keep.
+ */
+export const withScratch = async <T>(
+  prefix: string,
+  work: (dir: string) => Promise<T>,
+): Promise<T> => {
+  const dir = mkdtempSync(join(tmpdir(), `${prefix}-`));
+  try {
+    return await work(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 };

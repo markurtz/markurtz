@@ -10,7 +10,7 @@
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
-import { gridClass, ratioClass, type GalleryItem } from "../lib/gallery";
+import { gridClass, gridSizes, ratioClass, type GalleryItem } from "../lib/gallery";
 import { content } from "../lib/content";
 import { dims, unmark } from "../lib/html";
 import type { ItemLink, Which } from "../lib/studio";
@@ -75,7 +75,11 @@ const filmAttrs =
           data-caption={unmark(caption)}
           data-link={link?.page}
         >
-          <Img key={key} alt={alt(n)} sizes="(min-width: 1000px) 50vw, 100vw" />
+          <Img
+            key={key}
+            alt={alt(n)}
+            sizes={grid ? gridSizes(w / h, priorityOf(key)) : "(min-width: 1000px) 50vw, 100vw"}
+          />
         </a>
         {link && (
           <LinkBtn

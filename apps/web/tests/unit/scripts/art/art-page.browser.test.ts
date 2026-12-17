@@ -77,7 +77,7 @@ describe("mount", { tags: ["sanity"] }, () => {
   });
 
   test("a label left on a host, with quotes and angle brackets, never reaches the picture", () => {
-    const { host } = mount("code", { "data-page-art-label": 'A "b" <i>c</i>' });
+    const { host } = mount("software", { "data-page-art-label": 'A "b" <i>c</i>' });
     expect(host.querySelector("i")).toBeNull();
     expect(host.querySelector("svg")?.hasAttribute("aria-label")).toBe(false);
   });
@@ -150,6 +150,36 @@ describe("init", { tags: ["sanity"] }, () => {
     expect(writes).toEqual([]);
   });
 
+  test("a subject is measured when its first picture is set up, and only once", async () => {
+    const proto = SVGGraphicsElement.prototype;
+    const getBBox = Object.getOwnPropertyDescriptor(proto, "getBBox") as PropertyDescriptor;
+    const original = proto.getBBox;
+    let measured = 0;
+    Object.defineProperty(proto, "getBBox", {
+      ...getBBox,
+      value(this: SVGGraphicsElement) {
+        // The measuring picture is the one parked off screen.
+        if (this instanceof SVGSVGElement && this.style.left === "-9999px") measured += 1;
+        return original.call(this);
+      },
+    });
+    try {
+      Reflect.deleteProperty(window, "PageArt");
+      await import(
+        /* @vite-ignore */ `../../../../src/scripts/art/art-page.js?measure=${Date.now()}`
+      );
+      expect(measured).toBe(0);
+      mount("software").host.remove();
+      expect(measured).toBe(1);
+      mount("software").host.remove();
+      expect(measured).toBe(1);
+      mount("lab").host.remove();
+      expect(measured).toBe(2);
+    } finally {
+      Object.defineProperty(SVGGraphicsElement.prototype, "getBBox", getBBox as PropertyDescriptor);
+    }
+  });
+
   test("a picture that fails to mount is logged", async () => {
     const host = artHost({ "data-page-art": "studio" });
     const rig = art().ArtMotion.rig;
@@ -200,7 +230,7 @@ describe("the clock", { tags: ["regression"] }, () => {
     document.body.append(card);
     const host = artHost({ "data-page-art-mode": "hover", "data-page-art-aspect": "1.6667" });
     card.append(host);
-    const { st } = { st: pageArt().mount(host, "builds") };
+    const { st } = { st: pageArt().mount(host, "projects") };
     await wait(200);
     const rest = host.querySelector("svg")?.innerHTML;
     card.dispatchEvent(
@@ -233,7 +263,7 @@ describe("the clock", { tags: ["regression"] }, () => {
 
   test("with reduced motion every picture shows its finished still", async () => {
     reduce = true;
-    const loop = mount("designs");
+    const loop = mount("lab");
     const once = mount("home", { "data-page-art-once": "" });
     const hover = mount("blog", { "data-page-art-mode": "hover" });
     await wait(300);
@@ -269,7 +299,7 @@ describe("the clock", { tags: ["regression"] }, () => {
   });
 
   test("while a test holds the clock, the page's own clock leaves the pictures alone", async () => {
-    const { host } = mount("code");
+    const { host } = mount("software");
     pageArt()["_test"](500);
     const held = host.querySelector("svg")?.innerHTML;
     await wait(200);

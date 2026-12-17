@@ -102,10 +102,15 @@ const BARE: CookRecipe = {
 const added: [EventTarget, string, EventListenerOrEventListenerObject | null][] = [];
 const addListener = EventTarget.prototype.addEventListener;
 
+/** Each fresh copy a test loaded, whose countdown must stop with the test. */
+const loaded: Cook[] = [];
+
 /** A fresh copy of the script: no dock, no timers and nothing wired yet. */
 const load = async (): Promise<Cook> => {
   vi.resetModules();
-  return import("../../../src/scripts/cook");
+  const cook = await import("../../../src/scripts/cook");
+  loaded.push(cook);
+  return cook;
 };
 
 /** Lets pending promises settle. */
@@ -172,6 +177,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // A timer still counting down would tick on into the next file, after its document is gone.
+  for (const cook of loaded.splice(0)) cook.resetCook();
+  resetCook();
   vi.restoreAllMocks();
   for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
   vi.useRealTimers();
@@ -276,10 +284,17 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     localStorage.setItem(AT_KEY, JSON.stringify({ cake: 1, beans: 2 }));
     localStorage.setItem(
       TIMERS_KEY,
-      JSON.stringify({ "cake-t0": { what: "a", end: 1 }, "beans-t0": { what: "b", end: 2 } }),
+      JSON.stringify({
+        "cake-t0": { what: "a", end: 1 },
+        "cake-tacos-t0": { what: "c", end: 3 },
+        "beans-t0": { what: "b", end: 2 },
+      }),
     );
     removeFromDock("cake");
     expect(readSet()).toEqual(["beans"]);
+    // Another recipe whose slug starts the same keeps its timers.
+    expect(Object.keys(readTimers())).toEqual(["cake-tacos-t0", "beans-t0"]);
+    removeFromDock("cake-tacos");
     expect(Object.keys(JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}"))).toEqual(["beans"]);
     expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ beans: 2 });
     expect(Object.keys(readTimers())).toEqual(["beans-t0"]);
@@ -482,6 +497,23 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(behind.inert).toBe(true);
     expect($<HTMLElement>("[data-dock-live]").inert).not.toBe(true);
     expect(key(page.sheet, "a").defaultPrevented).toBe(false);
+    // Esc in the search box over it closes the search, not the dock.
+    const search = document.body.appendChild(document.createElement("dialog"));
+    search.setAttribute("open", "");
+    expect(key(page.sheet, "Escape").defaultPrevented).toBe(false);
+    expect(page.sheet.hidden).toBe(false);
+    search.remove();
+    // Esc a header list takes for itself is spent there; from a header link it closes the dock.
+    const head = document.body.appendChild(document.createElement("header"));
+    head.className = "site-head";
+    const link = head.appendChild(document.createElement("a"));
+    head.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(page.sheet.hidden).toBe(false);
+    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(page.sheet.hidden).toBe(true);
+    head.remove();
+    page.openBtn.click();
     expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     expect(behind.inert).toBe(false);
@@ -518,17 +550,36 @@ describe("the dock", { tags: ["sanity"] }, () => {
 
   test("timers run from the dock or the page, ring wherever you are and clear from the dock", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const made = vi.fn<() => void>();
+    const gain = {
+      gain: {
+        setValueAtTime() {},
+        linearRampToValueAtTime: vi.fn<(v: number, at: number) => void>(),
+      },
+      connect: (to: object) => to,
+      disconnect() {},
+    };
+    let ended: (() => void) | undefined;
     const oscillator = {
       frequency: { value: 0 },
-      connect: vi.fn<(to: object) => void>(),
+      connect: vi.fn<(to: object) => object>(() => gain),
+      disconnect: vi.fn<() => void>(),
       start: vi.fn<() => void>(),
       stop: vi.fn<(at: number) => void>(),
+      addEventListener: (_: string, fn: () => void) => {
+        ended = fn;
+      },
     };
     vi.stubGlobal(
       "AudioContext",
       class {
         currentTime = 1;
         destination = {};
+        constructor() {
+          made();
+        }
+        resume = async () => undefined;
+        createGain = () => gain;
         createOscillator = () => oscillator;
       },
     );
@@ -550,14 +601,23 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect($("[data-dock-quiet]").hidden).toBe(true);
     // The page's own timer for step 3: two at once, soonest first.
     vi.advanceTimersByTime(60_000);
+    // The running timer keeps focus as the new, sooner one goes in above it.
+    const held = page.runs()[0] as HTMLButtonElement;
+    held.focus();
     $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
     expect(page.runs().map((b) => text($(".dock-run-left", b)))).toEqual(["2:00", "3:00"]);
+    expect(page.runs()[1]).toBe(held);
+    expect(document.activeElement).toBe(held);
     expect(text(page.runs()[0] as Element)).toContain(`${TITLE}, step 3`);
     vi.advanceTimersByTime(119_000);
     expect(oscillator.start).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1_000);
     expect(oscillator.start).toHaveBeenCalledTimes(1);
     expect(oscillator.stop).toHaveBeenCalledWith(1.6);
+    // The beep fades to silence as it stops, and lets go of its nodes once it has.
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 1.6);
+    ended?.();
+    expect(oscillator.disconnect).toHaveBeenCalledOnce();
     expect(vibrate).toHaveBeenCalledWith([200, 100, 200]);
     expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 3` }));
     const done = $<HTMLButtonElement>('[data-dock-run="garlic-green-beans-t1"]');
@@ -570,6 +630,9 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.runs()).toHaveLength(1);
     vi.advanceTimersByTime(60_000);
     expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 2` }));
+    // Both beeps came from the one sound player.
+    expect(oscillator.start).toHaveBeenCalledTimes(2);
+    expect(made).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
     expect(page.status()).toEqual([`${TITLE} · step 2 of 3`]);
     expect(page.say).not.toHaveBeenCalled();
@@ -583,7 +646,18 @@ describe("the dock", { tags: ["sanity"] }, () => {
       class {
         currentTime = 0;
         destination = {};
-        createOscillator = () => ({ frequency: {}, connect() {}, start, stop() {} });
+        resume = async () => undefined;
+        createGain = () => ({
+          gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+          connect: (to: object) => to,
+        });
+        createOscillator = () => ({
+          frequency: {},
+          connect: (to: object) => to,
+          start,
+          stop() {},
+          addEventListener() {},
+        });
       },
     );
     let page = await openRecipe();
@@ -645,14 +719,34 @@ describe("the dock", { tags: ["sanity"] }, () => {
     remove.click();
     expect(page.panels()).toHaveLength(1);
     expect($("[data-dock-panels]")).toHaveClass("dock-panels--one");
-    $<HTMLButtonElement>("[data-dock-clear]").click();
+    // The recipe's own script shows its Cook button; it isn't loaded here.
+    for (const aids of $$("[data-rc-aids]")) aids.hidden = false;
+    const clear = $<HTMLButtonElement>("[data-dock-clear]");
+    clear.focus();
+    clear.click();
     expect(page.dock.hidden).toBe(true);
+    // The focus, which was in the dock, goes back to the page's Cook button.
+    expect(document.activeElement).toBe($("[data-rc-cook]"));
     expect(page.sheet.hidden).toBe(true);
     expect(document.documentElement).not.toHaveClass("has-dock");
     // Nothing in it, nothing opens.
     page.openBtn.click();
     expect(page.sheet.hidden).toBe(true);
     Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  test("a dock emptied with no Cook button on view puts the focus on the page's main", async () => {
+    const page = await openRecipe();
+    page.press();
+    await flush();
+    const clear = $<HTMLButtonElement>("[data-dock-clear]");
+    clear.focus();
+    expect(document.activeElement).toBe(clear);
+    clear.click();
+    expect(page.dock.hidden).toBe(true);
+    const main = $<HTMLElement>("main");
+    expect(document.activeElement).toBe(main);
+    expect(main.tabIndex).toBe(-1);
   });
 
   test("follows another tab, and keeps the page's latest copy of a recipe it holds", async () => {

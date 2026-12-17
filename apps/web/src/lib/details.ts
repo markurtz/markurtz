@@ -103,7 +103,7 @@ export const albumChips = (
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
     ...albumGearNames(s, [])
-      .filter((name) => !linked.has(gearKey(name)))
+      .filter((name) => !linked.has(gearKey(gearNamed(name)?.name ?? name)))
       .map((name) => ({ text: name, icon: "camera" })),
     { text: s.editor },
   ]);

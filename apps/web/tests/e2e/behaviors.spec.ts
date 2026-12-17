@@ -148,6 +148,22 @@ test(
   },
 );
 
+test(
+  "a page in a header list opens on a click, in every engine",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./");
+    const arrow = page.locator(".nav-arrow").first();
+    await arrow.click();
+    await expect(arrow).toHaveAttribute("aria-expanded", "true");
+    const link = page.locator(".nav-pages:visible a").first();
+    const to = new URL((await link.getAttribute("href")) as string, page.url()).href;
+    // A click focuses nothing in Safari, so the list must not close before the link takes it.
+    await link.click();
+    await expect(page).toHaveURL(to);
+  },
+);
+
 test("an uncaught error in the page fails the test", { tag: "@sanity" }, async ({ page }) => {
   test.fail();
   await page.goto("./");
@@ -298,6 +314,24 @@ test(
     await Promise.all(["favicon.ico", "favicon.svg", "apple-touch-icon.png"].map(get));
     const manifest = (await (await get("site.webmanifest")).json()) as { icons: { src: string }[] };
     await Promise.all(manifest.icons.map(async (icon) => get(icon.src)));
+  },
+);
+
+test(
+  "a tab one folder deeper leaves the kept header and footer linking where a fresh load does",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    const links = async (): Promise<string[]> =>
+      page
+        .locator(".site-head a[href], .site-foot a[href]")
+        .evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+    await page.goto("./studio/");
+    await page.locator("[data-tabs] a", { hasText: "Map" }).click();
+    await expect(page).toHaveURL(/\/studio\/map\/$/);
+    await expect(page.locator("[data-tabs] a[aria-current='page']")).toHaveText(/Map/);
+    const kept = await links();
+    await page.reload();
+    expect(kept).toEqual(await links());
   },
 );
 

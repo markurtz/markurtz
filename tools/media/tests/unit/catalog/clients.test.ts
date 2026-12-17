@@ -153,7 +153,8 @@ describe("media catalog link, links and revoke", { tags: ["smoke"], timeout: 60_
     const listed = await run(["catalog", "links"]);
     expect(listed.out).toContain("share s1  view  3 photos  2026-06-20");
     expect(listed.out).toContain("share s3  download  whole gallery  2026-06-22");
-    expect(listed.out).not.toContain("s2");
+    // The deleted share is left out (a link's random id could hold the letters "s2" itself).
+    expect(listed.out).not.toContain("share s2");
     expect(listed.out).toContain("for Lee");
     expect(listed.out).toMatch(/expired/);
     expect(listed.out).toContain("3 links, 2 live.");

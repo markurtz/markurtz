@@ -1,7 +1,5 @@
 {
   "compilerOptions": {
-    // Node 24's language, and no browser globals: the root's code (the mise tasks, the workflow
-    // scripts and their tests) runs in Node only. The site's tsconfig adds the DOM.
     "target": "ES2024",
     "lib": ["ES2024"],
     "module": "ESNext",

@@ -26,7 +26,8 @@ export const wordsOf = (filters: readonly Filter[], param: string): Record<strin
   Object.fromEntries(filters.filter(([p]) => p === param).map(([, v, label]) => [v, label]));
 
 /**
- * A place under a sort that groups by a fixed list of values, the first listed highest.
+ * A place under a sort that groups by a fixed list of values, the first listed highest and any
+ * value the list lacks last.
  *
  * @param rank Its place within its group.
  */
@@ -36,7 +37,8 @@ export const byList = (
   words: Words,
   rank: number,
 ): SortKey => ({
-  group: order.length - Math.max(0, order.indexOf(value)),
+  // A value the list lacks goes under every listed one.
+  group: order.includes(value) ? order.length - order.indexOf(value) : 0,
   label: words[value] ?? value,
   rank,
 });

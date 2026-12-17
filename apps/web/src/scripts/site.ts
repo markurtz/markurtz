@@ -14,7 +14,7 @@ import { initDetailTabs } from "./detail-tabs";
 import { $ } from "./dom";
 import { initJumps } from "./jumps";
 import { initList } from "./list";
-import { initMedia } from "./media";
+import { initHoverplay, initMedia } from "./media";
 import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
@@ -25,12 +25,13 @@ import { initViewer } from "./viewer";
 
 /**
  * The enhancements inside the page, which a page brought in by a tab band needs again: its list,
- * its jump row and its photos. The header, footer and document-wide listeners stay.
+ * its jump row, its photos and its film previews. The header, footer and document-wide listeners stay.
  */
 export const initPage = (): void => {
   initList();
   initJumps();
   initPics();
+  initHoverplay();
 };
 
 /** Runs every enhancement once the page has loaded its HTML. */

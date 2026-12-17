@@ -52,6 +52,17 @@ describe("initDetailTabs", { tags: ["sanity"] }, () => {
     expect(tab("downloads").getAttribute("aria-selected")).toBe("true");
   });
 
+  test("opens the part that holds what the address names, such as the map's place list", () => {
+    document.getElementById("guide")?.insertAdjacentHTML("beforeend", `<ul id="places"></ul>`);
+    history.replaceState(null, "", "#places");
+    initDetailTabs();
+    expect(shown()).toEqual(["guide"]);
+    history.replaceState(null, "", "#nothing-here");
+    document.body.innerHTML = PAGE;
+    initDetailTabs();
+    expect(shown()).toEqual(["overview"]);
+  });
+
   test("a click shows its part and names it in the address", () => {
     initDetailTabs();
     tab("guide").click();

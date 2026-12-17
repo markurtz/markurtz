@@ -52,7 +52,14 @@ const removeGallery = async (ctx: Context): Promise<number> => {
   }
   // Links first, so no one opens a gallery that is half gone.
   for (const l of links) client.kv(["put", `revoked:${l.id}`, "1"]);
-  await pool(files, 4, (k) => client.storage.delete(k));
+  // gallery.json goes last: until it does, a run that stopped part way can be run again.
+  const json = keys.gallery(id);
+  await pool(
+    files.filter((k) => k !== json),
+    4,
+    (k) => client.storage.delete(k),
+  );
+  await client.storage.delete(json);
   output.summary(
     `Removed ${path}: ${count(files.length, "file")} deleted, ${count(links.length, "link")} revoked.`,
   );

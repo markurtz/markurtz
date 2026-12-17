@@ -80,7 +80,33 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
     expect(scaleCount("3", 0.5)).toBe("1.5");
     expect(scaleCount("24 cookies", 0.5)).toBe("12 cookies");
     expect(scaleCount("24 cookies", 1.3)).toBe("31 cookies");
-    expect(scaleCount("About 1 cup", 2)).toBe("About 1 cup");
+    expect(scaleCount("About 1 cup", 2)).toBe("About 2 cups");
+    expect(scaleCount("One 12-inch flatbread", 2)).toBe("One 12-inch flatbread");
     expect(scaleCount("4", 1)).toBe("4");
+  });
+
+  test("scaleCount scales fractions, mixed numbers and ranges whole", () => {
+    expect(scaleCount("2 1/4 cups", 2)).toBe("4 1/2 cups");
+    expect(scaleCount("3/4 cup", 2)).toBe("1 1/2 cups");
+    expect(scaleCount("About 1/2 cup", 0.5)).toBe("About 1/4 cup");
+    expect(scaleCount("About 1 1/2 cups", 2)).toBe("About 3 cups");
+    expect(scaleCount("4 to 6 generous servings, built for leftovers", 2)).toBe(
+      "8 to 12 generous servings, built for leftovers",
+    );
+    expect(scaleCount("4-6", 0.5)).toBe("2-3");
+    expect(scaleCount("About 6 dozen ravioli", 0.5)).toBe("About 3 dozen ravioli");
+    expect(scaleCount("Enough for about 6 dozen ravioli", 2)).toBe(
+      "Enough for about 12 dozen ravioli",
+    );
+    expect(scaleCount("one 1½ lb loaf", 2)).toBe("one 1½ lb loaf");
+    // A fraction written with spaces is read whole, and halves and quarters keep their eighths.
+    expect(scaleCount("3 / 4 cup", 2)).toBe("1 1/2 cups");
+    expect(scaleCount("2 1/4 cups", 0.5)).toBe("1 1/8 cups");
+    // Fractions stay at any size; a plain count rounds whole once it's large.
+    expect(scaleCount("6 1/4 cups", 2)).toBe("12 1/2 cups");
+    expect(scaleCount("About 5 cups", 2.5)).toBe("About 12 1/2 cups");
+    expect(scaleCount("5 servings", 2.5)).toBe("13 servings");
+    expect(scaleCount("About 1/2 cup", 0.25)).toBe("About 1/8 cup");
+    expect(scaleCount("About 1/2 cup", 0.1)).toBe("About 1/8 cup");
   });
 });

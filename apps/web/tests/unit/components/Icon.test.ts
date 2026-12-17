@@ -3,7 +3,7 @@
 
 // The icon component as a page renders it: a hidden drawing, or one that's announced by its label.
 import Icon from "@markurtz/icons/Icon.astro";
-import { icon } from "@markurtz/icons";
+import { icon, SPRITE_FILE } from "@markurtz/icons";
 import { describe, expect, test } from "vitest";
 import { renderComponent } from "../../helpers/render";
 
@@ -30,10 +30,13 @@ describe("Icon", { tags: ["sanity"] }, () => {
     expect(svg.getAttribute("aria-hidden")).toBeNull();
   });
 
-  test("an alias draws its glyph, and the size picks the detail", async () => {
-    expect(await renderComponent(Icon, { name: "studio" })).toContain(
-      icon("camera", "", "sm").slice(icon("camera").indexOf(">") + 1),
-    );
+  test("a small icon draws its glyph from the sprite, an alias the glyph it names", async () => {
+    const svg = await svgOf({ name: "studio" });
+    expect(svg.innerHTML).toBe(`<use href="/${SPRITE_FILE}#camera"></use>`);
+    expect(svg.classList.contains("icon-studio")).toBe(true);
+  });
+
+  test("a larger size is drawn inline, at its own detail", async () => {
     const lg = await renderComponent(Icon, { name: "camera", size: "lg" });
     expect(lg).toBe(icon("camera", "", "lg"));
     expect(lg).not.toBe(await renderComponent(Icon, { name: "camera" }));

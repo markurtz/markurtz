@@ -53,14 +53,14 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("?for=studio/albums/a");
   });
 
-  test("a link that names a piece brings that piece's kind into view", () => {
+  test("a link that names a piece brings that piece into view", () => {
     const scroll = vi.fn<() => void>();
     Element.prototype.scrollIntoView = scroll;
     usedPage();
     (document.querySelectorAll("#lenses li")[0] as HTMLElement).id = "lenses-rf24-240mm";
     history.replaceState(null, "", "?for=studio/albums/a#lenses-rf24-240mm");
     initToolkit();
-    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("lenses");
+    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("lenses-rf24-240mm");
     expect(location.hash).toBe("");
   });
 

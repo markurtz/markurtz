@@ -68,6 +68,10 @@ describe("the client Worker in the Workers runtime", { tags: ["sanity"] }, () =>
     expect(html).toContain('content="2 photos from Alex and Sam"');
     expect(html).toContain(`${url}/preview.jpg`);
     expect(html).toContain('name="robots" content="noindex"');
+    // The token in its address never leaves: one no-referrer tag, first in the head, and no counter.
+    expect(html).toMatch(/<head>\s*<meta name="referrer" content="no-referrer">/);
+    expect(html.match(/name="referrer"/g)).toHaveLength(1);
+    expect(html).not.toContain("data-cf-beacon");
     const local = [...html.matchAll(/\s(?:href|src)="(?!https?:|#|data:|mailto:)([^"#]+)/g)].map(
       ([, to]) => new URL(to as string, new URL(url, portal.url)),
     );

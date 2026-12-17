@@ -17,28 +17,26 @@
 if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
- {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","laptop","devices","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
- {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","workshop","builds","designs","code","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle"]},
- {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","lenses","prints","ph-frame","ph-instant","ph-view"]},
+ {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
+ {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle"]},
+ {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","ph-frame","ph-instant","ph-view"]},
  {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
 /* per picture: which pieces the marker leaves alone (skip), the part of the working loop to play after it (p), the loop
    variant, the resting phase, fixed corners */
 const CFG={
- code:{skip:[0,1,2],p:[.33,.86],max:2300},
  research:{skip:[0,1,2,3,4,5,6,7,8,9,10,11,12,14],p:[.13,.9],max:2500},
- designs:{skip:[1,5,6,7,8],p:[.5,.95],max:2100},
  "link-expired":{skip:[3],p:[0,1],max:2300,grow:3},
- home:{skip:[0],p:[0,.45],max:1700,id:"S",rest:.45,ends:true},
- builds:{jout:[1615,515.63]}};
+ home:{skip:[0],p:[0,.45],max:1700,id:"S",rest:.45,ends:true}};
 /* pictures that tell their own small story (page tops and recipe card placeholders): each subject's script brings its
    settings and its motion, MOT[k](stage, phase, q), which takes the place of the working loop. Its settings replace the
    table above, and may add env (points the picture reaches while it moves, so field rows stop around them) and jin. */
 const MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
-/* measure every subject once: box, unit, and the two corners the stroke uses (top left in, bottom right out) */
-const M={};{const h=document.createElementNS(SVGNS,"svg");Object.assign(h.style,{position:"absolute",left:"-9999px",top:"0",width:"10px",height:"10px",visibility:"hidden"});document.body.appendChild(h);
-  for(const k in SUBJ){h.innerHTML=SUBJ[k];const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
+/* measure each subject once, when its first picture is set up: box, unit, and the two corners the stroke uses
+   (top left in, bottom right out) */
+const M={};function measure(k){const h=document.createElementNS(SVGNS,"svg");Object.assign(h.style,{position:"absolute",left:"-9999px",top:"0",width:"10px",height:"10px",visibility:"hidden"});document.body.appendChild(h);
+  {h.innerHTML=SUBJ[k];const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
     const dots=[...h.querySelectorAll("circle")].map(c=>[+c.getAttribute("cx"),+c.getAttribute("cy")]),line=[];
     {const seen=new Set();h.querySelectorAll("path").forEach(p=>{const d=p.getAttribute("d");if(seen.has(d))return;seen.add(d);const L=p.getTotalLength(),n=Math.max(8,Math.round(L/12));for(let i=0;i<=n;i++){const q=p.getPointAtLength(L*i/n);line.push([q.x,q.y]);}});}
     /* in at a top corner, out at a bottom corner on the other side; use a point on the line when no ink dot sits there */
@@ -98,6 +96,7 @@ function plan(r,jin,jout,cfg,U){
   segs.content=r.parts.filter((p,i)=>skip.includes(i)).map(side);return segs;
 }
 function mkStage(host,k){
+  if(!M[k])measure(k);
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
   host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SUBJ[k]}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");

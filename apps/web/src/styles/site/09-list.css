@@ -543,6 +543,7 @@
 .rail[id],
 .ptl-m,
 .card[id],
+.tag-set[id],
 .tk-chips > li[id] {
   scroll-margin-top: 96px;
 }
@@ -561,8 +562,7 @@
   margin-top: 0;
 }
 
-/* A segmented switch: an album's Photos and Map, a recipe's units and scale, the client gallery's
-   filters */
+/* A segmented switch: a recipe's units and scale, the client gallery's filters */
 .seg {
   display: flex;
   flex-wrap: wrap;
@@ -572,34 +572,6 @@
   border-radius: calc(var(--radius-md) + 4px);
   background: var(--color-surface-sunken);
   box-shadow: inset 0 0 0 1px var(--color-line);
-}
-.seg a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-md);
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.seg a:hover {
-  color: var(--color-ink);
-}
-.seg a[aria-current] {
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow:
-    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
-    0 0 0 1px var(--color-line);
-}
-.seg i {
-  font: 500 0.75rem/1 var(--font-mono);
-  font-style: normal;
-  color: var(--color-ink-muted);
 }
 /* Client gallery toolbar: the list pages' toolbar, with filter menus in place of search */
 .seg button {
@@ -664,19 +636,19 @@
 }
 .tl-links a {
   color: var(--color-ink-muted);
-  text-decoration: none;
-  padding-bottom: 2px;
-  border-bottom: 1.5px solid transparent;
+  padding-bottom: 3px;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 9px;
   transition:
     color var(--duration-fast),
-    border-color var(--duration-fast);
+    text-decoration-color var(--duration-fast);
 }
 .tl-links a:hover {
   color: var(--color-ink);
 }
 .tl-links a[aria-current] {
   color: var(--color-ink);
-  border-bottom-color: var(--color-mark);
+  text-decoration-color: var(--color-mark);
 }
 .tl-links a.is-off {
   opacity: 0.35;

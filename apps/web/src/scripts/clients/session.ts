@@ -49,9 +49,26 @@ export const openSession = async (token: string): Promise<Session | undefined> =
   return (await res.json()) as Session;
 };
 
-/** A photo's address for the open link. */
+/** Each gallery's fingerprints by photo id, made once per gallery the Worker sent. */
+const prints = new WeakMap<Session["gallery"], Map<string, string | undefined>>();
+const fpOf = (s: Session, id: string): string | undefined => {
+  let byId = prints.get(s.gallery);
+  if (!byId) {
+    byId = new Map(s.gallery.photos.map((p) => [p.id, p.fp]));
+    prints.set(s.gallery, byId);
+  }
+  return byId.get(id);
+};
+
+/**
+ * A photo's address for the open link. A re-edit keeps the photo's id, so the address carries its
+ * fingerprint too: a browser that kept the old picture asks for the new one.
+ */
 export const photoUrl = (
   s: Session,
   id: string,
   size: "thumb" | "web" | "original" | `film-${FilmCopy}`,
-): string => `${s.base}photo/${id}/${size}`;
+): string => {
+  const fp = fpOf(s, id);
+  return `${s.base}photo/${id}/${size}${fp ? `?v=${fp.slice(0, 12)}` : ""}`;
+};

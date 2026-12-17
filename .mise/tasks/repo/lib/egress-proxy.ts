@@ -112,7 +112,7 @@ export const proxy = ({ allowed, refused }: Options): Server => {
     try {
       ({ host, port } = target(req.url ?? ""));
     } catch {
-      // A malformed target answers 400, rather than throwing out of the proxy.
+      // Not a host and port: answered, never a crash that takes every job's network down.
       client.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
       return;
     }

@@ -42,6 +42,8 @@ const GAP = 8;
 export const EXACT = 20;
 /** The window a long group is fitted through, one row at a time. */
 const WINDOW = 12;
+/** The most fits kept from one search to the next. */
+const KEPT_FITS = 256;
 /**
  * How far down the items still to place a row may reach. Taking an item from further down would
  * move at least as many earlier ones past their dates, which costs more than any gap or width
@@ -78,7 +80,7 @@ const order3 = (ps: readonly Priority[], a: number, b: number, c: number): numbe
   [a, b, c].toSorted((i, j) => (ps[j] as number) - (ps[i] as number) || i - j);
 
 /** The cheapest rows for a group of at most EXACT items, newest first. */
-const fitExact = (ps: readonly Priority[]): Fit => {
+const solveExact = (ps: readonly Priority[]): Fit => {
   const n = ps.length;
   const full = (1 << n) - 1;
   // Each set of placed items, as a bit mask: the cheapest cost of the rest (NaN until known) and
@@ -152,6 +154,25 @@ const fitExact = (ps: readonly Priority[]): Fit => {
     for (const i of ids) mask |= 1 << i;
   }
   return { cost, rows };
+};
+
+/**
+ * Fits already found, by their priorities in order. A long group's exact fit weighs megabytes and
+ * every key typed in a list's search fits its groups again, mostly with the same priorities, so
+ * each is solved once.
+ */
+const fits = new Map<string, Fit>();
+
+/** The cheapest rows for a group of at most EXACT items, found once for each set of priorities. */
+const fitExact = (ps: readonly Priority[]): Fit => {
+  const key = ps.join("");
+  let fit = fits.get(key);
+  if (!fit) {
+    if (fits.size >= KEPT_FITS) fits.clear();
+    fit = solveExact(ps);
+    fits.set(key, fit);
+  }
+  return fit;
 };
 
 /**
@@ -249,6 +270,7 @@ export const fitTimeline = (items: readonly Placed[], even = false): Group[] => 
       };
     const ps = ids.map(pOf);
     return {
+      // An exact fit is found once, and fitGroup takes it from there.
       cost: ps.length <= EXACT ? fitExact(ps).cost : 0,
       rows: fitGroup(ps).map((r) => ({
         ids: r.ids.map((k) => ids[k] as number),

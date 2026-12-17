@@ -146,7 +146,13 @@ const browse = links.filter((l) => !l.around || l.id === "blog");
     </div>
   </div>
   {search && (
-    <dialog class="search-dlg" data-search-dialog aria-label={t("search.label")}>
+    <dialog
+      class="search-dlg"
+      id="site-search"
+      data-search-dialog
+      closedby="any"
+      aria-label={t("search.label")}
+    >
       <div class="search-top">
         <form class="search-field" role="search" data-search-form>
           <label class="vh" for="site-q">
@@ -165,7 +171,14 @@ const browse = links.filter((l) => !l.around || l.id === "blog");
             placeholder={t("search.placeholder")}
           />
         </form>
-        <button class="icon-btn" type="button" data-search-close aria-label={t("search.close")}>
+        <button
+          class="icon-btn"
+          type="button"
+          commandfor="site-search"
+          command="close"
+          data-search-close
+          aria-label={t("search.close")}
+        >
           <Icon name="x" />
         </button>
       </div>

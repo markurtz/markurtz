@@ -18,7 +18,11 @@ icon("mail", "Email Mark"); // announced: role="img" with the label
 ```
 
 In an Astro page, `import Icon from "@markurtz/icons/Icon.astro"` and write
-`<Icon name="mail" />`.
+`<Icon name="mail" />`. The component draws a small icon from one shared sprite
+(`<svg><use href="/_astro/icons.<hash>.svg#mail"/></svg>`), so the drawing is fetched and cached
+once for the whole site instead of repeated in every page. Add `iconSprite()` from
+`@markurtz/icons/integration` to the site's `integrations` to serve the sprite; its name changes
+with its content. A larger `size` is drawn inline.
 
 ## Development
 

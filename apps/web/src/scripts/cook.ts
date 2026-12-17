@@ -38,7 +38,11 @@ export const TIMERS_KEY = "cook.timers";
 const kept = new Map<string, string>();
 const unsaved = new Set<string>();
 
-const raw = (key: string): string | null => {
+/**
+ * A saved value's text, from the store, or from this visit's own writes where the store wouldn't
+ * keep it. The recipe page keeps its choices through this too, so the dock sees them either way.
+ */
+export const storedText = (key: string): string | null => {
   if (!unsaved.has(key))
     try {
       return localStorage.getItem(key);
@@ -49,13 +53,14 @@ const raw = (key: string): string | null => {
 };
 const read = <T>(key: string, fallback: T): T => {
   try {
-    const v = JSON.parse(raw(key) ?? "null") as unknown;
+    const v = JSON.parse(storedText(key) ?? "null") as unknown;
     return v === null || typeof v !== typeof fallback ? fallback : (v as T);
   } catch {
     return fallback;
   }
 };
-const write = (key: string, value: unknown): void => {
+/** Saves a value as JSON: in the store, or for this visit where the store won't keep it. */
+export const store = (key: string, value: unknown): void => {
   const text = JSON.stringify(value);
   kept.set(key, text);
   try {
@@ -82,36 +87,36 @@ export const dockRecipes = (): CookRecipe[] => {
 };
 
 /** Keeps a recipe's latest copy, so the dock shows it as its page is now. */
-const remember = (r: CookRecipe): void => write(DATA_KEY, { ...readData(), [r.slug]: r });
+const remember = (r: CookRecipe): void => store(DATA_KEY, { ...readData(), [r.slug]: r });
 
 /** Puts a recipe in the dock, last, unless it is already there. */
 export const addToDock = (r: CookRecipe): void => {
   remember(r);
   const set = readSet();
-  if (!set.includes(r.slug)) write(SET_KEY, [...set, r.slug]);
+  if (!set.includes(r.slug)) store(SET_KEY, [...set, r.slug]);
 };
 
 /** Takes a recipe out of the dock, with its step and its timers. */
 export const removeFromDock = (slug: string): void => {
-  write(
+  store(
     SET_KEY,
     readSet().filter((s) => s !== slug),
   );
   const data = readData();
   delete data[slug];
-  write(DATA_KEY, data);
+  store(DATA_KEY, data);
   const at = readAt();
   delete at[slug];
-  write(AT_KEY, at);
-  write(
+  store(AT_KEY, at);
+  store(
     TIMERS_KEY,
-    Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !id.startsWith(`${slug}-t`))),
+    Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !timerOf(slug, id))),
   );
 };
 
 /** Empties the dock: every recipe, step and timer. */
 export const clearDock = (): void => {
-  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) write(key, key === SET_KEY ? [] : {});
+  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) store(key, key === SET_KEY ? [] : {});
 };
 
 /** A recipe's choices as its page saved them: scale, units and swaps. */
@@ -163,15 +168,29 @@ export const clock = (ms: number): string => {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 
+/** The one sound player the page keeps, made at the first beep; browsers allow only a few. */
+let audio: AudioContext | undefined;
+
 /** A short beep for a timer that's done, where the browser allows sound. */
 const beep = (): void => {
   try {
-    const ac = new AudioContext();
+    audio ??= new AudioContext();
+    const ac = audio;
+    void ac.resume();
     const o = ac.createOscillator();
+    const gain = ac.createGain();
+    const end = ac.currentTime + 0.6;
     o.frequency.value = 880;
-    o.connect(ac.destination);
+    // Fades out rather than stopping at full volume, which clicks.
+    gain.gain.setValueAtTime(1, ac.currentTime);
+    gain.gain.linearRampToValueAtTime(0, end);
+    o.connect(gain).connect(ac.destination);
     o.start();
-    o.stop(ac.currentTime + 0.6);
+    o.stop(end);
+    o.addEventListener("ended", () => {
+      o.disconnect();
+      gain.disconnect();
+    });
   } catch {
     // No sound; the announcement and the dock still say it.
   }
@@ -231,7 +250,7 @@ const keepTicking = (): void => {
 
 const startTimer = (id: string, what: string, ms: number): void => {
   rang.delete(id);
-  write(TIMERS_KEY, { ...readTimers(), [id]: { what, end: Date.now() + ms } });
+  store(TIMERS_KEY, { ...readTimers(), [id]: { what, end: Date.now() + ms } });
   keepTicking();
   paint();
 };
@@ -239,7 +258,7 @@ const startTimer = (id: string, what: string, ms: number): void => {
 const stopTimer = (id: string): void => {
   const timers = readTimers();
   delete timers[id];
-  write(TIMERS_KEY, timers);
+  store(TIMERS_KEY, timers);
   paint();
 };
 
@@ -469,6 +488,16 @@ const stepAt = (r: CookRecipe, at: Record<string, number>): number =>
 const timerId = (slug: string, k: number): string => `${slug}-t${k}`;
 
 /**
+ * Whether a timer is one of a recipe's: its id is the slug, "-t" and a number, so "chili" doesn't
+ * claim "chili-tacos"'s timers.
+ *
+ * @param slug The recipe's slug.
+ * @param id The timer's id.
+ */
+export const timerOf = (slug: string, id: string): boolean =>
+  id.startsWith(`${slug}-t`) && /^\d+$/.test(id.slice(slug.length + 2));
+
+/**
  * One step's words, with each ingredient's name and amount, its tools and its timers.
  *
  * @param first The number of the step's first timer among the recipe's timers.
@@ -606,11 +635,23 @@ export const initDock = (): Dock | undefined => {
   let list: CookRecipe[] = [];
   let shopping = "";
   let sleep = noop;
+  /** Puts the focus back on the page when the dock empties under it: its Cook button, or main. */
+  const backToPage = (): void => {
+    $<HTMLElement>("[data-rc-cook]")?.focus();
+    if (sheet?.contains(document.activeElement) || document.activeElement === document.body) {
+      const main = $<HTMLElement>("main");
+      if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
+      main?.focus();
+    }
+  };
   /** Lets the page under the open sheet be used again. */
   let wake = noop;
-  /** Esc closes the open sheet wherever focus is. */
+  /**
+   * Esc closes the open sheet wherever focus is, unless it closes something over it first: the
+   * search box, or a header list that takes the key for itself.
+   */
   const onEscape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || e.defaultPrevented || $("dialog[open]")) return;
     e.preventDefault();
     api.close();
   };
@@ -622,7 +663,7 @@ export const initDock = (): Dock | undefined => {
       ...list.map((r) => {
         const li = document.createElement("li");
         const ends = Object.entries(timers)
-          .filter(([id, t]) => id.startsWith(`${r.slug}-t`) && t.end > now)
+          .filter(([id, t]) => timerOf(r.slug, id) && t.end > now)
           .map(([, t]) => t.end);
         const next = ends.length ? Math.min(...ends) : undefined;
         li.textContent = `${r.title} · ${
@@ -655,12 +696,15 @@ export const initDock = (): Dock | undefined => {
         : clock(t.end - now);
       return li;
     });
-    // Rows move only when the timers change, not on every tick.
+    // Rows move only when the timers change, not on every tick; a row with focus keeps it.
     if (
       runs &&
       (runs.children.length !== order.length || order.some((li, i) => runs.children[i] !== li))
-    )
+    ) {
+      const focused = document.activeElement;
       runs.replaceChildren(...order);
+      if (focused instanceof HTMLElement && runs.contains(focused)) focused.focus();
+    }
     if (quiet) quiet.hidden = all.length > 0;
   };
   const painter = (now: number, timers: Record<string, Timer>): void => {
@@ -700,7 +744,7 @@ export const initDock = (): Dock | undefined => {
     const go = (by: number): void => {
       const at = readAt();
       at[r.slug] = Math.min(Math.max(0, stepAt(r, at) + by), Math.max(0, r.steps.length - 1));
-      write(AT_KEY, at);
+      store(AT_KEY, at);
       show(at[r.slug] as number);
     };
     prev?.addEventListener("click", () => go(-1));
@@ -711,7 +755,8 @@ export const initDock = (): Dock | undefined => {
       drop.addEventListener("click", () => {
         removeFromDock(r.slug);
         api.render();
-        heading?.focus();
+        // The last recipe out closes the dock, which puts the focus back on the page.
+        if (!root.hidden) heading?.focus();
       });
     }
     show(stepAt(r, readAt()));
@@ -783,7 +828,8 @@ export const initDock = (): Dock | undefined => {
       wake();
       wake = noop;
       document.removeEventListener("keydown", onEscape);
-      if (inside && !root.hidden) openBtn?.focus();
+      if (inside && root.hidden) backToPage();
+      else if (inside) openBtn?.focus();
     },
   };
 

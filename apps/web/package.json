@@ -88,7 +88,7 @@
         "dist/_astro/art-motion.*.js",
         "dist/_astro/art-page.*.js"
       ],
-      "limit": "30 kB"
+      "limit": "16 kB"
     },
     {
       "name": "Art drawings (all, each loaded only where it shows)",

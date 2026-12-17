@@ -12,6 +12,7 @@ describe("gear names", { tags: ["sanity"] }, () => {
     expect(gearName("  Canon EOS  R8 ")).toBe("Canon EOS R8");
     expect(gearName("RF24-105mm F4-7.1 IS STM")).toBe("RF24-105mm F4-7.1 IS STM");
     expect(gearName("Pixel 11 Pro XL")).toBe("Pixel 11 Pro XL");
+    expect(gearName("Arashi Vision Insta360 X4")).toBe("Insta360 X4");
   });
 
   test("a photo's name and Toolkit's share a key", () => {

@@ -157,16 +157,53 @@ export const amountText = (a: Amount, metric = false): string => {
   return unit ? `${value} ${unit}` : value;
 };
 
+/** One temperature, whole, below zero or with a decimal: "350", "-4", "98.6". */
+const DEGREE = String.raw`(?<![\d.])-?\d{1,3}(?:\.\d+)?`;
+
 /**
- * Oven temperatures in a step's words, switched to Celsius for metric.
+ * A temperature or a range of them, in one scale: "350°F", "130-135°F", "70 to 90°F", or with the
+ * scale on both ends, "350°F to 375°F".
+ */
+const degrees = (scale: "F" | "C"): string =>
+  String.raw`${DEGREE}(?:(?:\s?°${scale})?\s*(?:[–-]|to)\s*${DEGREE})?\s?°${scale}`;
+
+/** A Fahrenheit temperature followed by the Celsius the recipe already gives for it. */
+const BOTH = new RegExp(
+  String.raw`${degrees("F")}(?:\s*\(\s*(${degrees("C")})\s*\)|,\s*or\s+(${degrees("C")}))`,
+  "g",
+);
+
+/** A Fahrenheit temperature, or range, with no Celsius beside it: each end, and what joins them. */
+const FAHRENHEIT = new RegExp(
+  String.raw`(${DEGREE})(?:(?:\s?°F)?(\s*(?:[–-]|to)\s*)(${DEGREE}))?\s?°F`,
+  "g",
+);
+
+/**
+ * One Fahrenheit temperature in Celsius: an oven's to the nearest five, as ovens are set, and a
+ * thermometer's (under 300°F) to the degree.
+ */
+const toCelsius = (f: number): number => {
+  const c = ((f - 32) * 5) / 9;
+  return f >= 300 ? Math.round(c / 5) * 5 : Math.round(c);
+};
+
+/**
+ * Temperatures in a step's words, switched to Celsius for metric. Where the recipe gives the
+ * Celsius beside the Fahrenheit, as in "350°F (175°C)" or "110°F, or 43°C", its own Celsius stays
+ * and the Fahrenheit goes; a range keeps both ends.
  *
  * @param text A step's words, such as "Bake at 350°F".
  */
 export const celsius = (text: string): string =>
-  text.replace(
-    /(\d{3})\s?°F/g,
-    (_, f: string) => `${Math.round(((Number(f) - 32) * 5) / 9 / 5) * 5}°C`,
-  );
+  text
+    .replace(BOTH, (_, inBrackets?: string, afterOr?: string) => inBrackets ?? afterOr ?? "")
+    .replace(FAHRENHEIT, (_, from: string, sep?: string, to?: string) => {
+      const low = toCelsius(Number(from));
+      return to === undefined ? `${low}°C` : `${low}${sep ?? ""}${toCelsius(Number(to))}°C`;
+    })
+    // A range whose two ends round to one setting, written either way, is just that setting.
+    .replace(new RegExp(String.raw`(${DEGREE})(?:°C)?\s*(?:[–-]|to)\s*\1°C`, "g"), "$1°C");
 
 /**
  * Minutes as a cook reads them: "45 min", "1 hr 15 min".
