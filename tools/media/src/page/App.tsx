@@ -66,7 +66,7 @@ export const App = () => {
       text: `${title}: wrote ${done.written} ${done.written === 1 ? "file" : "files"}${done.failed.length ? `, ${done.failed.length} failed` : ""}.`,
       ...(lightroom ? { more: `In Lightroom, Read Metadata from Files in ${lightroom}.` } : {}),
       ...(done.failed.length ? { tone: "problem" as const } : {}),
-      ...(done.log === undefined
+      ...(done.log === undefined || "records" in done
         ? {}
         : {
             action: {

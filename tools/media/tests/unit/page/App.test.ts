@@ -484,6 +484,14 @@ describe("editing", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Words for a.jpg: wrote 2 files, 1 failed.")).toBeTruthy();
     // With nothing logged, there is nothing to undo.
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    // Nor when the write changed the records, which only changing the tags back undoes.
+    routes["POST /previews/1/write"] = () => [
+      200,
+      { written: 1, failed: [], lightroom: [], log: "L0", records: true },
+    ];
+    await writeAlt();
+    expect(await screen.findAllByText("Words for a.jpg: wrote 1 file.")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     routes["POST /previews/1/write"] = () => [
       200,
       { written: 1, failed: [], lightroom: [], log: "L1" },
