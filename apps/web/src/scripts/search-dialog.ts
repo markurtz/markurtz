@@ -205,7 +205,7 @@ export const initDialog = (
     const q = input.value.trim();
     latest = q;
     if (!q) {
-      list.innerHTML = "";
+      list.replaceChildren();
       none.hidden = true;
       input.setAttribute("aria-expanded", "false");
       status.textContent = hint;
@@ -246,11 +246,14 @@ export const initDialog = (
     if (typed !== undefined) run().catch(ignore);
   };
 
-  $("[data-search-close]", dialog)?.addEventListener("click", () => dialog.close());
-  // A click on the backdrop, outside the box, closes it.
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  // The close button (command="close") and a click on the backdrop (closedby="any") close it by
+  // themselves where the browser has them; elsewhere they are done here.
+  if (!("command" in HTMLButtonElement.prototype))
+    $("[data-search-close]", dialog)?.addEventListener("click", () => dialog.close());
+  if (!("closedBy" in HTMLDialogElement.prototype))
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
   dialog.addEventListener("close", () => {
     // Back to what opened it: the button, or whatever had focus when Ctrl K was pressed.
     (opener && opener !== document.body && opener.isConnected ? opener : button).focus();

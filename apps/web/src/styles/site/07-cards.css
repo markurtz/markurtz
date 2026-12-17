@@ -242,17 +242,12 @@
   width: 44px;
   height: 44px;
   border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
+  background: light-dark(
+    var(--color-surface-sunken),
+    color-mix(in srgb, var(--palette-white) 5%, var(--color-surface))
+  );
   box-shadow: inset 0 0 0 1px var(--color-line);
   color: var(--color-ink);
-}
-:root[data-theme="dark"] .ltile {
-  background: color-mix(in srgb, var(--palette-white) 5%, var(--color-surface));
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ltile {
-    background: color-mix(in srgb, var(--palette-white) 5%, var(--color-surface));
-  }
 }
 .ltile-ink,
 .ltile .logo {

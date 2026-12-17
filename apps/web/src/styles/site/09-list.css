@@ -665,19 +665,19 @@
 }
 .tl-links a {
   color: var(--color-ink-muted);
-  text-decoration: none;
-  padding-bottom: 2px;
-  border-bottom: 1.5px solid transparent;
+  padding-bottom: 3px;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 9px;
   transition:
     color var(--duration-fast),
-    border-color var(--duration-fast);
+    text-decoration-color var(--duration-fast);
 }
 .tl-links a:hover {
   color: var(--color-ink);
 }
 .tl-links a[aria-current] {
   color: var(--color-ink);
-  border-bottom-color: var(--color-mark);
+  text-decoration-color: var(--color-mark);
 }
 .tl-links a.is-off {
   opacity: 0.35;

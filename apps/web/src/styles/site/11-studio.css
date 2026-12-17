@@ -1141,20 +1141,12 @@
 }
 .smap {
   /* The marker's teal, as the page art draws it in each theme */
-  --map-teal: var(--palette-art-glow);
+  --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
   position: relative;
   margin: 0 0 32px;
   border-radius: var(--radius-md);
   background: var(--color-bg);
   overflow: hidden;
-}
-:root[data-theme="light"] .smap {
-  --map-teal: var(--palette-art-mark-light);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .smap {
-    --map-teal: var(--palette-art-mark-light);
-  }
 }
 .smap svg {
   display: block;
