@@ -3,7 +3,7 @@
 
 // How `media` is started.
 import { describe, expect, test } from "vitest";
-import { launchOf, PORT } from "../../../src/app/main.ts";
+import { launchOf, PORT, readers } from "../../../src/app/main.ts";
 
 describe("starting the app", { tags: ["smoke"] }, () => {
   test("takes the dev bucket, a port and whether to open the browser", () => {
@@ -19,5 +19,12 @@ describe("starting the app", { tags: ["smoke"] }, () => {
     expect(() => launchOf(["--sync"])).toThrow("--sync");
     expect(() => launchOf(["--port", "web"])).toThrow('--port takes a port number, not "web"');
     expect(() => launchOf(["--port", "70000"])).toThrow("--port");
+  });
+
+  test("reads with half the cores' exiftools, from 2 to 6", () => {
+    expect(readers(1)).toBe(2);
+    expect(readers(10)).toBe(5);
+    expect(readers(32)).toBe(6);
+    expect(readers()).toBeGreaterThanOrEqual(2);
   });
 });

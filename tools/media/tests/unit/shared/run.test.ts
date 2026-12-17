@@ -4,7 +4,7 @@
 // What every job shares.
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { byOf, checkStop, InputError, stepper } from "../../../src/shared/job.ts";
+import { byOf, checkStop, InputError, partOf, stepper } from "../../../src/shared/job.ts";
 import { existing, withExifTool } from "../../../src/shared/run.ts";
 import { andList, count } from "../../../src/shared/words.ts";
 import { scratch } from "../../helpers/media.ts";
@@ -26,6 +26,20 @@ describe("run", { tags: ["sanity"] }, () => {
 });
 
 describe("job", { tags: ["smoke"] }, () => {
+  test("a part fills its share of the whole, and one with no total is done", () => {
+    const progress = vi.fn<(done: number, total: number, label: string) => void>();
+    const part = partOf({ progress }, 10, 20, 40);
+    part.progress?.(1, 4, "a");
+    part.progress?.(9, 4, "b");
+    part.progress?.(0, 0, "c");
+    expect(progress.mock.calls).toEqual([
+      [15, 40, "a"],
+      [30, 40, "b"],
+      [30, 40, "c"],
+    ]);
+    partOf({}, 0, 1, 1).progress?.(1, 1, "quiet");
+  });
+
   test("a job is recorded as the app unless it says", () => {
     expect(byOf({}, "sync")).toBe("media app: sync");
     expect(byOf({ by: "test" }, "sync")).toBe("test");

@@ -260,9 +260,9 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
         ),
       );
     try {
-      const seen: string[] = [];
+      const seen: [number, number, string][] = [];
       const view = await scanFolder(scanner(), root, [root], {
-        progress: (_d, _t, l) => seen.push(l),
+        progress: (d, t, l) => seen.push([d, t, l]),
       });
       expect(view.stacks.map((s) => s.files.map((f) => f.name))).toEqual([
         ["exports/IMG_1.jpg", "originals/IMG_1.CR3"],
@@ -274,8 +274,20 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
         ),
       );
       expect(view.kept).toEqual(["broken.jpg: exiftool could not read it"]);
-      expect(seen[0]).toBe("files");
-      expect(seen).toEqual(["files", "statuses"]);
+      // Progress in files: the library's 4 read, then the 4 of the folder shown checked, folder
+      // by folder; it only goes forward, and ends full.
+      expect(new Set(seen.map(([, t]) => t))).toEqual(new Set([8]));
+      expect(seen.map(([d]) => d)).toEqual(seen.map(([d]) => d).toSorted((a, b) => a - b));
+      expect(seen.at(-1)?.[0]).toBe(8);
+      expect(seen[0]?.[2]).toBe("Reading files");
+      expect(new Set(seen.map(([, , l]) => l))).toEqual(
+        new Set([
+          "Reading files",
+          "Checking exports",
+          "Checking originals",
+          `Checking ${root.split("/").at(-1) as string}`,
+        ]),
+      );
     } finally {
       spy.mockRestore();
     }

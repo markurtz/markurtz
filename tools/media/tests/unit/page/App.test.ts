@@ -289,22 +289,29 @@ describe("the library editor", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(puts()).toHaveLength(2));
     expect(puts()[1]).toEqual({ folders: ["/pics"], timeline: [] });
 
-    fireEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose folders…" }));
     await waitFor(() => expect(puts()).toHaveLength(3));
-    expect(puts()[2]).toEqual({ folders: ["/pics", "/picked"], timeline: [] });
-    routes["POST /pick-folder"] = () => [200, { path: null }];
-    fireEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
-    await waitFor(() => expect(calls.filter((c) => c.path === "/pick-folder")).toHaveLength(2));
+    // Several at once; one already in the library isn't added twice.
+    expect(puts()[2]).toEqual({ folders: ["/pics", "/picked", "/picked/too"], timeline: [] });
+    routes["POST /pick-folders"] = () => [200, { paths: ["/pics"] }];
+    fireEvent.click(screen.getByRole("button", { name: "Choose folders…" }));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/pick-folders")).toHaveLength(2));
+    routes["POST /pick-folders"] = () => [200, { paths: [] }];
+    fireEvent.click(screen.getByRole("button", { name: "Choose folders…" }));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/pick-folders")).toHaveLength(3));
     expect(puts()).toHaveLength(3);
-    routes["POST /pick-folder"] = () => [400, { error: "choosing a folder needs macOS" }];
-    fireEvent.click(screen.getByRole("button", { name: "Choose a folder…" }));
+    routes["POST /pick-folders"] = () => [400, { error: "choosing a folder needs macOS" }];
+    fireEvent.click(screen.getByRole("button", { name: "Choose folders…" }));
     expect(await screen.findByText("choosing a folder needs macOS")).toBeTruthy();
 
     const timelines = screen.getByRole("textbox", { name: "Add to the timelines" });
     fireEvent.change(timelines, { target: { value: "/t/Timeline.json" } });
     fireEvent.submit(timelines);
     await waitFor(() => expect(puts()).toHaveLength(4));
-    expect(puts()[3]).toEqual({ folders: ["/pics", "/picked"], timeline: ["/t/Timeline.json"] });
+    expect(puts()[3]).toEqual({
+      folders: ["/pics", "/picked", "/picked/too"],
+      timeline: ["/t/Timeline.json"],
+    });
 
     fireEvent.change(add, { target: { value: "/bad" } });
     fireEvent.submit(add);
@@ -312,9 +319,9 @@ describe("the library editor", { tags: ["smoke"] }, () => {
   });
 
   test("names a failure with no words of its own", async () => {
-    routes["POST /pick-folder"] = () => [500, {}];
+    routes["POST /pick-folders"] = () => [500, {}];
     show(createElement(App));
-    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folders…" }));
     expect(await screen.findByText("the media app failed")).toBeTruthy();
   });
 });
@@ -356,6 +363,32 @@ describe("news", { tags: ["smoke"] }, () => {
     const libraries = read("/library");
     act(() => FakeEvents.tell({ type: "library" }));
     await waitFor(() => expect(read("/library")).toBe(libraries + 1));
+  });
+
+  test("a folder that changes while it is read is read again after, never started over", async () => {
+    await openTrip();
+    const shown = routes["GET /folder"] as Routes[string];
+    let open = (): void => undefined;
+    const gate = new Promise<void>((done) => {
+      open = done;
+    });
+    routes["GET /folder"] = async (call) => {
+      await gate;
+      return shown(call);
+    };
+    const folders = read("/folder");
+    act(() => FakeEvents.tell({ type: "changed", folder: "/pics/trip" }));
+    await waitFor(() => expect(read("/folder")).toBe(folders + 1));
+    // Lightroom keeps saving: the read under way goes on, and no other starts beside it.
+    act(() => FakeEvents.tell({ type: "changed", folder: "/pics/trip" }));
+    act(() => FakeEvents.tell({ type: "changed", folder: "/pics/trip/sub" }));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(read("/folder")).toBe(folders + 1);
+    routes["GET /folder"] = shown;
+    open();
+    await waitFor(() => expect(read("/folder")).toBe(folders + 2));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(read("/folder")).toBe(folders + 2);
   });
 
   test("stops listening when the page goes", () => {

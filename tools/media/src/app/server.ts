@@ -57,8 +57,8 @@ export interface AppContext {
   readonly envFile: string;
   readonly jobs: Jobs;
   readonly scanner: Scanner;
-  /** Asks for a folder with the system's picker; macOS's by default. */
-  readonly pickFolder?: () => Promise<string | undefined>;
+  /** Asks for folders with the system's picker; macOS's by default. */
+  readonly pickFolders?: () => Promise<string[]>;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
   /** Hears the library change, to watch its folders. */
@@ -128,23 +128,34 @@ const libraryView = (library: Library, ctx: AppContext) => ({
   dev: ctx.mode.dev,
 });
 
+/** The picker's script: any number of folders, one POSIX path to a line. */
+export const PICK_SCRIPT = [
+  'set picked to (choose folder with prompt "Add folders to the library" with multiple selections allowed)',
+  'set out to ""',
+  "repeat with f in picked",
+  "set out to out & (POSIX path of f) & linefeed",
+  "end repeat",
+  "return out",
+].join("\n");
+
 /**
- * Asks for a folder with macOS's own picker.
+ * Asks for folders with macOS's own picker, where Command or Shift picks several at once.
  *
- * @returns The folder, or undefined when the picker was cancelled.
+ * @returns The folders, none when the picker was cancelled.
  * @throws InputError on another system, where a path is pasted instead.
  */
-export const pickFolder = async (
+export const pickFolders = async (
   platform: string = process.platform,
   ask: (script: string) => Promise<string> = osascript,
-): Promise<string | undefined> => {
+): Promise<string[]> => {
   if (platform !== "darwin") throw new InputError("choosing a folder needs macOS: paste its path");
   try {
-    return (await ask('POSIX path of (choose folder with prompt "Add a folder to the library")'))
-      .trim()
-      .replace(/(.)\/$/, "$1");
+    return (await ask(PICK_SCRIPT))
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => line.replace(/(.)\/$/, "$1"));
   } catch {
-    return undefined;
+    return [];
   }
 };
 
@@ -215,9 +226,7 @@ const apiOf = (ctx: AppContext) =>
       ctx.mode.dev = c.req.valid("json").dev;
       return c.json(libraryView(readLibrary(ctx.envFile), ctx));
     })
-    .post("/pick-folder", async (c) =>
-      c.json({ path: (await (ctx.pickFolder ?? pickFolder)()) ?? null }),
-    )
+    .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
     .get("/tree", (c) =>
       c.json(
         readLibrary(ctx.envFile)

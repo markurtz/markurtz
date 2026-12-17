@@ -3,7 +3,7 @@
 
 // The long-running exiftool: commands in turn, answers and errors, and stopping.
 import { describe, expect, test } from "vitest";
-import { argLine, ExifTool } from "../../../src/shared/exiftool.ts";
+import { argLine, ExifTool, ExifTools } from "../../../src/shared/exiftool.ts";
 
 describe("exiftool", { tags: ["sanity"] }, () => {
   test("argument lines: plain, or C strings for line breaks and backslashes", () => {
@@ -24,6 +24,18 @@ describe("exiftool", { tags: ["sanity"] }, () => {
     await tool.close();
     await expect(tool.run(["-ver"])).rejects.toThrow(/stopped/);
     await tool.close();
+  });
+
+  test("several run commands side by side, each to the least busy", async () => {
+    expect(new ExifTool("true").lanes).toBe(1);
+    const tools = new ExifTools("exiftool", 3);
+    expect(tools.lanes).toBe(3);
+    const answers = await Promise.all(Array.from({ length: 7 }, () => tools.run(["-ver"])));
+    expect(answers.every((a) => /^\d+\.\d+/.test(a.out))).toBe(true);
+    expect((await tools.json(["-q", "-q", "/no/such/file.jpg"])).length).toBe(0);
+    await tools.close();
+    await expect(tools.run(["-ver"])).rejects.toThrow(/stopped/);
+    expect(new ExifTools("true", 0).lanes).toBe(1);
   });
 
   test("a missing program fails every command", async () => {

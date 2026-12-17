@@ -71,3 +71,13 @@ export const stepper = (job: Job, total: number): ((label: string) => void) => {
     checkStop(job);
   };
 };
+
+/**
+ * A part of a job, filling `size` of the job's `total` units from `from`: the part reports its own
+ * done and total, and the job hears where the whole stands. A part that reports no total is done.
+ */
+export const partOf = (job: Job, from: number, size: number, total: number): Job => ({
+  ...job,
+  progress: (done, of, label) =>
+    job.progress?.(Math.round(from + (of ? (size * Math.min(done, of)) / of : size)), total, label),
+});

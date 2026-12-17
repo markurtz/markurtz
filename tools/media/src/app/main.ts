@@ -10,6 +10,7 @@
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createServer } from "node:http";
@@ -17,6 +18,7 @@ import { getRequestListener } from "@hono/node-server";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite } from "vite";
 import { Gazetteer } from "../meta/places.ts";
+import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
@@ -27,6 +29,10 @@ import { watchFolders } from "./watch.ts";
 
 /** The port the app takes unless told another. */
 export const PORT = 5180;
+
+/** How many exiftools read side by side: half the cores, from 2 to 6. */
+export const readers = (cores: number = availableParallelism()): number =>
+  Math.max(2, Math.min(6, Math.floor(cores / 2)));
 
 /** How `media` is started. */
 export interface Launch {
@@ -63,7 +69,7 @@ const main = async (): Promise<void> => {
   // The end-to-end test points the app at a library of its own.
   const envFile = process.env["MEDIA_ENV"] ?? ENV_FILE;
   const caches = new Caches();
-  const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool");
+  const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };
@@ -93,6 +99,7 @@ const main = async (): Promise<void> => {
       tool,
       places: new Gazetteer(tool),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
+      hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
     forgetGalleries: () => {

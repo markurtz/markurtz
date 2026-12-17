@@ -142,7 +142,7 @@ export const libraryRoutes = (): Routes => {
       library = { ...library, dev: (body as { dev: boolean }).dev };
       return [200, library];
     },
-    "POST /pick-folder": () => [200, { path: "/picked" }],
+    "POST /pick-folders": () => [200, { paths: ["/picked", "/pics", "/picked/too"] }],
     "GET /tree": () => [
       200,
       [

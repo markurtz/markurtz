@@ -57,7 +57,7 @@ const Paths = (props: {
       </form>
       {props.onPick && (
         <button type="button" className="btn btn--sm" onClick={props.onPick}>
-          Choose a folder…
+          Choose folders…
         </button>
       )}
       {props.error && <p className="problem">{props.error}</p>}
@@ -126,9 +126,11 @@ export const Sidebar = (props: {
   const add = (folders: readonly string[]): void =>
     save.mutate({ folders: [...folders], timeline: [...(library?.timeline ?? [])] });
   const pick = useMutation({
-    mutationFn: () => answer(api["pick-folder"].$post()),
-    onSuccess: ({ path }) => {
-      if (path) add([...(library?.folders ?? []), path]);
+    mutationFn: () => answer(api["pick-folders"].$post()),
+    onSuccess: ({ paths }) => {
+      const had = library?.folders ?? [];
+      const added = paths.filter((p) => !had.includes(p));
+      if (added.length) add([...had, ...added]);
     },
   });
   const problems = [
