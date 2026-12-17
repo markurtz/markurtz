@@ -3,6 +3,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { RefObject } from "react";
+import mark from "../../../../apps/web/src/assets/mark/mark.svg";
 import { answer, api } from "./api.ts";
 import { type Filter, GROUPS, label } from "./model.ts";
 
@@ -32,7 +33,13 @@ export const TopBar = (props: {
   const { filter, onFilter } = props;
   return (
     <header className="top">
-      <strong className="brand">Media</strong>
+      <span className="lockup">
+        <img className="mk" src={mark} width="28" height="28" alt="" />
+        <span className="vh">markurtz media</span>
+        <span aria-hidden="true">
+          mar<span className="lockup-k">k</span>urtz <span className="lockup-app">media</span>
+        </span>
+      </span>
       <input
         ref={props.search}
         type="search"

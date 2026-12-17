@@ -2,12 +2,20 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's server: who it lets in, and the API the page calls.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
-import { appOf, type AppContext, inLibrary, KEY_COOKIE, treeOf } from "../../../src/app/server.ts";
+import {
+  appOf,
+  type AppContext,
+  inLibrary,
+  KEY_COOKIE,
+  ownPage,
+  pickFolder,
+  treeOf,
+} from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
@@ -65,6 +73,10 @@ const ask = (path: string, init: RequestInit = {}, host = `127.0.0.1:${PORT}`) =
     },
   });
 
+/** What the API answers a call from where the headers say. */
+const from = async (headers: Record<string, string>): Promise<number> =>
+  (await ask("/api/library", { headers })).status;
+
 describe("who it lets in", { tags: ["smoke"] }, () => {
   test("only this machine's browser with the launch's key", async () => {
     const app = appOf(ctx);
@@ -78,10 +90,23 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     expect(opened.headers.get("set-cookie")).toMatch(
       new RegExp(`^${KEY_COOKIE}=${KEY}; Path=/; HttpOnly; SameSite=Strict`),
     );
+    const twice = await res(`//evil.example/?key=${KEY}`, { host: `localhost:${PORT}` });
+    expect(twice.headers.get("location")).toBe("/evil.example/");
     const ok = await ask("/api/library");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("x-frame-options")).toBe("DENY");
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  test("answers only its own page's calls", async () => {
+    expect(await from({ "sec-fetch-site": "cross-site" })).toBe(403);
+    expect(await from({ "sec-fetch-site": "same-site" })).toBe(403);
+    expect(await from({ "sec-fetch-site": "same-origin" })).toBe(200);
+    expect(await from({ origin: "https://evil.example" })).toBe(403);
+    expect(ownPage({ "sec-fetch-site": "none" }, PORT)).toBe(true);
+    expect(ownPage({ origin: `http://localhost:${PORT}` }, PORT)).toBe(true);
+    expect(ownPage({ origin: `http://127.0.0.1:${PORT}` }, PORT)).toBe(true);
+    expect(ownPage({}, PORT)).toBe(true);
   });
 
   test("serves the page through Vite, or nothing without it", async () => {
@@ -107,16 +132,18 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(await (await ask("/api/library")).json()).toEqual({
       folders: [lib],
       timeline: [],
+      gone: [],
       dev: false,
     });
     const heard = vi.fn<(library: unknown) => void>();
     ctx = { ...ctx, onLibrary: heard };
+    const other = scratch();
     const put = await ask("/api/library", {
       method: "PUT",
-      body: JSON.stringify({ folders: [lib, join(lib, "trip")], timeline: [] }),
+      body: JSON.stringify({ folders: [lib, other], timeline: [] }),
     });
     expect(put.status).toBe(200);
-    expect(heard).toHaveBeenCalledWith({ folders: [lib, join(lib, "trip")], timeline: [] });
+    expect(heard).toHaveBeenCalledWith({ folders: [lib, other], timeline: [] });
     const bad = await ask("/api/library", {
       method: "PUT",
       body: JSON.stringify({ folders: "x" }),
@@ -128,6 +155,17 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       body: JSON.stringify({ folders: [join(lib, "none")], timeline: [] }),
     });
     expect(missing.status).toBe(400);
+    const nested = await ask("/api/library", {
+      method: "PUT",
+      body: JSON.stringify({ folders: [lib, join(lib, "trip")], timeline: [] }),
+    });
+    expect(nested.status).toBe(400);
+    expect(((await nested.json()) as { error: string }).error).toContain("inside");
+    rmSync(other, { recursive: true });
+    expect(((await (await ask("/api/library")).json()) as { gone: string[] }).gone).toEqual([
+      other,
+    ]);
+    expect(((await (await ask("/api/tree")).json()) as unknown[]).length).toBe(1);
     const dev = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
     expect(((await dev.json()) as { dev: boolean }).dev).toBe(true);
     expect(ctx.mode.dev).toBe(true);
@@ -210,6 +248,28 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(new TextDecoder().decode(value)).toContain(`"folder":"${lib}"`);
     leave.abort();
     await reader.cancel();
+  });
+});
+
+describe("choosing a folder", { tags: ["smoke"] }, () => {
+  test("with macOS's picker, or not at all elsewhere", async () => {
+    await expect(pickFolder("linux")).rejects.toThrow("needs macOS");
+    expect(await pickFolder("darwin", () => Promise.resolve("/Users/me/Pictures/\n"))).toBe(
+      "/Users/me/Pictures",
+    );
+    expect(await pickFolder("darwin", () => Promise.resolve("/\n"))).toBe("/");
+    expect(
+      await pickFolder("darwin", () => Promise.reject(new Error("cancelled"))),
+    ).toBeUndefined();
+  });
+
+  test("through the API", async () => {
+    ctx = { ...ctx, pickFolder: () => Promise.resolve(lib) };
+    expect(await (await ask("/api/pick-folder", { method: "POST" })).json()).toEqual({ path: lib });
+    ctx = { ...ctx, pickFolder: () => Promise.resolve(undefined) };
+    expect(await (await ask("/api/pick-folder", { method: "POST" })).json()).toEqual({
+      path: null,
+    });
   });
 });
 

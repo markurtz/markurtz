@@ -18,7 +18,7 @@ Mark's media tools, run on his machine and never deployed: the media app, a loca
 - **Watching.** A change in the library's folders rereads the folder shown.
 - **Keys.** Arrows move (Shift selects as it goes), Space previews, T, P, K and A open tags, place, time and words, ⌘A selects the day, / searches, and ? lists them.
 
-The server is Hono (`src/app/`), the page React with TanStack Query and Virtual (`app/`), served by Vite with no build step.
+The server is Hono (`src/app/`), the page React with TanStack Query and Virtual (`src/page/`), served by Vite with no build step.
 
 ## Jobs
 
@@ -79,7 +79,7 @@ MEDIA_E2E=1 mise run test --block media --e2e     # by hand: a sample gallery on
 | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bin/media`           | Starts the app                                                                                                                                                                                                      |
 | `src/app/`            | The app's server: the API, its safety checks, the cache, the library, folders as stacks and their statuses, thumbnails, the job tray and watching                                                                   |
-| `app/`                | The app's page                                                                                                                                                                                                      |
+| `src/page/`           | The app's page                                                                                                                                                                                                    |
 | `src/meta/`           | Fixing files: the fix in rounds, show, sheets, and the times, places, tracks (`timeline.ts`), pairs, tags and fields they share                                                                                     |
 | `src/catalog/`        | Items and records: new, list, show, set, history, tags, client links, remove, host checks, clean-up and fill, and the records, items' own files, tag lists and Toolkit's gear                                       |
 | `src/sync/`           | Syncing: the plan and send (`send.ts`), remove, folder settings (`settings.ts`), the select rule, matching by fingerprint, the records' files, `make/` (each kind's web copies) and `gallery.ts` (client galleries) |

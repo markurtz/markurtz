@@ -24,7 +24,9 @@ export interface JobView {
 /** News for the page. */
 export type News =
   | { readonly type: "job"; readonly job: JobView }
-  | { readonly type: "changed"; readonly folder: string };
+  | { readonly type: "changed"; readonly folder: string }
+  /** A library folder went away (or came back): the page reads the library again. */
+  | { readonly type: "library" };
 
 /** Hears news. */
 export type Listener = (news: News) => void;

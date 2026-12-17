@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
     "@hono/node-server": "catalog:",
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
@@ -25,10 +27,14 @@
   },
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "jsdom": "catalog:",
     "vitest": "catalog:"
   }
 }

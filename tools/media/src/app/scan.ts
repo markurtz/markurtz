@@ -10,7 +10,8 @@
  * @module
  */
 
-import { dirname, relative } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, relative, sep } from "node:path";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import type { Fact, Facts } from "../meta/facts.ts";
@@ -22,7 +23,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, stepper } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
-import { type Missing, type Sources, type Standing, standingsOf } from "./status.ts";
+import { type Absent, type Sources, type Standing, standingsOf } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
 
 /** One file of a stack. */
@@ -48,6 +49,8 @@ export interface Stack {
   readonly day?: string;
   /** Its standing with each place it goes. */
   readonly standings: readonly Standing[];
+  /** What it lacks: a RAW with no export, or an export with no original. */
+  readonly alone?: string;
 }
 
 /** A folder as the app shows it. */
@@ -58,7 +61,8 @@ export interface FolderView {
   readonly kept: readonly string[];
   /** Pairings the readers weren't sure of. */
   readonly unsure: readonly string[];
-  readonly missing: readonly Missing[];
+  /** Files an item or gallery has that the folder lacks. */
+  readonly absent: readonly Absent[];
   readonly problems: readonly string[];
 }
 
@@ -86,35 +90,58 @@ const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): St
     sources: lead.sources,
     ...(facts.taken ? { day: facts.taken.slice(0, 10) } : {}),
     standings,
+    ...(aloneOf(unit) ? { alone: aloneOf(unit) as string } : {}),
   };
 };
 
+/** Whether a path is a folder or in it. */
+export const isIn = (path: string, folder: string): boolean =>
+  path === folder || path.startsWith(folder + sep);
+
 /**
- * Reads a folder and every folder beneath it.
+ * What a stack lacks, as Lightroom work goes: a RAW with no export, or an export (made with
+ * Lightroom) with no original anywhere in the library. A phone's own pictures have no original.
+ */
+export const aloneOf = (unit: Unit): string | undefined => {
+  const kinds = new Set(unit.members.map((m) => m.info.kind));
+  if (kinds.has("raw") && !kinds.has("image") && !kinds.has("video")) return "a RAW with no export";
+  const lead = unit.members[0]?.info;
+  if (lead?.kind === "image" && !kinds.has("raw") && /lightroom/i.test(lead.software ?? ""))
+    return "an export with no original";
+  return undefined;
+};
+
+/**
+ * Reads a folder and every folder beneath it, its files stacked with their pairs anywhere in the
+ * library (a RAW in Originals with its export in Exports).
  *
- * @param folder An absolute path.
+ * @param folder An absolute path, in the library.
+ * @param library The library's folders; those that are gone are left out.
  */
 export const scanFolder = async (
   scanner: Scanner,
   folder: string,
+  library: readonly string[],
   job: Job = {},
 ): Promise<FolderView> => {
-  const files = gather([folder]);
-  const byFolder = new Map<string, string[]>();
-  for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
-  const step = stepper(job, byFolder.size + 1);
+  const files = gather([folder, ...library.filter((f) => existsSync(f))]);
+  const step = stepper(job, 2);
   const { reads, skipped } = await readFiles(scanner.tool, files);
   step("files");
   const pdfs = reads.filter((r) => r.info.kind === "pdf");
-  const { units, unsure } = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
-  units.push(...pdfs.map((r) => ({ members: [r], why: [] })));
+  const paired = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
+  const units = [...paired.units, ...pdfs.map((r) => ({ members: [r], why: [] }))].filter((u) =>
+    u.members.some((m) => isIn(m.info.file, folder)),
+  );
 
+  // Each folder a shown stack has a file in goes where its own settings say.
+  const dirs = new Set(units.flatMap((u) => u.members.map((m) => dirname(m.info.file))));
+  const byFolder = new Map<string, string[]>();
+  for (const f of files)
+    if (dirs.has(dirname(f))) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
   const sources: Sources = { records: allRecords(), gallery: scanner.gallery };
   const standings = new Map<string, readonly Standing[]>();
-  const kept: string[] = skipped
-    .filter((f) => kindOf(f) !== "other")
-    .map((f) => `${relative(folder, f)}: exiftool could not read it`);
-  const missing: Missing[] = [];
+  const absent: Absent[] = [];
   const problems: string[] = [];
   for (const [dir, own] of byFolder) {
     checkStop(job);
@@ -122,12 +149,14 @@ export const scanFolder = async (
     const read = await readFolder(scanner, own);
     const got = await standingsOf(dir, read, sources);
     /* oxlint-enable no-await-in-loop */
-    for (const [file, s] of Object.entries(got.files)) standings.set(file, s);
-    missing.push(...got.missing);
-    problems.push(...got.problems);
-    pruneThumbs(dir, own);
-    step(relative(folder, dir) || ".");
+    for (const [file, st] of Object.entries(got.files)) standings.set(file, st);
+    if (isIn(dir, folder)) {
+      absent.push(...got.absent);
+      problems.push(...got.problems);
+      pruneThumbs(dir, own);
+    }
   }
+  step("statuses");
   const stacks = units
     .map((u) => stackOf(folder, u, standings.get(u.members[0]?.info.file ?? "") ?? []))
     .toSorted(
@@ -136,5 +165,10 @@ export const scanFolder = async (
         (a.facts.taken ?? "").localeCompare(b.facts.taken ?? "") ||
         a.id.localeCompare(b.id),
     );
-  return { folder, stacks, kept, unsure, missing, problems };
+  for (const st of stacks) if (st.alone) problems.push(`${st.files[0]?.name}: ${st.alone}`);
+  const kept = skipped
+    .filter((f) => kindOf(f) !== "other" && isIn(f, folder))
+    .map((f) => `${relative(folder, f)}: exiftool could not read it`);
+  const unsure = paired.unsure;
+  return { folder, stacks, kept, unsure, absent, problems };
 };

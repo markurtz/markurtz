@@ -21,12 +21,16 @@ import { versionFor } from "../sync/make/image.ts";
 import { diffItem, matchItem } from "../sync/match.ts";
 import type { Folder } from "../sync/read.ts";
 import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/record.ts";
-import { galleryDiff } from "../sync/gallery.ts";
+import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
 import { parseRule, passes, ruleFor, type Rule } from "../sync/select.ts";
 import { MADE_BY } from "../sync/send.ts";
 import { readSettings } from "../sync/settings.ts";
 
-/** Each status, by its group. */
+/**
+ * Each status, by its group. Missing (a file the record has that the host lacks) comes from the
+ * host check, which runs on demand; a file the record has that the folder lacks is listed apart,
+ * as absent.
+ */
 export const STATUSES = {
   out: ["changed", "deselected", "missing"],
   local: ["not selected", "blocked", "ready"],
@@ -54,8 +58,8 @@ export interface Standing {
   readonly why?: readonly string[];
 }
 
-/** A file an item or gallery has that the folder lacks. */
-export interface Missing {
+/** A file an item or gallery has that the folder lacks (not the host: that is a status). */
+export interface Absent {
   readonly to: string;
   readonly name: string;
 }
@@ -64,7 +68,7 @@ export interface Missing {
 export interface Standings {
   /** Each file's standing with each place it goes, by file. */
   readonly files: Readonly<Record<string, readonly Standing[]>>;
-  readonly missing: readonly Missing[];
+  readonly absent: readonly Absent[];
   /** What keeps a place from being worked out, such as an item with no record. */
   readonly problems: readonly string[];
 }
@@ -81,23 +85,27 @@ export interface Sources {
   readonly gallery: (id: string) => Promise<Gallery | undefined>;
 }
 
-/** Reads galleries from the client bucket .env names, each once. */
+/** Reads galleries from the client bucket .env names: each once, and again after a read fails. */
 export const galleryReader = (dev: boolean): ((id: string) => Promise<Gallery | undefined>) => {
   const read = new Map<string, Promise<Gallery | undefined>>();
   return (id) => {
     let got = read.get(id);
     if (!got) {
       got = readJson<Gallery>(clientFromEnv(dev).storage, keys.gallery(id));
+      got.catch(() => read.delete(id));
       read.set(id, got);
     }
     return got;
   };
 };
 
-/** Why a new file can't go: the facts it lacks, and the people it names with no release. */
-const blockers = (u: Upload, n: number): string[] => [
-  ...gapsOf(u).map((g) => `no ${g}`),
-  ...unreleasedIn(u, n, undefined, "add").map((w) => `no model release for ${w}`),
+/**
+ * Why a file that would change can't go, as sync blocks it: the facts it lacks, and the people it
+ * names with no release.
+ */
+const blockers = (u: Upload, n: number, before: RecordFile | undefined): string[] => [
+  ...gapsOf(u, before).map((g) => `no ${g}`),
+  ...unreleasedIn(u, n, before, "add").map((w) => `no model release for ${w}`),
 ];
 
 /** A standing, with its reasons when it has any. */
@@ -110,7 +118,7 @@ const withItem = (
   record: MediaRecord,
   uploads: readonly Upload[],
   select: string | undefined,
-): { files: Map<string, Standing>; missing: Missing[] } => {
+): { files: Map<string, Standing>; absent: Absent[] } => {
   const { rule } = ruleFor({ folder: select, item: record.select });
   const candidates = uploads
     .filter((u) => ITEMS[record.kind].takes.includes(u.kind))
@@ -134,21 +142,23 @@ const withItem = (
             : "not selected",
         ),
       );
-  const missing: Missing[] = [];
+  const absent: Absent[] = [];
   for (const s of diff.steps) {
     const u = s.candidate;
     if (!u) {
-      missing.push({ to, name: (s.before as RecordFile).name });
+      absent.push({ to, name: (s.before as RecordFile).name });
       continue;
     }
-    if (s.outcome === "new") {
-      const why = blockers(u, s.n);
-      files.set(u.file, standing(to, why.length ? "blocked" : "ready", why));
-    } else if (s.outcome === "same" || s.outcome === "repaired")
+    if (s.outcome === "same" || s.outcome === "repaired") {
       files.set(u.file, standing(to, record.draft || s.before?.draft ? "draft" : "public"));
+      continue;
+    }
+    const why = blockers(u, s.n, s.before);
+    if (why.length) files.set(u.file, standing(to, "blocked", why));
+    else if (s.outcome === "new") files.set(u.file, standing(to, "ready"));
     else files.set(u.file, standing(to, "changed", [s.outcome]));
   }
-  return { files, missing };
+  return { files, absent };
 };
 
 /** Where files stand with a client gallery. */
@@ -157,33 +167,35 @@ const withGallery = (
   gallery: Gallery | undefined,
   uploads: readonly Upload[],
   select: string | undefined,
-): { files: Map<string, Standing>; missing: Missing[] } => {
+): { files: Map<string, Standing>; absent: Absent[] } => {
   const rule: Rule = select === undefined ? {} : parseRule(select);
   const files = new Map<string, Standing>();
   const sent = new Set(gallery?.photos.flatMap((p) => [p.fp, p.file]));
   const going: Upload[] = [];
-  for (const u of uploads)
+  for (const u of uploads) {
+    // The same reasons sync keeps a file out by; one the rule leaves out is only not selected.
+    const why = galleryKeeps(u, rule);
     if (u.kind !== "image" && u.kind !== "video") continue;
-    else if (!passes(rule, u.facts))
+    if (!passes(rule, u.facts))
       files.set(
         u.file,
         standing(to, sent.has(u.fingerprint) || sent.has(u.name) ? "deselected" : "not selected"),
       );
-    else if (u.facts.taken) going.push(u);
-    else files.set(u.file, standing(to, "blocked", ["no time"]));
+    else if (why) files.set(u.file, standing(to, "blocked", [why]));
+    else going.push(u);
+  }
   const here = new Set(uploads.flatMap((u) => [u.fingerprint, u.name]));
-  const missing: Missing[] = [];
+  const absent: Absent[] = [];
   for (const s of galleryDiff(going, gallery, new Set()))
     if (!s.upload) {
       // A photo the rule now leaves out is deselected, not missing.
       const was = s.before as Photo;
-      if (!here.has(was.file) && !(was.fp && here.has(was.fp)))
-        missing.push({ to, name: was.file });
+      if (!here.has(was.file) && !(was.fp && here.has(was.fp))) absent.push({ to, name: was.file });
     } else if (s.outcome === "new") files.set(s.upload.file, standing(to, "ready"));
     else if (s.outcome === "repaired" || s.outcome === "same")
       files.set(s.upload.file, standing(to, "client"));
     else files.set(s.upload.file, standing(to, "changed", [s.outcome]));
-  return { files, missing };
+  return { files, absent };
 };
 
 /**
@@ -202,7 +214,7 @@ export const standingsOf = async (
   try {
     settings = readSettings(folder);
   } catch (error) {
-    return { files: {}, missing: [], problems: [(error as Error).message] };
+    return { files: {}, absent: [], problems: [(error as Error).message] };
   }
   const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
   const uploads = read.uploads.filter((u) => !skip.has(basename(u.file).toLowerCase()));
@@ -213,7 +225,7 @@ export const standingsOf = async (
       ? []
       : [{ item: matched, select: undefined }];
   const files: Record<string, Standing[]> = {};
-  const missing: Missing[] = [];
+  const absent: Absent[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
     let got;
@@ -234,7 +246,7 @@ export const standingsOf = async (
       continue;
     }
     for (const [file, s] of got.files) files[file] = [...(files[file] ?? []), s];
-    missing.push(...got.missing);
+    absent.push(...got.absent);
   }
-  return { files, missing, problems };
+  return { files, absent, problems };
 };

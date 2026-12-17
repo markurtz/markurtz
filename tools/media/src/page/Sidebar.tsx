@@ -10,6 +10,8 @@ import { lastName } from "./model.ts";
 interface LibraryView {
   readonly folders: readonly string[];
   readonly timeline: readonly string[];
+  /** Library folders that aren't there now, such as on a drive that is unplugged. */
+  readonly gone: readonly string[];
   readonly dev: boolean;
 }
 
@@ -20,6 +22,8 @@ const Paths = (props: {
   readonly placeholder: string;
   readonly onChange: (paths: string[]) => void;
   readonly error?: string | undefined;
+  /** Asks the system's folder picker for one to add. */
+  readonly onPick?: () => void;
 }) => {
   const [adding, setAdding] = useState("");
   const add = (e: FormEvent): void => {
@@ -51,6 +55,11 @@ const Paths = (props: {
           onChange={(e) => setAdding(e.target.value)}
         />
       </form>
+      {props.onPick && (
+        <button type="button" className="btn btn--sm" onClick={props.onPick}>
+          Choose a folder…
+        </button>
+      )}
       {props.error && <p className="problem">{props.error}</p>}
     </>
   );
@@ -110,14 +119,25 @@ export const Sidebar = (props: {
     },
   });
   const { library, view } = props;
-  const problems = view
-    ? [
-        ...view.problems,
-        ...view.missing.map((m) => `${m.name}: ${m.to} has it, this folder doesn't`),
-        ...view.unsure,
-        ...view.kept,
-      ]
-    : [];
+  const add = (folders: readonly string[]): void =>
+    save.mutate({ folders: [...folders], timeline: [...(library?.timeline ?? [])] });
+  const pick = useMutation({
+    mutationFn: () => answer(api["pick-folder"].$post()),
+    onSuccess: ({ path }) => {
+      if (path) add([...(library?.folders ?? []), path]);
+    },
+  });
+  const problems = [
+    ...(library?.gone.map((f) => `${f} isn't there: is its drive plugged in?`) ?? []),
+    ...(view
+      ? [
+          ...view.problems,
+          ...view.absent.map((m) => `${m.name}: ${m.to} has it, this folder doesn't`),
+          ...view.unsure,
+          ...view.kept,
+        ]
+      : []),
+  ];
   return (
     <nav className="side" aria-label="Library">
       <section>
@@ -148,10 +168,9 @@ export const Sidebar = (props: {
             name="library"
             paths={library?.folders ?? []}
             placeholder="Add a folder: ~/Pictures/Trips"
-            onChange={(folders) =>
-              save.mutate({ folders, timeline: [...(library?.timeline ?? [])] })
-            }
-            error={save.error?.message}
+            onChange={add}
+            onPick={() => pick.mutate()}
+            error={save.error?.message ?? pick.error?.message}
           />
           <Paths
             name="timelines"

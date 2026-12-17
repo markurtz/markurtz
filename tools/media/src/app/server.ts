@@ -17,7 +17,9 @@
  * @module
  */
 
-import { createReadStream, readdirSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
+import { promisify } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -54,6 +56,8 @@ export interface AppContext {
   readonly envFile: string;
   readonly jobs: Jobs;
   readonly scanner: Scanner;
+  /** Asks for a folder with the system's picker; macOS's by default. */
+  readonly pickFolder?: () => Promise<string | undefined>;
   /** Hears the library change, to watch its folders. */
   readonly onLibrary?: (library: Library) => void;
   /** Serves the page: Vite's middleware. */
@@ -114,6 +118,50 @@ export const checked = <K extends "json" | "query", T extends z.ZodType>(target:
     return got.data as z.infer<T>;
   });
 
+/** The library as the page shows it: with the folders that are gone, and the dev switch. */
+const libraryView = (library: Library, ctx: AppContext) => ({
+  ...library,
+  gone: library.folders.filter((f) => !existsSync(f)),
+  dev: ctx.mode.dev,
+});
+
+/**
+ * Asks for a folder with macOS's own picker.
+ *
+ * @returns The folder, or undefined when the picker was cancelled.
+ * @throws InputError on another system, where a path is pasted instead.
+ */
+export const pickFolder = async (
+  platform: string = process.platform,
+  ask: (script: string) => Promise<string> = osascript,
+): Promise<string | undefined> => {
+  if (platform !== "darwin") throw new InputError("choosing a folder needs macOS: paste its path");
+  try {
+    return (await ask('POSIX path of (choose folder with prompt "Add a folder to the library")'))
+      .trim()
+      .replace(/(.)\/$/, "$1");
+  } catch {
+    return undefined;
+  }
+};
+
+/* v8 ignore start -- macOS only */
+const osascript = async (script: string): Promise<string> =>
+  (await promisify(execFile)("osascript", ["-e", script])).stdout;
+/* v8 ignore stop */
+
+/** Whether a request comes from the app's own page, by what the browser says of where it came from. */
+export const ownPage = (headers: Readonly<Record<string, string>>, port: number): boolean => {
+  const site = headers["sec-fetch-site"];
+  if (site !== undefined) return site === "same-origin" || site === "none";
+  const origin = headers["origin"];
+  return (
+    origin === undefined ||
+    origin === `http://127.0.0.1:${port}` ||
+    origin === `http://localhost:${port}`
+  );
+};
+
 /** Lets in only this machine's browser, holding this launch's key. */
 const guard =
   (ctx: AppContext): MiddlewareHandler =>
@@ -128,10 +176,15 @@ const guard =
       setCookie(c, KEY_COOKIE, ctx.key, { httpOnly: true, sameSite: "Strict", path: "/" });
       const url = new URL(c.req.url);
       url.searchParams.delete("key");
-      return c.redirect(`${url.pathname}${url.search}`, 303);
+      // One slash: `//name` would be read as another host.
+      return c.redirect(`${url.pathname.replace(/^\/+/, "/")}${url.search}`, 303);
     }
     if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
       return c.text("Open the address the media app printed when it started.", 403);
+    // SameSite ignores ports, so another page on this machine would send the cookie too: the API
+    // answers only the app's own page (or an address typed in).
+    if (c.req.path.startsWith("/api/") && !ownPage(c.req.header(), ctx.port))
+      return c.text("Only the media app's own page can call it.", 403);
     await next();
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
@@ -142,7 +195,7 @@ const guard =
 /** The API, by itself, so the page's client knows its types. */
 const apiOf = (ctx: AppContext) =>
   new Hono()
-    .get("/library", (c) => c.json({ ...readLibrary(ctx.envFile), dev: ctx.mode.dev }))
+    .get("/library", (c) => c.json(libraryView(readLibrary(ctx.envFile), ctx)))
     .put(
       "/library",
       checked(
@@ -152,15 +205,22 @@ const apiOf = (ctx: AppContext) =>
       (c) => {
         const library = writeLibrary(c.req.valid("json"), ctx.envFile);
         ctx.onLibrary?.(library);
-        return c.json({ ...library, dev: ctx.mode.dev });
+        return c.json(libraryView(library, ctx));
       },
     )
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
       ctx.mode.dev = c.req.valid("json").dev;
-      return c.json({ ...readLibrary(ctx.envFile), dev: ctx.mode.dev });
+      return c.json(libraryView(readLibrary(ctx.envFile), ctx));
     })
+    .post("/pick-folder", async (c) =>
+      c.json({ path: (await (ctx.pickFolder ?? pickFolder)()) ?? null }),
+    )
     .get("/tree", (c) =>
-      c.json(readLibrary(ctx.envFile).folders.map((root) => ({ root, folders: treeOf(root) }))),
+      c.json(
+        readLibrary(ctx.envFile)
+          .folders.filter((root) => existsSync(root))
+          .map((root) => ({ root, folders: treeOf(root) })),
+      ),
     )
     .get("/items", async (c) => {
       let galleries: string[] = [];
@@ -175,7 +235,7 @@ const apiOf = (ctx: AppContext) =>
       const folder = inLibrary(c.req.valid("query").path, ctx.envFile);
       const view: FolderView = await ctx.jobs.run(
         `Reading ${relative(dirnameOfLibrary(folder, ctx.envFile), folder) || folder}`,
-        (job) => scanFolder(ctx.scanner, folder, job),
+        (job) => scanFolder(ctx.scanner, folder, readLibrary(ctx.envFile).folders, job),
         c.req.raw.signal,
       );
       return c.json(view);

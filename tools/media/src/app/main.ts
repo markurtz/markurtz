@@ -65,13 +65,17 @@ const main = async (): Promise<void> => {
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };
-  let unwatch = watchFolders(readLibrary().folders, (folder) =>
-    jobs.tell({ type: "changed", folder }),
-  );
+  const watching = (folders: readonly string[]): (() => void) =>
+    watchFolders(
+      folders,
+      (folder) => jobs.tell({ type: "changed", folder }),
+      () => jobs.tell({ type: "library" }),
+    );
+  let unwatch = watching(readLibrary().folders);
   const server = createServer();
   const vite = await createVite({
     configFile: false,
-    root: resolve(import.meta.dirname, "../../app"),
+    root: resolve(import.meta.dirname, "../page"),
     appType: "spa",
     logLevel: "warn",
     plugins: [react()],
@@ -91,7 +95,7 @@ const main = async (): Promise<void> => {
     },
     onLibrary: (library) => {
       unwatch();
-      unwatch = watchFolders(library.folders, (folder) => jobs.tell({ type: "changed", folder }));
+      unwatch = watching(library.folders);
     },
     page: vite.middlewares,
   });

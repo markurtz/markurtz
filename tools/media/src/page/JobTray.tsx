@@ -14,6 +14,7 @@ export const JobTray = ({ jobs }: { readonly jobs: readonly JobView[] }) => (
             <progress max={j.total || 1} value={j.done} />
             <button
               type="button"
+              className="btn btn--sm"
               onClick={() =>
                 void answer(api.jobs[":id"].stop.$post({ param: { id: String(j.id) } }))
               }

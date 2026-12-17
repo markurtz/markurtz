@@ -25,7 +25,7 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 [env]
 # Local settings, ignored by git: only the media and infra tasks read their own (DEVELOPING.md).
 _.file = ".env"
-# The media command (`media <group> <command>`, tools/media/README.md), from anywhere in the repo.
+# `media` starts the media app (tools/media/README.md), from anywhere in the repo.
 _.path = ["{{config_root}}/tools/media/bin"]
 # Stops the Astro CLI sending its own usage data while it builds.
 ASTRO_TELEMETRY_DISABLED = "1"
