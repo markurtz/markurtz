@@ -3,9 +3,9 @@
 // @vitest-environment jsdom
 
 // The page's start: the app in its query cache, in index.html's #root.
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
-import { fakeBrowser, libraryRoutes, tidyPage } from "../../helpers/page.ts";
+import { FakeEvents, fakeBrowser, libraryRoutes, tidyPage } from "../../helpers/page.ts";
 
 afterEach(() => {
   cleanup();
@@ -21,5 +21,8 @@ describe("the page", { tags: ["smoke"] }, () => {
     document.body.append(root);
     await import("../../../src/page/main.tsx");
     expect(await screen.findByText("Pick a folder of the library.")).toBeTruthy();
+    // The news stream opens in an effect after the first paint: wait for it, so the stand-ins
+    // are still there when it does.
+    await waitFor(() => expect(FakeEvents.last).toBeDefined());
   });
 });
