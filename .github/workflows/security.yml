@@ -94,6 +94,8 @@ jobs:
       - name: Run full-history and advisory security scans
         env:
           GH_TOKEN: ${{ github.token }}
+          # Every branch's history, not only main's: a stale branch's finding opens an issue here.
+          SECRETS_ALL_BRANCHES: "1"
         run: mise run scan
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network

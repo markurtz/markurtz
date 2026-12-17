@@ -23,20 +23,28 @@ verb=${1:?usage: verb.sh <verb>}
 blocks=()
 eval "blocks=(${usage_block:-})"
 
-# Every visible task for the verb, as "<block> <group> <task>": //apps/web:lint is
-# "web apps //apps/web:lint", //:repo:lint is "repo repo //:repo:lint".
+# serve runs a server in the foreground, until it is stopped: with no --block it serves the
+# site, rather than every project's server, each waiting on the one before.
+if [ "$verb" = serve ] && [ -z "${blocks[*]:-}" ]; then blocks=(web); fi
+
+# Every visible task, as "<block> <group> <task> <verb>": //apps/web:lint is
+# "web apps //apps/web:lint lint", //:repo:lint is "repo repo //:repo:lint lint".
 listing() {
-	mise tasks ls --all --no-header | awk -v verb="$verb" '
-		$1 ~ ("^//[^:]+:" verb "$") {
-			path = substr($1, 3, length($1) - length(verb) - 3)
+	mise tasks ls --all --no-header | awk '
+		$1 ~ /^\/\/[^:]+:[^:]+$/ {
+			at = index(substr($1, 3), ":")
+			path = substr($1, 3, at - 1)
 			n = split(path, parts, "/")
-			print parts[n], parts[1], $1
+			print parts[n], parts[1], $1, substr($1, at + 3)
 		}
-		$1 == ("//:repo:" verb) { print "repo", "repo", $1 }'
+		$1 ~ /^\/\/:repo:[^:]+$/ { print "repo", "repo", $1, substr($1, 9) }'
 }
 
 tasks=()
-while read -r block group task; do
+known=" "
+while read -r block group task task_verb; do
+	known="$known$block $group "
+	if [ "$task_verb" != "$verb" ]; then continue; fi
 	if [ -z "${blocks[*]:-}" ]; then
 		tasks+=("$task")
 		continue
@@ -46,16 +54,31 @@ while read -r block group task; do
 	done
 done < <(listing)
 
-# usage_sarif_dir=out → --sarif-dir out; usage_check=true → --check.
+# A --block no project is named fails, rather than running nothing and passing.
+for name in ${blocks[@]+"${blocks[@]}"}; do
+	case "$known" in
+		*" $name "*) ;;
+		*)
+			# shellcheck disable=SC2086 # $known splits into its names
+			echo "error: --block $name names no project; one of:$(printf '%s\n' $known | sort -u | tr '\n' ' ' | sed 's/^/ /; s/ $//')" >&2
+			exit 2
+			;;
+	esac
+done
+
+# usage_sarif_dir=out → --sarif-dir <full path of out>, since each project runs in its own
+# folder and the reports belong where the verb was typed; usage_check=true → --check.
 args=()
 while IFS='=' read -r name value; do
 	case "$name" in
 		usage_block | usage_paths) ;;
 		*)
 			flag=--$(printf '%s' "${name#usage_}" | tr _ -)
-			case "$value" in
-				true) args+=("$flag") ;;
-				false | "") ;;
+			case "$flag=$value" in
+				--sarif-dir=/*) args+=("$flag" "$value") ;;
+				--sarif-dir=?*) args+=("$flag" "$PWD/$value") ;;
+				*=true) args+=("$flag") ;;
+				*=false | *=) ;;
 				*) args+=("$flag" "$value") ;;
 			esac
 			;;
@@ -77,6 +100,17 @@ if [ -n "${usage_paths+set}" ]; then
 fi
 
 status=0
+# Servers run side by side, each in the foreground until stopped; stopping this stops them all.
+if [ "$verb" = serve ]; then
+	pids=()
+	trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null' INT TERM EXIT
+	for task in ${tasks[@]+"${tasks[@]}"}; do
+		mise run --quiet "$task" ${args[@]+"${args[@]}"} &
+		pids+=($!)
+	done
+	for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || status=1; done
+	exit "$status"
+fi
 for task in ${tasks[@]+"${tasks[@]}"}; do
 	mise run --quiet "$task" ${args[@]+"${args[@]}"} ${paths[@]+"${paths[@]}"} || status=1
 done

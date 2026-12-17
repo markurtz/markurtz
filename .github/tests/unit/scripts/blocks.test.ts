@@ -4,9 +4,18 @@
 // The stage lists ci.yml runs: which changed blocks each stage job fans out over, from the change
 // filters that matched and the tasks each block has.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { JOBS, SKIPS, blockOf, main, readBlocks, stageLines } from "../../../scripts/blocks.mjs";
+import {
+  E2E_BUILDS,
+  JOBS,
+  SKIPS,
+  blockOf,
+  main,
+  readBlocks,
+  stageLines,
+} from "../../../scripts/blocks.mjs";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
 
@@ -127,7 +136,16 @@ describe("stageLines", { tags: ["sanity"] }, () => {
   });
 
   test("end to end runs each project with end-to-end tests, built or not", () => {
-    expect(lines(['["tests", "api"]'])).toMatchObject({ build: ["api"], e2e: ["tests"] });
+    expect(lines(['["tests", "api"]'])).toMatchObject({ build: ["api", "web"], e2e: ["tests"] });
+  });
+
+  test("an e2e block that tests another's build builds it too, changed or not", () => {
+    expect(lines(['["tests"]'])).toMatchObject({ build: ["web"], e2e: ["tests"] });
+    expect(lines(['["tests", "web"]'])).toMatchObject({ build: ["web"], e2e: ["tests", "web"] });
+    // ci.yml's e2e job downloads that build for the block: the two must agree.
+    const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+    for (const [block, build] of Object.entries(E2E_BUILDS))
+      expect(ci).toContain(`matrix.block == '${block}' && '${build}'`);
   });
 
   test("all, or --all, marks every app block changed, sorted", () => {

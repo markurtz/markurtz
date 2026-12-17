@@ -157,7 +157,10 @@ export const token = (): string => {
   }
 };
 
-/** One REST call. Returns undefined for 404, and throws Forbidden for 401/403. */
+/**
+ * One REST call. Returns undefined for 404, and throws Forbidden for 403 (this token may not
+ * touch it). A 401 is no such skip: the token itself is refused, so every call would be.
+ */
 export class Forbidden extends Error {}
 export const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
   const response = await fetch(`${API}${path}`, {
@@ -171,7 +174,11 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (response.status === 404) return undefined;
-  if (response.status === 401 || response.status === 403) throw new Forbidden(`${method} ${path}`);
+  if (response.status === 401)
+    throw new Error(
+      `${method} ${path}: 401: GitHub refused the token (expired or revoked?); renew it, or run gh auth login`,
+    );
+  if (response.status === 403) throw new Forbidden(`${method} ${path}`);
   if (!response.ok)
     throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
   return response.status === 204 ? null : ((await response.json()) as Json);
@@ -461,10 +468,12 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
   if (problems.length > 0 || mode === "check") return problems.length > 0 ? 1 : 0;
 
   let drift = 0;
+  let skipped = 0;
+  const all = await sections(settings);
   // One section at a time, in the file's order: environments before rulesets, and
   // GitHub's rate limits stay far off.
   /* oxlint-disable no-await-in-loop */
-  for (const section of await sections(settings)) {
+  for (const section of all) {
     try {
       if (mode === "apply") {
         await section.write();
@@ -480,12 +489,20 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
       drift += found.length;
     } catch (error) {
       if (!(error instanceof Forbidden)) throw error;
+      skipped += 1;
       console.log(
         `skipped ${section.name}: the token may not ${mode === "apply" ? "write" : "read"} it`,
       );
     }
   }
   /* oxlint-enable no-await-in-loop */
+  // A token that may touch nothing checked nothing: that is no pass.
+  if (all.length > 0 && skipped === all.length) {
+    console.error(
+      `settings: the token may not ${mode === "apply" ? "write" : "read"} any setting, so nothing was ${mode === "apply" ? "applied" : "compared"}`,
+    );
+    return 1;
+  }
   try {
     if (!(await renovateActive(settings.repo))) {
       console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);

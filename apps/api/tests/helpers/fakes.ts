@@ -3,7 +3,7 @@
 
 /**
  * In-memory stand-ins for the Worker's bindings, holding only what the Worker calls: an R2 bucket
- * that reads, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,
+ * that reads and describes files, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,
  * and the site's share page. A sample
  * gallery of six photos in two parts and two deliveries, and helpers to mint links and call the app.
  */
@@ -30,6 +30,9 @@ export const fakeBucket = (files: Record<string, string>): R2Bucket =>
                 offset: Number(m[1]),
                 length: (m[2] === "" ? text.length - 1 : Number(m[2])) - Number(m[1]) + 1,
               };
+      // R2 refuses a range that starts past the end, and cuts one that runs past it.
+      if (range !== undefined && "offset" in range && range.offset >= text.length)
+        throw new Error("InvalidRange");
       const part =
         range === undefined
           ? text
@@ -45,6 +48,11 @@ export const fakeBucket = (files: Record<string, string>): R2Bucket =>
         json: async () => JSON.parse(text),
         text: async () => text,
       };
+    },
+    async head(key: string) {
+      const text = files[key];
+      if (text === undefined) return null;
+      return { size: text.length, httpEtag: `"${key.length}"`, httpMetadata: {} };
     },
   }) as unknown as R2Bucket;
 

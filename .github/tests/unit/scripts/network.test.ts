@@ -227,6 +227,16 @@ describe("annotations and summary", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("GitHub's runner hosts, blocked on every job, never make a failure the network's", () => {
+    const runner = host("glb-1a2b.github.com", "runner");
+    expect(reportAnnotations({ ...base, status: "failure", hosts: [runner] })).toEqual([
+      expect.stringMatching(/^::notice title=Code failure::/),
+    ]);
+    expect(
+      reportAnnotations({ ...base, status: "failure", installFailed: true, hosts: [runner] }),
+    ).toEqual([expect.stringMatching(/^::error title=Network failure::The tool install failed/)]);
+  });
+
   test("audit mode warns about each unlisted host, whatever the status", () => {
     const lines = reportAnnotations({
       ...base,

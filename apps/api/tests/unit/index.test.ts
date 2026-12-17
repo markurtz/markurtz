@@ -133,6 +133,25 @@ describe("photos", { tags: ["sanity"] }, () => {
       200,
     );
   });
+
+  it("says how big a download is, and answers HEAD from the file's details alone", async () => {
+    const env = makeEnv();
+    const get = vi.spyOn(env.PHOTOS, "get");
+    const owner = await clientLink(true);
+    const zip = `/clients/api/t/${owner.id}/zip`;
+    const whole = await call(env, zip, { token: owner.token });
+    const size = (await whole.clone().text()).length;
+    expect(whole.headers.get("content-length")).toBe(String(size));
+    get.mockClear();
+    const head = await call(env, zip, { method: "HEAD", token: owner.token });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-length")).toBe(String(size));
+    expect(head.headers.get("content-type")).toBe("application/zip");
+    expect(await head.text()).toBe("");
+    expect(get.mock.calls.map(([key]) => key)).not.toContain(keys.zip(GALLERY.id));
+    const original = await call(env, ...photo(owner.id, "p1", "original", owner.token));
+    expect(original.headers.get("content-length")).toBe(String((await original.text()).length));
+  });
 });
 
 describe("shares", { tags: ["sanity"] }, () => {
@@ -271,17 +290,38 @@ const tryShare = async (env: Env, owner: { id: string; token: string }, share?: 
   ).status;
 
 describe("the limit on shares", { tags: ["sanity"] }, () => {
-  it("stops one client link after so many an hour, deletes included, and leaves others alone", async () => {
+  it("stops one client link making shares after so many an hour, deleted ones included, and leaves others alone", async () => {
     const env = makeEnv();
     const owner = await clientLink(true);
     const first = await makeShare(env, owner, {});
     expect(await tryShare(env, owner, first.id)).toBe(204);
-    for (let n = 2; n < SHARES_PER_HOUR; n++)
+    for (let n = 1; n < SHARES_PER_HOUR; n++)
       // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
       expect(await tryShare(env, owner)).toBe(201);
     expect(await tryShare(env, owner)).toBe(429);
-    expect(await tryShare(env, owner, first.id)).toBe(429);
     expect(await tryShare(env, await clientLink(true))).toBe(201);
+  });
+
+  it("always lets a client delete a share it made, however many it made this hour", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const ids: string[] = [];
+    for (let n = 0; n < SHARES_PER_HOUR; n++)
+      // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
+      ids.push((await makeShare(env, owner, {})).id);
+    expect(await tryShare(env, owner)).toBe(429);
+    for (const id of ids.slice(0, 3))
+      // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
+      expect(await tryShare(env, owner, id)).toBe(204);
+  });
+
+  it("holds back a burst of deletes on its own count, never on the one for making", async () => {
+    const env = { ...makeEnv(), LIMITER: fakeLimiter(1) };
+    const owner = await clientLink(true);
+    const made = await makeShare(env, owner, {});
+    expect(await tryShare(env, owner)).toBe(429);
+    expect(await tryShare(env, owner, made.id)).toBe(204);
+    expect(await tryShare(env, owner, made.id)).toBe(429);
   });
 
   it("starts again an hour later", async () => {
@@ -326,6 +366,8 @@ describe("making and deleting shares", { tags: ["regression"] }, () => {
     ['{"photos":[]}', "Pick at least one photo."],
     ['{"photos":"p1"}', "Pick at least one photo."],
     ['{"photos":["nope"]}', "Pick at least one photo."],
+    ["[]", "Send the photos to share."],
+    ['["p1"]', "Send the photos to share."],
   ])("refuses %s", async (body, error) => {
     expect(await post(makeEnv(), await clientLink(true), body)).toEqual({
       status: 400,
@@ -437,6 +479,14 @@ describe("share page", { tags: ["sanity"] }, () => {
     expect(await (await call(env, `/s/${share.token}/preview.jpg`)).text()).toBe("crop p4");
   });
 
+  it("sends an address with a slash after it to the share's own", async () => {
+    const env = makeEnv();
+    const share = await makeShare(env, await clientLink(true), {});
+    const page = await call(env, `/s/${share.token}/`);
+    expect(page.status).toBe(301);
+    expect(page.headers.get("location")).toBe(`/s/${share.token}`);
+  });
+
   it("shows a whole-gallery share's cover", async () => {
     const env = makeEnv();
     const share = await makeShare(env, await clientLink(true), {});
@@ -502,6 +552,20 @@ describe("films", { tags: ["sanity"] }, () => {
     expect(await tail.text()).toBe("789");
     const all = await call(env, path, { ...init, headers: { range: "bytes=0-" } });
     expect(all.status).toBe(200);
+    // Ranges that run past the end are cut at it; one that starts past it can't be met.
+    const big = await call(env, path, { ...init, headers: { range: "bytes=-50" } });
+    expect(big.status).toBe(200);
+    expect(big.headers.get("content-length")).toBe("10");
+    expect(await big.text()).toBe("0123456789");
+    const over = await call(env, path, { ...init, headers: { range: "bytes=8-50" } });
+    expect(over.status).toBe(206);
+    expect(over.headers.get("content-range")).toBe("bytes 8-9/10");
+    expect(over.headers.get("content-length")).toBe("2");
+    const past = await call(env, path, { ...init, headers: { range: "bytes=20-" } });
+    expect(past.status).toBe(416);
+    // A failure that isn't about the range stays the server's.
+    vi.spyOn(env.PHOTOS, "get").mockRejectedValueOnce(new Error("R2 is down"));
+    expect((await call(env, path, { ...init, headers: { range: "bytes=2-5" } })).status).toBe(500);
     expect(
       await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
     ).toBe("big film");
