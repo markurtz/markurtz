@@ -22,8 +22,10 @@ import {
   planFix,
   readFiles,
   shown,
+  WORD_FLAGS,
   writePlan,
 } from "./engine.ts";
+import { RELEASES, type Release } from "./facts.ts";
 import { gather } from "./files.ts";
 import { Gazetteer, NEAR_DEFAULT, parseGpx, parseNear } from "./places.ts";
 import { parseTags } from "./tags.ts";
@@ -54,11 +56,16 @@ export const FILL_FLAGS = {
   tags: {
     value: "tags",
     multiple: true,
-    help: "Add tags to every file: subject|penguin;theme|ice, or a keyword",
+    help: "Add tags to every file: what|animals|penguin;scene|antarctica, or a keyword",
   },
   title: { value: "text", help: "Set this title on every file" },
+  headline: { value: "text", help: "Set this headline, a short title for cards, on every file" },
   caption: { value: "text", help: "Set this caption on every file" },
   alt: { value: "text", help: "Set this alt text on every file" },
+  creator: { value: "name", help: "Set who took every file" },
+  credit: { value: "name", help: "Set who to credit, where it isn't the creator alone" },
+  copyright: { value: "text", help: "Set this copyright notice on every file" },
+  release: { value: "status", help: `Set the model release: ${RELEASES.join(", ")}` },
   only: { value: "kinds", help: `Run only these kinds of fix: ${FIX_KINDS.join(",")}` },
 } as const satisfies Record<string, Flag>;
 
@@ -89,6 +96,9 @@ export const fillOptions = async (
   const zone = text(flags, "zone");
   if (zone !== undefined && !normalZone(zone) && !offsetIn(zone, "2000-01-01 00:00:00"))
     fail(`--zone takes -03:00 or a zone name such as America/Argentina/Ushuaia, not "${zone}"`);
+  const release = text(flags, "release");
+  if (release !== undefined && !(RELEASES as readonly string[]).includes(release))
+    fail(`--release takes ${RELEASES.join(", ")}, not "${release}"`);
   const nearText = text(flags, "near");
   const near = nearText === undefined ? NEAR_DEFAULT : parseNear(nearText);
   if (!near) fail(`--near takes a time and a distance such as 30m,2km, not "${nearText}"`);
@@ -138,9 +148,12 @@ export const fillOptions = async (
     ...(shiftMs === undefined ? {} : { shiftMs }),
     ...optional("zone", zone),
     ...(place ? { place } : {}),
-    ...optional("title", text(flags, "title")),
-    ...optional("caption", text(flags, "caption")),
-    ...optional("alt", text(flags, "alt")),
+    ...Object.fromEntries(
+      WORD_FLAGS.flatMap((k) =>
+        k === "release" || text(flags, k) === undefined ? [] : [[k, text(flags, k)]],
+      ),
+    ),
+    ...(release ? { release: release as Release } : {}),
   };
 };
 

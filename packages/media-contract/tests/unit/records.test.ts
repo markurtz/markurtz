@@ -105,7 +105,7 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
             taken: "2024-12-28T09:25:01-03:00",
             place: { town: "Ushuaia", code: "AR", pin: [-54.8, -68.3] },
             exposure: { focal: 24, aperture: 4, shutter: "1/500", iso: 100 },
-            tags: { subject: ["penguin"] },
+            tags: { what: ["penguin"] },
           }),
           film(2),
         ],

@@ -9,8 +9,11 @@ import {
   cameraOf,
   entryFor,
   exposureOf,
+  copyrightOf,
   gapsOf,
   madeOf,
+  rightsOf,
+  unreleased,
   placeOf,
   shutterText,
   takenOf,
@@ -124,8 +127,9 @@ describe("entryFor", { tags: ["sanity"] }, () => {
         town: "Ushuaia",
         alt: "A penguin",
         title: "Gentoo",
-        subject: ["penguin"],
-        theme: ["Wildlife"],
+        headline: "A gentoo",
+        what: ["penguin"],
+        scene: ["Wildlife"],
       }),
       3,
       MADE,
@@ -133,6 +137,7 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       "keep",
     );
     expect(recordFileSchema.parse(e)).toEqual(e);
+    expect(e.credit).toBeUndefined();
     expect(e).toMatchObject({
       n: 3,
       name: "a.jpg",
@@ -143,9 +148,11 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       exposure: { focal: 35, aperture: 8, shutter: "1/500", iso: 100 },
       title: "Gentoo",
       alt: "A penguin",
-      credit: "Mark Kurtz",
+      headline: "A gentoo",
+      creator: "Mark Kurtz",
+      copyright: "© 2024 Mark Kurtz",
       license: "CC BY-NC 4.0",
-      tags: { subject: ["penguin"], theme: ["Wildlife"] },
+      tags: { what: ["penguin"], scene: ["Wildlife"] },
     });
     expect(e.draft).toBeUndefined();
   });
@@ -156,18 +163,18 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       caption: "Old caption",
       credit: "Someone",
       license: "All rights reserved",
-      tags: { subject: ["ice"] },
+      tags: { what: ["ice"] },
     } as RecordFile;
-    const now = pic({ caption: "New caption", subject: ["penguin"] });
+    const now = pic({ caption: "New caption", what: ["penguin"] });
     expect(entryFor(now, 2, MADE, before, "add")).toMatchObject({
       alt: "Old alt",
       caption: "New caption",
       credit: "Someone",
       license: "All rights reserved",
-      tags: { subject: ["ice", "penguin"] },
+      tags: { what: ["ice", "penguin"] },
     });
-    expect(entryFor(now, 2, MADE, before, "keep").tags).toEqual({ subject: ["ice"] });
-    expect(entryFor(now, 2, MADE, before, "replace").tags).toEqual({ subject: ["penguin"] });
+    expect(entryFor(now, 2, MADE, before, "keep").tags).toEqual({ what: ["ice"] });
+    expect(entryFor(now, 2, MADE, before, "replace").tags).toEqual({ what: ["penguin"] });
     expect(madeOf(entryFor(now, 2, MADE, before, "add"))).toEqual(MADE);
     const sized = { ...before, priority: 2 } as RecordFile;
     expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2 });
@@ -180,5 +187,52 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       draft: true,
     } as RecordFile;
     expect(entryFor(pic({ alt: "x" }), 1, MADE, before, "add").draft).toBe(true);
+  });
+});
+
+describe("rights, releases and software", { tags: ["sanity"] }, () => {
+  test("who took it, who to credit and its copyright", () => {
+    const taken = { ...noFacts(), taken: "2023-05-01 10:00:00" };
+    expect(rightsOf(taken)).toEqual({ creator: "Mark Kurtz", copyright: "© 2023 Mark Kurtz" });
+    expect(rightsOf({ ...taken, creator: "Ana", credit: "Ana" })).toEqual({
+      creator: "Ana",
+      copyright: "© 2023 Ana",
+    });
+    expect(
+      rightsOf(noFacts(), {
+        creator: "Ana",
+        credit: "Ana for Studio",
+        copyright: "© Ana",
+      } as RecordFile),
+    ).toEqual({ creator: "Ana", credit: "Ana for Studio", copyright: "© Ana" });
+    expect(rightsOf(noFacts())).toEqual({ creator: "Mark Kurtz" });
+    expect(copyrightOf("Ana", undefined)).toBeUndefined();
+  });
+
+  test("named people need a release; pets and other files don't", () => {
+    const who = { who: ["Smith family|Ana", "Pets|Rex"] };
+    expect(unreleased(pic(who))).toEqual(["Smith family|Ana"]);
+    expect(unreleased(pic({ ...who, release: "none" }))).toEqual(["Smith family|Ana"]);
+    expect(unreleased(pic({ ...who, release: "limited" }))).toEqual([]);
+    expect(unreleased(pic(who), { release: "unlimited" } as RecordFile)).toEqual([]);
+    expect(unreleased(pic({ who: ["Pets"] }))).toEqual([]);
+    expect(unreleased(pic(who, { kind: "pdf" }))).toEqual([]);
+  });
+
+  test("its release and editing software in the record", () => {
+    const e = entryFor(
+      pic(
+        { release: "not needed" },
+        { info: info({ software: "Adobe Photoshop Lightroom Classic 14.1 (Macintosh)" }) },
+      ),
+      1,
+      MADE,
+      undefined,
+      "add",
+    );
+    expect(e).toMatchObject({ release: "not needed", software: "Adobe Lightroom" });
+    expect(entryFor(pic({}, { kind: "pdf" }), 1, MADE, undefined, "add").software).toBeUndefined();
+    const other = pic({}, { info: info({ software: "Capture One 23 v16.2.1" }) });
+    expect(entryFor(other, 1, MADE, undefined, "add").software).toBe("Capture One");
   });
 });

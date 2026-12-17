@@ -80,12 +80,12 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(r?.facts).toMatchObject({
       rating: 4,
       label: "Green",
-      subject: ["Penguin"],
+      what: ["Birds|Penguin"],
       taken: "2024-12-24 10:05:00.25",
     });
     expect(r?.sources.rating).toBe("sidecar XMP-xmp:Rating");
-    expect(r?.info.tree).toEqual(["Subject|Birds|Penguin", "Places|Antarctica"]);
-    const bare = raw(d, "IMG_0010.CR3", { "XMP-lr:HierarchicalSubject": "Subject|Seal" });
+    expect(r?.info.tree).toEqual(["What|Birds|Penguin", "Places|Antarctica"]);
+    const bare = raw(d, "IMG_0010.CR3", { "XMP-lr:HierarchicalSubject": "What|Seal" });
     writeFileSync(
       join(d, "IMG_0010.xmp"),
       readFileSync(xmp, "utf8").replace(
@@ -94,7 +94,7 @@ describe("engine", { tags: ["sanity"] }, () => {
       ),
     );
     const again = await readFiles(tool, [bare]);
-    expect(again.reads[0]?.info.tree).toEqual(["Subject|Seal"]);
+    expect(again.reads[0]?.info.tree).toEqual(["What|Seal"]);
   });
 
   test("a trip: the track places photos, finds the zone, and originals get their exports' facts", async () => {
@@ -127,7 +127,7 @@ describe("engine", { tags: ["sanity"] }, () => {
       countryCode: "AR",
       rating: "4",
       label: "Green",
-      subject: "Penguin",
+      what: "Birds|Penguin",
     });
     expect(changesOf(plan, "originals/IMG_0002.CR3")).toMatchObject({
       title: "Harbor",
@@ -284,7 +284,7 @@ describe("engine", { tags: ["sanity"] }, () => {
     const files = [
       await picture(d, "a.jpg", {
         ...time("2024:12:24 10:00:00"),
-        "XMP-lr:HierarchicalSubject": "Subject|Seal",
+        "XMP-lr:HierarchicalSubject": "What|Seal",
       }),
       pdf(d, "paper.pdf"),
       await picture(d, "shot.png", {}, true),
@@ -296,7 +296,7 @@ describe("engine", { tags: ["sanity"] }, () => {
       only: new Set(["tags", "words", "format"]),
       zone: "-03:00",
       tags: [
-        { group: "subject", name: "Penguin" },
+        { group: "what", name: "Penguin" },
         { group: "keywords", name: "ice" },
       ],
       title: "Title",
@@ -304,7 +304,7 @@ describe("engine", { tags: ["sanity"] }, () => {
       alt: "Alt",
     });
     expect(changesOf(plan, "a.jpg")).toEqual({
-      subject: "Seal; Penguin",
+      what: "Seal; Penguin",
       keywords: "ice",
       title: "Title",
       caption: "Caption",

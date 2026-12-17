@@ -68,7 +68,7 @@ const which = (numbers: readonly number[]): string =>
   numbers.length ? `files ${numbers.map(fileNumber).join(" ")}` : "every file";
 
 /**
- * A file's tags with typed ones joined in. A plain word goes under subject.
+ * A file's tags with typed ones joined in. A plain word goes under what.
  *
  * @param mode add joins them; keep joins them only to a group the file has none in; replace
  *   makes them the file's tags.
@@ -150,7 +150,7 @@ const setRun = async (ctx: Context): Promise<number> => {
   if (!mode) throw new UsageError("--tags-mode is add, keep or replace", hint);
   if (tagWords !== undefined) {
     const tags = parseTags([tagWords]).map((t) => ({
-      group: t.group === "keywords" ? ("subject" as const) : t.group,
+      group: t.group === "keywords" ? ("what" as const) : t.group,
       name: t.name,
     }));
     next = { ...next, files: eachFile(next, numbers, (f) => joinTags(f, tags, mode)) };
@@ -220,7 +220,7 @@ export const setCommand: Command = {
     alt: { value: "words", help: "The alt text of the numbered files" },
     tags: {
       value: "tags",
-      help: "Tags for the numbered files (all without numbers): subject|x;theme|y",
+      help: "Tags for the numbered files (all without numbers): what|x;scene|y",
     },
     "tags-mode": { value: "mode", help: "add (the default), keep or replace" },
     name: { value: "short name", help: "A new short name; the old address redirects" },
@@ -232,7 +232,7 @@ export const setCommand: Command = {
   more: [
     "Examples:",
     "  media catalog set studio/albums/antarctica --cover 7",
-    "  media catalog set studio/albums/antarctica 3 4 --tags 'subject|penguin'",
+    "  media catalog set studio/albums/antarctica 3 4 --tags 'what|animals|penguin'",
   ],
   run: setRun,
 };

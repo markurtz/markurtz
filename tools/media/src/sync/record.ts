@@ -14,19 +14,25 @@
 import {
   TAG_GROUPS,
   type FileKind,
+  type Release,
   type ItemKind,
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { OWNER } from "../meta/engine.ts";
-import { recordName } from "../catalog/gear.ts";
+import { recordName, softwareName } from "../catalog/gear.ts";
 import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
 import type { Probe } from "./make/video.ts";
 
 /** The license public pictures and films carry. */
 export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+
+/** Where a public picture's or film's license is set out, written into its web copies. */
+export const LICENSE_URLS: Readonly<Record<string, string>> = {
+  [PUBLIC_LICENSE]: "https://creativecommons.org/licenses/by-nc/4.0/",
+};
 
 /** The license a talk's slides carry. */
 export const SLIDES_LICENSE = "All rights reserved";
@@ -128,6 +134,23 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
 export const gapsOf = (p: Upload, before?: RecordFile): string[] =>
   isShot(p.kind) ? shotGaps(p, before) : [];
 
+/** The releases that let a page show a named person: a full one, a limited one, or none needed. */
+const RELEASED: ReadonlySet<Release> = new Set(["unlimited", "limited", "not needed"]);
+
+/** Whether a Who tag names a pet, under Who's Pets branch, which needs no release. */
+const isPet = (path: string): boolean => /^pets(?:\||$)/i.test(path.trim());
+
+/**
+ * The people a public picture or film names with no model release: its Who tags, pets aside,
+ * when its release is missing or none. A page can't name them until they sign one.
+ */
+export const unreleased = (p: Upload, before?: RecordFile): string[] => {
+  if (!isShot(p.kind)) return [];
+  const release = p.facts.release ?? before?.release;
+  if (release && RELEASED.has(release)) return [];
+  return p.facts.who.filter((path) => !isPet(path));
+};
+
 const shotGaps = (p: Upload, before?: RecordFile): string[] => [
   ...(p.facts.taken ? [] : ["time"]),
   ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
@@ -189,8 +212,13 @@ const SET_BY_SYNC = new Set([
   "caption",
   "alt",
   "tags",
+  "headline",
+  "creator",
   "credit",
+  "copyright",
   "license",
+  "release",
+  "software",
   "preview",
 ]);
 
@@ -220,9 +248,12 @@ export const entryFor = (
   mode: (typeof TAG_MODES)[number],
   item?: ItemKind,
 ): RecordFile => {
-  const word = (k: "title" | "caption" | "alt"): string | undefined => p.facts[k] ?? before?.[k];
+  const word = (k: "title" | "headline" | "caption" | "alt"): string | undefined =>
+    p.facts[k] ?? before?.[k];
   const alt = word("alt");
   const shot = isShot(p.kind);
+  const taken = shot ? takenOf(p.facts) : undefined;
+  const rights = shot ? rightsOf(p.facts, before) : {};
   const license = before?.license ?? licenseFor(item, p.kind);
   const base: RecordFile = {
     // What sync doesn't set, such as a size set by hand, stays as the record had it.
@@ -239,21 +270,51 @@ export const entryFor = (
         made[k] === undefined ? [] : [[k, Array.isArray(made[k]) ? [...made[k]] : made[k]]],
       ),
     ),
-    ...some("taken", shot ? takenOf(p.facts) : undefined),
+    ...some("taken", taken),
     ...some("place", shot ? placeOf(p) : undefined),
     // Toolkit's names, so the site links each to it: "Canon EOS R5m2" is its EOS R5 Mark II.
     ...some("camera", shot ? recordName(cameraOf(p.info)) : undefined),
     ...some("lens", shot ? recordName(p.info?.lens) : undefined),
     ...some("exposure", p.kind === "image" ? exposureOf(p.exposure) : undefined),
     ...some("title", word("title")),
+    ...some("headline", word("headline")),
     ...some("caption", word("caption")),
     ...some("alt", alt),
     ...some("tags", before?.tags),
-    ...some("credit", before?.credit ?? (shot ? OWNER : undefined)),
+    ...rights,
     ...some("license", license),
+    ...some("release", p.facts.release ?? before?.release),
+    ...some("software", shot ? softwareName(p.info?.software) : undefined),
     ...some("preview", made.preview),
   };
   return shot ? joinTags(base, fileTags(p.facts), before ? mode : "replace") : base;
+};
+
+/** A copyright notice from who took it and the year it was taken: "© 2024 Mark Kurtz". */
+export const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
+  taken ? `© ${taken.slice(0, 4)} ${creator}` : undefined;
+
+/** Who took a picture or film, who to credit and its copyright notice. */
+export interface Rights {
+  readonly creator?: string;
+  readonly credit?: string;
+  readonly copyright?: string;
+}
+
+/**
+ * A picture's or film's rights: the file's words, else the record's, else Mark as the creator and
+ * a notice from him and the year it was taken. A credit is kept only where it says more than who
+ * took it.
+ */
+export const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
+  const creator = facts.creator ?? before?.creator ?? OWNER;
+  const credit = facts.credit ?? before?.credit;
+  const copyright = facts.copyright ?? before?.copyright ?? copyrightOf(creator, takenOf(facts));
+  return {
+    creator,
+    ...(credit && credit !== creator ? { credit } : {}),
+    ...(copyright ? { copyright } : {}),
+  };
 };
 
 /** A record file's web copies, to keep when nothing goes up. */

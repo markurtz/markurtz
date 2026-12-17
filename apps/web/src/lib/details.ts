@@ -13,7 +13,7 @@ import { gearNamed, gearUse, type GearUse } from "./gear";
 import { albumGearNames, gearKey } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute } from "./config";
-import type { Post, Project, Recipe, Work } from "./content";
+import type { Image, Post, Project, Recipe, Work } from "./content";
 import { creditLine, embedFrame } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
 import { placeHref, placesOf } from "./places";
@@ -33,6 +33,8 @@ export interface DetailChip {
   readonly label?: string | undefined;
   /** Attributes for the value, for a script that changes it (the recipe's servings). */
   readonly attrs?: Readonly<Record<string, string>> | undefined;
+  /** Words the site search opens with when the chip is clicked; its link is where it goes without script. */
+  readonly search?: string | undefined;
 }
 
 /** What a Share menu copies. */
@@ -116,22 +118,29 @@ export const albumChips = (
  * A photo's camera or lens as a chip: Toolkit's name for it, opening Toolkit at it with the album's
  * gear marked, or the name as recorded when Toolkit doesn't list it.
  */
-const gearChip = (ctx: PageContext, s: Work, name: string | undefined): DetailChip => {
+const gearChip = (
+  ctx: PageContext,
+  s: Work,
+  name: string | undefined,
+  icon = "camera",
+): DetailChip => {
   const gear = name ? gearNamed(name) : undefined;
   return {
     text: gear?.name ?? name ?? "",
     href: gear && ctx.href(`toolkit/?for=${workPath(s).replace(/\/$/, "")}#${gear.id}`),
-    icon: "camera",
+    icon,
   };
 };
 
 /** The exposure settings of a photo in one chip's words, such as "1/1000 s · f/8 · ISO 200". */
-const settingsOf = (record: Parameters<typeof photoDetails>[0]): string =>
+const settingsOf = (record: Image | undefined): string =>
   record?.exposure ? photoDetails({ exposure: record.exposure }).join(" · ") : "";
 
 /**
- * A photo's chips: where and when it was taken, its camera, lens and settings, and its tags (a tag
- * links to Studio's filter once enough photos carry it).
+ * A photo's chips: where and when it was taken, its camera, lens, settings and editing software
+ * (each Toolkit lists linked there), who took it (linked to About), its credit, its license (linked
+ * to the Colophon's licenses), and its tags. A tag opens the site search for it; without script it
+ * links to Studio's filter once enough photos carry it, else to a search of the blog.
  *
  * @param record The photo's media record, when it has one.
  * @param tags Every photo tag (for tests).
@@ -140,7 +149,7 @@ export const photoChips = (
   ctx: PageContext,
   s: Work,
   key: string | undefined,
-  record: Parameters<typeof photoDetails>[0],
+  record: Image | undefined,
   tags?: readonly PhotoTag[],
 ): DetailChip[] => {
   const [taken] = photoDetails(record?.taken ? { taken: record.taken } : undefined);
@@ -150,9 +159,19 @@ export const photoChips = (
     gearChip(ctx, s, record?.camera),
     gearChip(ctx, s, record?.lens),
     { text: settingsOf(record) },
+    gearChip(ctx, s, record?.software, "monitor"),
+    { text: record?.creator ?? "", href: ctx.href("about/"), icon: "user" },
+    { text: record?.credit ? fill("item.credit", { name: record.credit }) : "" },
+    { text: record?.license ?? "", href: ctx.href("colophon/#licenses") },
     ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) => ({
       text: tag.name,
-      href: linked ? ctx.href(`studio/?tag=${tag.value}#tag-${tag.value}`) : undefined,
+      href: ctx.href(
+        linked
+          ? `studio/?tag=${tag.value}#tag-${tag.value}`
+          : `blog/?q=${encodeURIComponent(tag.name)}`,
+      ),
+      icon: "search",
+      search: tag.name,
     })),
   ]);
 };

@@ -139,6 +139,7 @@ describe("meta fix", { tags: ["sanity"] }, () => {
       [["--only", "times,colors"], '--only takes times, places, tags, words, format, not "colors"'],
       [["--shift", "later"], "--shift takes a time"],
       [["--zone", "Mars/Base"], "--zone takes -03:00"],
+      [["--release", "maybe"], '--release takes unlimited, limited, not needed, none, not "maybe"'],
       [["--near", "close"], "--near takes a time and a distance"],
       [["--track", join(d, "none.gpx")], "can't read the track"],
       [["--track", join(d, "a.jpg")], "has no timed points"],
@@ -165,15 +166,21 @@ describe("meta fix", { tags: ["sanity"] }, () => {
       "--place",
       "Ushuaia",
       "--tags",
-      "subject|Penguin",
+      "what|Penguin",
+      "--release",
+      "not needed",
+      "--headline",
+      "Penguin",
       "--only",
-      "places,tags",
+      "places,tags,words",
       "--dry-run",
       "--list",
       "guesses",
     );
     expect(ok.code).toBe(0);
-    expect(ok.out).toContain('subject: "" -> "Penguin"');
+    expect(ok.out).toContain('what: "" -> "Penguin"');
+    expect(ok.out).toContain('release: "" -> "not needed"');
+    expect(ok.out).toContain('headline: "" -> "Penguin"');
     expect(ok.out).toContain('town: "" -> "Ushuaia"');
     expect(ok.out).toContain("a.jpg  place: the center of Ushuaia, from --place");
   });
@@ -221,7 +228,7 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
     await picture(d, "IMG_1.jpg", {
       ...time("2024:12:24 10:05:00"),
       "XMP-xmp:Rating": 4,
-      "XMP-lr:HierarchicalSubject": "Subject|Seal",
+      "XMP-lr:HierarchicalSubject": "What|Seal",
     });
     raw(d, "IMG_1.CR3", time("2024:12:24 10:05:00"));
     sidecar(d, "IMG_1.xmp");
@@ -241,7 +248,7 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
         also: "IMG_1.CR3",
         zone: "-03:00",
         town: "Ushuaia",
-        subject: "Seal",
+        what: "Seal",
         rating: "4",
         label: "Green",
       }),
@@ -253,10 +260,11 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
       "IMG_1.jpg": {
         alt: 'A seal, "close up"',
         label: "-",
-        people: "Mark; Ana",
+        who: "Mark; Ana",
+        release: "Unlimited",
         taken: "2024-12-24 10:06:00-03:00",
       },
-      "doc.pdf": { title: "Paper\nfor ICML", theme: "ml" },
+      "doc.pdf": { title: "Paper\nfor ICML", scene: "ml" },
     };
     const header = Object.keys(rows[0] ?? {});
     const csv = [
@@ -277,12 +285,7 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
     expect(done.code).toBe(0);
     expect(tagsOf(join(d, "IMG_1.xmp"), "-XMP-xmp:Label", "-XMP-lr:HierarchicalSubject")).toEqual({
       SourceFile: join(d, "IMG_1.xmp"),
-      "XMP-lr:HierarchicalSubject": [
-        "Places|Antarctica",
-        "Subject|Seal",
-        "People|Mark",
-        "People|Ana",
-      ],
+      "XMP-lr:HierarchicalSubject": ["Places|Antarctica", "Who|Mark", "Who|Ana", "What|Seal"],
     });
     expect(
       tagsOf(join(d, "IMG_1.jpg"), "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"],
@@ -304,7 +307,7 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
       stringify([
         {
           file: "a.jpg",
-          subject: ["Seal", "Penguin"],
+          what: ["Seal", "Penguin"],
           rating: 5,
           caption: null,
           extra: "ignored",
@@ -319,7 +322,7 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
       "XMP-xmp:Rating": 5,
       "ExifIFD:OffsetTimeOriginal": "+01:00",
     });
-    writeFileSync(yaml, stringify([{ file: "a.jpg", subject: "-" }]));
+    writeFileSync(yaml, stringify([{ file: "a.jpg", what: "-" }]));
     expect((await run("meta", "apply", yaml)).code).toBe(0);
     expect(tagsOf(join(d, "a.jpg"), "-XMP-lr:HierarchicalSubject")).not.toHaveProperty(
       "XMP-lr:HierarchicalSubject",
@@ -340,13 +343,17 @@ describe("meta sheet and apply", { tags: ["sanity"] }, () => {
     writeFileSync(yaml, "file: a.jpg\n");
     expect((await run("meta", "apply", yaml)).err).toContain("the sheet must be a list of rows");
     const bad = join(d, "bad.csv");
-    writeFileSync(bad, "file,taken,zone,rating\n,,,3\na.jpg,soon,+99,9\n\nmissing.jpg,,,\n");
+    writeFileSync(
+      bad,
+      "file,taken,zone,rating,release\n,,,3,\na.jpg,soon,+99,9,maybe\n\nmissing.jpg,,,,\n",
+    );
     const r = await run("meta", "apply", bad);
     expect(r.code).toBe(1);
     expect(r.err).toContain("row 2: no file");
     expect(r.err).toContain('row 3 (a.jpg): taken "soon" is not a time');
     expect(r.err).toContain('zone "+99" is not a zone');
     expect(r.err).toContain('rating "9" is not 0 to 5 stars');
+    expect(r.err).toContain('release "maybe" is not one of unlimited, limited, not needed, none');
     expect(r.err).toContain("Nothing was written.");
     writeFileSync(bad, "file,zone,taken\nmissing.jpg,-03:00,\na.jpg,-,-\n");
     const cleared = await run("meta", "apply", bad, "--list", "changes");

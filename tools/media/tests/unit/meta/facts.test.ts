@@ -36,12 +36,7 @@ describe("facts", { tags: ["sanity"] }, () => {
       "IPTC:ObjectName": "Harbor",
       "IFD0:ImageDescription": "Boats at dusk",
       "XMP-iptcCore:AltTextAccessibility": "Boats",
-      "XMP-lr:HierarchicalSubject": [
-        "Subject|Birds|Penguin",
-        "people|Mark",
-        "Places|Ushuaia",
-        "Theme",
-      ],
+      "XMP-lr:HierarchicalSubject": ["What|Birds|Penguin", "who|Mark", "Places|Ushuaia", "Scene"],
       "XMP-dc:Subject": ["Penguin", "Mark", "Ushuaia", "dusk", "Dusk"],
       "XMP-xmp:Rating": 4,
       "XMP-xmp:Label": "Green",
@@ -49,6 +44,12 @@ describe("facts", { tags: ["sanity"] }, () => {
       "ExifIFD:ColorSpace": 1,
       "ICC_Profile:ProfileDescription": "sRGB",
       "XMP-dc:Title": "",
+      "XMP-photoshop:Headline": "Harbor at dusk",
+      "IPTC:By-line": "Mark Kurtz",
+      "XMP-photoshop:Credit": "Mark Kurtz for the trip",
+      "IFD0:Copyright": "© 2024 Mark Kurtz",
+      "XMP-plus:ModelReleaseStatus": "http://ns.useplus.org/ldf/vocab/MR-LMR",
+      "XMP-xmp:CreatorTool": "Adobe Photoshop Lightroom Classic 14.1 (Macintosh)",
     });
     expect(r.facts).toEqual({
       taken: "2024-12-24 10:00:00.25",
@@ -60,11 +61,16 @@ describe("facts", { tags: ["sanity"] }, () => {
       country: "Argentina",
       countryCode: "AR",
       title: "Harbor",
+      headline: "Harbor at dusk",
       caption: "Boats at dusk",
       alt: "Boats",
-      subject: ["Penguin"],
-      people: ["Mark"],
-      theme: [],
+      creator: "Mark Kurtz",
+      credit: "Mark Kurtz for the trip",
+      copyright: "© 2024 Mark Kurtz",
+      release: "limited",
+      what: ["Birds|Penguin"],
+      who: ["Mark"],
+      scene: [],
       keywords: ["dusk"],
       rating: 4,
       label: "Green",
@@ -73,10 +79,11 @@ describe("facts", { tags: ["sanity"] }, () => {
       taken: "ExifIFD:DateTimeOriginal",
       zone: "ExifIFD:OffsetTimeOriginal",
       town: "IPTC:City",
-      subject: "XMP-lr:HierarchicalSubject",
+      what: "XMP-lr:HierarchicalSubject",
       keywords: "XMP-dc:Subject",
     });
     expect(r.info).toMatchObject({
+      software: "Adobe Photoshop Lightroom Classic 14.1 (Macintosh)",
       kind: "image",
       type: "JPEG",
       serial: "123",
@@ -120,12 +127,12 @@ describe("facts", { tags: ["sanity"] }, () => {
       "PDF:Subject": "About it",
       "PDF:Keywords": "ml, compression; sparsity",
       "PDF:Author": "Mark Kurtz",
-      "XMP-lr:HierarchicalSubject": "Subject|ML",
+      "XMP-lr:HierarchicalSubject": "What|ML",
     });
     expect(r.facts).toMatchObject({
       title: "Paper",
       caption: "About it",
-      subject: ["ML"],
+      what: ["ML"],
       keywords: ["compression", "sparsity"],
     });
     expect(r.info.author).toBe("Mark Kurtz");
@@ -137,16 +144,16 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(list([1, "", "b"])).toEqual(["1", "b"]);
     expect(opt("a", undefined)).toEqual({});
     expect(opt("a", 1)).toEqual({ a: 1 });
-    const f = { ...noFacts(), title: "T", subject: ["a", "B"] };
+    const f = { ...noFacts(), title: "T", what: ["a", "B"] };
     expect(has(f, "title")).toBe(true);
-    expect(has(f, "people")).toBe(false);
+    expect(has(f, "who")).toBe(false);
     expect(has(f, "zone")).toBe(false);
     expect(same(["a", "B"], ["b", "A"])).toBe(true);
     expect(same(["a"], undefined)).toBe(false);
     expect(same(-54.8, -54.8000001)).toBe(true);
     expect(same(-54.8, -54.81)).toBe(false);
     expect(same("x", "x")).toBe(true);
-    expect(factText(f, "subject")).toBe("a; B");
+    expect(factText(f, "what")).toBe("a; B");
     expect(factText(f, "zone")).toBe("");
     expect(factText({ ...f, rating: 3 }, "rating")).toBe("3");
     expect(fromUtc("2024-12-24 13:00:00", "-03:00")).toBe("2024-12-24 10:00:00");

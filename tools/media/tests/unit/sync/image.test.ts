@@ -62,6 +62,26 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
         "-XMP-photoshop:City=Ushuaia",
       ]),
     );
+    // Who made it, its credit, its copyright and its license go into every copy.
+    expect(
+      publishedArgs(
+        "/x/a.jpg",
+        {
+          ...noFacts(),
+          creator: "Mark Kurtz",
+          credit: "Mark for the trip",
+          copyright: "© 2024 Mark Kurtz",
+        },
+        "https://creativecommons.org/licenses/by-nc/4.0/",
+      ).slice(9),
+    ).toEqual([
+      "-XMP-dc:Creator=Mark Kurtz",
+      "-IFD0:Artist=Mark Kurtz",
+      "-XMP-photoshop:Credit=Mark for the trip",
+      "-XMP-dc:Rights=© 2024 Mark Kurtz",
+      "-IFD0:Copyright=© 2024 Mark Kurtz",
+      "-XMP-xmpRights:WebStatement=https://creativecommons.org/licenses/by-nc/4.0/",
+    ]);
   });
 });
 

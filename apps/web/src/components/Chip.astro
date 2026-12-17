@@ -29,9 +29,11 @@ interface Props {
   /** The whole words, when long ones are cut short on the chip. */
   label?: string | undefined;
   cls?: string | undefined;
+  /** Words the site search opens with when the chip is clicked (src/scripts/search.ts). */
+  search?: string | undefined;
 }
 
-const { href, icon, logo, pic, sub, external = false, rel, label, cls } = Astro.props;
+const { href, icon, logo, pic, sub, external = false, rel, label, cls, search } = Astro.props;
 const lead = Boolean(logo ?? pic);
 const classes = [
   "chip",
@@ -50,6 +52,7 @@ const Tag = href ? "a" : "span";
   href={href}
   rel={href ? (rel ?? (external ? "noopener" : undefined)) : undefined}
   title={label}
+  data-search-words={search}
 >
   {logo ? (
     <LogoTile logo={logo} icon={pic ?? "book"} cls="chip-pic" />

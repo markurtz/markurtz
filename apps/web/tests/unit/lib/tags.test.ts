@@ -6,7 +6,14 @@
 // Every tag here is fixture content; the site's own photos carry none yet.
 import { describe, expect, test } from "vitest";
 import { labels, type Image, type Media, type Work } from "../../../src/lib/content";
-import { TAG_MIN, filterTags, photoTags, tagValue } from "../../../src/lib/tags";
+import {
+  TAG_MIN,
+  filterTags,
+  levelsOf,
+  photoTags,
+  tagsOfPhoto,
+  tagValue,
+} from "../../../src/lib/tags";
 import { buildImage, buildWork } from "../../helpers/builders";
 import { withCollections } from "../../helpers/content";
 
@@ -25,13 +32,13 @@ const south = buildWork({
 });
 const media: Media = {
   images: [
-    photo("studio/north/01", { subject: ["penguin", "aurora"] }),
-    photo("studio/north/02", { subject: ["aurora"], people: ["Mark Kurtz"] }),
-    photo("studio/south/01", { subject: ["penguin"] }),
-    photo("studio/south/02", { subject: ["glacier"], theme: ["wildlife"] }),
-    photo("studio/south/03", { subject: ["penguin"] }),
+    photo("studio/north/01", { what: ["penguin", "aurora"] }),
+    photo("studio/north/02", { what: ["aurora"], who: ["Mark Kurtz"] }),
+    photo("studio/south/01", { what: ["penguin"] }),
+    photo("studio/south/02", { what: ["glacier"], scene: ["wildlife"] }),
+    photo("studio/south/03", { what: ["penguin"] }),
     // On no album, so not public: its tag counts nowhere.
-    photo("studio/south/04", { subject: ["penguin", "glacier"] }),
+    photo("studio/south/04", { what: ["penguin", "glacier"] }),
   ],
   films: [],
 };
@@ -44,9 +51,9 @@ const withLabels = () =>
       labels: {
         ...labels,
         media: {
-          subject: ["glacier", "penguin", "aurora"],
-          people: ["Mark Kurtz"],
-          theme: ["wildlife"],
+          what: ["glacier", "penguin", "aurora"],
+          who: ["Mark Kurtz"],
+          scene: ["wildlife"],
         },
       },
     },
@@ -76,16 +83,16 @@ describe("photoTags", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("follows labels.yaml's order within each group, subjects, then people, then themes", async () => {
+  test("follows labels.yaml's order within each group, Who, then What, then Scene", async () => {
     const tags = (await withLabels()).photoTags(albums, media);
     expect(tags.map((t) => `${t.group}:${t.name}`)).toEqual([
-      "subject:glacier",
-      "subject:penguin",
-      "subject:aurora",
-      "people:Mark Kurtz",
-      "theme:wildlife",
+      "who:Mark Kurtz",
+      "what:glacier",
+      "what:penguin",
+      "what:aurora",
+      "scene:wildlife",
     ]);
-    expect(tags.find((t) => t.group === "people")?.value).toBe("mark-kurtz");
+    expect(tags.find((t) => t.group === "who")?.value).toBe("mark-kurtz");
   });
 
   test("a photo on no album adds nothing, so a tag counts public photos only", async () => {
@@ -159,20 +166,59 @@ describe("a name in two groups", { tags: ["regression"] }, () => {
   test("is one tag, so its address opens one set of photos", async () => {
     const lib = await withCollections(
       {
-        labels: { ...labels, media: { subject: ["wildlife"], people: [], theme: ["wildlife"] } },
+        labels: { ...labels, media: { what: ["wildlife"], who: [], scene: ["wildlife"] } },
       },
       () => import("../../../src/lib/tags"),
     );
     const both: Media = {
       images: [
-        photo("studio/north/01", { subject: ["wildlife"], theme: ["wildlife"] }),
-        photo("studio/north/02", { theme: ["wildlife"] }),
+        photo("studio/north/01", { what: ["wildlife"], scene: ["wildlife"] }),
+        photo("studio/north/02", { scene: ["wildlife"] }),
       ],
       films: [],
     };
     const tags = lib.photoTags([north], both);
-    expect(tags.map((t) => [t.group, t.value, t.photos.length])).toEqual([
-      ["subject", "wildlife", 2],
+    expect(tags.map((t) => [t.group, t.value, t.photos.length])).toEqual([["what", "wildlife", 2]]);
+  });
+});
+
+describe("nested tags", { tags: ["sanity"] }, () => {
+  const nest: Media = {
+    images: [
+      photo("studio/north/01", { what: ["Animals|Birds|Penguin"] }),
+      photo("studio/north/02", { what: ["Animals|Seal"] }),
+    ],
+    films: [],
+  };
+
+  test("a path's levels, from the top", () => {
+    expect(levelsOf("Animals|Birds|Penguin")).toEqual([
+      "Animals",
+      "Animals|Birds",
+      "Animals|Birds|Penguin",
+    ]);
+  });
+
+  test("every level is a tag holding all under it, and a photo shows only its own", async () => {
+    const tags = (
+      await withCollections(
+        {
+          labels: {
+            ...labels,
+            media: { who: [], what: ["Animals|Seal", "Animals|Birds|Penguin"], scene: [] },
+          },
+        },
+        () => import("../../../src/lib/tags"),
+      )
+    ).photoTags([north], nest);
+    expect(tags.map((t) => [t.path, t.name, t.value, t.photos.length])).toEqual([
+      ["Animals", "Animals", "animals", 2],
+      ["Animals|Seal", "Seal", "animals-seal", 1],
+      ["Animals|Birds", "Birds", "animals-birds", 1],
+      ["Animals|Birds|Penguin", "Penguin", "animals-birds-penguin", 1],
+    ]);
+    expect(tagsOfPhoto("studio/north/01", tags).map((t) => t.tag.path)).toEqual([
+      "Animals|Birds|Penguin",
     ]);
   });
 });

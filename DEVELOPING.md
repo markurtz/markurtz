@@ -211,17 +211,21 @@ The deploy build checks that every recorded file is on the media host, fails if 
 
 ### Tag photos in Lightroom
 
-Tags say what a photo shows, who is in it and what it belongs to.
+Tags say who is in a photo, what it shows and which scene it belongs to.
 
-1. In Lightroom, make three top-level keywords: **Subject**, **People** and **Theme**. File every keyword you use under one of them, such as `Subject > Penguin`, `People > Mark Kurtz` or `Theme > Wildlife`.
-2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`. Subjects and themes are lower case (`penguin`); people keep their names' capitals (`Mark Kurtz`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
+1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith.
+2. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). `media catalog set --tags` and `media sync` add a new tag to its list for you.
 3. `media catalog tags` lists every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; `tags rename`, `tags merge` and `tags retire` change them in every record and in the lists.
 
-Tags are public: the pages show them, though the web copies themselves carry none. To keep someone private, leave them untagged.
+Tags are public: the pages show them, and a tag opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel, or `media meta fix <folder> --release unlimited` (`limited` and `not needed` also do). Sync refuses to send a named person with none, even with `--allow-gaps`.
+
+Sync also keeps each file's headline (a short title for its page and link previews), creator, credit (only where it says more than the creator), copyright (`© <year> Mark Kurtz` when the file has none) and the software it was edited with, as Toolkit names it. The web copies carry the creator, credit, copyright and a link to the license. On a photo's page the camera, lens and software link to Toolkit, the creator to About and the license to the Colophon.
 
 ### Fix the facts in your files
 
 `media meta` works on your files where they are and never uploads. `media meta fix <folder>` fills each file's capture time and zone, a place for files with none (from `--track <gpx>`, then nearby photos, then `--place <town>`), and its town, state and country. Name an originals folder and an exports folder in one run, and each original and its exports get the same facts; where they disagree, the export's win. `media meta show <file>` prints every fact and where it came from.
+
+`--headline`, `--creator`, `--credit`, `--copyright` and `--release` set those on every file.
 
 For alt text, captions and tags in bulk, `media meta sheet <folder> -o edits.csv` writes one row per picture (CSV, or YAML by its extension), and `media meta apply edits.csv` writes the sheet back into the files: a blank cell leaves a fact alone and a single `-` clears it. `--dry-run` shows what any of them would change.
 

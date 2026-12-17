@@ -245,5 +245,5 @@ export const albumTags = (s: Work, media: Media): AlbumTags => {
   const entries = [...media.images, ...media.films].filter((m) => keys.has(m.key));
   const group = (g: TagGroup): string[] =>
     [...new Set(entries.flatMap((m) => m.tags?.[g] ?? []))].toSorted((a, b) => a.localeCompare(b));
-  return { subject: group("subject"), people: group("people"), theme: group("theme") };
+  return { who: group("who"), what: group("what"), scene: group("scene") };
 };

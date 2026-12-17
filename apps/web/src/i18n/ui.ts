@@ -314,6 +314,7 @@ export const ui = {
     "item.descPhoto": "Photo {n} of {total} from {title}, {place}.",
     "item.seeAll": "Back to {title}",
     "item.license": "CC BY-NC",
+    "item.credit": "Photo by {name}",
     "item.focal": "{n} mm",
     "item.aperture": "f/{n}",
     "item.shutter": "{t} s",

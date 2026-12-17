@@ -116,9 +116,12 @@ const CAMERA_TAGS = [
 
 /**
  * The exiftool arguments that write what a web copy may say: the camera's tags copied from the
- * picture, and the time, place and words from its facts. Nothing else is written.
+ * picture, the time, place and words from its facts, and who made it, its copyright and its
+ * license. Nothing else is written.
+ *
+ * @param license Where its license is set out, a web address.
  */
-export const publishedArgs = (source: string, facts: Facts): string[] => {
+export const publishedArgs = (source: string, facts: Facts, license?: string): string[] => {
   const args = ["-tagsFromFile", source, ...CAMERA_TAGS];
   const put = (tag: string, value: string | undefined): void => {
     if (value !== undefined) args.push(`-${tag}=${value}`);
@@ -135,6 +138,12 @@ export const publishedArgs = (source: string, facts: Facts): string[] => {
   put("XMP-dc:Title", facts.title);
   put("XMP-dc:Description", facts.caption);
   put("XMP-iptcCore:AltTextAccessibility", facts.alt);
+  put("XMP-dc:Creator", facts.creator);
+  put("IFD0:Artist", facts.creator);
+  put("XMP-photoshop:Credit", facts.credit);
+  put("XMP-dc:Rights", facts.copyright);
+  put("IFD0:Copyright", facts.copyright);
+  put("XMP-xmpRights:WebStatement", license);
   return args;
 };
 
@@ -178,12 +187,14 @@ export const webCopies = async (input: string, dir: string): Promise<Copies> => 
  * @param file The picture.
  * @param facts Its facts, as the record will have them.
  * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
+ * @param license Where its license is set out, a web address.
  */
 export const makeCopies = async (
   tool: ExifTool,
   file: string,
   facts: Facts,
   dir: string,
+  license?: string,
 ): Promise<Copies> => {
   const input = readable(file, dir);
   const copies = await webCopies(input, dir);
@@ -192,7 +203,7 @@ export const makeCopies = async (
     "-q",
     "-m",
     "-overwrite_original",
-    ...publishedArgs(input, facts),
+    ...publishedArgs(input, facts, license),
     ...copies.files.map((f) => f.file),
   ]);
   if (/^Error/m.test(err))

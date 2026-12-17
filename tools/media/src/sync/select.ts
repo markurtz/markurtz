@@ -47,11 +47,23 @@ export const parseRating = (text: string): number | undefined => {
   return m ? Number(m[1]) : undefined;
 };
 
-/** Every keyword of a file, as `group|name` and as the bare name, in lower case. */
+/**
+ * Every keyword of a file in lower case: each tag as `group|path` and its plain name, and every
+ * level above it the same way, so `what|animals` and `animals` both match a penguin filed under
+ * `What|Animals|Birds|Penguin`.
+ */
 const keywordsOf = (facts: Facts): Set<string> =>
   new Set(
     [
-      ...TAG_GROUPS.flatMap((g) => facts[g].flatMap((t) => [`${g}|${t}`, t])),
+      ...TAG_GROUPS.flatMap((g) =>
+        facts[g].flatMap((path) => {
+          const levels = path.split("|");
+          return levels.flatMap((level, i) => {
+            const above = levels.slice(0, i + 1).join("|");
+            return [`${g}|${above}`, above, level];
+          });
+        }),
+      ),
       ...facts.keywords,
     ].map((k) => k.toLowerCase()),
   );

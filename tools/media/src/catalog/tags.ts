@@ -6,7 +6,7 @@
  * look-alike tags side by side. `tags rename <tag> <name>`, `tags merge <from…> <into>` and `tags
  * retire <tag…>` change them in every record and in the site's lists, and nothing else.
  *
- * A tag is written `group|name`; a plain name is a subject.
+ * A tag is written `group|path`, such as `what|Animals|Birds|Penguin`; a plain name is a what.
  *
  * @module
  */
@@ -32,17 +32,19 @@ export interface Tag {
 
 const HINT = "media catalog tags --help";
 
-/** A tag as typed: `group|name`, or a plain name for a subject. */
+/** A tag as typed: `group|path`, or a plain name for a what. */
 export const tagOf = (word: string): Tag => {
   const at = word.indexOf("|");
-  if (at < 0) return { group: "subject", name: word.trim() };
+  if (at < 0) return { group: "what", name: word.trim() };
   const group = TAG_GROUPS.find((g) => g === word.slice(0, at).trim().toLowerCase());
-  const name = word.slice(at + 1).trim();
+  const name = word
+    .slice(at + 1)
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("|");
   if (!group || !name)
-    throw new UsageError(
-      `"${word}" is not a tag: use subject|name, people|name or theme|name`,
-      HINT,
-    );
+    throw new UsageError(`"${word}" is not a tag: use who|name, what|name or scene|name`, HINT);
   return { group, name };
 };
 
@@ -187,10 +189,7 @@ const change = async (
 
 const renameRun = async (ctx: Context, words: readonly string[]): Promise<number> => {
   if (words.length !== 2)
-    throw new UsageError(
-      "rename takes a tag and its new name: tags rename subject|seals seal",
-      HINT,
-    );
+    throw new UsageError("rename takes a tag and its new name: tags rename what|seals seal", HINT);
   const from = tagOf(words[0] as string);
   const into = { group: from.group, name: (words[1] as string).replace(/^[^|]*\|/, "").trim() };
   if (!into.name) throw new UsageError("say the tag's new name", HINT);
@@ -235,13 +234,13 @@ export const tagsCommand: Command = {
   usage: "[group] | rename <tag> <name> | merge <from…> <into> | retire <tag…>",
   flags: {},
   more: [
-    "A tag is group|name, such as subject|penguin or people|Mark Kurtz; a plain name is a subject.",
+    "A tag is group|path, such as what|Animals|Penguin or who|Mark Kurtz; a plain name is a what.",
     "",
     "Examples:",
-    "  media catalog tags subject",
-    "  media catalog tags rename subject|seals seal",
+    "  media catalog tags what",
+    "  media catalog tags rename what|seals seal",
     "  media catalog tags merge penguins penguin",
-    "  media catalog tags retire theme|old",
+    "  media catalog tags retire scene|old",
   ],
   run: async (ctx) => {
     const [first, ...rest] = ctx.words;

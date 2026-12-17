@@ -83,6 +83,14 @@ export const nameFor = (names: ReadonlyMap<string, string>, raw: string): string
 /** Toolkit's names, read once for each site (a run that adds gear reads them again). */
 let cached: { readonly dir: string; readonly names: ReadonlyMap<string, string> } | undefined;
 
+/** The site's Toolkit names, read again when the site changes. */
+const siteNames = (): ReadonlyMap<string, string> => {
+  const dir = contentDir();
+  if (cached?.dir !== dir)
+    cached = { dir, names: existsSync(file()) ? toolkitNames() : new Map<string, string>() };
+  return cached.names;
+};
+
 /**
  * A camera's or lens's name for a record, by the site's own Toolkit.
  *
@@ -91,14 +99,29 @@ let cached: { readonly dir: string; readonly names: ReadonlyMap<string, string> 
  */
 export const recordName = (raw: string | undefined): string | undefined => {
   if (!raw) return undefined;
-  const dir = contentDir();
-  if (cached?.dir !== dir)
-    cached = { dir, names: existsSync(file()) ? toolkitNames() : new Map<string, string>() };
+  const names = siteNames();
   // Gear Toolkit doesn't list yet keeps the first spelling met, as Toolkit will once it's added.
-  const name = nameFor(cached.names, raw);
-  if (!cached.names.has(gearKey(raw)))
-    (cached.names as Map<string, string>).set(gearKey(raw), name);
+  const name = nameFor(names, raw);
+  if (!names.has(gearKey(raw))) (names as Map<string, string>).set(gearKey(raw), name);
   return name;
+};
+
+/**
+ * Editing software as a record names it: Toolkit's name when it lists it (its own or an `exif`
+ * one), else the name the file gives without its version and platform, so "Adobe Photoshop
+ * Lightroom Classic 14.1 (Macintosh)" is Toolkit's Adobe Lightroom.
+ *
+ * @param raw The software the file names, if any.
+ * @returns Its name for the record.
+ */
+export const softwareName = (raw: string | undefined): string | undefined => {
+  const bare = raw
+    ?.replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/(?:\s+v?\d[\w.]*)+$/i, "")
+    .trim();
+  if (!bare) return undefined;
+  const names = siteNames();
+  return names.get(gearKey(bare)) ?? bare;
 };
 
 const ACTION = /^(gopro|insta360|dji|osmo)\b/i;

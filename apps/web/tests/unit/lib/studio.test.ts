@@ -46,11 +46,11 @@ describe("album tags", { tags: ["sanity"] }, () => {
   test("an album's tag set is exactly the tags its photos and film use", () => {
     const media: Media = {
       images: [
-        photo("studio/a/01", { subject: ["penguin", "glacier"], people: ["Mark Kurtz"] }),
-        photo("studio/a/02", { subject: ["penguin"], theme: ["wildlife"] }),
+        photo("studio/a/01", { what: ["penguin", "glacier"], who: ["Mark Kurtz"] }),
+        photo("studio/a/02", { what: ["penguin"], scene: ["wildlife"] }),
         photo("studio/a/03"),
         // Not in the album, so its tags are not either.
-        photo("studio/b/01", { subject: ["aurora"] }),
+        photo("studio/b/01", { what: ["aurora"] }),
       ],
       films: [
         {
@@ -58,7 +58,7 @@ describe("album tags", { tags: ["sanity"] }, () => {
           width: 10,
           height: 10,
           copies: [1080],
-          tags: { theme: ["expedition"] },
+          tags: { scene: ["expedition"] },
         },
       ],
     };
@@ -68,15 +68,15 @@ describe("album tags", { tags: ["sanity"] }, () => {
       film: { key: "studio/a/film", dur: "0:12" },
     };
     expect(albumTags(album, media)).toEqual({
-      subject: ["glacier", "penguin"],
-      people: ["Mark Kurtz"],
-      theme: ["expedition", "wildlife"],
+      what: ["glacier", "penguin"],
+      who: ["Mark Kurtz"],
+      scene: ["expedition", "wildlife"],
     });
   });
 
   test("an album with no tagged photos has empty groups", () => {
     const album = { ...(content.studio[0] as Work), photos: [], film: undefined };
-    expect(albumTags(album, content.media)).toEqual({ subject: [], people: [], theme: [] });
+    expect(albumTags(album, content.media)).toEqual({ what: [], who: [], scene: [] });
   });
 });
 

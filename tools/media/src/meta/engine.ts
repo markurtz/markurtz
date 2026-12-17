@@ -23,6 +23,7 @@ import {
   type Read,
   READ_TAGS,
   readRow,
+  type Release,
   type Row,
   same,
   setFact,
@@ -66,8 +67,8 @@ export type FixKind = (typeof FIX_KINDS)[number];
 export const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
   times: ["taken", "zone"],
   places: ["lat", "lon", "town", "state", "country", "countryCode"],
-  tags: ["subject", "people", "theme", "keywords", "rating", "label"],
-  words: ["title", "caption", "alt"],
+  tags: ["who", "what", "scene", "keywords", "rating", "label"],
+  words: ["title", "headline", "caption", "alt", "creator", "credit", "copyright", "release"],
   format: [],
 };
 
@@ -90,9 +91,26 @@ export interface FixOptions {
   readonly near: Near;
   readonly tags: readonly TagSpec[];
   readonly title?: string;
+  readonly headline?: string;
   readonly caption?: string;
   readonly alt?: string;
+  readonly creator?: string;
+  readonly credit?: string;
+  readonly copyright?: string;
+  readonly release?: Release;
 }
+
+/** The words `media meta fix` can set on every file. */
+export const WORD_FLAGS = [
+  "title",
+  "headline",
+  "caption",
+  "alt",
+  "creator",
+  "credit",
+  "copyright",
+  "release",
+] as const;
 
 /** One fact of one file that changes. */
 export interface Change {
@@ -448,9 +466,8 @@ export const planFix = async (
     if (options.only.has("tags") && options.tags.length)
       Object.assign(p.facts, addTags(p.facts, options.tags));
     if (options.only.has("words")) {
-      if (options.title !== undefined) p.facts.title = options.title;
-      if (options.caption !== undefined) p.facts.caption = options.caption;
-      if (options.alt !== undefined) p.facts.alt = options.alt;
+      for (const k of WORD_FLAGS)
+        if (options[k] !== undefined) Object.assign(p.facts, { [k]: options[k] });
     }
   }
 
