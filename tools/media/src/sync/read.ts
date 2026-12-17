@@ -14,7 +14,7 @@
  */
 
 import { basename } from "node:path";
-import { merged, readFiles, shown } from "../meta/engine.ts";
+import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
 import { kindOf } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
@@ -73,10 +73,10 @@ export const readFolder = async (
   const kept: string[] = [];
   const downloads: string[] = [];
   for (const f of skipped)
-    if (kindOf(f) !== "other") kept.push(`${shown(f)}: exiftool could not read it, so it stays`);
+    if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
     else if (!isJunk(basename(f)))
       if (bytesOf(f)) downloads.push(f);
-      else kept.push(`${shown(f)}: it is empty, so it stays`);
+      else kept.push(`${f}: it is empty, so it stays`);
   // A PDF is never one picture with another file, whatever its name.
   const units: Unit[] = [
     ...pairUp(reads.filter((r) => r.info.kind !== "pdf")).units,
@@ -85,9 +85,7 @@ export const readFolder = async (
   const leaders = units.filter((u) => leaderOf(u).info.kind !== "raw");
   for (const u of units)
     if (leaderOf(u).info.kind === "raw")
-      kept.push(
-        `${shown(leaderOf(u).info.file)}: a RAW file never goes up; export it from Lightroom`,
-      );
+      kept.push(`${leaderOf(u).info.file}: a RAW file never goes up; export it from Lightroom`);
   const rows = new Map<string, Row>();
   const leaderFiles = leaders.map((u) => leaderOf(u).info.file);
   for (let i = 0; i < leaderFiles.length; i += 200) {
@@ -106,7 +104,7 @@ export const readFolder = async (
     if (lead.kind === "pdf") {
       const pages = num(row, "PDF:PageCount");
       if (!pages) {
-        kept.push(`${shown(lead.file)}: exiftool found no pages in it, so it stays`);
+        kept.push(`${lead.file}: exiftool found no pages in it, so it stays`);
         continue;
       }
       uploads.push({
@@ -122,7 +120,7 @@ export const readFolder = async (
     }
     const fingerprint = row?.["File:ImageDataHash"];
     if (typeof fingerprint !== "string" || !/^[0-9a-f]{64}$/.test(fingerprint)) {
-      kept.push(`${shown(lead.file)}: exiftool found no pixels to fingerprint, so it stays`);
+      kept.push(`${lead.file}: exiftool found no pixels to fingerprint, so it stays`);
       continue;
     }
     let film: Probe | undefined;
@@ -132,13 +130,13 @@ export const readFolder = async (
         film = await probe(lead.file);
       } catch (error) {
         kept.push(
-          `${shown(lead.file)}: ffprobe could not read it (${(error as Error).message.split("\n")[0]}), so it stays`,
+          `${lead.file}: ffprobe could not read it (${(error as Error).message.split("\n")[0]}), so it stays`,
         );
         continue;
       }
       if (film.hdr) {
         kept.push(
-          `${shown(lead.file)}: an HDR film's copies would look washed out; export an SDR copy (Rec. 709) to send`,
+          `${lead.file}: an HDR film's copies would look washed out; export an SDR copy (Rec. 709) to send`,
         );
         continue;
       }

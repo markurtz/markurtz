@@ -16,7 +16,7 @@ import { existsSync, rmSync } from "node:fs";
 import { relative } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import { clientFromEnv, type LedgerEntry, ledgerKey, readJson } from "../shared/client.ts";
-import { InputError, type Job } from "../shared/job.ts";
+import { confirmed, InputError, type Job } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { siteDir } from "../shared/site.ts";
 import { itemFileOf } from "./items.ts";
@@ -51,6 +51,7 @@ const removeGallery = async (word: string, job: Job): Promise<Removed> => {
     removed,
   });
   if (job.dryRun === true) return result(false);
+  confirmed(job, [path], true);
   // Links first, so no one opens a gallery that is half gone.
   for (const l of links) client.kv(["put", `revoked:${l.id}`, "1"]);
   // gallery.json goes last: until it does, a run that stopped part way can be run again.
@@ -66,7 +67,7 @@ const removeGallery = async (word: string, job: Job): Promise<Removed> => {
 
 /**
  * Takes a whole item away: a public item's record and own file, or a client gallery with its
- * links and files.
+ * links and files. It runs only when `job.confirm` is the item's page path, as the person typed it.
  *
  * @throws InputError for an item with nothing to remove.
  */
@@ -88,6 +89,7 @@ export const removeItem = async (path: string, job: Job = {}): Promise<Removed> 
     removed,
   });
   if (job.dryRun === true) return result(false);
+  confirmed(job, [item.path], true);
   for (const f of goes) rmSync(f);
   return result(true);
 };

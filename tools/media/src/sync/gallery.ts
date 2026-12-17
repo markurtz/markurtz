@@ -42,11 +42,10 @@ import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
-import { shown } from "../meta/engine.ts";
 import { kindOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
-import { byOf, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, checkStop, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
@@ -211,7 +210,7 @@ export const readYaml = (folder: string): GalleryYaml | undefined => {
   const checked = gallerySchema.safeParse(parse(readFileSync(file, "utf8")));
   if (!checked.success)
     throw new Error(
-      `${shown(file)}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
+      `${file}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
     );
   return checked.data;
 };
@@ -534,7 +533,7 @@ export const planGallery = async (
   const folders = [...new Set(files.map((f) => dirname(f)))];
   if (folders.length > 1)
     throw new InputError(
-      `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => shown(f)).join(", ")}`,
+      `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => f).join(", ")}`,
     );
   const folder = folders[0] as string;
   const client = clientFromEnv(job.dev === true);
@@ -555,21 +554,20 @@ export const planGallery = async (
   const takes = new Set(read.uploads.map((u) => u.file));
   const said = `\n${read.kept.join("\n")}`;
   for (const f of files)
-    if (kindOf(f) === "video" && !takes.has(f) && !said.includes(`\n${shown(f)}:`))
+    if (kindOf(f) === "video" && !takes.has(f) && !said.includes(`\n${f}:`))
       left.push(
-        `${shown(f)}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
+        `${f}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
       );
   const uploads: Upload[] = [];
   for (const u of read.uploads)
     if (u.kind !== "image" && u.kind !== "video")
-      left.push(`${shown(u.file)}: a client gallery takes pictures and films only, so it stays`);
-    else if (UNSIZED.test(u.name)) left.push(`${shown(u.file)}: export it as a JPEG to send it`);
-    else if (!u.facts.taken) left.push(`${shown(u.file)}: it has no capture time; set one first`);
-    else if (!passes(rule, u.facts))
-      left.push(`${shown(u.file)}: it doesn't pass ${ruleText(rule)}`);
+      left.push(`${u.file}: a client gallery takes pictures and films only, so it stays`);
+    else if (UNSIZED.test(u.name)) left.push(`${u.file}: export it as a JPEG to send it`);
+    else if (!u.facts.taken) left.push(`${u.file}: it has no capture time; set one first`);
+    else if (!passes(rule, u.facts)) left.push(`${u.file}: it doesn't pass ${ruleText(rule)}`);
     else if (statSync(u.file).size > PUT_LIMIT_BYTES)
       left.push(
-        `${shown(u.file)}: it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`,
+        `${u.file}: it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`,
       );
     else uploads.push(u);
 
@@ -681,7 +679,7 @@ export const sendGallery = async (plan: GalleryPlan, job: Job = {}): Promise<Gal
   const step = stepper(job, up.length);
   await pool(up, POOL, async (s) => {
     const u = s.upload as Upload;
-    job.signal?.throwIfAborted();
+    checkStop(job);
     const photo = planned.photos.find((p) => p.file === u.name) as Photo;
     sized.set(u.name, await sendPhoto(storage, id, photo.id, u));
     step(u.name);
@@ -775,6 +773,11 @@ export const removePhotos = async (
     written,
   });
   if (job.dryRun === true) return result(false);
+  confirmed(
+    job,
+    gone.map((p) => p.file),
+    true,
+  );
   const out = new Set(gone.map((p) => p.id));
   const photos = gallery.photos.filter((p) => !out.has(p.id));
   const parts = new Set(photos.map((p) => p.part));

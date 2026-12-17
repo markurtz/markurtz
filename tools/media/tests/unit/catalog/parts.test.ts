@@ -289,13 +289,13 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     expect(allRecords()).toEqual([]);
     const r = withRun(
       emptyRecord("album", true),
-      "media catalog new",
+      "media app: new",
       [],
       new Date("2026-12-15T10:00:00.123Z"),
     );
-    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media catalog new" }]);
+    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media app: new" }]);
     expect(recordText("studio/albums/x", { ...r, order: "name" })).toBe(
-      '# studio/albums/x: its files and history, written by the media app.\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: media catalog new\n',
+      '# studio/albums/x: its files and history, written by the media app.\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: "media app: new"\n',
     );
     expect(
       quoteAmbiguous(new Document({ a: "yes", b: "2026-01-02", c: "2026", d: 1 })).toString(),

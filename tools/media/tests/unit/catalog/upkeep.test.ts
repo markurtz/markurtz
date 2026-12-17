@@ -30,7 +30,7 @@ import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { syncNow } from "../../helpers/sync.ts";
+import { previewed, syncNow } from "../../helpers/sync.ts";
 import { readFileSync } from "node:fs";
 
 let site = "";
@@ -293,7 +293,12 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     const dry = await checkHosts(ANT, { deleteStray: true }, { dryRun: true }, git, NOW);
     expect(dry).toMatchObject({ strays: [stray], deleted: 0 });
     expect(hosted(stray)).toBe(true);
-    expect(await checkHosts(ANT, { deleteStray: true }, {}, git, NOW)).toMatchObject({
+    expect(
+      await previewed(
+        (job) => checkHosts(ANT, { deleteStray: true }, job, git, NOW),
+        (preview) => preview.strays,
+      ),
+    ).toMatchObject({
       deleted: 1,
     });
     expect(hosted(stray)).toBe(false);
@@ -350,7 +355,12 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
       deleted: 0,
     });
     expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(true);
-    expect(await checkHosts(G, { deleteStray: true })).toMatchObject({ deleted: 1 });
+    expect(
+      await previewed(
+        (job) => checkHosts(G, { deleteStray: true }, job),
+        (preview) => preview.strays,
+      ),
+    ).toMatchObject({ deleted: 1 });
     expect(existsSync(join(bucket, "galleries/lee/stray.txt"))).toBe(false);
     expect(await checkHosts(G)).toMatchObject({ missing: [{ name: "p1.jpg" }], strays: [] });
     await expect(checkHosts("studio/clients/none")).rejects.toThrow("has no gallery");
@@ -385,7 +395,13 @@ describe("cleaning hosts", { tags: ["smoke"] }, () => {
       deleted: 0,
     });
     expect(hosted(stale)).toBe(true);
-    expect(await cleanHosts({}, git, NOW)).toMatchObject({ old: [stale], deleted: 1 });
+    await expect(cleanHosts({}, git, NOW)).rejects.toThrow("confirm what this deletes");
+    expect(
+      await previewed(
+        (job) => cleanHosts(job, git, NOW),
+        (preview) => preview.old,
+      ),
+    ).toMatchObject({ old: [stale], deleted: 1 });
     expect([hosted(now), hosted(recent), hosted(stale), hosted(outside)]).toEqual([
       true,
       true,
@@ -425,7 +441,11 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       items: [{ path: ANT, added: ["01 IMG_0001.jpg: preview, pin, license"] }],
       written: false,
     });
-    expect((await fillRecords(ANT)).written).toBe(true);
+    await expect(fillRecords(ANT, { confirm: [] })).rejects.toThrow("changed since the preview");
+    expect(
+      (await fillRecords(ANT, { confirm: [`${ANT} 01 IMG_0001.jpg: preview, pin, license`] }))
+        .written,
+    ).toBe(true);
     const r = parse(readFileSync(join(site, "src/content/media", `${ANT}.yaml`), "utf8")) as {
       files: RecordFile[];
       runs: { command: string }[];

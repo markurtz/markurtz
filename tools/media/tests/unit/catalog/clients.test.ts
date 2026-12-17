@@ -177,7 +177,7 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(dry).toMatchObject({ path: G, links: [id], removed: false });
     expect(dry.hosted).toBeGreaterThan(2);
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(true);
-    expect(await removeItem(G)).toMatchObject({ links: [id], removed: true });
+    expect(await removeItem(G, { confirm: [G] })).toMatchObject({ links: [id], removed: true });
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(false);
     expect(isRevoked(clientFromEnv(false), id)).toBe(true);
   });
@@ -205,7 +205,11 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
       removed: false,
     });
     expect(existsSync(record)).toBe(true);
-    expect((await removeItem(path)).removed).toBe(true);
+    await expect(removeItem(path)).rejects.toThrow("confirm what this deletes");
+    await expect(removeItem(path, { confirm: ["studio/albums/other"] })).rejects.toThrow(
+      "changed since the preview",
+    );
+    expect((await removeItem(path, { confirm: [path] })).removed).toBe(true);
     expect(existsSync(record)).toBe(false);
     expect(existsSync(own)).toBe(false);
     await expect(removeItem(path)).rejects.toThrow("has no record and no file of its own");

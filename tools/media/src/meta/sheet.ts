@@ -17,7 +17,7 @@ import { parse as parseYaml, stringify as yamlText } from "yaml";
 import { InputError, type Job } from "../shared/job.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import { parseRule, passes, type Rule } from "../sync/select.ts";
-import { finish, merged, type Planned, planFix, readFiles, shown, writePlan } from "./engine.ts";
+import { finish, merged, type Planned, planFix, readFiles, writePlan } from "./engine.ts";
 import {
   type Fact,
   FACT_NAMES,
@@ -197,7 +197,7 @@ export const makeSheet = async (
       text: format === "yaml" ? toYaml(rows) : toCsv(rows),
       rows: rows.length,
       items: plan.planned.length,
-      skipped: skipped.map(shown),
+      skipped,
     };
   });
 };
