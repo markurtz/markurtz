@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The drawings a photo or film shows until its file is uploaded: one for albums, one for films,
- * one for builds and one for designs, so a card still says what is coming.
+ * The still drawings a photo or film stands for until its file is uploaded: one for albums, one
+ * for films, one for builds and one for designs. Link previews use them; pages show the animated
+ * coming-soon drawings instead (lib/card-art.ts).
  *
  * @module
  */

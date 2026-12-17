@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import {
   CARD_ART,
+  albumArt,
   ownPicture,
   placeholder,
   placeholderTurns,
@@ -58,6 +59,17 @@ describe("card drawings", { tags: ["sanity"] }, () => {
       "electronics",
       "woodworking",
     ]);
+  });
+
+  test("albums with nothing posted yet take the album drawings in turn; any other album the first", () => {
+    const soon = content.studio.filter(
+      (w) => w.photos.length === 1 && w.photos[0] === "site/coming-soon",
+    );
+    expect(soon.length).toBeGreaterThan(1);
+    expect(soon.slice(0, 3).map((w) => albumArt(w.slug))).toEqual(
+      ["alb-stack", "alb-sea", "alb-city"].slice(0, Math.min(3, soon.length)),
+    );
+    expect(albumArt("not-an-album")).toBe("alb-stack");
   });
 
   test("patents have their own drawings; papers and reports share the paper set", () => {

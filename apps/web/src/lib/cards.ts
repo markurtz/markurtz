@@ -28,7 +28,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { CARD_ART, albumArt, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -399,7 +399,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const s = workBySlug(key);
       return {
         href: ctx.href(workPath(s)),
-        media: { img: coverKey(s) },
+        media: coverKey(s) === COMING_SOON ? { cover: albumArt(s.slug) } : { img: coverKey(s) },
         tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
         eye: stLine(s),
         title: s.title,
