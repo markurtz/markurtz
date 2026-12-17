@@ -28,7 +28,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { CARD_ART, albumArt, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -307,32 +307,18 @@ export const homePicks = (kind: HomeKind, picks?: readonly string[], n = 3): str
 };
 
 /**
- * The drawing a post without a photo shows. An explainer or a note takes its list's three in turn;
- * any other post shows a code editor for software, a page with a photo for a build, and a
- * written page for everything else.
+ * The drawing a post without a photo shows: an explainer or a note takes its list's three, any
+ * other post the post set's three, each in turn by its place in the row, so cards side by side
+ * never show the same one.
  *
  * @param p The post.
- * @param i Its place in the row, which takes the explainer's or note's turn.
+ * @param i Its place in the row.
  */
-export const postCover = (p: Pick<Post, "sub" | "list">, i = 0): string =>
-  p.list === "explainers"
-    ? placeholder("explainer", i)
-    : p.list === "notes"
-      ? placeholder("note", i)
-      : p.sub === "software"
-        ? "post-code"
-        : p.sub === "builds"
-          ? "post-photo"
-          : "post-text";
+export const postCover = (p: Pick<Post, "list">, i = 0): string =>
+  placeholder(p.list === "explainers" ? "explainer" : p.list === "notes" ? "note" : "post", i);
 
 /** Every drawing a post card can show, as postCover picks them. */
-export const POST_ART = [
-  "post-text",
-  "post-photo",
-  "post-code",
-  ...CARD_ART.explainer,
-  ...CARD_ART.note,
-] as const;
+export const POST_ART = [...CARD_ART.post, ...CARD_ART.explainer, ...CARD_ART.note] as const;
 
 /**
  * The home card for one record.
@@ -399,7 +385,8 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const s = workBySlug(key);
       return {
         href: ctx.href(workPath(s)),
-        media: coverKey(s) === COMING_SOON ? { cover: albumArt(s.slug) } : { img: coverKey(s) },
+        media:
+          coverKey(s) === COMING_SOON ? { cover: placeholder("album", i) } : { img: coverKey(s) },
         tag: s.film ? { text: t("card.film"), lead: "play" } : undefined,
         eye: stLine(s),
         title: s.title,

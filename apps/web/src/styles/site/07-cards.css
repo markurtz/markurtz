@@ -272,8 +272,8 @@
 .card:focus-within .ltile .logo {
   opacity: 1;
 }
-.card:hover .ltile:not(.ltile--mono) .ltile-ink,
-.card:focus-within .ltile:not(.ltile--mono) .ltile-ink {
+.card:hover .ltile:not(.ltile--mono, .ltile--accent) .ltile-ink,
+.card:focus-within .ltile:not(.ltile--mono, .ltile--accent) .ltile-ink {
   opacity: 0;
 }
 .card:hover .ltile--mono .ltile-ink,

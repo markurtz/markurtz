@@ -23,11 +23,15 @@ describe("artImage", { tags: ["sanity"] }, () => {
 });
 
 describe("logoImage", { tags: ["sanity"] }, () => {
-  test("a logo is its ink file and its color one if it has colors; none is none; a missing one stops the build", () => {
+  test("a logo is its ink file and its color or accent one if it has colors; none is none; a missing one stops the build", () => {
     expect(logoImage("none")).toBeUndefined();
     const both = logoImage("speculators");
     expect([both?.ink.format, both?.color?.format]).toEqual(["svg", "svg"]);
-    expect(logoImage("guidellm")?.color).toBeUndefined();
+    expect(logoImage("sparseml")?.color).toBeUndefined();
+    // An accent file holds only the colored parts, laid over the ink.
+    const accent = logoImage("guidellm");
+    expect([accent?.color?.format, accent?.accent]).toEqual(["svg", true]);
+    expect(both?.accent).toBeUndefined();
     expect(() => logoImage("no-such-logo")).toThrow(
       "No logo at src/assets/logos/no-such-logo-ink.svg",
     );

@@ -450,11 +450,14 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
 });
 
 describe("postCover", { tags: ["sanity"] }, () => {
-  test("explainers and notes take their own drawings in turn; other posts draw by section", () => {
-    expect(postCover({ sub: "software" })).toBe("post-code");
-    expect(postCover({ sub: "builds" })).toBe("post-photo");
-    expect(postCover({ sub: "research" })).toBe("post-text");
-    expect(postCover({ sub: "software", list: "explainers" }, 1)).toBe("xp-book");
-    expect(postCover({ sub: "research", list: "notes" }, 3)).toBe("nt-check");
+  test("each list takes its own three drawings in turn by the card's place", () => {
+    expect([0, 1, 2].map((i) => postCover({}, i))).toEqual([
+      "post-text",
+      "post-code",
+      "post-photo",
+    ]);
+    expect(postCover({}, 3)).toBe("post-text");
+    expect(postCover({ list: "explainers" }, 1)).toBe("xp-book");
+    expect(postCover({ list: "notes" }, 3)).toBe("nt-check");
   });
 });

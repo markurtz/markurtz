@@ -68,7 +68,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `name` | yes | text | The repository's name on GitHub. |
 | `desc` | yes | text | One or two lines on what it is, shown on its card. |
 | `kind` | yes | one of the software kind labels | What kind of record it is. |
-| `role` | yes | text | My part in it, such as Creator or Maintainer. |
+| `role` | yes | one of the software role labels | My part in it, such as Creator or Lead. |
 | `lang` | no | one of the language labels | Its main language. Left out for a project that isn't code, such as model releases. |
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `status` | yes | one of the software status labels | Where it stands, shown as a badge. |
@@ -268,6 +268,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 | `software.kind` | library, tool, app, models |
 | `software.status` | Active, In progress, Archived, Retired |
 | `software.lang` | Python, Rust, Java |
+| `software.role` | Creator, Co-creator, Lead |
 | `research.kind` | Paper, Patent, Report |
 | `research.topic` | quantization, speculative decoding, sparsity, pruning |
 | `talks.kind` | talk, lecture, webinar, podcast |

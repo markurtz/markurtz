@@ -57,7 +57,7 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
       await mountSample("HomeCard.astro", {
         card: {
           href: "x/",
-          media: { cover: "software-1", logo: "guidellm" },
+          media: { cover: "software-1", logo: "sparseml" },
           eye: "E",
           title: "T",
         },
@@ -69,8 +69,24 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     expect([...field.querySelectorAll("img")].map((i) => i.className)).toEqual(["hm-fl", "hm-fd"]);
     expect(field.querySelector(".hm-fl")?.getAttribute("src")).toContain("software-field-light");
     expect(field.querySelector("svg.hm-logo rect")?.getAttribute("fill")).toBe("currentColor");
-    // GuideLLM has one color, so it turns teal on hover and has no color logo.
+    // SparseML has one color, so it turns teal on hover and has no color logo.
     expect(field.querySelector(".hm-logo-col")).toBeNull();
     expect(card.querySelectorAll(".page-art[data-page-art]")).toHaveLength(0);
+  });
+
+  test("an accent logo lays its colored parts over its ink", async () => {
+    const card = (
+      await mountSample("HomeCard.astro", {
+        card: {
+          href: "x/",
+          media: { cover: "software-1", logo: "guidellm" },
+          eye: "E",
+          title: "T",
+        },
+      })
+    ).querySelector(".hm-c") as HTMLElement;
+    const col = card.querySelector(".hm-logo-col");
+    expect(col?.classList.contains("logo--accent")).toBe(true);
+    expect(col?.querySelector("image")?.getAttribute("href")).toMatch(/guidellm-accent/);
   });
 });

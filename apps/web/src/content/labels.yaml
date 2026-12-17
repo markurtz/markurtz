@@ -4,6 +4,7 @@ software:
   kind: [library, tool, app, models]
   status: [Active, In progress, Archived, Retired]
   lang: [Python, Rust, Java]
+  role: [Creator, Co-creator, Lead]
 research:
   kind: [Paper, Patent, Report]
   topic: [quantization, speculative decoding, sparsity, pruning]

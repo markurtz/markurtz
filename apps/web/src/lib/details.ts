@@ -79,7 +79,7 @@ export const gearChips = (
 
 /**
  * An album's chips: where it was taken (each place linking its page), when, and the gear it was
- * taken and edited with, each shown once. The cameras and lenses Toolkit lists link there.
+ * taken and edited with, each shown once. The cameras, lenses and editor Toolkit lists link there.
  *
  * @param use Its gear in Toolkit (for tests).
  */
@@ -89,7 +89,10 @@ export const albumChips = (
   use: GearUse | undefined = gearUse(workPath(s)),
 ): DetailChip[] => {
   const places = placesOf(s);
-  const gear = gearChips(ctx, workPath(s), "camera", use);
+  const editor = gearKey(s.editor);
+  const all = gearChips(ctx, workPath(s), "camera", use);
+  const gear = all.filter((c) => gearKey(c.text) !== editor);
+  const edit = all.find((c) => gearKey(c.text) === editor);
   const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
   return shown([
     ...(places.length > 0
@@ -105,7 +108,7 @@ export const albumChips = (
     ...albumGearNames(s, [])
       .filter((name) => !linked.has(gearKey(gearNamed(name)?.name ?? name)))
       .map((name) => ({ text: name, icon: "camera" })),
-    { text: s.editor },
+    edit ? { ...edit, icon: "monitor" } : { text: s.editor, icon: "monitor" },
   ]);
 };
 

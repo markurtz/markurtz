@@ -3,11 +3,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Lab's Projects: Lab's tabs, the projects in a timeline fitted to each one's priority (those
-// still being made first), sorted by time, name or type, then the small row of what's coming.
+// still being made first, as In the works), sorted by time, name or type.
 import ListPage from "../../../components/ListPage.astro";
 import PostStrip from "../../../components/PostStrip.astro";
-import Section from "../../../components/Section.astro";
-import SmallCard from "../../../components/SmallCard.astro";
 import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { pageCopy } from "../../../lib/content";
@@ -32,15 +30,6 @@ const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
     ownPages
   >
     <SectionTabs slot="before" section="lab" />
-    <Section id="soon-h" title={s["soon"] ?? ""}>
-      <ul class="view sc-grid" role="list">
-        {(copy.rows?.["soon"] ?? []).map(([title = ""]) => (
-          <li>
-            <SmallCard card={{ eye: s["soon"] ?? "", title }} />
-          </li>
-        ))}
-      </ul>
-    </Section>
     <PostStrip section="lab" sub="projects" />
   </ListPage>
 </Base>

@@ -401,17 +401,14 @@
 .hm-c:focus-within .hm-field .hm-logo-col {
   opacity: 1;
 }
-.hm-c:hover .hm-field .hm-logo:has(+ .hm-logo-col),
-.hm-c:focus-within .hm-field .hm-logo:has(+ .hm-logo-col) {
+.hm-c:hover .hm-field .hm-logo:has(+ .hm-logo-col:not(.logo--accent)),
+.hm-c:focus-within .hm-field .hm-logo:has(+ .hm-logo-col:not(.logo--accent)) {
   opacity: 0;
 }
-.hm-c:hover .hm-field .hm-logo:not(.hm-logo-col),
-.hm-c:focus-within .hm-field .hm-logo:not(.hm-logo-col) {
+/* A one-color logo turns teal; an accent logo keeps its ink under its colored parts. */
+.hm-c:hover .hm-field .hm-logo:not(.hm-logo-col, :has(+ .logo--accent)),
+.hm-c:focus-within .hm-field .hm-logo:not(.hm-logo-col, :has(+ .logo--accent)) {
   color: var(--mk);
-}
-/* Drawings rest on teal in light mode; a logo is not a drawing, so it keeps the navy ink until hovered. */
-.hm-c:not(:hover, :focus-within) .hm-field .hm-logo {
-  color: light-dark(var(--palette-navy-900), var(--plate-ink));
 }
 @media (prefers-reduced-motion: reduce) {
   .hm-field .hm-logo {

@@ -44,13 +44,13 @@ export const gearUses: readonly GearUse[] = [
   ...content.studio.map((s) => ({
     path: workPath(s),
     title: s.title,
-    gear: gearFor(
-      GEAR,
-      albumGearNames(
+    gear: gearFor(GEAR, [
+      ...albumGearNames(
         s,
         s.photos.flatMap((k) => PHOTOS.get(k) ?? []),
       ),
-    ),
+      s.editor,
+    ]),
   })),
 ].filter((u) => u.gear.length > 0);
 

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Colophon: type, color, build, and the licenses for the code, writing and photos.
-import Ext from "../components/Ext.astro";
+// Colophon: type, color, build (each tool a card chip, as About's profiles are), and the licenses
+// for the code, writing and photos.
+import Chip from "../components/Chip.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
 import Base from "../layouts/Base.astro";
@@ -51,23 +52,20 @@ const swatch = (hex: string): string => {
         ))}
       </ul>
       <h2 class="h3 colo-h">{copy.sections?.["build"]?.title}</h2>
-      <dl class="facts colo-build">
-        {(rows["build"] ?? []).map(([k, v]) => (
-          <div>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
+      <ul class="chips chips--cards colo-build" role="list">
+        {(rows["build"] ?? []).map(([label, name, icon, url]) => (
+          <li>
+            <Chip href={url} pic={icon} sub={label} external>
+              {name}
+            </Chip>
+          </li>
         ))}
-        <div>
-          <dt>{s["source"]}</dt>
-          <dd>
-            <a href={REPO} rel="noopener">
-              {REPO.replace(/^https:\/\//, "")}
-              <Ext />
-            </a>
-          </dd>
-        </div>
-      </dl>
+        <li>
+          <Chip href={REPO} pic="github" sub={s["source"]} external>
+            {REPO.replace(/^https:\/\//, "")}
+          </Chip>
+        </li>
+      </ul>
       <div class="prose">
         <Prose page="colophon" />
       </div>

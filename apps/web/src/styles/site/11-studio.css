@@ -1134,11 +1134,13 @@
 [data-saved-all][hidden] {
   display: none;
 }
+/* Under the albums, in the list's own bottom space, with a section's room before the next band. */
 .saved-none {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 28px 0 0;
+  margin: calc(clamp(56px, 7vw, 104px) / -2) 0 0;
+  padding-bottom: clamp(56px, 7vw, 104px);
   color: var(--color-ink-muted);
 }
 :root[data-galleries] .saved-none {
