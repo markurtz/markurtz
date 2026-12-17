@@ -110,6 +110,18 @@ describe("the map", { tags: ["sanity"] }, () => {
     expect(stops()).toContain(document.activeElement);
   });
 
+  test("from Zoom back out, the focus returns to the pin nearest the one last focused", () => {
+    const g = group() as SVGGElement;
+    g.focus();
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    const near = [...stops()].find((p) => p.dataset["x"] === "115") as SVGElement;
+    near.focus();
+    out().focus();
+    out().click();
+    // The two pins share one again; it, not the far pin, takes the focus.
+    expect(document.activeElement).toBe(group());
+  });
+
   test("a new zoom takes over from one still easing there", () => {
     reduce = false;
     const frames: FrameRequestCallback[] = [];

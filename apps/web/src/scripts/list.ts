@@ -360,31 +360,37 @@ export const initList = (): void => {
     list.dispatchEvent(new CustomEvent("list:apply", { detail: { params, shown } }));
   };
 
-  /** The address waiting to be written while someone types, and its timer. */
-  let pending: URLSearchParams | undefined;
+  /**
+   * The choices shown, kept here and not read back from the address, which can lag behind them:
+   * while typing, or when the browser refuses a write.
+   */
+  let chosen = current();
+  /** Whether the address waits for a pause in the keys, and its timer. */
+  let pending = false;
   let writing = 0;
-  /** The choices as they stand, with any still waiting to reach the address. */
-  const now = (): URLSearchParams => new URLSearchParams(pending ?? current());
+  /** The choices as they stand. */
+  const now = (): URLSearchParams => new URLSearchParams(chosen);
+  /** Forgets an address held back while typing. */
+  const cancel = (): void => {
+    clearTimeout(writing);
+    pending = false;
+  };
   /** Writes an address held back while typing, now. */
   const flush = (): void => {
-    clearTimeout(writing);
-    if (pending) writeAddress(pending);
-    pending = undefined;
+    if (pending) writeAddress(chosen);
+    cancel();
   };
   /**
    * Shows the list for a set of choices and puts them in the address; while typing, the address
    * waits for a pause in the keys.
    */
   const go = (params: URLSearchParams, typing = false): void => {
+    chosen = params;
+    cancel();
     if (typing) {
-      pending = params;
-      clearTimeout(writing);
+      pending = true;
       writing = window.setTimeout(flush, TYPING_PAUSE);
-    } else {
-      pending = undefined;
-      clearTimeout(writing);
-      writeAddress(params);
-    }
+    } else writeAddress(params);
     apply(params);
   };
   /** The address with the filters swapped for another set's. */
@@ -459,9 +465,23 @@ export const initList = (): void => {
     else params.delete("q");
     go(params, true);
   });
-  // Leaving the page, or the box, writes what was typed at once.
+  // Leaving the box, or the page by a link, writes what was typed at once. Back or Forward has
+  // already moved the address to another entry, so what was typed stays off it. Once the router
+  // swaps the page out, this list's page-wide listeners go with it.
   input?.addEventListener("change", flush);
-  addEventListener("pagehide", flush);
+  const life = new AbortController();
+  const { signal } = life;
+  addEventListener("pagehide", flush, { signal });
+  addEventListener("popstate", cancel, { signal });
+  document.addEventListener("astro:before-preparation", flush, { signal });
+  document.addEventListener(
+    "astro:before-swap",
+    () => {
+      cancel();
+      life.abort();
+    },
+    { signal },
+  );
   menu?.addEventListener("change", () => {
     const params = now();
     const opening = sorts.find((s) => s.id === first);

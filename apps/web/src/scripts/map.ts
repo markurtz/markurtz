@@ -45,12 +45,20 @@ const initOne = (fig: HTMLElement): void => {
     }
   };
 
+  /** Where the pin last focused sat, for the focus to come back near it. */
+  let last: [number, number] | undefined;
+  layer.addEventListener("focusin", (e) => {
+    if (e.target instanceof SVGElement && e.target.dataset["x"]) last = at(e.target);
+  });
+
   const draw = (): void => {
     // The pin that has the focus may be redrawn as a group or split, and Zoom back out may hide:
     // the focus then moves to the pin nearest where it was.
     const focused = document.activeElement as SVGElement | HTMLElement | null;
-    const keep = focused && layer.contains(focused) ? at(focused as SVGElement) : undefined;
     const fromOut = focused !== null && focused === out;
+    // From Zoom back out, the pin nearest the one last focused.
+    const keep =
+      focused && layer.contains(focused) ? at(focused as SVGElement) : fromOut ? last : undefined;
     svg.setAttribute("viewBox", view.join(" "));
     const k = view[2] / (svg.clientWidth || 1200);
     nib(k);

@@ -20,11 +20,11 @@ export const searchIndex = (): AstroIntegration => ({
   hooks: {
     "astro:build:done": async ({ dir, logger }) => {
       const out = fileURLToPath(dir);
-      const { index } = await pagefind.createIndex({ forceLanguage: "en" });
-      if (!index) throw new Error("Pagefind could not start");
       // Pagefind runs as a process of its own, which a failed step must stop too.
       let pages = 0;
       try {
+        const { index } = await pagefind.createIndex({ forceLanguage: "en" });
+        if (!index) throw new Error("Pagefind could not start");
         const added = await index.addDirectory({ path: out });
         if (added.errors.length > 0) throw new Error(`Pagefind: ${added.errors.join("; ")}`);
         pages = added.page_count;

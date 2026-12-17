@@ -344,6 +344,50 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(submit.defaultPrevented).toBe(true);
   });
 
+  test("a choice the browser refuses to write stays when the next one is made", async () => {
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const write = vi.spyOn(history, "replaceState").mockImplementationOnce(() => {
+      throw new Error("too many writes");
+    });
+    const menu = $<HTMLSelectElement>("#sort");
+    menu.value = "az";
+    menu.dispatchEvent(new Event("change"));
+    expect(location.search).toBe("");
+    expect(count()).toBe("3 posts, A to Z");
+    const input = $<HTMLInputElement>("#q");
+    input.value = "Serv";
+    input.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("?sort=az&q=Serv");
+    write.mockRestore();
+    vi.useRealTimers();
+  });
+
+  test("Back or a page swap drops what was typed from the address; a link writes it first", async () => {
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const input = $<HTMLInputElement>("#q");
+    const type = (q: string): void => {
+      input.value = q;
+      input.dispatchEvent(new Event("input"));
+    };
+    type("Serv");
+    // Back has already moved the address to another entry.
+    dispatchEvent(new PopStateEvent("popstate"));
+    vi.advanceTimersByTime(400);
+    expect(location.search).toBe("");
+    type("Comp");
+    document.dispatchEvent(new Event("astro:before-preparation"));
+    expect(location.search).toBe("?q=Comp");
+    type("Serv");
+    document.dispatchEvent(new Event("astro:before-swap"));
+    vi.advanceTimersByTime(400);
+    dispatchEvent(new Event("pagehide"));
+    expect(location.search).toBe("?q=Comp");
+    vi.useRealTimers();
+  });
+
   test("a click asking for a new tab, or outside the controls, does nothing", async () => {
     await open();
     const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });

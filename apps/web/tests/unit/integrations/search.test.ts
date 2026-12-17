@@ -102,7 +102,7 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     await expect(build()).rejects.toThrow("Pagefind could not start");
     fakeIndex(["bad page", "worse page"]);
     await expect(build()).rejects.toThrow("Pagefind: bad page; worse page");
-    // Pagefind's own process is stopped even so.
-    expect(pf.close).toHaveBeenCalledOnce();
+    // Pagefind's own process is stopped each time even so.
+    expect(pf.close).toHaveBeenCalledTimes(2);
   });
 });

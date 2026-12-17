@@ -62,25 +62,50 @@ const load = async (file: string): Promise<void> => {
  * Shows each host's still drawing where the runtime won't draw: a host it never marked as its own
  * is marked ready, which lets its still show.
  */
-const showStills = (root: ParentNode): void => {
-  for (const el of root.querySelectorAll<HTMLElement>(HOSTS)) el.dataset["pageArtReady"] ??= "1";
+const showStills = (hosts: Iterable<HTMLElement>): void => {
+  for (const el of hosts) el.dataset["pageArtReady"] ??= "1";
 };
 
-/** The runtime's first load, while it runs, so a page brought in meanwhile waits for it. */
-let loading: Promise<void> | undefined;
+/**
+ * Each page's turn at the runtime, one after another: a page brought in while it loads waits, and
+ * after a load that fails, only the next page in line tries again.
+ */
+let queue: Promise<unknown> = Promise.resolve();
 
 /** Loads the runtime for the given subjects; it starts itself once its last script has run. */
-const loadRuntime = async (root: ParentNode, subjects: string[]): Promise<void> => {
+const loadRuntime = async (hosts: HTMLElement[], subjects: string[]): Promise<void> => {
   const { withScript, loadSubjects } = await import("./art-subjects");
   const drawn = withScript(subjects);
   if (drawn.length === 0) {
-    showStills(root);
+    showStills(hosts);
     return;
   }
   await load("art-field2.js");
   await loadSubjects(drawn);
   await load("art-motion.js");
   await load("art-page.js");
+};
+
+/** Starts the runtime on a page: loads it the first time, else has it look again. */
+const startArt = async (
+  root: ParentNode,
+  hosts: HTMLElement[],
+  subjects: string[],
+): Promise<void> => {
+  const art = window as ArtWindow;
+  if (art.PageArt) {
+    const known = art.SUBJ ?? {};
+    for (const el of root.querySelectorAll<HTMLElement>(HOSTS))
+      if (!((el.dataset["pageArt"] as string) in known)) el.dataset["pageArtReady"] = "1";
+    art.PageArt.init();
+    return;
+  }
+  try {
+    await loadRuntime(hosts, subjects);
+  } catch (error) {
+    showStills(hosts);
+    throw error;
+  }
 };
 
 /**
@@ -94,23 +119,9 @@ const loadRuntime = async (root: ParentNode, subjects: string[]): Promise<void> 
 export const initArt = async (root: ParentNode = document): Promise<void> => {
   const subjects = [...new Set([...artSubjects(root), ...tabArt(root)])];
   if (subjects.length === 0 || reducedMotion()) return;
-  if (loading) await loading.catch(() => undefined);
-  const art = window as ArtWindow;
-  if (art.PageArt) {
-    const known = art.SUBJ ?? {};
-    for (const el of root.querySelectorAll<HTMLElement>(HOSTS))
-      if (!((el.dataset["pageArt"] as string) in known)) el.dataset["pageArtReady"] = "1";
-    art.PageArt.init();
-    return;
-  }
-  const run = loadRuntime(root, subjects);
-  loading = run;
-  try {
-    await run;
-  } catch (error) {
-    showStills(root);
-    throw error;
-  } finally {
-    if (loading === run) loading = undefined;
-  }
+  // This page's own hosts: a tab may bring in another page while the runtime loads.
+  const hosts = [...root.querySelectorAll<HTMLElement>(HOSTS)];
+  const turn = queue.then(async () => startArt(root, hosts, subjects));
+  queue = turn.catch(() => undefined);
+  await turn;
 };

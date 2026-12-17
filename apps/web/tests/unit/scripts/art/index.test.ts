@@ -95,17 +95,29 @@ describe("the art loader", { tags: ["sanity"] }, () => {
       vi.stubGlobal("matchMedia", () => ({ matches: false }));
       const first = page('<div data-page-art="blog"></div>');
       const next = page('<div data-page-art="studio"></div>');
+      const last = page('<div data-page-art="lab"></div>');
       const loadingFirst = fresh.initArt(first);
       const loadingNext = fresh.initArt(next);
+      const loadingLast = fresh.initArt(last);
       await vi.waitFor(() => expect(loads).toHaveLength(1));
+      // The page swaps while the runtime loads: its new host is not this load's to give up on.
+      const swapped = first.querySelector("[data-page-art]") as HTMLElement;
+      first.innerHTML = '<div data-page-art="studio"></div>';
       loads[0]?.(new Error("offline"));
       await expect(loadingFirst).rejects.toThrow("offline");
-      expect(still(first)).toBe("1");
-      // The page that came in during the load tries again on its own, after it.
+      expect(swapped.dataset["pageArtReady"]).toBe("1");
+      expect(still(first)).toBeUndefined();
+      // The pages that came in during the load try again one at a time, after it.
       await vi.waitFor(() => expect(loads).toHaveLength(2));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(loads).toHaveLength(2);
       loads[1]?.(new Error("still offline"));
       await expect(loadingNext).rejects.toThrow("still offline");
       expect(still(next)).toBe("1");
+      await vi.waitFor(() => expect(loads).toHaveLength(3));
+      loads[2]?.(new Error("offline again"));
+      await expect(loadingLast).rejects.toThrow("offline again");
+      expect(still(last)).toBe("1");
     } finally {
       vi.doUnmock("../../../../src/scripts/art/art-subjects");
       vi.resetModules();
