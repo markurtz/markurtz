@@ -35,9 +35,6 @@ export const THEME_SCRIPT =
 export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
-/** The CSP source for one inline style element. */
-export const styleHash: (style: string) => string = scriptHash;
-
 /** The origin of an absolute address, or nothing for a relative one. */
 export const originOf = (url: string): string[] =>
   /^https?:\/\//.test(url) ? [new URL(url).origin] : [];
@@ -97,8 +94,9 @@ export const csp = (kind: CspKind = "public"): string => {
 };
 
 /**
- * The embed pages' one style element (`embed/studio/albums/<album>/<which>/`): a standalone page
- * with no site CSS, so its colors come from the tokens module, not tokens.css.
+ * The embed pages' stylesheet (`embed/style.css`, for `embed/studio/albums/<album>/<which>/`):
+ * standalone pages with no site CSS, so its colors come from the tokens module, not tokens.css.
+ * A file of the site's own, not a style element, so the public policy allows it too.
  */
 export const EMBED_STYLE = (() => {
   const { "navy-950": page, "slate-100": ink, white, "teal-600": hover } = palette;
@@ -112,7 +110,7 @@ main .pic-blur{object-fit:cover;filter:blur(12px);transform:scale(1.1)}
 })();
 
 /**
- * The embed pages' policy: no scripts, their one style element by its hash, and pictures and films
+ * The embed pages' policy: no scripts, their stylesheet from this site, and pictures and films
  * only from this site, the media host and YouTube's thumbnails.
  */
 export const embedCsp = (): string => {
@@ -121,7 +119,7 @@ export const embedCsp = (): string => {
     "default-src 'none'",
     `img-src 'self' data: ${YT_THUMBS} ${media}`,
     `media-src 'self' ${media}`,
-    `style-src ${styleHash(EMBED_STYLE)}`,
+    "style-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
   ].join("; ");
@@ -130,10 +128,12 @@ export const embedCsp = (): string => {
 /**
  * The policy `_headers` sends a page: its meta element's, and who may show it in a frame, which
  * only a header can say. Embeds go in anyone's page; no other page goes in any frame, so none can
- * be laid under a lure on someone else's site.
+ * be laid under a lure on someone else's site. Under `embed/` the header sends the public policy:
+ * an embed's own meta policy narrows it, and an address there with no embed gets the site's 404
+ * page, which needs the public one.
  */
 export const sentCsp = (kind: CspKind | "embed"): string =>
-  kind === "embed" ? `${embedCsp()}; frame-ancestors *` : `${csp(kind)}; frame-ancestors 'none'`;
+  kind === "embed" ? `${csp("public")}; frame-ancestors *` : `${csp(kind)}; frame-ancestors 'none'`;
 
 /** The absolute address of a photo or film file, for link previews. */
 export const mediaUrl = (file: string): string => `${MEDIA_BASE}${file}`;

@@ -223,8 +223,8 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
       "  Referrer-Policy: no-referrer",
       "",
     ]),
-    // An embed page carries its own policy, which allows its one style element and lets any site
-    // frame it. Under the public one too, a browser would enforce both and drop its style.
+    // Any site may frame an embed. An embed's meta policy narrows this one; an address here with
+    // no embed gets the 404 page, which keeps the public policy it needs.
     "/embed/*",
     "  ! Content-Security-Policy",
     `  Content-Security-Policy: ${sentCsp("embed")}`,

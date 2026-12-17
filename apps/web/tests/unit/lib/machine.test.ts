@@ -21,7 +21,7 @@ import {
 } from "../../../src/lib/machine";
 import { routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
-import { PRIVATE_PATHS, csp, embedCsp, sentCsp } from "../../../src/lib/layout";
+import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
@@ -150,9 +150,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("an embed answers with only its own policy, which any site may frame", () => {
+  test("any site may frame an embed, whose header keeps the public policy for a missing one's 404", () => {
     const sent = headersFor(headers(false), "/embed/studio/albums/antarctica/1/");
-    expect(sent.get("content-security-policy")).toBe(`${embedCsp()}; frame-ancestors *`);
+    expect(sent.get("content-security-policy")).toBe(`${csp("public")}; frame-ancestors *`);
     expect(sent.get("content-security-policy")).not.toContain(", ");
   });
 

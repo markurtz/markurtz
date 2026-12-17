@@ -6,8 +6,8 @@
 // and a credit line linking back; no header, footer or scripts. Never indexed. A photo's
 // blurred preview shows under it while it loads, so its CSP allows data: images; the
 // preview fills the frame behind the photo and is clipped to it, so no soft edge shows round a
-// letterboxed photo. Its style and policy are lib/layout's EMBED_STYLE and embedCsp, which
-// _headers sends too, with who may frame it: anyone.
+// letterboxed photo. Its stylesheet and policy are lib/layout's EMBED_STYLE (served as
+// embed/style.css) and embedCsp; _headers lets any site frame it.
 import type { GetStaticPaths } from "astro";
 import FilmTag from "../../../../../components/FilmTag.astro";
 import Img from "../../../../../components/Img.astro";
@@ -23,7 +23,7 @@ import {
   studioItemsOf,
   type Which,
 } from "../../../../../lib/studio";
-import { EMBED_STYLE, embedCsp } from "../../../../../lib/layout";
+import { embedCsp } from "../../../../../lib/layout";
 import { siteConfig } from "../../../../../site.config";
 
 export const getStaticPaths = (() =>
@@ -49,7 +49,7 @@ const href = itemLinks(ctx, s)(which).page;
     <meta http-equiv="Content-Security-Policy" content={embedCsp()} />
     <meta name="robots" content="noindex" />
     <title>{unmark(plain(itemTitle(s, which)))} · {siteConfig.name}</title>
-    <style is:inline set:html={EMBED_STYLE}></style>
+    <link rel="stylesheet" href={ctx.href("embed/style.css")} />
   </head>
   <body>
     <main>

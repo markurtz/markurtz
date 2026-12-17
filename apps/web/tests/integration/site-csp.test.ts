@@ -65,9 +65,9 @@ describe("the public pages' CSP", { tags: ["sanity"] }, () => {
 
 describe("every page's CSP", { tags: ["regression"] }, () => {
   const PAGES = [...site.pages.values()];
+  const EMBEDS = PAGES.filter((p) => p.path.startsWith("embed/"));
 
-  // An embed's own policy, under the public one too, would drop its style: a browser enforces both.
-  test.each(PAGES.map((p) => [p.path || "/", p] as const))(
+  test.each(PAGES.filter((p) => !EMBEDS.includes(p)).map((p) => [p.path || "/", p] as const))(
     "%s is sent the same single policy its meta element carries",
     (_, p) => {
       const sent = headerPolicy(`/${p.path}`);
@@ -85,7 +85,22 @@ describe("every page's CSP", { tags: ["regression"] }, () => {
     },
   );
 
-  test("the embeds are among them", () => {
-    expect(PAGES.some((p) => p.path.startsWith("embed/"))).toBe(true);
+  // A browser enforces the header's policy and the meta element's both, so an embed's stylesheet
+  // must pass the two: it is a file of the site's own, never an inline style.
+  test.each(EMBEDS.map((p) => [p.path, p] as const))(
+    "%s is sent the public policy, and its own narrower one keeps its stylesheet",
+    (_, p) => {
+      expect(headerPolicy(`/${p.path}`)).toBe(metaPolicy(page("studio/")));
+      expect(metaPolicy(p)).toMatch(/style-src 'self'/);
+      expect(p.doc.querySelector("style")).toBeNull();
+      expect(p.doc.querySelector('link[rel="stylesheet"]')?.getAttribute("href")).toMatch(
+        /embed\/style\.css$/,
+      );
+    },
+  );
+
+  test("the embeds are among them, with their stylesheet", () => {
+    expect(EMBEDS.length).toBeGreaterThan(0);
+    expect(site.text("embed/style.css")).toContain(".cr{");
   });
 });
