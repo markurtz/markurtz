@@ -5,6 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { renderRoute, routesOf } from "../../../../../../helpers/pages";
 import { MEDIA_BASE } from "../../../../../../../src/lib/config";
+import { EMBED_STYLE } from "../../../../../../../src/lib/layout";
 
 const FILE = "embed/studio/albums/[slug]/[which].astro";
 
@@ -35,11 +36,13 @@ describe("embed/studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () =>
     expect(csp).not.toMatch(/\shttps:(;|\s|$)/);
   });
 
-  test("the blurred preview is clipped to the frame, and the credit shows keyboard focus", async () => {
+  test("its linked stylesheet clips the blurred preview to the frame and shows keyboard focus on the credit", async () => {
     const [first] = await routesOf(FILE);
     const { head } = await renderRoute(FILE, first?.params as Record<string, string>);
-    expect(head).toMatch(/main\{[^}]*overflow:hidden/);
-    expect(head).toMatch(/main \.pic-blur\{[^}]*object-fit:cover/);
-    expect(head).toMatch(/\.cr:focus-visible\{[^}]*outline:/);
+    expect(head).toMatch(/<link rel="stylesheet" href="[^"]*\/embed\/style\.css"/);
+    expect(head).not.toContain("<style");
+    expect(EMBED_STYLE).toMatch(/main\{[^}]*overflow:hidden/);
+    expect(EMBED_STYLE).toMatch(/main \.pic-blur\{[^}]*object-fit:cover/);
+    expect(EMBED_STYLE).toMatch(/\.cr:focus-visible\{[^}]*outline:/);
   });
 });
