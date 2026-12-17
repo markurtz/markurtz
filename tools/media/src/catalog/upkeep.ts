@@ -102,14 +102,25 @@ export const releasesOf = (git: Git): Release[] | undefined =>
     });
 
 /**
- * The releases a deployed site may still show: the newest, and each one a newer release replaced
- * less than the grace period ago.
+ * The release the deploy serves: the highest version that isn't a prerelease, as
+ * `.github/scripts/deploy.mjs` picks it, whenever it was made.
  */
-export const keptReleases = (releases: readonly Release[], now: number): Release[] =>
-  releases.filter((_, i) => {
+export const deployedOf = (releases: readonly Release[]): Release | undefined =>
+  releases
+    .filter((r) => !r.tag.includes("-"))
+    .toSorted((a, b) => b.tag.localeCompare(a.tag, "en", { numeric: true }))[0];
+
+/**
+ * The releases a deployed site may still show: the deployed one, the newest, and each one a newer
+ * release replaced less than the grace period ago.
+ */
+export const keptReleases = (releases: readonly Release[], now: number): Release[] => {
+  const deployed = deployedOf(releases);
+  return releases.filter((r, i) => {
     const next = releases[i + 1];
-    return next === undefined || now - next.at < GRACE_DAYS * DAY_MS;
+    return r === deployed || next === undefined || now - next.at < GRACE_DAYS * DAY_MS;
   });
+};
 
 /**
  * The records at a git ref, as host keys.
@@ -155,21 +166,29 @@ const refIds = (lines: string): Map<string, string> =>
       }),
   );
 
+/** This clone's copies of origin's branches, as `refs/remotes/origin/<name>`, origin's HEAD left out. */
+const originBranches = (lines: string): string[] =>
+  lines
+    .split("\n")
+    .map((line) => line.split(/\s+/)[1] ?? "")
+    .filter((ref) => ref.startsWith("refs/remotes/origin/") && ref !== "refs/remotes/origin/HEAD");
+
 /**
- * Where this clone's origin/main and release tags differ from origin's, by name; undefined when
- * either side can't be listed.
+ * Where this clone's copies of origin's branches and release tags differ from origin's, by name;
+ * undefined when either side can't be listed.
  */
 export const staleRefs = (git: Git): string[] | undefined => {
-  const there = git(["ls-remote", "--refs", "origin", "refs/heads/main", "refs/tags/v*"]);
+  const there = git(["ls-remote", "--refs", "origin", "refs/heads/*", "refs/tags/v*"]);
   const here = git([
     "for-each-ref",
     "--format=%(objectname) %(refname)",
-    "refs/remotes/origin/main",
+    "refs/remotes/origin/",
     "refs/tags/v*",
   ]);
   if (there === undefined || here === undefined) return undefined;
   const a = refIds(there);
   const b = refIds(here);
+  b.delete("HEAD");
   return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).toSorted();
 };
 
@@ -177,11 +196,12 @@ export const staleRefs = (git: Git): string[] | undefined => {
 export type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
 
 /**
- * The keys the current records, main's records and the kept releases use.
+ * The keys the current records, origin's branches' records (main's, and an open pull request's,
+ * whose preview loads its photos from the same host) and the kept releases use.
  *
- * It fails closed: with no repository, a main or release tags that aren't origin's (a stale or
- * shallow clone, tags not fetched or made here, origin out of reach), or no main with records, what
- * is in use can't be told, and nothing may be deleted.
+ * It fails closed: with no repository, branches or release tags that aren't origin's (a stale or
+ * shallow clone, tags not fetched or made here, origin out of reach), or no origin/main with
+ * records, what is in use can't be told, and nothing may be deleted.
  */
 export const inUse = (git: Git, now: number): InUse => {
   if (git(["rev-parse", "--git-dir"]) === undefined)
@@ -196,21 +216,22 @@ export const inUse = (git: Git, now: number): InUse => {
     };
   if (stale.length)
     return {
-      unknown: `this clone's ${stale.join(", ")} differ from origin's; run git fetch origin --tags --force, and delete release tags origin doesn't have`,
+      unknown: `this clone's ${stale.join(", ")} differ from origin's; run git fetch origin --prune --tags --force, and delete release tags origin doesn't have`,
     };
   const used = keysOf(allRecords());
-  let main = false;
-  for (const [ref, full] of [
-    ["origin/main", "refs/remotes/origin/main"],
-    ["main", "refs/heads/main"],
-  ] as const) {
-    // A ref this clone doesn't have is skipped; one it has must be read, even if its commit is gone.
-    if (git(["show-ref", "--verify", "--quiet", full]) === undefined) continue;
-    const at = keysAt(git, ref);
-    if (at) for (const k of at) used.add(k);
-    main ||= at !== undefined;
-  }
-  if (!main) return { unknown: "neither origin/main nor main has media records here; fetch main" };
+  // origin/main is what the dev site shows: it must be here, with records. Local main only adds.
+  if (git(["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"]) === undefined)
+    return { unknown: "this clone has no origin/main; fetch main" };
+  const main = keysAt(git, "refs/remotes/origin/main");
+  if (!main) return { unknown: "origin/main has no media records here; fetch main" };
+  for (const k of main) used.add(k);
+  const branches = originBranches(
+    git(["for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/"]) ?? "",
+  ).filter((ref) => ref !== "refs/remotes/origin/main");
+  if (git(["show-ref", "--verify", "--quiet", "refs/heads/main"]) !== undefined)
+    branches.push("refs/heads/main");
+  // A branch git can't read stops the run (keysAt throws); one with no records uses nothing.
+  for (const ref of branches) for (const k of keysAt(git, ref) ?? []) used.add(k);
   const releases = releasesOf(git);
   if (!releases?.length)
     return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
@@ -327,7 +348,7 @@ export const hostsCommand: Command = {
   },
   more: [
     "A missing file comes with the sync command that puts it back. A stray file is one no",
-    "record, main's records or a release of the last 30 days uses. A client gallery is",
+    "record, origin's branches' records or a release the deploy may show uses. A client gallery is",
     "checked in the private bucket: media catalog hosts studio/clients/<name>.",
   ],
   run: (ctx) => hostsRun(ctx),
@@ -378,7 +399,8 @@ export const cleanCommand: Command = {
   usage: "",
   flags: {},
   more: [
-    "A copy stays while the records, main's records, the newest release or any release",
+    "A copy stays while the records, origin's branches' records (main's and open pull",
+    "requests'), the deployed release, the newest release or any release",
     "replaced less than 30 days ago use it. Client galleries are never cleaned: their files go",
     "when their photos do.",
   ],

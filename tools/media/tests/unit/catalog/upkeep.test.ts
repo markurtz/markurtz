@@ -16,6 +16,7 @@ import { main } from "../../../src/cli.ts";
 import {
   fillFile,
   type Git,
+  deployedOf,
   inUse,
   keptReleases,
   keysAt,
@@ -78,44 +79,52 @@ const noGit: Git = () => undefined;
 /** main's records in the fake git: one record that names no files. */
 const MAIN = { [ANT]: { files: [] } };
 
-/** git with releases whose records name some keys, and main's records. */
+/** A ref's name in the fake git, however git spells it. */
+const name = (ref: string): string =>
+  ref.replace(/^refs\/(heads|remotes\/origin)\//, "").replace(/^origin\//, "");
+
+/** git with releases whose records name some keys, main's records and other branches' records. */
 const fakeGit =
   (
     releases: Record<string, { at: number; files?: Record<string, unknown> }>,
     mainFiles: Record<string, unknown> | null = MAIN,
+    branches: Record<string, Record<string, unknown>> = {},
   ): Git =>
   (args) => {
     const refs: Record<string, { files?: Record<string, unknown> } | undefined> = {
       ...releases,
       main: mainFiles ? { files: mainFiles } : undefined,
+      ...Object.fromEntries(Object.entries(branches).map(([b, files]) => [b, { files }])),
     };
-    // origin matches this clone: its main is the fake's main, its tags the releases.
-    const ids = [
-      ...(mainFiles ? ["main"] : []),
-      ...Object.keys(releases).map((tag) => `refs/tags/${tag}`),
-    ];
+    // origin matches this clone: its branches are the fake's main and branches, its tags the releases.
+    const heads = [...(mainFiles ? ["main"] : []), ...Object.keys(branches)];
+    const tags = Object.keys(releases).map((tag) => `refs/tags/${tag}`);
     if (args[0] === "ls-remote")
-      return ids.map((r) => `0123\t${r === "main" ? "refs/heads/main" : r}`).join("\n");
+      return [...heads.map((h) => `refs/heads/${h}`), ...tags].map((r) => `0123\t${r}`).join("\n");
     if (args[1] === "--format=%(objectname) %(refname)")
-      return ids.map((r) => `0123 ${r === "main" ? "refs/remotes/origin/main" : r}`).join("\n");
+      return [
+        "0123 refs/remotes/origin/HEAD",
+        ...heads.map((h) => `0123 refs/remotes/origin/${h}`),
+        ...(args.includes("refs/tags/v*") ? tags.map((t) => `0123 ${t}`) : []),
+      ].join("\n");
     if (args[0] === "for-each-ref")
       return Object.entries(releases)
         .map(([tag, r]) => `${tag} ${r.at / 1000}`)
         .join("\n");
-    if (args[0] === "show-ref")
-      return refs[(args[3] as string).replace(/^refs\/(heads|remotes)\//, "")] ? "" : undefined;
+    if (args[0] === "show-ref") return refs[name(args[3] as string)] ? "" : undefined;
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
-      const files = refs[args[args.indexOf("--") - 1] as string]?.files;
+      const files = refs[name(args[args.indexOf("--") - 1] as string)]?.files;
       return files
         ? Object.keys(files)
             .map((f) => `apps/web/src/content/media/${f}.yaml`)
             .join("\n")
         : "";
     }
-    const [ref, file] = (args[1] as string).split(":");
-    const path = (file as string).slice("apps/web/src/content/media/".length, -5);
-    const body = refs[ref as string]?.files?.[path];
+    const at = (args[1] as string).lastIndexOf(":");
+    const ref = (args[1] as string).slice(0, at);
+    const path = (args[1] as string).slice(at + 1 + "apps/web/src/content/media/".length, -5);
+    const body = refs[name(ref)]?.files?.[path];
     if (body === undefined) return undefined;
     return body === null ? "" : JSON.stringify(body);
   };
@@ -145,6 +154,28 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(keptReleases([], NOW)).toEqual([]);
   });
 
+  test("the release the deploy serves, whenever it was made", () => {
+    // A backport and a prerelease made after the deployed release don't push it out.
+    const rs = [
+      { tag: "v0.9.0", at: NOW - 200 * DAY },
+      { tag: "v0.10.0", at: NOW - 100 * DAY },
+      { tag: "v0.9.1", at: NOW - 60 * DAY },
+      { tag: "v0.11.0-rc.1", at: NOW - 40 * DAY },
+    ];
+    expect(deployedOf(rs)?.tag).toBe("v0.10.0");
+    expect(keptReleases(rs, NOW).map((r) => r.tag)).toEqual(["v0.10.0", "v0.11.0-rc.1"]);
+    expect(deployedOf([{ tag: "v1.0.0-rc.1", at: NOW }])).toBeUndefined();
+  });
+
+  test("an open pull request's records keep its photos", () => {
+    const pr = { [`${ANT}-pr`]: { files: [imageEntry(1, { widths: [480] })] } };
+    const use = inUse(
+      fakeGit({ v1: { at: NOW - DAY, files: MAIN } }, MAIN, { "feat/x": pr, "renovate/y": {} }),
+      NOW,
+    );
+    expect("keys" in use && [...use.keys]).toContain(imageFile(`${ANT}-pr/01`, "0123abcd", 480));
+  });
+
   test("read from the tags' records", () => {
     const git = fakeGit({
       v1: {
@@ -169,7 +200,11 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     const v1 = { v1: { at: NOW - DAY, files: MAIN } };
     expect(inUse(noGit, NOW)).toEqual({ unknown: expect.stringContaining("not a git repository") });
     expect(inUse(fakeGit(v1, null), NOW)).toEqual({
-      unknown: expect.stringContaining("neither origin/main nor main"),
+      unknown: expect.stringContaining("this clone has no origin/main"),
+    });
+    // Local main alone isn't enough: origin/main must have records.
+    expect(inUse(fakeGit(v1, {}), NOW)).toEqual({
+      unknown: expect.stringContaining("origin/main has no media records"),
     });
     expect(inUse(fakeGit({}), NOW)).toEqual({
       unknown: expect.stringContaining("git fetch --tags"),
@@ -178,10 +213,14 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       args.includes("--sort=creatordate") ? undefined : fakeGit(v1)(args);
     expect(inUse(noTags, NOW)).toEqual({ unknown: expect.stringContaining("git fetch --tags") });
     const unreadable: Git = (args) => (args[0] === "show" ? undefined : fakeGit(v1)(args));
-    expect(() => inUse(unreadable, NOW)).toThrow(/git can't read .* at main/);
+    expect(() => inUse(unreadable, NOW)).toThrow(
+      /git can't read .* at refs\/remotes\/origin\/main/,
+    );
     // main is there but can't be listed: fail, never read it as "no records".
     const unlisted: Git = (args) => (args[0] === "ls-tree" ? undefined : fakeGit(v1)(args));
-    expect(() => inUse(unlisted, NOW)).toThrow(/git can't list the media records at main/);
+    expect(() => inUse(unlisted, NOW)).toThrow(
+      /git can't list the media records at refs\/remotes\/origin\/main/,
+    );
     // main and the release tags must be origin's: a tag this clone lacks, one only it has, one
     // that moved, a stale main, or no answer from origin stops it.
     const origin =
