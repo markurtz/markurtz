@@ -4,7 +4,7 @@
 // Upkeep: catalog hosts, clean and fill, on a scratch site whose host is its local media folder.
 // git is a fake the tests give, or a real repository made here.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -75,17 +75,38 @@ const hosted = (key: string): boolean => existsSync(join(site, "public/media", k
 /** git with no repository at all. */
 const noGit: Git = () => undefined;
 
-/** git with releases whose records name some keys. */
+/** main's records in the fake git: one record that names no files. */
+const MAIN = { [ANT]: { files: [] } };
+
+/** git with releases whose records name some keys, and main's records. */
 const fakeGit =
-  (releases: Record<string, { at: number; files?: Record<string, unknown> }>): Git =>
+  (
+    releases: Record<string, { at: number; files?: Record<string, unknown> }>,
+    mainFiles: Record<string, unknown> | null = MAIN,
+  ): Git =>
   (args) => {
+    const refs: Record<string, { files?: Record<string, unknown> } | undefined> = {
+      ...releases,
+      main: mainFiles ? { files: mainFiles } : undefined,
+    };
+    // origin matches this clone: its main is the fake's main, its tags the releases.
+    const ids = [
+      ...(mainFiles ? ["main"] : []),
+      ...Object.keys(releases).map((tag) => `refs/tags/${tag}`),
+    ];
+    if (args[0] === "ls-remote")
+      return ids.map((r) => `0123\t${r === "main" ? "refs/heads/main" : r}`).join("\n");
+    if (args[1] === "--format=%(objectname) %(refname)")
+      return ids.map((r) => `0123 ${r === "main" ? "refs/remotes/origin/main" : r}`).join("\n");
     if (args[0] === "for-each-ref")
       return Object.entries(releases)
         .map(([tag, r]) => `${tag} ${r.at / 1000}`)
         .join("\n");
+    if (args[0] === "show-ref")
+      return refs[(args[3] as string).replace(/^refs\/(heads|remotes)\//, "")] ? "" : undefined;
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
-      const files = releases[args[3] as string]?.files;
+      const files = refs[args[args.indexOf("--") - 1] as string]?.files;
       return files
         ? Object.keys(files)
             .map((f) => `apps/web/src/content/media/${f}.yaml`)
@@ -94,7 +115,8 @@ const fakeGit =
     }
     const [ref, file] = (args[1] as string).split(":");
     const path = (file as string).slice("apps/web/src/content/media/".length, -5);
-    const body = releases[ref as string]?.files?.[path];
+    const body = refs[ref as string]?.files?.[path];
+    if (body === undefined) return undefined;
     return body === null ? "" : JSON.stringify(body);
   };
 
@@ -131,7 +153,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       },
       v2: { at: NOW - 5 * DAY },
     });
-    expect(releasesOf(git).map((r) => r.tag)).toEqual(["v1", "v2"]);
+    expect(releasesOf(git)?.map((r) => r.tag)).toEqual(["v1", "v2"]);
     expect([...(keysAt(git, "v1") as Set<string>)]).toEqual([
       imageFile(`${ANT}/01`, "0123abcd", 480),
     ]);
@@ -139,14 +161,64 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(inUse(git, NOW)).toEqual({
       unknown: expect.stringContaining("release v2 predates the media records"),
     });
-    expect(releasesOf(noGit)).toEqual([]);
+    expect(releasesOf(noGit)).toBeUndefined();
     expect(siteGit(["status"])).toBeUndefined();
   });
 
-  test("real git: main's records and a release's", () => {
+  test("fails closed when git can't tell what is in use", () => {
+    const v1 = { v1: { at: NOW - DAY, files: MAIN } };
+    expect(inUse(noGit, NOW)).toEqual({ unknown: expect.stringContaining("not a git repository") });
+    expect(inUse(fakeGit(v1, null), NOW)).toEqual({
+      unknown: expect.stringContaining("neither origin/main nor main"),
+    });
+    expect(inUse(fakeGit({}), NOW)).toEqual({
+      unknown: expect.stringContaining("git fetch --tags"),
+    });
+    const noTags: Git = (args) =>
+      args.includes("--sort=creatordate") ? undefined : fakeGit(v1)(args);
+    expect(inUse(noTags, NOW)).toEqual({ unknown: expect.stringContaining("git fetch --tags") });
+    const unreadable: Git = (args) => (args[0] === "show" ? undefined : fakeGit(v1)(args));
+    expect(() => inUse(unreadable, NOW)).toThrow(/git can't read .* at main/);
+    // main is there but can't be listed: fail, never read it as "no records".
+    const unlisted: Git = (args) => (args[0] === "ls-tree" ? undefined : fakeGit(v1)(args));
+    expect(() => inUse(unlisted, NOW)).toThrow(/git can't list the media records at main/);
+    // main and the release tags must be origin's: a tag this clone lacks, one only it has, one
+    // that moved, a stale main, or no answer from origin stops it.
+    const origin =
+      (lines: string): Git =>
+      (args) =>
+        args[0] === "ls-remote" ? lines : fakeGit(v1)(args);
+    const v1Main = "0123\trefs/heads/main\n0123\trefs/tags/v1";
+    expect(inUse(origin(`${v1Main}\n0123\trefs/tags/v0`), NOW)).toEqual({
+      unknown: expect.stringContaining("this clone's v0 differ from origin's"),
+    });
+    expect(inUse(origin("0123\trefs/heads/main"), NOW)).toEqual({
+      unknown: expect.stringContaining("this clone's v1 differ"),
+    });
+    expect(inUse(origin("0123\trefs/heads/main\n0999\trefs/tags/v1"), NOW)).toEqual({
+      unknown: expect.stringContaining("this clone's v1 differ"),
+    });
+    expect(inUse(origin("0999\trefs/heads/main\n0123\trefs/tags/v1"), NOW)).toEqual({
+      unknown: expect.stringContaining("this clone's main differ"),
+    });
+    const offline: Git = (args) => (args[0] === "ls-remote" ? undefined : fakeGit(v1)(args));
+    expect(inUse(offline, NOW)).toEqual({ unknown: expect.stringContaining("try again online") });
+    expect("keys" in inUse(fakeGit(v1), NOW)).toBe(true);
+  });
+
+  test("real git: main's records and a release's, with the site in a subfolder", () => {
+    // As in the repository: git's top is above the site's folder.
+    const root = scratch();
+    const nested = join(root, "apps", "web");
+    mkdirSync(dirname(nested), { recursive: true });
+    renameSync(site, nested);
+    site = nested;
+    vi.stubEnv("MEDIA_SITE", site);
     const g = (...args: string[]) =>
-      execFileSync("git", ["-C", site, ...args], { stdio: "ignore" });
+      execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
     g("init", "-q", "-b", "main");
+    // The clone is its own origin, so origin's tags are the ones here.
+    g("remote", "add", "origin", root);
     g("config", "user.email", "t@example.com");
     g("config", "user.name", "T");
     putRecord(site, ANT, {
@@ -158,6 +230,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     g("add", "-A");
     g("commit", "-q", "-m", "one");
     g("tag", "-a", "v9", "-m", "v9");
+    g("fetch", "-q", "origin");
     putRecord(site, ANT, {
       kind: "album",
       next: 3,
@@ -169,7 +242,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       imageFile(`${ANT}/01`, "0123abcd", 480),
       imageFile(`${ANT}/02`, "0123abcd", 480),
     ]);
-    expect(releasesOf(siteGit).map((r) => r.tag)).toEqual(["v9"]);
+    expect(releasesOf(siteGit)?.map((r) => r.tag)).toEqual(["v9"]);
   });
 });
 
@@ -186,7 +259,8 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     host(imageFile(`${ANT}/02`, "0123abcd", 480));
     const stray = host(imageFile(`${ANT}/01`, "deadbeef", 480));
     const old = host("lab/projects/bench/01/v-1.pdf");
-    const r = await upkeep("hosts", [], {}, noGit);
+    const git = fakeGit({ v1: { at: NOW - DAY, files: MAIN } });
+    const r = await upkeep("hosts", [], {}, git);
     expect(r.code).toBe(1);
     expect(r.out).toContain(
       `missing  ${ANT} 02 IMG_0002.jpg (2 copies): put it back with media sync <its folder> --to ${ANT}`,
@@ -195,13 +269,13 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(r.out).toContain(`stray    ${old}`);
     expect(r.out).toContain("1 item checked: 1 file missing, 2 stray files.");
 
-    const one = await upkeep("hosts", [ANT], { "delete-stray": true }, noGit, true);
+    const one = await upkeep("hosts", [ANT], { "delete-stray": true }, git, true);
     expect(one.out).toContain("1 deleted");
     expect(hosted(stray)).toBe(false);
     expect(hosted(old)).toBe(true);
-    expect(
-      (await upkeep("hosts", [ANT], { "delete-stray": true }, noGit, false)).out,
-    ).not.toContain("deleted");
+    expect((await upkeep("hosts", [ANT], { "delete-stray": true }, git, false)).out).not.toContain(
+      "deleted",
+    );
   });
 
   test("keeps strays a recent release uses, and refuses to judge before records existed", async () => {
@@ -245,6 +319,7 @@ describe("media catalog hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     rmSync(join(bucket, keys.size("lee", "crop", "p1")));
     writeFileSync(join(bucket, "galleries/lee/stray.txt"), "x");
     const r = await run(["catalog", "hosts", G]);
+    expect(r.code).toBe(1);
     expect(r.out).toContain(`missing  p1.jpg: put it back with media sync <its folder> --to ${G}`);
     expect(r.out).toContain("stray    galleries/lee/stray.txt");
     expect((await run(["catalog", "hosts", G, "--delete-stray"], false)).out).toContain(
@@ -302,6 +377,10 @@ describe("media catalog clean", { tags: ["smoke"] }, () => {
     expect((await upkeep("clean", [], {}, fakeGit({ v1: { at: NOW } }))).out).toContain(
       "Nothing deleted: release v1 predates",
     );
+    const blind = [noGit, fakeGit({}), fakeGit({ v4: { at: NOW } }, null)];
+    for (const r of await Promise.all(blind.map((g) => upkeep("clean", [], { yes: true }, g))))
+      expect(r.out).toContain("Nothing deleted:");
+    expect(hosted(now)).toBe(true);
   });
 
   test("runs as a command", async () => {

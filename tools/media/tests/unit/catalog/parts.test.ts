@@ -116,7 +116,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       tags: [["ice", 1]],
     });
     expect(albumFacts("iceland", "Iceland", f, 3)).toMatchObject({
-      region: "Americas",
+      region: "Europe",
       place: "Vík and Reykjavík, Iceland",
       year: 2024,
       shown: "2024–25",
@@ -139,6 +139,24 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       cover: "a.jpg",
     });
     expect(folderFacts("/p/x", [])).toMatchObject({ cover: undefined, towns: [] });
+    const later = folderFacts("/p/x", [
+      read("/p/x/a.jpg", { town: "Vik", taken: "2025-01-01 10:00:00" }),
+      read("/p/x/b.jpg", {
+        town: "Vik",
+        country: "Iceland",
+        countryCode: "IS",
+        taken: "2025-01-01 11:00:00",
+      }),
+    ]);
+    expect(later.towns).toEqual([{ town: "Vik", country: "Iceland", code: "IS" }]);
+    expect(albumFacts("x", "X", later, 0)).toMatchObject({ region: "Europe" });
+    // A same-named town in another country lends neither its country nor its code.
+    const two = folderFacts("/p/x", [
+      read("/p/x/a.jpg", { town: "Cambridge", country: "United Kingdom" }),
+      read("/p/x/b.jpg", { town: "Cambridge", country: "United States", countryCode: "US" }),
+      read("/p/x/c.jpg", { town: "Cambridge", countryCode: "GB" }),
+    ]);
+    expect(two.towns).toEqual([{ town: "Cambridge", country: "United Kingdom", code: "GB" }]);
     expect(projectFacts("Desk", f, ["plans"], 2)).toMatchObject({
       order: 3,
       year: 2024,

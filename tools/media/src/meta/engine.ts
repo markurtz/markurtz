@@ -315,6 +315,12 @@ export const planFix = async (
         const z = at ? zoneFor(options.zone, at) : undefined;
         if (z) p.facts.zone = z;
       }
+      // A video that kept only UTC gets its local time now, so the track fit below can move it.
+      const utc = p.facts.taken ? undefined : utcOf(p.unit);
+      if (utc && p.facts.zone) {
+        const local = fromUtc(utc, p.facts.zone);
+        p.facts.taken = options.shiftMs === undefined ? local : shiftLocal(local, options.shiftMs);
+      }
     }
   }
 
@@ -337,7 +343,7 @@ export const planFix = async (
       }
       if (fit.shiftHours !== undefined && options.shiftMs === undefined) {
         const ms = fit.shiftHours * 3_600_000;
-        for (const p of unplaced.filter((u) => u.facts.zone && momentOf(u) !== undefined)) {
+        for (const p of unplaced.filter((u) => u.facts.taken && u.facts.zone)) {
           p.facts.taken = shiftLocal(p.facts.taken as string, ms);
           guess(
             p,

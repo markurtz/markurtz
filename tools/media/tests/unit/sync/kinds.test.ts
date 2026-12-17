@@ -94,7 +94,7 @@ describe("PDF covers and downloads", { tags: ["sanity"] }, () => {
     const d = scratch();
     const file = pdf(d, "a.pdf");
     expect(drawCover(file, d, "darwin")).toBe(join(d, "cover.png"));
-    expect(await makeCover(file)).toMatchObject({ width: 300, height: 400 });
+    expect(await makeCover(file, d)).toMatchObject({ width: 300, height: 400 });
     vi.stubEnv("MEDIA_PDFTOPPM", join(d, "nothing-here"));
     expect(() => drawCover(file, d, "linux")).toThrow(/could not draw .*a\.pdf's first page/);
   });

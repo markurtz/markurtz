@@ -8,7 +8,7 @@
  * @module
  */
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
@@ -152,26 +152,49 @@ export const fromNeighbors = (
   };
 };
 
+let probeFile: string | undefined;
+
+/**
+ * The small file every question to the geolocation database goes through: written once per run,
+ * never rewritten while exiftool may be reading it, and deleted when the run ends.
+ */
+const probe = (): string => {
+  if (probeFile === undefined) {
+    const dir = mkdtempSync(join(tmpdir(), "media-geo-"));
+    /* v8 ignore next -- runs as the process exits */
+    process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+    probeFile = join(dir, "probe.txt");
+    writeFileSync(probeFile, "probe\n");
+  }
+  return probeFile;
+};
+
 /** Asks exiftool's geolocation database, with a small file to ask through. */
 export class Gazetteer {
   private readonly tool: ExifTool;
-  private readonly cache = new Map<string, Town | undefined>();
-  private probe: string | undefined;
+  private readonly cache = new Map<string, Promise<Town | undefined>>();
 
   constructor(tool: ExifTool) {
     this.tool = tool;
   }
 
-  private async ask(query: string): Promise<Town | undefined> {
-    if (this.cache.has(query)) return this.cache.get(query);
-    this.probe ??= join(mkdtempSync(join(tmpdir(), "media-geo-")), "probe.txt");
-    writeFileSync(this.probe, "probe\n");
+  /** One question, asked once: the same one asked again, even meanwhile, shares the answer. */
+  private ask(query: string): Promise<Town | undefined> {
+    let answer = this.cache.get(query);
+    if (!answer) {
+      answer = this.lookUp(query);
+      this.cache.set(query, answer);
+    }
+    return answer;
+  }
+
+  private async lookUp(query: string): Promise<Town | undefined> {
     const [row = {}] = await this.tool.json<Record<string, unknown>>([
       "-n",
       "-api",
       `geolocation=${query}`,
       "-Geolocation*",
-      this.probe,
+      probe(),
     ]);
     const s = (k: string): string | undefined =>
       typeof row[k] === "string" && row[k] !== "" ? (row[k] as string) : undefined;
@@ -191,7 +214,6 @@ export class Gazetteer {
           ...(pos?.length === 2 ? { at: { lat: pos[0] as number, lon: pos[1] as number } } : {}),
         }
       : undefined;
-    this.cache.set(query, town);
     return town;
   }
 

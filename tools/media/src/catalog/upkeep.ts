@@ -86,17 +86,15 @@ export interface Release {
   readonly at: number;
 }
 
-/** Every release tag (`v…`), oldest first. */
-export const releasesOf = (git: Git): Release[] =>
-  (
-    git([
-      "for-each-ref",
-      "refs/tags/v*",
-      "--sort=creatordate",
-      "--format=%(refname:short) %(creatordate:unix)",
-    ]) ?? ""
-  )
-    .split("\n")
+/** Every release tag (`v…`), oldest first; undefined when git can't list them. */
+export const releasesOf = (git: Git): Release[] | undefined =>
+  git([
+    "for-each-ref",
+    "refs/tags/v*",
+    "--sort=creatordate",
+    "--format=%(refname:short) %(creatordate:unix)",
+  ])
+    ?.split("\n")
     .filter(Boolean)
     .map((line) => {
       const [tag, at] = line.split(" ");
@@ -122,14 +120,18 @@ export const keptReleases = (releases: readonly Release[], now: number): Release
 export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   const prefix = (git(["rev-parse", "--show-prefix"]) ?? "").trim();
   const dir = `${prefix}${RECORDS_DIR}`;
-  const files = (git(["ls-tree", "-r", "--name-only", ref, "--", dir]) ?? "")
-    .split("\n")
-    .filter((f) => f.endsWith(".yaml"));
+  // --full-tree: git runs in the site's folder, and the records' path is from the repository's top.
+  const listed = git(["ls-tree", "-r", "--full-tree", "--name-only", ref, "--", dir]);
+  if (listed === undefined) throw new Error(`git can't list the media records at ${ref}`);
+  const files = listed.split("\n").filter((f) => f.endsWith(".yaml"));
   if (!files.length) return undefined;
   return keysOf(
     files.map((f) => {
+      const body = git(["show", `${ref}:${f}`]);
+      // A record git lists but can't read would hide the files it names: never guess.
+      if (body === undefined) throw new Error(`git can't read ${f} at ${ref}`);
       // Read loosely: an older release's records may lack fields the schema wants today.
-      const record = parse(git(["show", `${ref}:${f}`]) ?? "") as Pick<MediaRecord, "files"> | null;
+      const record = parse(body) as Pick<MediaRecord, "files"> | null;
       return {
         path: f.slice(dir.length + 1, -".yaml".length),
         record: { files: record?.files ?? [] },
@@ -138,17 +140,81 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   );
 };
 
+/** A ref's short name: main for origin's main as either side names it, else the tag. */
+const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes\/origin|tags)\//, "");
+
+/** Refs as `<object id> <ref>` lines, by short name. */
+const refIds = (lines: string): Map<string, string> =>
+  new Map(
+    lines
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [id, ref] = line.split(/\s+/);
+        return [shortRef(ref as string), id as string];
+      }),
+  );
+
+/**
+ * Where this clone's origin/main and release tags differ from origin's, by name; undefined when
+ * either side can't be listed.
+ */
+export const staleRefs = (git: Git): string[] | undefined => {
+  const there = git(["ls-remote", "--refs", "origin", "refs/heads/main", "refs/tags/v*"]);
+  const here = git([
+    "for-each-ref",
+    "--format=%(objectname) %(refname)",
+    "refs/remotes/origin/main",
+    "refs/tags/v*",
+  ]);
+  if (there === undefined || here === undefined) return undefined;
+  const a = refIds(there);
+  const b = refIds(here);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).toSorted();
+};
+
 /** What the host must keep: the keys in use, or why that can't be told. */
 export type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
 
-/** The keys the current records, main's records and the kept releases use. */
+/**
+ * The keys the current records, main's records and the kept releases use.
+ *
+ * It fails closed: with no repository, a main or release tags that aren't origin's (a stale or
+ * shallow clone, tags not fetched or made here, origin out of reach), or no main with records, what
+ * is in use can't be told, and nothing may be deleted.
+ */
 export const inUse = (git: Git, now: number): InUse => {
+  if (git(["rev-parse", "--git-dir"]) === undefined)
+    return { unknown: "the site's folder is not a git repository git can read" };
+  // A stale main misses what the dev site shows; a missing, extra or moved tag changes which
+  // releases are kept. So this clone's main and release tags must be origin's, exactly.
+  const stale = staleRefs(git);
+  if (stale === undefined)
+    return {
+      unknown:
+        "git can't compare this clone's main and release tags with origin's; try again online",
+    };
+  if (stale.length)
+    return {
+      unknown: `this clone's ${stale.join(", ")} differ from origin's; run git fetch origin --tags --force, and delete release tags origin doesn't have`,
+    };
   const used = keysOf(allRecords());
-  for (const ref of ["origin/main", "main"]) {
+  let main = false;
+  for (const [ref, full] of [
+    ["origin/main", "refs/remotes/origin/main"],
+    ["main", "refs/heads/main"],
+  ] as const) {
+    // A ref this clone doesn't have is skipped; one it has must be read, even if its commit is gone.
+    if (git(["show-ref", "--verify", "--quiet", full]) === undefined) continue;
     const at = keysAt(git, ref);
     if (at) for (const k of at) used.add(k);
+    main ||= at !== undefined;
   }
-  for (const r of keptReleases(releasesOf(git), now)) {
+  if (!main) return { unknown: "neither origin/main nor main has media records here; fetch main" };
+  const releases = releasesOf(git);
+  if (!releases?.length)
+    return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
+  for (const r of keptReleases(releases, now)) {
     const at = keysAt(git, r.tag);
     if (!at)
       return {
@@ -201,7 +267,7 @@ const galleryHosts = async (ctx: Context): Promise<number> => {
     `${path}: ${count(gallery.photos.length, "photo")}, ${missing.length} missing files, ${count(strays.length, "stray file")}.`,
   );
   output.result({ path, missing: missing.map((p) => p.file), strays });
-  return EXIT.ok;
+  return missing.length ? EXIT.failed : EXIT.ok;
 };
 
 const hostsRun = async (ctx: Context, git: Git = siteGit, now = Date.now()): Promise<number> => {
