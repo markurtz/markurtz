@@ -13,16 +13,24 @@
  * @module
  */
 
-import { statSync } from "node:fs";
 import { Hono } from "hono";
 import { z } from "zod";
-import { mergeTags, renameTag, retireTags, type TagChange } from "../catalog/tags.ts";
+import {
+  mergeTags,
+  renameTag,
+  retireTags,
+  type Tag,
+  type TagChange,
+  tagText,
+} from "../catalog/tags.ts";
 import {
   type EditPlan,
   type EditResult,
   type FileEdit,
   planEdits,
   type Stamp,
+  stampOf,
+  unchangedSince,
   writeEdits,
 } from "../meta/edit.ts";
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
@@ -31,7 +39,14 @@ import { InputError, type Job } from "../shared/job.ts";
 import { logWrite, markUndone, readLog, undoable } from "./log.ts";
 import { readLibrary } from "./library.ts";
 import { type AppContext, checked, inLibrary } from "./server.ts";
-import { changeTitle, picturesIn, type TagChangeInput, tagEdits, tagsOf } from "./tags.ts";
+import {
+  changeOf,
+  changeTitle,
+  picturesIn,
+  type TagChangeInput,
+  tagEdits,
+  tagsOf,
+} from "./tags.ts";
 
 /** How many previews the server keeps; older ones must be previewed again. */
 export const KEEP_PREVIEWS = 50;
@@ -131,27 +146,18 @@ export const editsOf = (
 const stampsNow = (files: readonly string[]): Map<string, Stamp> =>
   new Map(
     files.flatMap((f) => {
-      const s = statOf(f);
+      const s = stampOf(f);
       return s ? [[f, s] as const] : [];
     }),
   );
-
-/** A file's size and modified time, or nothing for one that's gone. */
-const statOf = (file: string): Stamp | undefined => {
-  try {
-    const { size, mtimeMs } = statSync(file);
-    return { size, mtimeMs };
-  } catch {
-    return undefined;
-  }
-};
 
 /** Runs a catalog tag change, or nothing when the records don't have its tags. */
 const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined => {
   try {
     if (input.verb === "rename")
       return renameTag(input.tags[0] as string, input.into as string, job);
-    if (input.verb === "merge") return mergeTags(input.tags, input.into as string, job);
+    if (input.verb === "merge")
+      return mergeTags(input.tags, tagText(changeOf(input).into as Tag), job);
     return retireTags(input.tags, job);
   } catch (error) {
     // Tags only in files, not yet in any record, change in the files alone.
@@ -261,14 +267,7 @@ export const editApiOf = (ctx: AppContext) => {
         const { accept } = c.req.valid("json");
         const out = await ctx.jobs.run(preview.title, async (job) => {
           if (preview.kind === "fix") {
-            const moved = [...preview.stamps].filter(([f, s]) => {
-              const now = statOf(f);
-              return !now || now.size !== s.size || now.mtimeMs !== s.mtimeMs;
-            });
-            if (moved.length)
-              throw new InputError(
-                `changed since the preview, so nothing was written: ${moved.map(([f]) => f).join(", ")}`,
-              );
+            unchangedSince(preview.stamps);
             const confirm = confirmOf(preview.result.changes);
             const edits = editsOf(preview.result.changes, accept ?? confirm, confirm);
             if (!edits.length) throw new InputError("accept a change to write");

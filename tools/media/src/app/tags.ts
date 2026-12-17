@@ -123,6 +123,11 @@ export interface TagChangeInput {
   readonly into?: string;
 }
 
+/** Whether a typed tag starts with its group, as `what|Animals` does. */
+const grouped = (word: string): boolean =>
+  word.includes("|") &&
+  TAG_GROUPS.some((g) => g === word.slice(0, word.indexOf("|")).trim().toLowerCase());
+
 /**
  * The tags a change takes away and the one they become.
  *
@@ -141,7 +146,7 @@ export const changeOf = (input: TagChangeInput): { from: Tag[]; into?: Tag } => 
   const into =
     input.verb === "rename"
       ? { group, name: newName(from[0] as Tag, word) }
-      : tagOf(word.includes("|") ? word : `${group}|${word}`);
+      : tagOf(grouped(word) ? word : `${group}|${word}`);
   if (into.group !== group) throw new InputError(`a ${input.verb} keeps tags in their group`);
   return { from, into };
 };

@@ -181,13 +181,25 @@ const withoutTags = (facts: Facts, tags: readonly TagSpec[]): Facts => {
 };
 
 /** A file's size and modified time, or nothing for one that's gone. */
-const stampOf = (file: string): Stamp | undefined => {
-  try {
-    const s = statSync(file);
-    return { size: s.size, mtimeMs: s.mtimeMs };
-  } catch {
-    return undefined;
-  }
+export const stampOf = (file: string): Stamp | undefined => {
+  const s = statSync(file, { throwIfNoEntry: false });
+  return s && { size: s.size, mtimeMs: s.mtimeMs };
+};
+
+/**
+ * Refuses a write when a file changed since it was previewed.
+ *
+ * @throws InputError naming each file that did.
+ */
+export const unchangedSince = (stamps: ReadonlyMap<string, Stamp>): void => {
+  const moved = [...stamps].filter(([file, s]) => {
+    const now = stampOf(file);
+    return !now || now.size !== s.size || now.mtimeMs !== s.mtimeMs;
+  });
+  if (moved.length)
+    throw new InputError(
+      `changed since the preview, so nothing was written: ${moved.map(([f]) => f).join(", ")}`,
+    );
 };
 
 /**
@@ -276,14 +288,7 @@ export const writeEdits = async (
   edit: EditPlan,
   job: Job = {},
 ): Promise<EditResult> => {
-  const moved = [...edit.stamps].filter(([file, s]) => {
-    const now = stampOf(file);
-    return !now || now.size !== s.size || now.mtimeMs !== s.mtimeMs;
-  });
-  if (moved.length)
-    throw new InputError(
-      `changed since the preview, so nothing was written: ${moved.map(([f]) => f).join(", ")}`,
-    );
+  unchangedSince(edit.stamps);
   const { plan } = edit;
   const dryRun = job.dryRun === true;
   const { written, failed } = dryRun

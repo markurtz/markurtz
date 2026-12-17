@@ -17,7 +17,7 @@ import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { CAMERA, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
+import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 
 const KEY = "launch-key";
@@ -97,7 +97,7 @@ const pictures = async (): Promise<[string, string]> => [
     {
       ...CAMERA,
       "ExifIFD:DateTimeOriginal": "2024:12:24 11:00:00",
-      "XMP-lr:HierarchicalSubject": ["Who|Ana", "What|Animals|Seals"],
+      "XMP-lr:HierarchicalSubject": ["Who|Ana", "Who|Ben", "What|Animals|Seals"],
       "XMP-plus:ModelReleaseStatus#": "MR-UMR",
     },
     { color: "#202020" },
@@ -143,6 +143,13 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       "Words was undone already",
     );
     expect((await ask("/api/log/nope/undo", {})).status).toBe(400);
+    // A write that changes nothing isn't logged.
+    const same = await ask("/api/edits", {
+      title: "Same",
+      edits: [{ files: [a], set: { title: "Old" } }],
+    });
+    expect(same.json.changes).toEqual([]);
+    expect((await ask(`/api/previews/${same.json.id}/write`, {})).json).not.toHaveProperty("log");
   });
 
   test("refuses files outside the library, and bad values", async () => {
@@ -159,13 +166,16 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
 
   test("keeps the newest previews only", async () => {
     const [a] = await pictures();
-    const ids: string[] = [];
-    for (let i = 0; i <= KEEP_PREVIEWS; i += 1)
-      // oxlint-disable-next-line no-await-in-loop -- one preview after another
-      ids.push(
-        (await ask("/api/edits", { title: "T", edits: [{ files: [a], set: { alt: `${i}` } }] }))
-          .json.id,
-      );
+    // Previews are numbered as they are kept, and the lowest number goes first.
+    const ids = (
+      await Promise.all(
+        Array.from({ length: KEEP_PREVIEWS + 1 }, (_, i) =>
+          ask("/api/edits", { title: "T", edits: [{ files: [a], set: { alt: `${i}` } }] }),
+        ),
+      )
+    )
+      .map((r) => Number(r.json.id))
+      .toSorted((x, y) => x - y);
     expect((await ask(`/api/previews/${ids[0]}/write`, {})).status).toBe(400);
     expect((await ask(`/api/previews/${ids.at(-1)}/write`, {})).json.written).toBe(1);
   });
@@ -214,6 +224,7 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(editsOf(changes, ["k1", "k2", "k3"], keys)).toEqual([
       { files: ["a.jpg"], set: { zone: "-03:00" }, clear: ["town"] },
     ]);
+    expect(editsOf(changes, ["k2"], keys)).toEqual([{ files: ["a.jpg"], clear: ["town"] }]);
   });
 
   test("finds towns", async () => {
@@ -232,8 +243,14 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       { tag: "Animals|Seals", pictures: 2 },
       { tag: "Animals|Seals|Harbor", pictures: 1 },
     ]);
-    expect(tags.who.map((t: { tag: string }) => t.tag)).toEqual(["Ana", "Pets", "Pets|Rex"]);
-    expect(tags.people).toEqual([{ who: "Ana", pictures: 2, released: 1, blocked: [a] }]);
+    expect(tags.who.map((t: { tag: string }) => t.tag)).toEqual(["Ana", "Ben", "Pets", "Pets|Rex"]);
+    expect(tags.people).toEqual([
+      { who: "Ana", pictures: 2, released: 1, blocked: [a] },
+      { who: "Ben", pictures: 1, released: 1, blocked: [] },
+    ]);
+    // A PDF is a picture of its own.
+    pdf(join(lib, "trip"), "notes.pdf", { "XMP-lr:HierarchicalSubject": "What|Animals" });
+    expect((await ask("/api/tags")).json.what[0]).toEqual({ tag: "Animals", pictures: 3 });
   });
 
   test("renames a level in every picture and in the records", async () => {
@@ -268,6 +285,26 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await ask("/api/tags/change", { verb: "merge", tags: ["what|x"] })).json.error).toBe(
       "say what the tags go into",
     );
+    // The records' own refusals stand.
+    putRecord(site, "studio/albums/antarctica", {
+      kind: "album",
+      next: 3,
+      files: [
+        imageEntry(1, { tags: { what: ["Animals|Seal"] } }),
+        imageEntry(2, { tags: { what: ["Ice"] } }),
+      ],
+      runs: [],
+    });
+    expect(
+      (await ask("/api/tags/change", { verb: "rename", tags: ["what|Ice"], into: "Animals|Seal" }))
+        .json.error,
+    ).toBe("what|Animals|Seal is a tag already: merge the two instead");
+    const merge = await ask("/api/tags/change", {
+      verb: "merge",
+      tags: ["what|Ice"],
+      into: "Animals|Seal",
+    });
+    expect(merge.json.records).toEqual({ files: 1, items: ["studio/albums/antarctica"] });
   });
 
   test("a change's tags, checked", () => {
@@ -311,7 +348,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
 describe("the job log", { tags: ["sanity"] }, () => {
   test("keeps writes in their library folder, skips a line cut short, and marks undos", () => {
     const d = scratch();
-    const folders = [join(d, "a"), join(d, "b")];
+    const folders = [join(d, "a"), join(d, "b"), join(d, "none")];
     expect(logWrite(folders, { title: "None", files: 0, undo: [] })).toBeUndefined();
     expect(
       logWrite(folders, { title: "Away", files: 1, undo: [{ files: [join(d, "c", "x.jpg")] }] }),
