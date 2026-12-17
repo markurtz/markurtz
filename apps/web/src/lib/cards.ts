@@ -28,7 +28,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { CARD_ART, albumArt, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
