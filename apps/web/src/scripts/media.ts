@@ -21,7 +21,7 @@ const playVideo = (button: HTMLElement): void => {
   ($("iframe", box) as HTMLIFrameElement).focus();
 };
 
-/** Wires videos, copy buttons, printing and film previews. */
+/** Wires videos and copy buttons for the whole document, and this page's film previews. */
 export const initMedia = (): void => {
   document.addEventListener("click", (e) => {
     // A talk card's title plays the card's own video, as its picture does.
@@ -36,10 +36,19 @@ export const initMedia = (): void => {
     const copy = closest(e, "[data-copy]");
     if (copy) void copyText(copy, copy.dataset["copy"] as string);
   });
-  // Film previews on cards load on first hover and play muted while the pointer is over.
+  initHoverplay();
+};
+
+/**
+ * Film previews on cards load on first hover and play muted while the pointer is over. A page a
+ * tab band brings in needs its own cards wired, so this runs again there; a card wired already is
+ * left alone.
+ */
+export const initHoverplay = (): void => {
   for (const lead of $$("[data-hoverplay]")) {
     const video = $<HTMLVideoElement>("video", lead);
-    if (!video) continue;
+    if (!video || lead.dataset["wired"] !== undefined) continue;
+    lead.dataset["wired"] = "";
     const card = lead.closest<HTMLElement>(".gc") ?? lead;
     card.addEventListener("pointerenter", (e) => {
       if (e.pointerType === "touch" || reducedMotion()) return;

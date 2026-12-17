@@ -59,15 +59,39 @@ const load = async (file: string): Promise<void> => {
 };
 
 /**
- * Loads the art runtime if the page shows art and the visitor has not asked for less motion; the
- * runtime starts itself once loaded. A page brought in later by a tab band has new hosts: the
- * runtime looks again, and a host whose subject it never measured keeps its still drawing.
- *
- * @param root Where to look for art.
+ * Shows each host's still drawing where the runtime won't draw: a host it never marked as its own
+ * is marked ready, which lets its still show.
  */
-export const initArt = async (root: ParentNode = document): Promise<void> => {
-  const subjects = [...new Set([...artSubjects(root), ...tabArt(root)])];
-  if (subjects.length === 0 || reducedMotion()) return;
+const showStills = (hosts: Iterable<HTMLElement>): void => {
+  for (const el of hosts) el.dataset["pageArtReady"] ??= "1";
+};
+
+/**
+ * Each page's turn at the runtime, one after another: a page brought in while it loads waits, and
+ * after a load that fails, only the next page in line tries again.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Loads the runtime for the given subjects; it starts itself once its last script has run. */
+const loadRuntime = async (hosts: HTMLElement[], subjects: string[]): Promise<void> => {
+  const { withScript, loadSubjects } = await import("./art-subjects");
+  const drawn = withScript(subjects);
+  if (drawn.length === 0) {
+    showStills(hosts);
+    return;
+  }
+  await load("art-field2.js");
+  await loadSubjects(drawn);
+  await load("art-motion.js");
+  await load("art-page.js");
+};
+
+/** Starts the runtime on a page: loads it the first time, else has it look again. */
+const startArt = async (
+  root: ParentNode,
+  hosts: HTMLElement[],
+  subjects: string[],
+): Promise<void> => {
   const art = window as ArtWindow;
   if (art.PageArt) {
     const known = art.SUBJ ?? {};
@@ -76,11 +100,28 @@ export const initArt = async (root: ParentNode = document): Promise<void> => {
     art.PageArt.init();
     return;
   }
-  const { withScript, loadSubjects } = await import("./art-subjects");
-  const drawn = withScript(subjects);
-  if (drawn.length === 0) return;
-  await load("art-field2.js");
-  await loadSubjects(drawn);
-  await load("art-motion.js");
-  await load("art-page.js");
+  try {
+    await loadRuntime(hosts, subjects);
+  } catch (error) {
+    showStills(hosts);
+    throw error;
+  }
+};
+
+/**
+ * Loads the art runtime if the page shows art and the visitor has not asked for less motion; the
+ * runtime starts itself once loaded. A page brought in later by a tab band has new hosts: the
+ * runtime looks again, once it has loaded if it is still loading, and a host whose subject it never
+ * measured keeps its still drawing. A load that fails leaves every host its still, not a blank.
+ *
+ * @param root Where to look for art.
+ */
+export const initArt = async (root: ParentNode = document): Promise<void> => {
+  const subjects = [...new Set([...artSubjects(root), ...tabArt(root)])];
+  if (subjects.length === 0 || reducedMotion()) return;
+  // This page's own hosts: a tab may bring in another page while the runtime loads.
+  const hosts = [...root.querySelectorAll<HTMLElement>(HOSTS)];
+  const turn = queue.then(async () => startArt(root, hosts, subjects));
+  queue = turn.catch(() => undefined);
+  await turn;
 };

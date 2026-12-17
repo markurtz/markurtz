@@ -4,7 +4,7 @@
 // Videos, copy buttons, printing and film previews: YouTube loads only on play,
 // from the no-cookie domain, and a film preview loads on first hover and never on touch.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { initMedia } from "../../../src/scripts/media";
+import { initHoverplay, initMedia } from "../../../src/scripts/media";
 
 const writeText = vi.fn<(text: string) => Promise<void>>();
 let reduce = false;
@@ -114,6 +114,16 @@ describe("media", { tags: ["sanity"] }, () => {
     point("pointerenter");
     expect(video().hasAttribute("src")).toBe(false);
     expect(play).not.toHaveBeenCalled();
+  });
+});
+
+describe("film previews on a page a tab band brings in", { tags: ["sanity"] }, () => {
+  test("its cards play on hover, and wiring them again doesn't play twice", () => {
+    document.body.innerHTML = `<article class="gc" id="new"><div data-hoverplay><video muted src="/media/y.mp4"></video></div></article>`;
+    initHoverplay();
+    initHoverplay();
+    document.getElementById("new")?.dispatchEvent(new MouseEvent("pointerenter"));
+    expect(play).toHaveBeenCalledOnce();
   });
 });
 

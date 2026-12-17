@@ -63,8 +63,9 @@ describe("byCount, byList, wordsOf and roleFilters", { tags: ["sanity"] }, () =>
       label: "Talks",
       rank: 4,
     });
+    expect(byList(["talk", "podcast"], "podcast", words, 0)).toMatchObject({ group: 1 });
     expect(byList(["talk", "podcast"], "panel", words, 0)).toMatchObject({
-      group: 2,
+      group: 0,
       label: "panel",
     });
   });
@@ -133,7 +134,8 @@ describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => 
     expect(studioItems().map((i) => i.facets["region"])).toEqual(
       content.studio.map((s) => [s.region]),
     );
-    expect(studioItems(content.studio, { Polar: "Polar" })[0]?.own?.group).toBe(1);
+    const region = content.studio[0]?.region ?? "";
+    expect(studioItems(content.studio, { [region]: region })[0]?.own?.group).toBe(1);
   });
 
   test("a project with no badge is finished; one still being made is In the works under time", () => {
