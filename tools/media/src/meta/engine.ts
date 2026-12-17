@@ -10,6 +10,7 @@
 
 import { existsSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { OWNER } from "@markurtz/media-contract/files";
 import type { ExifTool } from "../shared/exiftool.ts";
 import type { Progress } from "../shared/output.ts";
 import {
@@ -53,9 +54,6 @@ import {
   zoneOf,
 } from "./times.ts";
 import { writesFor } from "./write.ts";
-
-/** Who a PDF with no author is by. */
-export const OWNER = "Mark Kurtz";
 
 /** The kinds of fix `--only` picks from. */
 export const FIX_KINDS = ["times", "places", "tags", "words", "format"] as const;
