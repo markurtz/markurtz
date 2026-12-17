@@ -158,7 +158,3 @@ export const joinTracks = (tracks: readonly Track[]): Track => ({
   points: tracks.flatMap((t) => t.points).toSorted((a, b) => a.at - b.at),
   zones: tracks.flatMap((t) => t.zones).toSorted((a, b) => a.from - b.from),
 });
-
-/** The UTC offset the phone kept at an instant, in minutes; nothing outside every segment. */
-export const zoneAt = (track: Track, when: number): number | undefined =>
-  track.zones.find((z) => z.from <= when && when <= z.to)?.minutes;

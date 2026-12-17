@@ -394,6 +394,20 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(changesOf(await fix(files), "IMG_0101.jpg").zone).toBeUndefined();
   });
 
+  test("only a place a file knows, or the track gives it, is lent on", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "IMG_0100.jpg", { ...CAMERA, ...time("2024:12:24 08:00:00"), ...ushuaia }),
+      await picture(d, "IMG_0109.jpg", { ...CAMERA, ...time("2024:12:24 20:00:00") }),
+      await picture(d, "IMG_0118.jpg", { ...CAMERA, ...time("2024:12:25 08:00:00") }),
+    ];
+    const plan = await fix(files, { near: { ms: 60_000, meters: 2000, files: 10 } });
+    // 0109 is 9 files from 0100, so it takes its place; 0118 is 9 from 0109 alone, a guess.
+    expect(changesOf(plan, "IMG_0109.jpg").lat).toBe("-54.8");
+    expect(changesOf(plan, "IMG_0118.jpg").lat).toBeUndefined();
+    expect(plan.conflicts).toEqual([]);
+  });
+
   test("a zone from the Timeline's offsets, and clocks set by a pair of photos", async () => {
     const d = scratch();
     const timeline = {
@@ -469,9 +483,22 @@ describe("rounds", { tags: ["sanity"] }, () => {
     const never = new Settle();
     expect(
       await inRounds(async (n, fallback) => (runs.push([n, fallback]), true), true, never),
-    ).toBe(MAX_ROUNDS);
-    expect(runs).toHaveLength(MAX_ROUNDS);
-    expect(never.conflicts[0]?.fact).toBe("rounds");
+    ).toBe(MAX_ROUNDS * 2);
+    // The fallback gets rounds of its own, even when the rounds before it never settled.
+    expect(runs.filter(([, fallback]) => fallback)).toHaveLength(MAX_ROUNDS);
+    expect(never.conflicts.map((c) => c.fact)).toEqual(["rounds"]);
+    // Settling on the last round is no conflict, and the fallback still runs after it.
+    const late = new Settle();
+    const went: boolean[] = [];
+    expect(
+      await inRounds(
+        async (n, fallback) => (went.push(fallback), !fallback && n < MAX_ROUNDS),
+        true,
+        late,
+      ),
+    ).toBe(MAX_ROUNDS + 1);
+    expect(went.at(-1)).toBe(true);
+    expect(late.conflicts).toEqual([]);
     const calm = new Settle();
     const seen: boolean[] = [];
     expect(await inRounds(async (_n, fallback) => (seen.push(fallback), false), true, calm)).toBe(

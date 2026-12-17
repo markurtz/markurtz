@@ -11,7 +11,7 @@
 import { readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { existing, withExifTool } from "../shared/run.ts";
-import { readFiles, shown } from "./engine.ts";
+import { readFiles } from "./engine.ts";
 import { FACT_NAMES, factText, type Read } from "./facts.ts";
 import { gather, kindOf, stemOf } from "./files.ts";
 
@@ -30,7 +30,7 @@ const partners = (file: string): string[] => {
 
 /** One file's facts as a JSON-ready object. */
 export const describe = (r: Read): Record<string, unknown> => ({
-  file: shown(r.info.file),
+  file: r.info.file,
   kind: r.info.kind,
   type: r.info.type,
   camera:
@@ -39,10 +39,8 @@ export const describe = (r: Read): Record<string, unknown> => ({
       : [r.info.make, r.info.model].filter(Boolean).join(" ") || undefined,
   lens: r.info.lens,
   serial: r.info.serial,
-  sidecar: r.info.sidecar ? shown(r.info.sidecar) : undefined,
-  pairs: partners(r.info.file)
-    .filter((f) => kindOf(f) !== "sidecar")
-    .map(shown),
+  sidecar: r.info.sidecar,
+  pairs: partners(r.info.file).filter((f) => kindOf(f) !== "sidecar"),
   facts: Object.fromEntries(
     FACT_NAMES.filter((f) => factText(r.facts, f) !== "").map((f) => [
       f,
@@ -63,6 +61,6 @@ export const showFiles = async (
   return withExifTool(async (tool) => {
     const { reads } = await readFiles(tool, files);
     const read = new Set(reads.map((r) => r.info.file));
-    return { files: reads.map(describe), skipped: files.filter((f) => !read.has(f)).map(shown) };
+    return { files: reads.map(describe), skipped: files.filter((f) => !read.has(f)) };
   });
 };

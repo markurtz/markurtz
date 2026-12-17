@@ -4,23 +4,31 @@
 // Syncing, on a scratch copy of the site's content, uploading to its local media folder: the plan
 // first, then sending it.
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
+import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
-import { readSettings, SETTINGS_FILE, writeSettings } from "../../../src/sync/settings.ts";
+import {
+  readSettings,
+  SETTINGS_FILE,
+  settingsFor,
+  writeSettings,
+} from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -28,12 +36,13 @@ import {
   photo,
   raw,
   scratch,
+  tag,
   tagsOf,
   video,
   type Tags,
 } from "../../helpers/media.ts";
 import { content, putRecord, siteCopy } from "../../helpers/site.ts";
-import { refused, syncNow } from "../../helpers/sync.ts";
+import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 
 let site = "";
 
@@ -467,6 +476,68 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     stop.abort(new Error("stopped"));
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
+
+  test("folders that go to one item go together, by one rule", async () => {
+    const d = await folder();
+    const day2 = join(d, "Day 2");
+    mkdirSync(day2);
+    await photo(day2, "e.jpg", good("2024:12:29 09:00:00"), { color: "#555555" });
+    putRecord(site, ANT, { kind: "album" });
+    // Day 2 has no file of its own, so it takes the folder above's, skip included.
+    writeSettings(d, { to: [{ item: ANT }], skip: ["e.jpg"] });
+    expect(settingsFor(day2)).toEqual(readSettings(d));
+    expect((await planSync([day2])).items).toEqual([]);
+    writeSettings(d, { to: [{ item: ANT }], skip: [] });
+    const { plan, results } = await syncNow([d]);
+    expect(plan.items).toHaveLength(1);
+    expect(only(plan).counts).toEqual({ new: 4 });
+    expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
+    expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
+    writeSettings(day2, { to: [{ item: ANT, select: "every file" }], skip: [] });
+    await refused(planSync([d]), "both go to studio/albums/antarctica by different rules");
+  });
+
+  test("a folder's skip holds when the run names the item", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    writeSettings(d, { to: [], skip: ["a.jpg"] });
+    expect(only(await planSync([d], { to: ANT })).steps.map((x) => x.name)).not.toContain("a.jpg");
+  });
+
+  test("two folders an item already holds, planned apart, are refused", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    await syncNow([d], { to: ANT });
+    const copy = join(scratch(), "Copy");
+    cpSync(d, copy, { recursive: true });
+    expect((await planSync([copy])).items.map((p) => p.path)).toEqual([ANT]);
+    await refused(planSync([d, copy]), "both go to studio/albums/antarctica");
+  });
+
+  test("sends only what the preview saw", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const a = join(d, "a.jpg");
+    expect(plan.stamps[a]).toMatch(/^\d+ /);
+    utimesSync(a, new Date(), new Date(Date.now() + 60_000));
+    await refused(sendSync(plan), `changed since the preview, so nothing was sent: ${a}`);
+    const again = await planSync([d], { to: ANT });
+    putRecord(site, ANT, { kind: "album", draft: false });
+    await refused(sendSync(again), `record ${ANT}`);
+  });
+
+  test("checks model releases again as it sends, whatever the plan says", async () => {
+    const d = await folder();
+    tag(join(d, "a.jpg"), { "XMP-lr:HierarchicalSubject": "who|Ana" });
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    expect(only(plan).blocked).toBe("release");
+    const { blocked: _blocked, ...unblocked } = only(plan);
+    const [sent] = await sendSync({ ...plan, items: [unblocked] });
+    expect(sent).toMatchObject({ sent: 0, written: false });
+    expect(readRecord(ANT)?.files).toEqual([]);
+  });
 });
 
 /** Every file on the local host under an item, of any kind. */
@@ -704,7 +775,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(strict.albumFacts).toEqual({});
 
     // Taking out the only R6 picture takes the R6 off the album's facts.
-    const removed = await removeFiles(ANT, ["3"]);
+    const removed = await previewed(
+      (job) => removeFiles(ANT, ["3"], job),
+      (preview) => preview.removed,
+    );
     expect(removed.albumFacts).toMatchObject({ camera: "EOS R5 Mark II and Google Pixel 9 Pro" });
     expect(record(ANT).runs[0]).toMatchObject({
       command: "media app: remove",
@@ -735,7 +809,14 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(record(ANT).files).toHaveLength(3);
 
-    expect((await removeFiles(ANT, ["02", "C.JPG", "2"])).removed).toEqual([2, 3]);
+    expect(
+      (
+        await previewed(
+          (job) => removeFiles(ANT, ["02", "C.JPG", "2"], job),
+          (preview) => preview.removed,
+        )
+      ).removed,
+    ).toEqual([2, 3]);
     const r = record(ANT);
     expect(r.files.map((f) => f.n)).toEqual([1]);
     expect(r.cover).toBeUndefined();
@@ -750,12 +831,18 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     await refused(removeFiles("studio/albums/empty", ["1"]), "its files are none yet");
 
     setItem(ANT, { cover: 1 });
-    await removeFiles(ANT, ["1"]);
+    await previewed(
+      (job) => removeFiles(ANT, ["1"], job),
+      (preview) => preview.removed,
+    );
     putRecord(site, ANT, { ...record(ANT), order: "time", list: undefined });
     expect((await syncNow([d], { to: ANT })).results[0]).toMatchObject({ sent: 3 });
     expect(record(ANT).files.map((f) => f.n)).toEqual([4, 5, 6]);
     setItem(ANT, { cover: 6 });
-    await removeFiles(ANT, ["4"]);
+    await previewed(
+      (job) => removeFiles(ANT, ["4"], job),
+      (preview) => preview.removed,
+    );
     expect(record(ANT)).toMatchObject({ cover: 6 });
     expect(record(ANT).list).toBeUndefined();
   });

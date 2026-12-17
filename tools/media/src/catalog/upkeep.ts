@@ -35,7 +35,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
-import { byOf, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { withExifTool } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
@@ -294,6 +294,7 @@ const galleryHosts = async (word: string, strays: boolean, job: Job): Promise<Ho
     .filter((m) => m.keys.length);
   const found = galleryStrays(gallery, files);
   const deletes = strays && found.length && job.dryRun !== true;
+  if (deletes) confirmed(job, found, true);
   if (deletes) await pool(found, 4, (k) => client.storage.delete(k));
   return {
     host: client.name,
@@ -340,6 +341,7 @@ export const checkHosts = async (
   if (strays.length && deleteStray) {
     if ("unknown" in use) throw new InputError(`can't delete stray files: ${use.unknown}`);
     if (job.dryRun !== true) {
+      confirmed(job, strays, true);
       await pool(strays, 4, (k) => storage.delete(k));
       deleted = strays.length;
     }
@@ -379,6 +381,7 @@ export const cleanHosts = async (
   if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
   const old = (await publicFiles(storage)).filter((k) => !use.keys.has(k));
   if (!old.length || job.dryRun === true) return { host: storage.name, old, deleted: 0 };
+  confirmed(job, old, true);
   await pool(old, 4, (k) => storage.delete(k));
   return { host: storage.name, old, deleted: old.length };
 };
@@ -468,6 +471,10 @@ export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled>
     return out;
   });
   const items = changed.map((c) => ({ path: c.path, added: c.notes }));
+  confirmed(
+    job,
+    items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`)),
+  );
   if (!changed.length || job.dryRun === true) return { items, written: false };
   for (const c of changed) writeRecord(c.path, withRun(c.record, byOf(job, "fill"), c.notes));
   return { items, written: true };

@@ -68,7 +68,7 @@ describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () =>
       }
       expect(status).not.toBe(200);
     } finally {
-      await removeItem(path, DEV);
+      await removeItem(path, { ...DEV, confirm: [path] });
     }
     expect(await client.storage.list(`galleries/${id}/`)).toEqual([]);
   }, 300_000);

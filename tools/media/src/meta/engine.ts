@@ -9,7 +9,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { OWNER } from "@markurtz/media-contract/files";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { InputError, type Job, stepper } from "../shared/job.ts";
@@ -330,9 +330,6 @@ const fitTrack = (
 const inScope = (only: ReadonlySet<FixKind>): Set<Fact> =>
   new Set([...only].flatMap((k) => FACTS_OF[k]));
 
-/** A path as the app shows it: whole, so a file in any folder of the library is named exactly. */
-export const shown = (file: string): string => resolve(file);
-
 /** The camera a unit's files came from: its serial, else its make and model. */
 export const cameraKey = (p: Planned): string | undefined => {
   const raw = p.unit.members.find((m) => m.info.serial ?? m.info.model)?.info;
@@ -407,8 +404,9 @@ export class Settle {
 }
 
 /**
- * Runs rounds until one changes nothing, up to {@link MAX_ROUNDS}; then, with a fallback, runs
- * more with it until they settle again. Rounds still changing at the end are a conflict.
+ * Runs rounds until one changes nothing, up to {@link MAX_ROUNDS}; then, with a fallback, up to
+ * as many more with it until they settle again. Rounds still changing at the end of either are a
+ * conflict.
  *
  * @param round Runs one round, with or without the fallback, and says whether it changed anything.
  * @returns How many rounds ran.
@@ -418,19 +416,25 @@ export const inRounds = async (
   hasFallback: boolean,
   settle: Settle,
 ): Promise<number> => {
-  let fallback = false;
-  for (let n = 1; n <= MAX_ROUNDS; n += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
-    if (await round(n, fallback)) continue;
-    if (fallback || !hasFallback) return n;
-    fallback = true;
-  }
-  settle.conflicts.push({
-    file: "",
-    fact: "rounds",
-    values: [`still changing after ${MAX_ROUNDS} rounds`],
-  });
-  return MAX_ROUNDS;
+  let n = 0;
+  /** Rounds until one changes nothing: whether they settled. */
+  const until = async (fallback: boolean): Promise<boolean> => {
+    for (let i = 0; i < MAX_ROUNDS; i += 1) {
+      n += 1;
+      // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
+      if (!(await round(n, fallback))) return true;
+    }
+    return false;
+  };
+  const settled = await until(false);
+  const fell = hasFallback ? await until(true) : true;
+  if (!settled || !fell)
+    settle.conflicts.push({
+      file: "",
+      fact: "rounds",
+      values: [`still changing after ${MAX_ROUNDS} rounds`],
+    });
+  return n;
 };
 
 /**
@@ -452,7 +456,7 @@ export const planFix = async (
   const { units, unsure } = pairUp(reads);
   const scope = inScope(options.only);
   const planned: Planned[] = units.map((unit) => ({ unit, facts: merged(unit), guesses: [] }));
-  const lead = (p: Planned): string => shown(p.unit.members[0]?.info.file ?? "");
+  const lead = (p: Planned): string => p.unit.members[0]?.info.file ?? "";
   let round = 0;
   const guess = (p: Planned, facts: string[], reason: string): void => {
     p.guesses.push({ file: lead(p), facts, reason, ...(round ? { round } : {}) });
@@ -527,22 +531,28 @@ export const planFix = async (
         if (options[k] !== undefined) Object.assign(p.facts, { [k]: options[k] });
   }
 
+  // Only a place a file knows itself, or the track gives it, is lent to neighbors: a guess lent
+  // on would spread the same place ever further each round.
+  const known = new Set(timed.filter((p) => p.facts.lat !== undefined));
+
   /** Places from the track, then from file numbers, then from times; the town given last. */
   const placeRound = (fallback: boolean): void => {
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
       const point = at === undefined ? undefined : trackAt(track, at);
-      if (point && set(p, { lat: point.lat, lon: point.lon }))
+      if (point && set(p, { lat: point.lat, lon: point.lon })) {
+        known.add(p);
         guess(p, ["place"], "from the track at its time");
+      }
     }
     const byNumber = new Map<string, Placed[]>();
     for (const p of timed) {
       const n = fileNumberOf(lead(p));
       const cam = cameraKey(p);
-      if (p.facts.lat === undefined || n === undefined || cam === undefined) continue;
+      if (!known.has(p) || n === undefined || cam === undefined) continue;
       byNumber.set(cam, [
         ...(byNumber.get(cam) ?? []),
-        { lat: p.facts.lat, lon: p.facts.lon as number, at: n, name: basename(lead(p)) },
+        { lat: p.facts.lat as number, lon: p.facts.lon as number, at: n, name: basename(lead(p)) },
       ]);
     }
     for (const list of byNumber.values()) list.sort((a, b) => a.at - b.at);
@@ -554,7 +564,7 @@ export const planFix = async (
         guess(p, ["place"], `the same camera's ${lent.reason}`);
     }
     const placed: Placed[] = timed
-      .filter((p) => p.facts.lat !== undefined && momentOf(p) !== undefined)
+      .filter((p) => known.has(p) && momentOf(p) !== undefined)
       .map((p) => ({
         lat: p.facts.lat as number,
         lon: p.facts.lon as number,
@@ -687,7 +697,7 @@ export const clockDrift = (
     const cam = camera && cameraKey(camera);
     if (a === undefined || b === undefined || cam === undefined)
       throw new InputError(
-        `${shown(pair.camera)} and ${shown(pair.phone)} need a time and zone each, and the first its camera, to set a clock by`,
+        `${pair.camera} and ${pair.phone} need a time and zone each, and the first its camera, to set a clock by`,
       );
     out.set(cam, b - a);
   }
@@ -709,7 +719,7 @@ const gapsOf = (p: Planned): Gap | undefined => {
           ...(f.lat === undefined ? ["place"] : f.country ? [] : ["town"]),
           ...(f.alt ? [] : ["alt"]),
         ];
-  return missing.length ? { file: shown(lead.info.file), facts: missing } : undefined;
+  return missing.length ? { file: lead.info.file, facts: missing } : undefined;
 };
 
 /** Turns planned facts into each file's changes and writes. */
@@ -729,7 +739,7 @@ export const finish = (
     if (gap) gaps.push(gap);
     for (const m of p.unit.members) {
       const problem = format ? formatProblem(m.info, exported) : undefined;
-      if (problem) problems.push({ file: shown(m.info.file), problem });
+      if (problem) problems.push({ file: m.info.file, problem });
       const changed = new Set<Fact>(
         [...scope].filter(
           (f) =>
@@ -741,14 +751,14 @@ export const finish = (
         for (const f of FACTS_OF.times.concat(FACTS_OF.places)) changed.delete(f);
       for (const f of changed)
         changes.push({
-          file: shown(m.info.file),
+          file: m.info.file,
           field: f,
           from: factText(m.facts, f),
           to: factText(p.facts, f),
         });
       const fixes = format ? formatFixes(m.info, OWNER) : [];
       for (const x of fixes)
-        changes.push({ file: shown(m.info.file), field: x.field, from: x.from, to: x.to });
+        changes.push({ file: m.info.file, field: x.field, from: x.from, to: x.to });
       const w = writesFor(m.info, p.facts, changed);
       const args = [...w.file, ...fixes.map((x) => x.arg)];
       if (!args.length) continue;
@@ -799,7 +809,7 @@ export const writePlan = async (
     const error = err.split("\n").find((l) => l.startsWith("Error"));
     if (error || !/\b1 image files updated/.test(out)) {
       failed.push({
-        file: shown(file),
+        file: file,
         error: (error ?? (out.trim() || err.trim())).replace(/^Error: /, ""),
       });
       return false;
@@ -811,7 +821,7 @@ export const writePlan = async (
     const ok = await write(w.file, w.args);
     const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
     if (ok && sideOk) written += 1;
-    step(shown(w.file));
+    step(w.file);
   }
   /* oxlint-enable no-await-in-loop */
   return { written, failed };

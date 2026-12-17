@@ -18,7 +18,7 @@ import { InputError, type Job } from "../shared/job.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import { parseRule, passes, type Rule } from "../sync/select.ts";
 import { type FileEdit, planEdits, writeEdits } from "./edit.ts";
-import { type Planned, planFix, readFiles, shown } from "./engine.ts";
+import { type Planned, planFix, readFiles } from "./engine.ts";
 import { type Fact, FACT_NAMES, factText } from "./facts.ts";
 import { gather } from "./files.ts";
 import { type FixInput, fixOptions, type FixResult } from "./fix.ts";
@@ -187,7 +187,7 @@ export const makeSheet = async (
       text: format === "yaml" ? toYaml(rows) : toCsv(rows),
       rows: rows.length,
       items: plan.planned.length,
-      skipped: skipped.map(shown),
+      skipped,
     };
   });
 };

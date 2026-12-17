@@ -21,6 +21,12 @@ export interface Job {
   readonly progress?: (done: number, total: number, label: string) => void;
   /** Stops a long job between steps. */
   readonly signal?: AbortSignal;
+  /**
+   * What the person confirmed, as the job's preview (its `dryRun`) listed it: the files, keys or
+   * changes it named. A job that deletes refuses to run without it, and any job given it refuses
+   * when what it would do now differs, so it does only what was previewed.
+   */
+  readonly confirm?: readonly string[];
 }
 
 /** What a job is recorded as when it doesn't say. */
@@ -31,6 +37,27 @@ export const byOf = (job: Job, what: string): string => job.by ?? `${BY}: ${what
 
 /** A job asked for something that can't be done as asked: the person changes the request. */
 export class InputError extends Error {}
+
+/**
+ * Checks a job against what its preview showed: a dry run, or a run given no `confirm` when it
+ * needn't have one, goes ahead.
+ *
+ * @param now What the job would do now, as its preview lists it.
+ * @param required Whether it must be confirmed (it deletes).
+ * @throws InputError when it must be confirmed and wasn't, or what it would do has changed.
+ */
+export const confirmed = (job: Job, now: readonly string[], required = false): void => {
+  if (job.dryRun === true) return;
+  if (!job.confirm) {
+    if (required)
+      throw new InputError("confirm what this deletes: preview it first and pass back its list");
+    return;
+  }
+  const a = [...job.confirm].toSorted();
+  const b = [...now].toSorted();
+  if (a.length !== b.length || a.some((x, i) => x !== b[i]))
+    throw new InputError("it changed since the preview, so nothing was done: look again");
+};
 
 /** Throws the job's stop reason if it was stopped. */
 export const checkStop = (job: Job): void => job.signal?.throwIfAborted();

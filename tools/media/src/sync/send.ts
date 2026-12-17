@@ -17,7 +17,10 @@
  * @module
  */
 
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { keys } from "@markurtz/media-contract/gallery";
 import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
@@ -39,17 +42,18 @@ import {
   emptyRecord,
   itemOf,
   readRecord,
+  recordPath,
   withRun,
   writeRecord,
 } from "../catalog/records.ts";
 import { TAG_MODES } from "../catalog/set.ts";
-import { shown } from "../meta/engine.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { byOf, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, checkStop, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
+import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
@@ -73,7 +77,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { passes, ruleFor, ruleText } from "./select.ts";
-import { readSettings } from "./settings.ts";
+import { SETTINGS_FILE, settingsFor } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -252,7 +256,37 @@ export interface ItemPlan {
 export interface SyncPlan {
   readonly host: string;
   readonly items: readonly (ItemPlan | GalleryPlan)[];
+  /**
+   * What the plan was made from, as it was: each file's size and modified time, each record's and
+   * each gallery.json's contents. Sending refuses if any changed since.
+   */
+  readonly stamps: Readonly<Record<string, string>>;
 }
+
+/** A text's short fingerprint. */
+const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+/** What each part of a plan was made from, as it is now (see {@link SyncPlan.stamps}). */
+const stampsOf = async (
+  files: readonly string[],
+  items: readonly (ItemPlan | GalleryPlan)[],
+): Promise<Record<string, string>> => {
+  const out: Record<string, string> = {};
+  for (const f of files) {
+    const at = statSync(f, { throwIfNoEntry: false });
+    out[f] = at ? `${at.size} ${at.mtimeMs}` : "gone";
+  }
+  for (const p of items)
+    if (p.kind === "item") {
+      const file = recordPath(p.path);
+      out[`record ${p.path}`] = existsSync(file) ? hashOf(readFileSync(file, "utf8")) : "none";
+    } else {
+      // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
+      const now = await readJson<unknown>(clientFromEnv(p.dev).storage, keys.gallery(p.id));
+      out[`gallery ${p.path}`] = now === undefined ? "none" : hashOf(JSON.stringify(now));
+    }
+  return out;
+};
 
 /** What sending one item did. */
 export interface ItemResult {
@@ -271,15 +305,22 @@ interface Target {
   readonly folderRule?: string;
 }
 
-/** Where a run's files go: everything to the item named, else each folder by its settings. */
+/**
+ * Where a run's files go: everything to the item named, else each folder by its settings (or the
+ * nearest folder above's). A folder's `skip` holds either way. Folders that go to one item go
+ * together, so an item is planned once.
+ *
+ * @throws InputError for folders that send one item different rules.
+ */
 export const targetsOf = (files: readonly string[], to: string | undefined): Target[] => {
-  if (to !== undefined) return [{ files, to: itemOf(to).path }];
   const byFolder = new Map<string, string[]>();
   for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
-  return [...byFolder].flatMap(([folder, own]): Target[] => {
-    const settings = readSettings(folder);
+  const each = [...byFolder].flatMap(([folder, own]): Target[] => {
+    const settings = settingsFor(folder);
     const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
     const left = own.filter((f) => !skip.has(basename(f).toLowerCase()));
+    if (!left.length) return [];
+    if (to !== undefined) return [{ files: left, to: itemOf(to).path }];
     if (!settings?.to.length) return [{ files: left }];
     return settings.to.map((t) =>
       Object.assign(
@@ -288,6 +329,21 @@ export const targetsOf = (files: readonly string[], to: string | undefined): Tar
       ),
     );
   });
+  const out: Target[] = [];
+  for (const t of each) {
+    const same = t.to === undefined ? undefined : out.findIndex((o) => o.to === t.to);
+    if (same === undefined || same < 0) {
+      out.push(t);
+      continue;
+    }
+    const was = out[same] as Target;
+    if (was.folderRule !== t.folderRule)
+      throw new InputError(
+        `${dirname(was.files[0] as string)} and ${dirname(t.files[0] as string)} both go to ${t.to} by different rules: give them one rule, or send them one at a time`,
+      );
+    out[same] = { ...was, files: [...was.files, ...t.files] };
+  }
+  return out;
 };
 
 /** Whether a target is a client gallery. */
@@ -333,7 +389,7 @@ const planItem = async (
       .filter((u) => !takes.includes(u.kind))
       .map(
         (u) =>
-          `${shown(u.file)}: ${/^[aeiou]/.test(item.kind) ? "an" : "a"} ${item.kind} takes no ${KIND_WORDS[u.kind]}, so it stays`,
+          `${u.file}: ${/^[aeiou]/.test(item.kind) ? "an" : "a"} ${item.kind} takes no ${KIND_WORDS[u.kind]}, so it stays`,
       ),
   ].toSorted();
   // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
@@ -446,6 +502,15 @@ export const planSync = async (
   const files = gather(existing(paths));
   if (!files.length) throw new InputError(`no files in ${paths.join(", ")}`);
   const targets = targetsOf(files, input.to);
+  // A gallery's photos are named by the folder that holds them, not a folder above it.
+  for (const t of targets.filter(isGallery)) {
+    const holder = dirname(t.files[0] as string);
+    const above = existing(paths).find((n) => statSync(n).isDirectory() && n !== holder);
+    if (above !== undefined && t.files.every((f) => dirname(f) === holder))
+      throw new InputError(
+        `a client gallery is sent from the folder that holds its photos: ${above} has them in ${holder}, so name that folder`,
+      );
+  }
   if (job.dev === true && targets.some((t) => !isGallery(t)))
     throw new InputError(
       "public pictures have one bucket, so only client galleries go to dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
@@ -469,11 +534,20 @@ export const planSync = async (
           : await planItem(tool, places, storage, t, input),
       );
       /* oxlint-enable no-await-in-loop */
-      step(t.to ?? shown(dirname(t.files[0] as string)));
+      step(t.to ?? dirname(t.files[0] as string));
     }
     return out;
   });
-  return { host: storage.name, items };
+  const seen = new Map<string, string>();
+  for (const p of items) {
+    const was = seen.get(p.path);
+    if (was !== undefined)
+      throw new InputError(
+        `${was} and ${p.folder} both go to ${p.path}: send them one at a time, or name the item in each folder's ${SETTINGS_FILE}`,
+      );
+    seen.set(p.path, p.folder);
+  }
+  return { host: storage.name, items, stamps: await stampsOf(files, items) };
 };
 
 /** Brings an item's gear up to date when no file changes: Toolkit and the album's facts. */
@@ -499,9 +573,17 @@ const sendItem = async (
   plan: ItemPlan,
   job: Job,
 ): Promise<ItemResult> => {
-  if (plan.blocked) return { path: plan.path, counts: plan.counts, sent: 0, written: false };
   const { diff, path, tagsMode: mode } = plan;
   const todo = diff.steps.filter((s) => changes(s.outcome));
+  // Checked again here, whatever the plan says: a page never names a person with no release.
+  const unsigned = diff.steps.some(
+    (s) =>
+      s.candidate &&
+      unreleasedIn(s.candidate as Upload, s.n, s.before, s.outcome === "same" ? "keep" : mode)
+        .length,
+  );
+  if (plan.blocked || unsigned)
+    return { path: plan.path, counts: plan.counts, sent: 0, written: false };
   if (!todo.length) return updateGear(plan, job);
   if (plan.makes) await newItem({ kind: "album", from: plan.folder }, job);
   const item = readRecord(path) ?? plan.record;
@@ -524,7 +606,7 @@ const sendItem = async (
   const step = stepper(job, up.length);
   await pool(up, UPLOADS, async (s) => {
     const u = s.candidate as Upload;
-    job.signal?.throwIfAborted();
+    checkStop(job);
     const made = await sendFile(tool, storage, fileKey(path, s.n), u, s.before);
     save(entryFor(u, s.n, made, s.before, mode, item.kind));
     step(u.name);
@@ -560,8 +642,20 @@ const sendItem = async (
  * plan blocked sends nothing. The records change in this repo: commit them, and the site shows
  * the files on its next deploy.
  */
-export const sendSync = (plan: SyncPlan, job: Job = {}): Promise<(ItemResult | GalleryResult)[]> =>
-  withExifTool(async (tool) => {
+export const sendSync = async (
+  plan: SyncPlan,
+  job: Job = {},
+): Promise<(ItemResult | GalleryResult)[]> => {
+  const now = await stampsOf(
+    Object.keys(plan.stamps).filter((k) => !/^(?:record|gallery) /.test(k)),
+    plan.items,
+  );
+  const moved = Object.keys(plan.stamps).filter((k) => plan.stamps[k] !== now[k]);
+  if (moved.length)
+    throw new InputError(
+      `changed since the preview, so nothing was sent: ${moved.join(", ")}; look again`,
+    );
+  return withExifTool(async (tool) => {
     const storage = storageFromEnv();
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {
@@ -573,3 +667,4 @@ export const sendSync = (plan: SyncPlan, job: Job = {}): Promise<(ItemResult | G
     }
     return out;
   });
+};

@@ -10,7 +10,7 @@
 import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
-import { byOf, InputError, type Job } from "../shared/job.ts";
+import { byOf, confirmed, InputError, type Job } from "../shared/job.ts";
 import { removePhotos } from "./gallery.ts";
 
 /** The files the words name: by number (`3`, `03`) or by file name, in any case. */
@@ -60,7 +60,8 @@ export interface FilesRemoved {
  * Takes named files out of an item, by number or file name: nothing goes unnamed. Their numbers
  * are never given out again, and their web copies stay on the host until a clean-up deletes them,
  * once no release uses them. A client gallery's photos are named by file name, and their files
- * are deleted at once.
+ * are deleted at once. It runs only when `job.confirm` lists what its preview removes: the files'
+ * numbers (a gallery's file names).
  *
  * @throws InputError for an item with no record, or a file it lacks.
  */
@@ -86,6 +87,11 @@ export const removeFiles = async (
     written,
   });
   if (job.dryRun === true) return result(false);
+  confirmed(
+    job,
+    gone.map((f) => String(f.n)),
+    true,
+  );
   writeFacts(facts);
   const ran = withRun(kept, byOf(job, "remove"), factNotes(facts));
   const [latest, ...older] = ran.runs;
