@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// A write's review: each field's change, the guesses to accept, then what it wrote, with Undo.
+// A write's review: each field's change, the guesses to accept, then the write.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -44,17 +44,22 @@ const WROTE: Written = {
 const open = (preview: Previewed, routes: Routes = {}) => {
   const calls: Call[] = fakeBrowser(routes);
   const onClose = vi.fn<() => void>();
-  show(createElement(Review, { preview, onClose }));
-  return { calls, onClose };
+  const onWritten = vi.fn<(title: string, done: Written) => void>();
+  show(createElement(Review, { preview, onClose, onWritten }));
+  return { calls, onClose, onWritten };
 };
 
+/** The write button, whatever its count. */
+const writeButton = (): HTMLButtonElement =>
+  screen.getByRole("button", { name: /^Write/ }) as HTMLButtonElement;
+
 describe("review", { tags: ["smoke"] }, () => {
-  test("lets guesses be accepted one by one, writes them, and undoes the write", async () => {
-    const { calls, onClose } = open(FIX, {
+  test("lets guesses be accepted one by one or all at once, then writes them", async () => {
+    const { calls, onClose, onWritten } = open(FIX, {
       "POST /previews/7/write": () => [200, WROTE],
-      "POST /log/L1/undo": () => [200, { written: 2, failed: [], lightroom: [] }],
     });
     expect(screen.getByRole("dialog", { name: "Places for 2 pictures" })).toBeTruthy();
+    expect(screen.getByText("3 changes in 2 files · settled in 2 rounds")).toBeTruthy();
     expect(screen.getByText("Round 2: near a.jpg")).toBeTruthy();
     expect(screen.getByText("from its place")).toBeTruthy();
     expect(
@@ -63,26 +68,22 @@ describe("review", { tags: ["smoke"] }, () => {
     expect(screen.getByText("e.jpg still has no town, zone.")).toBeTruthy();
     expect(screen.getByText("Records too: studio/albums/antarctica.")).toBeTruthy();
     expect(screen.getByText("Left alone: notes.txt.")).toBeTruthy();
-    const boxes = screen.getAllByRole("checkbox");
+    const every = screen.getByRole("checkbox", { name: "Accept every guess" });
+    fireEvent.click(every);
+    expect(writeButton().disabled).toBe(true);
+    expect(writeButton().textContent).toBe("Write 0 changes");
+    fireEvent.click(every);
+    expect(writeButton().textContent).toBe("Write 3 changes");
+    const boxes = screen.getAllByRole("checkbox").slice(1);
     expect(boxes).toHaveLength(3);
-    for (const box of boxes) fireEvent.click(box);
-    expect((screen.getByRole("button", { name: "Write" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    fireEvent.click(boxes[1] as HTMLElement);
     fireEvent.click(boxes[0] as HTMLElement);
-    fireEvent.click(boxes[2] as HTMLElement);
-    fireEvent.click(boxes[2] as HTMLElement);
-    fireEvent.click(boxes[2] as HTMLElement);
-    fireEvent.click(screen.getByRole("button", { name: "Write" }));
-    expect(await screen.findByText("Wrote 2 files.")).toBeTruthy();
-    expect(calls.at(-1)?.body).toEqual({ accept: ["b town", "c zone"] });
-    expect(screen.getByText("c.jpg: locked")).toBeTruthy();
-    expect(screen.getByText("/pics/trip")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Undone.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(onClose).toHaveBeenCalled();
+    fireEvent.click(boxes[0] as HTMLElement);
+    expect(writeButton().textContent).toBe("Write 2 changes");
+    fireEvent.click(writeButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(calls.at(-1)?.body).toEqual({ accept: ["c zone", "b town"] });
+    expect(onWritten).toHaveBeenCalledWith("Places for 2 pictures", WROTE);
   });
 
   test("writes an edit whole, and says why a write failed", async () => {
@@ -90,6 +91,7 @@ describe("review", { tags: ["smoke"] }, () => {
       {
         ...FIX,
         choose: false,
+        changes: FIX.changes.slice(0, 1),
         guesses: [],
         gaps: [],
         conflicts: [],
@@ -100,30 +102,22 @@ describe("review", { tags: ["smoke"] }, () => {
         "POST /previews/7/write": () => [400, { error: "that preview is gone: preview it again" }],
       },
     );
+    expect(screen.getByText("1 change in 1 file")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write 1 change" }));
     expect(await screen.findByText("that preview is gone: preview it again")).toBeTruthy();
     expect(calls.at(-1)?.body).toEqual({});
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
   });
 
-  test("with nothing to change, or nothing to undo", async () => {
+  test("with nothing to change, and a fixer settled in one round", () => {
     const { records: _records, ...rest } = FIX;
     open({ ...rest, changes: [], choose: false });
     expect(screen.getByText("Nothing would change.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Write" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(writeButton().disabled).toBe(true);
     tidyPage();
-    open(
-      { ...rest, choose: false },
-      {
-        "POST /previews/7/write": () => [200, { written: 1, failed: [], lightroom: [] }],
-      },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Write" }));
-    await waitFor(() => screen.getByText("Wrote 1 file."));
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    open({ ...rest, rounds: 1 });
+    expect(screen.getByText("3 changes in 2 files · settled in 1 round")).toBeTruthy();
   });
 });

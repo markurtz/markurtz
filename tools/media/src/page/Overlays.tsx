@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Stack, thumbUrl } from "./api.ts";
 
 /** The keyboard shortcuts, as the help shows them. */
@@ -63,4 +63,112 @@ export const Help = ({ onClose }: { readonly onClose: () => void }) => (
       ))}
     </dl>
   </Dialog>
+);
+
+/** A panel that slides in from the right, over the app: closed with Esc, a click outside or ×. */
+export const Drawer = (props: {
+  readonly label: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) => (
+  <Dialog label={props.label} className="drawer" onClose={props.onClose}>
+    <header>
+      <h2>{props.label}</h2>
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm"
+        aria-label="Close"
+        onClick={props.onClose}
+      >
+        ×
+      </button>
+    </header>
+    {props.children}
+  </Dialog>
+);
+
+/** A short note at the foot of the app, with an action it may offer. */
+export interface Toast {
+  readonly id: number;
+  readonly text: string;
+  /** More, in smaller type. */
+  readonly more?: string;
+  readonly tone?: "done" | "problem";
+  readonly action?: { readonly label: string; readonly run: () => void };
+}
+
+/** How long a toast stays, in ms. */
+export const TOAST_MS = 8000;
+
+/** The app's toasts: the list, and how to add and take one away. Each goes by itself in time. */
+export const useToasts = () => {
+  const [toasts, setToasts] = useState<readonly Toast[]>([]);
+  const next = useRef(0);
+  const dismiss = useCallback((id: number): void => {
+    setToasts((all) => all.filter((t) => t.id !== id));
+  }, []);
+  const push = useCallback(
+    (toast: Omit<Toast, "id">): void => {
+      next.current += 1;
+      const id = next.current;
+      setToasts((all) => [...all.slice(-2), { ...toast, id }]);
+      setTimeout(() => dismiss(id), TOAST_MS);
+    },
+    [dismiss],
+  );
+  return { toasts, push, dismiss };
+};
+
+/** The toasts, read out as they come. */
+export const Toasts = (props: {
+  readonly toasts: readonly Toast[];
+  readonly onDismiss: (id: number) => void;
+}) => (
+  <ol className="toasts" aria-live="polite">
+    {props.toasts.map(({ action, ...t }) => (
+      <li key={t.id} className={`toast ${t.tone ?? "done"}`}>
+        <span>
+          {t.text}
+          {t.more && <small>{t.more}</small>}
+        </span>
+        {action && (
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              action.run();
+              props.onDismiss(t.id);
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          aria-label="Dismiss"
+          onClick={() => props.onDismiss(t.id)}
+        >
+          ×
+        </button>
+      </li>
+    ))}
+  </ol>
+);
+
+/** Something not there yet: what, and what to do about it. */
+export const Empty = (props: { readonly title: string; readonly children?: ReactNode }) => (
+  <div className="empty-state">
+    <p className="empty-title">{props.title}</p>
+    {props.children && <p className="muted">{props.children}</p>}
+  </div>
+);
+
+/** Grey tiles while a folder is read. */
+export const Skeleton = () => (
+  <div className="skeleton" aria-busy="true" aria-label="Reading the folder">
+    {Array.from({ length: 12 }, (_, i) => (
+      <span key={i} />
+    ))}
+  </div>
 );

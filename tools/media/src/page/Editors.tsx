@@ -34,7 +34,21 @@ const EXAMPLES: Readonly<Record<TagGroup, string>> = {
 interface EditorProps {
   readonly stacks: readonly Stack[];
   readonly onPreview: (preview: Previewed) => void;
+  /** Closes the editor, keeping nothing. */
+  readonly onCancel: () => void;
 }
+
+/** A form's buttons: Cancel, and Review changes, which previews them. */
+const Actions = (props: { readonly pending: boolean; readonly onCancel: () => void }) => (
+  <div className="form-actions">
+    <button type="button" className="btn btn--ghost btn--sm" onClick={props.onCancel}>
+      Cancel
+    </button>
+    <button type="submit" className="btn btn--primary btn--sm" disabled={props.pending}>
+      Review changes
+    </button>
+  </div>
+);
 
 /** Previews edits, or a fix, and hands the preview on. */
 export const usePreviewing = (onPreview: (preview: Previewed) => void) => {
@@ -95,9 +109,7 @@ const FactForm = (
           />
         </label>
       ))}
-      <button type="submit" className="btn btn--sm" disabled={run.pending}>
-        Preview
-      </button>
+      <Actions pending={run.pending} onCancel={props.onCancel} />
       {run.error && <p className="problem">{run.error.message}</p>}
     </form>
   );
@@ -206,9 +218,7 @@ export const TagsEditor = (props: EditorProps) => {
           ))}
         </select>
       </label>
-      <button type="submit" className="btn btn--sm" disabled={run.pending}>
-        Preview
-      </button>
+      <Actions pending={run.pending} onCancel={props.onCancel} />
       {run.error && <p className="problem">{run.error.message}</p>}
     </form>
   );
@@ -264,7 +274,7 @@ export const PlaceEditor = (props: EditorProps) => {
         (found ? (
           <p>
             {[found.town, found.state, found.country].filter(Boolean).join(", ")}{" "}
-            <button type="button" className="btn btn--sm" onClick={use}>
+            <button type="button" className="btn btn--primary btn--sm" onClick={use}>
               Put them here
             </button>
           </p>
@@ -274,7 +284,7 @@ export const PlaceEditor = (props: EditorProps) => {
       <FactForm {...props} facts={["lat", "lon", "town", "state", "country"]} what="Place" />
       <button
         type="button"
-        className="btn btn--sm"
+        className="btn btn--ghost btn--sm"
         disabled={run.pending}
         onClick={() =>
           run.fix({
@@ -328,7 +338,7 @@ export const TimeEditor = (props: EditorProps & { readonly all: readonly Stack[]
       </form>
       <button
         type="button"
-        className="btn btn--sm"
+        className="btn btn--ghost btn--sm"
         disabled={run.pending}
         onClick={() =>
           run.fix({
@@ -342,7 +352,7 @@ export const TimeEditor = (props: EditorProps & { readonly all: readonly Stack[]
       {props.stacks.length === 2 && cameras.size === 2 && camera && phone && (
         <button
           type="button"
-          className="btn btn--sm"
+          className="btn btn--ghost btn--sm"
           disabled={run.pending}
           onClick={() =>
             run.fix({

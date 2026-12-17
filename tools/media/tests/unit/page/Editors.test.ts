@@ -5,7 +5,7 @@
 // The inspector's editors: words, tags and releases, places and times, for one picture or many.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Previewed, Stack } from "../../../src/page/api.ts";
 import { Editor } from "../../../src/page/Editors.tsx";
 import type { Section } from "../../../src/page/Inspector.tsx";
@@ -70,17 +70,19 @@ const B: Stack = { ...stack("b.jpg", "2024-12-28 09:01:00"), camera: "Apple iPho
 const edit = (section: Section, stacks: Stack[], routes: Routes = ROUTES) => {
   const calls: Call[] = fakeBrowser(routes);
   const previews: Previewed[] = [];
+  const onCancel = vi.fn<() => void>();
   show(
     createElement(Editor, {
       section,
       stacks,
       all: [A, B, stack("c.jpg", undefined)],
       onPreview: (p: Previewed) => previews.push(p),
+      onCancel,
     }),
   );
   /** The last thing the page sent. */
   const sent = (): unknown => calls.at(-1)?.body;
-  return { calls, previews, sent };
+  return { calls, previews, sent, onCancel };
 };
 
 const type = (name: string, value: string): void => {
@@ -94,9 +96,9 @@ describe("words", { tags: ["smoke"] }, () => {
       "Several values",
     );
     // Nothing changed: nothing is asked.
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     type("Alt", "A seal on ice");
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     await waitFor(() => expect(previews).toHaveLength(1));
     expect(sent()).toEqual({
       title: "Words for 2 pictures",
@@ -107,10 +109,16 @@ describe("words", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("cancels", () => {
+    const { onCancel } = edit("words", [A]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+
   test("says why a preview failed", async () => {
     edit("words", [A], { "POST /edits": () => [400, { error: 'taken "x" is not a time' }] });
     type("Title", "");
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText('taken "x" is not a time')).toBeTruthy();
   });
 });
@@ -125,7 +133,7 @@ describe("tags", { tags: ["smoke"] }, () => {
       ),
     );
     // Nothing asked yet.
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     const what = screen.getByRole("combobox", { name: "Add what" });
     fireEvent.change(what, { target: { value: "Animals|Seal; ; Ice" } });
     fireEvent.keyDown(what, { key: "a" });
@@ -146,7 +154,7 @@ describe("tags", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Release" }), {
       target: { value: "unlimited" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     await waitFor(() => expect(previews).toHaveLength(1));
     expect(sent()).toEqual({
       title: "Tags for 2 pictures",
@@ -176,7 +184,7 @@ describe("tags", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Release" }), {
       target: { value: "not needed" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText("no")).toBeTruthy();
     expect(sent()).toEqual({
       title: "Tags for a.jpg",
@@ -287,7 +295,7 @@ describe("time", { tags: ["smoke"] }, () => {
   test("of one picture, by its time and zone; a pair needs two cameras", async () => {
     const { sent } = edit("time", [A]);
     type("Taken", "2024-12-28 10:00:00");
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     await waitFor(() =>
       expect(sent()).toEqual({
         title: "Time for a.jpg",

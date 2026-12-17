@@ -68,14 +68,14 @@ export const TopBar = (props: {
           </optgroup>
         ))}
       </select>
-      <label className="dev-switch">
-        <input
-          type="checkbox"
-          checked={filter.noAlt === true}
-          onChange={(e) => onFilter({ ...filter, noAlt: e.target.checked })}
-        />
+      <button
+        type="button"
+        className="chip"
+        aria-pressed={filter.noAlt === true}
+        onClick={() => onFilter({ ...filter, noAlt: filter.noAlt !== true })}
+      >
         No alt text
-      </label>
+      </button>
       <span className="count">
         {props.count === props.total ? props.total : `${props.count} of ${props.total}`}
         {props.selected > 1 ? `, ${props.selected} selected` : ""}

@@ -23,43 +23,15 @@ export const useRefresh = (): (() => void) => {
     });
 };
 
-/** What a write did: the files, what failed, and the folders Lightroom should read again. */
-const Done = ({ done }: { readonly done: Written }) => (
-  <>
-    <p>
-      Wrote {done.written} {done.written === 1 ? "file" : "files"}.
-    </p>
-    {done.failed.length > 0 && (
-      <ul className="problems">
-        {done.failed.map((f) => (
-          <li key={f.file} className="problem">
-            {lastName(f.file)}: {f.error}
-          </li>
-        ))}
-      </ul>
-    )}
-    {done.lightroom.length > 0 && (
-      <>
-        <p>
-          In Lightroom, select these folders and choose Metadata, then Read Metadata from Files:
-        </p>
-        <ul className="paths">
-          {done.lightroom.map((d) => (
-            <li key={d} title={d}>
-              {d}
-            </li>
-          ))}
-        </ul>
-      </>
-    )}
-  </>
-);
-
 /**
  * A write's preview, field by field: the fixer's guesses each with a box to accept it and the
- * reasons behind it; then what the write did, with Undo.
+ * reasons behind it. Once written it closes, and the app says what the write did.
  */
-export const Review = (props: { readonly preview: Previewed; readonly onClose: () => void }) => {
+export const Review = (props: {
+  readonly preview: Previewed;
+  readonly onClose: () => void;
+  readonly onWritten: (title: string, done: Written) => void;
+}) => {
   const { preview } = props;
   const refresh = useRefresh();
   const [accept, setAccept] = useState<ReadonlySet<string>>(
@@ -73,13 +45,12 @@ export const Review = (props: { readonly preview: Previewed; readonly onClose: (
           json: preview.choose ? { accept: [...accept] } : {},
         }),
       ),
-    onSuccess: refresh,
+    onSuccess: (done) => {
+      refresh();
+      props.onWritten(preview.title, done);
+      props.onClose();
+    },
   });
-  const undo = useMutation({
-    mutationFn: (id: string) => answer(api.log[":id"].undo.$post({ param: { id } })),
-    onSuccess: refresh,
-  });
-  const done = write.data;
   const toggle = (key: string): void =>
     setAccept((was) => {
       const next = new Set(was);
@@ -90,101 +61,94 @@ export const Review = (props: { readonly preview: Previewed; readonly onClose: (
     preview.guesses
       .filter((g) => g.file === file)
       .map((g) => (g.round ? `Round ${g.round}: ${g.reason}` : g.reason));
-  const error = write.error ?? undo.error;
+  const files = new Set(preview.changes.map((c) => c.file)).size;
+  const count = preview.choose ? accept.size : preview.changes.length;
+  const all = accept.size === preview.changes.length;
   return (
     <Dialog label={preview.title} className="review" onClose={props.onClose}>
-      <h2>{preview.title}</h2>
-      {done ? (
-        <>
-          <Done done={done} />
-          {undo.data && <p>Undone.</p>}
-        </>
-      ) : (
-        <>
-          {preview.changes.length === 0 && <p className="muted">Nothing would change.</p>}
-          {byFile(preview.changes).map(([file, changes]) => (
-            <section key={file}>
-              <h3 title={file}>{lastName(file)}</h3>
-              <ul className="changes">
-                {changes.map((c) => (
-                  <li key={c.key}>
-                    <label>
-                      {preview.choose && (
-                        <input
-                          type="checkbox"
-                          checked={accept.has(c.key)}
-                          onChange={() => toggle(c.key)}
-                        />
-                      )}
-                      <span className="field">{label(c.field)}</span>
-                      <del>{c.from || "none"}</del>
-                      <ins>{c.to || "none"}</ins>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              {why(file).map((w) => (
-                <small key={w}>{w}</small>
+      <header>
+        <h2>{preview.title}</h2>
+        <p className="muted">
+          {preview.changes.length === 0
+            ? "Nothing would change."
+            : `${preview.changes.length} ${preview.changes.length === 1 ? "change" : "changes"} in ${files} ${files === 1 ? "file" : "files"}`}
+          {preview.choose &&
+            preview.rounds > 0 &&
+            ` · settled in ${preview.rounds} ${preview.rounds === 1 ? "round" : "rounds"}`}
+        </p>
+        {preview.choose && preview.changes.length > 0 && (
+          <label className="select-all">
+            <input
+              type="checkbox"
+              checked={all}
+              onChange={() => setAccept(new Set(all ? [] : preview.changes.map((c) => c.key)))}
+            />
+            Accept every guess
+          </label>
+        )}
+      </header>
+      <div className="review-body">
+        {byFile(preview.changes).map(([file, changes]) => (
+          <section key={file}>
+            <h3 title={file}>{lastName(file)}</h3>
+            <ul className="changes">
+              {changes.map((c) => (
+                <li key={c.key}>
+                  <label>
+                    {preview.choose && (
+                      <input
+                        type="checkbox"
+                        checked={accept.has(c.key)}
+                        onChange={() => toggle(c.key)}
+                      />
+                    )}
+                    <span className="field">{label(c.field)}</span>
+                    <del>{c.from || "none"}</del>
+                    <span aria-hidden="true" className="arrow">
+                      →
+                    </span>
+                    <ins>{c.to || "none"}</ins>
+                  </label>
+                </li>
               ))}
-            </section>
-          ))}
-          {preview.conflicts.map((c) => (
-            <p key={`${c.file} ${c.fact}`} className="problem">
-              {lastName(c.file)}: {c.fact} kept going {c.values.join(", then ")}, so it stays.
+            </ul>
+            {why(file).map((w) => (
+              <small key={w}>{w}</small>
+            ))}
+          </section>
+        ))}
+        {preview.conflicts.map((c) => (
+          <p key={`${c.file} ${c.fact}`} className="callout problem">
+            {lastName(c.file)}: {c.fact} kept going {c.values.join(", then ")}, so it stays.
+          </p>
+        ))}
+        {/* What is still missing matters to the fixer's guesses, not to an edit by hand. */}
+        {preview.choose &&
+          preview.gaps.map((g) => (
+            <p key={g.file} className="muted">
+              {lastName(g.file)} still has no {g.facts.join(", ")}.
             </p>
           ))}
-          {/* What is still missing matters to the fixer's guesses, not to an edit by hand. */}
-          {preview.choose &&
-            preview.gaps.map((g) => (
-              <p key={g.file} className="muted">
-                {lastName(g.file)} still has no {g.facts.join(", ")}.
-              </p>
-            ))}
-          {preview.records && preview.records.items.length > 0 && (
-            <p>Records too: {preview.records.items.join(", ")}.</p>
-          )}
-          {preview.skipped.length > 0 && (
-            <p className="muted">Left alone: {preview.skipped.map(lastName).join(", ")}.</p>
-          )}
-        </>
-      )}
-      {error && <p className="problem">{error.message}</p>}
-      <footer>
-        {done ? (
-          <>
-            {done.log !== undefined && !undo.data && (
-              <button
-                type="button"
-                className="btn"
-                disabled={undo.isPending}
-                onClick={() => undo.mutate(done.log as string)}
-              >
-                Undo
-              </button>
-            )}
-            <button type="button" className="btn" onClick={props.onClose}>
-              Done
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn"
-              disabled={
-                write.isPending ||
-                preview.changes.length === 0 ||
-                (preview.choose && accept.size === 0)
-              }
-              onClick={() => write.mutate()}
-            >
-              Write
-            </button>
-            <button type="button" className="btn" onClick={props.onClose}>
-              Cancel
-            </button>
-          </>
+        {preview.records && preview.records.items.length > 0 && (
+          <p className="callout">Records too: {preview.records.items.join(", ")}.</p>
         )}
+        {preview.skipped.length > 0 && (
+          <p className="muted">Left alone: {preview.skipped.map(lastName).join(", ")}.</p>
+        )}
+      </div>
+      {write.error && <p className="callout problem">{write.error.message}</p>}
+      <footer>
+        <button type="button" className="btn btn--ghost" onClick={props.onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={write.isPending || count === 0}
+          onClick={() => write.mutate()}
+        >
+          {write.isPending ? "Writing…" : `Write ${count} ${count === 1 ? "change" : "changes"}`}
+        </button>
       </footer>
     </Dialog>
   );
