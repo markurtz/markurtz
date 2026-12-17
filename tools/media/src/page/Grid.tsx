@@ -5,7 +5,6 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { type Stack, thumbUrl } from "./api.ts";
 import { badgeOf, dayText, groupOf, label } from "./model.ts";
-import type { View } from "./TopBar.tsx";
 
 /** What the app asks of the grid. */
 export interface GridHandle {
@@ -38,7 +37,7 @@ const Badge = ({ stack }: { readonly stack: Stack }) => {
 export const Grid = (props: {
   readonly ref: Ref<GridHandle>;
   readonly days: readonly { day: string; stacks: Stack[] }[];
-  readonly view: View;
+  readonly view: "grid" | "list";
   readonly selected: ReadonlySet<string>;
   readonly focus: string | undefined;
   readonly onPick: (id: string, how: "one" | "toggle" | "range") => void;
@@ -113,7 +112,7 @@ export const Grid = (props: {
                       decoding="async"
                     />
                     <span className="name">{s.files[0]?.name}</span>
-                    {props.view === "timeline" && (
+                    {props.view === "list" && (
                       <span className="when">
                         {s.facts.taken?.slice(11, 16)} {s.facts.title ?? s.facts.headline ?? ""}
                       </span>

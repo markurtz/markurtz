@@ -17,22 +17,12 @@ import { parse as parseYaml, stringify as yamlText } from "yaml";
 import { InputError, type Job } from "../shared/job.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import { parseRule, passes, type Rule } from "../sync/select.ts";
-import { finish, merged, type Planned, planFix, readFiles, writePlan } from "./engine.ts";
-import {
-  type Fact,
-  FACT_NAMES,
-  type Facts,
-  factText,
-  isTagGroup,
-  parseRelease,
-  RELEASES,
-  setFact,
-} from "./facts.ts";
+import { type FileEdit, planEdits, writeEdits } from "./edit.ts";
+import { type Planned, planFix, readFiles } from "./engine.ts";
+import { type Fact, FACT_NAMES, factText } from "./facts.ts";
 import { gather } from "./files.ts";
-import { type FixInput, fixOptions, type FixResult, resultOf } from "./fix.ts";
-import { ordered } from "./pairs.ts";
+import { type FixInput, fixOptions, type FixResult } from "./fix.ts";
 import { Gazetteer } from "./places.ts";
-import { normalZone, parseStamp } from "./times.ts";
 
 /** The sheet's columns, in order. */
 export const COLUMNS = [
@@ -202,43 +192,6 @@ export const makeSheet = async (
   });
 };
 
-/** A row's cell for a fact as the fact's value; nothing for a blank, "clear" for a `-`. */
-const cellValue = (
-  fact: Fact,
-  raw: string,
-): { clear: true } | { value: Facts[Fact]; zone?: string } | undefined => {
-  const v = raw.trim();
-  if (v === "") return undefined;
-  if (v === "-") return { clear: true };
-  if (fact === "taken") {
-    const stamp = parseStamp(v);
-    if (!stamp) throw new Error(`taken "${v}" is not a time such as 2024-12-24 10:00:00`);
-    return { value: stamp.local, ...(stamp.zone ? { zone: stamp.zone } : {}) };
-  }
-  if (fact === "zone") {
-    const zone = normalZone(v);
-    if (!zone) throw new Error(`zone "${v}" is not a zone such as -03:00`);
-    return { value: zone };
-  }
-  if (fact === "rating") {
-    if (!/^[0-5]$/.test(v)) throw new Error(`rating "${v}" is not 0 to 5 stars`);
-    return { value: Number(v) };
-  }
-  if (fact === "release") {
-    const release = parseRelease(v);
-    if (!release) throw new Error(`release "${v}" is not one of ${RELEASES.join(", ")}`);
-    return { value: release };
-  }
-  if (isTagGroup(fact))
-    return {
-      value: v
-        .split(";")
-        .map((t) => t.trim())
-        .filter((t) => t !== ""),
-    };
-  return { value: v };
-};
-
 /** A sheet's text as rows. */
 const readSheet = (text: string, format: SheetFormat): SheetRow[] => {
   try {
@@ -264,58 +217,30 @@ export const applySheet = async (
   job: Job = {},
 ): Promise<FixResult> => {
   const rows = readSheet(text, format);
-  const errors: string[] = [];
-  const wanted = rows.map((row, n) => {
-    const line = n + 2;
-    const file = row["file"]?.trim();
-    if (!file) errors.push(`row ${line}: no file`);
-    const files = [file ?? "", ...(row["also"] ?? "").split(";")]
-      .map((f) => f.trim())
-      .filter((f) => f !== "")
-      .map((f) => resolve(base, f));
-    const edits = new Map<Fact, NonNullable<ReturnType<typeof cellValue>>>();
+  const edits: FileEdit[] = rows.map((row) => {
+    const file = row["file"]?.trim() ?? "";
+    const set: Partial<Record<Fact, string>> = {};
+    const clear: Fact[] = [];
     for (const fact of EDITED) {
-      try {
-        const v = cellValue(fact, row[fact] ?? "");
-        if (v) edits.set(fact, v);
-      } catch (error) {
-        errors.push(`row ${line} (${file ?? "?"}): ${(error as Error).message}`);
-      }
+      const v = (row[fact] ?? "").trim();
+      if (v === "-") clear.push(fact);
+      else if (v !== "") set[fact] = v;
     }
-    return { files, edits };
+    return {
+      files: [file, ...(row["also"] ?? "").split(";")]
+        .map((f) => f.trim())
+        .filter((f) => f !== "")
+        .map((f) => resolve(base, f)),
+      set,
+      clear,
+    };
   });
-  if (errors.length) throw new InputError(errors.join("\n"));
   return withExifTool(async (tool) => {
-    const all = [...new Set(wanted.flatMap((w) => w.files))];
-    const { reads, skipped } = await readFiles(tool, all);
-    const byFile = new Map(reads.map((r) => [r.info.file, r]));
-    const planned: Planned[] = wanted.flatMap((w) => {
-      const members = ordered(
-        w.files.flatMap((f) =>
-          byFile.has(f) ? [byFile.get(f) as NonNullable<ReturnType<typeof byFile.get>>] : [],
-        ),
-      );
-      if (!members.length) return [];
-      const unit = { members, why: [] };
-      const facts = merged(unit);
-      const cleared = new Set<Fact>();
-      for (const [fact, edit] of w.edits) {
-        if ("clear" in edit) {
-          delete (facts as Partial<Facts>)[fact];
-          if (isTagGroup(fact)) facts[fact] = [];
-          cleared.add(fact);
-        } else {
-          setFact(facts, fact, edit.value);
-          if (edit.zone && !w.edits.has("zone")) facts.zone = edit.zone;
-        }
-      }
-      return [{ unit, facts, guesses: [], cleared }];
+    const plan = await planEdits(tool, edits, (n) => {
+      const file = rows[n]?.["file"]?.trim();
+      return file ? `row ${n + 2} (${file})` : `row ${n + 2}`;
     });
-    const plan = finish(planned, [], new Set(EDITED), false);
-    const dryRun = job.dryRun === true;
-    const { written, failed } = dryRun
-      ? { written: 0, failed: [] }
-      : await writePlan(tool, plan, false, job);
-    return resultOf(plan, { files: all.length, skipped, dryRun, failed, written });
+    const { undo: _undo, lightroom: _lightroom, ...result } = await writeEdits(tool, plan, job);
+    return result;
   });
 };

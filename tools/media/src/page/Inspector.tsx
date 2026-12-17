@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useEffect, useRef } from "react";
-import type { Stack } from "./api.ts";
-import { groupOf, label } from "./model.ts";
+import { type Previewed, type Stack, thumbUrl } from "./api.ts";
+import { Editor } from "./Editors.tsx";
+import { dayText, groupOf, label } from "./model.ts";
+import { Empty } from "./Overlays.tsx";
 
 /** The inspector's sections that a key opens. */
 export type Section = "time" | "place" | "tags" | "words";
@@ -14,49 +16,147 @@ const SECTIONS: readonly {
   readonly name: string;
   readonly facts: readonly string[];
 }[] = [
-  { id: "time", name: "Time", facts: ["taken", "zone"] },
-  { id: "place", name: "Place", facts: ["town", "state", "country", "lat", "lon"] },
-  { id: "tags", name: "Tags", facts: ["who", "what", "scene", "keywords", "release"] },
   {
     id: "words",
     name: "Words",
     facts: ["title", "headline", "caption", "alt", "creator", "credit", "copyright"],
   },
+  { id: "tags", name: "Tags", facts: ["who", "what", "scene", "keywords", "release"] },
+  { id: "place", name: "Place", facts: ["town", "state", "country", "lat", "lon"] },
+  { id: "time", name: "Time", facts: ["taken", "zone"] },
 ];
 
 /** A fact's value as text. */
 const shown = (value: unknown): string =>
   Array.isArray(value) ? value.join(", ") : value === undefined ? "" : String(value);
 
+/** A section's heading, with the button that opens its editor or closes it. */
+const Heading = (props: {
+  readonly id: Section;
+  readonly name: string;
+  readonly section: Section | undefined;
+  readonly onSection: (s: Section | undefined) => void;
+}) => {
+  const editing = props.section === props.id;
+  return (
+    <header>
+      <h2>{props.name}</h2>
+      <button
+        type="button"
+        className="btn btn--ghost btn--sm"
+        aria-expanded={editing}
+        aria-label={`${editing ? "Close" : "Edit"} ${props.name.toLowerCase()}`}
+        onClick={() => props.onSection(editing ? undefined : props.id)}
+      >
+        {editing ? "Close" : "Edit"}
+      </button>
+    </header>
+  );
+};
+
+/** The picture at the top: its thumbnail, name, camera and when. */
+const Card = ({ stack }: { readonly stack: Stack }) => (
+  <div className="card">
+    <img src={thumbUrl(stack.id, "thumb")} alt={stack.facts.alt ?? ""} />
+    <div>
+      <p className="card-name" title={stack.id}>
+        {stack.files[0]?.name}
+      </p>
+      <p className="muted">
+        {[stack.camera, stack.day && `${dayText(stack.day)}, ${stack.facts.taken?.slice(11, 16)}`]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </div>
+  </div>
+);
+
+/** Several pictures at the top: a few thumbnails, and how many. */
+const Many = ({ stacks }: { readonly stacks: readonly Stack[] }) => (
+  <div className="card">
+    <span className="thumbs">
+      {stacks.slice(0, 3).map((s) => (
+        <img key={s.id} src={thumbUrl(s.id, "thumb")} alt="" />
+      ))}
+    </span>
+    <div>
+      <p className="card-name">{stacks.length} selected</p>
+      <p className="muted">An edit here changes them all.</p>
+    </div>
+  </div>
+);
+
 export const Inspector = (props: {
   readonly stack: Stack | undefined;
   readonly section: Section | undefined;
-  readonly selected: number;
+  readonly onSection: (s: Section | undefined) => void;
+  /** The pictures picked, which the editors change together. */
+  readonly picked: readonly Stack[];
+  /** Every picture in the folder. */
+  readonly all: readonly Stack[];
+  readonly onPreview: (preview: Previewed) => void;
 }) => {
   const open = useRef<HTMLElement>(null);
-  useEffect(() => open.current?.scrollIntoView({ block: "nearest" }), [props.section]);
+  useEffect(() => {
+    open.current?.scrollIntoView({ block: "nearest" });
+  }, [props.section]);
   const { stack } = props;
-  if (!stack)
+  const editing = props.picked.length ? props.picked : stack ? [stack] : [];
+  const editor = (id: Section) =>
+    props.section === id && (
+      <Editor
+        section={id}
+        stacks={editing}
+        all={props.all}
+        onPreview={props.onPreview}
+        onCancel={() => props.onSection(undefined)}
+      />
+    );
+  if (!stack && props.picked.length < 2)
     return (
       <aside className="inspector">
-        <p className="empty">
-          {props.selected > 1 ? `${props.selected} selected` : "Pick a picture to see its facts."}
-        </p>
+        <Empty title="Nothing picked">
+          Pick a picture to see its facts and edit them. Shift or ⌘ picks more.
+        </Empty>
       </aside>
     );
-  const facts = stack.facts as unknown as Readonly<Record<string, unknown>>;
-  const sources = stack.sources as Readonly<Record<string, string>>;
+  if (props.picked.length > 1)
+    return (
+      <aside className="inspector">
+        <Many stacks={props.picked} />
+        {SECTIONS.map((sec) => (
+          <section
+            key={sec.id}
+            className="panel"
+            ref={props.section === sec.id ? open : undefined}
+            data-open={props.section === sec.id || undefined}
+          >
+            <Heading {...sec} section={props.section} onSection={props.onSection} />
+            {editor(sec.id)}
+          </section>
+        ))}
+      </aside>
+    );
+  const one = stack as Stack;
+  const facts = one.facts as unknown as Readonly<Record<string, unknown>>;
+  const sources = one.sources as Readonly<Record<string, string>>;
   return (
     <aside className="inspector">
-      <section>
-        <h2>Where it goes</h2>
-        {stack.alone && <p className="problem">{label(stack.alone)}</p>}
-        {stack.standings.length ? (
+      <Card stack={one} />
+      {one.alone && <p className="callout warn">{label(one.alone)}</p>}
+      <section className="panel">
+        <header>
+          <h2>Where it goes</h2>
+        </header>
+        {one.standings.length ? (
           <ul className="standings">
-            {stack.standings.map((s) => (
+            {one.standings.map((s) => (
               <li key={s.to}>
-                <span className={`badge ${groupOf(s.status)}`}>{label(s.status)}</span> {s.to}
-                {s.why && <small>{s.why.join(", ")}</small>}
+                <span className={`badge ${groupOf(s.status)}`}>{label(s.status)}</span>
+                <span>
+                  {s.to}
+                  {s.why && <small>{s.why.join(", ")}</small>}
+                </span>
               </li>
             ))}
           </ul>
@@ -64,32 +164,45 @@ export const Inspector = (props: {
           <p className="muted">No item or gallery takes it.</p>
         )}
       </section>
-      {SECTIONS.map((sec) => (
-        <section
-          key={sec.id}
-          ref={props.section === sec.id ? open : undefined}
-          data-open={props.section === sec.id || undefined}
-        >
-          <h2>{sec.name}</h2>
-          <dl>
-            {sec.facts.map((f) => (
-              <div key={f}>
-                <dt>{label(f)}</dt>
-                <dd>
-                  {shown(facts[f]) || <span className="muted">none</span>}
-                  {sources[f] && <small title="Where it came from">{sources[f]}</small>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-      <section>
-        <h2>Files</h2>
+      {SECTIONS.map((sec) => {
+        const off = sec.facts.filter((f) => one.disagree?.includes(f as never));
+        return (
+          <section
+            key={sec.id}
+            className="panel"
+            ref={props.section === sec.id ? open : undefined}
+            data-open={props.section === sec.id || undefined}
+          >
+            <Heading {...sec} section={props.section} onSection={props.onSection} />
+            {off.length > 0 && (
+              <p className="callout warn">
+                The RAW's Lightroom sidecar says otherwise about {off.join(", ")}.
+              </p>
+            )}
+            {editor(sec.id) || (
+              <dl>
+                {sec.facts.map((f) => (
+                  <div key={f}>
+                    <dt>{label(f)}</dt>
+                    <dd>
+                      {shown(facts[f]) || <span className="muted">none</span>}
+                      {sources[f] && <small title="Where it came from">{sources[f]}</small>}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        );
+      })}
+      <section className="panel">
+        <header>
+          <h2>Files</h2>
+        </header>
         <ul className="files">
-          {stack.files.map((f, i) => (
+          {one.files.map((f, i) => (
             <li key={f.file} title={f.file}>
-              {f.name} <small>{i ? stack.why[i - 1] : f.kind}</small>
+              {f.name} <small>{i ? one.why[i - 1] : f.kind}</small>
             </li>
           ))}
         </ul>

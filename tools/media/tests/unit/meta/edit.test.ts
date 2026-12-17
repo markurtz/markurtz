@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Exact edits on real files: planned, written only as planned, and undone.
+import { utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { checkEdits, planEdits, undoOf, valueOf, writeEdits } from "../../../src/meta/edit.ts";
+import { InputError } from "../../../src/shared/job.ts";
+import { withExifTool } from "../../../src/shared/run.ts";
+import { picture, raw, scratch, sidecar, tagsOf } from "../../helpers/media.ts";
+
+/** A changed field as [file name, field, from, to]. */
+const rows = (r: {
+  changes: readonly { file: string; field: string; from: string; to: string }[];
+}) => r.changes.map((c) => [c.file.split("/").at(-1), c.field, c.from, c.to]);
+
+describe("valueOf", { tags: ["sanity"] }, () => {
+  test("reads each kind of fact as typed, and says what a bad one should be", () => {
+    expect(valueOf("taken", "2024-12-24 10:00:00-03:00")).toEqual({
+      value: "2024-12-24 10:00:00",
+      zone: "-03:00",
+    });
+    expect(valueOf("zone", "+01:00")).toEqual({ value: "+01:00" });
+    expect(valueOf("rating", "4")).toEqual({ value: 4 });
+    expect(valueOf("lat", "-54.8")).toEqual({ value: -54.8 });
+    expect(valueOf("release", "Not needed")).toEqual({ value: "not needed" });
+    expect(valueOf("what", "Animals|Seal; Ice")).toEqual({ value: ["Animals|Seal", "Ice"] });
+    expect(valueOf("keywords", "a;b")).toEqual({ value: ["a", "b"] });
+    expect(valueOf("title", " Harbor ")).toEqual({ value: "Harbor" });
+    expect(() => valueOf("taken", "soon")).toThrow("is not a time");
+    expect(() => valueOf("zone", "+99")).toThrow("is not a zone");
+    expect(() => valueOf("rating", "9")).toThrow("0 to 5 stars");
+    expect(() => valueOf("lat", "91")).toThrow("from -90 to 90");
+    expect(() => valueOf("lon", "")).toThrow("from -180 to 180");
+    expect(() => valueOf("release", "maybe")).toThrow("is not one of");
+  });
+
+  test("checks every edit before anything is read", () => {
+    expect(() =>
+      checkEdits([
+        { files: [] },
+        {
+          files: ["a.jpg"],
+          set: { rating: "9", nope: "x" } as never,
+          clear: ["nada" as never],
+          add: ["who|"],
+        },
+      ]),
+    ).toThrow(
+      new InputError(
+        [
+          "picture 1: no file",
+          'picture 2: rating "9" is not 0 to 5 stars',
+          'picture 2: no fact "nope"',
+          'picture 2: no fact "nada"',
+          'picture 2: "who|" is not a tag: use who|name, what|name or scene|name (levels between, such as what|animals|penguin), or a plain keyword',
+        ].join("\n"),
+      ),
+    );
+  });
+});
+
+describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
+  test("sets, clears and tags a picture's files, writes as previewed, and undoes", async () => {
+    const d = scratch();
+    const jpg = await picture(d, "IMG_0001.jpg", {
+      "XMP-dc:Title": "Old",
+      "XMP-photoshop:Headline": "Gone soon",
+      "XMP-lr:HierarchicalSubject": ["What|Animals|Seal|Harbor", "What|Ice"],
+    });
+    const cr3 = raw(d, "IMG_0001.CR3");
+    const xmp = sidecar(d, "IMG_0001.xmp");
+    await withExifTool(async (tool) => {
+      const edit = {
+        files: [jpg, cr3],
+        set: { title: "Harbor seal", taken: "2024-12-24 10:00:00-03:00" },
+        clear: ["headline" as const],
+        add: ["who|Pets|Rex", "snow"],
+        remove: ["what|animals|seal"],
+      };
+      const plan = await planEdits(tool, [edit]);
+      const preview = await writeEdits(tool, plan, { dryRun: true });
+      expect(preview).toMatchObject({ dryRun: true, written: 0, undo: [], lightroom: [] });
+      expect(rows(preview)).toContainEqual(["IMG_0001.jpg", "title", "Old", "Harbor seal"]);
+      expect(rows(preview)).toContainEqual(["IMG_0001.jpg", "headline", "Gone soon", ""]);
+      expect(rows(preview)).toContainEqual(["IMG_0001.jpg", "zone", "", "-03:00"]);
+      expect(rows(preview)).toContainEqual([
+        "IMG_0001.jpg",
+        "what",
+        "Animals|Seal|Harbor; Ice",
+        "Ice",
+      ]);
+      expect(rows(preview)).toContainEqual(["IMG_0001.jpg", "who", "", "Pets|Rex"]);
+      expect(rows(preview)).toContainEqual(["IMG_0001.jpg", "keywords", "", "snow"]);
+      // The RAW's sidecar gets the same facts.
+      expect(
+        rows(preview)
+          .filter((r) => r[0] === "IMG_0001.CR3")
+          .map((r) => r[1]),
+      ).toContain("title");
+
+      const done = await writeEdits(tool, plan);
+      expect(done).toMatchObject({ written: 2, failed: [], lightroom: [d] });
+      expect(tagsOf(jpg, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Harbor seal");
+      expect(tagsOf(xmp, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Harbor seal");
+      expect(tagsOf(jpg, "-XMP-photoshop:Headline")).not.toHaveProperty("XMP-photoshop:Headline");
+      expect(done.undo.map((u) => u.files)).toEqual([[jpg], [cr3]]);
+      expect(done.undo[0]).toMatchObject({
+        set: { title: "Old", headline: "Gone soon", what: "Animals|Seal|Harbor; Ice" },
+        clear: expect.arrayContaining(["taken", "zone", "who", "keywords"]),
+      });
+
+      // Written once, the same plan is refused: its files changed since.
+      await expect(writeEdits(tool, plan)).rejects.toThrow(
+        `changed since the preview, so nothing was written: ${jpg}`,
+      );
+
+      const back = await writeEdits(tool, await planEdits(tool, done.undo));
+      expect(back.failed).toEqual([]);
+      expect(tagsOf(jpg, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
+      expect(tagsOf(jpg, "-XMP-photoshop:Headline")["XMP-photoshop:Headline"]).toBe("Gone soon");
+      expect(
+        rows(await writeEdits(tool, await planEdits(tool, done.undo), { dryRun: true })),
+      ).toEqual([]);
+    });
+  });
+
+  test("a file gone or failing is named, and left out of the undo", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg");
+    const b = await picture(d, "b.jpg");
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a], set: { alt: "A" } },
+        { files: [b], set: { alt: "B" } },
+        { files: [join(d, "gone.jpg")], set: { alt: "C" } },
+      ]);
+      expect(plan.files).toBe(3);
+      expect(plan.plan.planned).toHaveLength(2);
+      writeFileSync(b, "not a jpeg");
+      utimesSync(b, new Date(0), new Date(0));
+      const stamp = plan.stamps.get(b);
+      // Put back the time the plan saw, so only the write fails.
+      utimesSync(b, new Date(stamp?.mtimeMs ?? 0), new Date(stamp?.mtimeMs ?? 0));
+      const done = await writeEdits(tool, { ...plan, stamps: new Map([[a, plan.stamps.get(a)!]]) });
+      expect(done.failed.map((f) => f.file)).toEqual([b]);
+      expect(done.undo.map((u) => u.files)).toEqual([[a]]);
+      expect(undoOf({ ...plan.plan, writes: [] })).toEqual([]);
+    });
+  });
+});

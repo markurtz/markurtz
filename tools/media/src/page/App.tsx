@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { answer, api, useNews } from "./api.ts";
+import { answer, api, type Previewed, useNews, type Written } from "./api.ts";
+import { guessedPlaces } from "./edit.ts";
 import { Grid, type GridHandle } from "./Grid.tsx";
 import { Inspector, type Section } from "./Inspector.tsx";
 import { JobTray } from "./JobTray.tsx";
 import { type Arrow, byDay, type Filter, filtered, moved, rowsOf } from "./model.ts";
-import { Help, Preview } from "./Overlays.tsx";
+import { MapView } from "./MapView.tsx";
+import { History } from "./History.tsx";
+import { Empty, Help, Preview, Skeleton, Toasts, useToasts } from "./Overlays.tsx";
+import { Review } from "./Review.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { TagsPanel } from "./TagsPanel.tsx";
+import { TimelineView } from "./TimelineView.tsx";
 import { TopBar, type View } from "./TopBar.tsx";
 
 /** The keys that open an inspector section. */
@@ -35,8 +41,10 @@ export const App = () => {
   const [view, setView] = useState<View>("grid");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<string>();
-  const [overlay, setOverlay] = useState<"preview" | "help">();
+  const [overlay, setOverlay] = useState<"preview" | "help" | "history">();
+  const toasts = useToasts();
   const [section, setSection] = useState<Section>();
+  const [review, setReview] = useState<Previewed>();
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<GridHandle>(null);
 
@@ -49,6 +57,46 @@ export const App = () => {
   const stacks = useMemo(() => filtered(shown.data?.stacks ?? [], filter), [shown.data, filter]);
   const days = useMemo(() => byDay(stacks), [stacks]);
   const focused = stacks.find((s) => s.id === focus);
+  const queries = useQueryClient();
+  /** Says what a write did, with Undo and the folders Lightroom should read again. */
+  const written = (title: string, done: Written): void => {
+    setSection(undefined);
+    const lightroom = done.lightroom.map((d) => d.slice(d.lastIndexOf("/") + 1)).join(", ");
+    toasts.push({
+      text: `${title}: wrote ${done.written} ${done.written === 1 ? "file" : "files"}${done.failed.length ? `, ${done.failed.length} failed` : ""}.`,
+      ...(lightroom ? { more: `In Lightroom, Read Metadata from Files in ${lightroom}.` } : {}),
+      ...(done.failed.length ? { tone: "problem" as const } : {}),
+      ...(done.log === undefined
+        ? {}
+        : {
+            action: {
+              label: "Undo",
+              run: () => void undoNow(title, done.log as string),
+            },
+          }),
+    });
+  };
+  /** Undoes a write from its toast. */
+  const undoNow = async (title: string, log: string): Promise<void> => {
+    try {
+      const back = await answer(api.log[":id"].undo.$post({ param: { id: log } }));
+      void queries.invalidateQueries({
+        predicate: (q) => ["folder", "tags", "log"].includes(String(q.queryKey[0])),
+      });
+      undone(title, back);
+    } catch (error) {
+      toasts.push({ text: (error as Error).message, tone: "problem" });
+    }
+  };
+  /** Says an undo is done. */
+  const undone = (title: string, done: Written): void =>
+    toasts.push({
+      text: `Undid ${title}: ${done.written} ${done.written === 1 ? "file" : "files"} back as they were.`,
+    });
+  const picked = useMemo(
+    () => (shown.data?.stacks ?? []).filter((s) => selected.has(s.id)),
+    [shown.data, selected],
+  );
 
   const pick = useCallback(
     (id: string, how: "one" | "toggle" | "range") => {
@@ -71,6 +119,7 @@ export const App = () => {
 
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
+      if (review || overlay === "history") return;
       if (e.key === "Escape") {
         if (overlay) setOverlay(undefined);
         else if (typing(e)) (e.target as HTMLElement).blur();
@@ -101,7 +150,7 @@ export const App = () => {
     };
     globalThis.addEventListener("keydown", keys);
     return () => globalThis.removeEventListener("keydown", keys);
-  }, [days, focus, focused, overlay, pick, view]);
+  }, [days, focus, focused, overlay, pick, review, view]);
 
   return (
     <div className={`app${library.data?.dev ? " dev" : ""}`}>
@@ -127,14 +176,38 @@ export const App = () => {
         item={filter.item}
         onItem={(item) => setFilter((f) => ({ ...f, item }))}
         view={shown.data}
-      />
+      >
+        <TagsPanel
+          onPreview={setReview}
+          onSearch={(words) => setFilter((f) => ({ ...f, words }))}
+        />
+      </Sidebar>
       <main className="middle">
         {folder === undefined ? (
-          <p className="empty">Pick a folder of the library.</p>
+          <Empty title="Pick a folder of the library.">
+            Its pictures show here by day, with where each one goes.
+          </Empty>
         ) : shown.isPending ? (
-          <p className="empty">Reading the folder…</p>
+          <Skeleton />
         ) : shown.error ? (
-          <p className="empty problem">{shown.error.message}</p>
+          <Empty title="This folder can't be read.">{shown.error.message}</Empty>
+        ) : stacks.length === 0 ? (
+          <Empty title="Nothing here.">
+            {shown.data.stacks.length
+              ? "No picture matches the filters."
+              : "This folder has no pictures."}
+          </Empty>
+        ) : view === "map" ? (
+          <MapView
+            stacks={stacks}
+            picked={picked}
+            focus={focus}
+            guesses={guessedPlaces(review)}
+            onPick={pick}
+            onPreview={setReview}
+          />
+        ) : view === "timeline" ? (
+          <TimelineView stacks={stacks} selected={selected} onPick={pick} onPreview={setReview} />
         ) : (
           <Grid
             ref={grid}
@@ -147,12 +220,34 @@ export const App = () => {
           />
         )}
       </main>
-      <Inspector stack={focused} section={section} selected={selected.size} />
-      <JobTray jobs={jobs} />
+      <Inspector
+        stack={focused}
+        section={section}
+        onSection={setSection}
+        picked={picked}
+        all={shown.data?.stacks ?? []}
+        onPreview={setReview}
+      />
+      <JobTray jobs={jobs} onHistory={() => setOverlay("history")} />
       {overlay === "preview" && focused && (
         <Preview stack={focused} onClose={() => setOverlay(undefined)} />
       )}
       {overlay === "help" && <Help onClose={() => setOverlay(undefined)} />}
+      {overlay === "history" && (
+        <History
+          onClose={() => setOverlay(undefined)}
+          onUndone={(title, done) => undone(title, done)}
+        />
+      )}
+      {review && (
+        <Review
+          key={review.id}
+          preview={review}
+          onClose={() => setReview(undefined)}
+          onWritten={written}
+        />
+      )}
+      <Toasts toasts={toasts.toasts} onDismiss={toasts.dismiss} />
     </div>
   );
 };

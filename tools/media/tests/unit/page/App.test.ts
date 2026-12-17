@@ -6,7 +6,7 @@
 // inspector, the dev switch, the library editor and the job tray.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../../src/page/App.tsx";
 import {
   type Call,
@@ -17,7 +17,19 @@ import {
   type Routes,
   show,
   tidyPage,
+  TRIP,
 } from "../../helpers/page.ts";
+
+// The map view's MapLibre, which needs WebGL: a stand-in that draws nothing.
+vi.mock("maplibre-gl", () => ({
+  Map: class {
+    on(): void {}
+    getSource(): undefined {}
+    remove(): void {}
+  },
+  Marker: vi.fn<() => void>(),
+  LngLatBounds: vi.fn<() => void>(),
+}));
 
 let routes: Routes;
 let calls: Call[];
@@ -79,7 +91,7 @@ describe("opening", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("button", { name: "albums/antarctica" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "clients/lee" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "pics" })).toBeTruthy();
-    expect(screen.getByText("No jobs yet.")).toBeTruthy();
+    expect(screen.getByText("Nothing running.")).toBeTruthy();
   });
 
   test("reads a folder into days of tiles, with what's wrong in it", async () => {
@@ -106,15 +118,16 @@ describe("opening", { tags: ["smoke"] }, () => {
   test("tells why a folder can't be read", async () => {
     show(createElement(App));
     fireEvent.click(await screen.findByRole("button", { name: /^bad/ }));
-    expect(screen.getByText("Reading the folder…")).toBeTruthy();
+    expect(screen.getByLabelText("Reading the folder")).toBeTruthy();
     expect(await screen.findByText("/pics/bad can't be read")).toBeTruthy();
+    expect(screen.getByText("This folder can't be read.")).toBeTruthy();
   });
 });
 
 describe("picking", { tags: ["smoke"] }, () => {
   test("with clicks: one, toggled, and a range", async () => {
     await openTrip();
-    expect(screen.getByText("Pick a picture to see its facts.")).toBeTruthy();
+    expect(screen.getByText("Nothing picked")).toBeTruthy();
     fireEvent.click(tile("a.jpg"));
     expect(pressed()).toEqual(["a.jpg"]);
     expect(screen.getByText("A penguin")).toBeTruthy();
@@ -156,9 +169,9 @@ describe("picking", { tags: ["smoke"] }, () => {
     expect(pressed()).toEqual([]);
   });
 
-  test("in the timeline, a row is one picture", async () => {
+  test("in the list, a row is one picture", async () => {
     await openTrip();
-    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(within(tile("a.jpg")).getByText(/09:00 Title of a\.jpg/)).toBeTruthy();
     press("ArrowDown");
     press("ArrowDown");
@@ -244,6 +257,7 @@ describe("filters", { tags: ["smoke"] }, () => {
       target: { value: "nothing has this" },
     });
     expect(count()).toBe("0 of 6");
+    expect(screen.getByText("No picture matches the filters.")).toBeTruthy();
     press("ArrowDown");
     expect(focused()).toBeUndefined();
   });
@@ -309,17 +323,29 @@ describe("news", { tags: ["smoke"] }, () => {
   test("keeps the job tray, and rereads what changed", async () => {
     await openTrip();
     act(() => {
-      FakeEvents.tell({ type: "job", job: job(1, "running", "a.jpg") });
       FakeEvents.tell({ type: "job", job: job(2, "failed", "no exiftool") });
       FakeEvents.tell({ type: "job", job: job(3, "stopped", "stopped") });
-      FakeEvents.tell({ type: "job", job: { ...job(4, "running"), total: 0 } });
     });
     expect(screen.getByText("Failed: no exiftool")).toBeTruthy();
     expect(screen.getByText("Stopped: stopped")).toBeTruthy();
+    act(() => {
+      FakeEvents.tell({ type: "job", job: job(1, "running", "a.jpg") });
+      FakeEvents.tell({ type: "job", job: { ...job(4, "running"), total: 0 } });
+    });
+    // While jobs run, one finished job shows beside them, each running one with its bar.
+    const bar = screen.getByRole("progressbar", { name: "Job 1" }) as HTMLProgressElement;
+    expect([bar.value, bar.max]).toEqual([1, 2]);
+    expect(screen.getByText("1 of 2 · a.jpg")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Job 4" }).hasAttribute("value")).toBe(false);
+    expect(screen.getByText("Working")).toBeTruthy();
+    expect(screen.queryAllByText(/^(Failed|Stopped):/)).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Stop" }).at(-1) as HTMLElement);
     await waitFor(() => expect(read("/jobs/1/stop")).toBe(1));
-    act(() => FakeEvents.tell({ type: "job", job: job(1, "done") }));
-    expect(screen.getByText("Done")).toBeTruthy();
+    act(() => {
+      FakeEvents.tell({ type: "job", job: job(1, "done") });
+      FakeEvents.tell({ type: "job", job: job(4, "done") });
+    });
+    expect(screen.getAllByText("Done")).toHaveLength(2);
 
     const folders = read("/folder");
     act(() => FakeEvents.tell({ type: "changed", folder: "/pics/trip/sub" }));
@@ -338,5 +364,196 @@ describe("news", { tags: ["smoke"] }, () => {
     expect(events.url).toBe("/api/events");
     unmount();
     expect(events.closed).toBe(true);
+  });
+});
+
+/** The trip with a camera and a disagreement on its first picture. */
+const withEdits = (): void => {
+  routes["GET /folder"] = () => [
+    200,
+    {
+      ...TRIP,
+      stacks: TRIP.stacks.map((s, n) =>
+        n ? s : Object.assign({}, s, { camera: "Canon EOS R8 #9012", disagree: ["alt", "what"] }),
+      ),
+    },
+  ];
+  routes["POST /edits"] = ({ body }) => [
+    200,
+    {
+      id: "1",
+      title: (body as { title: string }).title,
+      choose: false,
+      changes: [
+        { file: "/pics/trip/a.jpg", field: "alt", from: "A penguin", to: "A seal", key: "k" },
+      ],
+      guesses: [],
+      gaps: [],
+      conflicts: [],
+      rounds: 0,
+      skipped: [],
+    },
+  ];
+  routes["POST /previews/1/write"] = () => [
+    200,
+    { written: 1, failed: [], lightroom: ["/pics/trip"], log: "L1" },
+  ];
+  routes["POST /log/L1/undo"] = () => [200, { written: 1, failed: [], lightroom: [] }];
+  routes["GET /tags"] = () => [
+    200,
+    { who: [], what: [{ tag: "penguin", pictures: 1 }], scene: [], keywords: [], people: [] },
+  ];
+};
+
+/** Edits the alt text and writes it. */
+const writeAlt = async (): Promise<void> => {
+  press("a");
+  fireEvent.change(screen.getByRole("textbox", { name: "Alt" }), {
+    target: { value: "A seal" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Write 1 change" }));
+};
+
+describe("editing", { tags: ["smoke"] }, () => {
+  test("edits a picture from the inspector, reviews the write, and rereads the folder", async () => {
+    withEdits();
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    expect(screen.getByText(/^Canon EOS R8 #9012 · /)).toBeTruthy();
+    expect(screen.getByText("The RAW's Lightroom sidecar says otherwise about alt.")).toBeTruthy();
+    expect(screen.getByText("The RAW's Lightroom sidecar says otherwise about what.")).toBeTruthy();
+    press("a");
+    fireEvent.change(screen.getByRole("textbox", { name: "Alt" }), { target: { value: "A seal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    const review = await screen.findByRole("dialog", { name: "Words for a.jpg" });
+    // Keys go to the review while it is open.
+    press("?");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    const before = read("/folder");
+    fireEvent.click(within(review).getByRole("button", { name: "Write 1 change" }));
+    // The review closes, the editor too, and a toast says what the write did.
+    expect(await screen.findByText("Words for a.jpg: wrote 1 file.")).toBeTruthy();
+    expect(screen.getByText("In Lightroom, Read Metadata from Files in trip.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+    await waitFor(() => expect(read("/folder")).toBeGreaterThan(before));
+    // Its Undo writes the old values back.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(
+      await screen.findByText("Undid Words for a.jpg: 1 file back as they were."),
+    ).toBeTruthy();
+    expect(read("/log/L1/undo")).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    // A heading's button opens its editor, and closes it again.
+    fireEvent.click(screen.getByRole("button", { name: "Edit words" }));
+    expect(screen.getByRole("textbox", { name: "Alt" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close words" }));
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+    press("a");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+  });
+
+  test("says when a write failed in part, and why an undo failed", async () => {
+    withEdits();
+    routes["POST /previews/1/write"] = () => [
+      200,
+      { written: 2, failed: [{ file: "/pics/trip/b.jpg", error: "locked" }], lightroom: [] },
+    ];
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    await writeAlt();
+    expect(await screen.findByText("Words for a.jpg: wrote 2 files, 1 failed.")).toBeTruthy();
+    // With nothing logged, there is nothing to undo.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    routes["POST /previews/1/write"] = () => [
+      200,
+      { written: 1, failed: [], lightroom: [], log: "L1" },
+    ];
+    routes["POST /log/L1/undo"] = () => [400, { error: "that write is already undone" }];
+    await writeAlt();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("that write is already undone")).toBeTruthy();
+  });
+
+  test("shows the history, and undoes from it", async () => {
+    withEdits();
+    let undone = false;
+    routes["GET /log"] = () => [
+      200,
+      [
+        {
+          id: "L2",
+          at: "2026-12-17T21:05:00.000Z",
+          title: "Tags for a.jpg",
+          files: 1,
+          ...(undone ? { undoneBy: "L3" } : {}),
+        },
+        {
+          id: "L1",
+          at: "2026-12-17T20:05:00.000Z",
+          title: "Words for a.jpg",
+          files: 2,
+          undoneBy: "L0",
+        },
+      ],
+    ];
+    routes["POST /log/L2/undo"] = () => {
+      undone = true;
+      return [200, { written: 1, failed: [], lightroom: [] }];
+    };
+    await openTrip();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const drawer = await screen.findByRole("dialog", { name: "History" });
+    expect(await within(drawer).findByText("Tags for a.jpg")).toBeTruthy();
+    expect(within(drawer).getByText(/2 files · undone/)).toBeTruthy();
+    // Keys go to the drawer while it is open.
+    press("?");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undid Tags for a.jpg: 1 file back as they were.")).toBeTruthy();
+    await waitFor(() => expect(within(drawer).queryByRole("button", { name: "Undo" })).toBeNull());
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "History" })).toBeNull();
+  });
+
+  test("edits many pictures at once", async () => {
+    withEdits();
+    await openTrip();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Alt" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit words" }));
+    expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).placeholder).toBe(
+      "Several values",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit tags" }));
+    expect(screen.getByRole("combobox", { name: "Add what" })).toBeTruthy();
+  });
+
+  test("shows the map and the timeline, finds tags, and filters for missing alt text", async () => {
+    withEdits();
+    await openTrip();
+    const noAlt = screen.getByRole("button", { name: "No alt text" });
+    fireEvent.click(noAlt);
+    expect(count()).toBe("5 of 6");
+    expect(noAlt.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(noAlt);
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("region", { name: "Map" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    expect(screen.getByRole("region", { name: "Unknown camera" })).toBeTruthy();
+    const details = screen
+      .getByText("Tags", { selector: "summary" })
+      .closest("details") as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(await screen.findByRole("button", { name: "1" }));
+    expect((screen.getByRole("searchbox", { name: "Search" }) as HTMLInputElement).value).toBe(
+      "penguin",
+    );
   });
 });

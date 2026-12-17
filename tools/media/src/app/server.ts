@@ -36,6 +36,7 @@ import { listItems } from "../catalog/list.ts";
 import { clientFromEnv } from "../shared/client.ts";
 import { kindOf } from "../meta/files.ts";
 import { InputError } from "../shared/job.ts";
+import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
 import { readLibrary, writeLibrary, type Library } from "./library.ts";
 import { type FolderView, scanFolder, type Scanner } from "./scan.ts";
@@ -106,8 +107,8 @@ export const inLibrary = (path: string, envFile: string): string => {
   return at;
 };
 
-/** Checks a request's body or query against a schema. */
-const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
+/** Checks a request's body or query against a schema; a mismatch is an InputError. */
+export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
   validator(target, (value) => {
     const got = schema.safeParse(value);
     if (!got.success)
@@ -263,6 +264,7 @@ const apiOf = (ctx: AppContext) =>
       ctx.jobs.stop(Number(c.req.param("id")));
       return c.json({ stopped: true });
     })
+    .route("/", editApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {
