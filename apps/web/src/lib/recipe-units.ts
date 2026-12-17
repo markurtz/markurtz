@@ -160,9 +160,12 @@ export const amountText = (a: Amount, metric = false): string => {
 /** One temperature, whole, below zero or with a decimal: "350", "-4", "98.6". */
 const DEGREE = String.raw`(?<![\d.])-?\d{1,3}(?:\.\d+)?`;
 
-/** A temperature or a range of them, in one scale: "350", "130-135", "70 to 90". */
+/**
+ * A temperature or a range of them, in one scale: "350°F", "130-135°F", "70 to 90°F", or with the
+ * scale on both ends, "350°F to 375°F".
+ */
 const degrees = (scale: "F" | "C"): string =>
-  String.raw`${DEGREE}(?:\s*(?:[–-]|to)\s*${DEGREE})?\s?°${scale}`;
+  String.raw`${DEGREE}(?:(?:\s?°${scale})?\s*(?:[–-]|to)\s*${DEGREE})?\s?°${scale}`;
 
 /** A Fahrenheit temperature followed by the Celsius the recipe already gives for it. */
 const BOTH = new RegExp(
@@ -171,7 +174,10 @@ const BOTH = new RegExp(
 );
 
 /** A Fahrenheit temperature, or range, with no Celsius beside it: each end, and what joins them. */
-const FAHRENHEIT = new RegExp(String.raw`(${DEGREE})(?:(\s*(?:[–-]|to)\s*)(${DEGREE}))?\s?°F`, "g");
+const FAHRENHEIT = new RegExp(
+  String.raw`(${DEGREE})(?:(?:\s?°F)?(\s*(?:[–-]|to)\s*)(${DEGREE}))?\s?°F`,
+  "g",
+);
 
 /**
  * One Fahrenheit temperature in Celsius: an oven's to the nearest five, as ovens are set, and a
