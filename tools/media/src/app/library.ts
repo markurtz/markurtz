@@ -11,7 +11,7 @@
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { InputError } from "../shared/job.ts";
 
 /** The repo's .env. */
@@ -58,11 +58,16 @@ export const readLibrary = (file = ENV_FILE): Library => {
 /**
  * Paths, each checked: folders must be folders, timelines files.
  *
- * @throws InputError for a path that isn't there, or holds a colon or a quote.
+ * @throws InputError for a path that isn't there, would break its line, or is inside another.
  */
 const check = (paths: readonly string[], folder: boolean): string[] =>
   [...new Set(paths.map(expand))].map((p) => {
-    if (/[:"\n]/.test(p)) throw new InputError(`${p}: a path in the library has no colon or quote`);
+    // mise reads .env's double-quoted values with $ and \ escapes, so those would read another path.
+    if (/[:"$\\`\r\n]/.test(p))
+      throw new InputError(
+        `${p}: a path in the library has no colon, quote, $, backslash or line break`,
+      );
+    if (p === sep) throw new InputError("the whole disk can't be a library folder");
     const s = statSync(p, { throwIfNoEntry: false });
     if (!s || s.isDirectory() !== folder)
       throw new InputError(`${p}: no such ${folder ? "folder" : "file"}`);
@@ -73,13 +78,18 @@ const check = (paths: readonly string[], folder: boolean): string[] =>
  * Writes the library into .env, each path checked: folders must be folders, timelines files. An
  * empty list takes its line out.
  *
- * @throws InputError for a path that isn't there, or holds a colon or a quote.
+ * @throws InputError for a path that isn't there, would break its line, or is inside another.
  */
 export const writeLibrary = (library: Library, file = ENV_FILE): Library => {
   const checked = {
     folders: check(library.folders, true),
     timeline: check(library.timeline, false),
   };
+  for (const f of checked.folders) {
+    const outer = checked.folders.find((o) => f.startsWith(o + sep));
+    // A folder inside another would be read, stacked and watched twice.
+    if (outer) throw new InputError(`${f} is inside ${outer}, which the library already has`);
+  }
   const text = existsSync(file) ? readFileSync(file, "utf8").replace(/\n$/, "") : "";
   const lines = text ? text.split("\n") : [];
   for (const key of ["folders", "timeline"] as const) {

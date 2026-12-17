@@ -47,8 +47,7 @@ export const Grid = (props: {
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const el = scroller.current;
-    if (!el) return undefined;
+    const el = scroller.current as HTMLDivElement;
     const watch = new ResizeObserver(([e]) => setWidth(e?.contentRect.width ?? 0));
     watch.observe(el);
     return () => watch.disconnect();
@@ -120,6 +119,11 @@ export const Grid = (props: {
                       </span>
                     )}
                     {s.files.length > 1 && <span className="stacked">{s.files.length}</span>}
+                    {s.alone && (
+                      <span className="alone" title={label(s.alone)} aria-label={label(s.alone)}>
+                        !
+                      </span>
+                    )}
                     <Badge stack={s} />
                   </button>
                 ))

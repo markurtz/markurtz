@@ -16,6 +16,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { kindOf } from "../meta/files.ts";
 import { ExifTool } from "../shared/exiftool.ts";
 
 /** The cache's folder, in each folder the app reads. */
@@ -41,7 +42,9 @@ export class FolderCache {
   constructor(folder: string) {
     this.dir = join(folder, CACHE_DIR);
     mkdirSync(join(this.dir, "thumbs"), { recursive: true });
-    this.db = new DatabaseSync(join(this.dir, "index.sqlite"));
+    // A second launch, or a test, may read the same folder: it waits for the other's write.
+    this.db = new DatabaseSync(join(this.dir, "index.sqlite"), { timeout: 2000 });
+    this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS answers (file TEXT, ask TEXT, size INTEGER, mtime REAL, answer TEXT, PRIMARY KEY (file, ask))",
     );
@@ -108,7 +111,8 @@ type Row = Readonly<Record<string, unknown>>;
 
 /**
  * An exiftool that answers `-j` questions from the caches. The files of a question are its
- * arguments that are files on disk (the jobs pass absolute paths); the rest is the question. A
+ * arguments that are pictures, films, PDFs or sidecars on disk (the jobs pass absolute paths); the
+ * rest is the question, so a scratch file a job asks through (the gazetteer's) is never cached. A
  * file exiftool says nothing of is remembered as saying nothing.
  */
 export class CachedExifTool extends ExifTool {
@@ -122,7 +126,7 @@ export class CachedExifTool extends ExifTool {
   override async json<T>(args: readonly string[]): Promise<T[]> {
     const stamps = new Map<string, Stamp>();
     for (const a of args) {
-      const s = a.startsWith("/") ? stampOf(a) : undefined;
+      const s = a.startsWith("/") && kindOf(a) !== "other" ? stampOf(a) : undefined;
       if (s) stamps.set(a, s);
     }
     if (!stamps.size) return super.json<T>(args);

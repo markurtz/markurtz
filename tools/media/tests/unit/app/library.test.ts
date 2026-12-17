@@ -66,7 +66,7 @@ describe("the library", { tags: ["smoke"] }, () => {
     expect(readFileSync(env, "utf8")).toBe(`MEDIA_LIBRARY="${d}"\n`);
   });
 
-  test("refuses paths that aren't there, or would break the line", () => {
+  test("refuses paths that aren't there, would break the line, or sit inside another", () => {
     const d = scratch();
     const env = join(d, ".env");
     const bad = (library: { folders: string[]; timeline: string[] }, message: string): void => {
@@ -75,6 +75,10 @@ describe("the library", { tags: ["smoke"] }, () => {
     };
     bad({ folders: [join(d, "none")], timeline: [] }, "no such folder");
     bad({ folders: [], timeline: [d] }, "no such file");
-    bad({ folders: [join(d, "a:b")], timeline: [] }, "no colon or quote");
+    for (const c of [":", '"', "$", "\\", "`", "\n"])
+      bad({ folders: [join(d, `a${c}b`)], timeline: [] }, "no colon, quote, $, backslash");
+    bad({ folders: ["/"], timeline: [] }, "the whole disk");
+    mkdirSync(join(d, "trip"));
+    bad({ folders: [join(d, "trip"), d], timeline: [] }, "is inside");
   });
 });

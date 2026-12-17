@@ -2,6 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { packageConfig } from "@markurtz/testing/package-config";
+import react from "@vitejs/plugin-react";
+import { mergeConfig } from "vitest/config";
 
-// The e2e project runs by hand only, against the dev bucket (media:test --e2e).
-export default packageConfig([], { e2e: true, repoRoot: true });
+// The e2e project runs by hand only, against the dev bucket (media:test --e2e). The app's page is
+// React, its tests run in jsdom (each says so), and its components count for coverage too.
+export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
+  plugins: [react()],
+  test: { coverage: { include: ["src/**/*.tsx"] } },
+});

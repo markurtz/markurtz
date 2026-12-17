@@ -10,12 +10,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { hc } from "hono/client";
 import { useEffect, useState } from "react";
-import type { JobView, News } from "../src/app/jobs.ts";
-import type { Api } from "../src/app/server.ts";
-import type { Size } from "../src/app/thumbs.ts";
+import type { JobView, News } from "../app/jobs.ts";
+import type { Api } from "../app/server.ts";
+import type { Size } from "../app/thumbs.ts";
 
-export type { FolderView, Stack } from "../src/app/scan.ts";
-export type { Standing, Status, Group } from "../src/app/status.ts";
+export type { FolderView, Stack } from "../app/scan.ts";
+export type { Standing, Status, Group } from "../app/status.ts";
 export type { JobView };
 
 /** The API, typed from the server's routes. */
@@ -50,6 +50,10 @@ export const useNews = (): readonly JobView[] => {
       const news = JSON.parse(e.data) as News;
       if (news.type === "job")
         setJobs((all) => [news.job, ...all.filter((j) => j.id !== news.job.id)].slice(0, 20));
+      else if (news.type === "library")
+        void queries.invalidateQueries({
+          predicate: (q) => q.queryKey[0] === "library" || q.queryKey[0] === "tree",
+        });
       else
         void queries.invalidateQueries({
           predicate: (q) =>
@@ -59,6 +63,7 @@ export const useNews = (): readonly JobView[] => {
     };
     events.addEventListener("job", hear);
     events.addEventListener("changed", hear);
+    events.addEventListener("library", hear);
     return () => events.close();
   }, [queries]);
   return jobs;

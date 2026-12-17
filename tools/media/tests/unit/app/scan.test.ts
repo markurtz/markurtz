@@ -80,12 +80,13 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["b.jpg", "10", "#222222"],
       ["c.jpg", "11", "#333333"],
       ["g.jpg", "12", "#444444"],
+      ["k.jpg", "17", "#aaaaaa"],
     ] as const)
       // oxlint-disable-next-line no-await-in-loop -- a few pictures, in turn
       await photo(d, name, good(`2024:12:28 ${when}:00:00`), { color });
     await syncNow([d]);
     // The folder's item is the one with its pictures, with no settings file.
-    expect(statuses(await scanFolder(scanner(), root))).toMatchObject({
+    expect(statuses(await scanFolder(scanner(), root, [root]))).toMatchObject({
       "a.jpg": ["public"],
     });
 
@@ -114,14 +115,21 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
         color: "#888888",
       },
     );
+    // Re-edited to name someone with no release: it can't go until there is one.
+    await photo(
+      d,
+      "k.jpg",
+      good("2024:12:28 17:00:00", { "XMP-lr:HierarchicalSubject": "who|Sam" }),
+      { color: "#bbbbbb" },
+    );
     mkdirSync(join(root, "originals"));
     raw(join(root, "originals"), "IMG_9.CR3", {
       "ExifIFD:DateTimeOriginal": "2024:12:29 08:00:00",
     });
     pdf(d, "notes.pdf");
     writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n`);
-    const view = await scanFolder(scanner(), root);
-    expect(view.problems).toEqual([]);
+    const view = await scanFolder(scanner(), root, [root]);
+    expect(view.problems).toEqual(["originals/IMG_9.CR3: a RAW with no export"]);
     expect(statuses(view)).toEqual({
       "a.jpg": ["public"],
       "b.jpg": ["changed"],
@@ -130,6 +138,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       "e.jpg": ["ready"],
       "f.jpg": ["blocked"],
       "h.jpg": ["blocked"],
+      "k.jpg": ["blocked"],
       "originals/IMG_9.CR3": [],
       "notes.pdf": [],
     });
@@ -139,18 +148,21 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(view.stacks.find((x) => x.id.endsWith("h.jpg"))?.standings[0]?.why).toEqual([
       "no model release for Alex",
     ]);
+    expect(view.stacks.find((x) => x.id.endsWith("k.jpg"))?.standings[0]?.why).toEqual([
+      "no model release for Sam",
+    ]);
     expect(view.stacks.find((s) => s.id.endsWith("b.jpg"))?.standings[0]?.why).toEqual([
       "re-edited",
     ]);
-    expect(view.missing).toEqual([{ to: ANT, name: "g.jpg" }]);
-    expect(view.problems).toEqual([]);
+    expect(view.absent).toEqual([{ to: ANT, name: "g.jpg" }]);
+    expect(view.stacks.find((x) => x.id.endsWith("IMG_9.CR3"))?.alone).toBe("a RAW with no export");
 
     // A draft item's pictures are drafts.
     writeRecord(ANT, {
       ...(readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>),
       draft: true,
     });
-    expect(statuses(await scanFolder(scanner(), root))["a.jpg"]).toEqual(["draft"]);
+    expect(statuses(await scanFolder(scanner(), root, [root]))["a.jpg"]).toEqual(["draft"]);
   });
 
   test("with a client gallery, by its gallery.json", async () => {
@@ -176,7 +188,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     await photo(d, "p7.jpg", { "XMP-xmp:Rating": 5 }, { color: "#777777" });
     pdf(d, "menu.pdf");
-    const view = await scanFolder(scanner(galleryReader(false)), d);
+    const view = await scanFolder(scanner(galleryReader(false)), d, [d]);
     expect(statuses(view)).toEqual({
       "p1.jpg": ["client"],
       "p2.jpg": ["changed"],
@@ -186,7 +198,10 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       "p7.jpg": ["blocked"],
       "menu.pdf": [],
     });
-    expect(view.missing).toEqual([{ to: LEE, name: "p4.jpg" }]);
+    expect(view.absent).toEqual([{ to: LEE, name: "p4.jpg" }]);
+    expect(view.stacks.find((x) => x.id.endsWith("p7.jpg"))?.standings[0]?.why).toEqual([
+      "it has no capture time; set one first",
+    ]);
   });
 
   test("tell what keeps them from being worked out", async () => {
@@ -194,12 +209,12 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"));
     writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n  - item: ${LEE}\n`);
     const failing = scanner(() => Promise.reject(new Error("no bucket")));
-    expect((await scanFolder(failing, d)).problems).toEqual([
+    expect((await scanFolder(failing, d, [d])).problems).toEqual([
       `${ANT} has no record yet: make the item first`,
       `${LEE}: no bucket`,
     ]);
     writeFileSync(join(d, SETTINGS_FILE), "to: nowhere\n");
-    expect((await scanFolder(failing, d)).problems[0]).toContain(SETTINGS_FILE);
+    expect((await scanFolder(failing, d, [d])).problems[0]).toContain(SETTINGS_FILE);
   });
 
   test("put the most urgent first", () => {
@@ -234,7 +249,9 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
       );
     try {
       const seen: string[] = [];
-      const view = await scanFolder(scanner(), root, { progress: (_d, _t, l) => seen.push(l) });
+      const view = await scanFolder(scanner(), root, [root], {
+        progress: (_d, _t, l) => seen.push(l),
+      });
       expect(view.stacks.map((s) => s.files.map((f) => f.name))).toEqual([
         ["exports/IMG_1.jpg", "originals/IMG_1.CR3"],
         ["late.jpg"],
@@ -246,10 +263,32 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
       );
       expect(view.kept).toEqual(["broken.jpg: exiftool could not read it"]);
       expect(seen[0]).toBe("files");
-      expect(seen).toContain(".");
+      expect(seen).toEqual(["files", "statuses"]);
     } finally {
       spy.mockRestore();
     }
+  });
+
+  test("pairs with originals in another library folder, and tells what's alone", async () => {
+    const exports = scratch();
+    const originals = scratch();
+    const lr = { "XMP-xmp:CreatorTool": "Adobe Photoshop Lightroom Classic 15.1 (Macintosh)" };
+    await photo(exports, "IMG_1.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00", ...lr });
+    await photo(exports, "IMG_2.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 10:00:00", ...lr });
+    await photo(exports, "phone.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 11:00:00" });
+    raw(originals, "IMG_1.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    raw(originals, "IMG_3.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 12:00:00" });
+    const view = await scanFolder(scanner(), exports, [
+      exports,
+      originals,
+      join(originals, "gone"),
+    ]);
+    expect(view.stacks.map((s) => [s.files.map((f) => f.name), s.alone])).toEqual([
+      [["IMG_1.jpg", join("..", originals.split("/").at(-1) as string, "IMG_1.CR3")], undefined],
+      [["IMG_2.jpg"], "an export with no original"],
+      [["phone.jpg"], undefined],
+    ]);
+    expect(view.problems).toEqual(["IMG_2.jpg: an export with no original"]);
   });
 
   test("stops when asked", async () => {
@@ -257,6 +296,8 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(root, "a.jpg");
     const stop = new AbortController();
     stop.abort(new Error("stopped"));
-    await expect(scanFolder(scanner(), root, { signal: stop.signal })).rejects.toThrow("stopped");
+    await expect(scanFolder(scanner(), root, [root], { signal: stop.signal })).rejects.toThrow(
+      "stopped",
+    );
   });
 });

@@ -50,6 +50,7 @@ export const Inspector = (props: {
     <aside className="inspector">
       <section>
         <h2>Where it goes</h2>
+        {stack.alone && <p className="problem">{label(stack.alone)}</p>}
         {stack.standings.length ? (
           <ul className="standings">
             {stack.standings.map((s) => (

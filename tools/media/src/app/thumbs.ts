@@ -11,7 +11,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
@@ -110,7 +110,9 @@ export const thumbOf = (tool: ExifTool, file: string, size: Size): Promise<strin
           withoutEnlargement: true,
         })
         .webp({ quality: 78 })
-        .toFile(out);
+        // Written aside, then moved in: a launch stopped mid-write leaves no broken thumbnail.
+        .toFile(`${out}.tmp`);
+      renameSync(`${out}.tmp`, out);
       return out;
     }).finally(() => making.delete(out));
     making.set(out, made);

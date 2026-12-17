@@ -7,7 +7,7 @@ import { answer, api, useNews } from "./api.ts";
 import { Grid, type GridHandle } from "./Grid.tsx";
 import { Inspector, type Section } from "./Inspector.tsx";
 import { JobTray } from "./JobTray.tsx";
-import { byDay, type Filter, filtered } from "./model.ts";
+import { type Arrow, byDay, type Filter, filtered, moved, rowsOf } from "./model.ts";
 import { Help, Preview } from "./Overlays.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { TopBar, type View } from "./TopBar.tsx";
@@ -19,6 +19,9 @@ const SECTION_KEYS: Readonly<Record<string, Section>> = {
   k: "time",
   a: "words",
 };
+
+/** The keys that move. */
+const ARROWS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
 /** Whether a key press is typing into a field. */
 const typing = (e: KeyboardEvent): boolean =>
@@ -75,24 +78,13 @@ export const App = () => {
         return;
       }
       if (typing(e) || overlay === "help") return;
-      const ids = stacks.map((s) => s.id);
-      const at = focus === undefined ? -1 : ids.indexOf(focus);
-      const move = (by: number): void => {
-        const id = ids[Math.max(0, Math.min(ids.length - 1, at + by))];
+      if (ARROWS.has(e.key)) {
+        e.preventDefault();
+        const across = view === "grid" ? (grid.current?.columns() ?? 1) : 1;
+        const id = moved(rowsOf(days, across), focus, e.key as Arrow);
         if (id === undefined) return;
         pick(id, e.shiftKey ? "range" : "one");
         grid.current?.reveal(id);
-      };
-      const across = view === "grid" ? (grid.current?.columns() ?? 1) : 1;
-      const step: Readonly<Record<string, number>> = {
-        ArrowLeft: -1,
-        ArrowRight: 1,
-        ArrowUp: -across,
-        ArrowDown: across,
-      };
-      if (e.key in step) {
-        e.preventDefault();
-        move(step[e.key] as number);
       } else if (e.key === " " && focused) {
         e.preventDefault();
         setOverlay((o) => (o === "preview" ? undefined : "preview"));
@@ -109,7 +101,7 @@ export const App = () => {
     };
     globalThis.addEventListener("keydown", keys);
     return () => globalThis.removeEventListener("keydown", keys);
-  }, [stacks, days, focus, focused, overlay, pick, view]);
+  }, [days, focus, focused, overlay, pick, view]);
 
   return (
     <div className={`app${library.data?.dev ? " dev" : ""}`}>
