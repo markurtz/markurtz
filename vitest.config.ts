@@ -66,7 +66,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: [".github/scripts/**", ".mise/lib/*.ts", ".mise/tasks/**/*.ts"],
+      include: [".github/scripts/**", ".mise/lib/**/*.ts", ".mise/tasks/**/*.ts"],
       exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "json-summary"],
       reportsDirectory: "coverage/repo",

@@ -6,7 +6,6 @@
     "perf": "error"
   },
   "env": {
-    "browser": true,
     "node": true,
     "es2026": true
   },
@@ -27,6 +26,10 @@
     "**/node_modules/**"
   ],
   "overrides": [
+    {
+      "files": ["apps/web/**", "packages/icons/**"],
+      "env": { "browser": true }
+    },
     {
       "files": ["**/src/scripts/art/**/*.js"],
       "rules": {

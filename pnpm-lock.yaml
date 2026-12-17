@@ -556,6 +556,9 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
+      msw:
+        specifier: 'catalog:'
+        version: 3.0.9(@types/node@26.6.11)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@26.6.11)
