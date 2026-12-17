@@ -60,6 +60,8 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   const key = randomBytes(24).toString("base64url");
+  // The end-to-end test points the app at a library of its own.
+  const envFile = process.env["MEDIA_ENV"] ?? ENV_FILE;
   const caches = new Caches();
   const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool");
   const mode = { dev: launch.dev };
@@ -71,7 +73,7 @@ const main = async (): Promise<void> => {
       (folder) => jobs.tell({ type: "changed", folder }),
       () => jobs.tell({ type: "library" }),
     );
-  let unwatch = watching(readLibrary().folders);
+  let unwatch = watching(readLibrary(envFile).folders);
   const server = createServer();
   const vite = await createVite({
     configFile: false,
@@ -85,7 +87,7 @@ const main = async (): Promise<void> => {
     key,
     port: launch.port,
     mode,
-    envFile: ENV_FILE,
+    envFile,
     jobs,
     scanner: {
       tool,

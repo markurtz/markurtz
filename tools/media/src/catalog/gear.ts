@@ -72,6 +72,28 @@ export const toolkitNames = (doc: Document = open()): ReadonlyMap<string, string
     ),
   );
 
+/** A Toolkit item's id on its page, as the site makes it: its card's id and its name. */
+const gearId = (card: string, name: string): string =>
+  `${card}-${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")}`;
+
+/**
+ * Where Toolkit's page shows a camera or lens, by any name it goes by.
+ *
+ * @returns The item's id on the page, or nothing for gear Toolkit doesn't list.
+ */
+export const toolkitId = (raw: string, doc: Document = open()): string | undefined => {
+  const key = gearKey(raw);
+  for (const c of cardsOf(doc))
+    for (const g of c.groups)
+      for (const it of g.items)
+        if ([it.name, ...(it.exif ?? [])].some((n) => gearKey(n) === key))
+          return gearId(c.id, it.name);
+  return undefined;
+};
+
 /**
  * A camera's or lens's name for a record: Toolkit's, when it lists the gear, else the name spelled
  * out (gearName) as sync would add it there, so a record says the same before and after the run

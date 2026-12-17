@@ -3,7 +3,8 @@
 
 import { useEffect, useRef } from "react";
 import { type Previewed, type Stack, thumbUrl } from "./api.ts";
-import { Editor } from "./Editors.tsx";
+import { filesOf, named } from "./edit.ts";
+import { Editor, usePreviewing } from "./Editors.tsx";
 import { dayText, groupOf, label } from "./model.ts";
 import { Empty } from "./Overlays.tsx";
 
@@ -67,9 +68,51 @@ const Card = ({ stack }: { readonly stack: Stack }) => (
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {stack.gear && (
+        <ul className="gear" aria-label="Gear">
+          {stack.gear.map((g) => (
+            <li key={g.kind}>
+              {g.href ? (
+                <a href={g.href} target="_blank" rel="noreferrer" title="On the site's Toolkit">
+                  {g.name}
+                </a>
+              ) : (
+                <span title="Toolkit doesn't list it yet: a sync adds it">{g.name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   </div>
 );
+
+/** People Lightroom named in a picture's faces that its Who tags lack, to add as Who tags. */
+const Faces = (props: {
+  readonly stack: Stack;
+  readonly faces: readonly string[];
+  readonly onPreview: (preview: Previewed) => void;
+}) => {
+  const run = usePreviewing(props.onPreview);
+  return (
+    <div className="callout faces">
+      <span>Lightroom's faces name {props.faces.join(", ")}.</span>
+      <button
+        type="button"
+        className="btn btn--sm"
+        disabled={run.pending}
+        onClick={() =>
+          run.edit(`Who for ${named([props.stack])}`, [
+            { files: filesOf(props.stack), add: props.faces.map((f) => `who|${f}`) },
+          ])
+        }
+      >
+        Add as Who
+      </button>
+      {run.error && <p className="problem">{run.error.message}</p>}
+    </div>
+  );
+};
 
 /** Several pictures at the top: a few thumbnails, and how many. */
 const Many = ({ stacks }: { readonly stacks: readonly Stack[] }) => (
@@ -178,6 +221,9 @@ export const Inspector = (props: {
               <p className="callout warn">
                 The RAW's Lightroom sidecar says otherwise about {off.join(", ")}.
               </p>
+            )}
+            {sec.id === "tags" && one.faces && (
+              <Faces stack={one} faces={one.faces} onPreview={props.onPreview} />
             )}
             {editor(sec.id) || (
               <dl>

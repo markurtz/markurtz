@@ -13,6 +13,7 @@ import { MapView } from "./MapView.tsx";
 import { History } from "./History.tsx";
 import { Empty, Help, Preview, Skeleton, Toasts, useToasts } from "./Overlays.tsx";
 import { Review } from "./Review.tsx";
+import { SheetsPanel } from "./SheetsPanel.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { TagsPanel } from "./TagsPanel.tsx";
 import { TimelineView } from "./TimelineView.tsx";
@@ -166,7 +167,12 @@ export const App = () => {
         item={filter.item}
         onItem={(item) => setFilter((f) => ({ ...f, item }))}
         view={shown.data}
+        onPick={(file) => {
+          const own = shown.data?.stacks.find((st) => st.files.some((f) => f.file === file));
+          if (own) pick(own.id, "one");
+        }}
       >
+        {folder !== undefined && <SheetsPanel folder={folder} onPreview={setReview} />}
         <TagsPanel
           onPreview={setReview}
           onSearch={(words) => setFilter((f) => ({ ...f, words }))}

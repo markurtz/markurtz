@@ -13,6 +13,7 @@
  * @module
  */
 
+import { basename } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -34,6 +35,7 @@ import {
   writeEdits,
 } from "../meta/edit.ts";
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
+import { formatOf, makeSheet, planSheet } from "../meta/sheet.ts";
 import type { Change } from "../meta/engine.ts";
 import { type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
@@ -422,6 +424,47 @@ export const editApiOf = (ctx: AppContext) => {
         shownOf(keep({ kind: "undo", title, plan, undoes: entry.id }), title, preview, { held }),
       );
     })
+    .post(
+      "/sheets",
+      checked(
+        "json",
+        z.strictObject({
+          folder: z.string(),
+          format: z.enum(["csv", "yaml"]),
+          select: z.string().optional(),
+        }),
+      ),
+      async (c) => {
+        const { folder, format, select } = c.req.valid("json");
+        const base = inLibrary(folder, ctx.envFile);
+        const sheet = await ctx.jobs.run(
+          `Making a sheet of ${basename(base)}`,
+          () => makeSheet([base], select === undefined ? {} : { select }, format, base),
+          c.req.raw.signal,
+        );
+        return c.json({ text: sheet.text, rows: sheet.rows, skipped: sheet.skipped });
+      },
+    )
+    .post(
+      "/sheets/apply",
+      checked(
+        "json",
+        z.strictObject({ folder: z.string(), name: z.string().min(1), text: z.string() }),
+      ),
+      async (c) => {
+        const { folder, name, text } = c.req.valid("json");
+        const base = inLibrary(folder, ctx.envFile);
+        const title = `Sheet ${name}`;
+        const plan = await ctx.jobs.run(
+          `Previewing: ${title}`,
+          () => planSheet(tool, text, formatOf(name), base),
+          c.req.raw.signal,
+        );
+        own([...plan.stamps.keys()]);
+        const preview = await writeEdits(tool, plan, { dryRun: true });
+        return c.json(shownOf(keep({ kind: "edit", title, plan }), title, preview));
+      },
+    )
     .get("/towns", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
       const town = await ctx.scanner.places.named(c.req.valid("query").q);
       return c.json(town?.at ? { town } : { town: null });

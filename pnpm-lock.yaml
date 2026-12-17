@@ -656,6 +656,9 @@ importers:
       '@markurtz/testing':
         specifier: workspace:*
         version: link:../../packages/testing
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.2
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2

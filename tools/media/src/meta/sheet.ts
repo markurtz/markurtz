@@ -156,7 +156,7 @@ export interface Sheet {
 
 /**
  * A sheet of files' facts, with the facts a fix would give them and its guesses, to edit in bulk
- * and write back with {@link applySheet}. A blank cell leaves a fact alone, a single `-` clears
+ * and write back with {@link planSheet}. A blank cell leaves a fact alone, a single `-` clears
  * it, and several tags are split by `;`.
  *
  * @param paths Files and folders.

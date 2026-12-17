@@ -476,6 +476,47 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("makes a folder's sheet, and previews one applied back", async () => {
+    const [a] = await pictures();
+    const trip = join(lib, "trip");
+    const made = await ask("/api/sheets", { folder: trip, format: "csv" });
+    expect(made.json.rows).toBe(2);
+    expect(made.json.text).toContain("IMG_0001.jpg");
+    expect((await ask("/api/sheets", { folder: trip, format: "yaml" })).json.text).toContain(
+      "- file: IMG_0001.jpg",
+    );
+    const edited = (made.json.text as string).replace(",Old,", ",From a sheet,");
+    const preview = await ask("/api/sheets/apply", {
+      folder: trip,
+      name: "trip.csv",
+      text: edited,
+    });
+    expect(preview.json.title).toBe("Sheet trip.csv");
+    expect(preview.json.changes).toContainEqual(
+      expect.objectContaining({ file: a, field: "title", to: "From a sheet" }),
+    );
+    await ask(`/api/previews/${preview.json.id}/write`, {});
+    expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From a sheet");
+    // A row outside the library, a sheet of another kind, and a folder outside it are refused.
+    const away = scratch();
+    await photo(away, "x.jpg", {});
+    expect(
+      (
+        await ask("/api/sheets/apply", {
+          folder: trip,
+          name: "trip.csv",
+          text: `file\n${join(away, "x.jpg")}\n`,
+        })
+      ).json.error,
+    ).toContain("is not in the library");
+    expect(
+      (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
+    ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');
+    expect((await ask("/api/sheets", { folder: away, format: "csv" })).status).toBe(400);
+  });
+});
+
 describe("the job log", { tags: ["sanity"] }, () => {
   test("keeps writes in their library folder, skips a line cut short, and marks undos", () => {
     const d = scratch();
