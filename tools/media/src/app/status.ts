@@ -85,10 +85,15 @@ export interface Sources {
   readonly gallery: (id: string) => Promise<Gallery | undefined>;
 }
 
+/** Reads a client gallery's gallery.json; `forget` drops what it read, after a send changes it. */
+export type GalleryReader = ((id: string) => Promise<Gallery | undefined>) & {
+  readonly forget: () => void;
+};
+
 /** Reads galleries from the client bucket .env names: each once, and again after a read fails. */
-export const galleryReader = (dev: boolean): ((id: string) => Promise<Gallery | undefined>) => {
+export const galleryReader = (dev: boolean): GalleryReader => {
   const read = new Map<string, Promise<Gallery | undefined>>();
-  return (id) => {
+  const reader = (id: string): Promise<Gallery | undefined> => {
     let got = read.get(id);
     if (!got) {
       got = readJson<Gallery>(clientFromEnv(dev).storage, keys.gallery(id));
@@ -97,6 +102,7 @@ export const galleryReader = (dev: boolean): ((id: string) => Promise<Gallery | 
     }
     return got;
   };
+  return Object.assign(reader, { forget: () => read.clear() });
 };
 
 /**

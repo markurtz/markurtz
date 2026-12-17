@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The app's cloud: sending folders to their items and client galleries, making and changing
+ * items, removing files and whole items, client links, and the hosts' upkeep.
+ *
+ * Every job that changes something is previewed first, as its own dry run. The preview stays on
+ * the server under an id, and the page sends back only that id (and, to delete a whole item, its
+ * page path as typed), so what runs is what was shown: a job whose files, records or host changed
+ * since refuses. Deletes pass the preview's own list as the job's `confirm`.
+ *
+ * Sends change records in this repo, never git: the page lists the records awaiting a deploy
+ * until the app is started again.
+ *
+ * @module
+ */
+
+import { Hono } from "hono";
+import { z } from "zod";
+import { historyOf } from "../catalog/history.ts";
+import { linkGallery, listLinks, revokeLink } from "../catalog/links.ts";
+import { showItem } from "../catalog/list.ts";
+import { NEW_KINDS, newItem, type NewInput } from "../catalog/new.ts";
+import { removeItem } from "../catalog/remove.ts";
+import { type SetInput, setItem, switchItem, TAG_MODES } from "../catalog/set.ts";
+import { checkHosts, cleanHosts, fillRecords } from "../catalog/upkeep.ts";
+import { InputError, type Job } from "../shared/job.ts";
+import type { GalleryPlan, GalleryResult } from "../sync/gallery.ts";
+import { removeFiles } from "../sync/remove.ts";
+import {
+  type ItemPlan,
+  type ItemResult,
+  planSync,
+  sendSync,
+  type SyncInput,
+  type SyncPlan,
+} from "../sync/send.ts";
+import { KEEP_PREVIEWS } from "./edits.ts";
+import { type AppContext, checked, inLibrary } from "./server.ts";
+
+/** A preview the server keeps until it runs: its title, and the job that runs it. */
+interface Kept {
+  readonly title: string;
+  /** The page path a person must type to run it, for deleting a whole item. */
+  readonly typed?: string;
+  readonly run: (job: Job) => Promise<unknown>;
+}
+
+/** One item's part of a sync, as the page shows it: what it does, without what sending needs. */
+const itemView = (p: ItemPlan) => ({
+  kind: p.kind,
+  path: p.path,
+  folder: p.folder,
+  ...(p.makes ? { makes: p.makes.path } : {}),
+  rule: p.rule,
+  steps: p.steps,
+  counts: p.counts,
+  leftOut: p.leftOut,
+  notPassing: p.notPassing,
+  kept: p.kept,
+  gaps: p.gaps,
+  unreleased: p.unreleased,
+  newTags: p.newTags,
+  newGear: p.newGear,
+  albumFacts: p.albumFacts,
+  ...(p.blocked ? { blocked: p.blocked } : {}),
+});
+
+/** One client gallery's part of a sync, as the page shows it. */
+const galleryView = (p: GalleryPlan) => ({
+  kind: p.kind,
+  path: p.path,
+  folder: p.folder,
+  host: p.host,
+  dev: p.dev,
+  rule: p.rule,
+  steps: p.steps,
+  counts: p.counts,
+  kept: p.kept,
+  details: p.details,
+  zip: p.zip,
+  todo: p.todo,
+});
+
+/** A sync's preview as the page shows it. */
+export const syncView = (plan: SyncPlan) => ({
+  host: plan.host,
+  items: plan.items.map((p) => (p.kind === "item" ? itemView(p) : galleryView(p))),
+});
+
+/** A sync's preview as the page sees it. */
+export type SyncView = ReturnType<typeof syncView>;
+
+/** What a send did, as the page shows it: each item's and gallery's counts. */
+export type Sent = readonly (ItemResult | GalleryResult)[];
+
+/** A sync as the page asks for it. */
+const syncSchema = z.strictObject({
+  paths: z.array(z.string()).min(1),
+  to: z.string().optional(),
+  select: z.string().optional(),
+  tagsMode: z.enum(TAG_MODES).optional(),
+  allowGaps: z.boolean().optional(),
+});
+
+/** A new item as the page asks for it. */
+const newSchema = z.strictObject({
+  kind: z.enum(NEW_KINDS as [string, ...string[]]),
+  name: z.string().optional(),
+  from: z.string().optional(),
+  title: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  draft: z.boolean().optional(),
+});
+
+/** A change to an item as the page asks for it. */
+const setSchema = z.strictObject({
+  path: z.string(),
+  set: z.strictObject({
+    numbers: z.array(z.number().int().positive()).optional(),
+    title: z.string().optional(),
+    summary: z.string().optional(),
+    cover: z.number().int().positive().optional(),
+    order: z.string().optional(),
+    caption: z.string().optional(),
+    alt: z.string().optional(),
+    tags: z.string().optional(),
+    tagsMode: z.enum(TAG_MODES).optional(),
+    name: z.string().optional(),
+    select: z.string().optional(),
+  }),
+});
+
+/** The API's cloud jobs, mounted beside the rest of it. */
+export const cloudApiOf = (ctx: AppContext) => {
+  const kept = new Map<string, Kept>();
+  /** Records a send changed this launch: on the site once they are committed and deployed. */
+  const awaiting = new Set<string>();
+  let next = 0;
+  const keep = (preview: Kept): string => {
+    next += 1;
+    const id = `c${next}`;
+    kept.set(id, preview);
+    for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - KEEP_PREVIEWS)))
+      kept.delete(old);
+    return id;
+  };
+
+  /**
+   * Previews a job as its dry run, and keeps the job that runs it.
+   *
+   * @param look The job, run with `dryRun`.
+   * @param run The job for real, given what its preview found.
+   */
+  const preview = async <P>(
+    signal: AbortSignal,
+    title: string,
+    look: (job: Job) => Promise<P>,
+    run: (job: Job, found: P) => Promise<unknown>,
+    typed?: string,
+  ) => {
+    const found = await ctx.jobs.run(
+      `Previewing: ${title}`,
+      (job) => look({ ...job, dryRun: true }),
+      signal,
+    );
+    const id = keep({
+      title,
+      run: (job) => run(job, found),
+      ...(typed === undefined ? {} : { typed }),
+    });
+    return { id, title, found };
+  };
+
+  return new Hono()
+    .post("/sync/preview", checked("json", syncSchema), async (c) => {
+      const { paths, ...input } = c.req.valid("json");
+      const own = paths.map((p) => inLibrary(p, ctx.envFile));
+      const title = `Send ${own.length === 1 ? own[0] : `${own.length} folders`}`;
+      const { id, found } = await preview(
+        c.req.raw.signal,
+        title,
+        (job) => planSync(own, input as SyncInput, job),
+        async (job, plan) => {
+          const sent = await sendSync(plan, job);
+          ctx.forgetGalleries?.();
+          for (const p of plan.items) if (p.kind === "item") awaiting.add(p.path);
+          for (const folder of new Set(plan.items.map((p) => p.folder)))
+            ctx.jobs.tell({ type: "changed", folder });
+          return sent;
+        },
+      );
+      return c.json({ id, title, plan: syncView(found) });
+    })
+    .post("/items/new", checked("json", newSchema), async (c) => {
+      const input = c.req.valid("json") as NewInput;
+      const asked =
+        input.from === undefined ? input : { ...input, from: inLibrary(input.from, ctx.envFile) };
+      const { id, title, found } = await preview(
+        c.req.raw.signal,
+        `New ${input.kind}${input.title ? `: ${input.title}` : ""}`,
+        (job) => newItem(asked, job),
+        (job) => newItem(asked, job),
+      );
+      return c.json({ id, title, made: found });
+    })
+    .post("/items/set", checked("json", setSchema), async (c) => {
+      const { path, set } = c.req.valid("json");
+      const { id, title, found } = await preview(
+        c.req.raw.signal,
+        `Change ${path}`,
+        async (job) => setItem(path, set as SetInput, job),
+        async (job) => setItem(path, set as SetInput, job),
+      );
+      return c.json({ id, title, changed: found });
+    })
+    .post(
+      "/items/switch",
+      checked(
+        "json",
+        z.strictObject({
+          path: z.string(),
+          draft: z.boolean(),
+          numbers: z.array(z.number().int().positive()).optional(),
+        }),
+      ),
+      async (c) => {
+        const { path, draft, numbers = [] } = c.req.valid("json");
+        const { id, title, found } = await preview(
+          c.req.raw.signal,
+          `${draft ? "Make a draft of" : "Put live"} ${path}`,
+          async (job) => switchItem(path, draft, numbers, job),
+          async (job) => switchItem(path, draft, numbers, job),
+        );
+        return c.json({ id, title, changed: found });
+      },
+    )
+    .post(
+      "/items/remove-files",
+      checked("json", z.strictObject({ path: z.string(), names: z.array(z.string()).min(1) })),
+      async (c) => {
+        const { path, names } = c.req.valid("json");
+        const { id, title, found } = await preview(
+          c.req.raw.signal,
+          `Remove ${names.length === 1 ? names[0] : `${names.length} files`} from ${path}`,
+          (job) => removeFiles(path, names, job),
+          (job, f) => {
+            ctx.forgetGalleries?.();
+            return removeFiles(path, names, { ...job, confirm: f.removed.map(String) });
+          },
+        );
+        return c.json({ id, title, removed: found });
+      },
+    )
+    .post("/items/remove", checked("json", z.strictObject({ path: z.string() })), async (c) => {
+      const { path } = c.req.valid("json");
+      const { id, title, found } = await preview(
+        c.req.raw.signal,
+        `Delete ${path}`,
+        (job) => removeItem(path, job),
+        (job, f) => {
+          ctx.forgetGalleries?.();
+          return removeItem(path, { ...job, confirm: [f.path] });
+        },
+        path,
+      );
+      return c.json({ id, title, removed: found });
+    })
+    .post(
+      "/links/new",
+      checked(
+        "json",
+        z.strictObject({
+          path: z.string(),
+          download: z.boolean().optional(),
+          days: z.number().int().positive().optional(),
+          note: z.string().optional(),
+        }),
+      ),
+      async (c) => {
+        const { path, ...asked } = c.req.valid("json");
+        const opts = asked as Parameters<typeof linkGallery>[1];
+        const { id, title, found } = await preview(
+          c.req.raw.signal,
+          `New link to ${path}`,
+          (job) => linkGallery(path, opts, job),
+          (job) => linkGallery(path, opts, job),
+        );
+        return c.json({ id, title, link: found });
+      },
+    )
+    .post("/links/revoke", checked("json", z.strictObject({ id: z.string() })), async (c) => {
+      const link = c.req.valid("json").id;
+      const { id, title } = await preview(
+        c.req.raw.signal,
+        `Revoke link ${link}`,
+        async (job) => revokeLink(link, job),
+        async (job) => revokeLink(link, job),
+      );
+      return c.json({ id, title });
+    })
+    .post(
+      "/hosts/check",
+      checked("json", z.strictObject({ path: z.string().optional() })),
+      async (c) => {
+        const { path } = c.req.valid("json");
+        const { id, title, found } = await preview(
+          c.req.raw.signal,
+          `Check ${path ?? "the host"}`,
+          (job) => checkHosts(path, { deleteStray: true }, job),
+          (job, f) => checkHosts(path, { deleteStray: true }, { ...job, confirm: f.strays }),
+        );
+        return c.json({ id, title, check: found });
+      },
+    )
+    .post("/hosts/clean", async (c) => {
+      const { id, title, found } = await preview(
+        c.req.raw.signal,
+        "Clean up the host",
+        (job) => cleanHosts(job),
+        (job, f) => cleanHosts({ ...job, confirm: f.old }),
+      );
+      return c.json({ id, title, cleaned: found });
+    })
+    .post(
+      "/hosts/fill",
+      checked("json", z.strictObject({ path: z.string().optional() })),
+      async (c) => {
+        const { path } = c.req.valid("json");
+        const { id, title, found } = await preview(
+          c.req.raw.signal,
+          `Fill in ${path ?? "every item"}`,
+          (job) => fillRecords(path, job),
+          (job, f) =>
+            fillRecords(path, {
+              ...job,
+              confirm: f.items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`)),
+            }),
+        );
+        return c.json({ id, title, filled: found });
+      },
+    )
+    .post(
+      "/cloud/:id/run",
+      checked("json", z.strictObject({ typed: z.string().optional() })),
+      async (c) => {
+        const id = c.req.param("id");
+        const job = kept.get(id);
+        if (!job) throw new InputError("that preview is gone: preview it again");
+        if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
+          throw new InputError(`type ${job.typed} to delete it`);
+        const done = await ctx.jobs.run(job.title, job.run);
+        kept.delete(id);
+        return c.json({ title: job.title, done });
+      },
+    )
+    .get("/item", checked("query", z.object({ path: z.string() })), (c) => {
+      const { path } = c.req.valid("query");
+      const item = showItem(path);
+      return c.json({ item, history: historyOf({ path: item.path }) });
+    })
+    .get("/links", checked("query", z.object({ path: z.string().optional() })), async (c) =>
+      c.json(
+        await ctx.jobs.run("Reading links", (job) => listLinks(c.req.valid("query").path, job)),
+      ),
+    )
+    .get("/awaiting", (c) => c.json([...awaiting].toSorted()));
+};

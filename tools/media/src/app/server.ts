@@ -38,6 +38,7 @@ import { kindOf } from "../meta/files.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
+import { cloudApiOf } from "./cloud.ts";
 import { readLibrary, writeLibrary, type Library } from "./library.ts";
 import { type FolderView, scanFolder, type Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf } from "./thumbs.ts";
@@ -58,6 +59,8 @@ export interface AppContext {
   readonly scanner: Scanner;
   /** Asks for a folder with the system's picker; macOS's by default. */
   readonly pickFolder?: () => Promise<string | undefined>;
+  /** Drops the client galleries read so far, after a send changes one. */
+  readonly forgetGalleries?: () => void;
   /** Hears the library change, to watch its folders. */
   readonly onLibrary?: (library: Library) => void;
   /** Serves the page: Vite's middleware. */
@@ -265,6 +268,7 @@ const apiOf = (ctx: AppContext) =>
       return c.json({ stopped: true });
     })
     .route("/", editApiOf(ctx))
+    .route("/", cloudApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {
