@@ -56,9 +56,9 @@ const initOne = (fig: HTMLElement): void => {
     // the focus then moves to the pin nearest where it was.
     const focused = document.activeElement as SVGElement | HTMLElement | null;
     const fromOut = focused !== null && focused === out;
+    const onPin = focused !== null && layer.contains(focused);
     // From Zoom back out, the pin nearest the one last focused.
-    const keep =
-      focused && layer.contains(focused) ? at(focused as SVGElement) : fromOut ? last : undefined;
+    const keep = onPin ? at(focused as SVGElement) : fromOut ? last : undefined;
     svg.setAttribute("viewBox", view.join(" "));
     const k = view[2] / (svg.clientWidth || 1200);
     nib(k);
@@ -119,7 +119,8 @@ const initOne = (fig: HTMLElement): void => {
     }
     for (const p of stops) p.setAttribute("tabindex", p === stop ? "0" : "-1");
     if (out) out.hidden = view.join() === home.join();
-    if ((keep && !layer.contains(document.activeElement)) || (fromOut && out?.hidden))
+    // Only a focus the redraw took away moves: Zoom back out keeps it while it still shows.
+    if ((onPin && !layer.contains(document.activeElement)) || (fromOut && out?.hidden))
       stop?.focus();
   };
 

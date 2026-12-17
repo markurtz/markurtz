@@ -122,6 +122,17 @@ describe("the map", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(group());
   });
 
+  test("a redraw while Zoom back out still shows leaves the focus on it", () => {
+    const g = group() as SVGGElement;
+    g.focus();
+    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    out().focus();
+    // A new size redraws the map at the same view.
+    dispatchEvent(new Event("resize"));
+    expect(out().hidden).toBe(false);
+    expect(document.activeElement).toBe(out());
+  });
+
   test("a new zoom takes over from one still easing there", () => {
     reduce = false;
     const frames: FrameRequestCallback[] = [];
