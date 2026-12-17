@@ -100,6 +100,10 @@ export const RELEASE_CODES: Readonly<Record<Release, string>> = {
 export const releaseOf = (code: string): Release | undefined =>
   (Object.keys(RELEASE_CODES) as Release[]).find((r) => code.endsWith(RELEASE_CODES[r]));
 
+/** A release status as people type it, any case, or nothing for one that isn't. */
+export const parseRelease = (word: string): Release | undefined =>
+  RELEASES.find((r) => r === word.trim().toLowerCase());
+
 /** What a file says about itself besides its facts. */
 export interface FileInfo {
   readonly file: string;
@@ -191,7 +195,6 @@ export const READ_TAGS = [
   "-IFD0:Copyright",
   "-XMP-plus:ModelReleaseStatus",
   "-XMP-xmp:CreatorTool",
-  "-IFD0:Software",
   "-XMP-xmp:Label",
   "-Keys:CreationDate",
   "-Keys:ContentIdentifier",
@@ -373,7 +376,7 @@ export const readRow = (row: Row): Read => {
     ...opt("colorSpace", num("ExifIFD:ColorSpace")),
     ...opt("profile", text(row["ICC_Profile:ProfileDescription"])),
     ...opt("author", text(row["PDF:Author"])),
-    ...opt("software", first(row, ["XMP-xmp:CreatorTool", "IFD0:Software"])?.[0]),
+    ...opt("software", first(row, ["XMP-xmp:CreatorTool"])?.[0]),
   };
   return { info, facts, sources };
 };

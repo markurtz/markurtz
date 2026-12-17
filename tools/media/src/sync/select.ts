@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
+import { levelsOf, tagLeaf } from "@markurtz/media-contract/tags";
 import { type Facts, TAG_GROUPS } from "../meta/facts.ts";
 import type { Flag } from "../shared/args.ts";
 
@@ -56,13 +57,9 @@ const keywordsOf = (facts: Facts): Set<string> =>
   new Set(
     [
       ...TAG_GROUPS.flatMap((g) =>
-        facts[g].flatMap((path) => {
-          const levels = path.split("|");
-          return levels.flatMap((level, i) => {
-            const above = levels.slice(0, i + 1).join("|");
-            return [`${g}|${above}`, above, level];
-          });
-        }),
+        facts[g].flatMap((path) =>
+          levelsOf(path).flatMap((above) => [`${g}|${above}`, above, tagLeaf(above)]),
+        ),
       ),
       ...facts.keywords,
     ].map((k) => k.toLowerCase()),

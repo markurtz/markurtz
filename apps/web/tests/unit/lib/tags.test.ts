@@ -6,14 +6,7 @@
 // Every tag here is fixture content; the site's own photos carry none yet.
 import { describe, expect, test } from "vitest";
 import { labels, type Image, type Media, type Work } from "../../../src/lib/content";
-import {
-  TAG_MIN,
-  filterTags,
-  levelsOf,
-  photoTags,
-  tagsOfPhoto,
-  tagValue,
-} from "../../../src/lib/tags";
+import { TAG_MIN, filterTags, photoTags, tagsOfPhoto, tagValue } from "../../../src/lib/tags";
 import { buildImage, buildWork } from "../../helpers/builders";
 import { withCollections } from "../../helpers/content";
 
@@ -190,14 +183,6 @@ describe("nested tags", { tags: ["sanity"] }, () => {
     ],
     films: [],
   };
-
-  test("a path's levels, from the top", () => {
-    expect(levelsOf("Animals|Birds|Penguin")).toEqual([
-      "Animals",
-      "Animals|Birds",
-      "Animals|Birds|Penguin",
-    ]);
-  });
 
   test("every level is a tag holding all under it, and a photo shows only its own", async () => {
     const tags = (

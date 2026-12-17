@@ -16,6 +16,7 @@
 
 import { z } from "zod";
 import { FILM_COPIES, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
+import { RELEASES } from "./tags.ts";
 
 /** Where the records live, from the site's folder (apps/web). */
 export const RECORDS_DIR = "src/content/media";
@@ -107,26 +108,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 /** The ways an item's files can be ordered: by time taken, by file name, or by a list. */
 export const ORDERS = ["time", "name", "list"] as const;
 
-/**
- * The tag groups a file's tags fall in, the top-level keywords of Lightroom's tree: who is in it
- * (people and pets), what it shows, and the scene (a trip's theme, or a part of a wedding day).
- */
-export const TAG_GROUPS = ["who", "what", "scene"] as const;
-
-/**
- * A tag is its path under its group, levels split by `|` as Lightroom writes them, such as
- * `Animals|Birds|Penguin`; its last level is the tag's name.
- */
-export const tagLeaf = (path: string): string => path.split("|").at(-1)?.trim() ?? path;
-
-/** Model release statuses that let a page name a person: a release, a limited one, or none needed. */
-export const RELEASES = ["unlimited", "limited", "not needed", "none"] as const;
-
-/** A model release status. */
-export type Release = (typeof RELEASES)[number];
-
-/** A tag group. */
-export type TagGroup = (typeof TAG_GROUPS)[number];
+export { RELEASES, TAG_GROUPS, tagLeaf, type Release, type TagGroup } from "./tags.ts";
 
 const text = z.string().trim().min(1);
 

@@ -152,12 +152,15 @@ describe("photoChips", { tags: ["sanity"] }, () => {
     expect(chips[6]?.href).toBe("about/");
     expect(chips[7]?.href).toBeUndefined();
     expect(chips[8]?.href).toBe("colophon/#licenses");
-    // A tag opens the search; without script, Studio's filter once enough photos carry it.
+    // A tag Studio can filter by opens the search; without script, that filter.
     expect(chips.at(-2)).toMatchObject({
       href: "studio/?tag=animals-penguin#tag-animals-penguin",
       search: "Penguin",
     });
-    expect(chips.at(-1)).toMatchObject({ href: "blog/?q=aurora", search: "aurora" });
+    expect(chips.at(-1)).toEqual({ text: "aurora" });
+    // Someone else's photo names them, with no link to About.
+    const friend = photoChips(ctx, s, "k9", { creator: "Jane Doe" } as Image, tags);
+    expect(friend.find((c) => c.text === "Jane Doe")?.href).toBeUndefined();
   });
 
   test("with nothing recorded, the album's place and dates stand in, and a film has no tags", () => {

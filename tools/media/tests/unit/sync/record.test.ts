@@ -13,7 +13,7 @@ import {
   gapsOf,
   madeOf,
   rightsOf,
-  unreleased,
+  unreleasedIn,
   placeOf,
   shutterText,
   takenOf,
@@ -190,6 +190,8 @@ describe("entryFor", { tags: ["sanity"] }, () => {
   });
 });
 
+const check = (p: Upload, before?: RecordFile) => unreleasedIn(p, 1, before, "add");
+
 describe("rights, releases and software", { tags: ["sanity"] }, () => {
   test("who took it, who to credit and its copyright", () => {
     const taken = { ...noFacts(), taken: "2023-05-01 10:00:00" };
@@ -211,12 +213,14 @@ describe("rights, releases and software", { tags: ["sanity"] }, () => {
 
   test("named people need a release; pets and other files don't", () => {
     const who = { who: ["Smith family|Ana", "Pets|Rex"] };
-    expect(unreleased(pic(who))).toEqual(["Smith family|Ana"]);
-    expect(unreleased(pic({ ...who, release: "none" }))).toEqual(["Smith family|Ana"]);
-    expect(unreleased(pic({ ...who, release: "limited" }))).toEqual([]);
-    expect(unreleased(pic(who), { release: "unlimited" } as RecordFile)).toEqual([]);
-    expect(unreleased(pic({ who: ["Pets"] }))).toEqual([]);
-    expect(unreleased(pic(who, { kind: "pdf" }))).toEqual([]);
+    expect(check(pic(who))).toEqual(["Smith family|Ana"]);
+    expect(check(pic({ ...who, release: "none" }))).toEqual(["Smith family|Ana"]);
+    expect(check(pic({ ...who, release: "limited" }))).toEqual(["Smith family|Ana"]);
+    expect(check(pic(who), { release: "unlimited" } as RecordFile)).toEqual([]);
+    expect(check(pic({}), { n: 1, tags: { who: ["Ana"] } } as RecordFile)).toEqual(["Ana"]);
+    expect(check(pic({ who: ["[Clients]|Pets|Rex"] }))).toEqual([]);
+    expect(check(pic({ who: ["Pets"] }))).toEqual([]);
+    expect(check(pic(who, { kind: "pdf" }))).toEqual([]);
   });
 
   test("its release and editing software in the record", () => {

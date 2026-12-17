@@ -29,7 +29,8 @@ posts:
 # Photo and film tags, one list per group. In Lightroom, file each keyword under a
 # top-level keyword named Who (people and pets), What (what it shows) or Scene (a trip's
 # theme, or a part of the day); a tag is its full path under the group, such as
-# Animals|Birds|Penguin. media sync adds a tag it hasn't seen to its list here.
+# Animals|Birds|Penguin; a level in [brackets] only organizes Lightroom and is dropped.
+# media sync adds a tag it hasn't seen to its list here.
 media:
   who: []
   what: []

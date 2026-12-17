@@ -11,6 +11,7 @@ import {
   recordFile,
   recordSchema,
   shownFiles,
+  tagLeaf,
   type MediaRecordInput,
 } from "../../src/records";
 
@@ -52,6 +53,13 @@ const problems = (r: unknown): string[] => {
     ? []
     : checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
 };
+
+describe("tags", { tags: ["smoke"] }, () => {
+  test("a tag's name is the last level of its path", () => {
+    expect(tagLeaf("Animals|Birds| Penguin ")).toBe("Penguin");
+    expect(tagLeaf("Penguin")).toBe("Penguin");
+  });
+});
 
 describe("page paths and addresses", { tags: ["smoke"] }, () => {
   test("a page path names a kind and a short name", () => {

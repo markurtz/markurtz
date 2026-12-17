@@ -12,6 +12,7 @@
 
 import { content, labels, type Work } from "./content";
 import { slug } from "./html";
+import { levelsOf } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, tagLeaf, type Media, type TagGroup } from "./content/schema";
 
 /** How many photos must carry a tag before the filter offers it. */
@@ -74,10 +75,6 @@ export const photoTags = (
     labels.media[t.group].findIndex((l) => l === t.path || l.startsWith(`${t.path}|`));
   return [...found.values()].toSorted((a, b) => order(a) - order(b));
 };
-
-/** A tag's path and every level above it: `Animals|Birds` is `Animals` and `Animals|Birds`. */
-export const levelsOf = (path: string): string[] =>
-  path.split("|").map((_, i, all) => all.slice(0, i + 1).join("|"));
 
 /** The tags the filter offers: those on at least {@link TAG_MIN} photos. */
 export const filterTags = (tags: readonly PhotoTag[] = photoTags()): PhotoTag[] =>

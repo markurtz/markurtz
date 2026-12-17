@@ -52,7 +52,7 @@ export const labelsSchema = z.strictObject({
   }),
 });
 
-export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/records";
+export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tags";
 
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
@@ -690,6 +690,7 @@ export interface Image {
   readonly creator?: string | undefined;
   /** Who to credit, where it isn't the creator alone. */
   readonly credit?: string | undefined;
+  /** Its copyright notice, such as "© 2024 Mark Kurtz". */
   readonly copyright?: string | undefined;
   readonly license?: string | undefined;
   /** The software it was edited with, as Toolkit names it. */

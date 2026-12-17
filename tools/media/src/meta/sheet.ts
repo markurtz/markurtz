@@ -28,6 +28,7 @@ import {
   type Facts,
   factText,
   isTagGroup,
+  parseRelease,
   RELEASES,
   setFact,
 } from "./facts.ts";
@@ -230,7 +231,7 @@ const cellValue = (
     return { value: Number(v) };
   }
   if (fact === "release") {
-    const release = RELEASES.find((r) => r === v.toLowerCase());
+    const release = parseRelease(v);
     if (!release) throw new Error(`release "${v}" is not one of ${RELEASES.join(", ")}`);
     return { value: release };
   }
