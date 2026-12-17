@@ -102,10 +102,15 @@ const BARE: CookRecipe = {
 const added: [EventTarget, string, EventListenerOrEventListenerObject | null][] = [];
 const addListener = EventTarget.prototype.addEventListener;
 
+/** Each fresh copy a test loaded, whose countdown must stop with the test. */
+const loaded: Cook[] = [];
+
 /** A fresh copy of the script: no dock, no timers and nothing wired yet. */
 const load = async (): Promise<Cook> => {
   vi.resetModules();
-  return import("../../../src/scripts/cook");
+  const cook = await import("../../../src/scripts/cook");
+  loaded.push(cook);
+  return cook;
 };
 
 /** Lets pending promises settle. */
@@ -172,6 +177,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // A timer still counting down would tick on into the next file, after its document is gone.
+  for (const cook of loaded.splice(0)) cook.resetCook();
+  resetCook();
   vi.restoreAllMocks();
   for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
   vi.useRealTimers();
