@@ -18,7 +18,7 @@ const raw = experimental_readRawConfig({
 }).rawConfig as {
   kv_namespaces?: Kv[];
   env?: { dev?: { kv_namespaces?: Kv[] } };
-  observability?: { logs?: { invocation_logs?: boolean } };
+  observability?: { enabled?: boolean; logs?: { enabled?: boolean; invocation_logs?: boolean } };
 };
 
 const ids = {
@@ -37,8 +37,10 @@ describe("the client Worker's KV namespaces", { tags: ["smoke"] }, () => {
 });
 
 describe("the client Worker's logs", { tags: ["smoke"] }, () => {
-  // An invocation log keeps each request's whole address, and a share's address is its token.
-  test("keep no log line per request", () => {
+  // Every log entry carries its request's whole address, and a share's address is its token.
+  test("are never kept", () => {
+    expect(raw.observability?.enabled).toBe(false);
+    expect(raw.observability?.logs?.enabled).toBe(false);
     expect(raw.observability?.logs?.invocation_logs).toBe(false);
   });
 });
