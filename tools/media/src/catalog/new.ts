@@ -91,6 +91,9 @@ const distinct = (values: readonly (string | undefined)[]): string[] => [
   ...new Set(values.filter((v): v is string => Boolean(v))),
 ];
 
+/** Whether two facts are both known and not the same. */
+const differs = (a?: string, b?: string): boolean => a !== undefined && b !== undefined && a !== b;
+
 /** What a folder's files say, from their reads. */
 export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts => {
   const timed = reads
@@ -98,10 +101,12 @@ export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts
     .toSorted((a, b) => (a.facts.taken as string).localeCompare(b.facts.taken as string));
   const towns = new Map<string, { town: string; country?: string; code?: string }>();
   // A town keeps its first place in the list, and takes its country and code from whichever file
-  // names them: one file may have the town without them.
+  // names them: one file may have the town without them. A file that places a same-named town in
+  // another country adds nothing, so a country and a code never come from two places.
   for (const r of timed.length ? timed : reads) {
     if (!r.facts.town) continue;
     const had = towns.get(r.facts.town);
+    if (differs(had?.country, r.facts.country) || differs(had?.code, r.facts.countryCode)) continue;
     const country = had?.country ?? r.facts.country;
     const code = had?.code ?? r.facts.countryCode;
     towns.set(r.facts.town, {
