@@ -82,7 +82,7 @@ const run = async (ctx: Context): Promise<number> => {
   const gone = named(record, rest, item.path);
   for (const f of gone) output.line(`  removed  ${fileNumber(f.n)}  ${f.name}`);
   const kept = without(record, gone);
-  const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files) : undefined;
+  const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files, gone) : undefined;
   if (facts) showFacts(ctx, facts);
   const result = {
     path: item.path,

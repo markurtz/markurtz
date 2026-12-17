@@ -173,7 +173,7 @@ interface ItemResult {
   /** Cameras and lenses Toolkit didn't list: added to it, or to add by hand. */
   readonly newGear: string[];
   /** The album's camera and lenses facts this run writes (or, on a dry run, would). */
-  readonly albumFacts: Readonly<Record<string, string>>;
+  readonly albumFacts: Readonly<Record<string, string | null>>;
   readonly kept: string[];
   readonly sent: boolean;
   /** Whether it stopped on gaps. */
@@ -337,12 +337,17 @@ const sendItem = async (
     true,
   );
   // Every file that goes, sent before or not: gear Toolkit lacks is added even when nothing changed.
-  // The record's own files count too, so a run after one that stopped partway still adds theirs.
+  // What the record names once this run is done: changed files as they are now, the rest as
+  // recorded (so a run after one that stopped partway still adds their gear), and the published
+  // files the rule now leaves out, which stay on the site.
   const shots: Shot[] = [
-    ...candidates
-      .filter((u) => u.passes && isShot(u.kind))
-      .map((u) => ({ camera: cameraOf(u.info), lens: u.info?.lens })),
-    ...item.files,
+    ...diff.steps.flatMap((s): Shot[] => {
+      const u = s.candidate as Upload | undefined;
+      if (u && changes(s.outcome))
+        return isShot(u.kind) ? [{ camera: cameraOf(u.info), lens: u.info?.lens }] : [];
+      return s.before ? [s.before] : [];
+    }),
+    ...diff.notPassing,
   ];
   // Gear with no home on Toolkit is only listed, so it is listed for the files that change.
   const changed = new Set(
@@ -355,21 +360,13 @@ const sendItem = async (
   const newGear = learnGear(shots, true)
     .filter((g) => g.to || changed.has(gearKey(g.name)))
     .map(newGearText);
-  // The album's facts, from its record as this run leaves it: changed files as they are now.
+  // The album's facts, from its record as this run leaves it.
   const facts =
     item.kind === "album"
-      ? albumFactsFor(path, [
-          ...diff.steps.flatMap((s): Shot[] => {
-            const u = s.candidate as Upload | undefined;
-            if (u && changes(s.outcome))
-              return isShot(u.kind)
-                ? [{ camera: recordName(cameraOf(u.info)), lens: recordName(u.info?.lens) }]
-                : [];
-            return s.before ? [s.before] : [];
-          }),
-          // Published files the rule now leaves out stay on the site, so they count too.
-          ...diff.notPassing,
-        ])
+      ? albumFactsFor(
+          path,
+          shots.map((x) => ({ camera: recordName(x.camera), lens: recordName(x.lens) })),
+        )
       : undefined;
   const result = (sent: boolean, stopped = false): ItemResult => ({
     path: path as string,

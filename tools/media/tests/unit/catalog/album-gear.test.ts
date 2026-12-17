@@ -62,6 +62,29 @@ describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("names only removed files gave leave; a lens fact only they named is taken away", () => {
+    // Antarctica says the RF24-240mm; its only picture with that lens goes, a phone's stays.
+    const facts = albumFactsFor(
+      ANT,
+      [{ camera: "Pixel" }],
+      [{ camera: "Canon EOS R8", lens: "RF24-240mm F4-6.3 IS USM" }],
+    );
+    expect(facts?.changed).toEqual({ camera: "Pixel", lenses: null });
+    expect(factNotes(facts)).toContain("album's lenses: taken away");
+    writeFacts(facts);
+    expect(content(process.env["MEDIA_SITE"] as string, "studio/antarctica.yaml")).not.toContain(
+      "lenses:",
+    );
+    // A lens the fact names that no file taken out had stays.
+    writeFacts({
+      file: (facts as { file: string }).file,
+      changed: { lenses: "RF50mm and RF15-35mm" },
+    });
+    expect(
+      albumFactsFor(ANT, [{ camera: "Pixel" }], [{ camera: "EOS R8", lens: "RF15-35mm" }]),
+    ).toBeUndefined();
+  });
+
   test("an album with no file of its own, or no gear named, changes nothing", () => {
     expect(albumFactsFor("studio/albums/nowhere", [{ camera: "EOS R8" }])).toBeUndefined();
     expect(albumFactsFor(ANT, [{}])).toBeUndefined();

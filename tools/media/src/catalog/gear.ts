@@ -94,7 +94,11 @@ export const recordName = (raw: string | undefined): string | undefined => {
   const dir = contentDir();
   if (cached?.dir !== dir)
     cached = { dir, names: existsSync(file()) ? toolkitNames() : new Map<string, string>() };
-  return nameFor(cached.names, raw);
+  // Gear Toolkit doesn't list yet keeps the first spelling met, as Toolkit will once it's added.
+  const name = nameFor(cached.names, raw);
+  if (!cached.names.has(gearKey(raw)))
+    (cached.names as Map<string, string>).set(gearKey(raw), name);
+  return name;
 };
 
 const ACTION = /^(gopro|insta360|dji|osmo)\b/i;
@@ -165,7 +169,7 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
   const seen = (kind: "camera" | "lens", raw: string | undefined): void => {
     if (!raw || known.has(gearKey(raw))) return;
     known.add(gearKey(raw));
-    const name = gearName(raw);
+    const name = recordName(raw) as string;
     const home = homeOf(kind, name);
     const items = home && groupItems(doc, home.card, home.group);
     // Toolkit's Canon cards name the maker once, so a Canon item leaves it off.
