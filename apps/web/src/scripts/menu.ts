@@ -38,6 +38,8 @@ export const initMenu = (): void => {
     const item = b.closest("li");
     item?.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || b.getAttribute("aria-expanded") !== "true") return;
+      // The key is spent here: the dock under the header stays open.
+      e.preventDefault();
       setOpen(b, false);
       b.focus();
     });

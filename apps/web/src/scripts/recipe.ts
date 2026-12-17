@@ -145,8 +145,10 @@ const initOne = (root: HTMLElement): void => {
       b.setAttribute("aria-pressed", String(Number(b.dataset["rcScale"]) === state.scale));
     for (const b of $$<HTMLButtonElement>("[data-rc-units]", root))
       b.setAttribute("aria-pressed", String(b.dataset["rcUnits"] === state.system));
-    for (const sel of $$<HTMLSelectElement>("[data-rc-swap]", root))
-      sel.value = String(state.swaps[sel.dataset["rcSwap"] ?? ""] ?? "");
+    for (const sel of $$<HTMLSelectElement>("[data-rc-swap]", root)) {
+      const n = state.swaps[sel.dataset["rcSwap"] ?? ""] ?? -1;
+      sel.value = n >= 0 ? String(n) : "";
+    }
   };
 
   /** Says the scale and servings now, for a screen reader. */
@@ -196,7 +198,9 @@ const initOne = (root: HTMLElement): void => {
     sel.hidden = false;
     sel.addEventListener("change", () => {
       const i = sel.dataset["rcSwap"] ?? "";
-      state.swaps[i] = sel.value === "" ? -1 : Number(sel.value);
+      // The recipe's own ingredient is no swap at all, so nothing is kept for it.
+      if (sel.value === "") delete state.swaps[i];
+      else state.swaps[i] = Number(sel.value);
       save();
       render();
     });
