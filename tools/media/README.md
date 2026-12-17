@@ -5,7 +5,20 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/media
 
-Mark's media tools, run on his machine and never deployed: the jobs that fix the facts inside files (`src/meta/`), make items and change their records (`src/catalog/`), and send pictures, films and files to the media host and client galleries to the private bucket (`src/sync/`). How to deliver a client gallery is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
+Mark's media tools, run on his machine and never deployed: the media app, a local web page for his folders of photos, and the jobs that fix the facts inside files (`src/meta/`), make items and change their records (`src/catalog/`), and send pictures, films and files to the media host and client galleries to the private bucket (`src/sync/`). How to deliver a client gallery is in [DEVELOPING.md](../../DEVELOPING.md#client-galleries).
+
+## The app
+
+`media` (on PATH anywhere in the repo, through mise) starts the app on `127.0.0.1:5180` and opens it in the browser; `--port` picks another port, `--no-open` only prints the address, and `--dev` starts with jobs on the dev bucket and client Worker (the Dev switch in the top bar does the same, and turns it amber).
+
+- **Library.** The folders it shows and the Google Maps Timeline exports it reads are `MEDIA_LIBRARY` and `MEDIA_TIMELINE` in the repo's `.env`, each paths joined by colons. The app changes only those two lines.
+- **Safety.** It answers only on 127.0.0.1, to a Host of 127.0.0.1 or localhost, so no other machine or web page reaches it. The address it prints carries a key made for that launch, which the page trades for a SameSite cookie; it sends no CORS headers. It reads and serves files inside the library's folders only, and upload keys stay in `.env`, out of the page.
+- **Cache.** Each folder it reads gets a `.media-cache/`: what exiftool and ffprobe said of each file, by its size and time, in SQLite, and its thumbnails (a picture's pixels, a RAW's or HEIC's embedded preview, a film's first frame, a PDF's first page). Every job skips it as a hidden folder; deleting it loses only time.
+- **Stacks and statuses.** A folder shows every file beneath it, a RAW stacked with its exports and a Live Photo's still with its video, grouped by day. Each stack stands with each place it goes (the items its `.media.yaml` names, else the item with its pictures): Out of sync (changed, deselected, missing), Local (not selected, blocked with each reason, ready) or Online (public, client, draft), the most urgent shown on the grid. They come from the records and each gallery's `gallery.json`, matched as a sync matches them; the host itself isn't checked.
+- **Watching.** A change in the library's folders rereads the folder shown.
+- **Keys.** Arrows move (Shift selects as it goes), Space previews, T, P, K and A open tags, place, time and words, ⌘A selects the day, / searches, and ? lists them.
+
+The server is Hono (`src/app/`), the page React with TanStack Query and Virtual (`app/`), served by Vite with no build step.
 
 ## Jobs
 
@@ -64,6 +77,9 @@ MEDIA_E2E=1 mise run test --block media --e2e     # by hand: a sample gallery on
 
 | File                  | What it holds                                                                                                                                                                                                       |
 | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bin/media`           | Starts the app                                                                                                                                                                                                      |
+| `src/app/`            | The app's server: the API, its safety checks, the cache, the library, folders as stacks and their statuses, thumbnails, the job tray and watching                                                                   |
+| `app/`                | The app's page                                                                                                                                                                                                      |
 | `src/meta/`           | Fixing files: the fix in rounds, show, sheets, and the times, places, tracks (`timeline.ts`), pairs, tags and fields they share                                                                                     |
 | `src/catalog/`        | Items and records: new, list, show, set, history, tags, client links, remove, host checks, clean-up and fill, and the records, items' own files, tag lists and Toolkit's gear                                       |
 | `src/sync/`           | Syncing: the plan and send (`send.ts`), remove, folder settings (`settings.ts`), the select rule, matching by fingerprint, the records' files, `make/` (each kind's web copies) and `gallery.ts` (client galleries) |

@@ -74,6 +74,17 @@ catalog:
   # Recipes: the official Cooklang parser, read at build only. Version 0, so pinned; Renovate holds it.
   '@cooklang/cooklang': 0.23.0
   pagefind: 1.6.0
+  # The media app (tools/media): its page in React, served by Vite inside the app's own
+  # process, and its server on Hono's Node adapter.
+  react: 19.3.1
+  react-dom: 19.3.1
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+  vite: 8.4.2
+  "@vitejs/plugin-react": 6.3.1
+  "@tanstack/react-query": 5.108.7
+  "@tanstack/react-virtual": 3.14.33
+  "@hono/node-server": 2.1.11
 
 # Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
 # auto-prune unused catalog/exclude entries, wait 7 days before installing new
