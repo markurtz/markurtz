@@ -3,13 +3,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { answer, api, useNews } from "./api.ts";
+import { answer, api, type Previewed, useNews } from "./api.ts";
+import { guessedPlaces } from "./edit.ts";
 import { Grid, type GridHandle } from "./Grid.tsx";
 import { Inspector, type Section } from "./Inspector.tsx";
 import { JobTray } from "./JobTray.tsx";
 import { type Arrow, byDay, type Filter, filtered, moved, rowsOf } from "./model.ts";
+import { MapView } from "./MapView.tsx";
 import { Help, Preview } from "./Overlays.tsx";
+import { Review } from "./Review.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { TagsPanel } from "./TagsPanel.tsx";
+import { TimelineView } from "./TimelineView.tsx";
 import { TopBar, type View } from "./TopBar.tsx";
 
 /** The keys that open an inspector section. */
@@ -37,6 +42,7 @@ export const App = () => {
   const [focus, setFocus] = useState<string>();
   const [overlay, setOverlay] = useState<"preview" | "help">();
   const [section, setSection] = useState<Section>();
+  const [review, setReview] = useState<Previewed>();
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<GridHandle>(null);
 
@@ -49,6 +55,10 @@ export const App = () => {
   const stacks = useMemo(() => filtered(shown.data?.stacks ?? [], filter), [shown.data, filter]);
   const days = useMemo(() => byDay(stacks), [stacks]);
   const focused = stacks.find((s) => s.id === focus);
+  const picked = useMemo(
+    () => (shown.data?.stacks ?? []).filter((s) => selected.has(s.id)),
+    [shown.data, selected],
+  );
 
   const pick = useCallback(
     (id: string, how: "one" | "toggle" | "range") => {
@@ -71,6 +81,7 @@ export const App = () => {
 
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
+      if (review) return;
       if (e.key === "Escape") {
         if (overlay) setOverlay(undefined);
         else if (typing(e)) (e.target as HTMLElement).blur();
@@ -101,7 +112,7 @@ export const App = () => {
     };
     globalThis.addEventListener("keydown", keys);
     return () => globalThis.removeEventListener("keydown", keys);
-  }, [days, focus, focused, overlay, pick, view]);
+  }, [days, focus, focused, overlay, pick, review, view]);
 
   return (
     <div className={`app${library.data?.dev ? " dev" : ""}`}>
@@ -127,7 +138,12 @@ export const App = () => {
         item={filter.item}
         onItem={(item) => setFilter((f) => ({ ...f, item }))}
         view={shown.data}
-      />
+      >
+        <TagsPanel
+          onPreview={setReview}
+          onSearch={(words) => setFilter((f) => ({ ...f, words }))}
+        />
+      </Sidebar>
       <main className="middle">
         {folder === undefined ? (
           <p className="empty">Pick a folder of the library.</p>
@@ -135,6 +151,17 @@ export const App = () => {
           <p className="empty">Reading the folder…</p>
         ) : shown.error ? (
           <p className="empty problem">{shown.error.message}</p>
+        ) : view === "map" ? (
+          <MapView
+            stacks={stacks}
+            picked={picked}
+            focus={focus}
+            guesses={guessedPlaces(review)}
+            onPick={(id) => pick(id, "one")}
+            onPreview={setReview}
+          />
+        ) : view === "timeline" ? (
+          <TimelineView stacks={stacks} selected={selected} onPick={pick} onPreview={setReview} />
         ) : (
           <Grid
             ref={grid}
@@ -147,12 +174,20 @@ export const App = () => {
           />
         )}
       </main>
-      <Inspector stack={focused} section={section} selected={selected.size} />
+      <Inspector
+        stack={focused}
+        section={section}
+        onSection={setSection}
+        picked={picked}
+        all={shown.data?.stacks ?? []}
+        onPreview={setReview}
+      />
       <JobTray jobs={jobs} />
       {overlay === "preview" && focused && (
         <Preview stack={focused} onClose={() => setOverlay(undefined)} />
       )}
       {overlay === "help" && <Help onClose={() => setOverlay(undefined)} />}
+      {review && <Review key={review.id} preview={review} onClose={() => setReview(undefined)} />}
     </div>
   );
 };

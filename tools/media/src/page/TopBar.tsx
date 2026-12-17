@@ -8,7 +8,10 @@ import { answer, api } from "./api.ts";
 import { type Filter, GROUPS, label } from "./model.ts";
 
 /** How the middle shows the stacks. */
-export type View = "grid" | "timeline";
+export type View = "grid" | "list" | "map" | "timeline";
+
+/** The views, in the order the bar shows them. */
+const VIEWS: readonly View[] = ["grid", "list", "map", "timeline"];
 
 export const TopBar = (props: {
   readonly filter: Filter;
@@ -65,12 +68,20 @@ export const TopBar = (props: {
           </optgroup>
         ))}
       </select>
+      <label className="dev-switch">
+        <input
+          type="checkbox"
+          checked={filter.noAlt === true}
+          onChange={(e) => onFilter({ ...filter, noAlt: e.target.checked })}
+        />
+        No alt text
+      </label>
       <span className="count">
         {props.count === props.total ? props.total : `${props.count} of ${props.total}`}
         {props.selected > 1 ? `, ${props.selected} selected` : ""}
       </span>
       <nav className="views" aria-label="View">
-        {(["grid", "timeline"] as const).map((v) => (
+        {VIEWS.map((v) => (
           <button
             key={v}
             type="button"

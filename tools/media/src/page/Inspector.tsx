@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useEffect, useRef } from "react";
-import type { Stack } from "./api.ts";
+import type { Previewed, Stack } from "./api.ts";
+import { Editor } from "./Editors.tsx";
 import { groupOf, label } from "./model.ts";
 
 /** The inspector's sections that a key opens. */
@@ -28,20 +29,58 @@ const SECTIONS: readonly {
 const shown = (value: unknown): string =>
   Array.isArray(value) ? value.join(", ") : value === undefined ? "" : String(value);
 
+/** A section's heading: a button that opens its editor, or closes it. */
+const Heading = (props: {
+  readonly id: Section;
+  readonly name: string;
+  readonly section: Section | undefined;
+  readonly onSection: (s: Section | undefined) => void;
+}) => (
+  <h2>
+    <button
+      type="button"
+      aria-expanded={props.section === props.id}
+      onClick={() => props.onSection(props.section === props.id ? undefined : props.id)}
+    >
+      {props.name}
+    </button>
+  </h2>
+);
+
 export const Inspector = (props: {
   readonly stack: Stack | undefined;
   readonly section: Section | undefined;
-  readonly selected: number;
+  readonly onSection: (s: Section | undefined) => void;
+  /** The pictures picked, which the editors change together. */
+  readonly picked: readonly Stack[];
+  /** Every picture in the folder. */
+  readonly all: readonly Stack[];
+  readonly onPreview: (preview: Previewed) => void;
 }) => {
   const open = useRef<HTMLElement>(null);
   useEffect(() => open.current?.scrollIntoView({ block: "nearest" }), [props.section]);
   const { stack } = props;
-  if (!stack)
+  const editing = props.picked.length ? props.picked : stack ? [stack] : [];
+  const editor = (id: Section) =>
+    props.section === id &&
+    editing.length > 0 && (
+      <Editor section={id} stacks={editing} all={props.all} onPreview={props.onPreview} />
+    );
+  if (!stack || props.picked.length > 1)
     return (
       <aside className="inspector">
         <p className="empty">
-          {props.selected > 1 ? `${props.selected} selected` : "Pick a picture to see its facts."}
+          {props.picked.length > 1
+            ? `${props.picked.length} selected`
+            : "Pick a picture to see its facts."}
         </p>
+        {props.picked.length > 1 &&
+          SECTIONS.map((sec) => (
+            <section key={sec.id} data-open={props.section === sec.id || undefined}>
+              <Heading {...sec} section={props.section} onSection={props.onSection} />
+              {editor(sec.id)}
+            </section>
+          ))}
       </aside>
     );
   const facts = stack.facts as unknown as Readonly<Record<string, unknown>>;
@@ -70,7 +109,14 @@ export const Inspector = (props: {
           ref={props.section === sec.id ? open : undefined}
           data-open={props.section === sec.id || undefined}
         >
-          <h2>{sec.name}</h2>
+          <Heading {...sec} section={props.section} onSection={props.onSection} />
+          {stack.disagree && sec.facts.some((f) => stack.disagree?.includes(f as never)) && (
+            <p className="problem">
+              The RAW's Lightroom sidecar says otherwise about{" "}
+              {sec.facts.filter((f) => stack.disagree?.includes(f as never)).join(", ")}.
+            </p>
+          )}
+          {editor(sec.id)}
           <dl>
             {sec.facts.map((f) => (
               <div key={f}>
@@ -86,6 +132,7 @@ export const Inspector = (props: {
       ))}
       <section>
         <h2>Files</h2>
+        {stack.camera && <p className="muted">{stack.camera}</p>}
         <ul className="files">
           {stack.files.map((f, i) => (
             <li key={f.file} title={f.file}>

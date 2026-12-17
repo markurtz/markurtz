@@ -43,6 +43,8 @@ export interface Filter {
   readonly status: string;
   /** An item's page path, or empty for all. */
   readonly item: string;
+  /** Only pictures with no alt text. */
+  readonly noAlt?: boolean;
 }
 
 /** The words a stack is found by. */
@@ -71,6 +73,7 @@ export const filtered = (stacks: readonly Stack[], filter: Filter): Stack[] => {
   return stacks.filter((s) => {
     const standings = filter.item ? s.standings.filter((x) => x.to === filter.item) : s.standings;
     if (filter.item && !standings.length) return false;
+    if (filter.noAlt && s.facts.alt) return false;
     if (
       filter.status &&
       !standings.some((x) => x.status === filter.status || groupOf(x.status) === filter.status)

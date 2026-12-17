@@ -289,7 +289,7 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* Middle: the grid or timeline, virtualized. */
+/* Middle: the grid or list, virtualized; the map; the timeline. */
 .middle {
   grid-area: middle;
   min-width: 0;
@@ -367,7 +367,7 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-.timeline .tile {
+.list .tile {
   flex-direction: row;
   gap: var(--space-3);
   align-items: center;
@@ -375,7 +375,7 @@ select:focus-visible {
   height: 52px;
 }
 
-.timeline .tile img {
+.list .tile img {
   flex: 0 0 64px;
   height: 44px;
 }
@@ -420,7 +420,7 @@ select:focus-visible {
   right: var(--space-2);
 }
 
-.timeline .tile .badge {
+.list .tile .badge {
   position: static;
   margin-inline-start: auto;
 }
@@ -566,4 +566,264 @@ kbd {
   border-bottom-width: 2px;
   border-radius: var(--radius-sm);
   font: 500 0.78rem/1.2 var(--font-mono);
+}
+
+/* Section headings open their editor. */
+.inspector h2 button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.inspector h2 button::after {
+  content: " +";
+}
+
+.inspector h2 button[aria-expanded="true"]::after {
+  content: " −";
+}
+
+/* Editors: labelled fields, chips for tags, a Preview button. */
+.editor {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2) var(--space-3);
+}
+
+.editor label {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.editor label span {
+  color: var(--color-ink-muted);
+}
+
+.editor input,
+.editor select {
+  width: 100%;
+  min-width: 0;
+}
+
+.editor .btn {
+  justify-self: start;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  color: var(--color-ink-muted);
+  font: 500 0.72rem/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block: var(--space-1);
+}
+
+.chips li {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 1px 4px 1px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+}
+
+.chips li[data-new] {
+  border-color: var(--color-mark);
+}
+
+.chips li[data-off] {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+
+.chips button {
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+/* The review of a write: each field's old and new value. */
+.review {
+  width: min(44rem, 94vw);
+  max-height: 90vh;
+  padding: var(--space-4) var(--space-5);
+}
+
+.review h2 {
+  margin-top: 0;
+}
+
+.review h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font: 500 0.8rem/1.2 var(--font-mono);
+}
+
+.review section small {
+  display: block;
+  font: 400 0.72rem/1.4 var(--font-mono);
+}
+
+.changes label {
+  display: grid;
+  grid-template-columns: auto 7rem 1fr 1fr;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding-block: 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 60%, transparent);
+}
+
+.changes .field {
+  color: var(--color-ink-muted);
+}
+
+.changes del {
+  color: var(--color-ink-muted);
+}
+
+.changes ins {
+  text-decoration: none;
+  color: var(--color-link);
+}
+
+.review footer {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+}
+
+/* The map: pins in the mark's teal; a guess dashed. */
+.map-view {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+}
+
+.map {
+  min-height: 0;
+}
+
+.map-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-top: 1px solid var(--color-line);
+  font: 500 0.78rem/1.4 var(--font-mono);
+}
+
+.pin {
+  width: 16px;
+  height: 16px;
+  background: var(--color-mark);
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-full);
+  cursor: grab;
+}
+
+.pin.guess {
+  background: none;
+  border: 2px dashed var(--color-mark);
+  cursor: help;
+}
+
+/* The timeline: a lane per camera, a dot per picture along the folder's time. */
+.lanes {
+  height: 100%;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lane h3 {
+  margin: 0;
+  font: 500 0.78rem/1.2 var(--font-mono);
+}
+
+.grip {
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.grip:hover {
+  border-color: var(--color-line-strong);
+}
+
+.lane ol {
+  position: relative;
+  height: 24px;
+  margin: 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.lane li {
+  position: absolute;
+  top: 4px;
+  translate: -50% 0;
+}
+
+.dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  background: var(--color-surface);
+  border: 2px solid var(--color-mark);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.dot[aria-pressed="true"] {
+  background: var(--color-mark);
+}
+
+/* Tags and people in the left pane. */
+.tags fieldset ul li,
+.people li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tags fieldset button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.people li {
+  flex-wrap: wrap;
 }

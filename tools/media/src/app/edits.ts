@@ -95,10 +95,14 @@ type Kept =
       readonly records?: TagChange;
     };
 
-/** A preview as the page sees it: every field that changes, and what else it found. */
-const shownOf = (id: string, title: string, r: FixResult, records?: TagChange) => ({
+/**
+ * A preview as the page sees it: every field that changes, and what else it found. The fixer's
+ * changes are guesses, so the page may choose among them; other previews are written whole.
+ */
+const shownOf = (id: string, title: string, r: FixResult, records?: TagChange, choose = false) => ({
   id,
   title,
+  choose,
   changes: r.changes.map((c, n) => ({ ...c, key: r.confirm[n] as string })),
   guesses: r.guesses,
   gaps: r.gaps,
@@ -110,6 +114,9 @@ const shownOf = (id: string, title: string, r: FixResult, records?: TagChange) =
     : {}),
 });
 
+/** A preview as the page sees it. */
+export type Previewed = ReturnType<typeof shownOf>;
+
 /** A write as the page sees it. */
 const writtenOf = (r: EditResult, log: string | undefined) => ({
   written: r.written,
@@ -117,6 +124,9 @@ const writtenOf = (r: EditResult, log: string | undefined) => ({
   lightroom: r.lightroom,
   ...(log === undefined ? {} : { log }),
 });
+
+/** A write as the page sees it. */
+export type Written = ReturnType<typeof writtenOf>;
 
 /** The edits that write accepted changes, a file at a time: a blank value clears the fact. */
 export const editsOf = (
@@ -230,7 +240,9 @@ export const editApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
         );
         const stamps = stampsNow(result.changes.map((x) => x.file));
-        return c.json(shownOf(keep({ kind: "fix", title, result, stamps }), title, result));
+        return c.json(
+          shownOf(keep({ kind: "fix", title, result, stamps }), title, result, undefined, true),
+        );
       },
     )
     .post("/tags/change", checked("json", tagSchema), async (c) => {

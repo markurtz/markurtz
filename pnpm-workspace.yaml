@@ -86,6 +86,8 @@ catalog:
   "@tanstack/react-query": 5.108.7
   "@tanstack/react-virtual": 3.14.33
   "@hono/node-server": 2.1.11
+  # Its map: MapLibre, drawing OpenFreeMap's tiles.
+  maplibre-gl: 6.21.0
 
 # Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
 # auto-prune unused catalog/exclude entries, wait 7 days before installing new

@@ -50,6 +50,9 @@ const good = (when: string, extra: Tags = {}): Tags => ({
   ...extra,
 });
 
+/** A capture time on Dec 28, 2024, at an hour. */
+const at = (hour: number): Tags => ({ "ExifIFD:DateTimeOriginal": `2024:12:28 ${hour}:00:00` });
+
 /** Each stack's file names and statuses. */
 const statuses = (view: FolderView): Record<string, string[]> =>
   Object.fromEntries(
@@ -310,9 +313,12 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
       "XMP-lr:HierarchicalSubject": ["What|Animals|Seal"],
       "XMP-xmp:Rating": 4,
     });
-    const at = (hour: number): Tags => ({ "ExifIFD:DateTimeOriginal": `2024:12:28 ${hour}:00:00` });
     raw(root, "IMG_0002.CR3", { "IFD0:Make": "Canon", "IFD0:Model": "Canon EOS R5", ...at(10) });
-    await photo(root, "phone.jpg", { "IFD0:Make": "Apple", "IFD0:Model": "iPhone 17 Pro", ...at(11) });
+    await photo(root, "phone.jpg", {
+      "IFD0:Make": "Apple",
+      "IFD0:Model": "iPhone 17 Pro",
+      ...at(11),
+    });
     await photo(root, "plain.jpg", at(12));
     const view = await scanFolder(scanner(), root, [root]);
     expect(view.stacks.map((s) => [s.id.split("/").at(-1), s.camera, s.disagree])).toEqual([

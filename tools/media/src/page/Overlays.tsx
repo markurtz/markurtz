@@ -19,7 +19,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
 ];
 
 /** A dialog over the app, closed with Esc or a click outside. */
-const Dialog = (props: {
+export const Dialog = (props: {
   readonly label: string;
   readonly className: string;
   readonly onClose: () => void;

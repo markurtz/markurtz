@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { answer, api, type FolderView } from "./api.ts";
 import { lastName } from "./model.ts";
 
@@ -106,6 +106,8 @@ export const Sidebar = (props: {
   readonly item: string;
   readonly onItem: (item: string) => void;
   readonly view: FolderView | undefined;
+  /** More panels, below the library's. */
+  readonly children?: ReactNode;
 }) => {
   const queries = useQueryClient();
   const tree = useQuery({ queryKey: ["tree"], queryFn: () => answer(api.tree.$get()) });
@@ -205,6 +207,7 @@ export const Sidebar = (props: {
           </ul>
         </section>
       )}
+      {props.children}
     </nav>
   );
 };

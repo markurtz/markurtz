@@ -14,6 +14,8 @@ import type { JobView, News } from "../app/jobs.ts";
 import type { Api } from "../app/server.ts";
 import type { Size } from "../app/thumbs.ts";
 
+export type { Previewed, Written } from "../app/edits.ts";
+export type { LibraryTags, Person, TagCount } from "../app/tags.ts";
 export type { FolderView, Stack } from "../app/scan.ts";
 export type { Standing, Status, Group } from "../app/status.ts";
 export type { JobView };

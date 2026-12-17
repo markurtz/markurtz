@@ -156,9 +156,9 @@ describe("picking", { tags: ["smoke"] }, () => {
     expect(pressed()).toEqual([]);
   });
 
-  test("in the timeline, a row is one picture", async () => {
+  test("in the list, a row is one picture", async () => {
     await openTrip();
-    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
     expect(within(tile("a.jpg")).getByText(/09:00 Title of a\.jpg/)).toBeTruthy();
     press("ArrowDown");
     press("ArrowDown");
