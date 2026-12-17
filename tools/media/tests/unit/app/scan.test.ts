@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A folder as the app shows it: stacks across its subfolders, and where each stands with the items
+// and galleries it goes to. On a scratch copy of the site, with a local host and client bucket.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { type FolderView, scanFolder, type Scanner } from "../../../src/app/scan.ts";
+import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/app/status.ts";
+import { readRecord, writeRecord } from "../../../src/catalog/records.ts";
+import { Gazetteer } from "../../../src/meta/places.ts";
+import { probe } from "../../../src/sync/make/video.ts";
+import { SETTINGS_FILE } from "../../../src/sync/settings.ts";
+import { fakePdftoppm, pdf, photo, raw, scratch, type Tags } from "../../helpers/media.ts";
+import { siteCopy } from "../../helpers/site.ts";
+import { syncNow } from "../../helpers/sync.ts";
+
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const scanner = (gallery: Scanner["gallery"] = galleryReader(false)): Scanner => ({
+  tool,
+  places: new Gazetteer(tool),
+  probe,
+  gallery,
+});
+
+const ANT = "studio/albums/antarctica";
+const LEE = "studio/clients/lee-party";
+
+/** A picture's facts as a good export has them. */
+const good = (when: string, extra: Tags = {}): Tags => ({
+  "ExifIFD:DateTimeOriginal": when,
+  "ExifIFD:OffsetTimeOriginal": "-03:00",
+  "XMP-photoshop:City": "Ushuaia",
+  "XMP-photoshop:Country": "Argentina",
+  "XMP-iptcCore:CountryCode": "AR",
+  "XMP-iptcCore:AltTextAccessibility": "A penguin",
+  "XMP-xmp:Rating": 4,
+  ...extra,
+});
+
+/** Each stack's file names and statuses. */
+const statuses = (view: FolderView): Record<string, string[]> =>
+  Object.fromEntries(
+    view.stacks.map((s) => [
+      s.files.map((f) => f.name).join("+"),
+      s.standings.map((x) => x.status),
+    ]),
+  );
+
+beforeEach(async () => {
+  vi.stubEnv("MEDIA_SITE", siteCopy());
+  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+  vi.stubEnv("CI", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** A standing with the album. */
+const standing = (status: Standing["status"]): Standing => ({ to: ANT, status });
+
+describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("with an item: online, local and out of sync", async () => {
+    const root = join(scratch(), "2024-12 Antarctica");
+    mkdirSync(root);
+    const d = root;
+    for (const [name, when, color] of [
+      ["a.jpg", "09", "#111111"],
+      ["b.jpg", "10", "#222222"],
+      ["c.jpg", "11", "#333333"],
+      ["g.jpg", "12", "#444444"],
+      ["k.jpg", "17", "#aaaaaa"],
+    ] as const)
+      // oxlint-disable-next-line no-await-in-loop -- a few pictures, in turn
+      await photo(d, name, good(`2024:12:28 ${when}:00:00`), { color });
+    await syncNow([d]);
+    // The folder's item is the one with its pictures, with no settings file.
+    expect(statuses(await scanFolder(scanner(), root, [root]))).toMatchObject({
+      "a.jpg": ["public"],
+    });
+
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#999999" });
+    await photo(d, "c.jpg", good("2024:12:28 11:00:00", { "XMP-xmp:Rating": 1 }), {
+      color: "#333333",
+    });
+    rmSync(join(d, "g.jpg"));
+    await photo(d, "d.jpg", good("2024:12:28 13:00:00", { "XMP-xmp:Rating": 1 }), {
+      color: "#555555",
+    });
+    await photo(d, "e.jpg", good("2024:12:28 14:00:00"), { color: "#666666" });
+    await photo(
+      d,
+      "f.jpg",
+      good("2024:12:28 15:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      {
+        color: "#777777",
+      },
+    );
+    await photo(
+      d,
+      "h.jpg",
+      good("2024:12:28 16:00:00", { "XMP-lr:HierarchicalSubject": "who|Alex" }),
+      {
+        color: "#888888",
+      },
+    );
+    // Re-edited to name someone with no release: it can't go until there is one.
+    await photo(
+      d,
+      "k.jpg",
+      good("2024:12:28 17:00:00", { "XMP-lr:HierarchicalSubject": "who|Sam" }),
+      { color: "#bbbbbb" },
+    );
+    mkdirSync(join(root, "originals"));
+    raw(join(root, "originals"), "IMG_9.CR3", {
+      "ExifIFD:DateTimeOriginal": "2024:12:29 08:00:00",
+    });
+    pdf(d, "notes.pdf");
+    writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n`);
+    const view = await scanFolder(scanner(), root, [root]);
+    expect(view.problems).toEqual(["originals/IMG_9.CR3: a RAW with no export"]);
+    expect(statuses(view)).toEqual({
+      "a.jpg": ["public"],
+      "b.jpg": ["changed"],
+      "c.jpg": ["deselected"],
+      "d.jpg": ["not selected"],
+      "e.jpg": ["ready"],
+      "f.jpg": ["blocked"],
+      "h.jpg": ["blocked"],
+      "k.jpg": ["blocked"],
+      "originals/IMG_9.CR3": [],
+      "notes.pdf": [],
+    });
+    const f = view.stacks.find((s) => s.id.endsWith("f.jpg"));
+    expect(f?.standings[0]).toEqual({ to: ANT, status: "blocked", why: ["no alt text"] });
+    expect(f?.day).toBe("2024-12-28");
+    expect(view.stacks.find((x) => x.id.endsWith("h.jpg"))?.standings[0]?.why).toEqual([
+      "no model release for Alex",
+    ]);
+    expect(view.stacks.find((x) => x.id.endsWith("k.jpg"))?.standings[0]?.why).toEqual([
+      "no model release for Sam",
+    ]);
+    expect(view.stacks.find((s) => s.id.endsWith("b.jpg"))?.standings[0]?.why).toEqual([
+      "re-edited",
+    ]);
+    expect(view.absent).toEqual([{ to: ANT, name: "g.jpg" }]);
+    expect(view.stacks.find((x) => x.id.endsWith("IMG_9.CR3"))?.alone).toBe("a RAW with no export");
+
+    // A draft item's pictures are drafts.
+    writeRecord(ANT, {
+      ...(readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>),
+      draft: true,
+    });
+    expect(statuses(await scanFolder(scanner(), root, [root]))["a.jpg"]).toEqual(["draft"]);
+  });
+
+  test("with a client gallery, by its gallery.json", async () => {
+    const d = join(scratch(), "Lee party");
+    mkdirSync(d);
+    writeFileSync(
+      join(d, SETTINGS_FILE),
+      `to:\n  - item: ${LEE}\n    select: 3+ stars\nskip:\n  - P6.jpg\n`,
+    );
+    await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
+    await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#222222" });
+    await photo(d, "p3.jpg", good("2026:06:14 20:00:00"), { color: "#333333" });
+    await photo(d, "p4.jpg", good("2026:06:14 21:00:00"), { color: "#444444" });
+    await syncNow([d]);
+    await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#aaaaaa" });
+    await photo(d, "p3.jpg", good("2026:06:14 20:00:00", { "XMP-xmp:Rating": 1 }), {
+      color: "#333333",
+    });
+    rmSync(join(d, "p4.jpg"));
+    await photo(d, "p5.jpg", good("2026:06:14 22:00:00"), { color: "#555555" });
+    await photo(d, "p6.jpg", good("2026:06:14 23:00:00", { "XMP-xmp:Rating": 1 }), {
+      color: "#666666",
+    });
+    await photo(d, "p7.jpg", { "XMP-xmp:Rating": 5 }, { color: "#777777" });
+    pdf(d, "menu.pdf");
+    const view = await scanFolder(scanner(galleryReader(false)), d, [d]);
+    expect(statuses(view)).toEqual({
+      "p1.jpg": ["client"],
+      "p2.jpg": ["changed"],
+      "p3.jpg": ["deselected"],
+      "p5.jpg": ["ready"],
+      "p6.jpg": [],
+      "p7.jpg": ["blocked"],
+      "menu.pdf": [],
+    });
+    expect(view.absent).toEqual([{ to: LEE, name: "p4.jpg" }]);
+    expect(view.stacks.find((x) => x.id.endsWith("p7.jpg"))?.standings[0]?.why).toEqual([
+      "it has no capture time; set one first",
+    ]);
+  });
+
+  test("tell what keeps them from being worked out", async () => {
+    const d = scratch();
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"));
+    writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n  - item: ${LEE}\n`);
+    const failing = scanner(() => Promise.reject(new Error("no bucket")));
+    expect((await scanFolder(failing, d, [d])).problems).toEqual([
+      `${ANT} has no record yet: make the item first`,
+      `${LEE}: no bucket`,
+    ]);
+    writeFileSync(join(d, SETTINGS_FILE), "to: nowhere\n");
+    expect((await scanFolder(failing, d, [d])).problems[0]).toContain(SETTINGS_FILE);
+  });
+
+  test("put the most urgent first", () => {
+    expect(mostUrgent([standing("public"), standing("ready"), standing("missing")])?.status).toBe(
+      "missing",
+    );
+    expect(mostUrgent([])).toBeUndefined();
+    expect(groupOf("draft")).toBe("online");
+  });
+});
+
+describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("stacks a RAW with its export across subfolders, and lists what it couldn't read", async () => {
+    const root = scratch();
+    mkdirSync(join(root, "originals"));
+    mkdirSync(join(root, "exports"));
+    raw(join(root, "originals"), "IMG_1.CR3", {
+      "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00",
+    });
+    await photo(join(root, "exports"), "IMG_1.jpg", {
+      "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00",
+    });
+    await photo(root, "late.jpg");
+    writeFileSync(join(root, "broken.jpg"), "not a picture");
+    const real = tool.json.bind(tool);
+    const spy = vi
+      .spyOn(tool, "json")
+      .mockImplementation(async (args) =>
+        (await real<Record<string, unknown>>(args)).filter(
+          (r) => !String(r["SourceFile"]).endsWith("broken.jpg"),
+        ),
+      );
+    try {
+      const seen: string[] = [];
+      const view = await scanFolder(scanner(), root, [root], {
+        progress: (_d, _t, l) => seen.push(l),
+      });
+      expect(view.stacks.map((s) => s.files.map((f) => f.name))).toEqual([
+        ["exports/IMG_1.jpg", "originals/IMG_1.CR3"],
+        ["late.jpg"],
+      ]);
+      expect(view.stacks[0]?.why).toEqual(
+        ["RAW original of the same name"].map((w) =>
+          expect.stringContaining(w.split(" ")[0] as string),
+        ),
+      );
+      expect(view.kept).toEqual(["broken.jpg: exiftool could not read it"]);
+      expect(seen[0]).toBe("files");
+      expect(seen).toEqual(["files", "statuses"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("pairs with originals in another library folder, and tells what's alone", async () => {
+    const exports = scratch();
+    const originals = scratch();
+    const lr = { "XMP-xmp:CreatorTool": "Adobe Photoshop Lightroom Classic 15.1 (Macintosh)" };
+    await photo(exports, "IMG_1.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00", ...lr });
+    await photo(exports, "IMG_2.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 10:00:00", ...lr });
+    await photo(exports, "phone.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 11:00:00" });
+    raw(originals, "IMG_1.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    raw(originals, "IMG_3.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 12:00:00" });
+    const view = await scanFolder(scanner(), exports, [
+      exports,
+      originals,
+      join(originals, "gone"),
+    ]);
+    expect(view.stacks.map((s) => [s.files.map((f) => f.name), s.alone])).toEqual([
+      [["IMG_1.jpg", join("..", originals.split("/").at(-1) as string, "IMG_1.CR3")], undefined],
+      [["IMG_2.jpg"], "an export with no original"],
+      [["phone.jpg"], undefined],
+    ]);
+    expect(view.problems).toEqual(["IMG_2.jpg: an export with no original"]);
+  });
+
+  test("stops when asked", async () => {
+    const root = scratch();
+    await photo(root, "a.jpg");
+    const stop = new AbortController();
+    stop.abort(new Error("stopped"));
+    await expect(scanFolder(scanner(), root, [root], { signal: stop.signal })).rejects.toThrow(
+      "stopped",
+    );
+  });
+});

@@ -341,6 +341,21 @@ export const galleryDiff = (
 /** Whether an outcome sends the photo's files. */
 const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
 
+/**
+ * Why a file of the folder stays out of a client gallery, or nothing for one that goes: the one
+ * list sync and the app's statuses both keep to.
+ */
+export const galleryKeeps = (u: Upload, rule: Rule): string | undefined => {
+  if (u.kind !== "image" && u.kind !== "video")
+    return "a client gallery takes pictures and films only, so it stays";
+  if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
+  if (!u.facts.taken) return "it has no capture time; set one first";
+  if (!passes(rule, u.facts)) return `it doesn't pass ${ruleText(rule)}`;
+  if (statSync(u.file).size > PUT_LIMIT_BYTES)
+    return `it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`;
+  return undefined;
+};
+
 /** What sending an entry learns: its pixel size, and a film's copies and length. */
 export interface Sent {
   readonly w: number;
@@ -559,17 +574,11 @@ export const planGallery = async (
         `${f}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
       );
   const uploads: Upload[] = [];
-  for (const u of read.uploads)
-    if (u.kind !== "image" && u.kind !== "video")
-      left.push(`${u.file}: a client gallery takes pictures and films only, so it stays`);
-    else if (UNSIZED.test(u.name)) left.push(`${u.file}: export it as a JPEG to send it`);
-    else if (!u.facts.taken) left.push(`${u.file}: it has no capture time; set one first`);
-    else if (!passes(rule, u.facts)) left.push(`${u.file}: it doesn't pass ${ruleText(rule)}`);
-    else if (statSync(u.file).size > PUT_LIMIT_BYTES)
-      left.push(
-        `${u.file}: it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`,
-      );
+  for (const u of read.uploads) {
+    const why = galleryKeeps(u, rule);
+    if (why) left.push(`${u.file}: ${why}`);
     else uploads.push(u);
+  }
 
   const previous = await readJson<Gallery>(storage, keys.gallery(id));
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];

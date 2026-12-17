@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Starts the media app: `media [--dev] [--port <n>] [--no-open]`. It serves the app on
+ * 127.0.0.1, prints the address with this launch's key, and opens it in the browser.
+ *
+ * @module
+ */
+
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { createServer } from "node:http";
+import { getRequestListener } from "@hono/node-server";
+import react from "@vitejs/plugin-react";
+import { createServer as createVite } from "vite";
+import { Gazetteer } from "../meta/places.ts";
+import { probe } from "../sync/make/video.ts";
+import { CachedExifTool, Caches } from "./cache.ts";
+import { Jobs } from "./jobs.ts";
+import { ENV_FILE, readLibrary } from "./library.ts";
+import { appOf } from "./server.ts";
+import { galleryReader } from "./status.ts";
+import { watchFolders } from "./watch.ts";
+
+/** The port the app takes unless told another. */
+export const PORT = 5180;
+
+/** How `media` is started. */
+export interface Launch {
+  readonly dev: boolean;
+  readonly port: number;
+  readonly open: boolean;
+}
+
+/**
+ * The launch's flags.
+ *
+ * @throws For a flag that isn't one, or a port that isn't a number.
+ */
+export const launchOf = (args: readonly string[]): Launch => {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      dev: { type: "boolean", default: false },
+      port: { type: "string", default: String(PORT) },
+      "no-open": { type: "boolean", default: false },
+    },
+    strict: true,
+  });
+  const port = Number(values.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535)
+    throw new Error(`--port takes a port number, not "${values.port}"`);
+  return { dev: values.dev, port, open: !values["no-open"] };
+};
+
+/* v8 ignore start -- the launch itself; its parts are tested on their own */
+const main = async (): Promise<void> => {
+  const launch = launchOf(process.argv.slice(2));
+  const key = randomBytes(24).toString("base64url");
+  const caches = new Caches();
+  const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool");
+  const mode = { dev: launch.dev };
+  const jobs = new Jobs(() => ({ dev: mode.dev }));
+  const galleries = { dev: galleryReader(true), production: galleryReader(false) };
+  const watching = (folders: readonly string[]): (() => void) =>
+    watchFolders(
+      folders,
+      (folder) => jobs.tell({ type: "changed", folder }),
+      () => jobs.tell({ type: "library" }),
+    );
+  let unwatch = watching(readLibrary().folders);
+  const server = createServer();
+  const vite = await createVite({
+    configFile: false,
+    root: resolve(import.meta.dirname, "../page"),
+    appType: "spa",
+    logLevel: "warn",
+    plugins: [react()],
+    server: { middlewareMode: true, hmr: { server }, host: "127.0.0.1" },
+  });
+  const app = appOf({
+    key,
+    port: launch.port,
+    mode,
+    envFile: ENV_FILE,
+    jobs,
+    scanner: {
+      tool,
+      places: new Gazetteer(tool),
+      probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
+      gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
+    },
+    onLibrary: (library) => {
+      unwatch();
+      unwatch = watching(library.folders);
+    },
+    page: vite.middlewares,
+  });
+  server.on("request", getRequestListener(app.fetch));
+  server.listen(launch.port, "127.0.0.1", () => {
+    const url = `http://127.0.0.1:${launch.port}/?key=${key}`;
+    console.log(`The media app${launch.dev ? " (dev)" : ""} is at ${url}\nStop it with Ctrl-C.`);
+    if (launch.open)
+      execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
+  });
+  const stop = async (): Promise<void> => {
+    unwatch();
+    server.close();
+    await vite.close();
+    await tool.close();
+    caches.close();
+    process.exit(0);
+  };
+  process.once("SIGINT", () => void stop());
+  process.once("SIGTERM", () => void stop());
+};
+
+if (import.meta.main) await main();
+/* v8 ignore stop */
