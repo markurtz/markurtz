@@ -290,12 +290,12 @@ const tryShare = async (env: Env, owner: { id: string; token: string }, share?: 
   ).status;
 
 describe("the limit on shares", { tags: ["sanity"] }, () => {
-  it("stops one client link making shares after so many an hour, deletes counted, and leaves others alone", async () => {
+  it("stops one client link making shares after so many an hour, deleted ones included, and leaves others alone", async () => {
     const env = makeEnv();
     const owner = await clientLink(true);
     const first = await makeShare(env, owner, {});
     expect(await tryShare(env, owner, first.id)).toBe(204);
-    for (let n = 2; n < SHARES_PER_HOUR; n++)
+    for (let n = 1; n < SHARES_PER_HOUR; n++)
       // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
       expect(await tryShare(env, owner)).toBe(201);
     expect(await tryShare(env, owner)).toBe(429);

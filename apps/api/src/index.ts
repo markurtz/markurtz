@@ -257,8 +257,7 @@ const mayMakeShare = async (c: Ctx, link: Link): Promise<boolean> => {
 
 /**
  * Whether a client link may delete one more share now. Only a burst is held back, on its own
- * count: a share sent by mistake can always be stopped, however many were made this hour, and
- * each share can be deleted once, so deletes never write more than shares made.
+ * count: a share sent by mistake can always be stopped, however many were made this hour.
  */
 const mayDeleteShare = async (c: Ctx, link: Link): Promise<boolean> =>
   (await c.env.LIMITER.limit({ key: `revoke:${link.claims.id}` })).success;

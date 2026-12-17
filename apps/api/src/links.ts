@@ -9,8 +9,10 @@
  * again. No record holds a working link: a share's token is signed again when it is listed.
  *
  * The free plan allows 1,000 KV writes a day for the whole account, so each client link may make
- * only so many shares an hour (SHARES_PER_HOUR), counting the ones it deleted. Deleting is never
- * held back by that count: each share can be deleted once, so it never writes more than was made.
+ * only so many shares an hour (SHARES_PER_HOUR), deleted ones included. Deleting is never held
+ * back by that count, only by the rate limiter's burst limit: a share that exists can be deleted,
+ * so deletes write about as often as shares were made, and a burst of repeats (KV's reads lag
+ * its writes) stops at the limiter.
  *
  * KV is eventually consistent: a revocation reaches every location within about a minute, which
  * is also how long a location may keep a read (READ_TTL).
@@ -25,10 +27,10 @@ export const READ_TTL = 60;
 /** How many photo ids a share's listing carries, for the thumbnails in "Links you've made". */
 export const LISTED_PHOTOS = 3;
 
-/** How many shares one client link may make in an hour, counting the ones it deleted. Near enough:
+/** How many shares one client link may make in an hour, deleted ones included. Near enough:
  * KV's listing lags, so a burst can pass it by what the rate limiter lets through in that minute. */
 export const SHARES_PER_HOUR = 30;
-/** How long a deleted share still counts toward the limit, in seconds. */
+/** The hour the limit counts over, and how long a deleted share is kept, in seconds. */
 const HOUR_S = 60 * 60;
 
 /** A share link's record. */
@@ -58,7 +60,7 @@ export interface ShareSummary {
 export interface Shares {
   /** The live ones, newest first. */
   readonly live: readonly (ShareSummary & { readonly id: string })[];
-  /** How many were made or deleted in the last hour. */
+  /** How many were made in the last hour, deleted ones included. */
   readonly recent: number;
 }
 
@@ -110,7 +112,7 @@ export const putShare = (
   return kv.put(shareKey(parent, id), JSON.stringify(record), { metadata: summary });
 };
 
-/** Every share made from a client link: the live ones, and how many changed in the last hour. */
+/** Every share made from a client link: the live ones, and how many were made in the last hour. */
 export const listShares = async (
   kv: KVNamespace,
   parent: string,
@@ -131,7 +133,6 @@ export const listShares = async (
       if (metadata.m > since) recent++;
       if (metadata.x === undefined)
         live.push({ ...metadata, id: name.slice(sharePrefix(parent).length) });
-      else if (metadata.x > since) recent++;
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor !== undefined);
