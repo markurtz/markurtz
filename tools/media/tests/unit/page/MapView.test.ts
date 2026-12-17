@@ -158,6 +158,7 @@ const draw = (props: Partial<Props> = {}) => {
   const onPick = vi.fn<(id: string, how: "one") => void>();
   const previews: Previewed[] = [];
   const all = {
+    folder: "/pics/trip",
     stacks: [A, B, C],
     picked: [] as Stack[],
     focus: undefined,
@@ -202,6 +203,9 @@ describe("map", { tags: ["smoke"] }, () => {
     act(() => setProps({ ...all, stacks: [A] }));
     expect(pinsIn(m)).toHaveLength(1);
     expect(m.fitBounds).toHaveBeenCalledTimes(1);
+    // Another folder's pins are fitted again.
+    act(() => setProps({ ...all, folder: "/pics/other", stacks: [B] }));
+    expect(m.fitBounds).toHaveBeenCalledTimes(2);
     view.unmount();
     expect(m.removed).toBe(true);
     expect(calls.filter((c) => c.path === "/edits")).toEqual([]);

@@ -6,9 +6,16 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { fixFiles, readTracks } from "../../src/meta/fix.ts";
-import { applySheet, makeSheet } from "../../src/meta/sheet.ts";
+import { makeSheet, planSheet, type SheetFormat } from "../../src/meta/sheet.ts";
+import { writeEdits } from "../../src/meta/edit.ts";
+import type { Job } from "../../src/shared/job.ts";
+import { withExifTool } from "../../src/shared/run.ts";
 import { showFiles } from "../../src/meta/show.ts";
 import { FIXTURES, picture, raw, sidecar, scratch, tagsOf } from "../helpers/media.ts";
+
+/** Plans a sheet and writes it, as the app's preview and write do. */
+const applySheet = (text: string, format: SheetFormat, base: string, job: Job = {}) =>
+  withExifTool(async (tool) => writeEdits(tool, await planSheet(tool, text, format, base), job));
 
 describe("fixing files", { tags: ["sanity"] }, () => {
   test("fixes originals and exports together, then a sheet round trip", async () => {

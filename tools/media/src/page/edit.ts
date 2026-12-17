@@ -8,6 +8,7 @@
  * @module
  */
 
+import { RELEASES, TAG_GROUPS as TREE_GROUPS } from "@markurtz/media-contract/tags";
 import type { FileEdit } from "../meta/edit.ts";
 import type { Fact } from "../meta/facts.ts";
 import type { Previewed, Stack } from "./api.ts";
@@ -23,14 +24,13 @@ export const WORDS = [
   "copyright",
 ] as const satisfies readonly Fact[];
 
-/** The tag groups, in the order they show. */
-export const TAG_GROUPS = ["who", "what", "scene", "keywords"] as const satisfies readonly Fact[];
+/** The tag groups, in the order they show: the keyword tree's, then keywords outside it. */
+export const TAG_GROUPS = [...TREE_GROUPS, "keywords"] as const satisfies readonly Fact[];
 
 /** A tag group. */
 export type TagGroup = (typeof TAG_GROUPS)[number];
 
-/** The model releases a picture may have. */
-export const RELEASES = ["unlimited", "limited", "not needed", "none"] as const;
+export { RELEASES };
 
 /** A stack's files: the picture with its RAW, sidecar and Live Photo video. */
 export const filesOf = (stack: Stack): string[] => stack.files.map((f) => f.file);
@@ -115,6 +115,17 @@ export const shiftText = (ms: number): string | undefined => {
   ];
   return `${ms < 0 ? "-" : "+"}${parts.join("")}`;
 };
+
+/**
+ * The edits that shift pictures' times by so long, each keeping its zone and fraction of a
+ * second: a shift alone, with no guesses beside it. Each picture has a time, as a lane's do.
+ */
+export const shiftEdits = (stacks: readonly Stack[], ms: number): FileEdit[] =>
+  stacks.map((s) => {
+    const moved = new Date((clockOf(s) as number) + Math.round(ms / 1000) * 1000).toISOString();
+    const taken = `${moved.slice(0, 10)} ${moved.slice(11, 19)}${(s.facts.taken as string).slice(19)}`;
+    return { files: filesOf(s), set: { taken } };
+  });
 
 /** A stack's capture time in ms, read as if it were UTC (lanes only compare clocks). */
 export const clockOf = (stack: Stack): number | undefined => {

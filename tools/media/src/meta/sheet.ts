@@ -3,8 +3,8 @@
 
 /**
  * Bulk edits: a sheet has one row per picture (its paired files go with it), with the facts a fix
- * would give it and its guesses; applying the edited sheet writes it back into the files. CSV or
- * YAML.
+ * would give it and its guesses; the edited sheet plans the edits that write it back into the
+ * files, previewed and logged like any other write. CSV or YAML.
  *
  * In a cell, blank leaves the fact alone, a single `-` clears it, and several tags are split by
  * `;`. Columns that are deleted are ignored, and so is `guess`.
@@ -14,14 +14,15 @@
 
 import { extname, relative, resolve } from "node:path";
 import { parse as parseYaml, stringify as yamlText } from "yaml";
-import { InputError, type Job } from "../shared/job.ts";
+import type { ExifTool } from "../shared/exiftool.ts";
+import { InputError } from "../shared/job.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import { parseRule, passes, type Rule } from "../sync/select.ts";
-import { type FileEdit, planEdits, writeEdits } from "./edit.ts";
+import { type EditPlan, type FileEdit, planEdits } from "./edit.ts";
 import { type Planned, planFix, readFiles } from "./engine.ts";
 import { type Fact, FACT_NAMES, factText } from "./facts.ts";
 import { gather } from "./files.ts";
-import { type FixInput, fixOptions, type FixResult } from "./fix.ts";
+import { type FixInput, fixOptions } from "./fix.ts";
 import { Gazetteer } from "./places.ts";
 
 /** The sheet's columns, in order. */
@@ -202,20 +203,20 @@ const readSheet = (text: string, format: SheetFormat): SheetRow[] => {
 };
 
 /**
- * Writes an edited sheet back into its files. Every row is checked first: one bad cell and
- * nothing is written.
+ * Works out what an edited sheet would write into its files, as a plan to preview and then write
+ * like any other edit. Every row is checked first: one bad cell and nothing is planned.
  *
  * @param text The sheet.
  * @param format CSV or YAML.
  * @param base The folder its file paths are from.
  * @throws InputError naming every bad cell.
  */
-export const applySheet = async (
+export const planSheet = (
+  tool: ExifTool,
   text: string,
   format: SheetFormat,
   base: string,
-  job: Job = {},
-): Promise<FixResult> => {
+): Promise<EditPlan> => {
   const rows = readSheet(text, format);
   const edits: FileEdit[] = rows.map((row) => {
     const file = row["file"]?.trim() ?? "";
@@ -235,12 +236,8 @@ export const applySheet = async (
       clear,
     };
   });
-  return withExifTool(async (tool) => {
-    const plan = await planEdits(tool, edits, (n) => {
-      const file = rows[n]?.["file"]?.trim();
-      return file ? `row ${n + 2} (${file})` : `row ${n + 2}`;
-    });
-    const { undo: _undo, lightroom: _lightroom, ...result } = await writeEdits(tool, plan, job);
-    return result;
+  return planEdits(tool, edits, (n) => {
+    const file = rows[n]?.["file"]?.trim();
+    return file ? `row ${n + 2} (${file})` : `row ${n + 2}`;
   });
 };

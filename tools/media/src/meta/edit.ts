@@ -19,7 +19,15 @@ import { dirname } from "node:path";
 import { isUnder } from "@markurtz/media-contract/tags";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { InputError, type Job } from "../shared/job.ts";
-import { finish, merged, type Plan, type Planned, readFiles, writePlan } from "./engine.ts";
+import {
+  type Change,
+  finish,
+  merged,
+  type Plan,
+  type Planned,
+  readFiles,
+  writePlan,
+} from "./engine.ts";
 import {
   type Fact,
   FACT_NAMES,
@@ -34,6 +42,7 @@ import {
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
 import { ordered } from "./pairs.ts";
+import { Gazetteer, REGION_KM, TOWN_KM } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { normalZone, parseStamp } from "./times.ts";
 
@@ -74,6 +83,8 @@ export interface EditPlan {
 export interface EditResult extends FixResult {
   /** The edits that put back every field it changed. */
   readonly undo: readonly FileEdit[];
+  /** Every field it wrote, with its new value: an undo leaves alone a field changed since. */
+  readonly wrote: readonly Change[];
   /** The folders whose files Lightroom should read again (Metadata > Read Metadata from Files). */
   readonly lightroom: readonly string[];
 }
@@ -202,8 +213,35 @@ export const unchangedSince = (stamps: ReadonlyMap<string, Stamp>): void => {
     );
 };
 
+/** The facts that name a place. */
+const PLACE_NAMES = ["town", "state", "country", "countryCode"] as const;
+
+/** Whether an edit moves a picture without naming where it now is. */
+const movedOnly = (w: Checked): boolean =>
+  (w.set.has("lat") || w.set.has("lon")) &&
+  !PLACE_NAMES.some((f) => w.set.has(f) || w.clear.has(f));
+
 /**
- * Works out what edits would change, reading their files.
+ * Names the place a moved picture is now at, as the fixer would: the nearest town within
+ * {@link TOWN_KM}, its region and country within {@link REGION_KM}; past that, the old names go.
+ *
+ * @returns The facts it names, set or taken out.
+ */
+const namesAt = async (gazetteer: Gazetteer, facts: Facts): Promise<readonly Fact[]> => {
+  if (facts.lat === undefined || facts.lon === undefined) return [];
+  const town = await gazetteer.nearest({ lat: facts.lat, lon: facts.lon });
+  const km = town?.km ?? 0;
+  for (const f of PLACE_NAMES) {
+    const value = town && km <= (f === "town" ? TOWN_KM : REGION_KM) ? town[f] : undefined;
+    if (value) facts[f] = value;
+    else delete facts[f];
+  }
+  return PLACE_NAMES;
+};
+
+/**
+ * Works out what edits would change, reading their files. A picture moved to a new lat and lon,
+ * with no town given, gets the names of the place it is now at.
  *
  * @throws InputError for a bad value, naming each.
  */
@@ -217,7 +255,8 @@ export const planEdits = async (
   const { reads, skipped } = await readFiles(tool, all);
   const byFile = new Map(reads.map((r) => [r.info.file, r]));
   const scope = new Set<Fact>();
-  const planned: Planned[] = wanted.flatMap((w) => {
+  const gazetteer = new Gazetteer(tool);
+  const edited = wanted.flatMap((w) => {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
     if (!members.length) return [];
     const unit = { members, why: [] };
@@ -237,7 +276,18 @@ export const planEdits = async (
     }
     facts = addTags(withoutTags(facts, w.remove), w.add);
     for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-    return [{ unit, facts, guesses: [], cleared: w.clear }];
+    return [{ w, unit, facts }];
+  });
+  const named = await Promise.all(
+    edited.map(({ w, facts }) => (movedOnly(w) ? namesAt(gazetteer, facts) : [])),
+  );
+  const planned: Planned[] = edited.map(({ w, unit, facts }, n) => {
+    const cleared = new Set(w.clear);
+    for (const f of named[n] ?? []) {
+      scope.add(f);
+      if (!has(facts, f)) cleared.add(f);
+    }
+    return { unit, facts, guesses: [], cleared };
   });
   const plan = finish(planned, [], scope, false);
   const stamps = new Map<string, Stamp>();
@@ -249,7 +299,11 @@ export const planEdits = async (
   return { plan, files: all.length, skipped, stamps };
 };
 
-/** The edits that put back what a plan changes: each file's old values. */
+/**
+ * The edits that put back what a plan changes: each file's old values. A RAW's old values are as
+ * read with its Lightroom sidecar, so an undo puts back what Lightroom showed, even where the
+ * RAW's own embedded value differed from its sidecar's.
+ */
 export const undoOf = (plan: Plan): FileEdit[] => {
   const written = new Set(plan.writes.map((w) => w.file));
   return plan.planned.flatMap((p) =>
@@ -305,6 +359,11 @@ export const writeEdits = async (
       written,
     }),
     undo: dryRun ? [] : undoOf({ ...plan, writes: done }),
+    wrote: dryRun
+      ? []
+      : plan.changes.filter(
+          (c) => !broke.has(c.file) && (FACT_NAMES as readonly string[]).includes(c.field),
+        ),
     lightroom: dryRun ? [] : [...new Set(done.map((w) => dirname(w.file)))].toSorted(),
   };
 };
