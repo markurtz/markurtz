@@ -84,7 +84,11 @@ const run = async (ctx: Context): Promise<number> => {
   const kept = without(record, gone);
   const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files) : undefined;
   if (facts) showFacts(ctx, facts);
-  const result = { path: item.path, removed: gone.map((f) => f.n) };
+  const result = {
+    path: item.path,
+    removed: gone.map((f) => f.n),
+    albumFacts: facts?.changed ?? {},
+  };
   if (!(await goAhead(ctx, `Remove ${count(gone.length, "file")} from ${item.path}?`))) {
     output.summary(
       ctx.flags["dry-run"] === true ? "Dry run: nothing was removed." : "Nothing removed.",

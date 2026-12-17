@@ -47,6 +47,21 @@ describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a file that names a lens but no camera keeps the camera names; names split as the site splits them", () => {
+    const facts = albumFactsFor(ANT, [
+      { camera: "EOS R6 Mark II", lens: "RF15-35mm" },
+      { lens: "RF15-35mm" },
+    ]);
+    expect(facts?.changed).toEqual({ camera: "EOS R6 Mark II and EOS R8", lenses: "RF15-35mm" });
+    writeFacts({
+      file: (facts as { file: string }).file,
+      changed: { camera: "Phone,Canon EOS R8" },
+    });
+    expect(albumFactsFor(ANT, [{ camera: "EOS R8" }, {}])?.changed).toMatchObject({
+      camera: "EOS R8 and Phone",
+    });
+  });
+
   test("an album with no file of its own, or no gear named, changes nothing", () => {
     expect(albumFactsFor("studio/albums/nowhere", [{ camera: "EOS R8" }])).toBeUndefined();
     expect(albumFactsFor(ANT, [{}])).toBeUndefined();

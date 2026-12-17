@@ -611,6 +611,12 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(dry.out).toContain(
       "album's camera: EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
     );
+    const json = JSON.parse((await run(["sync", d, "--to", ANT, "--dry-run", "--json"])).out) as {
+      items: { albumFacts: Record<string, string> }[];
+    };
+    expect(json.items[0]?.albumFacts).toMatchObject({
+      camera: "EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro",
+    });
     expect(content(site, "toolkit.yaml")).toBe(toolkit);
 
     expect(await run(["sync", d, "--to", ANT, "--yes"])).toMatchObject({ code: 0 });
@@ -677,6 +683,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
     const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
     expect(back["camera"]).toBe("EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro");
+
+    // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
+    const strict = await run(["sync", d, "--to", ANT, "--keyword", "none-has-this", "--dry-run"]);
+    expect(strict.out).not.toContain("album's camera");
 
     // Taking out the only R6 picture takes the R6 off the album's facts.
     const removed = await run(["sync", "remove", ANT, "3", "--yes"]);
