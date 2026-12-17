@@ -23,6 +23,7 @@ import {
   talkItems,
   projectItems,
   labProjects,
+  planArt,
   projectArt,
   talkArt,
 } from "../../../src/lib/items";
@@ -242,5 +243,11 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
       );
     }
     expect(projectArt({ slug: "not-a-project", type: "electronics" })).toBe("el-board");
+  });
+
+  test("project pages with no photo take the plan drawings in turn, in the order Lab lists them", () => {
+    const bare = labProjects().filter((w) => !ownPicture(w.img));
+    expect(bare.map((w) => planArt(w.slug))).toEqual(bare.map((_, i) => CARD_ART.plan[i % 3]));
+    expect(planArt("not-a-project")).toBe("proj-plan");
   });
 });

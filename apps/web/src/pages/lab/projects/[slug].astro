@@ -22,7 +22,8 @@ import { absolute } from "../../../lib/config";
 import type { Project } from "../../../lib/content";
 import { pageCredit, projectChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
-import { labProjects, projectParts } from "../../../lib/items";
+import { ownPicture } from "../../../lib/card-art";
+import { labProjects, planArt, projectParts } from "../../../lib/items";
 import { searchWords } from "../../../lib/search";
 
 export const getStaticPaths = (() =>
@@ -71,7 +72,13 @@ const related = labProjects()
       title={projectField(w, "title")}
       line={projectField(w, "desc")}
       mode="side"
-      cover={{ img: w.img ?? undefined, yt: w.yt, alt: w.title, grid: t("lab.diagram") }}
+      cover={{
+        img: w.img ?? undefined,
+        yt: w.yt,
+        alt: w.title,
+        pic: w.yt || ownPicture(w.img) ? undefined : planArt(w.slug),
+        grid: t("lab.diagram"),
+      }}
       chips={projectChips(ctx, w)}
       chipsLabel={t("lab.facts")}
       share={{ page, credit: pageCredit(w.title, page), label: w.title }}

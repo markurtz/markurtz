@@ -11,6 +11,7 @@
 // - `plain` (a photo's own page): no cover, the photo itself follows.
 import DetailChips from "./DetailChips.astro";
 import GridArt from "./GridArt.astro";
+import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Img from "./Img.astro";
 import ShareButton from "./ShareButton.astro";
@@ -35,6 +36,8 @@ interface Props {
         readonly yt?: string | undefined;
         readonly alt?: string | undefined;
         readonly art?: string | undefined;
+        /** A card drawing that stands in for a photo not posted yet (side only). */
+        readonly pic?: string | undefined;
         /** Words for the stand-in pattern of a project with no picture yet (side only). */
         readonly grid?: string | undefined;
       }
@@ -122,6 +125,8 @@ const still = artImage("heroes", artKey);
               sizes="(min-width: 960px) 520px, 100vw"
               priority
             />
+          ) : cover.pic ? (
+            <ArtPic kind="covers" name={cover.pic} width={640} height={384} />
           ) : cover.img && photo ? (
             <a
               class="dv-side-open"

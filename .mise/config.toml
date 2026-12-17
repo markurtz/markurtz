@@ -115,8 +115,8 @@ flag "--block <name>" help="Only this project, by folder name (web, api, tests, 
 run = "bash .mise/lib/verb.sh build"
 
 [tasks.serve]
-description = "Run the site's dev server with live reload"
-usage = 'flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true'
+description = "Run the site's dev server with live reload (--block api: the client Worker; several run side by side)"
+usage = 'flag "--block <name>" help="The servers to run, by folder name (web, the default, or api); repeatable" var=#true'
 run = "bash .mise/lib/verb.sh serve"
 
 [tasks.check]

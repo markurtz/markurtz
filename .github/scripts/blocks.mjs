@@ -56,6 +56,13 @@ export const SKIPS = {
   },
 };
 
+/**
+ * The build an e2e block's job downloads, where it isn't its own: the joined tests run against
+ * the site's. A run that tests such a block builds that one too, changed or not, so the
+ * download always has its artifact.
+ */
+export const E2E_BUILDS = { tests: "web" };
+
 /** The groups CI runs as one job, though each of their projects has its own tasks. */
 export const GROUPS = ["packages"];
 
@@ -133,15 +140,23 @@ export const stageLines = (blocks, args, read = readTask) => {
     for (const app of apps)
       if (blocks.get(app).files.some((file) => read(file).includes(`${toolchain}:`)))
         changed.add(app);
-  return Object.entries(JOBS).map(([job, verbs]) => {
-    /** @type {Record<string, (level: string) => boolean>} */
-    const skips = SKIPS[job] ?? {};
-    const list = [...changed]
-      .filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v)))
-      .filter((b) => !skips[b]?.(level))
-      .toSorted();
-    return `${job}=${JSON.stringify(list)}`;
-  });
+  /** @type {Record<string, string[]>} */
+  const lists = Object.fromEntries(
+    Object.entries(JOBS).map(([job, verbs]) => {
+      /** @type {Record<string, (level: string) => boolean>} */
+      const skips = SKIPS[job] ?? {};
+      const list = [...changed]
+        .filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v)))
+        .filter((b) => !skips[b]?.(level));
+      return [job, list];
+    }),
+  );
+  for (const block of lists["e2e"] ?? []) {
+    /** @type {string | undefined} */
+    const needs = E2E_BUILDS[/** @type {keyof typeof E2E_BUILDS} */ (block)];
+    if (needs && !lists["build"]?.includes(needs)) lists["build"]?.push(needs);
+  }
+  return Object.entries(lists).map(([job, list]) => `${job}=${JSON.stringify(list.toSorted())}`);
 };
 
 /**

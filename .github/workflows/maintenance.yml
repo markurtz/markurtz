@@ -56,6 +56,8 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     permissions:
+      # checkout reads .github/scripts: without it the token can't fetch.
+      contents: read
       issues: write
     steps:
       # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.

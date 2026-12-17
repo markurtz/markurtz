@@ -308,7 +308,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     expect(card("studio", "filmed").tag).toEqual({ text: "Film", lead: "play" });
     expect(card("studio", "filmed").media).toEqual({ img: "studio/albums/filmed/01-poster" });
     expect(card("studio", "on-youtube").media).toEqual({ img: "yt-aaaaaaaaaaa" });
-    expect(card("studio", "empty").media).toEqual({ img: "site/coming-soon" });
+    // An album with nothing posted yet draws one of the album set.
+    expect(card("studio", "empty").media).toEqual({ cover: expect.stringMatching(/^alb-/) });
     expect(card("post", "hosted")).toMatchObject({
       href: "blog/hosted/",
       external: false,

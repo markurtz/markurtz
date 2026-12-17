@@ -364,6 +364,20 @@ const TALK_ART = (): Map<string, string> =>
 export const talkArt = (id: string): string => TALK_ART().get(id) ?? placeholder("talk", 0);
 
 /**
+ * The drawing a project's page shows beside its title while it has no photo yet: one of the plan
+ * set's three, taking turns in the order the projects are listed.
+ *
+ * @param slug The project's slug.
+ */
+export const planArt = (slug: string): string =>
+  placeholderTurns(
+    labProjects()
+      .filter((p) => !ownPicture(p.img))
+      .map((p) => p.slug),
+    "plan",
+  ).get(slug) ?? placeholder("plan", 0);
+
+/**
  * The drawing a Lab project card shows when the project has no picture of its own yet: one of its kind's three
  * (woodworking, 3D printing, or electronics), taking turns in the order Lab lists them.
  *
