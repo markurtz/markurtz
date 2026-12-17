@@ -383,20 +383,24 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
-describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
-  /** A picture whose face regions name some people. */
-  const faced = (name: string, faces: string[], who: string[] = [], color = "#303030") =>
-    photo(
-      join(lib, "trip"),
-      name,
-      {
-        ...CAMERA,
-        "XMP-lr:HierarchicalSubject": who,
-        "XMP-mwg-rs:RegionInfo": `{RegionList=[${faces.map((f) => `{Name=${f},Type=Face}`).join(",")}]}`,
-      },
-      { color },
-    );
+/** A picture whose face regions name some people. */
+const faced = (name: string, faces: string[], who: string[] = [], color = "#303030") =>
+  photo(
+    join(lib, "trip"),
+    name,
+    {
+      ...CAMERA,
+      "XMP-lr:HierarchicalSubject": who,
+      "XMP-mwg-rs:RegionInfo": `{RegionList=[${faces.map((f) => `{Name=${f},Type=Face}`).join(",")}]}`,
+    },
+    { color },
+  );
 
+/** A file's Who tags as written. */
+const whoIn = (f: string) =>
+  fileTags(f, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"];
+
+describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("lists each face, tags the pictures chosen, and leaves the rest", async () => {
     const a = await faced("a.jpg", ["Ana", "Cy"], [], "#310000");
     const b = await faced("b.jpg", ["Ana"], [], "#320000");
@@ -419,10 +423,8 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Only the pictures left checked are written.
     const done = await ask(`/api/previews/${preview.json.id}/write`, { accept: [`${b}\u0000who`] });
     expect(done.json.written).toBe(1);
-    const who = (f: string) =>
-      fileTags(f, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"];
-    expect(who(a)).toBeUndefined();
-    expect(who(b)).toBe("Who|Family|Ana");
+    expect(whoIn(a)).toBeUndefined();
+    expect(whoIn(b)).toBe("Who|Family|Ana");
     expect((await ask("/api/faces")).json[0]).toMatchObject({
       name: "Ana",
       untagged: [a],

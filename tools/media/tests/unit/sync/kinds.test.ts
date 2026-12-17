@@ -3,23 +3,27 @@
 
 // Films, PDFs and downloads: how a film is probed and sized, how a PDF's cover is drawn, what a
 // download's type is, and which of a folder's files stay.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { isJunk, typeOf } from "../../../src/sync/make/file.ts";
+import { writeCopies } from "../../../src/sync/make/image.ts";
 import { drawCover, makeCover } from "../../../src/sync/make/pdf.ts";
 import {
   copiesFor,
   durationText,
+  filmArgs,
+  makeFilm,
   probe,
   probeOf,
   type Probe,
   sizeFor,
 } from "../../../src/sync/make/video.ts";
 import { readFolder } from "../../../src/sync/read.ts";
-import { fakePdftoppm, pdf, scratch, video } from "../../helpers/media.ts";
+import { fakePdftoppm, pdf, scratch, tagsOf, video } from "../../helpers/media.ts";
 
 /** ffprobe's JSON for one stream. */
 const answer = (stream: Record<string, unknown>, duration?: string) =>
@@ -86,6 +90,69 @@ describe("films", { tags: ["sanity"] }, () => {
       await probe(video(d, "a.mp4", {}, { width: 96, height: 54, seconds: 0.5 })),
     ).toMatchObject({ width: 96, height: 54, hdr: false });
   });
+
+  test("a film's copies say its camera, time and zone, and what a picture's say", () => {
+    expect(filmArgs(undefined, noFacts())).toEqual([]);
+    expect(
+      filmArgs(
+        { make: "Apple", model: "iPhone 16 Pro", lens: "iPhone 16 Pro back camera" },
+        { ...noFacts(), taken: "2024-12-28 09:25:01.50", zone: "-03:00", town: "Ushuaia" },
+        { tags: { scene: ["Landing"] } },
+      ),
+    ).toEqual([
+      "-XMP-tiff:Make=Apple",
+      "-XMP-tiff:Model=iPhone 16 Pro",
+      "-XMP-exifEX:LensModel=iPhone 16 Pro back camera",
+      "-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01.50-03:00",
+      "-XMP-photoshop:City=Ushuaia",
+      "-XMP-lr:HierarchicalSubject=Scene|Landing",
+      "-XMP-dc:Subject=Landing",
+    ]);
+    expect(filmArgs({}, { ...noFacts(), taken: "2024-12-28 09:25:01" })).toEqual([
+      "-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01",
+    ]);
+  });
+
+  test(
+    "a real film's copies keep what is written, and still start playing first",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const d = scratch();
+      const film = video(d, "a.mp4", { "Keys:GPSCoordinates": "54.8 -68.3" });
+      const made = await makeFilm(film, await probe(film), d);
+      const tool = new ExifTool("exiftool");
+      try {
+        await writeCopies(
+          tool,
+          film,
+          filmArgs(
+            { model: "iPhone 16 Pro" },
+            { ...noFacts(), town: "Ushuaia" },
+            {
+              tags: { who: ["Ana"] },
+            },
+          ),
+          made.copies.map((c) => c.file),
+        );
+      } finally {
+        await tool.close();
+      }
+      const copy = (made.copies[0] as { file: string }).file;
+      const tags = tagsOf(copy, "-a");
+      expect(tags).toMatchObject({
+        "XMP-tiff:Model": "iPhone 16 Pro",
+        "XMP-photoshop:City": "Ushuaia",
+        "XMP-lr:HierarchicalSubject": "Who|Ana",
+        "XMP-iptcExt:PersonInImage": "Ana",
+      });
+      expect(Object.keys(tags).join(" ")).not.toMatch(/GPS/);
+      // faststart: the index (moov) still comes before the frames (mdat).
+      const bytes = readFileSync(copy).toString("latin1");
+      expect(bytes.indexOf("moov")).toBeLessThan(bytes.indexOf("mdat"));
+    },
+  );
 });
 
 describe("PDF covers and downloads", { tags: ["sanity"] }, () => {

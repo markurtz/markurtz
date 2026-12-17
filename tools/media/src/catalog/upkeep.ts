@@ -338,13 +338,12 @@ export const checkHosts = async (
   const current = keysOf(records);
   const strays = [...hosted].filter((k) => !current.has(k) && !("keys" in use && use.keys.has(k)));
   let deleted = 0;
-  if (strays.length && deleteStray) {
+  // A look lists them, and says why none can be deleted when what is in use is unknown.
+  if (strays.length && deleteStray && job.dryRun !== true) {
     if ("unknown" in use) throw new InputError(`can't delete stray files: ${use.unknown}`);
-    if (job.dryRun !== true) {
-      confirmed(job, strays, true);
-      await pool(strays, 4, (k) => storage.delete(k));
-      deleted = strays.length;
-    }
+    confirmed(job, strays, true);
+    await pool(strays, 4, (k) => storage.delete(k));
+    deleted = strays.length;
   }
   return {
     host: storage.name,

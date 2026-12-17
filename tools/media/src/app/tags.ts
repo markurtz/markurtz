@@ -210,9 +210,10 @@ export const facesIn = (pictures: readonly Picture[]): Face[] => {
     }
   const who = counted(pictures.map((p) => p.facts.who));
   return [...faces.values()]
-    .map((f) => ({
-      ...f,
-      paths: who.filter((w) => leafOf(w.tag) === f.name.toLowerCase()).map((w) => w.tag),
-    }))
+    .map((f) =>
+      Object.assign(f, {
+        paths: who.filter((w) => leafOf(w.tag) === f.name.toLowerCase()).map((w) => w.tag),
+      }),
+    )
     .toSorted((a, b) => b.untagged.length - a.untagged.length || a.name.localeCompare(b.name));
 };

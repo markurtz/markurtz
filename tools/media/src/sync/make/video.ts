@@ -4,8 +4,9 @@
 /**
  * A film's web copies: H.264 MP4s that start playing before they finish loading (faststart), at
  * 1080p and, for a film that big, at 4K, plus a poster from its first second and the poster's
- * blurred preview. Copies keep no metadata at all, so a film's place, camera serial and editing
- * history never leave the Mac; the record keeps what the site shows.
+ * blurred preview. Copies start with no metadata at all; then what the site shows is written back
+ * in XMP, as a picture's copies have it (see {@link filmArgs}). So a film's GPS, camera serial
+ * and edit history never leave the Mac.
  *
  * ffmpeg and ffprobe come with the media tools (MEDIA_FFMPEG and MEDIA_FFPROBE name others).
  *
@@ -16,7 +17,9 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { FILM_COPIES } from "@markurtz/media-contract/files";
-import { makePreview } from "./image.ts";
+import type { FileInfo, Facts } from "../../meta/facts.ts";
+import { exifDate, hundredthsOf } from "../../meta/times.ts";
+import { makePreview, sharedArgs, type Published } from "./image.ts";
 
 const run = promisify(execFile);
 
@@ -84,6 +87,32 @@ export const probe = async (file: string): Promise<Probe> => {
     file,
   ]);
   return probeOf(stdout);
+};
+
+/**
+ * The exiftool arguments that write what a film's copies may say, in XMP: its camera and lens,
+ * the time it was taken and its zone, and what a picture's copies share ({@link sharedArgs}).
+ */
+export const filmArgs = (
+  info: Pick<FileInfo, "make" | "model" | "lens"> | undefined,
+  facts: Facts,
+  more: Published = {},
+): string[] => {
+  const args: string[] = [];
+  const put = (tag: string, value: string | undefined): void => {
+    if (value !== undefined) args.push(`-${tag}=${value}`);
+  };
+  put("XMP-tiff:Make", info?.make);
+  put("XMP-tiff:Model", info?.model);
+  put("XMP-exifEX:LensModel", info?.lens);
+  if (facts.taken) {
+    const hundredths = hundredthsOf(facts.taken);
+    put(
+      "XMP-exif:DateTimeOriginal",
+      `${exifDate(facts.taken)}${hundredths ? `.${hundredths}` : ""}${facts.zone ?? ""}`,
+    );
+  }
+  return [...args, ...sharedArgs(facts, more)];
 };
 
 /** A length as the record keeps it: m:ss, at least a second. */

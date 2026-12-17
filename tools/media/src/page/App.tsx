@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answer, api, type Previewed, useNews, type Written } from "./api.ts";
 import { guessedPlaces } from "./edit.ts";
+import { CloudPanel } from "./Cloud.tsx";
 import { Grid, type GridHandle } from "./Grid.tsx";
 import { Inspector, type Section } from "./Inspector.tsx";
 import { JobTray } from "./JobTray.tsx";
@@ -173,6 +174,7 @@ export const App = () => {
           if (own) pick(own.id, "one");
         }}
       >
+        <CloudPanel folder={folder} item={filter.item} onTell={toasts.push} />
         {folder !== undefined && <SheetsPanel folder={folder} onPreview={setReview} />}
         <FacesPanel onPreview={setReview} />
         <TagsPanel

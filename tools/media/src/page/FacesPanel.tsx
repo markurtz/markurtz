@@ -89,7 +89,7 @@ export const FacesPanel = (props: { readonly onPreview: (preview: Previewed) => 
           </label>
           <datalist id="face-paths">
             {[...picked.paths, picked.name].map((p) => (
-              <option key={p} value={p} />
+              <option key={p} value={p} aria-label={p} />
             ))}
           </datalist>
           {group === "who" && (

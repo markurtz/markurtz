@@ -17,13 +17,12 @@ import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery
 import { ITEMS, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../catalog/records.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
-import { versionFor } from "../sync/make/image.ts";
 import { diffItem, matchItem } from "../sync/match.ts";
 import type { Folder } from "../sync/read.ts";
 import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/record.ts";
 import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
 import { parseRule, passes, ruleFor, type Rule } from "../sync/select.ts";
-import { MADE_BY } from "../sync/send.ts";
+import { versionOf } from "../sync/send.ts";
 import { readSettings } from "../sync/settings.ts";
 
 /**
@@ -85,10 +84,15 @@ export interface Sources {
   readonly gallery: (id: string) => Promise<Gallery | undefined>;
 }
 
+/** Reads a client gallery's gallery.json; `forget` drops what it read, after a send changes it. */
+export type GalleryReader = ((id: string) => Promise<Gallery | undefined>) & {
+  readonly forget: () => void;
+};
+
 /** Reads galleries from the client bucket .env names: each once, and again after a read fails. */
-export const galleryReader = (dev: boolean): ((id: string) => Promise<Gallery | undefined>) => {
+export const galleryReader = (dev: boolean): GalleryReader => {
   const read = new Map<string, Promise<Gallery | undefined>>();
-  return (id) => {
+  const reader = (id: string): Promise<Gallery | undefined> => {
     let got = read.get(id);
     if (!got) {
       got = readJson<Gallery>(clientFromEnv(dev).storage, keys.gallery(id));
@@ -97,6 +101,7 @@ export const galleryReader = (dev: boolean): ((id: string) => Promise<Gallery | 
     }
     return got;
   };
+  return Object.assign(reader, { forget: () => read.clear() });
 };
 
 /**
@@ -125,7 +130,9 @@ const withItem = (
     // As sync marks them: each place sets whether a file passes its own rule.
     .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
   const diff = diffItem(to, record, candidates, {
-    version: (c) => versionFor(c.fingerprint, MADE_BY[c.kind]),
+    // As a sync in the default tag mode (add) would see it; a run in another mode shows as
+    // its next default sync would.
+    version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, "add", record.kind),
     hosted: () => true,
   });

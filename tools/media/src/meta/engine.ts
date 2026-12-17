@@ -234,18 +234,11 @@ export const readFiles = async (tool: ExifTool, files: readonly string[]): Promi
   }
   const all = [...take, ...sides.values()];
   const rows: Row[] = [];
+  // Structures too, so each face region's name keeps its type.
+  const args = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
   for (let i = 0; i < all.length; i += 200)
     // oxlint-disable-next-line no-await-in-loop -- one exiftool takes its commands in turn
-    rows.push(
-      ...(await tool.json<Row>([
-        "-n",
-        "-G1",
-        "-api",
-        "struct=2",
-        ...READ_TAGS,
-        ...all.slice(i, i + 200),
-      ])),
-    );
+    rows.push(...(await tool.json<Row>([...args, ...all.slice(i, i + 200)])));
   const byFile = new Map(rows.map((r) => [String(r["SourceFile"]), readRow(r)]));
   const reads = take.flatMap((f) => {
     const r = byFile.get(f);

@@ -95,6 +95,10 @@ const main = async (): Promise<void> => {
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
+    forgetGalleries: () => {
+      galleries.dev.forget();
+      galleries.production.forget();
+    },
     onLibrary: (library) => {
       unwatch();
       unwatch = watching(library.folders);

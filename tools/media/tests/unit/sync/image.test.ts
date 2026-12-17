@@ -12,6 +12,7 @@ import {
   makePreview,
   needsSips,
   publishedArgs,
+  tagArgs,
   readable,
   sizeOf,
   versionFor,
@@ -47,6 +48,7 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
       "/x/a.jpg",
       "-IFD0:Make",
       "-IFD0:Model",
+      "-ExifIFD:LensMake",
       "-ExifIFD:LensModel",
       "-ExifIFD:FocalLength",
       "-ExifIFD:FNumber",
@@ -72,15 +74,42 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
           credit: "Mark for the trip",
           copyright: "© 2024 Mark Kurtz",
         },
-        "https://creativecommons.org/licenses/by-nc/4.0/",
-      ).slice(9),
+        {
+          license: "https://creativecommons.org/licenses/by-nc/4.0/",
+          software: "Lightroom Classic",
+        },
+      ).slice(10),
     ).toEqual([
-      "-XMP-dc:Creator=Mark Kurtz",
       "-IFD0:Artist=Mark Kurtz",
+      "-IFD0:Copyright=© 2024 Mark Kurtz",
+      "-IFD0:Software=Lightroom Classic",
+      "-XMP-dc:Creator=Mark Kurtz",
       "-XMP-photoshop:Credit=Mark for the trip",
       "-XMP-dc:Rights=© 2024 Mark Kurtz",
-      "-IFD0:Copyright=© 2024 Mark Kurtz",
       "-XMP-xmpRights:WebStatement=https://creativecommons.org/licenses/by-nc/4.0/",
+      "-XMP-xmp:CreatorTool=Lightroom Classic",
+    ]);
+  });
+
+  test("tags go in as Lightroom keywords, names once, and the people named", () => {
+    expect(tagArgs(undefined)).toEqual([]);
+    expect(
+      tagArgs({
+        who: ["Family|Ana", "Pets|Rex"],
+        what: ["Animals|Birds|Penguin", "Ana"],
+        scene: ["Landing"],
+      }),
+    ).toEqual([
+      "-XMP-lr:HierarchicalSubject=Who|Family|Ana",
+      "-XMP-lr:HierarchicalSubject=Who|Pets|Rex",
+      "-XMP-lr:HierarchicalSubject=What|Animals|Birds|Penguin",
+      "-XMP-lr:HierarchicalSubject=What|Ana",
+      "-XMP-lr:HierarchicalSubject=Scene|Landing",
+      "-XMP-dc:Subject=Ana",
+      "-XMP-dc:Subject=Rex",
+      "-XMP-dc:Subject=Penguin",
+      "-XMP-dc:Subject=Landing",
+      "-XMP-iptcExt:PersonInImage=Ana",
     ]);
   });
 });
@@ -144,6 +173,7 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
           alt: "A penguin",
         },
         d,
+        { tags: { who: ["Ana"], what: ["Animals|Penguin"] }, software: "Lightroom Classic" },
       );
       expect(copies).toMatchObject({ width: 1000, height: 500 });
       expect(copies.files.map((f) => f.width)).toEqual([480, 960]);
@@ -156,6 +186,11 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
         "XMP-photoshop:City": "Ushuaia",
         "XMP-dc:Title": "Gentoo",
         "XMP-iptcCore:AltTextAccessibility": "A penguin",
+        "XMP-lr:HierarchicalSubject": ["Who|Ana", "What|Animals|Penguin"],
+        "XMP-dc:Subject": ["Ana", "Penguin"],
+        "XMP-iptcExt:PersonInImage": "Ana",
+        "XMP-xmp:CreatorTool": "Lightroom Classic",
+        "IFD0:Software": "Lightroom Classic",
       });
       const names = Object.keys(tags).join(" ");
       expect(names).not.toMatch(/GPS|Serial|Artist|Sublocation/);
