@@ -41,7 +41,10 @@ describe("initMenu", { tags: ["sanity"] }, () => {
     const link = list("blog").querySelector("a") as HTMLAnchorElement;
     link.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     expect(isOpen("blog")).toBe(true);
-    link.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    link.dispatchEvent(esc);
+    // The key is spent closing the list, so nothing under the header closes with it.
+    expect(esc.defaultPrevented).toBe(true);
     expect(isOpen("blog")).toBe(false);
     expect(document.activeElement).toBe(arrow("blog"));
     // Escape with nothing open does nothing.

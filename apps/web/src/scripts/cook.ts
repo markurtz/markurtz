@@ -643,12 +643,10 @@ export const initDock = (): Dock | undefined => {
   let wake = noop;
   /**
    * Esc closes the open sheet wherever focus is, unless it closes something over it first: the
-   * search box or the header's menu, which stay usable while the sheet is open.
+   * search box, or a header list that takes the key for itself.
    */
   const onEscape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    const at = e.target instanceof Element ? e.target : null;
-    if ($("dialog[open]") || (at && !sheet?.contains(at) && at.closest(".site-head"))) return;
+    if (e.key !== "Escape" || e.defaultPrevented || $("dialog[open]")) return;
     e.preventDefault();
     api.close();
   };

@@ -278,15 +278,15 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
       TIMERS_KEY,
       JSON.stringify({
         "cake-t0": { what: "a", end: 1 },
-        "cake-pops-t0": { what: "c", end: 3 },
+        "cake-tacos-t0": { what: "c", end: 3 },
         "beans-t0": { what: "b", end: 2 },
       }),
     );
     removeFromDock("cake");
     expect(readSet()).toEqual(["beans"]);
     // Another recipe whose slug starts the same keeps its timers.
-    expect(Object.keys(readTimers())).toEqual(["cake-pops-t0", "beans-t0"]);
-    removeFromDock("cake-pops");
+    expect(Object.keys(readTimers())).toEqual(["cake-tacos-t0", "beans-t0"]);
+    removeFromDock("cake-tacos");
     expect(Object.keys(JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}"))).toEqual(["beans"]);
     expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ beans: 2 });
     expect(Object.keys(readTimers())).toEqual(["beans-t0"]);
@@ -495,6 +495,17 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(key(page.sheet, "Escape").defaultPrevented).toBe(false);
     expect(page.sheet.hidden).toBe(false);
     search.remove();
+    // Esc a header list takes for itself is spent there; from a header link it closes the dock.
+    const head = document.body.appendChild(document.createElement("header"));
+    head.className = "site-head";
+    const link = head.appendChild(document.createElement("a"));
+    head.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(page.sheet.hidden).toBe(false);
+    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(page.sheet.hidden).toBe(true);
+    head.remove();
+    page.openBtn.click();
     expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     expect(behind.inert).toBe(false);
