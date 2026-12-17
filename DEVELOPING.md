@@ -138,7 +138,7 @@ Every merge to `main` plans the account against `main`'s `infra/` and applies th
 
 1. **Create the state bucket.** In R2, create a bucket named `markurtz-tofu-state` (Standard storage, automatic location) with no public address. `infra/storage.tf` imports it on the first apply.
 
-2. **Make two tokens for the state bucket.** In R2, Manage API tokens, create two API tokens, each on **`markurtz-tofu-state` only**: _State write_ with **Object Read & Write**, for the apply, and _State read_ with **Object Read only**, for every plan. A plan never takes the state's lock, so it needs no write. Copy each one's Access Key ID and Secret Access Key.
+2. **Make two tokens for the state bucket.** In R2, Manage API tokens, create two API tokens, each on **`markurtz-tofu-state` only**: _State write_ with **Object Read & Write**, for the apply, and _State read_ with **Object Read only**, for every plan. A plan never takes the state's lock, so it needs no write once the state exists; on a new, empty bucket, make the first plan and apply with State write. Copy each one's Access Key ID and Secret Access Key.
 
 3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
    - _Plan_ (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
