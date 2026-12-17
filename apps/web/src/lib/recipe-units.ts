@@ -170,8 +170,8 @@ const BOTH = new RegExp(
   "g",
 );
 
-/** A Fahrenheit temperature, or range, with no Celsius beside it. */
-const FAHRENHEIT = new RegExp(degrees("F"), "g");
+/** A Fahrenheit temperature, or range, with no Celsius beside it: each end, and what joins them. */
+const FAHRENHEIT = new RegExp(String.raw`(${DEGREE})(?:(\s*(?:[–-]|to)\s*)(${DEGREE}))?\s?°F`, "g");
 
 /**
  * One Fahrenheit temperature in Celsius: an oven's to the nearest five, as ovens are set, and a
@@ -192,11 +192,10 @@ const toCelsius = (f: number): number => {
 export const celsius = (text: string): string =>
   text
     .replace(BOTH, (_, inBrackets?: string, afterOr?: string) => inBrackets ?? afterOr ?? "")
-    .replace(FAHRENHEIT, (found) =>
-      found
-        .replace(/\s?°F$/, "°C")
-        .replace(new RegExp(DEGREE, "g"), (f) => String(toCelsius(Number(f)))),
-    )
+    .replace(FAHRENHEIT, (_, from: string, sep?: string, to?: string) => {
+      const low = toCelsius(Number(from));
+      return to === undefined ? `${low}°C` : `${low}${sep ?? ""}${toCelsius(Number(to))}°C`;
+    })
     // A range whose two ends round to one setting, written either way, is just that setting.
     .replace(new RegExp(String.raw`(${DEGREE})(?:°C)?\s*(?:[–-]|to)\s*\1°C`, "g"), "$1°C");
 

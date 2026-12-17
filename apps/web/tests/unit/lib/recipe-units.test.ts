@@ -159,6 +159,9 @@ describe("celsius", { tags: ["sanity"] }, () => {
     expect(celsius("Freeze at -4°F.")).toBe("Freeze at -20°C.");
     expect(celsius("Warm to 98.6°F.")).toBe("Warm to 37°C.");
     expect(celsius("Hold at -10 to 0°F.")).toBe("Hold at -23 to -18°C.");
+    // A hyphen after a space still joins a range; it isn't a minus.
+    expect(celsius("Smoke at 225 -250°F.")).toBe("Smoke at 107 -121°C.");
+    expect(celsius("Chill to -10--4°F.")).toBe("Chill to -23--20°C.");
   });
 
   test("keeps the Celsius a recipe already gives, and drops the Fahrenheit", () => {
