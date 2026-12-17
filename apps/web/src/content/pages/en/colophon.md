@@ -19,11 +19,11 @@ rows:
     - [Page, "#F8FAFC"]
     - [Dark page, "#0B1220"]
   build:
-    - [Built with, Astro]
-    - [Hosted on, Cloudflare Workers]
-    - [Photos on, Cloudflare R2]
-    - [Map from, Natural Earth]
-    - [Search by, Pagefind]
+    - [Built with, Astro, code, "https://astro.build"]
+    - [Hosted on, Cloudflare Workers, monitor, "https://workers.cloudflare.com"]
+    - [Photos on, Cloudflare R2, image, "https://developers.cloudflare.com/r2/"]
+    - [Map from, Natural Earth, map, "https://www.naturalearthdata.com"]
+    - [Search by, Pagefind, search, "https://pagefind.app"]
 strings:
   heading: How this site is made
   sample: Aa

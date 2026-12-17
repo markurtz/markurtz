@@ -18,8 +18,4 @@ rows:
     - [status, In progress, In progress]
     - [plans, with-plans, With plans]
     - [tag, video, Video]
-  soon:
-    - [New furniture series]
-    - [Parametric storage bin]
-    - [MAV Grid]
 ---

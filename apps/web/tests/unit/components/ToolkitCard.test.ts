@@ -7,12 +7,13 @@ import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
 describe("ToolkitCard", { tags: ["sanity"] }, () => {
-  test("names an album's camera and lens and links to them in Toolkit", async () => {
+  test("names an album's camera, lens and editor and links to them in Toolkit", async () => {
     const card = (await mountSample("ToolkitCard.astro")).querySelector(".tk-from");
     expect(card?.querySelector("h2")?.textContent?.trim()).toBe("From my toolkit");
     expect([...(card?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
       "EOS R8",
       "RF24-240mm F4-6.3 IS USM",
+      "Adobe Lightroom",
     ]);
     expect(
       [...(card?.querySelectorAll<HTMLAnchorElement>("li a.chip") ?? [])].map((a) =>
@@ -21,6 +22,7 @@ describe("ToolkitCard", { tags: ["sanity"] }, () => {
     ).toEqual([
       "../../../toolkit/?for=studio/albums/antarctica#cameras-eos-r8",
       "../../../toolkit/?for=studio/albums/antarctica#lenses-rf24-240mm-f4-6-3-is-usm",
+      "../../../toolkit/?for=studio/albums/antarctica#editing-and-prints-adobe-lightroom",
     ]);
     const link = card?.querySelector(".tk-from-link");
     expect(link?.textContent?.trim()).toBe("See these in my toolkit");

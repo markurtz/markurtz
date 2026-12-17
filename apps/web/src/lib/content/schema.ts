@@ -20,6 +20,8 @@ export const labelsSchema = z.strictObject({
     kind: z.array(z.string()),
     status: z.array(z.string()),
     lang: z.array(z.string()),
+    /** My part in a project, one word for each kind of part so every card says it the same way. */
+    role: z.array(z.string()),
   }),
   research: z.strictObject({ kind: z.array(z.string()), topic: z.array(z.string()) }),
   talks: z.strictObject({ kind: z.array(z.string()) }),
@@ -118,8 +120,8 @@ export const schemasFor = (labels: Labels) => {
       name: text,
       desc: text,
       kind: oneOf(labels.software.kind, "software kind"),
-      /** My part in it, such as Creator or Maintainer. */
-      role: text,
+      /** My part in it, such as Creator or Lead. */
+      role: oneOf(labels.software.role, "software role"),
       /** Its main language. Left out for a project that isn't code, such as model releases. */
       lang: oneOf(labels.software.lang, "language").optional(),
       year,

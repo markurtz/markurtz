@@ -72,6 +72,10 @@ describe("albumChips", { tags: ["sanity"] }, () => {
     // The real Antarctica album's camera is in Toolkit.
     const antarctica = content.studio.find((w) => w.slug === "antarctica") as Work;
     expect(albumChips(ctx, antarctica).some((c) => c.href?.startsWith("toolkit/"))).toBe(true);
+    // So is its editor, which closes the row with its own glyph.
+    const edit = albumChips(ctx, antarctica).at(-1);
+    expect(edit).toMatchObject({ text: "Adobe Lightroom", icon: "monitor" });
+    expect(edit?.href).toMatch(/^toolkit\/\?for=studio\/albums\/antarctica#/);
   });
 
   test("an album with places names each, linked to its page", () => {

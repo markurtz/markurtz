@@ -28,11 +28,11 @@ describe("lab/projects/index.astro", { tags: ["sanity"] }, () => {
     expect(hrefs.some((h) => h?.includes("workshop"))).toBe(false);
   });
 
-  test("has no toolkit button, and a coming-soon placeholder has no link", async () => {
+  test("has no toolkit button, and no separate row of what's coming after the list", async () => {
     const { doc, body } = await renderRoute(FILE);
     expect(doc.querySelector(".actions")).toBeNull();
     expect(body).not.toContain("See my toolkit");
-    expect(body).toContain("MAV Grid");
-    expect(body).not.toMatch(/<a[^>]*>\s*MAV Grid/);
+    // What's still being made leads the list, as In the works, instead of a row of its own.
+    expect(doc.querySelector("#soon-h")).toBeNull();
   });
 });

@@ -97,9 +97,6 @@
   font: 500 0.8rem/1 var(--font-mono);
   color: var(--color-ink-muted);
 }
-.colo-build {
-  max-width: 560px;
-}
 .colo-build + .prose {
   margin-top: 40px;
 }

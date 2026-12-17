@@ -8,7 +8,7 @@ import { content, recipes, workPath } from "../../../src/lib/content";
 import { gearUse, gearUses } from "../../../src/lib/gear";
 
 describe("gearUses", { tags: ["sanity"] }, () => {
-  test("an album uses the cameras and lenses its facts name", () => {
+  test("an album uses the cameras, lenses and editor its facts name", () => {
     expect(gearUse("studio/albums/antarctica/")).toEqual({
       path: "studio/albums/antarctica/",
       title: content.studio.find((s) => s.slug === "antarctica")?.title,
@@ -18,6 +18,12 @@ describe("gearUses", { tags: ["sanity"] }, () => {
           name: "RF24-240mm F4-6.3 IS USM",
           card: "lenses",
           id: "lenses-rf24-240mm-f4-6-3-is-usm",
+          past: false,
+        },
+        {
+          name: "Adobe Lightroom",
+          card: "editing-and-prints",
+          id: "editing-and-prints-adobe-lightroom",
           past: false,
         },
       ],

@@ -3,7 +3,7 @@ owner: markurtz
 name: disdantic
 desc: "Polymorphic Pydantic models with automatic subclass lookup."
 kind: tool
-role: Author
+role: Creator
 lang: Python
 year: 2026
 status: Active

@@ -3,7 +3,7 @@ owner: markurtz
 name: git-versioned
 desc: "Package versions taken straight from Git tags."
 kind: tool
-role: Author
+role: Creator
 lang: Python
 year: 2026
 status: Active

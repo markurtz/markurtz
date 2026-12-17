@@ -155,8 +155,19 @@ a.chip--link:focus-visible {
   background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
   color: var(--color-link);
 }
+/* A logo takes the same round tile as a picture, at the same size, so every lead chip matches. */
 .chip-pic.ltile {
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
+  box-shadow: none;
+  color: var(--color-link);
+}
+.chip-pic.ltile .ltile-ink,
+.chip-pic.ltile .logo {
+  width: 20px;
+  height: 20px;
 }
 /* Card size, with a second line (About, Toolkit) */
 .chip--card {
@@ -169,6 +180,11 @@ a.chip--link:focus-visible {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-md);
+}
+.chip--card .chip-pic.ltile .ltile-ink,
+.chip--card .chip-pic.ltile .logo {
+  width: 32px;
+  height: 32px;
 }
 .chip--card .chip-pic .icon {
   width: 20px;

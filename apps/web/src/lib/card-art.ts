@@ -24,6 +24,7 @@ export const CARD_ART = {
   experiment: ["ex-magnet", "ex-plot", "ex-cradle"],
   explainer: ["xp-flow", "xp-book", "xp-puzzle"],
   note: ["nt-check", "nt-high", "nt-tape"],
+  post: ["post-text", "post-code", "post-photo"],
   album: ["alb-stack", "alb-sea", "alb-city"],
   film: ["film-play", "film-phone", "film-cap"],
   plan: ["proj-plan", "proj-box", "proj-bracket"],

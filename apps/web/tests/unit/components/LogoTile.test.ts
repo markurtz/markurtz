@@ -21,12 +21,22 @@ describe("LogoTile", { tags: ["sanity"] }, () => {
   });
 
   test("a one-color logo has no color logo and is marked to turn teal", async () => {
-    const tile = (await mountSample("LogoTile.astro", { logo: "guidellm" })).querySelector(
+    const tile = (await mountSample("LogoTile.astro", { logo: "sparseml" })).querySelector(
       ".ltile",
     ) as HTMLElement;
     expect(tile.className).toBe("ltile ltile--md ltile--mono");
     expect(tile.querySelector("mask")).not.toBeNull();
     expect(tile.querySelector(".logo")).toBeNull();
+  });
+
+  test("an accent logo keeps its ink and lays its colored parts over it", async () => {
+    const tile = (await mountSample("LogoTile.astro", { logo: "guidellm" })).querySelector(
+      ".ltile",
+    ) as HTMLElement;
+    expect(tile.className).toBe("ltile ltile--md ltile--accent");
+    expect(tile.querySelector("mask")).not.toBeNull();
+    expect(tile.querySelector(".logo")?.classList.contains("logo--accent")).toBe(true);
+    expect(tile.querySelector(".logo image")?.getAttribute("href")).toMatch(/guidellm-accent/);
   });
 
   test("two tiles on one page get masks of their own", async () => {

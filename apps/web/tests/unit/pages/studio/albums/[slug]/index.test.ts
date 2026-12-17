@@ -123,7 +123,7 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(tiles.every((li) => /pg-[123] pg-[lp]/.test(li.className))).toBe(true);
   });
 
-  test("an album in one country names the country, and one with no places has no place link or tabs", async () => {
+  test("an album in one country names the country, and one with no places has no place link or map tab", async () => {
     withPlaces();
     const one = await renderRoute(FILE, { slug: "jordan-2026" });
     expect(one.doc.querySelector('.dv-chips a[href*="studio/places/"]')?.textContent?.trim()).toBe(
@@ -131,7 +131,9 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     );
     const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(none.doc.querySelector('.dv-chips a[href*="studio/places/"]')).toBeNull();
-    expect(none.doc.querySelector(".dv-tabbar")).toBeNull();
+    expect(
+      [...none.doc.querySelectorAll(".dv-tabbar a")].map((a) => a.getAttribute("href")),
+    ).toEqual(["#timeline"]);
     expect(none.doc.querySelector("#map")).toBeNull();
   });
 

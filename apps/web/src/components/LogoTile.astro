@@ -4,7 +4,7 @@
 
 // A project's mark in a small square tile: the logo's own shape in one ink, the page's text
 // color, which crossfades to the logo's own colors while its card is hovered or focused, or turns
-// teal for a logo with one color. A
+// teal for a logo with one color, or keeps its ink under its colored parts for an accent logo. A
 // project with no logo, or one that isn't public, shows a site icon in the same tile. Decoration
 // beside the project's name, so it says nothing to a screen reader.
 import Icon from "@markurtz/icons/Icon.astro";
@@ -27,7 +27,7 @@ const image = logoImage(logo);
 ---
 
 <span
-  class={`ltile ltile--${size}${image ? (image.color ? "" : " ltile--mono") : " ltile--icon"}${cls ? ` ${cls}` : ""}`}
+  class={`ltile ltile--${size}${image ? (image.color ? (image.accent ? " ltile--accent" : "") : " ltile--mono") : " ltile--icon"}${cls ? ` ${cls}` : ""}`}
 >
   {image ? (
     <>

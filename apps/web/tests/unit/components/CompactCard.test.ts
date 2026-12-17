@@ -34,6 +34,6 @@ describe("CompactCard", { tags: ["sanity"] }, () => {
       })
     ).querySelector(".cp") as HTMLElement;
     expect(card.querySelector(".cp-media")).toBeNull();
-    expect(card.querySelector(".ltile")?.className).toBe("ltile ltile--lg ltile--mono cp-tile");
+    expect(card.querySelector(".ltile")?.className).toBe("ltile ltile--lg ltile--accent cp-tile");
   });
 });

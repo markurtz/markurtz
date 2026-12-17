@@ -85,10 +85,18 @@ export interface Logo {
   readonly ink: ImageMetadata;
   /** The logo in its own colors, shown on hover; a one-color logo has none and turns teal. */
   readonly color?: ImageMetadata | undefined;
+  /**
+   * Whether `color` holds only the logo's colored parts, drawn over the shape, which stays in the
+   * text color: a logo whose other part is white, so it still shows on a light page.
+   */
+  readonly accent?: boolean;
 }
 
 /**
  * A project's logo, by the name its record gives.
+ *
+ * A logo's files are `<name>-ink.svg`, plus `<name>-color.svg` (the whole logo in its colors) or
+ * `<name>-accent.svg` (only its colored parts, laid over the ink).
  *
  * @param name The `logo` field: its files' name, or `none`.
  * @returns The files, or undefined for `none`.
@@ -100,7 +108,8 @@ export const logoImage = (name: string): Logo | undefined => {
     Object.entries(LOGOS).find(([p]) => p.endsWith(`/${name}-${kind}.svg`))?.[1].default;
   const ink = find("ink");
   if (!ink) throw new Error(`No logo at src/assets/logos/${name}-ink.svg`);
-  return { ink, color: find("color") };
+  const accent = find("accent");
+  return accent ? { ink, color: accent, accent: true } : { ink, color: find("color") };
 };
 
 /** A number to two decimals, for SVG attributes. */

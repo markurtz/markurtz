@@ -4,7 +4,8 @@
 
 // A project's logo in its own colors, the same in both themes, in the same square and at the same
 // optical size as its one-ink shape (LogoInk), so the two can crossfade. Nothing for a logo with one
-// color, which turns teal instead. Decoration beside the project's name, so a screen reader skips it.
+// color, which turns teal instead. An accent logo holds only its colored parts, laid over the
+// one-ink shape, which stays in the text color. Decoration beside the project's name, so a screen reader skips it.
 import { LOGO_BOX, logoFit, logoImage } from "../lib/assets";
 
 interface Props {
@@ -14,12 +15,13 @@ interface Props {
 }
 
 const { name, cls = "" } = Astro.props;
-const color = logoImage(name)?.color;
+const image = logoImage(name);
+const color = image?.color;
 ---
 
 {color && (
   <svg
-    class={`logo${cls ? ` ${cls}` : ""}`}
+    class={`logo${image?.accent ? " logo--accent" : ""}${cls ? ` ${cls}` : ""}`}
     viewBox={`0 0 ${LOGO_BOX} ${LOGO_BOX}`}
     aria-hidden="true"
     focusable="false"
