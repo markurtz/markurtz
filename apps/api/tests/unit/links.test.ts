@@ -50,14 +50,18 @@ describe("listShares", { tags: ["sanity"] }, () => {
 });
 
 describe("deleteShare", { tags: ["sanity"] }, () => {
-  test("a deleted share never opens again, leaves the list, and counts for an hour", async () => {
+  test("a deleted share never opens again, leaves the list, and counts only for the hour it was made in", async () => {
     const kv = fakeKv();
+    const old = newLinkId();
+    await put(kv, old, at(-120));
+    expect(await deleteShare(kv, PARENT, old, NOW)).toBe(true);
+    expect((await liveRecord(kv, share(old))).live).toBe(false);
+    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 0 });
     const id = newLinkId();
-    await put(kv, id, at(-120));
+    await put(kv, id, at(-30));
     expect(await deleteShare(kv, PARENT, id, NOW)).toBe(true);
-    expect((await liveRecord(kv, share(id))).live).toBe(false);
     expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 1 });
-    expect(await listShares(kv, PARENT, NOW + 61 * 60_000)).toEqual({ live: [], recent: 0 });
+    expect(await listShares(kv, PARENT, NOW + 31 * 60_000)).toEqual({ live: [], recent: 0 });
     expect(await deleteShare(kv, PARENT, id, NOW)).toBe(false);
   });
 
