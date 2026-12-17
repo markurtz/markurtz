@@ -140,19 +140,64 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   );
 };
 
+/** A ref's short name: main for origin's main as either side names it, else the tag. */
+const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes\/origin|tags)\//, "");
+
+/** Refs as `<object id> <ref>` lines, by short name. */
+const refIds = (lines: string): Map<string, string> =>
+  new Map(
+    lines
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [id, ref] = line.split(/\s+/);
+        return [shortRef(ref as string), id as string];
+      }),
+  );
+
+/**
+ * Where this clone's origin/main and release tags differ from origin's, by name; undefined when
+ * either side can't be listed.
+ */
+export const staleRefs = (git: Git): string[] | undefined => {
+  const there = git(["ls-remote", "--refs", "origin", "refs/heads/main", "refs/tags/v*"]);
+  const here = git([
+    "for-each-ref",
+    "--format=%(objectname) %(refname)",
+    "refs/remotes/origin/main",
+    "refs/tags/v*",
+  ]);
+  if (there === undefined || here === undefined) return undefined;
+  const a = refIds(there);
+  const b = refIds(here);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).toSorted();
+};
+
 /** What the host must keep: the keys in use, or why that can't be told. */
 export type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
 
 /**
  * The keys the current records, main's records and the kept releases use.
  *
- * It fails closed: with no repository, no main with records, or release tags that don't match
- * origin's (a shallow clone, tags not fetched, origin out of reach), what is in use can't be told,
- * and nothing may be deleted.
+ * It fails closed: with no repository, a main or release tags that aren't origin's (a stale or
+ * shallow clone, tags not fetched or made here, origin out of reach), or no main with records, what
+ * is in use can't be told, and nothing may be deleted.
  */
 export const inUse = (git: Git, now: number): InUse => {
   if (git(["rev-parse", "--git-dir"]) === undefined)
     return { unknown: "the site's folder is not a git repository git can read" };
+  // A stale main misses what the dev site shows; a missing, extra or moved tag changes which
+  // releases are kept. So this clone's main and release tags must be origin's, exactly.
+  const stale = staleRefs(git);
+  if (stale === undefined)
+    return {
+      unknown:
+        "git can't compare this clone's main and release tags with origin's; try again online",
+    };
+  if (stale.length)
+    return {
+      unknown: `this clone's ${stale.join(", ")} differ from origin's; run git fetch origin --tags --force, and delete release tags origin doesn't have`,
+    };
   const used = keysOf(allRecords());
   let main = false;
   for (const [ref, full] of [
@@ -169,20 +214,6 @@ export const inUse = (git: Git, now: number): InUse => {
   const releases = releasesOf(git);
   if (!releases?.length)
     return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
-  // A clone can hold the newest tag but not the one before it, which may still be kept: origin's
-  // tags are the list to trust.
-  const remote = git(["ls-remote", "--tags", "--refs", "origin", "refs/tags/v*"]);
-  if (remote === undefined)
-    return { unknown: "git can't list origin's release tags to check them; try again online" };
-  const local = new Set(releases.map((r) => r.tag));
-  const lacking = remote
-    .split("\n")
-    .map((line) => line.split("refs/tags/")[1])
-    .filter((tag): tag is string => tag !== undefined && !local.has(tag));
-  if (lacking.length)
-    return {
-      unknown: `origin has release tags this clone lacks (${lacking.join(", ")}); fetch them with git fetch --tags`,
-    };
   for (const r of keptReleases(releases, now)) {
     const at = keysAt(git, r.tag);
     if (!at)
