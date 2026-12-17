@@ -25,6 +25,12 @@ const HEAD = (
   <a href="/professional/research/"${current === "research" ? ' aria-current="page"' : ""}>Research</a>
 </nav></header>`;
 
+/** A page's kept header and footer, and a link between them, with links `up` to the root. */
+const chrome = (up: string): string =>
+  `<header data-astro-transition-persist="site-head"><a href="${up}">Home</a>` +
+  `<a href="${up}studio/">Studio</a></header><main><a href="${up}blog/">Blog</a></main>` +
+  `<footer data-astro-transition-persist="site-foot"><a href="${up}colophon/">Colophon</a></footer>`;
+
 /** A fresh copy of the module, so each test wires its own listeners on a clean document. */
 const load = async (): Promise<typeof import("../../../src/scripts/tabs")> => {
   vi.resetModules();
@@ -146,10 +152,6 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
 
   test("the kept header and footer take the incoming page's links, one folder deeper", async () => {
     const { markHeader } = await load();
-    const chrome = (up: string): string =>
-      `<header data-astro-transition-persist="site-head"><a href="${up}">Home</a>` +
-      `<a href="${up}studio/">Studio</a></header><main><a href="${up}blog/">Blog</a></main>` +
-      `<footer data-astro-transition-persist="site-foot"><a href="${up}colophon/">Colophon</a></footer>`;
     document.body.innerHTML = chrome("../");
     const next = document.implementation.createHTMLDocument("next");
     next.body.innerHTML = chrome("../../");
