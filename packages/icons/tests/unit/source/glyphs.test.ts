@@ -80,6 +80,12 @@ describe("the icon set", { tags: ["smoke"] }, () => {
     expect(ids).toEqual([...GLYPH_NAMES]);
   });
 
+  test("sprite symbols draw past their box, like inline icons", () => {
+    const symbols = sprite().match(/<symbol [^>]*>/g) ?? [];
+    expect(symbols).toHaveLength(GLYPH_NAMES.length);
+    for (const s of symbols) expect(s).toContain('overflow="visible"');
+  });
+
   test("the build writes an SVG per name, the sprite and the typed names", () => {
     const out = mkdtempSync(join(tmpdir(), "icons-"));
     try {

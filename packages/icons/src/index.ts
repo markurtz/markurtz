@@ -99,7 +99,8 @@ export const svgFile = (name: string, size: IconSize = "sm"): string =>
  */
 export const sprite = (size: IconSize = "sm"): string =>
   `<svg xmlns="http://www.w3.org/2000/svg">${GLYPH_NAMES.map(
-    (name) => `<symbol id="${name}" viewBox="0 0 24 24">${glyph(name, size)}</symbol>`,
+    (name) =>
+      `<symbol id="${name}" viewBox="0 0 24 24" overflow="visible">${glyph(name, size)}</symbol>`,
   ).join("")}</svg>\n`;
 
 /**
