@@ -242,13 +242,8 @@ export const PlaceEditor = (props: EditorProps) => {
       factEdits(
         props.stacks,
         {},
-        {
-          lat: String(found.at.lat),
-          lon: String(found.at.lon),
-          ...(found.town ? { town: found.town } : {}),
-          ...(found.state ? { state: found.state } : {}),
-          ...(found.country ? { country: found.country } : {}),
-        },
+        // The server names the place from its lat and lon: town, region, country and its code.
+        { lat: String(found.at.lat), lon: String(found.at.lon) },
       ),
     );
   };

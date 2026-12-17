@@ -3,7 +3,7 @@
 
 import { type PointerEvent, useState } from "react";
 import type { Previewed, Stack } from "./api.ts";
-import { clockOf, filesOf, lanesOf, shiftText } from "./edit.ts";
+import { clockOf, lanesOf, shiftEdits, shiftText } from "./edit.ts";
 import { usePreviewing } from "./Editors.tsx";
 
 /** A time of day for a dot's label. */
@@ -11,10 +11,13 @@ const timeOf = (stack: Stack): string => stack.facts.taken?.slice(11, 16) ?? "";
 
 /**
  * One lane per camera across the folder's time. Dragging a lane's handle slides its pictures; on
- * letting go, the fixer previews shifting that camera's times by as much.
+ * letting go, it previews shifting the times of every picture that camera took in the folder,
+ * filtered out or not, by as much.
  */
 export const TimelineView = (props: {
   readonly stacks: readonly Stack[];
+  /** Every picture in the folder, which a shift moves. */
+  readonly all: readonly Stack[];
   readonly selected: ReadonlySet<string>;
   readonly onPick: (id: string, how: "one" | "toggle") => void;
   readonly onPreview: (preview: Previewed) => void;
@@ -31,13 +34,15 @@ export const TimelineView = (props: {
   const msOf = (dx: number, width: number): number => (dx / width) * span;
   const letGo = (lane: (typeof lanes)[number], e: PointerEvent): void => {
     if (!drag) return;
-    const shift = shiftText(msOf(e.clientX - drag.from, drag.width));
+    const ms = msOf(e.clientX - drag.from, drag.width);
+    const shift = shiftText(ms);
     setDrag(undefined);
+    const own = lanesOf(props.all).find((l) => l.camera === lane.camera)?.stacks ?? [];
     if (shift)
-      run.fix({
-        title: `Shift ${lane.camera} by ${shift}`,
-        fix: { files: lane.stacks.flatMap(filesOf), only: ["times"], shift },
-      });
+      run.edit(
+        `Shift ${lane.camera} by ${shift}: ${own.length} ${own.length === 1 ? "picture" : "pictures"}`,
+        shiftEdits(own, ms),
+      );
   };
   if (!lanes.length) return <p className="empty">No picture here has a time.</p>;
   return (

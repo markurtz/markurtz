@@ -18,6 +18,13 @@ import { CACHE_DIR } from "./cache.ts";
 /** The log's file name, in each library folder's cache. */
 export const LOG_FILE = "log.jsonl";
 
+/** One field a write set: the file, the field, and the value it wrote as text. */
+export interface Wrote {
+  readonly file: string;
+  readonly field: string;
+  readonly to: string;
+}
+
 /** One write, as the log keeps it. */
 export interface LogEntry {
   /** Unique across the library: when it was written, and a number. */
@@ -30,6 +37,10 @@ export interface LogEntry {
   readonly files: number;
   /** The edits that put it back. */
   readonly undo: readonly FileEdit[];
+  /** Each field it wrote and its new value, so an undo can leave alone one changed since. */
+  readonly wrote: readonly Wrote[];
+  /** Whether it changed the media records too, which an undo here doesn't put back. */
+  readonly records?: true;
   /** The entry that undid it, once one has. */
   readonly undoneBy?: string;
   /** The entry this one undid, when it is an undo. */
@@ -96,6 +107,10 @@ export const undoable = (folders: readonly string[], id: string): LogEntry => {
   const entry = readLog(folders).find((e) => e.id === id);
   if (!entry) throw new InputError(`the log has no write ${id}`);
   if (entry.undoneBy) throw new InputError(`${entry.title} was undone already`);
+  if (entry.records)
+    throw new InputError(
+      `${entry.title} changed the media records too, so it can't be undone here: change the tags back`,
+    );
   return entry;
 };
 

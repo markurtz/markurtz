@@ -39,6 +39,8 @@ const pinElement = (title: string, guess: boolean): HTMLElement => {
  * a click where there is no pin puts the pictures picked there. Every move is previewed first.
  */
 export const MapView = (props: {
+  /** The folder shown: the map fits its pins once for each folder opened. */
+  readonly folder: string;
   readonly stacks: readonly Stack[];
   readonly picked: readonly Stack[];
   readonly focus: string | undefined;
@@ -50,7 +52,7 @@ export const MapView = (props: {
   const box = useRef<HTMLElement>(null);
   const map = useRef<MapLibre>(null);
   const markers = useRef<Marker[]>([]);
-  const fitted = useRef(false);
+  const fitted = useRef<string>(undefined);
   const run = usePreviewing(props.onPreview);
   const pins = pinsOf(props.stacks, props.guesses);
   // What the map's handlers read: the latest props, not those of its first render.
@@ -159,8 +161,8 @@ export const MapView = (props: {
       });
       markers.current.push(marker);
     }
-    if (!fitted.current && pins.length) {
-      fitted.current = true;
+    if (fitted.current !== props.folder && pins.length) {
+      fitted.current = props.folder;
       const bounds = new LngLatBounds();
       for (const p of pins) bounds.extend([p.lon, p.lat]);
       m.fitBounds(bounds, { padding: 60, maxZoom: 12, duration: 0 });

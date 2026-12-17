@@ -14,7 +14,7 @@ let calls: Call[];
 
 /** The server: previews come back titled as asked. */
 const ROUTES: Routes = {
-  "POST /fixes": ({ body }) => [
+  "POST /edits": ({ body }) => [
     200,
     { id: "1", title: (body as { title: string }).title, changes: [], guesses: [] },
   ],
@@ -40,12 +40,13 @@ const DAY = [
   shot("x.jpg", undefined, "R8"),
 ];
 
-const draw = (stacks: Stack[] = DAY, selected: string[] = []) => {
+const draw = (stacks: Stack[] = DAY, selected: string[] = [], all: Stack[] = stacks) => {
   const onPick = vi.fn<(id: string, how: "one" | "toggle") => void>();
   const previews: Previewed[] = [];
   show(
     createElement(TimelineView, {
       stacks,
+      all,
       selected: new Set(selected),
       onPick,
       onPreview: (p: Previewed) => previews.push(p),
@@ -75,8 +76,10 @@ describe("timeline", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("previews shifting a camera by as far as its lane is dragged", async () => {
-    const { previews } = draw();
+  test("previews shifting a camera by as far as its lane is dragged, filtered or not", async () => {
+    // A filter shows one of the R8's pictures; the shift moves every one it took.
+    const later = { ...shot("c.jpg", "2024-12-28 19:00:00.25", "R8"), files: [] };
+    const { previews } = draw(DAY, [], [...DAY, later]);
     const grip = screen.getByRole("button", { name: "R8" });
     // A move with no drag does nothing; nor does letting go.
     fireEvent.pointerMove(grip, { clientX: 50 });
@@ -89,30 +92,33 @@ describe("timeline", { tags: ["smoke"] }, () => {
     fireEvent.pointerUp(grip, { clientX: 180 });
     await waitFor(() => expect(previews).toHaveLength(1));
     expect(calls.at(-1)?.body).toEqual({
-      title: "Shift R8 by +1h",
-      fix: {
-        files: ["/pics/trip/a.jpg", "/pics/trip/b.jpg"],
-        only: ["times"],
-        shift: "+1h",
-      },
+      title: "Shift R8 by +1h: 3 pictures",
+      edits: [
+        { files: ["/pics/trip/a.jpg"], set: { taken: "2024-12-28 09:00:00" } },
+        { files: ["/pics/trip/b.jpg"], set: { taken: "2024-12-28 19:00:00" } },
+        { files: [], set: { taken: "2024-12-28 20:00:00.25" } },
+      ],
     });
     // Let go where it started: no shift.
     fireEvent.pointerDown(grip, { clientX: 100, pointerId: 1 });
     expect(screen.getByText("no shift")).toBeTruthy();
     fireEvent.pointerUp(grip, { clientX: 100 });
-    expect(calls.filter((c) => c.path === "/fixes")).toHaveLength(1);
+    expect(calls.filter((c) => c.path === "/edits")).toHaveLength(1);
   });
 
   test("says why a shift couldn't be previewed; one picture spans a minute", async () => {
     tidyPage();
-    calls = fakeBrowser({ "POST /fixes": () => [400, { error: "a shift is a time" }] });
+    calls = fakeBrowser({ "POST /edits": () => [400, { error: "a shift is a time" }] });
     HTMLElement.prototype.setPointerCapture = vi.fn<(id: number) => void>();
     draw([shot("a.jpg", "2024-12-28 08:00:00")]);
     const grip = screen.getByRole("button", { name: "Unknown camera" });
     fireEvent.pointerDown(grip, { clientX: 0, pointerId: 1 });
     fireEvent.pointerUp(grip, { clientX: 400 });
     expect(await screen.findByText("a shift is a time")).toBeTruthy();
-    expect(calls.at(-1)?.body).toMatchObject({ fix: { shift: "+30s" } });
+    expect(calls.at(-1)?.body).toMatchObject({
+      title: "Shift Unknown camera by +30s: 1 picture",
+      edits: [{ set: { taken: "2024-12-28 08:00:30" } }],
+    });
   });
 
   test("with no times, says so", () => {
