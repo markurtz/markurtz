@@ -313,8 +313,9 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
       film = await read(c, keys.film(link.claims.gallery, photo, copy), {
         range: c.req.raw.headers,
       });
-    } catch {
-      // R2 refuses a range that starts past the end.
+    } catch (error) {
+      // R2 refuses a range that starts past the end; any other failure is the server's.
+      if (!c.req.header("range") || !/range/i.test(String(error))) throw error;
       return c.body(null, 416);
     }
     return film ? filmResponse(film) : refuse(c);

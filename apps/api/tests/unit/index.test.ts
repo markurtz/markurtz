@@ -148,7 +148,7 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(head.headers.get("content-length")).toBe(String(size));
     expect(head.headers.get("content-type")).toBe("application/zip");
     expect(await head.text()).toBe("");
-    expect(get).not.toHaveBeenCalledWith(keys.zip(GALLERY.id));
+    expect(get.mock.calls.map(([key]) => key)).not.toContain(keys.zip(GALLERY.id));
     const original = await call(env, ...photo(owner.id, "p1", "original", owner.token));
     expect(original.headers.get("content-length")).toBe(String((await original.text()).length));
   });
@@ -563,6 +563,9 @@ describe("films", { tags: ["sanity"] }, () => {
     expect(over.headers.get("content-length")).toBe("2");
     const past = await call(env, path, { ...init, headers: { range: "bytes=20-" } });
     expect(past.status).toBe(416);
+    // A failure that isn't about the range stays the server's.
+    vi.spyOn(env.PHOTOS, "get").mockRejectedValueOnce(new Error("R2 is down"));
+    expect((await call(env, path, { ...init, headers: { range: "bytes=2-5" } })).status).toBe(500);
     expect(
       await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
     ).toBe("big film");
