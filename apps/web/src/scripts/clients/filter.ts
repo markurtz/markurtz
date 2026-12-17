@@ -10,6 +10,7 @@
  */
 
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
+import { allLevels, tagLeaf } from "@markurtz/media-contract/tags";
 import { $, $$ } from "../dom";
 import { day, type Portal } from "./page";
 
@@ -19,18 +20,6 @@ export type Facet = (typeof FACETS)[number];
 /** What is switched on, per facet. */
 export type Filters = Record<Facet, Set<string>>;
 
-/** A keyword path's own name, its last level. (records' tagLeaf would bring zod into the portal.) */
-const tagLeaf = (path: string): string => path.split("|").at(-1) as string;
-
-/** Every level of keyword paths, each once: `A|B` is `A` and `A|B`. */
-const levels = (paths: readonly string[] | undefined): string[] => [
-  ...new Set(
-    (paths ?? []).flatMap((path) =>
-      path.split("|").map((_, i, all) => all.slice(0, i + 1).join("|")),
-    ),
-  ),
-];
-
 /** The value of a photo for a facet: always a list, empty when it has no tag. */
 export const tagsOf = (p: Photo, facet: Facet): readonly string[] => {
   switch (facet) {
@@ -39,7 +28,7 @@ export const tagsOf = (p: Photo, facet: Facet): readonly string[] => {
     case "where":
       return p.where ? [p.where] : [];
     default:
-      return levels(p[facet]);
+      return allLevels(p[facet]);
   }
 };
 
@@ -69,7 +58,7 @@ export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string)
     const words = [
       parts.get(p.part),
       deliveries.get(p.delivery),
-      ...[...levels(p.who), ...levels(p.what), ...levels(p.scene)].map(tagLeaf),
+      ...[...allLevels(p.who), ...allLevels(p.what), ...allLevels(p.scene)].map(tagLeaf),
       p.where,
     ];
     searchTexts.set(p, words.filter(Boolean).join(" ").toLowerCase());

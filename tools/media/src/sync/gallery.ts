@@ -39,6 +39,7 @@ import {
   type Gallery,
   type Photo,
 } from "@markurtz/media-contract/gallery";
+import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { OUTCOMES, TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
@@ -166,26 +167,41 @@ export const defaultYaml = (folder: string, shots: readonly Shot[]): GalleryDeta
 };
 
 /**
- * The parts of the day: each photo's top-level Scene, in the order the parts' first photos were
- * taken. A photo with no Scene stays in the part before it; one before any Scene goes in a part
- * named `title`.
+ * A photo's part of the day: the top level of its most specific Scene. On a tie, the part it would
+ * be in stays, else the first by name; undefined for a photo with no Scene.
+ */
+const sceneTop = (paths: readonly string[] | undefined, current?: string): string | undefined => {
+  const depth = Math.max(0, ...(paths ?? []).map((p) => levelsOf(p).length));
+  const tops = (paths ?? [])
+    .filter((p) => levelsOf(p).length === depth)
+    .map(tagTop)
+    .filter(Boolean)
+    .toSorted((a, b) => a.localeCompare(b));
+  return current !== undefined && tops.includes(current) ? current : tops[0];
+};
+
+/**
+ * The parts of the day, in capture order: a part starts where a photo's Scene (see
+ * {@link sceneTop}) differs from the part before it, so a Scene the day comes back to, such as a
+ * second round of dancing, is a part of its own. A photo with no Scene stays in the part before
+ * it; one before any Scene goes in a part named `title`.
  *
  * @param ordered The photos, in capture order.
  * @param title The name of a part for photos before any Scene.
- * @returns The parts, and each photo's part title by file name.
+ * @returns Each part's title, in order (a title can come twice), and each photo's part by file
+ *   name, as its place in `titles`.
  */
 export const partsOf = (
   ordered: readonly Pick<Shot, "file" | "tags">[],
   title: string,
-): { titles: string[]; partOf: Map<string, string> } => {
+): { titles: string[]; partOf: Map<string, number> } => {
   const titles: string[] = [];
-  const partOf = new Map<string, string>();
-  let current = title;
+  const partOf = new Map<string, number>();
   for (const shot of ordered) {
-    const top = shot.tags?.scene?.[0]?.split("|")[0]?.trim();
-    if (top) current = top;
-    if (!titles.includes(current)) titles.push(current);
-    partOf.set(shot.file, current);
+    const current = titles.at(-1);
+    const top = sceneTop(shot.tags?.scene, current);
+    if (current === undefined || (top !== undefined && top !== current)) titles.push(top ?? title);
+    partOf.set(shot.file, titles.length - 1);
   }
   return { titles, partOf };
 };
@@ -221,9 +237,9 @@ export const galleryOf = (
       a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
   );
   const { titles, partOf } = partsOf(ordered, yaml.title);
-  const partIds = new Map<string, string>();
-  for (const title of titles) partIds.set(title, photoId(title, new Set(partIds.values())));
-  const parts = titles.map((title) => ({ id: partIds.get(title) as string, title }));
+  const partIds: string[] = [];
+  for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  const parts = titles.map((title, i) => ({ id: partIds[i] as string, title }));
 
   const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
   const newDelivery = String(Math.max(0, ...deliveries.map((d) => Number(d.id) || 0)) + 1);
@@ -242,7 +258,7 @@ export const galleryOf = (
         taken: shot.taken,
         w: shot.w,
         h: shot.h,
-        part: partIds.get(partOf.get(shot.file) as string) as string,
+        part: partIds[partOf.get(shot.file) as number] as string,
         delivery: shot.before?.delivery ?? newDelivery,
         file: shot.file,
       },
@@ -566,9 +582,9 @@ export const sendGallery = async (
           h: s.before?.h ?? 0,
           film: s.before?.film,
           tags: {
-            who: s.upload.facts.who,
-            what: s.upload.facts.what,
-            scene: s.upload.facts.scene,
+            who: publicPaths(s.upload.facts.who),
+            what: publicPaths(s.upload.facts.what),
+            scene: publicPaths(s.upload.facts.scene),
             where: s.upload.facts.town,
           },
           before: s.before,

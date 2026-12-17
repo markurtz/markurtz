@@ -146,7 +146,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(() => readYaml(d)).toThrow(/the file/);
   });
 
-  test("parts are top-level Scenes in the order they start; a photo with none stays put", () => {
+  test("parts are top-level Scenes in capture order; a photo with none stays put", () => {
     expect(
       partsOf(
         [
@@ -154,20 +154,27 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
           scened("b", ["Ceremony|Vows"]),
           scened("c"),
           scened("d", ["Reception|First dance", "Ceremony"]),
-          scened("e", ["Ceremony|Recessional"]),
+          scened("e", ["Reception", "Ceremony"]),
+          scened("f", ["Toasts", "Ceremony"]),
+          scened("g", ["Ceremony|Recessional"]),
         ],
         "Lee",
       ),
     ).toEqual({
-      titles: ["Lee", "Ceremony", "Reception"],
+      titles: ["Lee", "Ceremony", "Reception", "Ceremony"],
       partOf: new Map([
-        ["a", "Lee"],
-        ["b", "Ceremony"],
-        ["c", "Ceremony"],
-        ["d", "Reception"],
-        ["e", "Ceremony"],
+        ["a", 0],
+        ["b", 1],
+        ["c", 1],
+        // The most specific Scene wins; on a tie the part stays, else the first by name.
+        ["d", 2],
+        ["e", 2],
+        ["f", 3],
+        // The day comes back to a Scene: a part of its own.
+        ["g", 3],
       ]),
     });
+    expect(partsOf([scened("a", ["B", "A"])], "Lee").titles).toEqual(["A"]);
   });
 
   test("parts, tags, deliveries and the cover", () => {
@@ -226,6 +233,19 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     );
     const plain = galleryOf("lee", { title: "t", date: "2026-06-14" }, shots, undefined, "d");
     expect(plain).toMatchObject({ cover: "a", parts: [{ id: "t", title: "t" }] });
+    const back = galleryOf(
+      "lee",
+      { title: "t", date: "2026-06-14" },
+      [
+        shot("a", "2026-06-14T18:00:00", undefined, { scene: ["Dancing"] }),
+        shot("b", "2026-06-14T19:00:00", undefined, { scene: ["Cake"] }),
+        shot("c", "2026-06-14T20:00:00", undefined, { scene: ["Dancing"] }),
+      ],
+      undefined,
+      "d",
+    );
+    expect(back.parts.map((p) => p.id)).toEqual(["dancing", "cake", "dancing-2"]);
+    expect(back.photos.map((p) => p.part)).toEqual(["dancing", "cake", "dancing-2"]);
   });
 
   test("each file's outcome", () => {
