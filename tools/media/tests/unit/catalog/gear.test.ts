@@ -96,6 +96,12 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     rmSync(bare, { recursive: true });
   });
 
+  test("a Canon body that isn't an EOS is still known by its maker", () => {
+    expect(learnGear([{ camera: "Canon PowerShot G7 X Mark III" }], true)).toEqual([
+      { name: "PowerShot G7 X Mark III", to: "Cameras › Canon bodies" },
+    ]);
+  });
+
   test("new gear is added once, to its group, and nothing is written on a dry run", () => {
     const before = content(site, "toolkit.yaml");
     const shots = [

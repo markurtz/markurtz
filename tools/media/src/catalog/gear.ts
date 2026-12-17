@@ -169,11 +169,11 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
   const seen = (kind: "camera" | "lens", raw: string | undefined): void => {
     if (!raw || known.has(gearKey(raw))) return;
     known.add(gearKey(raw));
-    const name = recordName(raw) as string;
-    const home = homeOf(kind, name);
+    // Its home is found by its full name (the maker says a Canon body); it is written as records
+    // name it, without the maker, as Toolkit's Canon cards name it once.
+    const home = homeOf(kind, gearName(raw));
     const items = home && groupItems(doc, home.card, home.group);
-    // Toolkit's Canon cards name the maker once, so a Canon item leaves it off.
-    const shown = name.replace(/^Canon /, "");
+    const shown = recordName(raw) as string;
     if (!home || !items) {
       fresh.push({ name: shown });
       return;
