@@ -320,6 +320,8 @@ const Faces = (props: { readonly seen: Seen; readonly faces: readonly string[] }
       <button
         type="button"
         className="btn btn--sm"
+        // Until the library's tags are in, a name's longer path isn't known.
+        disabled={!known.data}
         onClick={() => {
           for (const f of props.faces)
             collect(tagChange([props.seen.picture], `who|${pathOf(f)}`, "add", changes));
