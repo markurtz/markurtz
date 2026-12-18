@@ -461,9 +461,15 @@ export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undef
   return only.length ? { ...c, targets: only } : undefined;
 };
 
-/** The changes in the store's waiting list that a cloud write took: their cloud targets gone. */
-export const afterCloud = (changes: readonly Change[], album: AlbumId | undefined): Change[] =>
+/**
+ * The changes left after a cloud review wrote the ones sent: each sent change loses the pictures
+ * it was sent for, and goes when none are left. A change not sent, held back or collected while
+ * the review was open, stays whole.
+ */
+export const afterCloud = (changes: readonly Change[], sent: readonly Change[]): Change[] =>
   changes.flatMap((c) => {
-    const left = c.targets.filter((t) => t.ref.files.length || t.ref.cloud?.album !== album);
+    const own = sent.find((s) => s.id === c.id);
+    if (!own) return [c];
+    const left = c.targets.filter((t) => !own.targets.some((s) => sameRef(s.ref, t.ref)));
     return left.length ? [{ ...c, targets: left }] : [];
   });
