@@ -222,21 +222,24 @@ describe("the place sums", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("a picture's key outlasts its id", () => {
+  test("a picture's key outlasts its id, and two copies of one picture keep two keys", () => {
+    const st = a.stack as NonNullable<Picture["stack"]>;
+    const copy = {
+      ...b,
+      stack: { ...(b.stack as NonNullable<Picture["stack"]>), fingerprint: "f1" },
+    };
+    expect(keyOfPicture({ ...a, stack: { ...st, fingerprint: "f1" } })).toBe("/pics/trip/a.jpg");
+    expect(keyOfPicture(copy)).toBe("/pics/trip/b.jpg");
+    expect(keyOfPicture(sky)).toBe(`${sky.cloud?.ref.album}#${sky.cloud?.ref.entry}`);
     expect(
       keyOfPicture({
         ...a,
-        stack: { ...(a.stack as NonNullable<Picture["stack"]>), fingerprint: "f1" },
-      }),
-    ).toBe("f1");
-    expect(
-      keyOfPicture({
-        ...sky,
-        cloud: { ...(sky.cloud as NonNullable<Picture["cloud"]>), fingerprint: "f2" },
-      }),
+        cloud: undefined,
+        stack: { ...st, files: [], fingerprint: "f2" },
+      } as never),
     ).toBe("f2");
-    expect(keyOfPicture(placed)).toBe("/pics/trip/p.jpg");
-    expect(keyOfPicture(sky)).toBe(`${sky.cloud?.ref.album}#${sky.cloud?.ref.entry}`);
-    expect(keyOfPicture({ ...sky, cloud: undefined } as never)).toBe(sky.id);
+    expect(keyOfPicture({ ...a, cloud: undefined, stack: { ...st, files: [] } } as never)).toBe(
+      a.id,
+    );
   });
 });

@@ -143,13 +143,12 @@ const LAID: ReadonlySet<string> = new Set(["lat", "lon", "taken", "zone", ...TOW
 
 /**
  * A picture's key for a change id that outlasts a folder going on or offline (its id doesn't):
- * its fingerprint, else its leading file, else its cloud copy.
+ * its leading file, else its cloud copy, else its fingerprint. Not the fingerprint first: two
+ * copies of one picture share it, and each needs its own change.
  */
 export const keyOfPicture = (p: Picture): string =>
-  p.stack?.fingerprint ??
-  p.cloud?.fingerprint ??
   p.stack?.files[0]?.file ??
-  (p.cloud ? `${p.cloud.ref.album}#${p.cloud.ref.entry}` : p.id);
+  (p.cloud ? `${p.cloud.ref.album}#${p.cloud.ref.entry}` : (p.stack?.fingerprint ?? p.id));
 
 /** A short key for a set of pictures, so a second change to the same ones replaces the first. */
 export const keyOfIds = (ids: readonly string[]): string => {
