@@ -14,7 +14,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
@@ -476,7 +476,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 
-  test("folders that go to one item go together, by one rule", async () => {
+  test("folders that go to one item go together, each by its own rule", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
     mkdirSync(day2);
@@ -491,12 +491,21 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(only(plan).counts).toEqual({ new: 4 });
     expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
     expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
-    const split: Routes = (dir) =>
-      dir === day2 ? [{ item: ANT, select: "every file", skip: [] }] : [{ item: ANT, skip: [] }];
-    await refused(
-      planSync([d], { routes: split }),
-      "both go to studio/albums/antarctica by different rules",
+    // Day 2 takes every file, the trip only 5+ stars: each folder's files keep their own rule.
+    putRecord(site, ANT, { kind: "album" });
+    const split: Routes = (dir) => [
+      { item: ANT, select: dir === day2 ? "every file" : "5+ stars", skip: [] },
+    ];
+    const both = only(await planSync([d], { routes: split }));
+    expect(both.rule).toBe(
+      `5+ stars for ${basename(d)} (the folder's settings); every file for Day 2 (the folder's settings)`,
     );
+    expect(both.steps.map((x) => x.name)).toEqual(["e.jpg"]);
+    // A third folder with the first's rule joins it.
+    const day3 = join(d, "Day 3");
+    mkdirSync(day3);
+    await photo(day3, "f.jpg", good("2024:12:30 09:00:00"), { color: "#666666" });
+    expect(only(await planSync([d], { routes: split })).rule).toContain("5+ stars for Day 3");
   });
 
   test("a route's skip holds when the run names its item, and only then", async () => {
