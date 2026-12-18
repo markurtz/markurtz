@@ -13,11 +13,14 @@
  * @module
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { setItem, switchItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
+import { REPORT_FILE } from "../albums/migrate.ts";
 import type { Change } from "../albums/types.ts";
 import { KEEP_PREVIEWS } from "../edits.ts";
 import { logTo, markUndone, readHistory, undoable } from "../history/log.ts";
@@ -158,6 +161,16 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     .get("/history", checked("query", albumSchema), (c) =>
       c.json(historyView(ctx.localFile, c.req.valid("query").album)),
     )
+    .get("/history/moved", (c) => {
+      const file = join(dirname(ctx.localFile), REPORT_FILE);
+      const lines = existsSync(file)
+        ? readFileSync(file, "utf8")
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : [];
+      return c.json({ lines });
+    })
     .post(
       "/cloud-edit/preview",
       checked(
@@ -261,9 +274,15 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         if (preview.kind === "arrange") {
           const { title, dev, run, album } = preview;
           await ctx.jobs.run(title, (job) => run({ ...job, dev }));
-          logTo(ctx.localFile, [album], { title, files: 0, kind: "cloud", undo: [], wrote: [] });
+          const logged = logTo(ctx.localFile, [album], {
+            title,
+            files: 0,
+            kind: "cloud",
+            undo: [],
+            wrote: [],
+          }) as { id: string };
           ctx.jobs.tell({ type: "library" });
-          return c.json({ title, written: 1, stamped: 0, failed: [] as string[] });
+          return c.json({ title, written: 1, stamped: 0, failed: [] as string[], log: logged.id });
         }
         const { plan, dev, undoes } = preview;
         const done = await ctx.jobs.run(plan.title, (job) =>
@@ -284,7 +303,13 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         if (undoes !== undefined) markUndone(ctx.localFile, undoes, entry.id);
         addWaiting(ctx.localFile, plan.album, waitingOf(plan, entry.id));
         ctx.jobs.tell({ type: "library" });
-        return c.json({ title: plan.title, ...done, log: entry.id });
+        return c.json({
+          title: plan.title,
+          written: done.written,
+          stamped: done.stamped,
+          failed: [...done.failed],
+          log: entry.id,
+        });
       } catch (error) {
         if (error instanceof InputError) kept.set(id, preview);
         throw error;
