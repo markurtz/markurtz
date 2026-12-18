@@ -37,6 +37,7 @@ export type {
   Where,
 } from "../app/albums/types.ts";
 export type { Local } from "../app/albums/local.ts";
+export type { AlbumSync, SyncLine } from "../app/sync/plan.ts";
 export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */
