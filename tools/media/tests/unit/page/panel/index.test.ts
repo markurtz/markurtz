@@ -16,7 +16,7 @@ import {
   useSettledSaves,
 } from "../../../helpers/changes.ts";
 import { ANT, TRIP_MEDIA } from "../../../helpers/page.ts";
-import { tile, useWindow, win } from "../../../helpers/window.ts";
+import { tile, useWindow, win, withEdits } from "../../../helpers/window.ts";
 
 useWindow();
 useSettledSaves();
@@ -197,6 +197,26 @@ const open = (): HTMLElement => {
   fireEvent.click(within(panel()).getByRole("button", { name: "Suggested: Timeline" }));
   return within(panel()).getByRole("region", { name: "Where Town came from" });
 };
+
+describe("writing what the panel collected", { tags: ["smoke"] }, () => {
+  test("goes from the bottom bar's Changes, in the gallery, through the one review", async () => {
+    withChanges();
+    withEdits();
+    const store = await openKept();
+    expect(store.get().view).toBe("gallery");
+    fireEvent.click(tile("a.jpg"));
+    type("Alt text", "A seal");
+    fireEvent.click(
+      within(document.querySelector(".dock") as HTMLElement).getByRole("button", {
+        name: /^Changes/,
+      }),
+    );
+    const listed = screen.getByRole("region", { name: "Changes" });
+    expect(within(listed).getByRole("heading", { name: /^Alt/ })).toBeTruthy();
+    fireEvent.click(within(listed).getByRole("button", { name: "Review changes" }));
+    expect(await screen.findByRole("dialog", { name: "Changes to 1 picture" })).toBeTruthy();
+  });
+});
 
 describe("a value's mark", { tags: ["smoke"] }, () => {
   test("opens what a change did, and Put back takes it out", async () => {

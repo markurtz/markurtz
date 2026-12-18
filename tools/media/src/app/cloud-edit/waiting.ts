@@ -14,7 +14,7 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../albums/local.ts";
-import type { AlbumId, Change } from "../albums/types.ts";
+import { type AlbumId, type Change, MADE_IN_CLOUD } from "../albums/types.ts";
 import { InputError } from "../../shared/job.ts";
 import { historyDir } from "../history/log.ts";
 import { type CloudPlan, CLOUD_FACTS } from "./edit.ts";
@@ -76,7 +76,7 @@ export const waitingOf = (plan: CloudPlan, log: string): Change[] =>
         },
       ],
       source: "edit",
-      reason: "made in the cloud",
+      reason: MADE_IN_CLOUD,
     };
   });
 

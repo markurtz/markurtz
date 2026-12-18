@@ -69,10 +69,10 @@ interface Kept extends Seen {
 /** No track: nothing to place by. */
 export const NO_TRACK: Track = { points: [], zones: [] };
 
-/** A file's size and modified time, or why it can't be read. */
 /** Whole megabytes, for a message. */
 const mb = (n: number): number => Math.floor(n / 1_000_000);
 
+/** A file's size and modified time, or why it can't be read. */
 const seenOf = (file: string): Seen => {
   try {
     const s = statSync(file);

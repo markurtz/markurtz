@@ -32,6 +32,7 @@
   color: var(--color-ink-muted);
 }
 
+.changes-list li .change-note,
 .changes-list li .callout {
   flex-basis: 100%;
   margin: 0;
