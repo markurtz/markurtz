@@ -168,17 +168,26 @@ export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Mov
         albums[item] = [...(albums[item] ?? []), { path: dir, ...t, skip }];
     }
   const keep: Record<string, Attached[]> = {};
-  // Each album is checked alone, so one that can't be kept (a page path that is no item) leaves
-  // the rest; its folders then stop the outer folders' items, as a folder with no old file would.
+  // Each folder is checked alone, so one that can't be kept (a bad rule, or a page path that is
+  // no item) leaves the rest; it then stops the outer folders' items, as a folder with no old file
+  // would.
   for (const [item, own] of Object.entries(albums))
-    try {
-      Object.assign(keep, checkLocal({ ...EMPTY, albums: { [item]: own } }).albums);
-    } catch (error) {
-      dropped.push(
-        `${item}: ${(error as Error).message}; its folders go where their pictures match`,
-      );
-      stops.push(...own.map((f) => f.path));
-    }
+    for (const folder of own)
+      try {
+        // Keyed by the item's short path, so one item written two ways (a slash at an end) joins.
+        for (const [path, got] of Object.entries(
+          checkLocal({ ...EMPTY, albums: { [item]: [folder] } }).albums,
+        ))
+          keep[path] = [
+            ...(keep[path] ?? []),
+            ...got.filter((g) => !keep[path]?.some((k) => k.path === g.path)),
+          ];
+      } catch (error) {
+        dropped.push(
+          `${folder.path} for ${item}: ${(error as Error).message}; that folder goes where its pictures match`,
+        );
+        stops.push(folder.path);
+      }
   const attached = Object.values(keep).flatMap((own) => own.map((f) => f.path));
   const loose = [
     ...folders.filter((f) => !attached.some((a) => isIn(f, a))),

@@ -21,7 +21,7 @@ import { execFile } from "node:child_process";
 import { createReadStream, statSync } from "node:fs";
 import { promisify } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { sep } from "node:path";
+import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
@@ -34,6 +34,7 @@ import { z } from "zod";
 import { galleriesIn } from "../catalog/links.ts";
 import { listItems } from "../catalog/list.ts";
 import { clientFromEnv } from "../shared/client.ts";
+import { kindOf } from "../meta/files.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
@@ -82,6 +83,30 @@ const sameSecret = (a: string, b: string): boolean =>
  */
 export const inFolders = (path: string, localFile: string): string =>
   known(readLocal(localFile), path);
+
+/** A film's type, by its extension. */
+const FILM_TYPES: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
+};
+
+/**
+ * The bytes a Range header asks for, of a file this long: the whole file without one, undefined
+ * for a range that can't be met. One range only, as a video element asks.
+ */
+export const rangeOf = (
+  header: string | undefined,
+  size: number,
+): { start: number; end: number; partial: boolean } | undefined => {
+  if (!header) return { start: 0, end: size - 1, partial: false };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return undefined;
+  const [start, end] = m[1]
+    ? [Number(m[1]), m[2] ? Math.min(Number(m[2]), size - 1) : size - 1]
+    : [Math.max(0, size - Number(m[2])), size - 1];
+  return start <= end && start < size ? { start, end, partial: true } : undefined;
+};
 
 /** Checks a request's body or query against a schema; a mismatch is an InputError. */
 export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
@@ -209,6 +234,25 @@ const apiOf = (ctx: AppContext) =>
         });
       },
     )
+    .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
+      const file = inFolders(c.req.valid("query").file, ctx.localFile);
+      if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
+      const size = statSync(file).size;
+      const range = rangeOf(c.req.header("range"), size);
+      if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
+      const { start, end, partial } = range;
+      return c.body(
+        Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
+        partial ? 206 : 200,
+        {
+          "Content-Type": FILM_TYPES[extname(file).slice(1).toLowerCase()] as string,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(end - start + 1),
+          "Cache-Control": "private, no-cache",
+          ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+        },
+      );
+    })
     .get("/jobs", (c) => c.json(ctx.jobs.list()))
     .post("/jobs/:id/stop", (c) => {
       ctx.jobs.stop(Number(c.req.param("id")));
