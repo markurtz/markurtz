@@ -141,11 +141,26 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
         `${join(at("Skip only"), OLD_FILE)}: names no item, so its skip list (b.jpg) isn't kept; its folder goes where its pictures match`,
         expect.stringMatching(/Broken\/\.media\.yaml: can't be read \(.+\); its folder now goes/),
         expect.stringMatching(
-          /^nowhere: .*not an item's page path.*; its folders go where their pictures match$/,
+          /^\/.+ for nowhere: .*not an item's page path.*; that folder goes where its pictures match$/,
         ),
       ]),
     );
     expect(readFileSync(moved.report, "utf8")).toContain("Not kept whole:");
+  });
+
+  test("a folder with a bad rule is left out alone; its album keeps the others", () => {
+    const d = scratch();
+    const good = join(d, "Good");
+    const bad = join(d, "Bad");
+    old(good, `to:\n  - item: ${ANT}\n`);
+    old(bad, `to:\n  - item: ${ANT}\n    select: lots of stars\n`);
+    const moved = moveOldSettings(envWith(d, [good, bad]), join(d, "settings.yaml"));
+    if (!moved?.moved) throw new Error("not moved");
+    expect(moved.local.albums).toEqual({ [ANT]: [{ path: good, skip: [] }] });
+    expect(moved.local.loose).toEqual([bad]);
+    expect(moved.dropped).toEqual([
+      expect.stringMatching(/^\/.+\/Bad for studio\/albums\/antarctica: .+; that folder goes/),
+    ]);
   });
 
   test("waits, leaving .env, while a library folder isn't there", () => {
