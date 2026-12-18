@@ -41,6 +41,10 @@ const readOff = (file: string): Promise<Track> =>
       if (m.track) done(m.track);
       else fail(new InputError(m.error as string));
     });
+    // A reader that dies (out of memory on a huge file, say) is a failed read, not a crash.
+    worker.once("error", (error: Error) =>
+      fail(new InputError(`couldn't read the Timeline file ${file}: ${error.message}`)),
+    );
     // Once it has answered this changes nothing; before, it says the reader stopped short.
     worker.once("exit", (code) =>
       fail(new InputError(`couldn't read the Timeline file ${file} (the reader stopped, ${code})`)),
