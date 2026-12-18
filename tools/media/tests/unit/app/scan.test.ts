@@ -318,6 +318,25 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(view.problems).toEqual(["IMG_2.jpg: an export with no original"]);
   });
 
+  test("shows a 360 camera's own film as needing an export, and leaves its preview out", async () => {
+    const root = scratch();
+    await photo(root, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    writeFileSync(join(root, "VID_1.insv"), "360 film");
+    writeFileSync(join(root, "LRV_1.lrv"), "preview");
+    const routes: Routes = () => [{ item: ANT, skip: [] }];
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    expect(view.stacks.map((s) => s.files.map((f) => [f.name, f.kind]))).toEqual([
+      [["a.jpg", "image"]],
+      [["VID_1.insv", "source"]],
+    ]);
+    expect(view.stacks[1]).toMatchObject({
+      alone: "needs an export (360 camera file)",
+      standings: [{ to: ANT, status: "blocked", why: ["needs an export (360 camera file)"] }],
+    });
+    expect(view.kept).toEqual([]);
+    expect(view.problems).toContain("VID_1.insv: needs an export (360 camera file)");
+  });
+
   test("names each stack's camera and what its RAW's sidecar and export disagree on", async () => {
     const root = scratch();
     const when = { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" };
