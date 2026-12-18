@@ -90,8 +90,10 @@ describe("finding", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
       target: { value: "local" },
     });
-    expect(count()).toBe("2 of 7");
-    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "" } });
+    expect(count()).toBe("4 of 7");
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
+      target: { value: "" },
+    });
     const noAlt = screen.getByRole("button", { name: "No alt text" });
     fireEvent.click(noAlt);
     expect(count()).toBe("5 of 7");

@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import type { MouseEvent } from "react";
-import { cloudThumbUrl, type Picture, thumbUrl } from "../api.ts";
+import { cloudThumbUrl, type Picture, type Status, thumbUrl } from "../api.ts";
 import type { PickHow } from "../store/store.ts";
 import { nameOf } from "../store/media.ts";
-import { SyncMark, WhereMark } from "./marks.tsx";
+import { StatusMark, SyncMark, WhereMark } from "./marks.tsx";
 
 /** How a click picks, by the keys held: Shift a range, Cmd (or Ctrl) toggles, else this alone. */
 export const pickOf = (e: Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">): PickHow =>
@@ -25,8 +25,8 @@ export const pictureThumb = (
 /**
  * One picture as a tile: its thumbnail (the cloud's blurred preview behind it while it loads), its
  * name, and its marks: where it is, how the next Sync changes it, a dashed teal corner for a
- * suggestion waiting, an amber dot for a change not saved, a triangle for a warning. A film says
- * so. Click picks; double click opens it.
+ * suggestion waiting, an amber dot for a change not saved, a triangle for a warning, and its
+ * status when given. A film says so. Click picks; double click opens it.
  */
 export const Tile = (props: {
   readonly picture: Picture;
@@ -38,12 +38,15 @@ export const Tile = (props: {
   readonly changed?: boolean;
   /** Why it needs a look, when it does. */
   readonly warning?: string | undefined;
+  /** Its status with the open album, and why, when the view shows it. */
+  readonly status?: Status | undefined;
+  readonly why?: readonly string[] | undefined;
   readonly onPick: (how: PickHow) => void;
   readonly onOpen?: () => void;
 }) => {
   const p = props.picture;
   const src = pictureThumb(p);
-  const ratio = p.cloud?.width && p.cloud.height ? p.cloud.width / p.cloud.height : 1;
+  const ratio = p.width && p.height ? p.width / p.height : 1;
   const film = p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video";
   return (
     <button
@@ -75,6 +78,7 @@ export const Tile = (props: {
       <span className="name">{nameOf(p)}</span>
       <span className="tile-marks">
         <WhereMark where={p.where} />
+        {props.status && <StatusMark status={props.status} why={props.why} />}
         {p.mark && <SyncMark mark={p.mark} />}
         {film && <span className="tile-film">Film</span>}
         {props.warning && (

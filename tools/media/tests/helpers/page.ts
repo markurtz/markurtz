@@ -85,11 +85,14 @@ export const TRIP: FolderView = {
       ],
     }),
     stack("c.jpg", "2024-12-28T11:00:00", {
-      standings: [{ to: ANT, status: "blocked", why: ["no alt text"] }],
+      standings: [{ to: ANT, status: "ready" }],
     }),
     stack("d.jpg", "2024-12-29T09:00:00", { standings: [{ to: ANT, status: "ready" }] }),
-    stack("e.jpg", "2024-12-29T10:00:00", { alone: "an export with no original" }),
-    stack("f.jpg", undefined),
+    stack("e.jpg", "2024-12-29T10:00:00", {
+      alone: "an export with no original",
+      standings: [{ to: ANT, status: "ready" }],
+    }),
+    stack("f.jpg", undefined, { standings: [{ to: ANT, status: "ready" }] }),
   ],
   kept: ["broken.jpg: exiftool could not read it"],
   unsure: ["g.jpg and h.jpg may be one picture"],
@@ -167,6 +170,8 @@ export const cloudPicture = (n: number, taken?: string): Picture => ({
     keywords: [],
   },
   ...(taken ? { day: taken.slice(0, 10) } : {}),
+  width: 1600,
+  height: 1067,
   cloud: {
     ref: { album: ANT, entry: String(n) },
     name: `IMG_${n}.jpg`,

@@ -48,6 +48,8 @@ describe("a tile", { tags: ["smoke"] }, () => {
         suggestion: true,
         changed: true,
         warning: "no alt text",
+        status: "blocked",
+        why: ["no alt text", "no place"],
         onPick,
         onOpen,
       }),
@@ -58,6 +60,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
     expect(tile.dataset["changed"]).toBe("true");
     expect(screen.getByText("Film")).toBeTruthy();
     expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.getByText("Blocked").title).toBe("no alt text, no place");
     expect(screen.getByTitle("no alt text")).toBeTruthy();
     fireEvent.click(tile, { shiftKey: true });
     expect(onPick).toHaveBeenCalledWith("range");
@@ -67,7 +70,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
 
   test("a picture with no thumbnail and no shape, unpicked", () => {
     const plain = cloudPicture(6);
-    const { cloud: _c, ...bare } = plain;
+    const { cloud: _c, width: _w, height: _h, ...bare } = plain;
     render(
       createElement(Tile, {
         picture: { ...bare, where: "local" },
