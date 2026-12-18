@@ -67,16 +67,21 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   const key = randomBytes(24).toString("base64url");
-  // The end-to-end test points the app at local settings of its own.
-  const localFile = process.env["MEDIA_LOCAL"] ?? LOCAL_FILE;
-  const moved = moveOldSettings(ENV_FILE, localFile);
-  if (moved) {
+  // The end-to-end test points the app at local settings of its own; only the real file is ever
+  // moved from .env.
+  const own = process.env["MEDIA_LOCAL"];
+  const localFile = own ?? LOCAL_FILE;
+  const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
+  if (moved?.moved === false)
+    console.log(
+      `The folder settings in .env wait to move until every library folder is here. Plug in:\n    ${moved.missing.join("\n    ")}`,
+    );
+  else if (moved) {
     console.log(`Moved the folders in .env and their ${OLD_FILE} files into ${localFile}.`);
-    for (const d of moved.dropped) console.log(`  Not kept: ${d}`);
-    if (moved.oldFiles.length)
-      console.log(
-        `  Nothing reads these now; delete them when you like:\n    ${moved.oldFiles.join("\n    ")}`,
-      );
+    for (const d of moved.dropped) console.log(`  Not kept whole: ${d}`);
+    console.log(
+      `  The full report is in ${moved.report}. Nothing reads the old files now; delete them when you like.`,
+    );
   }
   const caches = new Caches();
   const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());

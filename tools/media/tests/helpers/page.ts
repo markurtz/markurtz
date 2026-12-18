@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { vi } from "vitest";
-import type { Album, AlbumMedia, AlbumRow, Picture } from "../../src/app/albums/types.ts";
+import type { Album, AlbumMedia, AlbumRow, Change, Picture } from "../../src/app/albums/types.ts";
 import type { JobView, News } from "../../src/app/jobs.ts";
 import type { FolderView, Stack } from "../../src/app/scan.ts";
 import type { Standing } from "../../src/app/status.ts";
@@ -248,7 +248,7 @@ export const albumRoutes = (): Routes => {
       dev = (body as { dev: boolean }).dev;
       return [200, { dev }];
     },
-    "GET /albums": () => [200, ALBUMS],
+    "GET /albums": () => [200, { albums: ALBUMS, problems: [] }],
     "GET /albums/one": ({ query }) => {
       if (query["id"] === ANT) return [200, TRIP_ALBUM];
       const row = ALBUMS.find((a) => a.id === query["id"]);
@@ -268,6 +268,17 @@ export const albumRoutes = (): Routes => {
     "POST /jobs/1/stop": () => [200, { stopped: true }],
   };
 };
+
+/** A change to collect: Who gains Ana on one picture. */
+export const change = (id: string, title = "Who: add Ana"): Change => ({
+  id,
+  title,
+  set: {},
+  add: ["who|Ana"],
+  remove: [],
+  targets: [{ ref: { files: ["/pics/trip/a.jpg"] }, was: { who: [] } }],
+  source: "edit",
+});
 
 /** A store that keeps nothing between tests, open on an album when one is given. */
 export const testStore = (album?: string): Store => {

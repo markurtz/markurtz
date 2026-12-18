@@ -130,6 +130,49 @@ export interface Picture {
   readonly cloud?: CloudEntry;
 }
 
+/**
+ * A picture as a change or a selection that must outlast a reread names it. A picture's `id`
+ * changes when a drive is plugged in or out, or a new export leads its stack; this doesn't: the
+ * same picture is one with a file, the cloud copy or the fingerprint in common.
+ */
+export interface PictureRef {
+  /** Every local file of the picture; none for a picture only in the cloud. */
+  readonly files: readonly string[];
+  /** Its cloud copy, when it has one. */
+  readonly cloud?: CloudRef;
+  /** Its pixels' fingerprint, when known. */
+  readonly fingerprint?: string;
+}
+
+/** A fact's value in a change: text, a list of tags, or none (cleared). */
+export type FactValue = string | readonly string[] | undefined;
+
+/**
+ * A change waiting for the one review: an edit, or an accepted suggestion, to some pictures.
+ * Every part of the window that changes facts (the panel, the table, the tag box, places and
+ * times, cloud-only editing) collects this one shape, and the review writes it.
+ */
+export interface Change {
+  readonly id: string;
+  /** What it does, in words, such as "Who: add Ana". */
+  readonly title: string;
+  /** Facts set to a new value, by name (`alt`, `taken`, `zone`, `town`, `who`, …). */
+  readonly set: Readonly<Record<string, FactValue>>;
+  /** Tags added, each its full path such as `who|Family|Ana`. */
+  readonly add: readonly string[];
+  /** Tags taken away, the same way. */
+  readonly remove: readonly string[];
+  /** The pictures, each with the values the change replaces, for the review and Put back. */
+  readonly targets: readonly {
+    readonly ref: PictureRef;
+    readonly was: Readonly<Record<string, FactValue>>;
+  }[];
+  /** An edit made by hand, or a suggestion accepted. */
+  readonly source: "edit" | "suggestion";
+  /** Why, for a suggestion: such as "Timeline" or "neighbor IMG_2101". */
+  readonly reason?: string;
+}
+
 /** An album's media: the merged pictures and what is wrong with reading them. */
 export interface AlbumMedia {
   readonly album: AlbumId;

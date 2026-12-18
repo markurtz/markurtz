@@ -10,15 +10,15 @@
  */
 
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
-import { checkStop, type Job, partOf } from "../../shared/job.ts";
-import { type FolderView, type Scanner, scanFolder } from "../scan.ts";
+import { checkStop, InputError, type Job, partOf } from "../../shared/job.ts";
+import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
-import { foldersOf, type Local, routesOf } from "./local.ts";
+import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
 import type { AlbumId, AlbumMedia, CloudEntry, Mark, Picture } from "./types.ts";
 
 /** Where an album's cloud side comes from. */
@@ -137,8 +137,17 @@ export const albumMedia = async (
   job: Job = {},
 ): Promise<AlbumMedia & { attention: number }> => {
   const loose = id.startsWith("/");
+  if (loose && !local.loose.includes(id)) throw new InputError(`${id} is no album`);
   const folders = loose ? [id] : (local.albums[id]?.map((f) => f.path) ?? []);
-  const connected = folders.filter((f) => existsSync(f));
+  // A folder inside another of the album's is read with it.
+  const outer = folders.filter((f) => !folders.some((o) => o !== f && isIn(f, o)));
+  const connected = outer.filter((f) => existsSync(f));
+  const routes = routesOf(local);
+  /** Whether a stack's folder goes to this album: its nearest folder of the settings decides. */
+  const ours = (stack: Stack): boolean =>
+    loose
+      ? routes(dirname(stack.id)).length === 0
+      : routes(dirname(stack.id)).some((r) => r.item === id);
   const cloud = await cloudOf(id, side);
   const views: FolderView[] = [];
   for (const [i, folder] of connected.entries()) {
@@ -149,7 +158,7 @@ export const albumMedia = async (
       folder,
       foldersOf(local),
       partOf(job, i, 1, connected.length),
-      routesOf(local),
+      routes,
     );
     views.push(view);
   }
@@ -162,8 +171,8 @@ export const albumMedia = async (
   const used = new Set<number>();
   const pictures: Picture[] = [];
   let attention = 0;
-  // An album's folders never nest, so no stack is read twice.
-  for (const stack of views.flatMap((v) => v.stacks)) {
+  // Each folder read is outermost, so no stack is read twice; one beneath that goes elsewhere is left out.
+  for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
     const at = loose
       ? undefined
       : ((stack.fingerprint === undefined ? undefined : byPrint.get(stack.fingerprint)) ??
@@ -204,7 +213,7 @@ export const albumMedia = async (
     album: id,
     pictures: sorted,
     absent: views.flatMap((v) => v.absent).filter((a) => loose || a.to === id),
-    offline: folders.filter((f) => !connected.includes(f)),
+    offline: outer.filter((f) => !connected.includes(f)),
     problems: views.flatMap((v) => v.problems),
     unsure: views.flatMap((v) => [...v.unsure, ...v.kept]),
     duplicates: views.flatMap((v) => v.duplicates),

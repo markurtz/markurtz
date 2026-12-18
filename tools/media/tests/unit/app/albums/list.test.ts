@@ -79,7 +79,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
       albums: { [ANT]: [{ path: pics }], "studio/albums/iceland": [{ path: join(pics, "x") }] },
       loose: ["/pics/Unsorted"],
     });
-    const rows = await listAlbums(
+    const { albums: rows, problems } = await listAlbums(
       local,
       cloudWith(
         { "lee-party": gallery("lee-party", 3), broken: new Error("no bucket") },
@@ -143,15 +143,17 @@ describe("the albums", { tags: ["smoke"] }, () => {
       attention: 1,
       folders: 1,
     });
+    expect(problems).toEqual(["studio/clients/broken: its gallery.json can't be read (no bucket)"]);
     // A record with no files has no cover.
     expect(rows.find((r) => r.id === "lab/projects/coffee-table")).not.toHaveProperty("cover");
   });
 
   test("a gallery attached to folders with nothing sent yet lists by its name", async () => {
-    const rows = await listAlbums(
+    const { albums: rows, problems } = await listAlbums(
       checkLocal({ albums: { [LEE]: [{ path: "/pics/lee" }] } }),
-      cloudWith({}),
+      { ...cloudWith({}), problems: ["The client galleries can't be listed: no key"] },
     );
+    expect(problems).toEqual(["The client galleries can't be listed: no key"]);
     expect(rows).toEqual([
       expect.objectContaining({ id: LEE, title: "lee-party", draft: false, kind: "gallery" }),
     ]);
@@ -187,6 +189,23 @@ describe("one album", { tags: ["smoke"] }, () => {
     const loose = await showAlbum(local, cloudWith({}), join(pics, "Other"));
     expect(loose.attached).toEqual([{ path: join(pics, "Other"), skip: [], state: "offline" }]);
     expect(loose).not.toHaveProperty("select");
+    // A gallery, read alone; an album attached to folders with nothing sent yet.
+    const lee = await showAlbum(
+      checkLocal({ albums: { "studio/albums/iceland": [{ path: "/i" }] } }),
+      cloudWith({ "lee-party": gallery("lee-party", 3) }),
+      LEE,
+    );
+    expect(lee).toMatchObject({ title: "Lee's party", attached: [] });
+    expect(
+      await showAlbum(
+        checkLocal({ albums: { "studio/albums/iceland": [{ path: "/i" }] } }),
+        cloudWith({}),
+        "studio/albums/iceland",
+      ),
+    ).toMatchObject({ draft: true, attached: [{ path: "/i", state: "offline" }] });
+    await expect(showAlbum(EMPTY, cloudWith({}), "studio/clients/none")).rejects.toThrow(
+      "is no album",
+    );
     await expect(showAlbum(EMPTY, cloudWith({}), "studio/albums/none")).rejects.toThrow(
       "studio/albums/none is no album",
     );

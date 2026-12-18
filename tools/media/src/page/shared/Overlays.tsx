@@ -3,10 +3,11 @@
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Stack, thumbUrl } from "../api.ts";
+import { useHoldKeys } from "../shell/keys.ts";
 
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["1–5", "Gallery, single, table, map, timeline"],
+  ["⌥1–5", "Gallery, single, table, map, timeline"],
   ["[ and ]", "Fold the album, or the details"],
   ["/", "Search"],
   ["?", "These shortcuts"],
@@ -21,6 +22,7 @@ export const Dialog = (props: {
   readonly children: ReactNode;
 }) => {
   const box = useRef<HTMLDialogElement>(null);
+  useHoldKeys();
   useEffect(() => {
     box.current?.showModal();
   }, []);

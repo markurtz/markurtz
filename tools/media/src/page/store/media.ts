@@ -11,7 +11,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type AlbumId, answer, api, type Picture, type Stack, type Status } from "../api.ts";
+import {
+  type AlbumId,
+  answer,
+  api,
+  type Picture,
+  type PictureRef,
+  type Stack,
+  type Status,
+} from "../api.ts";
 import { groupOf } from "../model.ts";
 import { type Filter, type Side, type Sort, useStore } from "./store.ts";
 
@@ -84,6 +92,28 @@ export const hasTag = (p: Picture, tag: string): boolean => {
 /** The local stacks of some pictures: those with files here. */
 export const stacksOf = (pictures: readonly Picture[]): Stack[] =>
   pictures.flatMap((p) => (p.stack ? [p.stack] : []));
+
+/** A picture by what outlasts a reread: its files, its cloud copy, its fingerprint. */
+export const refOf = (p: Picture): PictureRef => {
+  const fingerprint = p.stack?.fingerprint ?? p.cloud?.fingerprint;
+  return {
+    files: p.stack?.files.map((f) => f.file) ?? [],
+    ...(p.cloud ? { cloud: p.cloud.ref } : {}),
+    ...(fingerprint === undefined ? {} : { fingerprint }),
+  };
+};
+
+/** Whether a reference names this picture: a file, the cloud copy or the fingerprint in common. */
+export const refersTo = (ref: PictureRef, p: Picture): boolean => {
+  const own = refOf(p);
+  return (
+    ref.files.some((f) => own.files.includes(f)) ||
+    (ref.cloud !== undefined &&
+      own.cloud?.album === ref.cloud.album &&
+      own.cloud.entry === ref.cloud.entry) ||
+    (ref.fingerprint !== undefined && own.fingerprint === ref.fingerprint)
+  );
+};
 
 /** A picture's name: its leading file's, else the cloud's. */
 export const nameOf = (p: Picture): string => p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id;

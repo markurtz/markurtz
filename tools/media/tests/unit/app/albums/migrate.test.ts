@@ -2,63 +2,163 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The one-time move from .env's folder lines and the folders' .media.yaml files to the local
-// settings file.
+// settings file: it never sends a picture anywhere the old files didn't, says what it couldn't
+// keep, and waits for a drive that isn't plugged in.
+import * as fs from "node:fs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { readLocal } from "../../../../src/app/albums/local.ts";
-import { ENV_FILE, moveOldSettings, OLD_FILE } from "../../../../src/app/albums/migrate.ts";
+import { describe, expect, test, vi } from "vitest";
+import { readLocal, routesOf } from "../../../../src/app/albums/local.ts";
+import {
+  ENV_FILE,
+  moveOldSettings,
+  OLD_FILE,
+  REPORT_FILE,
+} from "../../../../src/app/albums/migrate.ts";
 import { scratch } from "../../../helpers/media.ts";
+
+// A folder named Locked can't be read, as a Mac's Photos Library can't.
+vi.mock("node:fs", async (real) => {
+  const was = await real<typeof fs>();
+  return {
+    ...was,
+    readdirSync: ((path: string, options: never) => {
+      if (String(path).endsWith("Locked")) throw new Error("operation not permitted");
+      return was.readdirSync(path, options);
+    }) as typeof fs.readdirSync,
+  };
+});
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee-party";
 
+/** A .env naming these library folders and Timeline exports. */
+const envWith = (d: string, folders: string[], timeline: string[] = []): string => {
+  const env = join(d, ".env");
+  writeFileSync(
+    env,
+    `R2_BUCKET=x\nMEDIA_LIBRARY="${folders.join(":")}"\n${timeline.length ? `export MEDIA_TIMELINE='${timeline.join(":")}'\n` : ""}OTHER=1\n`,
+  );
+  return env;
+};
+
+/** An old folder file. */
+const old = (dir: string, text: string): void => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, OLD_FILE), text);
+};
+
 describe("moving the old settings", { tags: ["smoke"] }, () => {
-  test("reads .env and every folder file once, then takes the lines out of .env", () => {
+  test("carries each folder's items, rule and skip list, then takes the lines out of .env", () => {
     const d = scratch();
     const pics = join(d, "Pictures");
     const ant = join(pics, "Antarctica");
-    const party = join(pics, "Party");
     const loose = join(d, "Unsorted");
-    for (const f of [ant, join(ant, ".hidden"), join(party, "Day 2"), loose, join(d, "Bad")])
-      mkdirSync(f, { recursive: true });
-    writeFileSync(
-      join(ant, OLD_FILE),
-      `to:\n  - item: ${ANT}\n    select: 4+ stars\nskip:\n  - a.jpg\n`,
-    );
-    writeFileSync(join(ant, ".hidden", OLD_FILE), `to:\n  - item: ${LEE}\n`);
-    writeFileSync(join(party, "Day 2", OLD_FILE), `to:\n  - item: ${LEE}\n  - nothing: 1\n`);
-    writeFileSync(join(party, OLD_FILE), "skip: [b.jpg]\n");
-    writeFileSync(join(d, "Bad", OLD_FILE), "to:\n  - item: nowhere\n");
-    writeFileSync(join(pics, OLD_FILE), ": not yaml : [");
+    mkdirSync(loose, { recursive: true });
+    old(ant, `to:\n  - item: ${ANT}\n    select: 4+ stars\nskip:\n  - a.jpg\n`);
+    old(join(ant, ".hidden"), `to:\n  - item: ${LEE}\n`);
+    old(join(pics, "Empty"), "");
     writeFileSync(join(d, "Timeline.json"), "{}");
-    const env = join(d, ".env");
-    writeFileSync(
-      env,
-      `R2_BUCKET=x\nMEDIA_LIBRARY="${pics}:${loose}:${join(d, "Bad")}:${join(d, "Gone")}"\nexport MEDIA_TIMELINE='${join(d, "Timeline.json")}'\nOTHER=1\n`,
-    );
+    const env = envWith(d, [pics, loose], [join(d, "Timeline.json")]);
     const file = join(d, "local", "settings.yaml");
     const moved = moveOldSettings(env, file);
-    expect(moved?.local).toEqual({
-      albums: {
-        [ANT]: [{ path: ant, select: "4+ stars", skip: ["a.jpg"] }],
-        [LEE]: [{ path: join(party, "Day 2"), skip: [] }],
-      },
-      // The library folders attached to nothing, offline ones included.
-      loose: [pics, loose, join(d, "Bad"), join(d, "Gone")],
+    if (!moved?.moved) throw new Error("not moved");
+    expect(moved.local).toEqual({
+      albums: { [ANT]: [{ path: ant, select: "4+ stars", skip: ["a.jpg"] }] },
+      loose: [pics, loose],
       timeline: [join(d, "Timeline.json")],
     });
-    expect(moved?.dropped).toHaveLength(1);
-    expect(moved?.dropped[0]).toMatch(/^nowhere: "nowhere" is not an item's page path/);
-    expect(moved?.oldFiles.toSorted()).toEqual(
-      [pics, ant, party, join(party, "Day 2"), join(d, "Bad")]
-        .map((f) => join(f, OLD_FILE))
-        .toSorted(),
+    expect(moved.dropped).toEqual([]);
+    expect(moved.oldFiles.toSorted()).toEqual(
+      [ant, join(pics, "Empty")].map((f) => join(f, OLD_FILE)).toSorted(),
     );
-    expect(readLocal(file)).toEqual(moved?.local);
+    expect(readLocal(file)).toEqual(moved.local);
     expect(readFileSync(env, "utf8")).toBe("R2_BUCKET=x\nOTHER=1\n");
+    expect(moved.report).toBe(join(d, "local", REPORT_FILE));
+    expect(readFileSync(moved.report, "utf8")).toContain(join(ant, OLD_FILE));
     // Once only: the file is there now.
     expect(moveOldSettings(env, file)).toBeUndefined();
+  });
+
+  test("a folder with its own items goes there alone, never also where its outer folder goes", () => {
+    const d = scratch();
+    const trip = join(d, "Trip");
+    old(trip, `to:\n  - item: ${ANT}\n`);
+    old(join(trip, "Party"), `to:\n  - item: ${LEE}\n`);
+    // Beneath, a folder of the same album with a rule of its own: kept, the nearer rule holds.
+    old(join(trip, "Best"), `to:\n  - item: ${ANT}\n    select: 4+ stars\n`);
+    const file = join(d, "settings.yaml");
+    const moved = moveOldSettings(envWith(d, [d]), file);
+    if (!moved?.moved) throw new Error("not moved");
+    const routes = routesOf(moved.local);
+    expect(routes(join(trip, "Party", "x"))).toEqual([{ item: LEE, skip: [] }]);
+    expect(routes(join(trip, "Best"))).toEqual([{ item: ANT, select: "4+ stars", skip: [] }]);
+    expect(routes(join(trip, "Day 1"))).toEqual([{ item: ANT, skip: [] }]);
+    expect(moved.dropped).toEqual([]);
+  });
+
+  test("says what it couldn't keep, and keeps those folders from their outer folder's items", () => {
+    const d = scratch();
+    const trip = join(d, "Trip");
+    old(trip, `to:\n  - item: ${ANT}\n`);
+    old(join(trip, "Skip only"), "skip: [b.jpg]\n");
+    old(join(trip, "Nothing"), "{}\n");
+    old(join(trip, "Broken"), ": not yaml : [");
+    old(join(trip, "Wrong shape"), "to: 3\n");
+    old(join(trip, "Bad entry"), `to:\n  - item: ${LEE}\n  - nothing: 1\n`);
+    old(join(trip, "Bad skip"), "skip: [3]\n");
+    old(join(trip, "No item"), "to:\n  - item: nowhere\n");
+    old(join(d, "Elsewhere"), "skip: [c.jpg]\n");
+    mkdirSync(join(d, "Locked"));
+    const file = join(d, "settings.yaml");
+    const moved = moveOldSettings(envWith(d, [d]), file);
+    if (!moved?.moved) throw new Error("not moved");
+    const at = (name: string): string => join(trip, name);
+    // Each now goes where its pictures match, as a folder with an old file naming no item did.
+    expect(moved.local.loose.toSorted()).toEqual(
+      [
+        d,
+        ...[
+          "Skip only",
+          "Nothing",
+          "Broken",
+          "Wrong shape",
+          "Bad entry",
+          "Bad skip",
+          "No item",
+        ].map(at),
+      ].toSorted(),
+    );
+    expect(routesOf(moved.local)(at("Skip only"))).toEqual([]);
+    expect(moved.dropped).toHaveLength(8);
+    expect(moved.dropped).toEqual(
+      expect.arrayContaining([
+        `${join(d, "Elsewhere", OLD_FILE)}: names no item, so its skip list (c.jpg) isn't kept; its folder goes where its pictures match`,
+        `${join(d, "Locked")}: can't be read (operation not permitted), so nothing beneath it was looked at`,
+        `${join(at("Bad entry"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right); its folder now goes where its pictures match`,
+        `${join(at("Bad skip"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right); its folder now goes where its pictures match`,
+        `${join(at("Wrong shape"), OLD_FILE)}: can't be read (it isn't a list of \`to\` and \`skip\`); its folder now goes where its pictures match`,
+        `${join(at("Skip only"), OLD_FILE)}: names no item, so its skip list (b.jpg) isn't kept; its folder goes where its pictures match`,
+        expect.stringMatching(/Broken\/\.media\.yaml: can't be read \(.+\); its folder now goes/),
+        expect.stringMatching(
+          /^nowhere: .*not an item's page path.*; its folders go where their pictures match$/,
+        ),
+      ]),
+    );
+    expect(readFileSync(moved.report, "utf8")).toContain("Not kept whole:");
+  });
+
+  test("waits, leaving .env, while a library folder isn't there", () => {
+    const d = scratch();
+    const gone = join(d, "Drive");
+    const env = envWith(d, [d, gone]);
+    const file = join(d, "settings.yaml");
+    expect(moveOldSettings(env, file)).toEqual({ moved: false, missing: [gone] });
+    expect(existsSync(file)).toBe(false);
+    expect(readFileSync(env, "utf8")).toContain("MEDIA_LIBRARY");
+    // Plugged in, it moves.
+    mkdirSync(gone);
+    expect(moveOldSettings(env, file)).toMatchObject({ moved: true });
   });
 
   test("does nothing with no .env, or one naming no folders", () => {

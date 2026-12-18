@@ -15,6 +15,7 @@
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "hono": "catalog:",
