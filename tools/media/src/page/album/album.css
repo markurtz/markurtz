@@ -1,0 +1,150 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The album column's own parts: the drop-down's rows and menus, folders, and its dialogs. */
+
+.album-picker > section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.album-picker .year {
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
+  font: 600 0.72rem/1 var(--font-mono);
+}
+
+.album-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.album-row > .album-open {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.album-row > .album-open:hover {
+  background: var(--color-surface-hover);
+}
+
+.album-row img,
+.album-row .no-cover {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.album-row .album-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-menu {
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.album-row > [role="menu"] {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 100%;
+  z-index: 2;
+  min-width: 10rem;
+  margin: 0;
+  padding: var(--space-1);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.album-row > [role="menu"] button {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+.folders > li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.folder-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.folder-head > span {
+  flex: 1;
+}
+
+.folder-rule,
+.album-dialog .address {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.loose-actions,
+.album-delete {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.album-dialog,
+.sync-dialog {
+  width: min(44rem, 92vw);
+}
+
+.new-folders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.details {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.details > div {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.details dt {
+  color: var(--color-ink-muted);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}

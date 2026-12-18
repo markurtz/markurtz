@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * One album's Sync: what the album's folders send to it, sorted into four lists (To send, To
+ * update, To remove, To write back), and the run that does exactly that.
+ *
+ * Only the files whose nearest folder of the settings goes to this album are read, with that
+ * folder's own select rule and skip list, so a folder nested inside an attached one that goes
+ * elsewhere (another album, or Local only) never reaches this album: the Sync matches the
+ * middle's preview. What leaves is what the preview marks Leaving: published pictures the rule
+ * now leaves out, removed by their cloud entries (a file number or a photo id), never by name.
+ *
+ * @module
+ */
+
+import { existsSync } from "node:fs";
+import { keys } from "@markurtz/media-contract/gallery";
+import { dirname } from "node:path";
+import { itemOf } from "../../catalog/records.ts";
+import { gather } from "../../meta/files.ts";
+import { InputError, type Job } from "../../shared/job.ts";
+import type { GalleryPlan, GalleryResult } from "../../sync/gallery.ts";
+import { type FilesRemoved, removeFiles } from "../../sync/remove.ts";
+import { type Routes } from "../../sync/settings.ts";
+import {
+  type ItemPlan,
+  type ItemResult,
+  planSync,
+  sendSync,
+  type SyncPlan,
+  type TagMode,
+} from "../../sync/send.ts";
+import { albumMedia, type CloudSide } from "../albums/media.ts";
+import { isIn, type Local, routesOf } from "../albums/local.ts";
+import type { AlbumId } from "../albums/types.ts";
+import type { Scanner } from "../scan.ts";
+
+/** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
+const IDLE = new Set(["same", "missing"]);
+
+/** One item's part of a sync, as the page shows it: what it does, without what sending needs. */
+const itemView = (p: ItemPlan) => ({
+  kind: p.kind,
+  path: p.path,
+  folder: p.folder,
+  ...(p.makes ? { makes: p.makes.path } : {}),
+  rule: p.rule,
+  counts: p.counts,
+  leftOut: p.leftOut,
+  kept: p.kept,
+  gaps: p.gaps,
+  unreleased: p.unreleased,
+  newTags: p.newTags,
+  newGear: p.newGear,
+  ...(p.blocked ? { blocked: p.blocked } : {}),
+});
+
+/**
+ * Whether this run leaves a gallery without its "Download all" zip: a photo left out of it (or
+ * gone from the folder) counts as missing, and a gallery with a missing photo gets no zip, while
+ * a change to its photos takes the old zip down.
+ */
+const dropsZip = (p: GalleryPlan): boolean =>
+  p.todo &&
+  p.gallerySteps.some((s) => s.outcome === "missing") &&
+  (!p.hosted.includes(keys.zip(p.id)) ||
+    p.gallerySteps.some(
+      (s) =>
+        !IDLE.has(s.outcome) && (s.outcome !== "repaired" || s.before?.file !== s.upload?.name),
+    ));
+
+/** One client gallery's part of a sync, as the page shows it. */
+const galleryView = (p: GalleryPlan) => ({
+  kind: p.kind,
+  path: p.path,
+  folder: p.folder,
+  rule: p.rule,
+  counts: p.counts,
+  kept: p.kept,
+  details: p.details,
+  zip: p.zip,
+  /** The run leaves the gallery with no "Download all", as a photo is left out. */
+  noZip: dropsZip(p),
+});
+
+/** One picture in one of the four lists. */
+export interface SyncLine {
+  /** Its file's name, as the site will have it. */
+  readonly name: string;
+  /** The local file that goes up; none for a picture only the cloud has. */
+  readonly file?: string;
+  /** What happens to it: new, re-edited, repaired, renamed, details changed, or leaving. */
+  readonly outcome: string;
+  /** A renamed file's name before. */
+  readonly was?: string;
+  /**
+   * A leaving picture's cloud entry, which removes it and names it in `stay`: the record's file
+   * number, or the client gallery photo's id. Names can repeat in an album; this can't.
+   */
+  readonly entry?: string;
+}
+
+/** What Sync of one album does, in four lists, and each part as the sync works it out. */
+export interface AlbumSync {
+  readonly album: AlbumId;
+  /** The host it goes to. */
+  readonly host: string;
+  readonly send: readonly SyncLine[];
+  readonly update: readonly SyncLine[];
+  readonly remove: readonly SyncLine[];
+  /** Cloud-only edits waiting to be written into the files now that their folder is here. */
+  readonly writeBack: readonly SyncLine[];
+  /** Each item's and gallery's part: its rule, what stays here and why, and what blocks it. */
+  readonly parts: readonly (ReturnType<typeof itemView> | ReturnType<typeof galleryView>)[];
+  /** Attached folders that aren't here now: their files neither go nor leave. */
+  readonly offline: readonly string[];
+}
+
+/** What a Sync is asked to do, beyond the album. */
+export interface AlbumSyncInput {
+  /** Pictures left out of this Sync, by every local file of each (unticked in the preview). */
+  readonly leave?: readonly string[] | undefined;
+  /** Pictures that stay on the site this time, though the rule leaves them out, by their entry. */
+  readonly stay?: readonly string[] | undefined;
+  readonly tagsMode?: TagMode | undefined;
+  /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
+  readonly allowGaps?: boolean | undefined;
+  /**
+   * Send every file again, so its web copies go up anew. Each one goes through the checks again
+   * and takes this run's tag choice, so a picture can be held back that went before.
+   */
+  readonly force?: boolean | undefined;
+}
+
+/** Every step of a plan as a line, with its local file. */
+const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
+  p.kind === "item"
+    ? p.diff.steps
+        .filter((s) => !IDLE.has(s.outcome))
+        .map((s): SyncLine =>
+          Object.assign(
+            { name: s.candidate?.name ?? "", outcome: s.outcome },
+            s.candidate ? { file: s.candidate.file } : {},
+            s.outcome === "renamed" && s.before ? { was: s.before.name } : {},
+          ),
+        )
+    : p.gallerySteps
+        .filter((s) => !IDLE.has(s.outcome))
+        .map((s): SyncLine =>
+          Object.assign(
+            { name: s.upload?.name ?? "", outcome: s.outcome },
+            s.upload ? { file: s.upload.file } : {},
+            s.outcome === "renamed" && s.before ? { was: s.before.file } : {},
+          ),
+        );
+
+/** The routes, narrowed to one album: a folder that goes there and elsewhere goes there only. */
+export const onlyTo =
+  (routes: Routes, album: AlbumId): Routes =>
+  (folder) =>
+    routes(folder).filter((r) => itemOf(r.item).path === album);
+
+/**
+ * The files a Sync of an album reads: every file of its connected folders whose nearest folder
+ * of the settings goes to the album, less the pictures left out.
+ */
+export const filesFor = (
+  local: Local,
+  album: AlbumId,
+  leave: readonly string[] = [],
+): { files: string[]; offline: string[] } => {
+  const folders = (local.albums[album] ?? []).map((f) => f.path);
+  const outer = folders.filter((f) => !folders.some((o) => o !== f && isIn(f, o)));
+  const here = outer.filter((f) => existsSync(f));
+  const going = onlyTo(routesOf(local), album);
+  const left = new Set(leave);
+  return {
+    files: gather(here).filter((f) => !left.has(f) && going(dirname(f)).length > 0),
+    offline: outer.filter((f) => !here.includes(f)),
+  };
+};
+
+/** The cloud entries of leaving lines. */
+const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
+
+/** A Sync worked out: what the page shows, and what running it needs. */
+export interface Planned {
+  readonly view: AlbumSync;
+  readonly plan: SyncPlan | undefined;
+  /** What the removal's own preview lists, to confirm when it runs. */
+  readonly removing: FilesRemoved | undefined;
+}
+
+/**
+ * Works out one album's Sync, sending nothing.
+ *
+ * @throws InputError for an album with no folder attached (a Local only folder has no Sync), or
+ *   one the sync can't send as it is set up.
+ */
+export const planAlbum = async (
+  scanner: Scanner,
+  local: Local,
+  album: AlbumId,
+  side: CloudSide,
+  input: AlbumSyncInput = {},
+  job: Job = {},
+): Promise<Planned> => {
+  if (album.startsWith("/"))
+    throw new InputError("a Local only folder has no Sync: make it an album, or attach it to one");
+  if (!local.albums[album]?.length)
+    throw new InputError(`${album} has no folder attached: add one to sync it`);
+  const { files, offline } = filesFor(local, album, input.leave);
+  const plan = files.length
+    ? await planSync(
+        files,
+        {
+          routes: onlyTo(routesOf(local), album),
+          ...(input.tagsMode === undefined ? {} : { tagsMode: input.tagsMode }),
+          ...(input.allowGaps === undefined ? {} : { allowGaps: input.allowGaps }),
+          ...(input.force === undefined ? {} : { force: input.force }),
+        },
+        job,
+      )
+    : undefined;
+  const lines = plan?.items.flatMap(linesOf) ?? [];
+  // What leaves is what the preview marks Leaving, so Sync does what the middle shows.
+  const media = await albumMedia(scanner, local, album, side, { ...job, dryRun: true });
+  const stay = new Set(input.stay ?? []);
+  const remove = media.pictures
+    .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.ref.entry))
+    .map((p): SyncLine => {
+      const cloud = p.cloud as NonNullable<typeof p.cloud>;
+      return Object.assign(
+        { name: cloud.name, outcome: "leaving", entry: cloud.ref.entry },
+        p.stack ? { file: p.stack.id } : {},
+      );
+    });
+  // By entry, never by name: two pictures of one album can share a file name.
+  const removing = remove.length
+    ? await removeFiles(album, entriesOf(remove), { ...job, dryRun: true }, "entry")
+    : undefined;
+  return {
+    view: {
+      album,
+      host: plan?.host ?? "",
+      send: lines.filter((l) => l.outcome === "new"),
+      update: lines.filter((l) => l.outcome !== "new"),
+      remove,
+      writeBack: [],
+      parts: plan?.items.map((p) => (p.kind === "item" ? itemView(p) : galleryView(p))) ?? [],
+      offline,
+    },
+    plan,
+    removing,
+  };
+};
+
+/** What a Sync did: each item's and gallery's counts, and what left. */
+export interface Synced {
+  readonly sent: readonly (ItemResult | GalleryResult)[];
+  readonly removed: FilesRemoved | undefined;
+}
+
+/**
+ * Runs a Sync as it was planned: sends, then takes out what its preview listed as leaving.
+ *
+ * @throws InputError when a file, record or gallery changed since the preview.
+ */
+export const runAlbum = async (planned: Planned, job: Job = {}): Promise<Synced> => {
+  const sent = planned.plan ? await sendSync(planned.plan, job) : [];
+  const gone = planned.removing;
+  const removed = gone
+    ? await removeFiles(
+        planned.view.album,
+        entriesOf(planned.view.remove),
+        { ...job, confirm: gone.removed.map(String) },
+        "entry",
+      )
+    : undefined;
+  return { sent, removed };
+};
