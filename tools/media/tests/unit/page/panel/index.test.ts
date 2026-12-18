@@ -181,9 +181,10 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const store = await openKept();
     fireEvent.click(tile("a.jpg"));
     expect(within(panel()).getByText("Lightroom's faces name ana, Cy.")).toBeTruthy();
-    await waitFor(() => expect(win.calls.some((c) => c.path === "/tags")).toBe(true));
-    await act(async () => {});
-    fireEvent.click(within(panel()).getByRole("button", { name: "Add as Who" }));
+    // The button waits for the library's tags, which give a name its longer path.
+    const add = within(panel()).getByRole("button", { name: "Add as Who" }) as HTMLButtonElement;
+    await waitFor(() => expect(add.disabled).toBe(false));
+    fireEvent.click(add);
     expect(store.get().changes.flatMap((c) => c.add)).toEqual(["who|Family|Ana", "who|Cy"]);
   });
 
