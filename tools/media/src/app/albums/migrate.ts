@@ -174,8 +174,14 @@ export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Mov
   for (const [item, own] of Object.entries(albums))
     for (const folder of own)
       try {
-        const kept = checkLocal({ ...EMPTY, albums: { [item]: [folder] } }).albums[item];
-        keep[item] = [...(keep[item] ?? []), ...(kept as Attached[])];
+        // Keyed by the item's short path, so one item written two ways (a slash at an end) joins.
+        for (const [path, got] of Object.entries(
+          checkLocal({ ...EMPTY, albums: { [item]: [folder] } }).albums,
+        ))
+          keep[path] = [
+            ...(keep[path] ?? []),
+            ...got.filter((g) => !keep[path]?.some((k) => k.path === g.path)),
+          ];
       } catch (error) {
         dropped.push(
           `${folder.path} for ${item}: ${(error as Error).message}; that folder goes where its pictures match`,

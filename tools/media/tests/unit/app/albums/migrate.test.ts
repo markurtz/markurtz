@@ -163,6 +163,23 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("an item written with a slash at an end is the same item, once a folder", () => {
+    const d = scratch();
+    const one = join(d, "One");
+    const two = join(d, "Two");
+    old(one, `to:\n  - item: /${ANT}\n  - item: ${ANT}/\n`);
+    old(two, `to:\n  - item: ${ANT}\n    select: 4+ stars\n`);
+    const moved = moveOldSettings(envWith(d, [one, two]), join(d, "settings.yaml"));
+    if (!moved?.moved) throw new Error("not moved");
+    expect(moved.dropped).toEqual([]);
+    expect(moved.local.albums).toEqual({
+      [ANT]: [
+        { path: one, skip: [] },
+        { path: two, select: "4+ stars", skip: [] },
+      ],
+    });
+  });
+
   test("waits, leaving .env, while a library folder isn't there", () => {
     const d = scratch();
     const gone = join(d, "Drive");
