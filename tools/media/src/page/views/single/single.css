@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* One picture at a time: its file tabs, the picture as large as fits, its line, then its neighbors. */
+
+.view > .single {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.single-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.single-tabs {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: center;
+}
+
+.single-tabs > button {
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  color: var(--color-ink-muted);
+  font: 500 0.72rem/1.2 var(--font-mono);
+  cursor: pointer;
+}
+
+.single-tabs > button[aria-selected="true"] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.single-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.single-picture > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.single-picture > .tile-film {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+}
+
+.single-none {
+  color: var(--color-ink-muted);
+  font: 500 0.82rem/1.4 var(--font-mono);
+}
+
+.single figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: center;
+  align-items: center;
+  padding-block: var(--space-2);
+  font: 500 0.78rem/1 var(--font-mono);
+}
+
+.single-at {
+  color: var(--color-ink-muted);
+}
+
+.single-strip {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding: 4px 2px;
+  scrollbar-width: thin;
+}
+
+.single-strip > .tile {
+  flex: none;
+}
+
+.single-strip > .tile .name,
+.single-strip > .tile .tile-marks {
+  display: none;
+}
