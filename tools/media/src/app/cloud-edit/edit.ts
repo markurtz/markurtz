@@ -139,6 +139,11 @@ const cloudValues = (facts: Facts): Record<CloudFact, FactValue> =>
     CLOUD_FACTS.map((f) => [f, (facts as unknown as Record<string, FactValue>)[f]]),
   ) as Record<CloudFact, FactValue>;
 
+/** Refuses a fact the cloud doesn't keep, saying what it needs. */
+const refuse = (field: string): never => {
+  throw new InputError(NEEDS_FILE[field] ?? `${field} needs the picture's own file`);
+};
+
 /**
  * A picture's facts with the changes made, in order: `set` replaces a fact (none clears it), `add`
  * and `remove` take a tag (`who|Family|Ana`) on or off.
@@ -151,9 +156,6 @@ export const applyChanges = (
   keeps: (fact: CloudFact) => boolean = () => true,
 ): Record<CloudFact, FactValue> => {
   const out: Record<string, FactValue> = { ...values };
-  const refuse = (field: string): never => {
-    throw new InputError(NEEDS_FILE[field] ?? `${field} needs the picture's own file`);
-  };
   const kept = (field: string): CloudFact => {
     if (!(CLOUD_FACTS as readonly string[]).includes(field) || !keeps(field as CloudFact))
       refuse(field);

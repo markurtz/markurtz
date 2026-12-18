@@ -23,7 +23,7 @@ import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/migrate.ts";
 import type { Change } from "../albums/types.ts";
 import { KEEP_PREVIEWS } from "../edits.ts";
-import { logTo, markUndone, readHistory, undoable } from "../history/log.ts";
+import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";
 import { type CloudPlan, placeFromEnv, planCloud, writeCloud } from "./edit.ts";
 import { addWaiting, dropWaiting, readWaiting, waitingOf } from "./waiting.ts";
@@ -81,20 +81,23 @@ const factsView = (id: string, plan: CloudPlan, dev: boolean) => ({
 /** A cloud edit's preview, as the page sees it. */
 export type CloudPreview = ReturnType<typeof factsView>;
 
-/** An album's history as the page sees it: what each entry was, and whether it can be undone. */
+/** A history entry as the page sees it: what it was, and whether it can be undone. */
+const entryView = ({ undo: _u, wrote: _w, cloud, ...shown }: LogEntry) => ({
+  ...shown,
+  kind: shown.kind ?? ("files" as const),
+  undoable:
+    !shown.undoneBy &&
+    !shown.records &&
+    shown.kind !== "sync" &&
+    (shown.kind !== "cloud" || cloud !== undefined),
+});
+
+/** An album's history as the page sees it. */
 const historyView = (localFile: string, album: string) =>
-  readHistory(localFile, album).map(({ undo: _u, wrote: _w, cloud, ...shown }) => ({
-    ...shown,
-    kind: shown.kind ?? ("files" as const),
-    undoable:
-      !shown.undoneBy &&
-      !shown.records &&
-      shown.kind !== "sync" &&
-      (shown.kind !== "cloud" || cloud !== undefined),
-  }));
+  readHistory(localFile, album).map(entryView);
 
 /** An album's history entry, as the page sees it. */
-export type HistoryEntry = ReturnType<typeof historyView>[number];
+export type HistoryEntry = ReturnType<typeof entryView>;
 
 /** Numbers of a record's files, from the entries the page names. */
 const numbers = (entries: readonly string[]): number[] =>

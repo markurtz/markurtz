@@ -60,12 +60,14 @@ export const waitingOf = (plan: CloudPlan, log: string): Change[] =>
     };
   });
 
+/** The cloud entry a waiting change is for. */
+const entryOf = (c: Change): string | undefined => c.targets[0]?.ref.cloud?.entry;
+
 /**
  * Keeps more changes waiting for an album's files. A later one for the same picture and fact
  * replaces that fact in the earlier one, so only the latest value is written back.
  */
 export const addWaiting = (localFile: string, album: AlbumId, changes: readonly Change[]): void => {
-  const entryOf = (c: Change): string | undefined => c.targets[0]?.ref.cloud?.entry;
   const fresh = new Set(
     changes.flatMap((c) => Object.keys(c.set).map((f) => `${entryOf(c)} ${f}`)),
   );

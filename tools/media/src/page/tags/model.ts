@@ -131,15 +131,15 @@ export const withTags = (
     let facts = p.facts;
     for (const c of tagging) {
       if (!c.targets.some((t) => refersTo(t.ref, p))) continue;
-      const next: Record<string, FactValue> = { ...facts };
+      const next: Facts = { ...facts };
       for (const g of TAG_GROUPS) {
         const on = pathsIn(c.add, g);
         const off = pathsIn(c.remove, g);
         if (!on.length && !off.length) continue;
-        const own = (facts[g] ?? []).filter((t) => !off.includes(t));
+        const own = facts[g].filter((t) => !off.includes(t));
         next[g] = [...own, ...on.filter((t) => !own.includes(t))];
       }
-      facts = next as Facts;
+      facts = next;
     }
     return facts === p.facts ? p : { ...p, facts };
   });

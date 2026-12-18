@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { imageFile } from "@markurtz/media-contract/files";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import { REPORT_FILE } from "../../../../src/app/albums/migrate.ts";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import { logWrite } from "../../../../src/app/history/log.ts";
 import type { CloudPlan } from "../../../../src/app/cloud-edit/edit.ts";
@@ -247,6 +248,12 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(
       (await ask("/cloud-edit/arrange", { album: ANT, remove: ["IMG_0002.jpg"] })).json.title,
     ).toBe(`Remove IMG_0002.jpg from ${ANT}`);
+  });
+
+  test("reads what the move from the old settings couldn't keep, or nothing", async () => {
+    expect((await ask("/history/moved")).json).toEqual({ lines: [] });
+    writeFileSync(join(dirname(local), REPORT_FILE), "/pics/old: skip-only file\n\n  \n");
+    expect((await ask("/history/moved")).json).toEqual({ lines: ["/pics/old: skip-only file"] });
   });
 });
 

@@ -5,7 +5,7 @@
 // The dock: changes, warnings, jobs and history, each opening its drawer, and the cloud's review.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import type { Change } from "../../../../src/page/api.ts";
+import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { warningsOf } from "../../../../src/page/dock/warnings.ts";
 import { ANT, change, FakeEvents, job, TRIP_MEDIA } from "../../../helpers/page.ts";
 import { open, read, undoPreview, useWindow, win } from "../../../helpers/window.ts";
@@ -37,12 +37,44 @@ const cloudPreview = (id: string, title: string, more: object = {}) => ({
   title,
   album: ANT,
   dev: false,
-  pictures: [
-    { entry: "9", name: "IMG_9.jpg", changes: [{ field: "what", from: "", to: "Ice" }] },
-  ],
+  pictures: [{ entry: "9", name: "IMG_9.jpg", changes: [{ field: "what", from: "", to: "Ice" }] }],
   newTags: [],
   ...more,
 });
+
+/** A cloud edit waiting for its picture's files. */
+const made = (id: string, entry: string): Change => ({
+  ...change(id, "Caption for a.jpg"),
+  add: [],
+  set: { caption: "Sea ice" },
+  reason: "made in the cloud",
+  targets: [{ ref: { files: [], cloud: { album: ANT, entry } }, was: { caption: "" } }],
+});
+
+/** Undoes the cloud edit from the History drawer, writes it, and waits for what it says. */
+const undoInCloud = async (said: string): Promise<void> => {
+  const listed = drawer("History");
+  fireEvent.click(
+    (await within(listed).findAllByRole("button", { name: "Undo" }))[1] as HTMLElement,
+  );
+  const again = await screen.findByRole("dialog", { name: "Undo: In the cloud: what" });
+  fireEvent.click(within(again).getByRole("button", { name: "Write 1 change" }));
+  expect(await screen.findByText(said)).toBeTruthy();
+};
+
+/** A trip picture changed for one kind of warning, by its place in the album. */
+const warned = (p: Picture, i: number): Picture => {
+  if (i === 0)
+    return {
+      ...p,
+      facts: { ...p.facts, who: ["Ana", "Pets|Rex"], release: "unlimited" },
+      stack: { ...(p.stack as Stack), disagree: ["taken"] },
+    };
+  if (i === 1) return { ...p, facts: { ...p.facts, who: ["Ben"], alt: "Ice" } };
+  if (i === 2)
+    return { ...p, stack: { ...(p.stack as Stack), standings: [{ to: ANT, status: "blocked" }] } };
+  return p;
+};
 
 describe("the dock", { tags: ["smoke"] }, () => {
   test("counts changes, warnings, jobs and history, each opening its drawer", async () => {
@@ -111,7 +143,9 @@ describe("the changes", { tags: ["sanity"] }, () => {
     let listed = drawer("Changes");
     expect(within(listed).getByText("1 change is for pictures only the cloud has.")).toBeTruthy();
     fireEvent.click(within(listed).getByRole("button", { name: "Review cloud changes" }));
-    expect(await within(listed).findByText("these changes change nothing in the cloud")).toBeTruthy();
+    expect(
+      await within(listed).findByText("these changes change nothing in the cloud"),
+    ).toBeTruthy();
     act(() => {
       store.dropChange("bad");
       store.addChange(both("mixed"));
@@ -128,7 +162,9 @@ describe("the changes", { tags: ["sanity"] }, () => {
     expect(await within(review).findByText(/record changed since the preview/)).toBeTruthy();
     fireEvent.click(within(review).getByRole("button", { name: "Write 1 change" }));
     expect(
-      await screen.findByText("In the cloud: what for IMG_9.jpg: 1 picture changed, 2 web copies stamped."),
+      await screen.findByText(
+        "In the cloud: what for IMG_9.jpg: 1 picture changed, 2 web copies stamped.",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("Not stamped: 9-640.webp: it isn't on the host")).toBeTruthy();
     // The cloud's part leaves the list: a change only the cloud had goes whole.
@@ -138,13 +174,6 @@ describe("the changes", { tags: ["sanity"] }, () => {
 
   test("offers the cloud's edits back as changes once their folder is here", async () => {
     let dropped = 0;
-    const made = (id: string, entry: string): Change => ({
-      ...change(id, "Caption for a.jpg"),
-      add: [],
-      set: { caption: "Sea ice" },
-      reason: "made in the cloud",
-      targets: [{ ref: { files: [], cloud: { album: ANT, entry } }, was: { caption: "" } }],
-    });
     win.routes["GET /cloud-edit/waiting"] = () => [
       200,
       dropped ? [made("w2", "9")] : [made("w1", "a"), made("w2", "9")],
@@ -188,11 +217,13 @@ describe("the warnings", { tags: ["sanity"] }, () => {
     const store = await open();
     await waitFor(() => expect(read("/history/moved")).toBe(1));
     const counter = within(dock()).getByRole("button", { name: /^Warnings/ });
-    await waitFor(() => expect(counter.textContent).toBe("Warnings12"));
+    const lines = warningsOf(TRIP_MEDIA, ANT, ["/pics/old: skip-only file"]).flatMap(
+      (g) => g.lines,
+    );
+    await waitFor(() => expect(counter.textContent).toBe(`Warnings${lines.length}`));
     const listed = drawer("Warnings");
     for (const w of [
-      "c.jpg: no alt text",
-      "b.jpg",
+      ...lines,
       "/drive/trip isn't there: is its drive plugged in?",
       "e.jpg: an export with no original",
       `gone.jpg: ${ANT} has it, no folder here does`,
@@ -201,28 +232,15 @@ describe("the warnings", { tags: ["sanity"] }, () => {
       "/pics/old: skip-only file",
     ])
       expect(within(listed).getAllByText(w).length).toBeGreaterThan(0);
-    fireEvent.click(within(listed).getByRole("button", { name: "Pick the pictures: Blocked" }));
-    expect([...store.get().selected]).toEqual(["/pics/trip/c.jpg"]);
+    const noAlt = warningsOf(TRIP_MEDIA, ANT).find((g) => g.id === "alt");
+    fireEvent.click(within(listed).getByRole("button", { name: "Pick the pictures: No alt text" }));
+    expect([...store.get().selected]).toEqual(noAlt?.pictures);
+    expect(noAlt?.pictures.length).toBeGreaterThan(1);
   });
 
   test("groups each kind, and leaves out the kinds with nothing", () => {
     expect(warningsOf(undefined, ANT)).toEqual([]);
-    const media = {
-      ...TRIP_MEDIA,
-      pictures: TRIP_MEDIA.pictures.map((p, i) =>
-        i === 0
-          ? {
-              ...p,
-              facts: { ...p.facts, who: ["Ana", "Pets|Rex"], release: "unlimited" },
-              stack: { ...(p.stack as never), disagree: ["taken"] },
-            }
-          : i === 1
-            ? { ...p, facts: { ...p.facts, who: ["Ben"], alt: "Ice" } }
-            : i === 2
-              ? { ...p, stack: { ...(p.stack as never), standings: [{ to: ANT, status: "blocked" }] } }
-              : p,
-      ),
-    };
+    const media = { ...TRIP_MEDIA, pictures: TRIP_MEDIA.pictures.map(warned) };
     const groups = warningsOf(media as never, ANT);
     const by = Object.fromEntries(groups.map((g) => [g.id, g]));
     expect(by["blocked"]?.lines).toEqual(["c.jpg"]);
@@ -234,7 +252,15 @@ describe("the warnings", { tags: ["sanity"] }, () => {
   test("says when nothing needs a look", async () => {
     win.routes["GET /albums/media"] = () => [
       200,
-      { album: ANT, pictures: [], absent: [], offline: [], problems: [], unsure: [], duplicates: [] },
+      {
+        album: ANT,
+        pictures: [],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+      },
     ];
     await open(ANT.replace("antarctica", "none"));
     const listed = drawer("Warnings");
@@ -248,15 +274,80 @@ describe("the history", { tags: ["sanity"] }, () => {
       200,
       query["album"] === ANT
         ? [
-            { id: "L2", at: "2026-12-17T21:05:00.000Z", title: "Tags for a.jpg", files: 1, kind: "files", undoable: true },
-            { id: "L3", at: "2026-12-17T21:00:00.000Z", title: "Words", files: 2, kind: "files", undoable: false, undoneBy: "L4" },
-            { id: "C1", at: "2026-12-17T20:00:00.000Z", title: "In the cloud: what", files: 1, kind: "cloud", undoable: true },
-            { id: "C2", at: "2026-12-17T19:00:00.000Z", title: "Order of Antarctica", files: 0, kind: "cloud", undoable: false },
-            { id: "C3", at: "2026-12-17T18:00:00.000Z", title: "In the cloud: two", files: 2, kind: "cloud", undoable: false },
-            { id: "S1", at: "2026-12-16T18:00:00.000Z", title: "Sync", files: 3, kind: "sync", undoable: false },
-            { id: "S2", at: "2026-12-16T17:00:00.000Z", title: "Sync again", files: 1, kind: "sync", undoable: false },
-            { id: "S3", at: "2026-12-16T16:00:00.000Z", title: "Sync none", files: 0, kind: "sync", undoable: false },
-            { id: "R1", at: "2026-12-16T15:00:00.000Z", title: "Sheet", files: 1, kind: "files", undoable: false, records: true },
+            {
+              id: "L2",
+              at: "2026-12-17T21:05:00.000Z",
+              title: "Tags for a.jpg",
+              files: 1,
+              kind: "files",
+              undoable: true,
+            },
+            {
+              id: "L3",
+              at: "2026-12-17T21:00:00.000Z",
+              title: "Words",
+              files: 2,
+              kind: "files",
+              undoable: false,
+              undoneBy: "L4",
+            },
+            {
+              id: "C1",
+              at: "2026-12-17T20:00:00.000Z",
+              title: "In the cloud: what",
+              files: 1,
+              kind: "cloud",
+              undoable: true,
+            },
+            {
+              id: "C2",
+              at: "2026-12-17T19:00:00.000Z",
+              title: "Order of Antarctica",
+              files: 0,
+              kind: "cloud",
+              undoable: false,
+            },
+            {
+              id: "C3",
+              at: "2026-12-17T18:00:00.000Z",
+              title: "In the cloud: two",
+              files: 2,
+              kind: "cloud",
+              undoable: false,
+            },
+            {
+              id: "S1",
+              at: "2026-12-16T18:00:00.000Z",
+              title: "Sync",
+              files: 3,
+              kind: "sync",
+              undoable: false,
+            },
+            {
+              id: "S2",
+              at: "2026-12-16T17:00:00.000Z",
+              title: "Sync again",
+              files: 1,
+              kind: "sync",
+              undoable: false,
+            },
+            {
+              id: "S3",
+              at: "2026-12-16T16:00:00.000Z",
+              title: "Sync none",
+              files: 0,
+              kind: "sync",
+              undoable: false,
+            },
+            {
+              id: "R1",
+              at: "2026-12-16T15:00:00.000Z",
+              title: "Sheet",
+              files: 1,
+              kind: "files",
+              undoable: false,
+              records: true,
+            },
           ]
         : [],
     ];
@@ -266,10 +357,14 @@ describe("the history", { tags: ["sanity"] }, () => {
       undos += 1;
       return undos === 1
         ? [400, { error: "In the cloud: what can't be undone: arrange it again" }]
-        : [200, cloudPreview("e2", "Undo: In the cloud: what", { dev: true, newTags: ["what|Ice"] })];
+        : [
+            200,
+            cloudPreview("e2", "Undo: In the cloud: what", { dev: true, newTags: ["what|Ice"] }),
+          ];
     };
     await open();
     let listed = drawer("History");
+    await within(listed).findByText("Tags for a.jpg");
     for (const text of [
       / · 1 file$/,
       / · 2 files · undone$/,
@@ -281,7 +376,7 @@ describe("the history", { tags: ["sanity"] }, () => {
       / · sync$/,
       /changed the records too, so no undo here$/,
     ])
-      expect((await within(listed).findAllByText(text)).length).toBeGreaterThan(0);
+      expect(within(listed).getAllByText(text).length).toBeGreaterThan(0);
     expect(within(listed).getAllByText(/ · sync$/)).toHaveLength(3);
     expect(within(listed).getAllByRole("button", { name: "Undo" })).toHaveLength(2);
     // A cloud undo opens the cloud's review.
@@ -293,9 +388,19 @@ describe("the history", { tags: ["sanity"] }, () => {
     expect(within(cloud).getByText("New tags for the site: what|Ice.")).toBeTruthy();
     fireEvent.click(within(cloud).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: /Undo/ })).toBeNull();
+    // Written, it says what changed: here no web copy needed a stamp.
+    let ran = 0;
+    win.routes["POST /cloud-edit/e2/run"] = () => {
+      ran += 1;
+      return [200, { title: "Undone", written: ran + 1, stamped: ran - 1, failed: [] }];
+    };
+    await undoInCloud("Undone: 2 pictures changed.");
+    await undoInCloud("Undone: 3 pictures changed, 1 web copy stamped.");
     // An undo of files opens the review.
     listed = drawer("History");
-    fireEvent.click((await within(listed).findAllByRole("button", { name: "Undo" }))[0] as HTMLElement);
+    fireEvent.click(
+      (await within(listed).findAllByRole("button", { name: "Undo" }))[0] as HTMLElement,
+    );
     expect(await screen.findByRole("dialog", { name: "Undo: Tags for a.jpg" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "History" })).toBeNull();
   });

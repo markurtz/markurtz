@@ -159,11 +159,14 @@ export const TagBox = (props: {
           onKeyDown={keys}
         />
         {found.length > 0 && (
-          <ul id={list} role="listbox" aria-label="Tags">
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a combobox's own list: a datalist can't mark new tags or keep the full path
+          <div id={list} role="listbox" aria-label="Tags">
             {found.map((tag, i) => (
-              <li
+              <div
                 key={tag}
                 id={`${list}-${i}`}
+                tabIndex={-1}
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an option of the list above
                 role="option"
                 aria-selected={i === at}
                 onMouseDown={(e) => {
@@ -173,9 +176,9 @@ export const TagBox = (props: {
               >
                 {tagText(tag)}
                 {!known.includes(tag) && <small> new</small>}
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
         {typed.trim() && found.length === 0 && (
           <p className="muted">Start with who, what or scene, as in What › Animals › Penguin.</p>
