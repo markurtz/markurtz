@@ -13,7 +13,7 @@ type Arrange =
   | { readonly cover: string }
   | { readonly order: string[] }
   | { readonly draft: { readonly entries: string[]; readonly draft: boolean } }
-  | { readonly remove: string[] };
+  | { readonly remove: string[]; readonly names?: string[] };
 
 /**
  * What can be done to pictures in the cloud with no folder here: make one the cover, put them
@@ -59,7 +59,6 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
       };
     });
   const drafts = own.filter((p) => p.cloud?.draft).length;
-  const names = own.map((p) => (gallery ? (p.cloud?.name as string) : String(p.cloud?.ref.entry)));
   return (
     <div className="picture-actions">
       {!gallery && (
@@ -112,7 +111,7 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
         disabled={job.busy}
         onClick={() =>
           arrange(
-            { remove: names },
+            { remove: entries, names: own.map(nameOf) } as Arrange,
             `Remove ${own.length === 1 ? nameOf(own[0] as Picture) : `${own.length} pictures`}`,
             "Removed",
             true,

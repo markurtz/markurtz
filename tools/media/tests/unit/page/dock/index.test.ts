@@ -132,6 +132,7 @@ describe("the changes", { tags: ["sanity"] }, () => {
               written: 1,
               stamped: 2,
               failed: ["9-640.webp: it isn't on the host"],
+              unstamped: ["9"],
               log: "C1",
             },
           ];
@@ -167,6 +168,31 @@ describe("the changes", { tags: ["sanity"] }, () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText("Not stamped: 9-640.webp: it isn't on the host")).toBeTruthy();
+    // The copies not stamped can be stamped again from the toast, as often as it takes.
+    let stamps = 0;
+    win.routes["POST /cloud-edit/stamp"] = ({ body }) => {
+      stamps += 1;
+      return stamps === 2
+        ? [400, { error: "the media host can't be reached" }]
+        : [
+            200,
+            {
+              title: `Stamp again: ${(body as { album: string }).album}`,
+              written: 0,
+              stamped: 0,
+              failed: ["9-640.webp: it isn't on the host"],
+              unstamped: ["9"],
+            },
+          ];
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Stamp again" }));
+    expect(await screen.findByText(`Stamp again: ${ANT}: 0 pictures changed.`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stamp again" }));
+    expect(await screen.findByText("the media host can't be reached")).toBeTruthy();
+    expect(win.calls.find((c) => c.path === "/cloud-edit/stamp")?.body).toEqual({
+      album: ANT,
+      entries: ["9"],
+    });
     // The cloud's part leaves the list: a change only the cloud had goes whole.
     expect(store.get().changes.map((c) => [c.id, c.targets.length])).toEqual([["mixed", 1]]);
     expect(screen.queryByRole("dialog", { name: /In the cloud/ })).toBeNull();
@@ -201,6 +227,17 @@ describe("the changes", { tags: ["sanity"] }, () => {
     await waitFor(() =>
       expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull(),
     );
+  });
+
+  test("says when the waiting edits can't be read", async () => {
+    win.routes["GET /cloud-edit/waiting"] = () => [
+      400,
+      { error: "the waiting file can't be read, so the cloud edits waiting in it are hidden" },
+    ];
+    await open();
+    expect(
+      await within(drawer("Changes")).findByText(/the cloud edits waiting in it are hidden/),
+    ).toBeTruthy();
   });
 
   test("reads no waiting edits for a folder on its own", async () => {
@@ -359,7 +396,17 @@ describe("the history", { tags: ["sanity"] }, () => {
         ? [400, { error: "In the cloud: what can't be undone: arrange it again" }]
         : [
             200,
-            cloudPreview("e2", "Undo: In the cloud: what", { dev: true, newTags: ["what|Ice"] }),
+            cloudPreview("e2", "Undo: In the cloud: what", {
+              dev: true,
+              newTags: ["what|Ice"],
+              pictures: [
+                {
+                  entry: "9",
+                  name: "IMG_9.jpg",
+                  changes: [{ field: "what", from: "Seal", to: "", since: true }],
+                },
+              ],
+            }),
           ];
     };
     await open();
@@ -386,13 +433,19 @@ describe("the history", { tags: ["sanity"] }, () => {
     const cloud = await screen.findByRole("dialog", { name: "Undo: In the cloud: what" });
     expect(within(cloud).getByText(/in the cloud · dev/)).toBeTruthy();
     expect(within(cloud).getByText("New tags for the site: what|Ice.")).toBeTruthy();
+    // A fact changed since the edit is marked, and the review says what putting it back does.
+    expect(within(cloud).getByText("changed since")).toBeTruthy();
+    expect(within(cloud).getByText(/putting them back drops the later change/)).toBeTruthy();
     fireEvent.click(within(cloud).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: /Undo/ })).toBeNull();
     // Written, it says what changed: here no web copy needed a stamp.
     let ran = 0;
     win.routes["POST /cloud-edit/e2/run"] = () => {
       ran += 1;
-      return [200, { title: "Undone", written: ran + 1, stamped: ran - 1, failed: [] }];
+      return [
+        200,
+        { title: "Undone", written: ran + 1, stamped: ran - 1, failed: [], unstamped: [] },
+      ];
     };
     await undoInCloud("Undone: 2 pictures changed.");
     await undoInCloud("Undone: 3 pictures changed, 1 web copy stamped.");

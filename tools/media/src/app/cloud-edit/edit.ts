@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
-import { filmFile, imageFile } from "@markurtz/media-contract/files";
+import { filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
   type MediaRecord,
@@ -35,10 +35,11 @@ import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
-import { byOf, checkStop, InputError, type Job } from "../../shared/job.ts";
+import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { storageFromEnv, type Storage } from "../../storage.ts";
 import { sharedArgs } from "../../sync/make/image.ts";
+import { versionOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
 import type { AlbumId, Change, FactValue } from "../albums/types.ts";
 
@@ -130,11 +131,18 @@ export interface CloudPlan {
 export const factText = (v: FactValue): string =>
   v === undefined ? "" : typeof v === "string" ? v : v.join("; ");
 
+/**
+ * A fact's value as history and the waiting list keep it: an empty fact as "" (or no tags), since
+ * JSON leaves out a value that is missing, and an undo or write back must clear it.
+ */
+export const stored = (field: string, v: FactValue): FactValue =>
+  v ?? (TAG_GROUPS.includes(field as TagGroup) ? [] : "");
+
 /** Whether two values are the same. */
 const same = (a: FactValue, b: FactValue): boolean => factText(a) === factText(b);
 
 /** A picture's facts as the cloud has them, by the facts the cloud keeps. */
-const cloudValues = (facts: Facts): Record<CloudFact, FactValue> =>
+export const cloudValues = (facts: Facts): Record<CloudFact, FactValue> =>
   Object.fromEntries(
     CLOUD_FACTS.map((f) => [f, (facts as unknown as Record<string, FactValue>)[f]]),
   ) as Record<CloudFact, FactValue>;
@@ -318,8 +326,8 @@ export const planCloud = async (
       name,
       ...(fingerprint === undefined ? {} : { fingerprint }),
       changes: diff,
-      was: Object.fromEntries(diff.map((d) => [d.field, was[d.field]])),
-      now: Object.fromEntries(diff.map((d) => [d.field, now[d.field]])),
+      was: Object.fromEntries(diff.map((d) => [d.field, stored(d.field, was[d.field])])),
+      now: Object.fromEntries(diff.map((d) => [d.field, stored(d.field, now[d.field])])),
     });
     return now;
   };
@@ -461,6 +469,8 @@ export interface CloudWritten {
   readonly stamped: number;
   /** Copies that couldn't be stamped, with why: the record changed, the copy keeps old facts. */
   readonly failed: readonly string[];
+  /** The files whose copies keep their old facts, by entry, to stamp again. */
+  readonly unstamped: readonly string[];
 }
 
 /**
@@ -479,6 +489,7 @@ export const writeCloud = async (
     written: plan.pictures.length,
     stamped,
     failed,
+    unstamped: [],
   });
   if (plan.kind === "gallery") {
     const storage = place.client();
@@ -502,24 +513,73 @@ export const writeCloud = async (
       }),
       false,
     );
+  const entries = new Set(plan.pictures.map((p) => p.entry));
+  const stamp = await stampCopies(
+    plan.album,
+    next.files.filter((f) => entries.has(String(f.n))),
+    place,
+    job,
+  );
   writeRecord(
     plan.album,
     withRun(
-      next,
+      withVersions(next, stamp.versions),
       byOf(job, "cloud edit"),
       plan.pictures.map((p) => `${p.name}: ${andList(p.changes.map((c) => c.field))}`),
     ),
   );
+  return { ...done(stamp.stamped, stamp.failed), unstamped: stamp.unstamped };
+};
+
+/** A record with some files' versions changed. */
+const withVersions = (record: MediaRecord, versions: ReadonlyMap<number, string>): MediaRecord => ({
+  ...record,
+  files: record.files.map((f) => {
+    const version = versions.get(f.n);
+    return version === undefined ? f : { ...f, version };
+  }),
+});
+
+/** What stamping some files' web copies did. */
+interface Stamped {
+  stamped: number;
+  readonly failed: string[];
+  /** The files whose copies keep their old facts, by entry. */
+  readonly unstamped: string[];
+  /** The new version of each file whose copies were all stamped, by number. */
+  readonly versions: Map<number, string>;
+}
+
+/**
+ * Stamps files' facts into their web copies. A copy's name carries its version and the host keeps
+ * it as never changing, so stamped copies go up under the version a sync would give the file now
+ * (the old ones stay till host upkeep cleans them); a file takes its new version only once every
+ * copy is up. A file whose version is the same already says what its copies do. Stop leaves the
+ * rest unstamped, said as such, so a run never stops half told.
+ */
+const stampCopies = async (
+  path: string,
+  files: readonly RecordFile[],
+  place: CloudPlace,
+  job: Job,
+): Promise<Stamped> => {
+  const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
   const storage = place.media();
   const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
-  const failed: string[] = [];
-  let stamped = 0;
   try {
-    for (const p of plan.pictures) {
-      const f = next.files.find((x) => String(x.n) === p.entry) as RecordFile;
+    for (const f of files) {
+      const version = versionOf({ fingerprint: f.fingerprint, kind: f.kind }, f);
+      const from = copiesOf(path, f);
+      if (version === f.version || !from.length) continue;
+      const to = copiesOf(path, { ...f, version });
       const args = restampArgs(f);
-      for (const copy of copiesOf(plan.album, f)) {
-        checkStop(job);
+      let whole = true;
+      for (const [i, copy] of from.entries()) {
+        if (job.signal?.aborted) {
+          out.failed.push(`${copy.key}: stopped before it was stamped`);
+          whole = false;
+          continue;
+        }
         /* oxlint-disable no-await-in-loop -- one copy at a time: films are large */
         try {
           const bytes = await storage.bytes(copy.key);
@@ -528,16 +588,66 @@ export const writeCloud = async (
           writeFileSync(file, bytes);
           const { err } = await place.tool.run(["-q", "-m", "-overwrite_original", ...args, file]);
           if (/^Error/m.test(err)) throw new Error(err.trim());
-          await storage.put(copy.key, { path: file }, copy.type);
-          stamped += 1;
+          const target = to[i] as { key: string; type: string };
+          await storage.put(target.key, { path: file }, target.type);
+          out.stamped += 1;
         } catch (error) {
-          failed.push(`${copy.key}: ${(error as Error).message}`);
+          out.failed.push(`${copy.key}: ${(error as Error).message}`);
+          whole = false;
         }
-        /* oxlint-enable no-await-in-loop */
       }
+      if (whole && f.kind === "video" && !job.signal?.aborted) {
+        // A film's poster carries no facts: it moves to the new version as it is.
+        const key = fileKey(path, f.n);
+        try {
+          const bytes = await storage.bytes(posterFile(key, f.version));
+          if (!bytes) throw new Error("it isn't on the host");
+          const file = join(dir, `poster-${f.n}.jpg`);
+          writeFileSync(file, bytes);
+          await storage.put(posterFile(key, version), { path: file }, "image/jpeg");
+        } catch (error) {
+          out.failed.push(`${posterFile(key, f.version)}: ${(error as Error).message}`);
+          whole = false;
+        }
+      }
+      /* oxlint-enable no-await-in-loop */
+      if (whole) out.versions.set(f.n, version);
+      else out.unstamped.push(String(f.n));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  return done(stamped, failed);
+  return out;
+};
+
+/**
+ * Stamps again the copies of a record's files that still say what they said before a cloud edit:
+ * those whose version isn't the one their facts give now.
+ *
+ * @param entries The files, by number; every file when none are named.
+ */
+export const stampAgain = async (
+  album: AlbumId,
+  entries: readonly string[],
+  place: CloudPlace,
+  job: Job = {},
+): Promise<CloudWritten> => {
+  const record = readRecord(album);
+  if (!record) throw new InputError(`${album} has no record, so nothing of it is in the cloud`);
+  const files = record.files.filter((f) => !entries.length || entries.includes(String(f.n)));
+  const stamp = await stampCopies(album, files, place, job);
+  if (stamp.versions.size)
+    writeRecord(
+      album,
+      withRun(withVersions(record, stamp.versions), byOf(job, "cloud edit"), [
+        `stamped ${stamp.versions.size} ${stamp.versions.size === 1 ? "file" : "files"} again`,
+      ]),
+    );
+  return {
+    album,
+    written: stamp.versions.size,
+    stamped: stamp.stamped,
+    failed: stamp.failed,
+    unstamped: stamp.unstamped,
+  };
 };

@@ -4,15 +4,16 @@
 // Editing what only the cloud has: changes worked out against the record or gallery.json, then
 // written there and stamped into the web copies.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
-import { filmFile, imageFile } from "@markurtz/media-contract/files";
+import { filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import type { RecordFile } from "@markurtz/media-contract/records";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import {
   applyChanges,
+  cloudValues,
   copiesOf,
   factText,
   fileWith,
@@ -20,15 +21,18 @@ import {
   placeFromEnv,
   planCloud,
   restampArgs,
+  stampAgain,
   writeCloud,
   type CloudPlace,
 } from "../../../../src/app/cloud-edit/edit.ts";
+import { recordFacts } from "../../../../src/app/albums/media.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
+import { versionOf } from "../../../../src/sync/send.ts";
 import { readJson, writeJson } from "../../../../src/shared/client.ts";
 import { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { localStorage } from "../../../../src/storage.ts";
-import { scratch, tagsOf } from "../../../helpers/media.ts";
+import { scratch, tagsOf, video } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 
 const ANT = "studio/albums/antarctica";
@@ -270,7 +274,10 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
         ],
       ],
     ]);
-    expect(plan.pictures[0]?.was).toEqual({ what: ["Animals|Seal"], caption: undefined });
+    // An empty fact is kept as "", so an undo or write back clears it.
+    expect(plan.pictures[0]?.was).toEqual({ what: ["Animals|Seal"], caption: "" });
+    expect(plan.pictures[1]?.was).toEqual({ what: [], caption: "" });
+    expect(JSON.parse(JSON.stringify(plan.pictures[1]?.was))).toEqual({ what: [], caption: "" });
     expect(plan.newTags).toContain("what|Animals|Penguin");
     const many = await planCloud(
       ANT,
@@ -348,19 +355,27 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       place,
     );
     const done = await writeCloud(plan, place, { by: "test" });
-    expect(done).toMatchObject({ album: ANT, written: 2, stamped: 1 });
+    expect(done).toMatchObject({ album: ANT, written: 2, stamped: 1, unstamped: ["2"] });
     expect(done.failed).toEqual([
       expect.stringMatching(/^studio\/albums\/antarctica\/02\/.*: it isn't on the host$/),
       expect.stringMatching(/^studio\/albums\/antarctica\/02\/.*: it isn't on the host$/),
     ]);
     const record = readRecord(ANT);
     expect(record?.runs[0]?.command).toBe("test");
+    // A stamped file's copies go up under the version a sync would give it; one not stamped keeps
+    // its own, so its copies stay where the site finds them.
+    const one = record?.files[0] as RecordFile;
+    expect(one.version).not.toBe("0123abcd");
+    expect(one.version).toBe(versionOf({ fingerprint: one.fingerprint, kind: one.kind }, one));
+    expect(record?.files[1]?.version).toBe("0123abcd");
     expect(record?.files[0]).toMatchObject({
       title: "Fur seal",
       place: { town: "Puerto Williams", country: "Argentina", code: "AR" },
     });
     expect(record?.files[0]?.place).not.toHaveProperty("pin");
-    const copy = join(media, imageFile(`${ANT}/01`, "0123abcd", 480));
+    const old = join(media, imageFile(`${ANT}/01`, "0123abcd", 480));
+    expect(tagsOf(old, "-XMP-dc:Title")).not.toHaveProperty("XMP-dc:Title");
+    const copy = join(media, imageFile(`${ANT}/01`, one.version, 480));
     const stamped = tagsOf(
       copy,
       "-XMP-dc:Title",
@@ -387,11 +402,80 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     const plan = await planCloud(ANT, [edit(["1"], { set: { title: "x" } })], place);
     const done = await writeCloud(plan, place);
     expect(done.failed[0]).toMatch(/^studio\/albums\/antarctica\/01\/.*: /);
+    expect(done.unstamped).toEqual(["1"]);
     expect(readFileSync(copy, "utf8")).toBe("not a picture");
+    expect(readRecord(ANT)?.files[0]).toMatchObject({ title: "x", version: "0123abcd" });
+    // Stop leaves the record written and the copies said as not stamped, never half told.
     const again = await planCloud(ANT, [edit(["1"], { set: { title: "y" } })], place);
     const stop = new AbortController();
     stop.abort();
-    await expect(writeCloud(again, place, { signal: stop.signal })).rejects.toThrow(/abort/i);
+    const stopped = await writeCloud(again, place, { signal: stop.signal });
+    expect(stopped).toMatchObject({ written: 1, stamped: 0, unstamped: ["1"] });
+    expect(stopped.failed[0]).toMatch(/: stopped before it was stamped$/);
+    expect(readRecord(ANT)?.files[0]?.title).toBe("y");
+    // Stamped again once the copy is mended: the file takes its new version.
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: "#fff" } })
+      .webp()
+      .toFile(copy);
+    const fixed = await stampAgain(ANT, ["1"], place);
+    expect(fixed).toMatchObject({ written: 1, stamped: 1, failed: [], unstamped: [] });
+    const now = readRecord(ANT)?.files[0] as RecordFile;
+    expect(now.version).not.toBe("0123abcd");
+    expect(tagsOf(join(media, imageFile(`${ANT}/01`, now.version, 480)), "-XMP-dc:Title")).toEqual(
+      expect.objectContaining({ "XMP-dc:Title": "y" }),
+    );
+    // Nothing left to stamp writes nothing; an album with no record is refused.
+    expect(await stampAgain(ANT, [], place)).toMatchObject({ written: 0, stamped: 0 });
+    await expect(stampAgain("studio/albums/none", [], place)).rejects.toThrow(
+      "studio/albums/none has no record, so nothing of it is in the cloud",
+    );
+  });
+
+  test("moves a film's poster with its stamped copies, and leaves a file whose copies say no less", async () => {
+    await trip({
+      files: [
+        imageEntry(1, { widths: [480], title: "Seal", release: "none" }),
+        {
+          n: 3,
+          kind: "video",
+          name: "MVI_0003.mp4",
+          fingerprint: "b".repeat(64),
+          version: "0123abcd",
+          copies: [1080],
+          draft: true,
+        },
+      ],
+    });
+    const film = join(media, filmFile(`${ANT}/03`, "0123abcd", 1080));
+    mkdirSync(dirname(film), { recursive: true });
+    video(dirname(film), basename(film));
+    // Once its copies say what its record does, a release (not in the copies) stamps nothing.
+    expect(await stampAgain(ANT, ["1"], place)).toMatchObject({ written: 1, stamped: 1 });
+    const version = readRecord(ANT)?.files[0]?.version;
+    const quiet = await planCloud(ANT, [edit(["1"], { set: { release: "unlimited" } })], place);
+    expect(await writeCloud(quiet, place)).toMatchObject({ written: 1, stamped: 0, failed: [] });
+    expect(readRecord(ANT)?.files[0]).toMatchObject({ release: "unlimited", version });
+    // A film with no poster on the host keeps its version.
+    const plan = await planCloud(ANT, [edit(["3"], { set: { title: "Ice" } })], place);
+    const missing = await writeCloud(plan, place);
+    expect(missing.unstamped).toEqual(["3"]);
+    expect(missing.failed).toEqual([
+      `${posterFile(`${ANT}/03`, "0123abcd")}: it isn't on the host`,
+    ]);
+    writeFileSync(join(media, posterFile(`${ANT}/03`, "0123abcd")), "poster");
+    const done = await stampAgain(ANT, ["3"], place);
+    expect(done).toMatchObject({ written: 1, stamped: 1, unstamped: [] });
+    const now = readRecord(ANT)?.files[1] as RecordFile;
+    expect(readFileSync(join(media, posterFile(`${ANT}/03`, now.version)), "utf8")).toBe("poster");
+    expect(
+      tagsOf(join(media, filmFile(`${ANT}/03`, now.version, 1080)), "-XMP-dc:Title"),
+    ).toMatchObject({ "XMP-dc:Title": "Ice" });
+  });
+
+  test("leaves a record file as it was when its facts go round unchanged", async () => {
+    await trip();
+    for (const f of readRecord(ANT)?.files ?? [])
+      expect(JSON.stringify(fileWith(f, cloudValues(recordFacts(f))))).toBe(JSON.stringify(f));
   });
 
   test("writes a client gallery's gallery.json only", async () => {
@@ -402,6 +486,7 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       written: 1,
       stamped: 0,
       failed: [],
+      unstamped: [],
     });
     const now = await readJson<Gallery>(localStorage(client), keys.gallery("lee"));
     expect(now?.photos[1]?.who).toEqual(["Lee"]);

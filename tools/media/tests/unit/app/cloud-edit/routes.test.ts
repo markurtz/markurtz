@@ -3,7 +3,7 @@
 
 // The cloud edit routes: preview, run by the preview's id, the album's history and undo, the
 // changes waiting to be written back, and arranging an album's pictures.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -22,6 +22,7 @@ import {
 } from "../../../../src/app/cloud-edit/waiting.ts";
 import { KEEP_PREVIEWS } from "../../../../src/app/edits.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
+import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
@@ -171,6 +172,32 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     });
   });
 
+  test("undoes a fact added to an empty one, writes back a cleared one, and marks a fact changed since", async () => {
+    const run = async (changes: Change[]): Promise<any> => {
+      const look = await ask("/cloud-edit/preview", { album: ANT, changes });
+      return (await ask(`/cloud-edit/${look.json.id}/run`, {})).json;
+    };
+    // A caption added where there was none comes off again on undo.
+    const added = await run([edit(["2"], { caption: "Ice" })]);
+    const undo = await ask(`/cloud-edit/undo/${added.log}`, {});
+    expect(undo.json.pictures[0].changes).toEqual([{ field: "caption", from: "Ice", to: "" }]);
+    await ask(`/cloud-edit/${undo.json.id}/run`, {});
+    expect(readRecord(ANT)?.files[1]?.caption).toBeUndefined();
+    // A fact cleared in the cloud is cleared in the files too.
+    await run([edit(["1"], { caption: "Rock" })]);
+    const gone = await run([edit(["1"], { caption: "" })]);
+    expect(readWaiting(local, ANT).find((c) => c.id === `cloud-${gone.log}-1`)?.set).toEqual({
+      caption: "",
+    });
+    // An undo marks a fact that changed after the edit it undoes.
+    const first = await run([edit(["2"], { title: "Floe" })]);
+    await run([edit(["2"], { title: "Berg" })]);
+    const marked = await ask(`/cloud-edit/undo/${first.log}`, {});
+    expect(marked.json.pictures[0].changes).toEqual([
+      { field: "title", from: "Berg", to: "", since: true },
+    ]);
+  });
+
   test("keeps a preview refused at run time, and refuses an undo it can't make", async () => {
     const preview = await ask("/cloud-edit/preview", {
       album: ANT,
@@ -245,9 +272,42 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(
       (await ask("/cloud-edit/arrange", { album: "studio/clients/lee", cover: "a" })).json.error,
     ).toBe("a client gallery's cover, order and drafts are set on its page");
+    // Removal names a file by its number, never its name; the names only say it.
     expect(
-      (await ask("/cloud-edit/arrange", { album: ANT, remove: ["IMG_0002.jpg"] })).json.title,
-    ).toBe(`Remove IMG_0002.jpg from ${ANT}`);
+      (await ask("/cloud-edit/arrange", { album: ANT, remove: ["IMG_0002.jpg"] })).status,
+    ).toBe(400);
+    const named = await ask("/cloud-edit/arrange", {
+      album: ANT,
+      remove: ["2"],
+      names: ["IMG_0002.jpg"],
+    });
+    expect(named.json).toMatchObject({
+      title: `Remove IMG_0002.jpg from ${ANT}`,
+      notes: ["remove IMG_0002.jpg"],
+    });
+    // An arrangement refuses a record changed since its preview.
+    const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
+    putRecord(site, ANT, { kind: "album", next: 3, files: [imageEntry(2, { widths: [480] })] });
+    expect((await ask(`/cloud-edit/${cover.json.id}/run`, {})).json.error).toBe(
+      `${ANT}'s record changed since the preview: preview it again`,
+    );
+  });
+
+  test("stamps again the copies an edit couldn't", async () => {
+    rmSync(join(site, "public/media", imageFile(`${ANT}/02`, "0123abcd", 480)));
+    const look = await ask("/cloud-edit/preview", {
+      album: ANT,
+      changes: [edit(["2"], { title: "Ice" })],
+    });
+    const ran = (await ask(`/cloud-edit/${look.json.id}/run`, {})).json;
+    expect(ran.unstamped).toEqual(["2"]);
+    const again = await ask("/cloud-edit/stamp", { album: ANT, entries: ran.unstamped });
+    expect(again.json).toMatchObject({
+      title: `Stamp again: ${ANT}`,
+      written: 0,
+      unstamped: ["2"],
+    });
+    expect(again.json.failed[0]).toMatch(/: it isn't on the host$/);
   });
 
   test("reads what the move from the old settings couldn't keep, or nothing", async () => {
@@ -258,7 +318,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
 });
 
 describe("changes waiting to be written back", { tags: ["sanity"] }, () => {
-  test("keeps the latest value of each fact, and reads a broken file as none", () => {
+  test("keeps the latest value of each fact, and says when its file is broken", () => {
     const one = { ...edit(["1"], { alt: "A", title: "T" }), id: "w1" };
     addWaiting(local, ANT, [one]);
     addWaiting(local, ANT, [{ ...edit(["1"], { alt: "B" }), id: "w2" }]);
@@ -278,8 +338,12 @@ describe("changes waiting to be written back", { tags: ["sanity"] }, () => {
       cloud: { album: ANT, entry: "a" },
     });
     writeFileSync(waitingFile(local, ANT), '{"not": "a list"}');
-    expect(readWaiting(local, ANT)).toEqual([]);
+    expect(() => readWaiting(local, ANT)).toThrow("can't be read, so the cloud edits waiting");
     writeFileSync(waitingFile(local, ANT), "[cut sho");
-    expect(readWaiting(local, ANT)).toEqual([]);
+    expect(() => readWaiting(local, ANT)).toThrow(InputError);
+    // A new edit sets the broken file aside, kept for a look, and starts afresh.
+    addWaiting(local, ANT, [one]);
+    expect(readWaiting(local, ANT).map((c) => c.id)).toEqual(["w1"]);
+    expect(readFileSync(`${waitingFile(local, ANT)}.broken`, "utf8")).toBe("[cut sho");
   });
 });

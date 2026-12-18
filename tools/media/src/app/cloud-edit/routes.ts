@@ -17,15 +17,24 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
+import { readRecord } from "../../catalog/records.ts";
 import { setItem, switchItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/migrate.ts";
-import type { Change } from "../albums/types.ts";
+import type { Change, FactValue } from "../albums/types.ts";
 import { KEEP_PREVIEWS } from "../edits.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";
-import { type CloudPlan, placeFromEnv, planCloud, writeCloud } from "./edit.ts";
+import {
+  type CloudPlan,
+  type FactChange,
+  factText,
+  placeFromEnv,
+  planCloud,
+  stampAgain,
+  writeCloud,
+} from "./edit.ts";
 import { addWaiting, dropWaiting, readWaiting, waitingOf } from "./waiting.ts";
 
 /** A fact's value in a change, as the page sends it. */
@@ -63,18 +72,34 @@ type Kept =
   | {
       readonly kind: "arrange";
       readonly album: string;
+      /** The record as previewed: a run refuses one changed since. */
+      readonly before?: string;
       readonly title: string;
       readonly dev: boolean;
       readonly run: (job: Job) => Promise<unknown>;
     };
 
-/** A facts preview as the page sees it. */
-const factsView = (id: string, plan: CloudPlan, dev: boolean) => ({
+/** A row of a cloud review: a fact's change, marked when it changed since the edit undone. */
+type ReviewRow = FactChange & { readonly since?: true };
+
+/** What an undone edit wrote, by entry and fact: an undo marks the facts changed since. */
+type Wrote = ReadonlyMap<string, Readonly<Record<string, FactValue>>>;
+
+/** A facts preview as the page sees it; an undo's rows say where a fact changed since the edit. */
+const factsView = (id: string, plan: CloudPlan, dev: boolean, wrote?: Wrote) => ({
   id,
   title: plan.title,
   album: plan.album,
   dev,
-  pictures: plan.pictures.map((p) => ({ entry: p.entry, name: p.name, changes: p.changes })),
+  pictures: plan.pictures.map((p) => ({
+    entry: p.entry,
+    name: p.name,
+    changes: p.changes.map((c): ReviewRow => {
+      const own = wrote?.get(p.entry);
+      const since = own !== undefined && c.field in own && factText(own[c.field]) !== c.from;
+      return since ? { ...c, since: true } : c;
+    }),
+  })),
   newTags: plan.newTags,
 });
 
@@ -125,7 +150,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     album: string,
     changes: readonly Change[],
     signal: AbortSignal,
-    undoes?: string,
+    undoes?: { readonly log: string; readonly wrote: Wrote },
   ) => {
     const dev = ctx.mode.dev;
     const plan = await ctx.jobs.run(
@@ -134,9 +159,10 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       signal,
     );
     return factsView(
-      keep({ kind: "facts", plan, dev, ...(undoes === undefined ? {} : { undoes }) }),
+      keep({ kind: "facts", plan, dev, ...(undoes === undefined ? {} : { undoes: undoes.log }) }),
       plan,
       dev,
+      undoes?.wrote,
     );
   };
   /** Previews an arrangement as its dry run, and keeps the job that runs it. */
@@ -156,7 +182,17 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       look({ ...job, dev, dryRun: true }),
     );
     const notes = found.notes ?? (found.removed ?? []).map((r) => `remove ${String(r)}`);
-    const id = keep({ kind: "arrange", album, title, dev, run: (job) => run(job, found) });
+    const before = album.startsWith("studio/clients/")
+      ? undefined
+      : JSON.stringify(readRecord(album) ?? null);
+    const id = keep({
+      kind: "arrange",
+      album,
+      title,
+      dev,
+      run: (job) => run(job, found),
+      ...(before === undefined ? {} : { before }),
+    });
     return { id, title, album, dev, notes: [...notes] };
   };
   const albumSchema = z.object({ album: z.string().min(1) });
@@ -199,7 +235,8 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         targets: [{ ref: { files: [], cloud: { album, entry: e.entry } }, was: {} }],
         source: "edit",
       }));
-      return c.json(await previewFacts(album, changes, c.req.raw.signal, entry.id));
+      const wrote = new Map(entries.flatMap((e) => (e.wrote ? [[e.entry, e.wrote] as const] : [])));
+      return c.json(await previewFacts(album, changes, c.req.raw.signal, { log: entry.id, wrote }));
     })
     .post(
       "/cloud-edit/arrange",
@@ -213,10 +250,12 @@ export const cloudEditApiOf = (ctx: AppContext) => {
             .strictObject({ entries: z.array(z.string()).min(1), draft: z.boolean() })
             .optional(),
           remove: z.array(z.string()).min(1).optional(),
+          /** The pictures' names, as the preview says them. */
+          names: z.array(z.string()).optional(),
         }),
       ),
       async (c) => {
-        const { album, cover, order, draft, remove } = c.req.valid("json");
+        const { album, cover, order, draft, remove, names } = c.req.valid("json");
         const asked = [cover, order, draft, remove].filter((x) => x !== undefined).length;
         if (asked !== 1)
           throw new InputError(
@@ -226,9 +265,16 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           return c.json(
             await previewArrange(
               album,
-              `Remove ${remove.length === 1 ? remove[0] : `${remove.length} pictures`} from ${album}`,
-              (job) => removeFiles(album, remove, job),
-              (job, f) => removeFiles(album, remove, { ...job, confirm: f.removed.map(String) }),
+              `Remove ${remove.length === 1 ? (names?.[0] ?? "1 picture") : `${remove.length} pictures`} from ${album}`,
+              async (job) => {
+                // By the cloud's own entry: two photos of one name are never mixed up.
+                const found = await removeFiles(album, remove, job, "entry");
+                return names?.length === remove.length
+                  ? { ...found, notes: names.map((n) => `remove ${n}`) }
+                  : found;
+              },
+              (job, f) =>
+                removeFiles(album, remove, { ...job, confirm: f.removed.map(String) }, "entry"),
             ),
           );
         if (album.startsWith("studio/clients/"))
@@ -275,7 +321,9 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       kept.delete(id);
       try {
         if (preview.kind === "arrange") {
-          const { title, dev, run, album } = preview;
+          const { title, dev, run, album, before } = preview;
+          if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
+            throw new InputError(`${album}'s record changed since the preview: preview it again`);
           await ctx.jobs.run(title, (job) => run({ ...job, dev }));
           const logged = logTo(ctx.localFile, [album], {
             title,
@@ -285,7 +333,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
             wrote: [],
           }) as { id: string };
           ctx.jobs.tell({ type: "library" });
-          return c.json({ title, written: 1, stamped: 0, failed: [] as string[], log: logged.id });
+          return c.json({
+            title,
+            written: 1,
+            stamped: 0,
+            failed: [] as string[],
+            unstamped: [] as string[],
+            log: logged.id,
+          });
         }
         const { plan, dev, undoes } = preview;
         const done = await ctx.jobs.run(plan.title, (job) =>
@@ -299,7 +354,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           wrote: [],
           cloud: {
             album: plan.album,
-            entries: plan.pictures.map((p) => ({ entry: p.entry, set: p.was })),
+            entries: plan.pictures.map((p) => ({ entry: p.entry, set: p.was, wrote: p.now })),
           },
           ...(undoes === undefined ? {} : { undoes }),
         }) as { id: string };
@@ -311,6 +366,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           written: done.written,
           stamped: done.stamped,
           failed: [...done.failed],
+          unstamped: [...done.unstamped],
           log: entry.id,
         });
       } catch (error) {
@@ -318,6 +374,26 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         throw error;
       }
     })
+    .post(
+      "/cloud-edit/stamp",
+      checked("json", z.strictObject({ album: z.string().min(1), entries: z.array(z.string()) })),
+      async (c) => {
+        const { album, entries } = c.req.valid("json");
+        const dev = ctx.mode.dev;
+        const title = `Stamp again: ${album}`;
+        const done = await ctx.jobs.run(title, (job) =>
+          stampAgain(album, entries, place(dev), { ...job, dev }),
+        );
+        ctx.jobs.tell({ type: "library" });
+        return c.json({
+          title,
+          written: done.written,
+          stamped: done.stamped,
+          failed: [...done.failed],
+          unstamped: [...done.unstamped],
+        });
+      },
+    )
     .get("/cloud-edit/waiting", checked("query", albumSchema), (c) =>
       c.json(readWaiting(ctx.localFile, c.req.valid("query").album)),
     )

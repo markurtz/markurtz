@@ -81,7 +81,7 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from the album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove IMG_9.jpg" }));
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Removed" }));
-    expect(asked.at(-1)).toEqual({ album: ANT, remove: ["9"] });
+    expect(asked.at(-1)).toEqual({ album: ANT, remove: ["9"], names: ["IMG_9.jpg"] });
   });
 
   test("puts drafts live, and removes a client gallery's pictures by name only", async () => {
@@ -97,7 +97,7 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     expect(asked[0]).toEqual({ album: ANT, draft: { entries: ["10"], draft: false } });
   });
 
-  test("in a client gallery, only removes, by the pictures' names", async () => {
+  test("in a client gallery, only removes, by the photos' own ids", async () => {
     const asked = arranging();
     const lee = "studio/clients/lee";
     actions([inGallery(nine, lee), inGallery(ten, lee)], lee);
@@ -105,7 +105,9 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from the album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove 2 pictures" }));
     await waitFor(() =>
-      expect(asked).toEqual([{ album: lee, remove: ["IMG_9.jpg", "IMG_10.jpg"] }]),
+      expect(asked).toEqual([
+        { album: lee, remove: ["9", "10"], names: ["IMG_9.jpg", "IMG_10.jpg"] },
+      ]),
     );
   });
 
