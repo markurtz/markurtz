@@ -16,7 +16,7 @@
 import { basename } from "node:path";
 import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
-import { kindOf } from "../meta/files.ts";
+import { kindOf, NEEDS_EXPORT } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
@@ -83,7 +83,8 @@ export const readFolder = async (
   const kept: string[] = [];
   const downloads: string[] = [];
   for (const f of skipped)
-    if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
+    if (kindOf(f) === "source") kept.push(`${f}: ${NEEDS_EXPORT}, so it stays`);
+    else if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
     else if (!isJunk(basename(f)))
       if (bytesOf(f)) downloads.push(f);
       else kept.push(`${f}: it is empty, so it stays`);
