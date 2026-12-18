@@ -315,6 +315,19 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       ["d", "renamed", "c"],
       ["c", "new", undefined],
     ]);
+    // Forced, the same and renamed photos go up again, each keeping its id.
+    const forced = galleryDiff(
+      [upload("a", "1"), upload("b", "1"), upload("d", "3"), upload("c", "4")],
+      prev,
+      hosted,
+      true,
+    );
+    expect(forced.map((s) => [s.upload?.name, s.outcome, s.before?.id])).toEqual([
+      ["a", "repaired", "a"],
+      ["b", "repaired", "b"],
+      ["d", "repaired", "c"],
+      ["c", "new", undefined],
+    ]);
   });
 
   test("a zip too big for one upload doesn't go up", async () => {

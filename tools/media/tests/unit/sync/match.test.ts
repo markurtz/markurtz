@@ -101,6 +101,25 @@ describe("diffItem", { tags: ["sanity"] }, () => {
     expect(diff.leftOut).toBe(2);
   });
 
+  test("forced, every file with the same pixels is repaired; new and re-edited stay", () => {
+    const one = recordSchema.parse({
+      kind: "album",
+      next: 3,
+      files: [file(1, "a.jpg", "1"), file(2, "b.jpg", "2")],
+    });
+    const diff = diffItem(PATH, one, [pic("a.jpg", "1"), pic("c.jpg", "2"), pic("d.jpg", "9")], {
+      version: () => "0000aaaa",
+      entry: (_c, before) => before,
+      hosted: () => true,
+      force: true,
+    });
+    expect(diff.steps.map((s) => [s.n, s.outcome])).toEqual([
+      [1, "repaired"],
+      [2, "repaired"],
+      [3, "new"],
+    ]);
+  });
+
   test("copies made a new way are made again, and one record file matches one picture", () => {
     const one = recordSchema.parse({ kind: "album", next: 2, files: [file(1, "a.jpg", "1")] });
     const diff = diffItem(PATH, one, [pic("a.jpg", "1"), pic("b.jpg", "1")], {
