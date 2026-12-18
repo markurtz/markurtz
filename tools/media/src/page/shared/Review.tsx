@@ -3,8 +3,8 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { answer, api, type Previewed, thumbUrl, type Written } from "./api.ts";
-import { label, lastName } from "./model.ts";
+import { answer, api, type Previewed, thumbUrl, type Written } from "../api.ts";
+import { label, lastName } from "../model.ts";
 import { Dialog } from "./Overlays.tsx";
 
 /** A preview's changes by file, in the order they came. */

@@ -11,7 +11,7 @@ import { CloudPanel } from "../../../src/page/Cloud.tsx";
 import {
   type Call,
   fakeBrowser,
-  libraryRoutes,
+  albumRoutes,
   type Routes,
   show,
   tidyPage,
@@ -88,7 +88,7 @@ const item = (draft: boolean) => ({
 
 beforeEach(() => {
   routes = {
-    ...libraryRoutes(),
+    ...albumRoutes(),
     "GET /awaiting": () => [200, [ANT]],
     "POST /sync/preview": () => [200, sendPlan],
     "POST /cloud/c1/run": () => [200, { title: "Send", done: [] }],
@@ -161,7 +161,6 @@ beforeEach(() => {
     ],
     "POST /links/new": () => [200, { id: "c8", title: "New link", link: { id: "" } }],
     "POST /links/revoke": () => [200, { id: "c9", title: "Revoke", dev: true }],
-    "POST /folders/settings": () => [200, { id: "c10", title: "Settings", dev: false }],
     "POST /items/set": () => [
       200,
       { id: "c11", title: "Change", dev: false, changed: { notes: ["title: Ice"] } },
@@ -258,7 +257,7 @@ describe("sending", { tags: ["smoke"] }, () => {
 });
 
 describe("where a send goes", { tags: ["smoke"] }, () => {
-  test("is picked with its rule, tags and gaps, and can be saved for the folder", async () => {
+  test("is picked with its rule, tags and gaps", async () => {
     panel("/pics/trip");
     fireEvent.click(button("Send this folder…"));
     expect(await screen.findByText("Production")).toBeTruthy();
@@ -284,17 +283,6 @@ describe("where a send goes", { tags: ["smoke"] }, () => {
         allowGaps: true,
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Always send this folder there…" }));
-    expect(
-      await screen.findByText(`From now on this folder goes to ${ANT}, picked by 4+ stars.`),
-    ).toBeTruthy();
-    expect(calls.find((c) => c.path === "/folders/settings")?.body).toEqual({
-      folder: "/pics/trip",
-      to: [{ item: ANT, select: "4+ stars" }],
-    });
-    fireEvent.click(button("Save"));
-    await waitFor(() => expect(ran("c10")).toBeTruthy());
-    expect(tell).toHaveBeenLastCalledWith({ text: "Folder settings saved" });
   });
 
   test("can be a new client gallery, named in words", async () => {
@@ -310,7 +298,6 @@ describe("where a send goes", { tags: ["smoke"] }, () => {
         paths: ["/pics/trip"],
       }),
     );
-    expect(screen.queryByRole("button", { name: "Always send this folder there…" })).toBeNull();
     fireEvent.change(within(form).getByRole("textbox", { name: "Gallery name" }), {
       target: { value: " Lee's Party! " },
     });
@@ -321,10 +308,6 @@ describe("where a send goes", { tags: ["smoke"] }, () => {
         to: "studio/clients/lee-s-party",
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Always send this folder there…" }));
-    expect(
-      await screen.findByText("From now on this folder goes to studio/clients/lee-s-party."),
-    ).toBeTruthy();
   });
 });
 

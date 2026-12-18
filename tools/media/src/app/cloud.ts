@@ -17,7 +17,6 @@
  * @module
  */
 
-import { isDeepStrictEqual } from "node:util";
 import { Hono } from "hono";
 import { z } from "zod";
 import { historyOf } from "../catalog/history.ts";
@@ -31,13 +30,6 @@ import { InputError, type Job } from "../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../sync/gallery.ts";
 import { removeFiles } from "../sync/remove.ts";
 import {
-  checkSettings,
-  readSettings,
-  SETTINGS_FILE,
-  settingsFor,
-  writeSettings,
-} from "../sync/settings.ts";
-import {
   type ItemPlan,
   type ItemResult,
   planSync,
@@ -45,8 +37,9 @@ import {
   type SyncInput,
   type SyncPlan,
 } from "../sync/send.ts";
+import { readLocal, routesOf } from "./albums/local.ts";
 import { KEEP_PREVIEWS } from "./edits.ts";
-import { type AppContext, checked, inLibrary } from "./server.ts";
+import { type AppContext, checked, inFolders } from "./server.ts";
 
 /** A preview the server keeps until it runs: its title, and the job that runs it. */
 interface Kept {
@@ -196,12 +189,17 @@ export const cloudApiOf = (ctx: AppContext) => {
   return new Hono()
     .post("/sync/preview", checked("json", syncSchema), async (c) => {
       const { paths, ...input } = c.req.valid("json");
-      const own = paths.map((p) => inLibrary(p, ctx.envFile));
+      const own = paths.map((p) => inFolders(p, ctx.localFile));
       const title = `Send ${own.length === 1 ? own[0] : `${own.length} folders`}`;
       const { id, dev, found } = await preview(
         c.req.raw.signal,
         title,
-        (job) => planSync(own, input as SyncInput, job),
+        (job) =>
+          planSync(
+            own,
+            { ...(input as SyncInput), routes: routesOf(readLocal(ctx.localFile)) },
+            job,
+          ),
         async (job, plan) => {
           const sent = await sendSync(plan, job);
           ctx.forgetGalleries?.();
@@ -218,7 +216,7 @@ export const cloudApiOf = (ctx: AppContext) => {
     .post("/items/new", checked("json", newSchema), async (c) => {
       const input = c.req.valid("json") as NewInput;
       const asked =
-        input.from === undefined ? input : { ...input, from: inLibrary(input.from, ctx.envFile) };
+        input.from === undefined ? input : { ...input, from: inFolders(input.from, ctx.localFile) };
       const { found, ...head } = await preview(
         c.req.raw.signal,
         `New ${input.kind}${input.title ? `: ${input.title}` : ""}`,
@@ -410,46 +408,5 @@ export const cloudApiOf = (ctx: AppContext) => {
       ),
     )
     .get("/items/kinds", (c) => c.json(NEW_KINDS))
-    .get("/folders/settings", checked("query", z.object({ folder: z.string() })), (c) => {
-      const folder = inLibrary(c.req.valid("query").folder, ctx.envFile);
-      return c.json({
-        own: readSettings(folder) ?? null,
-        covering: settingsFor(folder) ?? null,
-      });
-    })
-    .post(
-      "/folders/settings",
-      checked(
-        "json",
-        z.strictObject({
-          folder: z.string(),
-          to: z.array(z.strictObject({ item: z.string(), select: z.string().optional() })),
-          skip: z.array(z.string()).optional(),
-        }),
-      ),
-      async (c) => {
-        const { folder: asked, to, skip } = c.req.valid("json");
-        const folder = inLibrary(asked, ctx.envFile);
-        const { found, ...head } = await preview(
-          c.req.raw.signal,
-          `Settings for ${folder}`,
-          // Its skip list stays as it is unless one is given.
-          async () => ({
-            before: readSettings(folder) ?? null,
-            after: checkSettings({ to, skip: skip ?? readSettings(folder)?.skip ?? [] }),
-          }),
-          async (_job, f) => {
-            if (!isDeepStrictEqual(readSettings(folder) ?? null, f.before))
-              throw new InputError(
-                `${folder}'s ${SETTINGS_FILE} changed since the preview: look again`,
-              );
-            writeSettings(folder, f.after);
-            ctx.jobs.tell({ type: "changed", folder });
-            return f.after;
-          },
-        );
-        return c.json({ ...head, settings: found });
-      },
-    )
     .get("/awaiting", (c) => c.json([...awaiting].toSorted()));
 };

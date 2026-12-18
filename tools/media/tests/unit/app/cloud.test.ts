@@ -3,7 +3,7 @@
 
 // The app's cloud jobs through its API: each previewed, kept under an id, and run as previewed.
 // On a scratch copy of the site, with a local host and client bucket.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
@@ -15,7 +15,7 @@ import { galleryReader } from "../../../src/app/status.ts";
 import { readRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { SETTINGS_FILE } from "../../../src/sync/settings.ts";
+import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
 import { photo, scratch, type Tags } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 
@@ -27,7 +27,15 @@ const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee-party";
 
 let lib = "";
+let local = "";
 let ctx: AppContext;
+
+/** Attaches folders to items in the local settings, as the album column does. */
+const attach = (...pairs: [string, string][]): void => {
+  const albums: Local["albums"] = {};
+  for (const [folder, item] of pairs) albums[item] = [{ path: folder, skip: [] }];
+  saveLocal({ ...EMPTY, albums, loose: [lib] }, local);
+};
 let news: News[];
 let forgot: number;
 
@@ -51,8 +59,8 @@ beforeEach(() => {
   const d = scratch();
   lib = join(d, "pics");
   mkdirSync(lib);
-  const env = join(d, ".env");
-  writeFileSync(env, `MEDIA_LIBRARY="${lib}"\n`);
+  local = join(d, "settings.yaml");
+  saveLocal({ ...EMPTY, loose: [lib] }, local);
   news = [];
   forgot = 0;
   const jobs = new Jobs();
@@ -61,7 +69,7 @@ beforeEach(() => {
     key: KEY,
     port: PORT,
     mode: { dev: false },
-    envFile: env,
+    localFile: local,
     jobs,
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
     forgetGalleries: () => {
@@ -162,7 +170,7 @@ describe("sending", { tags: ["smoke"], timeout: 60_000 }, () => {
       "changed since the preview",
     );
     await expect(call(app, "/sync/preview", { paths: [scratch()] })).rejects.toThrow(
-      "is not in the library",
+      "is in no folder the media app reads",
     );
     const two = await call<Preview>(app, "/sync/preview", { paths: [d, join(d, "a.jpg")] });
     expect(two.title).toBe("Send 2 folders");
@@ -186,7 +194,7 @@ describe("items", { tags: ["smoke"], timeout: 60_000 }, () => {
       "needs the folder",
     );
 
-    writeFileSync(join(d, SETTINGS_FILE), "to:\n  - item: studio/albums/ice\n");
+    attach([d, "studio/albums/ice"]);
     const shown = await call<Preview>(app, "/sync/preview", { paths: [d] });
     await call(app, `/cloud/${shown.id}/run`, {});
 
@@ -251,7 +259,7 @@ describe("client galleries", { tags: ["smoke"], timeout: 60_000 }, () => {
     const app = appOf(ctx);
     const d = join(lib, "Lee party");
     mkdirSync(d);
-    writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${LEE}\n`);
+    attach([d, LEE]);
     await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
     await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#222222" });
     const shown = await call<Preview & { plan: { items: Record<string, unknown>[] } }>(
@@ -317,7 +325,7 @@ describe("previews", { tags: ["smoke"] }, () => {
 
   test("are kept until there are too many, oldest going first", async () => {
     const app = appOf(ctx);
-    const ask = () => call<Preview>(app, "/folders/settings", { folder: lib, to: [] });
+    const ask = () => call<Preview>(app, "/hosts/clean", {});
     const first = await ask();
     for (let i = 0; i < KEEP_PREVIEWS; i += 1)
       // oxlint-disable-next-line no-await-in-loop -- one preview after another, in order
@@ -331,12 +339,7 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
     const mode = { dev: true };
     ctx = { ...ctx, mode, jobs: new Jobs(() => ({ dev: mode.dev })) };
     const app = appOf(ctx);
-    const d = join(lib, "Lee party");
-    mkdirSync(d);
-    const shown = await call<Preview>(app, "/folders/settings", {
-      folder: d,
-      to: [{ item: LEE }],
-    });
+    const shown = await call<Preview>(app, "/hosts/clean", {});
     expect(shown.dev).toBe(true);
     mode.dev = false;
     const [one, two] = await Promise.allSettled([
@@ -356,40 +359,9 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("folder settings and kinds", { tags: ["smoke"] }, () => {
-  test("are read, previewed and written, keeping the skip list", async () => {
+describe("kinds", { tags: ["smoke"] }, () => {
+  test("are listed, and an item that isn't one is named", async () => {
     const app = appOf(ctx);
-    const d = join(lib, "Trip");
-    mkdirSync(d);
-    expect(await call(app, `/folders/settings?folder=${encodeURIComponent(d)}`)).toEqual({
-      own: null,
-      covering: null,
-    });
-    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n");
-    const shown = await call<Preview & { settings: { before: unknown; after: unknown } }>(
-      app,
-      "/folders/settings",
-      { folder: d, to: [{ item: ANT, select: "4+ stars" }] },
-    );
-    expect(shown.title).toBe(`Settings for ${d}`);
-    expect(shown.settings).toEqual({
-      before: { to: [], skip: ["drafts"] },
-      after: { to: [{ item: ANT, select: "4+ stars" }], skip: ["drafts"] },
-    });
-    // Edited by hand since the preview: the stale preview refuses rather than overwrite it.
-    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n  - raw\n");
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow(
-      "changed since the preview",
-    );
-    writeFileSync(join(d, SETTINGS_FILE), "skip:\n  - drafts\n");
-    await call(app, `/cloud/${shown.id}/run`, {});
-    expect(news).toContainEqual({ type: "changed", folder: d });
-    expect(
-      await call<{ own: unknown }>(app, `/folders/settings?folder=${encodeURIComponent(d)}`),
-    ).toMatchObject({ own: { to: [{ item: ANT }], skip: ["drafts"] } });
-    await expect(
-      call(app, "/folders/settings", { folder: d, to: [{ item: ANT, select: "lots" }] }),
-    ).rejects.toThrow("not a rule");
     expect(await call(app, "/items/kinds")).toContain("album");
     await expect(call(app, "/item?path=studio/albums/none")).rejects.toThrow("studio/albums/none");
   });

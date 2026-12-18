@@ -22,7 +22,8 @@ import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
-import { ENV_FILE, readLibrary } from "./library.ts";
+import { foldersOf, LOCAL_FILE, readLocal } from "./albums/local.ts";
+import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { appOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
@@ -66,8 +67,17 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   const key = randomBytes(24).toString("base64url");
-  // The end-to-end test points the app at a library of its own.
-  const envFile = process.env["MEDIA_ENV"] ?? ENV_FILE;
+  // The end-to-end test points the app at local settings of its own.
+  const localFile = process.env["MEDIA_LOCAL"] ?? LOCAL_FILE;
+  const moved = moveOldSettings(ENV_FILE, localFile);
+  if (moved) {
+    console.log(`Moved the folders in .env and their ${OLD_FILE} files into ${localFile}.`);
+    for (const d of moved.dropped) console.log(`  Not kept: ${d}`);
+    if (moved.oldFiles.length)
+      console.log(
+        `  Nothing reads these now; delete them when you like:\n    ${moved.oldFiles.join("\n    ")}`,
+      );
+  }
   const caches = new Caches();
   const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
   const mode = { dev: launch.dev };
@@ -79,7 +89,7 @@ const main = async (): Promise<void> => {
       (folder) => jobs.tell({ type: "changed", folder }),
       () => jobs.tell({ type: "library" }),
     );
-  let unwatch = watching(readLibrary(envFile).folders);
+  let unwatch = watching(foldersOf(readLocal(localFile)));
   const server = createServer();
   const vite = await createVite({
     configFile: false,
@@ -93,7 +103,7 @@ const main = async (): Promise<void> => {
     key,
     port: launch.port,
     mode,
-    envFile,
+    localFile,
     jobs,
     scanner: {
       tool,
@@ -106,9 +116,9 @@ const main = async (): Promise<void> => {
       galleries.dev.forget();
       galleries.production.forget();
     },
-    onLibrary: (library) => {
+    onLocal: (local) => {
       unwatch();
-      unwatch = watching(library.folders);
+      unwatch = watching(foldersOf(local));
     },
     page: vite.middlewares,
   });

@@ -1,0 +1,656 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The window's frame: the top bar across, the album on the left (a narrow rail when folded), the
+ * pictures in the middle, the details on the right, the counters along the foot. The parts drawn
+ * inside it keep their own rules beside their code; these are the frame and the shared pieces
+ * every part uses (tiles' marks, folds, the album's drop-down, the dock).
+ */
+
+.shell {
+  display: grid;
+  grid-template:
+    "top top top" auto
+    "left middle right" 1fr
+    "dock dock dock" auto
+    / 17rem minmax(0, 1fr) 21rem;
+  height: 100%;
+}
+
+.shell[data-left="rail"] {
+  grid-template-columns: 3.5rem minmax(0, 1fr) 21rem;
+}
+
+.shell[data-right="closed"] {
+  grid-template-columns: 17rem minmax(0, 1fr) 2rem;
+}
+
+.shell[data-left="rail"][data-right="closed"] {
+  grid-template-columns: 3.5rem minmax(0, 1fr) 2rem;
+}
+
+.shell > .top {
+  grid-area: top;
+}
+
+.top-end {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* The side columns, each with a thin edge button that folds it. */
+.left,
+.right {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+}
+
+.left {
+  grid-area: left;
+  padding: 0 var(--space-3) var(--space-4);
+  border-right: 1px solid var(--color-line);
+}
+
+.right {
+  grid-area: right;
+  background: var(--color-surface-sunken);
+  border-left: 1px solid var(--color-line);
+}
+
+.right > .inspector,
+.right > .in-view {
+  padding: var(--space-4);
+}
+
+.fold-side {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: col-resize;
+}
+
+.left > .fold-side {
+  inset-inline-end: 0;
+}
+
+.right > .fold-side {
+  inset-inline-start: 0;
+}
+
+.fold-side:hover,
+.fold-side:focus-visible {
+  background: color-mix(in srgb, var(--color-mark) 35%, transparent);
+}
+
+/* The middle: its bar of views, search and side, the selection bar, then the view. */
+.shell > .middle {
+  display: flex;
+  flex-direction: column;
+}
+
+.middle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.middle-bar .views {
+  margin-inline-start: 0;
+}
+
+.view-tools {
+  display: flex;
+  flex: 1 1 28rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.view-tools input[type="search"] {
+  flex: 1 1 10rem;
+  min-width: 10rem;
+  max-width: 26rem;
+}
+
+.view-tools select {
+  max-width: 11rem;
+}
+
+.side-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+}
+
+.side-switch button {
+  padding: 4px 12px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  cursor: pointer;
+}
+
+.side-switch button[aria-pressed="true"] {
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+}
+
+.selection-bar {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
+  border-bottom: 1px solid var(--color-line);
+  font: 500 0.78rem/1.2 var(--font-mono);
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The gallery: a heading per day, its tiles wrapping beneath. */
+.gallery {
+  padding: 0 var(--space-4) var(--space-6);
+}
+
+.gallery section.day h2 {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-block: var(--space-4) var(--space-2);
+}
+
+.gallery section.day h2 button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-ink);
+  font: 650 0.95rem/1.2 var(--font-display);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A tile's marks: where it is, how the next Sync changes it, a film, a warning. */
+.tile-marks {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  pointer-events: none;
+}
+
+.tile img {
+  background-position: center;
+  background-size: cover;
+}
+
+.tile-none {
+  flex: 1;
+  background: var(--color-surface-sunken);
+}
+
+.tile[data-suggestion]::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 18px;
+  height: 18px;
+  border-block-start: 2px dashed var(--color-mark);
+  border-inline-end: 2px dashed var(--color-mark);
+  border-start-end-radius: var(--radius-md);
+  content: "";
+}
+
+.tile[data-changed] .name::after {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: var(--space-1);
+  background: var(--color-warning);
+  border-radius: 50%;
+  content: "";
+}
+
+.where-mark {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.where-mark.both {
+  background: var(--color-mark);
+}
+
+.where-mark.cloud {
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1.5px var(--color-mark);
+}
+
+.where-mark.local {
+  background: var(--color-ink-muted);
+}
+
+.sync-mark,
+.tile-film {
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  font: 600 0.66rem/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sync-mark.new {
+  background: var(--color-mark);
+  color: var(--color-on-accent);
+}
+
+.sync-mark.changed {
+  background: var(--color-warning);
+  color: var(--palette-navy-950);
+}
+
+.sync-mark.leaving {
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+
+.tile-film {
+  background: var(--color-band);
+  color: var(--color-on-band);
+}
+
+.tile-warning {
+  width: 0;
+  height: 0;
+  margin-inline-start: auto;
+  border-inline: 6px solid transparent;
+  border-block-end: 11px solid var(--color-warning);
+}
+
+.source-mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  margin-inline-start: var(--space-1);
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-line-strong);
+  vertical-align: middle;
+}
+
+button.source-mark {
+  cursor: pointer;
+}
+
+.source-mark.suggested {
+  background: none;
+  outline: 1.5px dashed var(--color-mark);
+}
+
+.source-mark.changed {
+  background: var(--color-warning);
+}
+
+.source-mark.saved {
+  background: var(--color-mark);
+}
+
+/* One picture at a time. */
+.single {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+}
+
+.single img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.single figcaption {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: center;
+  align-items: center;
+  padding-block-start: var(--space-3);
+  font: 500 0.78rem/1 var(--font-mono);
+}
+
+.single figcaption button {
+  padding: 4px 12px;
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+/* The table. */
+.table-view {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.table-view th {
+  position: sticky;
+  top: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font: 500 0.7rem/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-align: start;
+  text-transform: uppercase;
+}
+
+.table-view td {
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+
+.table-view tr[aria-selected="true"] td {
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+}
+
+/* The album column: its name opens the drop-down; then its cover, kind and parts. */
+.album-column {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+}
+
+.album-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+
+.album-name::after {
+  color: var(--color-ink-muted);
+  content: "▾";
+}
+
+.album-picker {
+  display: grid;
+  gap: var(--space-1);
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--palette-navy-950) 16%, transparent);
+}
+
+.album-picker h2 {
+  margin-block: var(--space-3) var(--space-1);
+}
+
+.album-picker li > button,
+.counts li > button,
+.in-view li > button {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.album-picker li > button:hover,
+.counts li > button:hover,
+.in-view li > button:hover {
+  background: var(--color-surface-hover);
+}
+
+.album-picker small,
+.counts small,
+.in-view small,
+.folders small {
+  font: 500 0.72rem/1 var(--font-mono);
+}
+
+.attention-dot {
+  width: 8px;
+  height: 8px;
+  margin-inline-start: auto;
+  background: var(--color-warning);
+  border-radius: 50%;
+}
+
+.album-cover {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.folders li {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.folders li[data-state="offline"] {
+  color: var(--color-ink-muted);
+}
+
+.album-rail {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  padding-block-start: var(--space-3);
+}
+
+.album-rail img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.album-rail .attention {
+  min-width: 1.4rem;
+  padding: 2px 6px;
+  background: var(--color-warning);
+  border-radius: var(--radius-full);
+  color: var(--palette-navy-950);
+  font: 600 0.7rem/1 var(--font-mono);
+  text-align: center;
+}
+
+/* A part that folds: its heading opens and closes it. */
+.fold > header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.fold-toggle {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.fold-toggle h2 {
+  margin-block: var(--space-3);
+}
+
+.fold-chevron {
+  width: 6px;
+  height: 6px;
+  border-block-end: 1.5px solid var(--color-ink-muted);
+  border-inline-end: 1.5px solid var(--color-ink-muted);
+  rotate: -45deg;
+  transition: rotate var(--duration-fast);
+}
+
+.fold[data-open] .fold-chevron {
+  rotate: 45deg;
+}
+
+.fold-summary {
+  margin-inline-start: auto;
+  color: var(--color-ink-muted);
+  font: 500 0.72rem/1 var(--font-mono);
+}
+
+/* The dock along the foot: four counters, each opening its drawer upward. */
+.shell > .dock {
+  position: relative;
+  grid-area: dock;
+  border-top: 1px solid var(--color-line);
+}
+
+.dock-bar {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--space-4);
+}
+
+.dock-counter {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 4px 10px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  cursor: pointer;
+}
+
+.dock-counter:hover,
+.dock-counter[aria-expanded="true"] {
+  background: var(--color-surface-hover);
+}
+
+.dock-counter small {
+  min-width: 1.2rem;
+  padding: 1px 6px;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-full);
+  text-align: center;
+}
+
+.dock-drawer {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: var(--space-4);
+  z-index: 5;
+  width: min(32rem, 92vw);
+  max-height: 50vh;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--palette-navy-950) 12%, transparent);
+}
+
+.dock-drawer .tray {
+  position: static;
+  border: 0;
+  padding: 0;
+}
+
+/* The Tools menu. */
+.tools-menu {
+  position: relative;
+}
+
+.tools-menu [role="menu"] {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: 0;
+  z-index: 6;
+  min-width: 10rem;
+  padding: var(--space-1);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--palette-navy-950) 16%, transparent);
+}
+
+.tools-menu [role="menuitem"] {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tools-menu [role="menuitem"]:hover {
+  background: var(--color-surface-hover);
+}
+
+.tools-menu [role="menuitem"]:disabled {
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+/* In view: what the middle shows, with nothing picked. */
+.in-view h2 {
+  margin-block-start: 0;
+}

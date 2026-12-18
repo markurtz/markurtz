@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The album routes through the app: the albums, one album, its media as a job, a cloud
+// thumbnail, and the local settings. On a scratch copy of the site.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import { Jobs, type News } from "../../../../src/app/jobs.ts";
+import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { galleryReader } from "../../../../src/app/status.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import type { Storage } from "../../../../src/storage.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { photo, scratch } from "../../../helpers/media.ts";
+import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+
+const KEY = "launch-key";
+const PORT = 5199;
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const ANT = "studio/albums/antarctica";
+
+let site = "";
+let pics = "";
+let local = "";
+let ctx: AppContext;
+let news: News[];
+
+beforeEach(() => {
+  site = siteCopy();
+  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("CI", "");
+  const d = scratch();
+  pics = join(d, "Antarctica");
+  mkdirSync(pics);
+  local = join(d, "settings.yaml");
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics, skip: [] }] } }, local);
+  news = [];
+  const jobs = new Jobs();
+  jobs.listen((n) => news.push(n));
+  const media = {
+    name: "media",
+    bytes: (key: string) =>
+      Promise.resolve(key.endsWith(".webp") ? new TextEncoder().encode("webp") : undefined),
+  } as unknown as Storage;
+  ctx = {
+    key: KEY,
+    port: PORT,
+    mode: { dev: false },
+    localFile: local,
+    jobs,
+    scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+    thumbs: { media: () => media, dir: scratch() },
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** The app, as one launch: made on the first call after the context changes. */
+let app: ReturnType<typeof appOf> | undefined;
+let made: AppContext | undefined;
+
+/** Asks the app as the page does. */
+const ask = (path: string, init: RequestInit = {}) => {
+  if (made !== ctx) {
+    app = appOf(ctx);
+    made = ctx;
+  }
+  return (app as ReturnType<typeof appOf>).request(`/api${path}`, {
+    ...init,
+    headers: {
+      host: `127.0.0.1:${PORT}`,
+      cookie: `${KEY_COOKIE}=${KEY}`,
+      "content-type": "application/json",
+      ...init.headers,
+    },
+  });
+};
+
+/** The JSON a call answers. */
+const json = async <T = Record<string, unknown>>(path: string, init?: RequestInit): Promise<T> =>
+  (await (await ask(path, init)).json()) as T;
+
+describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("list the albums, show one, and read its media as a job", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    expect(await json<unknown[]>("/albums")).toEqual([
+      expect.objectContaining({ id: ANT, count: 1, folders: 1 }),
+    ]);
+    expect(await json(`/albums/one?id=${ANT}`)).toMatchObject({
+      id: ANT,
+      attached: [{ path: pics, state: "connected" }],
+    });
+    const media = await json<{ pictures: { where: string }[] }>(`/albums/media?id=${ANT}`);
+    expect(media.pictures.map((p) => p.where)).toEqual(["local", "cloud"]);
+    expect(media).not.toHaveProperty("attention");
+    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Reading antarctica", state: "done" });
+    // What needed Mark when it was read shows in the list after.
+    expect(await json<{ attention?: number }[]>("/albums")).toEqual([
+      expect.objectContaining({ attention: 0 }),
+    ]);
+    expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
+    expect((await ask("/albums/media")).status).toBe(400);
+  });
+
+  test("lists no galleries where there is no client bucket", async () => {
+    vi.stubEnv("CI", "true");
+    expect(await json<unknown[]>("/albums")).toEqual([
+      expect.objectContaining({ id: ANT, count: 0 }),
+    ]);
+  });
+
+  test("serve a cloud picture's thumbnail", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    const thumb = await ask(`/albums/thumb?album=${ANT}&entry=1`);
+    expect(thumb.status).toBe(200);
+    expect(thumb.headers.get("content-type")).toBe("image/webp");
+    expect(await thumb.text()).toBe("webp");
+    const again = await ask(`/albums/thumb?album=${ANT}&entry=1`, {
+      headers: { "if-none-match": thumb.headers.get("etag") as string },
+    });
+    expect(again.status).toBe(304);
+    expect((await ask(`/albums/thumb?album=${ANT}&entry=7`)).status).toBe(400);
+    // With the buckets .env names: here, the local ones, which have no copies.
+    ctx = { ...ctx, thumbs: { dir: scratch() } };
+    expect((await ask(`/albums/thumb?album=${ANT}&entry=1`)).status).toBe(400);
+    expect((await ask("/albums/thumb?album=studio/clients/lee&entry=p1")).status).toBe(400);
+  });
+
+  test("read and write the local settings, refusing a stale write", async () => {
+    const { stamp, local: was } = await json<{ stamp: string; local: unknown }>("/local");
+    expect(was).toEqual({ albums: { [ANT]: [{ path: pics, skip: [] }] }, loose: [], timeline: [] });
+    const heard = vi.fn<(local: unknown) => void>();
+    ctx = { ...ctx, onLocal: heard };
+    const other = scratch();
+    const put = await ask("/local", {
+      method: "PUT",
+      body: JSON.stringify({ local: { ...(was as object), loose: [other] }, stamp }),
+    });
+    expect(put.status).toBe(200);
+    const saved = (await put.json()) as { stamp: string; local: { loose: string[] } };
+    expect(saved.local.loose).toEqual([other]);
+    expect(saved.stamp).not.toBe(stamp);
+    expect(heard).toHaveBeenCalledWith(saved.local);
+    expect(news).toContainEqual({ type: "library" });
+    const stale = await ask("/local", {
+      method: "PUT",
+      body: JSON.stringify({ local: was, stamp }),
+    });
+    expect(stale.status).toBe(400);
+    expect(((await stale.json()) as { error: string }).error).toContain("changed since");
+    // A file read by any route is checked too.
+    expect((await ask("/local", { method: "PUT", body: "{}" })).status).toBe(400);
+  });
+});

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Where each of a folder's files stands with each place it goes: the items its `.media.yaml` names,
- * else the item that already has its pictures. Worked out from the records and each gallery's
+ * Where each of a folder's files stands with each place it goes: the items it is attached to (its
+ * routes), else the item that already has its pictures. Worked out from the records and each gallery's
  * gallery.json, with the same matching sync uses; the host itself is checked only on demand, so a
  * file the record has counts as online.
  *
@@ -23,7 +23,7 @@ import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/rec
 import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
 import { parseRule, passes, ruleFor, type Rule } from "../sync/select.ts";
 import { versionOf } from "../sync/send.ts";
-import { readSettings } from "../sync/settings.ts";
+import { type Route, skips } from "../sync/settings.ts";
 
 /**
  * Each status, by its group. Missing (a file the record has that the host lacks) comes from the
@@ -208,33 +208,27 @@ const withGallery = (
 /**
  * Where a folder's files stand with each place they go.
  *
- * @param folder The folder, whose `.media.yaml` names where its files go.
+ * @param routes Where the folder goes: its attached items. With none, the item that has its files.
  * @param read The folder as sync reads it.
  */
 export const standingsOf = async (
-  folder: string,
+  routes: readonly Route[],
   read: Folder,
   sources: Sources,
 ): Promise<Standings> => {
   const problems: string[] = [];
-  let settings;
-  try {
-    settings = readSettings(folder);
-  } catch (error) {
-    return { files: {}, absent: [], problems: [(error as Error).message] };
-  }
-  const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
-  const uploads = read.uploads.filter((u) => !skip.has(basename(u.file).toLowerCase()));
-  const matched = matchItem(sources.records, uploads);
-  const places = settings?.to.length
-    ? settings.to
+  const matched = routes.length ? undefined : matchItem(sources.records, read.uploads);
+  const places: readonly Pick<Route, "item" | "select" | "skip">[] = routes.length
+    ? routes
     : matched === undefined
       ? []
-      : [{ item: matched, select: undefined }];
+      : [{ item: matched, skip: [] }];
   const files: Record<string, Standing[]> = {};
   const absent: Absent[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
+    // A file on the place's skip list never goes there, so it has no standing with it.
+    const uploads = read.uploads.filter((u) => !skips(place, basename(u.file)));
     let got;
     try {
       if (item.kind === "gallery")
@@ -252,7 +246,7 @@ export const standingsOf = async (
       problems.push(`${item.path}: ${(error as Error).message}`);
       continue;
     }
-    for (const [file, s] of got.files) files[file] = [...(files[file] ?? []), s];
+    for (const [file, st] of got.files) files[file] = [...(files[file] ?? []), st];
     absent.push(...got.absent);
   }
   return { files, absent, problems };

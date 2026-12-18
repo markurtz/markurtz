@@ -25,6 +25,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, partOf } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
+import { NO_ROUTES, type Routes } from "../sync/settings.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
 import { type Absent, type Sources, type Standing, standingsOf } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
@@ -41,6 +42,8 @@ export interface StackFile {
 export interface Stack {
   /** The leader's path, which names the stack. */
   readonly id: string;
+  /** The fingerprint sync matches it by, with what the cloud has; none for a file sync can't read. */
+  readonly fingerprint?: string;
   /** The leader first. */
   readonly files: readonly StackFile[];
   /** Why each file past the first joined. */
@@ -171,14 +174,20 @@ export const facesOf = (unit: Unit, facts: Facts): string[] => {
   );
 };
 
-/** A stack from a unit. */
-const stackOf = (folder: string, unit: Unit, standings: readonly Standing[]): Stack => {
+/** A stack from a unit, with its fingerprint when sync read one. */
+const stackOf = (
+  folder: string,
+  unit: Unit,
+  standings: readonly Standing[],
+  fingerprint: string | undefined,
+): Stack => {
   const lead = unit.members[0] as Unit["members"][number];
   const facts = merged(unit);
   const gear = gearOf(unit);
   const faces = facesOf(unit, facts);
   return {
     id: lead.info.file,
+    ...(fingerprint === undefined ? {} : { fingerprint }),
     files: unit.members.map((m) => ({
       file: m.info.file,
       kind: m.info.kind,
@@ -224,12 +233,14 @@ export const aloneOf = (unit: Unit): string | undefined => {
  *
  * @param folder An absolute path, in the library.
  * @param library The library's folders; those that are gone are left out.
+ * @param routes Where each folder goes: its attached items.
  */
 export const scanFolder = async (
   scanner: Scanner,
   folder: string,
   library: readonly string[],
   job: Job = {},
+  routes: Routes = NO_ROUTES,
 ): Promise<FolderView> => {
   const files = gather([folder, ...library.filter((f) => existsSync(f))]);
   const span = Math.max(1, files.filter((f) => isIn(f, folder)).length);
@@ -245,7 +256,7 @@ export const scanFolder = async (
     u.members.some((m) => isIn(m.info.file, folder)),
   );
 
-  // Each folder a shown stack has a file in goes where its own settings say.
+  // Each folder a shown stack has a file in goes where its routes say.
   const dirs = new Set(units.flatMap((u) => u.members.map((m) => dirname(m.info.file))));
   const byFolder = new Map<string, string[]>();
   for (const f of files)
@@ -255,6 +266,7 @@ export const scanFolder = async (
   const absent: Absent[] = [];
   const problems: string[] = [];
   const prints = new Map<string, string[]>();
+  const fingerprints = new Map<string, string>();
   const sizes = [...byFolder.values()].reduce((sum, own) => sum + own.length, 0);
   let at = files.length;
   for (const [dir, own] of byFolder) {
@@ -267,14 +279,16 @@ export const scanFolder = async (
       ...part,
       progress: (done, of) => part.progress?.(done, of, `Checking ${name}`),
     });
-    const got = await standingsOf(dir, read, sources);
+    const got = await standingsOf(routes(dir), read, sources);
     /* oxlint-enable no-await-in-loop */
     at += size;
     part.progress?.(1, 1, `Checking ${name}`);
     for (const [file, st] of Object.entries(got.files)) standings.set(file, st);
-    for (const u of read.uploads)
+    for (const u of read.uploads) {
+      fingerprints.set(u.file, u.fingerprint);
       if (u.kind === "image" || u.kind === "video")
         prints.set(u.fingerprint, [...(prints.get(u.fingerprint) ?? []), u.file]);
+    }
     if (isIn(dir, folder)) {
       absent.push(...got.absent);
       problems.push(...got.problems);
@@ -282,7 +296,14 @@ export const scanFolder = async (
     }
   }
   const stacks = units
-    .map((u) => stackOf(folder, u, standings.get(u.members[0]?.info.file ?? "") ?? []))
+    .map((u) =>
+      stackOf(
+        folder,
+        u,
+        standings.get(u.members[0]?.info.file ?? "") ?? [],
+        u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
+      ),
+    )
     .toSorted(
       (a, b) =>
         Number(!a.facts.taken) - Number(!b.facts.taken) ||

@@ -40,8 +40,8 @@ import type { Change } from "../meta/engine.ts";
 import { type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import { type LogEntry, logWrite, markUndone, readLog, undoable, type Wrote } from "./log.ts";
-import { readLibrary } from "./library.ts";
-import { type AppContext, checked, inLibrary } from "./server.ts";
+import { foldersOf, readLocal } from "./albums/local.ts";
+import { type AppContext, checked, inFolders } from "./server.ts";
 import {
   changeOf,
   changeTitle,
@@ -282,9 +282,9 @@ export const editApiOf = (ctx: AppContext) => {
       kept.delete(old);
     return id;
   };
-  const folders = (): readonly string[] => readLibrary(ctx.envFile).folders;
+  const folders = (): readonly string[] => foldersOf(readLocal(ctx.localFile));
   const { tool } = ctx.scanner;
-  const own = (files: readonly string[]): string[] => files.map((f) => inLibrary(f, ctx.envFile));
+  const own = (files: readonly string[]): string[] => files.map((f) => inFolders(f, ctx.localFile));
   /**
    * Writes an edit plan, then anything that goes with it once every file is written, logs it,
    * and says what it did.
@@ -341,7 +341,7 @@ export const editApiOf = (ctx: AppContext) => {
         const { title, fix } = c.req.valid("json");
         const files = own(fix.files);
         const { files: _files, ...input } = fix as FixInput & { files: string[] };
-        const tracks = readLibrary(ctx.envFile).timeline;
+        const tracks = readLocal(ctx.localFile).timeline;
         const result = await ctx.jobs.run(
           `Working out: ${title}`,
           (job) => fixWith(tool, files, { ...input, tracks }, { ...job, dryRun: true }),
@@ -482,7 +482,7 @@ export const editApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { folder, format, select } = c.req.valid("json");
-        const base = inLibrary(folder, ctx.envFile);
+        const base = inFolders(folder, ctx.localFile);
         const sheet = await ctx.jobs.run(
           `Making a sheet of ${basename(base)}`,
           () => makeSheet([base], select === undefined ? {} : { select }, format, base),
@@ -499,12 +499,12 @@ export const editApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { folder, name, text } = c.req.valid("json");
-        const base = inLibrary(folder, ctx.envFile);
+        const base = inFolders(folder, ctx.localFile);
         const title = `Sheet ${name}`;
         const plan = await ctx.jobs.run(
           `Previewing: ${title}`,
           // Each file is checked before anything reads it.
-          () => planSheet(tool, text, formatOf(name), base, (f) => inLibrary(f, ctx.envFile)),
+          () => planSheet(tool, text, formatOf(name), base, (f) => inFolders(f, ctx.localFile)),
           c.req.raw.signal,
         );
         const preview = await writeEdits(tool, plan, { dryRun: true });

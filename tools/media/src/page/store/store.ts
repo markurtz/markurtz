@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The page's one shared store: the album open, the view, the filter, sort and size, the selection,
+ * what is folded, and the changes collected for the one review. Every part of the window reads it
+ * with {@link useStore} and changes it through its actions, so the five views, the selection panel
+ * and the album column always agree. What should outlast a reload (the album, view, folds, size,
+ * grouping, the side shown and the collected changes) is kept in the browser's local storage.
+ *
+ * @module
+ */
+
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useSyncExternalStore,
+} from "react";
+import type { AlbumId, Where } from "../api.ts";
+
+/** The five views, in the order keys 1 to 5 pick them. */
+export const VIEWS = ["gallery", "single", "table", "map", "timeline"] as const;
+
+/** One of the five views. */
+export type ViewName = (typeof VIEWS)[number];
+
+/** Which side the middle shows: the album as the next Sync leaves it, or as the site has it now. */
+export type Side = "after" | "now";
+
+/** How pictures are grouped in the gallery. */
+export type Grouping = "day" | "scene" | "none";
+
+/** What the middle shows of the album's pictures. */
+export interface Filter {
+  /** Words to find, each in any of a picture's names, words, tags or places. */
+  readonly words: string;
+  /** A status, or a group of statuses, with this album; empty for all. */
+  readonly status: string;
+  /** Where the pictures are; empty for anywhere. */
+  readonly where: Where | "";
+  /** Only pictures with no alt text. */
+  readonly noAlt: boolean;
+  /** Tags every picture shown has, each its full path such as `what|Animals|Penguin`. */
+  readonly tags: readonly string[];
+  /** Only these pictures, by id: a heading's or a warning's pick. Empty for no such limit. */
+  readonly only: readonly string[];
+}
+
+/** How the pictures are ordered. */
+export interface Sort {
+  readonly by: "taken" | "name";
+  readonly desc: boolean;
+}
+
+/**
+ * A change waiting for the one review: an edit, or an accepted suggestion, to some pictures. The
+ * changes panel gives `edit` its shape; the store only keeps, drops and counts them.
+ */
+export interface Change {
+  readonly id: string;
+  /** What it does, in words, such as "Who: add Ana". */
+  readonly title: string;
+  /** The pictures it changes, by id. */
+  readonly pictures: readonly string[];
+  readonly edit: unknown;
+}
+
+/** The store's state. */
+export interface State {
+  /** The album open; none before the first is picked. */
+  readonly album?: AlbumId;
+  readonly view: ViewName;
+  readonly side: Side;
+  readonly filter: Filter;
+  readonly sort: Sort;
+  /** The gallery's tile height in pixels. */
+  readonly size: number;
+  readonly grouping: Grouping;
+  /** The pictures picked, by id. */
+  readonly selected: ReadonlySet<string>;
+  /** The picture the keyboard is on. */
+  readonly focus?: string;
+  /** What Shift ranges from: the last picture picked on its own. */
+  readonly anchor?: string;
+  /** Each fold that is closed, by its key (open is the default). */
+  readonly folded: Readonly<Record<string, boolean>>;
+  readonly changes: readonly Change[];
+}
+
+/** No filter. */
+export const NO_FILTER: Filter = {
+  words: "",
+  status: "",
+  where: "",
+  noAlt: false,
+  tags: [],
+  only: [],
+};
+
+/** The state of a first launch. */
+export const FIRST: State = {
+  view: "gallery",
+  side: "after",
+  filter: NO_FILTER,
+  sort: { by: "taken", desc: false },
+  size: 180,
+  grouping: "day",
+  selected: new Set(),
+  folded: {},
+  changes: [],
+};
+
+/** How a click picks: this one alone, toggled in or out, a range from the anchor, or added. */
+export type PickHow = "one" | "toggle" | "range" | "add";
+
+/** The key the kept state lives under in local storage. */
+export const KEPT = "media-app";
+
+/** What is kept between launches. */
+const keptOf = (s: State) => ({
+  ...(s.album === undefined ? {} : { album: s.album }),
+  view: s.view,
+  side: s.side,
+  size: s.size,
+  grouping: s.grouping,
+  folded: s.folded,
+  changes: s.changes,
+});
+
+/** The state a launch starts from: the first one, with what was kept. */
+const startOf = (kept: Storage | null): State => {
+  try {
+    const got = JSON.parse(kept?.getItem(KEPT) ?? "{}") as Partial<ReturnType<typeof keptOf>>;
+    return {
+      ...FIRST,
+      ...(typeof got.album === "string" ? { album: got.album } : {}),
+      ...(VIEWS.includes(got.view as ViewName) ? { view: got.view as ViewName } : {}),
+      ...(got.side === "now" ? { side: "now" as const } : {}),
+      ...(typeof got.size === "number" ? { size: got.size } : {}),
+      ...(got.grouping === "scene" || got.grouping === "none" ? { grouping: got.grouping } : {}),
+      ...(got.folded && typeof got.folded === "object" ? { folded: got.folded } : {}),
+      ...(Array.isArray(got.changes) ? { changes: got.changes } : {}),
+    };
+  } catch {
+    return FIRST;
+  }
+};
+
+/** The store: its state, who listens, and every way to change it; `kept` null keeps nothing. */
+export const createStore = (kept: Storage | null = globalThis.localStorage) => {
+  let state = startOf(kept);
+  const listeners = new Set<() => void>();
+  const set = (next: Partial<State>): void => {
+    state = { ...state, ...next };
+    kept?.setItem(KEPT, JSON.stringify(keptOf(state)));
+    for (const l of listeners) l();
+  };
+  const actions = {
+    /** Opens an album: its own selection and filter start empty. */
+    openAlbum: (album: AlbumId): void => {
+      if (album === state.album) return;
+      const { focus: _f, anchor: _a, ...rest } = state;
+      state = rest;
+      set({ album, selected: new Set(), filter: NO_FILTER });
+    },
+    setView: (view: ViewName): void => set({ view }),
+    setSide: (side: Side): void => set({ side }),
+    /** Changes some of the filter, keeping the rest. */
+    setFilter: (patch: Partial<Filter>): void => set({ filter: { ...state.filter, ...patch } }),
+    clearFilter: (): void => set({ filter: NO_FILTER }),
+    setSort: (sort: Sort): void => set({ sort }),
+    setSize: (size: number): void => set({ size: Math.max(80, Math.min(480, Math.round(size))) }),
+    setGrouping: (grouping: Grouping): void => set({ grouping }),
+    /**
+     * Picks a picture as a click does.
+     *
+     * @param order The pictures in the order shown, for a range.
+     */
+    pick: (id: string, how: PickHow = "one", order: readonly string[] = []): void => {
+      if (how === "one") return set({ selected: new Set([id]), focus: id, anchor: id });
+      if (how === "range") {
+        const from = order.indexOf(state.anchor ?? id);
+        const to = order.indexOf(id);
+        const span =
+          from === -1 || to === -1 ? [id] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
+        return set({ selected: new Set([...state.selected, ...span]), focus: id });
+      }
+      const selected = new Set(state.selected);
+      if (how === "toggle" && selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      return set({ selected, focus: id, anchor: id });
+    },
+    /** Picks these pictures and nothing else, as a heading's select all or a dragged box does. */
+    select: (ids: Iterable<string>, add = false): void =>
+      set({ selected: new Set([...(add ? state.selected : []), ...ids]) }),
+    clear: (): void => set({ selected: new Set() }),
+    /** Moves the keyboard's place, without picking. */
+    focus: (id: string | undefined): void => {
+      if (id === undefined) {
+        const { focus: _f, ...rest } = state;
+        state = rest;
+        set({});
+      } else set({ focus: id });
+    },
+    /** Folds or unfolds one part; with no `open`, flips it. */
+    fold: (key: string, open?: boolean): void => {
+      const closed = open === undefined ? !state.folded[key] : !open;
+      const { [key]: _was, ...rest } = state.folded;
+      set({ folded: closed ? { ...rest, [key]: true } : rest });
+    },
+    addChange: (change: Change): void =>
+      set({ changes: [...state.changes.filter((c) => c.id !== change.id), change] }),
+    dropChange: (id: string): void => set({ changes: state.changes.filter((c) => c.id !== id) }),
+    clearChanges: (): void => set({ changes: [] }),
+  };
+  return {
+    get: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    ...actions,
+  };
+};
+
+/** The store. */
+export type Store = ReturnType<typeof createStore>;
+
+const Context = createContext<Store | undefined>(undefined);
+
+/** Gives the parts beneath it a store: the page's one, or a test's own. */
+export const StoreProvider = (props: { readonly store: Store; readonly children?: ReactNode }) =>
+  createElement(Context.Provider, { value: props.store }, props.children);
+
+/**
+ * The store, and a part of its state that re-renders the caller when it changes.
+ *
+ * @throws Outside a {@link StoreProvider}.
+ */
+export const useStore = <T>(pick: (state: State) => T): [T, Store] => {
+  const store = useContext(Context);
+  if (!store) throw new Error("useStore needs a StoreProvider above it");
+  const value = useSyncExternalStore(store.subscribe, () => pick(store.get()));
+  return [value, store];
+};
+
+/** Whether a fold is open (every fold is, until closed). */
+export const useFold = (key: string): [boolean, (open?: boolean) => void] => {
+  const [closed, store] = useStore((s) => s.folded[key] === true);
+  return [!closed, (open?: boolean) => store.fold(key, open)];
+};

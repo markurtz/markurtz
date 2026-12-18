@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's server: who it lets in, and the API the page calls.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
@@ -10,13 +10,13 @@ import { Jobs } from "../../../src/app/jobs.ts";
 import {
   appOf,
   type AppContext,
-  inLibrary,
+  inFolders,
   KEY_COOKIE,
   ownPage,
   PICK_SCRIPT,
   pickFolders,
-  treeOf,
 } from "../../../src/app/server.ts";
+import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
@@ -30,7 +30,7 @@ const caches = new Caches();
 const tool = new CachedExifTool(caches);
 
 let lib = "";
-let env = "";
+let local = "";
 let ctx: AppContext;
 
 beforeEach(() => {
@@ -41,13 +41,13 @@ beforeEach(() => {
   const d = scratch();
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
-  env = join(d, ".env");
-  writeFileSync(env, `MEDIA_LIBRARY="${lib}"\n`);
+  local = join(d, "settings.yaml");
+  saveLocal({ ...EMPTY, loose: [lib] }, local);
   ctx = {
     key: KEY,
     port: PORT,
     mode: { dev: false },
-    envFile: env,
+    localFile: local,
     jobs: new Jobs(),
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
   };
@@ -76,14 +76,14 @@ const ask = (path: string, init: RequestInit = {}, host = `127.0.0.1:${PORT}`) =
 
 /** What the API answers a call from where the headers say. */
 const from = async (headers: Record<string, string>): Promise<number> =>
-  (await ask("/api/library", { headers })).status;
+  (await ask("/api/mode", { headers })).status;
 
 describe("who it lets in", { tags: ["smoke"] }, () => {
   test("only this machine's browser with the launch's key", async () => {
     const app = appOf(ctx);
     const res = (path: string, headers: Record<string, string>) => app.request(path, { headers });
-    expect((await res("/api/library", { host: "evil.example:5199" })).status).toBe(403);
-    expect((await res("/api/library", { host: `127.0.0.1:${PORT}` })).status).toBe(403);
+    expect((await res("/api/mode", { host: "evil.example:5199" })).status).toBe(403);
+    expect((await res("/api/mode", { host: `127.0.0.1:${PORT}` })).status).toBe(403);
     expect((await res("/?key=other", { host: `127.0.0.1:${PORT}` })).status).toBe(403);
     const opened = await res(`/x?a=1&key=${KEY}`, { host: `localhost:${PORT}` });
     expect(opened.status).toBe(303);
@@ -93,7 +93,7 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     );
     const twice = await res(`//evil.example/?key=${KEY}`, { host: `localhost:${PORT}` });
     expect(twice.headers.get("location")).toBe("/evil.example/");
-    const ok = await ask("/api/library");
+    const ok = await ask("/api/mode");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("x-frame-options")).toBe("DENY");
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
@@ -129,62 +129,17 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
 });
 
 describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
-  test("reads and writes the library, and switches to dev", async () => {
-    expect(await (await ask("/api/library")).json()).toEqual({
-      folders: [lib],
-      timeline: [],
-      gone: [],
-      dev: false,
-    });
-    const heard = vi.fn<(library: unknown) => void>();
-    ctx = { ...ctx, onLibrary: heard };
-    const other = scratch();
-    const put = await ask("/api/library", {
-      method: "PUT",
-      body: JSON.stringify({ folders: [lib, other], timeline: [] }),
-    });
-    expect(put.status).toBe(200);
-    expect(heard).toHaveBeenCalledWith({ folders: [lib, other], timeline: [] });
-    const bad = await ask("/api/library", {
-      method: "PUT",
-      body: JSON.stringify({ folders: "x" }),
-    });
-    expect(bad.status).toBe(400);
-    expect(((await bad.json()) as { error: string }).error).toContain("folders");
-    const missing = await ask("/api/library", {
-      method: "PUT",
-      body: JSON.stringify({ folders: [join(lib, "none")], timeline: [] }),
-    });
-    expect(missing.status).toBe(400);
-    const nested = await ask("/api/library", {
-      method: "PUT",
-      body: JSON.stringify({ folders: [lib, join(lib, "trip")], timeline: [] }),
-    });
-    expect(nested.status).toBe(400);
-    expect(((await nested.json()) as { error: string }).error).toContain("inside");
-    rmSync(other, { recursive: true });
-    expect(((await (await ask("/api/library")).json()) as { gone: string[] }).gone).toEqual([
-      other,
-    ]);
-    expect(((await (await ask("/api/tree")).json()) as unknown[]).length).toBe(1);
+  test("says which host jobs use, and switches to dev", async () => {
+    expect(await (await ask("/api/mode")).json()).toEqual({ dev: false });
     const dev = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
-    expect(((await dev.json()) as { dev: boolean }).dev).toBe(true);
+    expect(await dev.json()).toEqual({ dev: true });
     expect(ctx.mode.dev).toBe(true);
+    const bad = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: "yes" }) });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain("dev");
   });
 
-  test("lists the tree, the items and the galleries", async () => {
-    await photo(join(lib, "trip"), "a.jpg");
-    writeFileSync(join(lib, "notes.txt"), "");
-    mkdirSync(join(lib, ".media-cache"));
-    expect(await (await ask("/api/tree")).json()).toEqual([
-      {
-        root: lib,
-        folders: [
-          { path: lib, name: "", files: 0 },
-          { path: join(lib, "trip"), name: "trip", files: 1 },
-        ],
-      },
-    ]);
+  test("lists the items and the galleries", async () => {
     const items = (await (await ask("/api/items")).json()) as {
       items: unknown[];
       galleries: string[];
@@ -196,18 +151,10 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     );
   });
 
-  test("reads a folder of the library as a job, and serves thumbnails", async () => {
+  test("serves thumbnails of files in its folders only", async () => {
     const a = await photo(join(lib, "trip"), "a.jpg", {
       "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00",
     });
-    const view = await ask(`/api/folder?${new URLSearchParams({ path: lib })}`);
-    expect(view.status).toBe(200);
-    expect(((await view.json()) as { stacks: { id: string }[] }).stacks.map((s) => s.id)).toEqual([
-      a,
-    ]);
-    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Reading pics", state: "done" });
-    expect((await ask(`/api/folder?path=${scratch()}`)).status).toBe(400);
-
     const thumb = await ask(`/api/thumb?${new URLSearchParams({ file: a, size: "thumb" })}`);
     expect(thumb.status).toBe(200);
     expect(thumb.headers.get("content-type")).toBe("image/webp");
@@ -223,6 +170,10 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask(`/api/thumb?${new URLSearchParams({ file: a, size: "huge" })}`)).status).toBe(
       400,
     );
+    const outside = await ask(
+      `/api/thumb?${new URLSearchParams({ file: join(scratch(), "x.jpg"), size: "thumb" })}`,
+    );
+    expect(outside.status).toBe(400);
   });
 
   test("lists and stops jobs, and streams news", async () => {
@@ -281,10 +232,9 @@ describe("choosing folders", { tags: ["smoke"] }, () => {
 });
 
 describe("paths", { tags: ["smoke"] }, () => {
-  test("must be in the library", () => {
-    expect(inLibrary(join(lib, "trip"), env)).toBe(join(lib, "trip"));
-    expect(inLibrary(lib, env)).toBe(lib);
-    expect(() => inLibrary(`${lib}-other`, env)).toThrow(InputError);
-    expect(treeOf(join(lib, "trip"))).toEqual([{ path: join(lib, "trip"), name: "", files: 0 }]);
+  test("must be in a folder the local settings name", () => {
+    expect(inFolders(join(lib, "trip"), local)).toBe(join(lib, "trip"));
+    expect(inFolders(lib, local)).toBe(lib);
+    expect(() => inFolders(`${lib}-other`, local)).toThrow(InputError);
   });
 });

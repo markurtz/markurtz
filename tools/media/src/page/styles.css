@@ -242,12 +242,6 @@ select:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-mark) 35%, transparent);
 }
 
-.app {
-  display: grid;
-  grid-template: "top top top" auto "side middle inspector" 1fr "tray tray tray" auto / 16rem 1fr 21rem;
-  height: 100%;
-}
-
 /* Top bar: the lockup, search, filter, views and the dev switch. Amber while on dev. */
 .top {
   grid-area: top;
@@ -572,7 +566,6 @@ select:focus-visible {
 
 /* Right pane: the picture's card, then a panel per kind of fact, each with Edit. */
 .inspector {
-  grid-area: inspector;
   overflow: auto;
   padding: var(--space-4);
   background: var(--color-surface-sunken);
@@ -955,7 +948,6 @@ legend {
 
 /* Bottom: the activity bar, running jobs with their bars, the last done, and History. */
 .tray {
-  grid-area: tray;
   display: flex;
   gap: var(--space-4);
   align-items: center;

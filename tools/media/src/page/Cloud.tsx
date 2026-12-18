@@ -15,7 +15,7 @@ import type { SyncView } from "../app/cloud.ts";
 import { answer, api } from "./api.ts";
 import "./cloud.css";
 import { label } from "./model.ts";
-import { Drawer, type Toast } from "./Overlays.tsx";
+import { Drawer, type Toast } from "./shared/Overlays.tsx";
 
 /** Says how a job went, in a toast. */
 type Tell = (toast: Omit<Toast, "id">) => void;
@@ -299,52 +299,15 @@ export const SendDrawer = (props: {
     staleTime: 0,
     gcTime: 0,
   });
-  const settings = usePreview(props.onTell);
   const files = plan.data?.plan.items.reduce(
     (n, p) => n + (p.counts.new ?? 0) + (p.counts["re-edited"] ?? 0) + (p.counts.repaired ?? 0),
     0,
   );
   const blocked = plan.data?.plan.items.every((p) => p.kind === "item" && p.blocked);
-  const { to, select } = asked;
   return (
     <Drawer label="Send to the cloud" onClose={props.onClose}>
       <div className="cloud-body">
         <SendForm asked={asked} onAsk={setAsked} />
-        {to !== undefined && (
-          <div className="cloud-actions">
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              disabled={settings.busy}
-              onClick={() =>
-                settings.ask(async () => {
-                  const kept = await answer(
-                    api.folders.settings.$post({
-                      json: {
-                        folder: props.folder,
-                        to: [{ item: to, ...(select === undefined ? {} : { select }) }],
-                      },
-                    }),
-                  );
-                  return {
-                    kept,
-                    body: (
-                      <p>
-                        From now on this folder goes to {to}
-                        {select === undefined ? "" : `, picked by ${select}`}.
-                      </p>
-                    ),
-                    label: "Save",
-                    done: "Folder settings saved",
-                  };
-                })
-              }
-            >
-              Always send this folder there…
-            </button>
-          </div>
-        )}
-        {settings.view}
         {plan.isPending ? (
           <p className="muted">Working out what goes…</p>
         ) : plan.error ? (

@@ -6,9 +6,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Previewed, Written } from "../../../src/page/api.ts";
-import { Review } from "../../../src/page/Review.tsx";
-import { type Call, fakeBrowser, type Routes, show, tidyPage } from "../../helpers/page.ts";
+import type { Previewed, Written } from "../../../../src/page/api.ts";
+import { Review } from "../../../../src/page/shared/Review.tsx";
+import { type Call, fakeBrowser, type Routes, show, tidyPage } from "../../../helpers/page.ts";
 
 afterEach(tidyPage);
 

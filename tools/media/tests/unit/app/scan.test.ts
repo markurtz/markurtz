@@ -12,7 +12,7 @@ import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/
 import { readRecord, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { SETTINGS_FILE } from "../../../src/sync/settings.ts";
+import type { Route, Routes } from "../../../src/sync/settings.ts";
 import {
   CAMERA,
   fakePdftoppm,
@@ -25,6 +25,12 @@ import {
 } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { syncNow } from "../../helpers/sync.ts";
+
+/** Routes that send one folder's files where the list says, and every other folder nowhere. */
+const only =
+  (folder: string, ...to: Route[]): Routes =>
+  (dir) =>
+    dir === folder ? to : [];
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);
@@ -139,8 +145,8 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       "ExifIFD:DateTimeOriginal": "2024:12:29 08:00:00",
     });
     pdf(d, "notes.pdf");
-    writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n`);
-    const view = await scanFolder(scanner(), root, [root]);
+    const routes = only(d, { item: ANT, skip: [] });
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
     expect(view.problems).toEqual(["originals/IMG_9.CR3: a RAW with no export"]);
     expect(statuses(view)).toEqual({
       "a.jpg": ["public"],
@@ -174,21 +180,20 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       ...(readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>),
       draft: true,
     });
-    expect(statuses(await scanFolder(scanner(), root, [root]))["a.jpg"]).toEqual(["draft"]);
+    expect(statuses(await scanFolder(scanner(), root, [root], {}, routes))["a.jpg"]).toEqual([
+      "draft",
+    ]);
   });
 
   test("with a client gallery, by its gallery.json", async () => {
     const d = join(scratch(), "Lee party");
     mkdirSync(d);
-    writeFileSync(
-      join(d, SETTINGS_FILE),
-      `to:\n  - item: ${LEE}\n    select: 3+ stars\nskip:\n  - P6.jpg\n`,
-    );
+    const routes = only(d, { item: LEE, select: "3+ stars", skip: ["P6.jpg"] });
     await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
     await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#222222" });
     await photo(d, "p3.jpg", good("2026:06:14 20:00:00"), { color: "#333333" });
     await photo(d, "p4.jpg", good("2026:06:14 21:00:00"), { color: "#444444" });
-    await syncNow([d]);
+    await syncNow([d], { routes });
     await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#aaaaaa" });
     await photo(d, "p3.jpg", good("2026:06:14 20:00:00", { "XMP-xmp:Rating": 1 }), {
       color: "#333333",
@@ -200,7 +205,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     await photo(d, "p7.jpg", { "XMP-xmp:Rating": 5 }, { color: "#777777" });
     pdf(d, "menu.pdf");
-    const view = await scanFolder(scanner(galleryReader(false)), d, [d]);
+    const view = await scanFolder(scanner(galleryReader(false)), d, [d], {}, routes);
     expect(statuses(view)).toEqual({
       "p1.jpg": ["client"],
       "p2.jpg": ["changed"],
@@ -219,14 +224,12 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("tell what keeps them from being worked out", async () => {
     const d = scratch();
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"));
-    writeFileSync(join(d, SETTINGS_FILE), `to:\n  - item: ${ANT}\n  - item: ${LEE}\n`);
     const failing = scanner(() => Promise.reject(new Error("no bucket")));
-    expect((await scanFolder(failing, d, [d])).problems).toEqual([
+    const routes = only(d, { item: ANT, skip: [] }, { item: LEE, skip: [] });
+    expect((await scanFolder(failing, d, [d], {}, routes)).problems).toEqual([
       `${ANT} has no record yet: make the item first`,
       `${LEE}: no bucket`,
     ]);
-    writeFileSync(join(d, SETTINGS_FILE), "to: nowhere\n");
-    expect((await scanFolder(failing, d, [d])).problems[0]).toContain(SETTINGS_FILE);
   });
 
   test("put the most urgent first", () => {

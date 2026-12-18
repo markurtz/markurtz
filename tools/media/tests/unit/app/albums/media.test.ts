@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// An album's media: the cloud's entries merged with its folders' files, each saying where it is
+// and how the next Sync changes it. On a scratch copy of the site, with a local host.
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import type { Gallery } from "@markurtz/media-contract/gallery";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { checkLocal } from "../../../../src/app/albums/local.ts";
+import { albumMedia, photoFacts, recordFacts } from "../../../../src/app/albums/media.ts";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import type { Scanner } from "../../../../src/app/scan.ts";
+import { allRecords, readRecord } from "../../../../src/catalog/records.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { photo, scratch, type Tags } from "../../../helpers/media.ts";
+import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { syncNow } from "../../../helpers/sync.ts";
+
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const ANT = "studio/albums/antarctica";
+const LEE = "studio/clients/lee-party";
+
+/** A picture's facts as a good export has them. */
+const good = (when: string, extra: Tags = {}): Tags => ({
+  "ExifIFD:DateTimeOriginal": when,
+  "ExifIFD:OffsetTimeOriginal": "-03:00",
+  "XMP-photoshop:City": "Ushuaia",
+  "XMP-photoshop:Country": "Argentina",
+  "XMP-iptcCore:CountryCode": "AR",
+  "XMP-iptcCore:AltTextAccessibility": "A penguin",
+  "XMP-xmp:Rating": 4,
+  ...extra,
+});
+
+let site = "";
+
+beforeEach(() => {
+  site = siteCopy();
+  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("CI", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** The app's reader, with these client galleries. */
+const scanner = (galleries: Record<string, Gallery> = {}): Scanner => ({
+  tool,
+  places: new Gazetteer(tool),
+  probe,
+  gallery: (id) => Promise.resolve(galleries[id]),
+});
+
+/** Where an album's cloud side comes from, now. */
+const side = (s: Scanner) => ({ records: allRecords(), gallery: s.gallery });
+
+/** Each picture's name, where it is, and its mark. */
+const shown = (pictures: readonly { id: string; where: string; mark?: string }[]) =>
+  pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.where, p.mark]);
+
+describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("merges the record's files with its folders', by fingerprint", async () => {
+    const d = scratch();
+    putRecord(site, ANT, { kind: "album" });
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    await photo(d, "z.jpg", good("2024:12:28 12:00:00"), { color: "#333333" });
+    await syncNow([d], { to: ANT });
+    // a re-edited, b gone from the folder (only the cloud has it), c new, z renamed.
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
+    rmSync(join(d, "b.jpg"));
+    rmSync(join(d, "z.jpg"));
+    await photo(d, "renamed.jpg", good("2024:12:28 12:00:00"), { color: "#333333" });
+    await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#444444" });
+    const local = checkLocal({ albums: { [ANT]: [{ path: d }, { path: "/drive/gone" }] } });
+    const s = scanner();
+    const media = await albumMedia(s, local, ANT, side(s));
+    expect(shown(media.pictures)).toEqual([
+      ["a.jpg", "both", "changed"],
+      [`${ANT.slice(ANT.lastIndexOf("/") + 1)}#2`, "cloud", undefined],
+      ["c.jpg", "local", "new"],
+      // Matched by its pixels; the new name is a change for Sync to send.
+      ["renamed.jpg", "both", "changed"],
+    ]);
+    const cloudOnly = media.pictures[1];
+    expect(cloudOnly?.cloud).toMatchObject({ ref: { album: ANT, entry: "2" }, name: "b.jpg" });
+    expect(cloudOnly?.facts).toMatchObject({
+      taken: "2024-12-28 10:00:00",
+      zone: "-03:00",
+      town: "Ushuaia",
+      country: "Argentina",
+      countryCode: "AR",
+      alt: "A penguin",
+    });
+    expect(cloudOnly?.day).toBe("2024-12-28");
+    expect(cloudOnly).not.toHaveProperty("stack");
+    expect(media.pictures[0]?.stack?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(media.absent).toEqual([{ to: ANT, name: "b.jpg" }]);
+    expect(media.offline).toEqual(["/drive/gone"]);
+    expect(media.attention).toBe(2);
+
+    // The same folder Local only: every picture here, with no marks.
+    const loose = await albumMedia(s, checkLocal({ loose: [d] }), d, side(s));
+    expect(shown(loose.pictures)).toEqual([
+      ["a.jpg", "local", undefined],
+      ["c.jpg", "local", undefined],
+      ["renamed.jpg", "local", undefined],
+    ]);
+    expect(loose.attention).toBe(0);
+
+    // An album no folder feeds: all of it from the cloud, drafts marked.
+    const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
+    putRecord(site, ANT, { ...record, draft: true });
+    const cloud = await albumMedia(s, checkLocal({}), ANT, side(s));
+    expect(cloud.pictures.map((p) => [p.where, p.cloud?.draft])).toEqual([
+      ["cloud", true],
+      ["cloud", true],
+      ["cloud", true],
+    ]);
+  });
+
+  test("merges a client gallery's photos, a film among them", async () => {
+    const d = scratch();
+    await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
+    const s0 = scanner();
+    const first = await albumMedia(
+      s0,
+      checkLocal({ albums: { [LEE]: [{ path: d }] } }),
+      LEE,
+      side(s0),
+    );
+    const fp = first.pictures[0]?.stack?.fingerprint as string;
+    const gallery = {
+      id: "lee-party",
+      photos: [
+        { id: "p1", fp, file: "P1.JPG", taken: "2026-06-14T18:00:00", w: 4, h: 3 },
+        {
+          id: "v1",
+          file: "dance.mp4",
+          taken: "2026-06-14T19:00:00",
+          w: 1920,
+          h: 1080,
+          film: { copies: [1080], duration: "0:10" },
+          who: ["Lee family|Lee"],
+          where: "Austin",
+        },
+        { id: "p2", file: "p2.jpg", taken: "", w: 4, h: 3 },
+        { id: "p3", file: "p3.jpg", taken: "", w: 4, h: 3 },
+        { id: "v0", file: "v0.jpg", taken: "2026-06-14T19:00:00", w: 4, h: 3 },
+      ],
+    } as unknown as Gallery;
+    const s = scanner({ "lee-party": gallery });
+    const media = await albumMedia(
+      s,
+      checkLocal({ albums: { [LEE]: [{ path: d }] } }),
+      LEE,
+      side(s),
+    );
+    expect(media.pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.where])).toEqual([
+      ["p1.jpg", "both"],
+      ["lee-party#v0", "cloud"],
+      ["lee-party#v1", "cloud"],
+      ["lee-party#p2", "cloud"],
+      ["lee-party#p3", "cloud"],
+    ]);
+    expect(media.pictures[2]?.cloud).toEqual({
+      ref: { album: LEE, entry: "v1" },
+      name: "dance.mp4",
+      kind: "video",
+      width: 1920,
+      height: 1080,
+    });
+    expect(media.pictures[2]?.facts).toMatchObject({ who: ["Lee family|Lee"], town: "Austin" });
+    expect(media.pictures[3]).not.toHaveProperty("day");
+  });
+
+  test("an album with no record yet has no cloud side", async () => {
+    const s = scanner();
+    const media = await albumMedia(s, checkLocal({}), "studio/albums/not-yet", side(s));
+    expect(media.pictures).toEqual([]);
+  });
+
+  test("stops between folders", async () => {
+    const stop = new AbortController();
+    stop.abort(new Error("stopped"));
+    const s = scanner();
+    await expect(
+      albumMedia(s, checkLocal({ loose: [scratch()] }), "/x", side(s), { signal: stop.signal }),
+    ).resolves.toMatchObject({ pictures: [] });
+    await expect(
+      albumMedia(s, checkLocal({ loose: [scratch()] }), scratch(), side(s), {
+        signal: stop.signal,
+      }),
+    ).rejects.toThrow("stopped");
+  });
+});
+
+describe("the cloud's facts", { tags: ["smoke"] }, () => {
+  test("come from a record's file, with no exact spot", () => {
+    expect(
+      recordFacts(
+        imageEntry(1, {
+          taken: "2024-12-28T09:00:00",
+          title: "Ice",
+          headline: "Ice!",
+          caption: "Cold",
+          creator: "Mark Kurtz",
+          credit: "Photo by Mark",
+          copyright: "© 2024",
+          release: "not needed",
+          place: { town: "Ushuaia", state: "TdF", pin: [-54.8, -68.3] },
+          tags: { who: ["Family|Ana", "Family|Ben"], scene: ["Ice"] },
+        }) as never,
+      ),
+    ).toEqual({
+      taken: "2024-12-28 09:00:00",
+      town: "Ushuaia",
+      state: "TdF",
+      title: "Ice",
+      headline: "Ice!",
+      caption: "Cold",
+      alt: "A penguin on a rock",
+      creator: "Mark Kurtz",
+      credit: "Photo by Mark",
+      copyright: "© 2024",
+      release: "not needed",
+      who: ["Family|Ana", "Family|Ben"],
+      what: [],
+      scene: ["Ice"],
+      keywords: [],
+    });
+    expect(photoFacts({ id: "p", taken: "", w: 1, h: 1 } as never)).toEqual({
+      who: [],
+      what: [],
+      scene: [],
+      keywords: [],
+    });
+  });
+});
