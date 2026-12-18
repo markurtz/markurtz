@@ -8,7 +8,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { setChange } from "../../../../src/page/changes/model.ts";
-import { openKept, server, withChanges } from "../../../helpers/changes.ts";
+import { nothingTakes, openKept, server, withChanges } from "../../../helpers/changes.ts";
 import { ANT, TRIP_MEDIA } from "../../../helpers/page.ts";
 import { tile, useWindow, win } from "../../../helpers/window.ts";
 
@@ -77,8 +77,9 @@ describe("one picture", { tags: ["smoke"] }, () => {
 
   test("a picture nothing takes says so", async () => {
     withChanges();
-    await openKept();
-    fireEvent.click(tile("f.jpg"));
+    const f = nothingTakes("f.jpg");
+    const store = await openKept();
+    act(() => store.pick(f.id));
     expect(within(panel()).getByText("No item or gallery takes it.")).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });

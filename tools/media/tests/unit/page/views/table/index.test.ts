@@ -8,7 +8,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Store } from "../../../../../src/page/store/store.ts";
 import { LAYOUT_KEY } from "../../../../../src/page/views/table/columns.ts";
-import { openKept, withChanges } from "../../../../helpers/changes.ts";
+import { nothingTakes, openKept, withChanges } from "../../../../helpers/changes.ts";
 import { ANT } from "../../../../helpers/page.ts";
 import { press, useWindow, win, withEdits } from "../../../../helpers/window.ts";
 
@@ -52,6 +52,13 @@ const paste = (text: string, on: HTMLElement = grid()): void => {
 const titles = (store: Store): string[] => store.get().changes.map((c) => c.title);
 
 describe("the rows", { tags: ["smoke"] }, () => {
+  test("a picture nothing takes has no status", async () => {
+    const f = nothingTakes("f.jpg");
+    const store = await openTable();
+    act(() => store.setFilter({ only: [f.id] }));
+    expect(cell("f.jpg", "status").textContent).toBe("");
+  });
+
   test("list the pictures, their places and where they are; a click picks one", async () => {
     const store = await openTable();
     expect(within(grid()).getAllByRole("row")).toHaveLength(8);
@@ -62,7 +69,7 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(within(grid()).getAllByText("Public").length).toBeGreaterThan(0);
     expect(cell("a.jpg", "thumb").querySelector("img")).toBeTruthy();
     expect(cell("IMG_9.jpg", "status").textContent).toBe("Public");
-    expect(cell("f.jpg", "status").textContent).toBe("");
+    expect(cell("f.jpg", "status").textContent).toBe("Ready");
   });
 });
 
