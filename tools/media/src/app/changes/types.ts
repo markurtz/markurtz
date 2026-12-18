@@ -33,5 +33,16 @@ export interface Collected {
   readonly kept: readonly KeptMark[];
 }
 
+/**
+ * What was collected, with a stamp of the file it was read from: a write must name the stamp it
+ * was made from, so one window can't write over what another kept since.
+ */
+export interface Stamped extends Collected {
+  readonly stamp: string;
+}
+
+/** The words a refused write starts with, so the page knows to read again and merge. */
+export const STALE = "the changes were kept from another window since";
+
 /** Nothing collected. */
 export const NOTHING: Collected = { changes: [], verdicts: {}, kept: [] };

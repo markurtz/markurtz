@@ -24,6 +24,8 @@ import type {
   PictureRef,
   Verdict,
 } from "../api.ts";
+import { RELEASES } from "@markurtz/media-contract/tags";
+import { normalZone, parseStamp } from "../../meta/times.ts";
 import type { Source } from "../shared/marks.tsx";
 import { nameOf, refersTo, refOf } from "../store/media.ts";
 
@@ -192,6 +194,35 @@ export const factName = (fact: string): string =>
   FACT_WORDS[fact] ?? fact.charAt(0).toUpperCase() + fact.slice(1);
 
 /**
+ * What is wrong with a value typed for a fact, as the files' writer would refuse it; nothing for
+ * a value it takes. Empty clears the fact, and tags take anything.
+ */
+export const checkValue = (fact: string, text: string): string | undefined => {
+  const v = text.trim();
+  if (!v || isTagFact(fact)) return undefined;
+  if (fact === "taken" && !parseStamp(v))
+    return `${factName(fact)} "${v}" is not a time such as 2024-12-24 10:00:00`;
+  if (fact === "zone" && !normalZone(v))
+    return `${factName(fact)} "${v}" is not a zone such as -03:00`;
+  if (fact === "rating" && !/^[0-5]$/.test(v)) return `Rating "${v}" is not 0 to 5 stars`;
+  if (fact === "lat" || fact === "lon") {
+    const limit = fact === "lat" ? 90 : 180;
+    const n = Number(v);
+    if (!Number.isFinite(n) || Math.abs(n) > limit)
+      return `${factName(fact)} "${v}" is not a number from -${limit} to ${limit}`;
+  }
+  if (fact === "release" && !(RELEASES as readonly string[]).includes(v.toLowerCase()))
+    return `Release "${v}" is not one of ${RELEASES.join(", ")}`;
+  return undefined;
+};
+
+/** What is wrong with a change's values, if anything. */
+export const problemOf = (change: Change): string | undefined =>
+  Object.entries(change.set)
+    .map(([fact, v]) => (typeof v === "string" ? checkValue(fact, v) : undefined))
+    .find((p) => p !== undefined);
+
+/**
  * The change that sets a fact on some pictures, or none when they all have that value already.
  * Setting the same fact on the same pictures again replaces it.
  */
@@ -356,29 +387,35 @@ export const conflictsOf = (changes: readonly Change[], pictures: readonly Pictu
     }),
   );
 
-/** The file edits the one review asks for, and the pictures it leaves to the cloud. */
+/** The file edits the one review asks for, and what it leaves out. */
 export interface ReviewPlan {
   readonly edits: FileEdit[];
   /** Pictures only the cloud has, which cloud editing writes. */
   readonly cloud: Picture[];
   /** The changes it writes. */
   readonly changes: Change[];
+  /** Ready changes left out for a value the files can't take, each with why. */
+  readonly bad: readonly { readonly change: Change; readonly problem: string }[];
 }
 
-/** A tag group's value as the file edit sets it: tags split by `;`. */
-const editText = (fact: string, v: FactValue): string =>
-  isTagFact(fact) ? (v as readonly string[]).join("; ") : (v as string);
-
 /**
- * The edits that write the ready changes to the pictures' files: one edit a picture, each change
- * made in the order collected. A picture only the cloud has is left for cloud editing; one not in
- * this album waits.
+ * The edits that write the ready changes to the pictures' files: one edit a picture, with each
+ * fact it touches set to the value the changes leave it, as the window shows it. A tag group is
+ * sent whole, never as tags added and taken off, so the order the changes were made in decides
+ * it, as it does on screen. A picture only the cloud has is left for cloud editing; one not in
+ * this album waits; a change with a value the files can't take waits, named.
  */
 export const reviewPlan = (
   collected: Pick<Collected, "changes" | "verdicts">,
   pictures: readonly Picture[],
 ): ReviewPlan => {
-  const ready = collected.changes.filter((c) => isReady(c, collected.verdicts));
+  const bad: { change: Change; problem: string }[] = [];
+  const ready = collected.changes.filter((c) => {
+    if (!isReady(c, collected.verdicts)) return false;
+    const problem = problemOf(c);
+    if (problem) bad.push({ change: c, problem });
+    return !problem;
+  });
   const edits: FileEdit[] = [];
   const cloud = new Set<Picture>();
   for (const p of pictures) {
@@ -389,36 +426,17 @@ export const reviewPlan = (
       continue;
     }
     const set: Partial<Record<Fact, string>> = {};
-    const clear = new Set<Fact>();
-    const add = new Set<string>();
-    const remove = new Set<string>();
-    for (const c of own) {
-      for (const [fact, v] of Object.entries(c.set) as [Fact, FactValue][]) {
-        const text = editText(fact, v);
-        if (text) {
-          set[fact] = text;
-          clear.delete(fact);
-        } else {
-          delete set[fact];
-          clear.add(fact);
-        }
-      }
-      for (const t of c.remove) {
-        add.delete(t);
-        remove.add(t);
-      }
-      for (const t of c.add) {
-        remove.delete(t);
-        add.add(t);
-      }
+    const clear: Fact[] = [];
+    for (const [fact, v] of Object.entries(applied(p, own).values) as [Fact, FactValue][]) {
+      const text = textOf(v);
+      if (text) set[fact] = text;
+      else clear.push(fact);
     }
     edits.push({
       files: p.stack.files.map((f) => f.file),
       ...(Object.keys(set).length ? { set } : {}),
-      ...(clear.size ? { clear: [...clear] } : {}),
-      ...(add.size ? { add: [...add] } : {}),
-      ...(remove.size ? { remove: [...remove] } : {}),
+      ...(clear.length ? { clear } : {}),
     });
   }
-  return { edits, cloud: [...cloud], changes: ready };
+  return { edits, cloud: [...cloud], changes: ready, bad };
 };

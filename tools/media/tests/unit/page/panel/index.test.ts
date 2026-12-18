@@ -8,11 +8,18 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { setChange } from "../../../../src/page/changes/model.ts";
-import { nothingTakes, openKept, server, withChanges } from "../../../helpers/changes.ts";
+import {
+  nothingTakes,
+  openKept,
+  server,
+  withChanges,
+  useSettledSaves,
+} from "../../../helpers/changes.ts";
 import { ANT, TRIP_MEDIA } from "../../../helpers/page.ts";
 import { tile, useWindow, win } from "../../../helpers/window.ts";
 
 useWindow();
+useSettledSaves();
 
 const [A, B] = TRIP_MEDIA.pictures as [Picture, Picture];
 
@@ -108,6 +115,12 @@ describe("one picture", { tags: ["smoke"] }, () => {
     type("Alt text", "A penguin");
     expect(store.get().changes.map((c) => c.title)).not.toContain("Alt text: A seal for a.jpg");
     await waitFor(() => expect(server.kept.changes).toHaveLength(3));
+    // A value the files can't take is refused at once, named by the picture.
+    type("Taken", "soon");
+    expect(
+      await screen.findByText('a.jpg: Taken "soon" is not a time such as 2024-12-24 10:00:00.'),
+    ).toBeTruthy();
+    expect(store.get().changes).toHaveLength(3);
   });
 
   test("tags: none, one or many in each group, added and taken off", async () => {

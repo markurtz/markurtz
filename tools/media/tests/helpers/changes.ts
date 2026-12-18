@@ -8,9 +8,10 @@
  * @module
  */
 
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
+import { STALE } from "../../src/app/changes/types.ts";
 import type { Collected, Picture, Stack } from "../../src/page/api.ts";
 import { ChangesKeeper } from "../../src/page/changes/index.tsx";
 import { ShellContext, type ShellServices } from "../../src/page/shell/context.ts";
@@ -19,19 +20,36 @@ import type { Store } from "../../src/page/store/store.ts";
 import { ANT, showWith, testStore, TRIP_MEDIA } from "./page.ts";
 import { tile, win } from "./window.ts";
 
-/** What the stand-in server keeps of the changes now. */
-export const server: { kept: Collected } = { kept: { changes: [], verdicts: {}, kept: [] } };
+/** What the stand-in server keeps of the changes now, and its stamp (counted up each write). */
+export const server: { kept: Collected; stamp: number } = {
+  kept: { changes: [], verdicts: {}, kept: [] },
+  stamp: 0,
+};
 
-/** Routes that keep the changes, starting from what is given. */
+/** Routes that keep the changes, starting from what is given; a write from an old stamp fails. */
 export const withChanges = (start: Partial<Collected> = {}): void => {
   lent.review.mockReset();
   lent.tell.mockReset();
   server.kept = { changes: [], verdicts: {}, kept: [], ...start };
-  win.routes["GET /changes"] = () => [200, server.kept];
+  server.stamp = 0;
+  win.routes["GET /changes"] = () => [200, { ...server.kept, stamp: String(server.stamp) }];
   win.routes["PUT /changes"] = ({ body }) => {
-    server.kept = body as Collected;
-    return [200, server.kept];
+    const { stamp, ...kept } = body as Collected & { stamp: string };
+    if (stamp !== String(server.stamp)) return [400, { error: `${STALE}: read them again` }];
+    server.kept = kept;
+    server.stamp += 1;
+    return [200, { ...kept, stamp: String(server.stamp) }];
   };
+};
+
+/**
+ * Lets the saves a test set going finish before the window is taken down, so none lands on the
+ * next test's server. Call after `useWindow()`: hooks after a test run last first.
+ */
+export const useSettledSaves = (): void => {
+  afterEach(async () => {
+    await act(() => new Promise((done) => setTimeout(done, 60)));
+  });
 };
 
 /** What the parts outside the window's own frame are lent: the review and toasts, as spies. */

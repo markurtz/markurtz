@@ -327,7 +327,8 @@ export const editApiOf = (ctx: AppContext) => {
         );
         const plan = await ctx.jobs.run(
           `Previewing: ${title}`,
-          () => planEdits(tool, asked),
+          // A value the files can't take is named by its picture's file.
+          () => planEdits(tool, asked, (_n, e) => basename(e.files[0] as string)),
           c.req.raw.signal,
         );
         const preview = await writeEdits(tool, plan, { dryRun: true });
