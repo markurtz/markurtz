@@ -500,6 +500,12 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       `${ANT}'s record changed while its copies were stamped: preview it again`,
     );
     expect(readRecord(ANT)?.files[0]?.title).toBeUndefined();
+    // Stamping again checks the same.
+    await trip();
+    await expect(stampAgain(ANT, ["1"], busy)).rejects.toThrow(
+      `${ANT}'s record changed while its copies were stamped: stamp them again`,
+    );
+    expect(readRecord(ANT)?.files[0]?.version).toBe("0123abcd");
   });
 
   test("leaves a record file as it was when its facts go round unchanged", async () => {

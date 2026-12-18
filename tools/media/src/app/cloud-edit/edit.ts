@@ -654,7 +654,13 @@ export const stampAgain = async (
   const record = readRecord(album);
   if (!record) throw new InputError(`${album} has no record, so nothing of it is in the cloud`);
   const files = record.files.filter((f) => entries.includes(String(f.n)));
+  const was = JSON.stringify(record);
   const stamp = await stampCopies(album, files, place, job);
+  // Stamping a film can take minutes: a record changed meanwhile isn't written over.
+  if (JSON.stringify(readRecord(album)) !== was)
+    throw new InputError(
+      `${album}'s record changed while its copies were stamped: stamp them again`,
+    );
   if (stamp.versions.size)
     writeRecord(
       album,
