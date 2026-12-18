@@ -198,40 +198,53 @@ describe("the changes", { tags: ["sanity"] }, () => {
     expect(screen.queryByRole("dialog", { name: /In the cloud/ })).toBeNull();
   });
 
-  test("offers the cloud's edits back as changes once their folder is here", async () => {
-    let dropped = 0;
+  test("offers the cloud's edits back, keeping them waiting till written or dropped", async () => {
+    const drops: string[][] = [];
     win.routes["GET /cloud-edit/waiting"] = () => [
       200,
-      dropped ? [made("w2", "9")] : [made("w1", "a"), made("w2", "9")],
+      drops.length ? [made("w2", "9")] : [made("w1", "a"), made("w2", "9")],
     ];
     win.routes["POST /cloud-edit/waiting/drop"] = ({ body }) => {
-      dropped += 1;
-      return dropped === 1
-        ? [400, { error: "the album's history can't be written" }]
-        : [200, { dropped: (body as { ids: string[] }).ids.length }];
+      drops.push((body as { ids: string[] }).ids);
+      return [200, { dropped: (body as { ids: string[] }).ids.length }];
     };
     const store = await open();
     const listed = drawer("Changes");
     expect(await within(listed).findByRole("heading", { name: "Made in the cloud" })).toBeTruthy();
     expect(within(listed).getByText("1 wait for their folder to be here.")).toBeTruthy();
     fireEvent.click(within(listed).getByRole("button", { name: "Write back 1 to files" }));
-    expect(await within(listed).findByText("the album's history can't be written")).toBeTruthy();
-    fireEvent.click(within(listed).getByRole("button", { name: "Write back 1 to files" }));
-    await waitFor(() => expect(store.get().changes).toHaveLength(1));
     expect(store.get().changes[0]).toMatchObject({
       id: "w1",
       reason: "made in the cloud",
       targets: [{ ref: { files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"] } }],
     });
-    expect(await within(listed).findByText("· made in the cloud")).toBeTruthy();
+    // Offered, it stays waiting, so Sync keeps holding the picture, till the review writes it.
     expect(
-      within(listed).getByText(
-        "Dropping it puts the files' value back on the site at the next Sync.",
-      ),
+      await within(listed).findByText(/1 in the review above: they stay waiting till it writes/),
     ).toBeTruthy();
-    await waitFor(() =>
-      expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull(),
-    );
+    expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull();
+    expect(drops).toEqual([]);
+    // Dropped from the changes, the files' value stands: it leaves the waiting list.
+    act(() => store.dropChange("w1"));
+    await waitFor(() => expect(drops).toEqual([["w1"]]));
+    await waitFor(() => expect(within(listed).queryByText(/in the review above/)).toBeNull());
+  });
+
+  test("lets an edit go once the files hold it, and says when it can't", async () => {
+    let drops = 0;
+    win.routes["GET /cloud-edit/waiting"] = () => [
+      200,
+      [{ ...made("w3", "a"), set: { title: "Title of a.jpg" } }],
+    ];
+    win.routes["POST /cloud-edit/waiting/drop"] = () => {
+      drops += 1;
+      return [400, { error: "the album's history can't be written" }];
+    };
+    await open();
+    const listed = drawer("Changes");
+    expect(await within(listed).findByText("the album's history can't be written")).toBeTruthy();
+    expect(drops).toBe(1);
+    expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull();
   });
 
   test("says when the waiting edits can't be read", async () => {
