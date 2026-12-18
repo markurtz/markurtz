@@ -24,6 +24,9 @@ import { probe } from "../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 
+/** An album the whole test library is attached to, so the app reads it. */
+const WHOLE = "studio/albums/library";
+
 const KEY = "launch-key";
 const PORT = 5199;
 const caches = new Caches();
@@ -45,7 +48,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, loose: [lib] }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,

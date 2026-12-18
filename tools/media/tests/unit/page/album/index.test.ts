@@ -6,7 +6,7 @@
 // album's parts (Status, Folders, Details, Links, Upkeep, Delete), and its folded rail.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { ALBUMS, ANT, change, TRIP_ALBUM } from "../../../helpers/page.ts";
+import { ALBUMS, ANT, BENCH, change, TRIP_ALBUM } from "../../../helpers/page.ts";
 import { albumColumnRoutes, ran } from "../../../helpers/albums.ts";
 import { count, open, press, tile, useWindow, win } from "../../../helpers/window.ts";
 
@@ -111,7 +111,7 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     const del = screen.getByRole("dialog", { name: "Delete Antarctica" });
     expect(await within(del).findByText("The site's file src/content/media/x.yaml")).toBeTruthy();
     expect(within(del).getByText("2 files on the host, deleted at the next clean-up")).toBeTruthy();
-    expect(within(del).getByText("trip goes back to Local only")).toBeTruthy();
+    expect(within(del).getByText("trip, no longer attached (its files stay)")).toBeTruthy();
     const go = within(del).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     fireEvent.change(within(del).getByRole("textbox"), { target: { value: ANT } });
@@ -125,7 +125,7 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     expect(store.get().album).toBe("studio/clients/lee");
   });
 
-  test("a draft is put live; a Local only folder is forgotten; a dialog closes unused", async () => {
+  test("a draft is put live; a gallery is deleted with its links; a dialog closes unused", async () => {
     win.routes["GET /albums"] = () => [
       200,
       { albums: [{ ...ALBUMS[0], draft: true }, ...ALBUMS.slice(1)], problems: [] },
@@ -153,12 +153,12 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
       await within(live).findByText("It shows on the site after the next deploy."),
     ).toBeTruthy();
     fireEvent.click(within(live).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(await within(picker()).findByRole("button", { name: "More for loose" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Forget…" }));
-    const forget = screen.getByRole("dialog", { name: "Delete loose" });
+    fireEvent.click(await within(picker()).findByRole("button", { name: "More for Lee" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const forget = screen.getByRole("dialog", { name: "Delete Lee" });
     expect(await within(forget).findByText("Its 1 links, revoked")).toBeTruthy();
     forget.dispatchEvent(new Event("close"));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete loose" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete Lee" })).toBeNull());
   });
 
   test("New makes an album, with its folders, and opens it", async () => {
@@ -224,29 +224,12 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     expect(sent("/albums/new")).toEqual({ kind: "gallery", title: "Lee", folders: [] });
   });
 
-  test("New among the Local only folders adds folders from the picker", async () => {
+  test("lists an item nothing has been sent for, with nothing to rename, switch or delete", async () => {
     await open();
-    fireEvent.click(await within(picker()).findByRole("button", { name: "New in Local only" }));
-    await waitFor(() =>
-      expect(sent("/local")).toEqual({
-        local: expect.objectContaining({ loose: ["/pics/loose", "/pics/new"] }),
-        stamp: "s1",
-      }),
-    );
-    expect(await screen.findByText("Added /pics/new")).toBeTruthy();
-    // Several at once, or none when the picker was cancelled.
-    win.routes["POST /pick-folders"] = () => [200, { paths: ["/a", "/b"] }];
-    fireEvent.click(await within(picker()).findByRole("button", { name: "New in Local only" }));
-    expect(await screen.findByText("Added 2 folders")).toBeTruthy();
-    win.routes["POST /pick-folders"] = () => [200, { paths: [] }];
-    const puts = win.calls.filter((c) => c.path === "/local" && c.method === "PUT").length;
-    fireEvent.click(await within(picker()).findByRole("button", { name: "New in Local only" }));
-    await waitFor(() => expect(win.calls.at(-1)?.path).toBe("/pick-folders"));
-    expect(win.calls.filter((c) => c.path === "/local" && c.method === "PUT")).toHaveLength(puts);
-    win.routes["POST /pick-folders"] = () => [200, { paths: ["/c"] }];
-    win.routes["PUT /local"] = () => [400, { error: "the local settings changed" }];
-    fireEvent.click(await within(picker()).findByRole("button", { name: "New in Local only" }));
-    expect(await screen.findByText("the local settings changed")).toBeTruthy();
+    fireEvent.click(await within(picker()).findByRole("button", { name: "More for Bench" }));
+    expect(screen.getByRole("menuitem", { name: "Open" })).toBeTruthy();
+    for (const name of ["Rename…", "Put live…", "Make a draft…", "Delete…"])
+      expect(screen.queryByRole("menuitem", { name })).toBeNull();
   });
 });
 
@@ -331,7 +314,6 @@ describe("the album", { tags: ["smoke"] }, () => {
       expect(sent("/local")).toMatchObject({
         local: {
           albums: { [ANT]: [{ path: "/pics/trip" }] },
-          loose: ["/pics/loose", "/drive/trip"],
         },
       }),
     );
@@ -469,6 +451,13 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.error(cover);
     expect(cover.hidden).toBe(true);
   });
+
+  test("folded with no album picked, the rail has no Sync", async () => {
+    await open(null);
+    press("[");
+    const rail = document.querySelector(".album-rail") as HTMLElement;
+    expect(within(rail).queryByRole("button", { name: "Sync" })).toBeNull();
+  });
 });
 
 describe("a client gallery", { tags: ["smoke"] }, () => {
@@ -527,44 +516,29 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("a Local only folder", { tags: ["smoke"] }, () => {
-  test("becomes an album, or joins one", async () => {
-    const store = await open("/pics/loose");
-    expect(await within(column()).findByRole("button", { name: "loose" })).toBeTruthy();
-    expect(within(column()).queryByRole("button", { name: "Sync" })).toBeNull();
-    expect(within(column()).getByRole("button", { name: "Forget this folder…" })).toBeTruthy();
-    // Its pictures can be filled in, but it has no host to look after.
-    expect(within(column()).getByRole("button", { name: "Fill in" })).toBeTruthy();
-    expect(within(column()).queryByRole("button", { name: "Check the host" })).toBeNull();
-    fireEvent.click(within(column()).getByRole("button", { name: "Make an album from it…" }));
-    const dialog = screen.getByRole("dialog", { name: "New" });
-    expect((within(dialog).getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(
-      "loose",
+describe("an item nothing has been sent for", { tags: ["smoke"] }, () => {
+  test("waits for a folder, then takes one", async () => {
+    await open(BENCH);
+    expect(await within(column()).findByText("Project · Live · 0")).toBeTruthy();
+    expect(within(column()).getByText("Add a folder to sync")).toBeTruthy();
+    expect(within(column()).queryByRole("button", { name: "Delete…" })).toBeNull();
+    expect(within(column()).queryByRole("button", { name: "Put live…" })).toBeNull();
+    await waitFor(() => expect(win.calls.some((c) => c.path === "/local")).toBe(true));
+    fireEvent.click(within(column()).getByRole("button", { name: "Add folder…" }));
+    await waitFor(() =>
+      expect(sent("/local")).toMatchObject({
+        local: { albums: { [BENCH]: [{ path: "/pics/new", skip: [] }] } },
+      }),
     );
-    expect(within(dialog).getByText("loose")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Look first" }));
-    await within(dialog).findByRole("button", { name: "Make it" });
-    expect(sent("/albums/new")).toMatchObject({ folders: [{ path: "/pics/loose" }] });
-    dialog.dispatchEvent(new Event("close"));
-
-    const attach = within(column()).getByRole("form", { name: "Attach to an album" });
-    const go = within(attach).getByRole("button", { name: "Attach" }) as HTMLButtonElement;
-    expect(go.disabled).toBe(true);
-    fireEvent.change(await within(attach).findByRole("combobox"), { target: { value: ANT } });
-    fireEvent.click(go);
-    await waitFor(() => expect(store.get().album).toBe(ANT));
-    expect(sent("/local")).toMatchObject({
-      local: { albums: { [ANT]: [{}, {}, { path: "/pics/loose", skip: [] }] }, loose: [] },
-    });
-    expect(await screen.findByText(`loose feeds ${ANT}`)).toBeTruthy();
+    expect(await screen.findByText("new now feeds Bench")).toBeTruthy();
   });
 
-  test("says when it can't join", async () => {
-    win.routes["PUT /local"] = () => [400, { error: "changed since" }];
-    await open("/pics/loose");
-    const attach = await within(column()).findByRole("form", { name: "Attach to an album" });
-    fireEvent.change(await within(attach).findByRole("combobox"), { target: { value: ANT } });
-    fireEvent.click(within(attach).getByRole("button", { name: "Attach" }));
-    expect(await within(column()).findByText("changed since")).toBeTruthy();
+  test("with a folder attached, can be let go of", async () => {
+    win.routes["GET /albums/one"] = () => [
+      200,
+      { ...ALBUMS[2], attached: [{ path: "/pics/bench", skip: [], state: "connected" }] },
+    ];
+    await open(BENCH);
+    expect(await within(column()).findByRole("button", { name: "Delete…" })).toBeTruthy();
   });
 });

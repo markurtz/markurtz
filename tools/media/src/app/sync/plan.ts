@@ -7,7 +7,7 @@
  *
  * Only the files whose nearest folder of the settings goes to this album are read, with that
  * folder's own select rule and skip list, so a folder nested inside an attached one that goes
- * elsewhere (another album, or Local only) never reaches this album: the Sync matches the
+ * elsewhere (another album) never reaches this album: the Sync matches the
  * middle's preview. What leaves is what the preview marks Leaving: published pictures the rule
  * now leaves out, removed by their cloud entries (a file number or a photo id), never by name.
  *
@@ -237,8 +237,8 @@ export interface Planned {
 /**
  * Works out one album's Sync, sending nothing.
  *
- * @throws InputError for an album with no folder attached (a Local only folder has no Sync), or
- *   one the sync can't send as it is set up.
+ * @throws InputError for an album with no folder attached, or one the sync can't send as it is
+ *   set up.
  */
 export const planAlbum = async (
   scanner: Scanner,
@@ -248,8 +248,6 @@ export const planAlbum = async (
   input: AlbumSyncInput = {},
   job: Job = {},
 ): Promise<Planned> => {
-  if (album.startsWith("/"))
-    throw new InputError("a Local only folder has no Sync: make it an album, or attach it to one");
   if (!local.albums[album]?.length)
     throw new InputError(`${album} has no folder attached: add one to sync it`);
   // What leaves is what the preview marks Leaving, so Sync does what the middle shows.

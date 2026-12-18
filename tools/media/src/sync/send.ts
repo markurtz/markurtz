@@ -38,6 +38,7 @@ import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
+import { startedRecord } from "../catalog/items.ts";
 import {
   allRecords,
   emptyRecord,
@@ -459,7 +460,8 @@ const planItem = async (
   const read = await readFolder({ tool, places }, target.files);
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
-  let record = path === undefined ? undefined : readRecord(path);
+  // An item the site has a file for starts from an empty record at its first Sync.
+  let record = path === undefined ? undefined : (readRecord(path) ?? startedRecord(path));
   let makes: MadeItem | undefined;
   if (target.to !== undefined && !record)
     throw new InputError(`${target.to} has no record: make the item first`);

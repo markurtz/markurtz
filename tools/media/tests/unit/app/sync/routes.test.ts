@@ -32,9 +32,8 @@ let ctx: AppContext;
 let news: News[];
 let forgot: number;
 
-/** Sets the local settings: each album's folders, and the Local only ones. */
-const settle = (albums: Local["albums"], loose: string[] = []): void =>
-  saveLocal({ ...EMPTY, albums, loose }, local);
+/** Sets the local settings: each album's folders. */
+const settle = (albums: Local["albums"]): void => saveLocal({ ...EMPTY, albums }, local);
 
 /** A picture's facts as a good export has them. */
 const good = (when: string, extra: Tags = {}): Tags => ({
@@ -154,9 +153,9 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("sends its folder's pictures, as its four lists showed them", async () => {
     const app = appOf(ctx);
     const d = await folder("Antarctica");
-    settle({}, [d]);
+    settle({});
     await makeTrip(app, d);
-    expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] }, loose: [] });
+    expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] } });
     expect(await call(app, "/awaiting")).toEqual([ANT]);
 
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
@@ -322,15 +321,34 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
   });
 
+  test("sends to an item the site has a file for, with nothing sent yet, from an empty record", async () => {
+    const app = appOf(ctx);
+    const ice = "studio/albums/iceland-2025";
+    const d = await folder("Iceland");
+    settle({ [ice]: [{ path: d, select: "every file", skip: [] }] });
+    expect(readRecord(ice)).toBeUndefined();
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ice });
+    expect(shown.sync.send.map((l) => [l.name, l.outcome])).toEqual([
+      ["a.jpg", "new"],
+      ["b.jpg", "new"],
+    ]);
+    await call(app, `/cloud/${shown.id}/run`, {});
+    expect(readRecord(ice)?.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
+    expect(readRecord(ice)).not.toHaveProperty("draft");
+  });
+
   test("sends only what goes to the album: a nested folder that goes elsewhere stays out", async () => {
+    // One attached to nothing goes with the folder it is in.
     const app = appOf(ctx);
     const d = await folder("Antarctica");
     const party = await folder("Party", d);
     const quiet = await folder("Quiet", d);
-    settle({ [ANT]: [{ path: d, skip: [] }], [LEE]: [{ path: party, skip: [] }] }, [quiet]);
+    settle({ [ANT]: [{ path: d, skip: [] }], [LEE]: [{ path: party, skip: [] }] });
     await makeTrip(app, d).catch(() => undefined);
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    expect(shown.sync.send.map((l) => l.file)).toEqual([join(d, "a.jpg"), join(d, "b.jpg")]);
+    expect(shown.sync.send.map((l) => l.file).toSorted()).toEqual(
+      [join(d, "a.jpg"), join(d, "b.jpg"), join(quiet, "a.jpg"), join(quiet, "b.jpg")].toSorted(),
+    );
 
     const gallery = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     expect(gallery.sync.send.map((l) => l.file)).toEqual([
@@ -383,12 +401,12 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("says which folders are offline, and refuses what has no Sync", async () => {
     const app = appOf(ctx);
     const gone = join(lib, "Unplugged");
-    settle({ [ANT]: [{ path: gone, skip: [] }] }, [lib]);
+    settle({ [ANT]: [{ path: gone, skip: [] }] });
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect(shown.sync).toMatchObject({ offline: [gone], send: [], parts: [] });
     expect(shown.sync.remove).toEqual([]);
     await expect(call(app, "/album-sync/preview", { album: lib })).rejects.toThrow(
-      "a Local only folder has no Sync",
+      `${lib} has no folder attached`,
     );
     await expect(call(app, "/album-sync/preview", { album: LEE })).rejects.toThrow(
       `${LEE} has no folder attached`,
@@ -411,7 +429,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     const app = appOf(ctx);
     expect(await call(app, "/albums/kinds")).toEqual(expect.arrayContaining(["gallery", "album"]));
     const d = await folder("Ice");
-    settle({}, [d]);
+    settle({});
     await expect(call(app, "/albums/new", { kind: "album", title: "Ice cave" })).rejects.toThrow(
       "needs the folder",
     );
@@ -504,15 +522,15 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     await call(app, `/cloud/${gone.id}/run`, { typed: "studio/albums/ice-caves" });
     expect(readRecord("studio/albums/ice-caves")).toBeUndefined();
-    // Its folder is back to Local only, not lost.
-    expect(readLocal(local)).toMatchObject({ albums: {}, loose: [d] });
+    // Its folder is attached to nothing now; its files stay.
+    expect(readLocal(local)).toEqual({ ...EMPTY, albums: {} });
     expect(await call(app, "/awaiting")).toEqual([]);
   });
 
   test("a client gallery is made in the settings, gets links, and is deleted with them", async () => {
     const app = appOf(ctx);
     const party = await folder("Lee party");
-    settle({}, [party]);
+    settle({});
     const made = await call<Preview & { made: { path: string; draft: boolean } }>(
       app,
       "/albums/new",
@@ -523,7 +541,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     await call(app, `/cloud/${made.id}/run`, {});
     expect(readLocal(local)).toMatchObject({
       albums: { [LEE]: [{ path: party, select: "3+ stars" }] },
-      loose: [],
     });
     await expect(
       call(app, "/albums/new", { kind: "gallery", title: "x", name: "lee-party" }),
@@ -573,14 +590,14 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(gone.deleted.links).toHaveLength(1);
     expect(gone.deleted.hosted).toBeGreaterThan(0);
     await call(app, `/cloud/${gone.id}/run`, { typed: LEE });
-    expect(readLocal(local)).toMatchObject({ albums: {}, loose: [party] });
+    expect(readLocal(local)).toEqual({ ...EMPTY, albums: {} });
   });
 
-  test("an album only in the settings, or a Local only folder, is only forgotten", async () => {
+  test("an album only in the settings is only forgotten; a folder is no album", async () => {
     const app = appOf(ctx);
     const d = await folder("Waiting");
     const other = await folder("Other");
-    settle({ [LEE]: [{ path: d, skip: [] }], [ANT]: [{ path: d, skip: [] }] }, [other]);
+    settle({ [LEE]: [{ path: d, skip: [] }], [ANT]: [{ path: d, skip: [] }] });
     const waiting = await call<Preview & { deleted: { files: string[]; folders: string[] } }>(
       app,
       "/albums/delete",
@@ -588,12 +605,8 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(waiting.deleted).toMatchObject({ files: [], hosted: 0, links: [], folders: [d] });
     await call(app, `/cloud/${waiting.id}/run`, { typed: LEE });
-    // Another album still has the folder: it doesn't become Local only.
-    expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] }, loose: [other] });
-
-    const loose = await call<Preview>(app, "/albums/delete", { id: other });
-    await call(app, `/cloud/${loose.id}/run`, { typed: other });
-    expect(readLocal(local).loose).toEqual([]);
+    // Another album still has the folder.
+    expect(readLocal(local)).toEqual({ ...EMPTY, albums: { [ANT]: [{ path: d, skip: [] }] } });
     await expect(call(app, "/albums/delete", { id: other })).rejects.toThrow(
       `${other} is no album`,
     );

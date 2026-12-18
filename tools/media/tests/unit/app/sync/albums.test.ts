@@ -20,14 +20,19 @@ const LOCAL: Local = {
       { path: "/y", skip: [] },
     ],
   },
-  loose: ["/l"],
 };
 
 describe("the local settings of albums", { tags: ["smoke"] }, () => {
-  test("a new album takes its folders, out of Local only, once each", () => {
-    expect(attachTo(LOCAL, A, [{ path: "/x" }, { path: "/l", select: "3+ stars" }])).toMatchObject({
-      albums: { [A]: [{ path: "/x" }, { path: "/l", select: "3+ stars", skip: [] }] },
-      loose: [],
+  test("a new album takes its folders, once each", () => {
+    expect(attachTo(LOCAL, A, [{ path: "/x" }, { path: "/l", select: "3+ stars" }])).toEqual({
+      ...LOCAL,
+      albums: {
+        ...LOCAL.albums,
+        [A]: [
+          { path: "/x", skip: [] },
+          { path: "/l", select: "3+ stars", skip: [] },
+        ],
+      },
     });
   });
 
@@ -39,14 +44,9 @@ describe("the local settings of albums", { tags: ["smoke"] }, () => {
     expect(renamedIn(LOCAL, "studio/albums/none", A)).toBe(LOCAL);
   });
 
-  test("a deleted album's own folders go back to Local only", () => {
-    expect(forgotten(LOCAL, B)).toMatchObject({
-      albums: { [A]: [{ path: "/x" }] },
-      loose: ["/l", "/y"],
-    });
-    expect(forgotten(LOCAL, "studio/albums/none").loose).toEqual(["/l"]);
-    expect(forgotten({ ...LOCAL, loose: ["/l", "/y"] }, B).loose).toEqual(["/l", "/y"]);
-    expect(forgotten(LOCAL, "/l").loose).toEqual([]);
+  test("a deleted album's folders are attached to it no longer, and stay where they are", () => {
+    expect(forgotten(LOCAL, B)).toEqual({ ...EMPTY, albums: { [A]: [{ path: "/x", skip: [] }] } });
+    expect(forgotten(LOCAL, "studio/albums/none")).toEqual(LOCAL);
   });
 
   test("an album only in the settings is deleted only when its address is confirmed", async () => {

@@ -7,7 +7,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { summaryOf } from "../../../../src/page/sync/index.tsx";
-import { ALBUMS, ANT, picture, stack, TRIP_ALBUM } from "../../../helpers/page.ts";
+import { ALBUMS, ANT, BENCH, picture, stack, TRIP_ALBUM } from "../../../helpers/page.ts";
 import { albumColumnRoutes, ran, SYNC } from "../../../helpers/albums.ts";
 import { open, useWindow, win } from "../../../helpers/window.ts";
 
@@ -41,10 +41,10 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     expect(screen.getByText("1 to send · 1 to update")).toBeTruthy();
   });
 
-  test("is not there for a Local only folder", async () => {
-    await open("/pics/loose");
-    await screen.findByRole("button", { name: "loose" });
-    expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+  test("waits for a folder on an item with nothing sent yet", async () => {
+    await open(BENCH);
+    expect(await screen.findByText("Add a folder to sync")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sync" }).hasAttribute("disabled")).toBe(true);
   });
 
   test("says each way it would change the album, or that it is up to date", () => {

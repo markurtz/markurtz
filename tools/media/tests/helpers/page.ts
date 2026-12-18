@@ -201,6 +201,9 @@ export const TRIP_MEDIA: AlbumMedia = {
   duplicates: [{ fingerprint: "f1", files: ["/pics/trip2/z.jpg", "/pics/trip/c.jpg"] }],
 };
 
+/** A project with nothing sent for it yet. */
+export const BENCH = "lab/projects/bench";
+
 /** The albums in the drop-down. */
 export const ALBUMS: AlbumRow[] = [
   {
@@ -225,13 +228,14 @@ export const ALBUMS: AlbumRow[] = [
     folders: 0,
   },
   {
-    id: "/pics/loose",
-    section: "local",
-    kind: "folder",
-    title: "loose",
+    id: BENCH,
+    section: "projects",
+    kind: "project",
+    title: "Bench",
     count: 0,
     draft: false,
-    folders: 1,
+    empty: true,
+    folders: 0,
   },
 ];
 
@@ -262,8 +266,8 @@ export const albumRoutes = (): Routes => {
     "GET /albums/media": ({ query }) =>
       query["id"] === ANT
         ? [200, TRIP_MEDIA]
-        : query["id"] === "/pics/loose"
-          ? [200, { ...TRIP_MEDIA, album: "/pics/loose", pictures: [] }]
+        : query["id"] === BENCH
+          ? [200, { ...TRIP_MEDIA, album: BENCH, pictures: [] }]
           : [400, { error: `${query["id"]} can't be read` }],
     "GET /items": () => [
       200,

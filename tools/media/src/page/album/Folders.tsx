@@ -4,7 +4,7 @@
 /**
  * The album's folders: each with its state (Connected, Offline, or Changed with what changed), its
  * own select rule and skip list, and Add folder, which takes several at once from the Mac's
- * picker. A Local only folder offers to become an album, or to join one.
+ * picker.
  *
  * @module
  */
@@ -14,9 +14,7 @@ import type { Album, AlbumFolder, Picture } from "../api.ts";
 import { lastName } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Section } from "../shared/Section.tsx";
-import { useAlbums, useMedia } from "../store/media.ts";
-import { useStore } from "../store/store.ts";
-import { NewAlbumDialog } from "./dialogs.tsx";
+import { useMedia } from "../store/media.ts";
 import { pickFolders, useLocal, withFolder, withFolders, withoutFolder } from "./local.ts";
 
 /** Whether a path is a folder or inside it. */
@@ -145,63 +143,12 @@ const FolderRow = (props: {
   );
 };
 
-/** A Local only folder's ways into an album: a new one from it, or one that exists. */
-const LooseActions = ({ album }: { readonly album: Album }) => {
-  const albums = useAlbums();
-  const { save } = useLocal();
-  const { tell } = useShell();
-  const [, store] = useStore((s) => s.album);
-  const [making, setMaking] = useState(false);
-  const [to, setTo] = useState("");
-  const targets = (albums.data?.albums ?? []).filter((a) => a.kind !== "folder");
-  return (
-    <div className="loose-actions">
-      <button type="button" className="btn btn--sm" onClick={() => setMaking(true)}>
-        Make an album from it…
-      </button>
-      <form
-        className="cloud-form"
-        aria-label="Attach to an album"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate((local) => withFolders(local, to, [album.id]), {
-            onSuccess: () => {
-              tell({ text: `${album.title} feeds ${to}` });
-              store.openAlbum(to);
-            },
-          });
-        }}
-      >
-        <label>
-          Attach to
-          <select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">An album…</option>
-            {targets.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="btn btn--sm" disabled={!to}>
-          Attach
-        </button>
-      </form>
-      {save.error && <p className="callout problem">{save.error.message}</p>}
-      {making && (
-        <NewAlbumDialog kind="album" folders={[album.id]} onClose={() => setMaking(false)} />
-      )}
-    </div>
-  );
-};
-
 /** The album's folders, and Add folder. */
 export const Folders = ({ album }: { readonly album: Album }) => {
   const media = useMedia();
   const { save } = useLocal();
   const { tell } = useShell();
   const pictures = useMemo(() => media.data?.pictures ?? [], [media.data]);
-  const loose = album.kind === "folder";
   const add = async (): Promise<void> => {
     const picked = await pickFolders();
     if (picked.length)
@@ -218,21 +165,12 @@ export const Folders = ({ album }: { readonly album: Album }) => {
       title="Folders"
       summary={album.attached.length}
       actions={
-        loose ? undefined : (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void add()}>
-            Add folder…
-          </button>
-        )
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => void add()}>
+          Add folder…
+        </button>
       }
     >
-      {loose ? (
-        <>
-          <p className="muted" title={album.id}>
-            {album.id}
-          </p>
-          <LooseActions album={album} />
-        </>
-      ) : album.attached.length ? (
+      {album.attached.length ? (
         <ul className="folders">
           {album.attached.map((f) => (
             <FolderRow key={f.path} album={album} folder={f} pictures={pictures} />
@@ -241,7 +179,7 @@ export const Folders = ({ album }: { readonly album: Album }) => {
       ) : (
         <p className="muted">No folder yet: its pictures are the cloud's only.</p>
       )}
-      {save.error && !loose && <p className="callout problem">{save.error.message}</p>}
+      {save.error && <p className="callout problem">{save.error.message}</p>}
     </Section>
   );
 };

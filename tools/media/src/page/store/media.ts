@@ -121,11 +121,10 @@ export const nameOf = (p: Picture): string => p.stack?.files[0]?.name ?? p.cloud
 /**
  * Whether a picture is on one side of the next Sync. After it: every picture that will be on the
  * site, those leaving included (they carry their mark), but not one with no cloud copy that won't
- * go (not selected, blocked, or with no status here). Now: only the pictures with a cloud copy. A
- * Local only folder has no site, so it shows everything on both sides.
+ * go (not selected, blocked, or with no status here). Now: only the pictures with a cloud copy.
  */
 export const onSide = (p: Picture, album: AlbumId | undefined, side: Side): boolean => {
-  if (album === undefined || album.startsWith("/") || p.cloud) return true;
+  if (album === undefined || p.cloud) return true;
   if (side === "now") return false;
   const status = statusOf(p, album);
   return status !== undefined && status !== "not selected" && status !== "blocked";

@@ -3,7 +3,7 @@
 
 /**
  * The local settings as the album column changes them: which folders feed which album, each with
- * its rule and skip list, and the Local only folders. Each change is written against the stamp it
+ * its rule and skip list. Each change is written against the stamp it
  * was read with, so a change made elsewhere since is refused, not overwritten.
  *
  * @module
@@ -20,11 +20,7 @@ export const withFolder = (local: Local, album: AlbumId, folder: Attached): Loca
   const own = local.albums[album] ?? [];
   const at = own.findIndex((f) => f.path === folder.path);
   const next = at === -1 ? [...own, folder] : own.map((f, i) => (i === at ? folder : f));
-  return {
-    ...local,
-    albums: { ...local.albums, [album]: next },
-    loose: local.loose.filter((l) => l !== folder.path),
-  };
+  return { ...local, albums: { ...local.albums, [album]: next } };
 };
 
 /** Settings with folders added to an album (each a folder of its own rule, none skipped). */
@@ -37,26 +33,12 @@ export const withFolders = (local: Local, album: AlbumId, paths: readonly string
     local,
   );
 
-/**
- * Settings without a folder in an album. A folder no other album has stays in the app as Local
- * only, so its pictures aren't lost from sight.
- */
+/** Settings without a folder in an album (nothing on disk changes). */
 export const withoutFolder = (local: Local, album: AlbumId, path: string): Local => {
   const { [album]: own = [], ...rest } = local.albums;
   const left = own.filter((f) => f.path !== path);
-  const elsewhere = Object.values(rest).some((fs) => fs.some((f) => f.path === path));
-  return {
-    ...local,
-    albums: left.length ? { ...rest, [album]: left } : rest,
-    loose: elsewhere || local.loose.includes(path) ? local.loose : [...local.loose, path],
-  };
+  return { ...local, albums: left.length ? { ...rest, [album]: left } : rest };
 };
-
-/** Settings with Local only folders added. */
-export const withLoose = (local: Local, paths: readonly string[]): Local => ({
-  ...local,
-  loose: [...new Set([...local.loose, ...paths])],
-});
 
 /** The local settings, and a way to change them. */
 export const useLocal = () => {

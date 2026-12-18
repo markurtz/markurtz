@@ -118,7 +118,7 @@ const DeleteAlbum = ({ album }: { readonly album: Album }) => {
   return (
     <div className="album-delete">
       <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(true)}>
-        {album.kind === "folder" ? "Forget this folder…" : "Delete…"}
+        Delete…
       </button>
       {open && <DeleteDialog album={album} onClose={() => setOpen(false)} />}
     </div>
@@ -151,10 +151,10 @@ export const AlbumColumn = () => {
           <SyncButton />
           <Status />
           <Folders album={a} />
-          {a.kind !== "folder" && a.kind !== "gallery" && <Details album={a} />}
+          {!a.empty && a.kind !== "gallery" && <Details album={a} />}
           {a.kind === "gallery" && <Links album={a} />}
           <Upkeep album={a} />
-          <DeleteAlbum album={a} />
+          {(!a.empty || a.attached.length > 0) && <DeleteAlbum album={a} />}
         </>
       )}
     </nav>

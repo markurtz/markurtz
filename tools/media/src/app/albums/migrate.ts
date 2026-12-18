@@ -122,9 +122,9 @@ export const REPORT_FILE = "moved.txt";
  * and .env names a library. It never sends a picture anywhere the old files didn't: each folder
  * with a `.media.yaml` that sends it somewhere is attached to each item it names, with its rule
  * and skip list, and the nearest attached folder decides, as the nearest old file did. A folder
- * whose old file names no item, or can't be read, is made Local only when it is beneath an
- * attached folder, so it goes where its pictures match, as before. Each library folder not
- * inside an attached folder becomes Local only. What can't be carried over whole is reported,
+ * whose old file names no item, or can't be read, now goes with its outer attached folder, and a
+ * library folder inside no attached folder is attached to nothing: both are reported, to attach
+ * to an item by hand. What can't be carried over whole is reported,
  * on the console and in a file beside the settings. While a library folder is missing (a drive
  * unplugged), nothing moves and .env is left as it is, so its files are read when it is back.
  *
@@ -150,18 +150,14 @@ export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Mov
       oldFiles.push(old);
       const got = readOld(dir);
       if ("error" in got) {
-        dropped.push(
-          `${old}: can't be read (${got.error}); its folder now goes where its pictures match`,
-        );
+        dropped.push(`${old}: can't be read (${got.error})`);
         stops.push(dir);
         continue;
       }
       const { to, skip } = got;
       if (!to.length) {
         if (skip.length)
-          dropped.push(
-            `${old}: names no item, so its skip list (${skip.join(", ")}) isn't kept; its folder goes where its pictures match`,
-          );
+          dropped.push(`${old}: names no item, so its skip list (${skip.join(", ")}) isn't kept`);
         stops.push(dir);
       }
       for (const { item, ...t } of to)
@@ -183,17 +179,20 @@ export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Mov
             ...got.filter((g) => !keep[path]?.some((k) => k.path === g.path)),
           ];
       } catch (error) {
-        dropped.push(
-          `${folder.path} for ${item}: ${(error as Error).message}; that folder goes where its pictures match`,
-        );
+        dropped.push(`${folder.path} for ${item}: ${(error as Error).message}`);
         stops.push(folder.path);
       }
   const attached = Object.values(keep).flatMap((own) => own.map((f) => f.path));
-  const loose = [
-    ...folders.filter((f) => !attached.some((a) => isIn(f, a))),
-    ...stops.filter((s) => !attached.includes(s) && attached.some((a) => isIn(s, a))),
-  ];
-  const local = checkLocal({ albums: keep, loose, timeline });
+  // A library folder with nothing attached at or beneath it would no longer be seen at all.
+  for (const alone of folders.filter((f) => !attached.some((a) => isIn(f, a) || isIn(a, f))))
+    dropped.push(`${alone}: is attached to no album; attach it to one to sync it`);
+  for (const inner of stops.filter(
+    (f) => !attached.includes(f) && attached.some((a) => isIn(f, a)),
+  ))
+    dropped.push(
+      `${inner}: now goes with the folder it is in; attach it to its own album to keep it apart`,
+    );
+  const local = checkLocal({ albums: keep, timeline });
   saveLocal(local, file);
   const report = join(dirname(file), REPORT_FILE);
   writeWhole(

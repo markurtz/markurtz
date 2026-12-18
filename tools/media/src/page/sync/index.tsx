@@ -358,7 +358,7 @@ export const SyncButton = (props: { readonly compact?: boolean }) => {
   const album = useAlbum();
   const media = useMedia();
   const [open, setOpen] = useState(false);
-  if (!album.data || album.data.kind === "folder") return null;
+  if (!album.data) return null;
   const folders = album.data.attached.length > 0;
   const line = folders ? summaryOf(media.data?.pictures ?? []) : "Add a folder to sync";
   return (

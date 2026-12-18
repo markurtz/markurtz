@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Document } from "yaml";
 import type { Read } from "../../../src/meta/facts.ts";
 import {
+  allItems,
   editFacts,
   itemFileOf,
   lastOrder,
@@ -239,6 +240,30 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     );
     rmSync(join(c, "posts"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
+  });
+
+  test("every item the site has a file for, posts hosted or linked, examples left out", () => {
+    const c = join(site, "src/content");
+    mkdirSync(join(c, "posts/2026-12-my-post"));
+    writeFileSync(join(c, "posts/2026-12-my-post/index.mdx"), "---\ntitle: Mine\n---\n");
+    // A folder with no page in it, and a name that is no short name, are no items.
+    mkdirSync(join(c, "posts/2026-12-unfinished"));
+    writeFileSync(join(c, "projects/Not A Slug.md"), "---\ntitle: x\n---\n");
+    const items = allItems();
+    const paths = items.map((i) => i.item.path);
+    expect(paths).toContain("studio/albums/antarctica");
+    expect(paths).toContain("blog/posts/my-post");
+    expect(paths).toContain("blog/posts/how-to-get-faster-mobilenetv2-performance-on-cpus");
+    expect(items.find((i) => i.item.path === "blog/posts/my-post")?.file).toBe(
+      join(c, "posts/2026-12-my-post/index.mdx"),
+    );
+    for (const kind of ["album", "project", "recipe", "talk", "paper", "post"])
+      expect(items.some((i) => i.item.kind === kind)).toBe(true);
+    expect(paths.some((p) => p.includes("example") || p.includes("unfinished"))).toBe(false);
+    expect(paths.some((p) => p.includes("Not"))).toBe(false);
+    rmSync(join(c, "posts"), { recursive: true });
+    rmSync(join(c, "talks"), { recursive: true });
+    expect(allItems().some((i) => ["post", "talk"].includes(i.item.kind))).toBe(false);
   });
 
   test("edits facts in place, keeping comments and the body", () => {

@@ -3,9 +3,8 @@
 
 /**
  * Making, renaming, switching and deleting albums, and what each does to the local settings: a
- * new album takes its folders (out of Local only, when they were there), a renamed one keeps
- * them under its new address, and a deleted one lets them go back to Local only, so no folder is
- * lost from the app.
+ * new album takes its folders, a renamed one keeps them under its new address, and a deleted one
+ * lets them go.
  *
  * @module
  */
@@ -25,18 +24,13 @@ export interface FolderAsked {
   readonly select?: string | undefined;
 }
 
-/** Settings with folders attached to an album; a folder that was Local only no longer is. */
+/** Settings with folders attached to an album. */
 export const attachTo = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
   const own: Attached[] = [...(local.albums[album] ?? [])];
   for (const f of folders)
     if (!own.some((o) => o.path === f.path))
       own.push({ path: f.path, skip: [], ...(f.select ? { select: f.select } : {}) });
-  const paths = new Set(folders.map((f) => f.path));
-  return {
-    ...local,
-    albums: { ...local.albums, [album]: own },
-    loose: local.loose.filter((l) => !paths.has(l)),
-  };
+  return { ...local, albums: { ...local.albums, [album]: own } };
 };
 
 /** Settings with an album's folders kept under its new address. */
@@ -45,16 +39,10 @@ export const renamedIn = (local: Local, from: AlbumId, to: AlbumId): Local => {
   return own ? { ...local, albums: { ...rest, [to]: own } } : local;
 };
 
-/**
- * Settings without an album: its folders that no other album has go back to Local only. A Local
- * only folder is simply forgotten (nothing on disk changes).
- */
+/** Settings without an album: its folders are no longer attached to it (nothing on disk changes). */
 export const forgotten = (local: Local, album: AlbumId): Local => {
-  if (album.startsWith("/")) return { ...local, loose: local.loose.filter((l) => l !== album) };
-  const { [album]: own = [], ...rest } = local.albums;
-  const still = new Set(Object.values(rest).flatMap((fs) => fs.map((f) => f.path)));
-  const freed = own.map((f) => f.path).filter((p) => !still.has(p) && !local.loose.includes(p));
-  return { ...local, albums: rest, loose: [...local.loose, ...freed] };
+  const { [album]: _own, ...rest } = local.albums;
+  return { ...local, albums: rest };
 };
 
 /**
@@ -196,13 +184,13 @@ export interface Deleted {
   readonly hosted: number;
   /** The client links revoked (a gallery's). */
   readonly links: readonly string[];
-  /** Its folders, back to Local only unless another album has them. */
+  /** Its folders, no longer attached to it. */
   readonly folders: readonly string[];
 }
 
 /**
  * Deletes an album: its record and own file, or a client gallery with its links and files; an
- * album that is only in the settings (not made yet), or a Local only folder, is only forgotten.
+ * album that is only in the settings (not made yet) is only forgotten.
  * It runs only when `job.confirm` holds the album's address as typed, as its preview asked.
  *
  * @param hasCloud Whether the album is on the site or in the bucket, so there is more to delete.
@@ -214,7 +202,7 @@ export const deleteAlbum = async (
   job: Job = {},
 ): Promise<Deleted> => {
   const local = readLocal(localFile);
-  const folders = id.startsWith("/") ? [id] : (local.albums[id]?.map((f) => f.path) ?? []);
+  const folders = local.albums[id]?.map((f) => f.path) ?? [];
   const gone = hasCloud ? await removeItem(id, job) : undefined;
   if (job.dryRun !== true) {
     if (!gone && job.confirm?.[0] !== id) throw new InputError(`type ${id} to delete it`);

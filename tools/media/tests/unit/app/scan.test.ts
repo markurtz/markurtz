@@ -27,6 +27,9 @@ import { siteCopy } from "../../helpers/site.ts";
 import { syncNow } from "../../helpers/sync.ts";
 
 /** Routes that send one folder's files where the list says, and every other folder nowhere. */
+/** An album the site has no file for. */
+const NEW = "studio/albums/not-made";
+
 const only =
   (folder: string, ...to: Route[]): Routes =>
   (dir) =>
@@ -225,11 +228,20 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = scratch();
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"));
     const failing = scanner(() => Promise.reject(new Error("no bucket")));
-    const routes = only(d, { item: ANT, skip: [] }, { item: LEE, skip: [] });
+    const routes = only(d, { item: NEW, skip: [] }, { item: LEE, skip: [] });
     expect((await scanFolder(failing, d, [d], {}, routes)).problems).toEqual([
-      `${ANT} has no record yet: make the item first`,
+      `${NEW} has no record yet: make the item first`,
       `${LEE}: no bucket`,
     ]);
+  });
+
+  test("of an item the site has a file for, with nothing sent yet, as its first Sync", async () => {
+    const d = scratch();
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"));
+    const routes = only(d, { item: ANT, select: "every file", skip: [] });
+    const view = await scanFolder(scanner(), d, [d], {}, routes);
+    expect(view.problems).toEqual([]);
+    expect(statuses(view)).toEqual({ "a.jpg": ["ready"] });
   });
 
   test("put the most urgent first", () => {
