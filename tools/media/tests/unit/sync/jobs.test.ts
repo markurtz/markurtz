@@ -816,6 +816,11 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
 
     await refused(removeFiles(ANT, []), "nothing goes unnamed");
     await refused(removeFiles(ANT, ["9"]), "has no file 9: its files are 01 02 03");
+    // By entry, only file numbers name files.
+    await refused(removeFiles(ANT, ["c.jpg"], {}, "entry"), "c.jpg isn't a file number");
+    expect(await removeFiles(ANT, ["2"], { dryRun: true }, "entry")).toMatchObject({
+      removed: [2],
+    });
     await refused(removeFiles("studio/albums/nowhere", ["1"]), "has no record");
     expect(await removeFiles(ANT, ["2"], { dryRun: true })).toEqual({
       path: ANT,

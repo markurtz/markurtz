@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../src/page/api.ts";
 import { pickOf, pictureThumb, Tile } from "../../../../src/page/shared/Tile.tsx";
 import type { PickHow } from "../../../../src/page/store/store.ts";
-import { cloudPicture, tidyPage, TRIP_MEDIA } from "../../../helpers/page.ts";
+import { cloudPicture, picture, stack, tidyPage, TRIP_MEDIA } from "../../../helpers/page.ts";
 
 afterEach(tidyPage);
 
@@ -66,6 +66,16 @@ describe("a tile", { tags: ["smoke"] }, () => {
     expect(onPick).toHaveBeenCalledWith("range");
     fireEvent.doubleClick(tile);
     expect(onOpen).toHaveBeenCalled();
+  });
+
+  test("a 360 camera's own film is a film too", () => {
+    const own = stack("VID_1.insv", undefined);
+    const source = picture(
+      { ...own, files: [{ file: own.id, kind: "source", name: "VID_1.insv" }] },
+      "local",
+    );
+    render(createElement(Tile, { picture: source, selected: false, onPick: () => undefined }));
+    expect(screen.getByText("Film")).toBeTruthy();
   });
 
   test("a picture with no thumbnail and no shape, unpicked", () => {

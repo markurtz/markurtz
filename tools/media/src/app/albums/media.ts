@@ -12,7 +12,8 @@
 import { existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
-import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
+import { filmFile } from "@markurtz/media-contract/files";
+import { fileKey, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
 import { checkStop, InputError, type Job, partOf } from "../../shared/job.ts";
@@ -25,6 +26,8 @@ import type { AlbumId, AlbumMedia, CloudEntry, Mark, Picture } from "./types.ts"
 export interface CloudSide {
   readonly records: readonly { readonly path: string; readonly record: MediaRecord }[];
   readonly gallery: (id: string) => Promise<Gallery | undefined>;
+  /** A media host key's public address, for a film's copy to play; none where there is no host. */
+  readonly url?: ((key: string) => string) | undefined;
 }
 
 /** The statuses that need Mark: everything out of sync, and what is blocked. */
@@ -114,6 +117,9 @@ const cloudOf = async (
       ...(f.height === undefined ? {} : { height: f.height }),
       ...(f.draft || record.draft ? { draft: true } : {}),
       ...(f.preview === undefined ? {} : { preview: f.preview }),
+      ...(f.kind === "video" && side.url
+        ? { film: side.url(filmFile(fileKey(item.path, f.n), f.version, 1080)) }
+        : {}),
     };
     return { entry, facts: recordFacts(f) };
   });
