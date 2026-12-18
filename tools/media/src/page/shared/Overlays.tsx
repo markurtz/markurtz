@@ -8,6 +8,13 @@ import { useHoldKeys } from "../shell/keys.ts";
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["⌥1–5", "Gallery, single, table, map, timeline"],
+  ["← → ↑ ↓", "Move between pictures, with Shift pick as you go"],
+  ["Space", "Open the picture on its own, or go back"],
+  ["Enter", "Open the picture on its own"],
+  ["Page Up / Page Down", "The picture before or after, even while typing"],
+  ["⌘A", "Pick every picture shown"],
+  ["1–9", "Quick tags: add or take off the pinned tag"],
+  ["B", "Paint tags on pictures"],
   ["[ and ]", "Fold the album, or the details"],
   ["/", "Search"],
   ["?", "These shortcuts"],

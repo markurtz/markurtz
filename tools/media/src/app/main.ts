@@ -74,7 +74,7 @@ const main = async (): Promise<void> => {
   const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
   if (moved?.moved === false)
     console.log(
-      `The folder settings in .env wait to move until every library folder is here. Plug in:\n    ${moved.missing.join("\n    ")}`,
+      `The folder settings in .env wait to move until every library folder is here. Plug in each one, or take a folder that is gone for good out of MEDIA_LIBRARY in .env:\n    ${moved.missing.join("\n    ")}`,
     );
   else if (moved) {
     console.log(`Moved the folders in .env and their ${OLD_FILE} files into ${localFile}.`);

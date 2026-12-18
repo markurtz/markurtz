@@ -377,6 +377,8 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(b?.gear).toEqual([{ kind: "camera", name: "Odd Cam 1" }]);
     expect(c?.gear).toBeUndefined();
+    // Each stack keeps its leader's shape, for the views to lay out before a thumbnail loads.
+    expect([c?.width, c?.height]).toEqual([48, 32]);
     // A region with no name shifts nothing, and one with no type is a face.
     expect(a?.faces).toEqual(["Ben", "Zoe"]);
     expect(b?.faces).toBeUndefined();

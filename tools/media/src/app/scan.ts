@@ -59,6 +59,9 @@ export interface Stack {
   readonly alone?: string;
   /** The camera it came from: its serial, else its make and model. */
   readonly camera?: string;
+  /** Its leader's size in pixels as it is shown, when known. */
+  readonly width?: number;
+  readonly height?: number;
   /** The facts its RAW's Lightroom sidecar and its export disagree on. */
   readonly disagree?: readonly Fact[];
   /** Its camera and lens as its record would name them, each with its Toolkit page if listed. */
@@ -200,6 +203,9 @@ const stackOf = (
     standings,
     ...(aloneOf(unit) ? { alone: aloneOf(unit) as string } : {}),
     ...(cameraOf(unit) ? { camera: cameraOf(unit) as string } : {}),
+    ...(lead.info.width && lead.info.height
+      ? { width: lead.info.width, height: lead.info.height }
+      : {}),
     ...(disagreeing(unit).length ? { disagree: disagreeing(unit) } : {}),
     ...(gear.length ? { gear } : {}),
     ...(faces.length ? { faces } : {}),
