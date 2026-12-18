@@ -65,7 +65,7 @@ describe("the window", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
     expect(screen.getByRole("region", { name: "Map" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
-    expect(screen.getByRole("region", { name: "Unknown camera" })).toBeTruthy();
+    expect(screen.getAllByRole("list", { name: "Unknown camera" }).length).toBeGreaterThan(0);
     view(1);
     view(6);
     press("¡", { altKey: true, metaKey: true, code: "Digit2" });

@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The place tools: find a town or a point, copy and paste a place, Fill places. */
+.place-tools {
+  display: grid;
+  gap: 8px;
+}
+.place-find {
+  display: flex;
+  gap: 6px;
+}
+.place-find input {
+  flex: 1;
+  min-width: 0;
+}
+.place-found {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.place-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
