@@ -6,7 +6,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/app/albums/types.ts";
-import { TRIP_MEDIA } from "../../../helpers/page.ts";
+import { ANT, TRIP_MEDIA } from "../../../helpers/page.ts";
 import { open, pressed, useWindow, win } from "../../../helpers/window.ts";
 
 useWindow();
@@ -39,7 +39,8 @@ describe("in view", { tags: ["smoke"] }, () => {
         alt: "Ice",
         who: [`Crew|P${i}`],
       });
-      if (p.stack) Object.assign(p.stack, { standings: [], alone: undefined });
+      if (p.stack)
+        Object.assign(p.stack, { standings: [{ to: ANT, status: "ready" }], alone: undefined });
     }
     win.routes["GET /albums/media"] = () => [200, { ...TRIP_MEDIA, pictures }];
     const store = await open();

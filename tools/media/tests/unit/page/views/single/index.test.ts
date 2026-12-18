@@ -172,6 +172,7 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
             day: "2024-12-28",
             stack: {
               ...sidecar,
+              standings: [{ to: ANT, status: "ready" }],
               files: [
                 {
                   ...(sidecar.files[0] as NonNullable<Picture["stack"]>["files"][number]),
@@ -193,6 +194,26 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     expect(within(single()).getByText("only.xmp has no picture to show.")).toBeTruthy();
     press("ArrowRight");
     expect(within(single()).getByText("This picture has no file to show.")).toBeTruthy();
+  });
+
+  test("a local film plays from its file", async () => {
+    const clip = stack("clip.mp4", "2024-12-28T08:00:00", {
+      standings: [{ to: ANT, status: "ready" }],
+    });
+    const files = clip.files.map((f) => Object.assign({}, f, { kind: "video" as const }));
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        pictures: [{ id: clip.id, where: "local", facts: clip.facts, stack: { ...clip, files } }],
+      },
+    ];
+    const store = await open(null);
+    act(() => store.openAlbum(ANT));
+    act(() => store.setView("single"));
+    const film = await waitFor(() => single().querySelector("video") as HTMLVideoElement);
+    expect(film.getAttribute("src")).toBe("/api/film?file=%2Fpics%2Ftrip%2Fclip.mp4");
+    expect(film.getAttribute("poster")).toContain("clip.mp4");
   });
 
   test("a film shows its mark", async () => {

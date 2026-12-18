@@ -55,7 +55,12 @@ describe("touched", { tags: ["sanity"] }, () => {
 
 describe("warnings", { tags: ["sanity"] }, () => {
   test("blocked with why, blocked alone, no pair, files that disagree, or none", () => {
-    expect(warningOf(c as Picture, ANT)).toBe("Blocked: no alt text");
+    const held = stack("c.jpg", undefined, {
+      standings: [{ to: ANT, status: "blocked", why: ["no alt text"] }],
+    });
+    expect(warningOf({ id: held.id, where: "local", facts: held.facts, stack: held }, ANT)).toBe(
+      "Blocked: no alt text",
+    );
     const bare = stack("x.jpg", undefined, { standings: [{ to: ANT, status: "blocked" }] });
     expect(warningOf({ id: bare.id, where: "local", facts: bare.facts, stack: bare }, ANT)).toBe(
       "Blocked",

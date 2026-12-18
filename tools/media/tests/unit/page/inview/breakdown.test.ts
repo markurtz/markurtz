@@ -25,6 +25,7 @@ Object.assign(first.stack as object, {
 Object.assign(second.facts, { who: ["Family|Ana"], country: "Chile" });
 Object.assign(second.stack as object, { camera: "123456", disagree: ["title"] });
 Object.assign(third.facts, { state: "Tierra del Fuego", lat: 1, lon: 2 });
+Object.assign(third.stack as object, { standings: [{ to: ANT, status: "blocked" }] });
 
 /** A part's lines as words and counts. */
 const counts = (key: string) =>
