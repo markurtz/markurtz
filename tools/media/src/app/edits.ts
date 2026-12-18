@@ -29,15 +29,12 @@ import {
   type EditResult,
   type FileEdit,
   planEdits,
-  type Stamp,
-  stampOf,
   unchangedSince,
   writeEdits,
 } from "../meta/edit.ts";
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
-import { formatOf, makeSheet, planSheet } from "../meta/sheet.ts";
 import type { Change } from "../meta/engine.ts";
-import { type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
+import type { FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import { type LogEntry, logWrite, markUndone, undoable, type Wrote } from "./history/log.ts";
 import { foldersOf, readLocal } from "./albums/local.ts";
@@ -64,17 +61,6 @@ const editSchema = z.strictObject({
   remove: z.array(z.string()).optional(),
 });
 
-/** What the fixer is asked, as the page sends it. */
-const fixSchema = z.strictObject({
-  files: z.array(z.string()).min(1),
-  only: z.array(z.enum(["times", "places"])).min(1),
-  shift: z.string().optional(),
-  zone: z.string().optional(),
-  place: z.string().optional(),
-  rezone: z.boolean().optional(),
-  pairs: z.array(z.strictObject({ camera: z.string(), phone: z.string() })).optional(),
-});
-
 /** A change of tags, as the page sends it. */
 const tagSchema = z.strictObject({
   verb: z.enum(["rename", "merge", "retire"]),
@@ -93,12 +79,6 @@ type Kept =
        * file, which the page accepts or leaves.
        */
       readonly pictures?: { readonly edits: readonly FileEdit[]; readonly leads: Leads };
-    }
-  | {
-      readonly kind: "fix";
-      readonly title: string;
-      readonly result: FixResult;
-      readonly stamps: ReadonlyMap<string, Stamp>;
     }
   | {
       readonly kind: "undo";
@@ -186,25 +166,6 @@ const writtenOf = (r: EditResult, entry: LogEntry | undefined) => ({
 /** A write as the page sees it. */
 export type Written = ReturnType<typeof writtenOf>;
 
-/** The edits that write accepted changes, a file at a time: a blank value clears the fact. */
-export const editsOf = (changes: FixResult["changes"], keys: readonly string[]): FileEdit[] => {
-  const want = new Set(keys);
-  const byFile = new Map<string, { set: Partial<Record<Fact, string>>; clear: Fact[] }>();
-  for (const c of changes) {
-    if (!want.has(keyOf(c)) || !(FACT_NAMES as readonly string[]).includes(c.field)) continue;
-    const own = byFile.get(c.file) ?? { set: {}, clear: [] };
-    if (c.to === "") own.clear.push(c.field as Fact);
-    else own.set[c.field as Fact] = c.to;
-    byFile.set(c.file, own);
-  }
-  return [...byFile].map(([file, own]): FileEdit => {
-    const edit: { files: string[]; set?: typeof own.set; clear?: Fact[] } = { files: [file] };
-    if (Object.keys(own.set).length) edit.set = own.set;
-    if (own.clear.length) edit.clear = own.clear;
-    return edit;
-  });
-};
-
 /**
  * An undo's edits without the fields changed since the write: each field whose value now is not
  * what the write left there stays as it is.
@@ -245,15 +206,6 @@ export const undoNow = (
   });
   return { edits, held };
 };
-
-/** Each file's size and modified time now. */
-const stampsNow = (files: readonly string[]): Map<string, Stamp> =>
-  new Map(
-    files.flatMap((f) => {
-      const s = stampOf(f);
-      return s ? [[f, s] as const] : [];
-    }),
-  );
 
 /** Runs a catalog tag change, or nothing when the records don't have its tags. */
 const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined => {
@@ -335,25 +287,6 @@ export const editApiOf = (ctx: AppContext) => {
         return c.json(shownOf(keep({ kind: "edit", title, plan }), title, preview));
       },
     )
-    .post(
-      "/fixes",
-      checked("json", z.strictObject({ title: z.string().min(1), fix: fixSchema })),
-      async (c) => {
-        const { title, fix } = c.req.valid("json");
-        const files = own(fix.files);
-        const { files: _files, ...input } = fix as FixInput & { files: string[] };
-        const tracks = readLocal(ctx.localFile).timeline;
-        const result = await ctx.jobs.run(
-          `Working out: ${title}`,
-          (job) => fixWith(tool, files, { ...input, tracks }, { ...job, dryRun: true }),
-          c.req.raw.signal,
-        );
-        const stamps = stampsNow(result.changes.map((x) => x.file));
-        return c.json(
-          shownOf(keep({ kind: "fix", title, result, stamps }), title, result, { choose: true }),
-        );
-      },
-    )
     .post("/tags/change", checked("json", tagSchema), async (c) => {
       const input = c.req.valid("json") as TagChangeInput;
       const title = changeTitle(input);
@@ -390,19 +323,6 @@ export const editApiOf = (ctx: AppContext) => {
         const { accept } = c.req.valid("json");
         const out = await ctx.jobs
           .run(preview.title, async (job) => {
-            if (preview.kind === "fix") {
-              unchangedSince(preview.stamps);
-              const edits = editsOf(
-                preview.result.changes,
-                accept ?? preview.result.changes.map(keyOf),
-              );
-              if (!edits.length) throw new InputError("accept a change to write");
-              return write(
-                preview.title,
-                await planEdits(tool, edits, undefined, { naming: false }),
-                job,
-              );
-            }
             if (preview.kind === "edit" && preview.pictures && accept) {
               const { edits, leads } = preview.pictures;
               const want = new Set(accept);
@@ -463,47 +383,6 @@ export const editApiOf = (ctx: AppContext) => {
         shownOf(keep({ kind: "undo", title, plan, undoes: entry.id }), title, preview, { held }),
       );
     })
-    .post(
-      "/sheets",
-      checked(
-        "json",
-        z.strictObject({
-          folder: z.string(),
-          format: z.enum(["csv", "yaml"]),
-          select: z.string().optional(),
-        }),
-      ),
-      async (c) => {
-        const { folder, format, select } = c.req.valid("json");
-        const base = inFolders(folder, ctx.localFile);
-        const sheet = await ctx.jobs.run(
-          `Making a sheet of ${basename(base)}`,
-          () => makeSheet([base], select === undefined ? {} : { select }, format, base),
-          c.req.raw.signal,
-        );
-        return c.json({ text: sheet.text, rows: sheet.rows, skipped: sheet.skipped });
-      },
-    )
-    .post(
-      "/sheets/apply",
-      checked(
-        "json",
-        z.strictObject({ folder: z.string(), name: z.string().min(1), text: z.string() }),
-      ),
-      async (c) => {
-        const { folder, name, text } = c.req.valid("json");
-        const base = inFolders(folder, ctx.localFile);
-        const title = `Sheet ${name}`;
-        const plan = await ctx.jobs.run(
-          `Previewing: ${title}`,
-          // Each file is checked before anything reads it.
-          () => planSheet(tool, text, formatOf(name), base, (f) => inFolders(f, ctx.localFile)),
-          c.req.raw.signal,
-        );
-        const preview = await writeEdits(tool, plan, { dryRun: true });
-        return c.json(shownOf(keep({ kind: "edit", title, plan }), title, preview));
-      },
-    )
     .get("/faces", async (c) =>
       c.json(
         await ctx.jobs.run(
