@@ -4,6 +4,7 @@
 // The albums the drop-down lists, cloud first, and one album with its folders. On a scratch copy
 // of the site.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { type ItemKind, itemPath } from "@markurtz/media-contract/records";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -53,6 +54,9 @@ const cloudWith = (
   },
   ...more,
 });
+
+/** The kinds whose files hold their facts in front matter, by their files' ending. */
+const EXT: Partial<Record<ItemKind, string>> = { project: ".md", recipe: ".cook" };
 
 /** An item the site has a file for. */
 const own = (kind: "album" | "project", slug: string, file: string) => ({
@@ -187,6 +191,70 @@ describe("the albums", { tags: ["smoke"] }, () => {
       "lab/projects/bench",
     );
     expect(bench).toMatchObject({ empty: true, draft: false, attached: [] });
+  });
+
+  test("each section in the order the site lists it by default", async () => {
+    const d = scratch();
+    const file = (name: string, facts: string): string => {
+      const at = join(d, name);
+      writeFileSync(at, facts);
+      return at;
+    };
+    const item = (kind: ItemKind, slug: string, facts?: string) => ({
+      item: { kind, slug, path: itemPath(kind, slug) },
+      file:
+        facts === undefined
+          ? join(d, "nowhere")
+          : file(`${kind}-${slug}${EXT[kind] ?? ".yaml"}`, facts),
+    });
+    const items = [
+      // Newest year first, then each file's order; one that can't be read last.
+      item("album", "old", "year: 2023\norder: 1\n"),
+      item("album", "second", "year: 2025\norder: 7\n"),
+      item("album", "first", "year: 2025\norder: 3\n"),
+      item("album", "lost"),
+      // Projects still being made come first.
+      item("project", "done", "---\nyear: 2025\norder: 1\n---\n"),
+      item("project", "making", "---\nyear: 2019\norder: 9\nbadge: In progress\n---\n"),
+      // Recipes by course, newest first in each; an unknown course after the known ones.
+      item("recipe", "cake", "---\nyear: 2025\ncourse: dessert\n---\n"),
+      item("recipe", "stew", "---\nyear: 2020\ncourse: main\n---\n"),
+      item("recipe", "roast", "---\nyear: 2024\ncourse: main\n---\n"),
+      item("recipe", "odd", "---\nyear: 2026\ncourse: snack\n---\n"),
+      // Posts newest first.
+      item("post", "older", "date: 2020-01-02\n"),
+      item("post", "newer", "date: 2024-05-06\n"),
+      // Papers before talks, each newest first.
+      item("talk", "talk", "year: 2026\norder: 1\n"),
+      item("paper", "paper", "year: 2020\norder: 1\n"),
+    ];
+    const galleries = {
+      a: { ...gallery("a", 1), date: "2024-01-01" },
+      b: { ...gallery("b", 1), date: "2026-01-01" },
+    };
+    const { albums: rows } = await listAlbums(EMPTY, {
+      ...cloudWith(galleries as Record<string, Gallery>),
+      records: [],
+      items,
+    });
+    expect(rows.map((r) => r.id.slice(r.id.lastIndexOf("/") + 1))).toEqual([
+      "first",
+      "second",
+      "old",
+      "lost",
+      "b",
+      "a",
+      "making",
+      "done",
+      "roast",
+      "stew",
+      "cake",
+      "odd",
+      "newer",
+      "older",
+      "paper",
+      "talk",
+    ]);
   });
 
   test("a gallery attached to folders with nothing sent yet lists by its name", async () => {
