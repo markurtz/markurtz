@@ -2,51 +2,263 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * One picture at a time: the one the keyboard is on (else the first shown), large, with arrows to
- * the one before and after.
+ * One picture at a time: the one the keyboard is on (else the first shown), large, with its files
+ * as tabs (RAW, export, sidecar, the web copy) to compare what is here with what the site has, and
+ * a strip of its neighbors below. Moving picks the picture moved to, so the right column always
+ * shows its values; with several picked, it steps through those, which stay picked, and says so: the arrows move when no field has the cursor, and Page Up and Page Down move
+ * even from a field, which keeps its place, so a caption or a tag can be typed picture after
+ * picture. Space goes back to the gallery. A film plays from its local file, or its web copy.
  *
  * @module
  */
 
-import type { Picture } from "../../api.ts";
-import { pictureThumb } from "../../shared/Tile.tsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cloudThumbUrl, filmUrl, type Picture, thumbUrl } from "../../api.ts";
+import { useViewKeys } from "../../select/keys.ts";
+import { touchedOf, warningOf } from "../../select/marks.ts";
+import { SyncMark, WhereMark } from "../../shared/marks.tsx";
+import { Tile } from "../../shared/Tile.tsx";
 import { nameOf, useShown } from "../../store/media.ts";
-import { useStore } from "../../store/store.ts";
+import { type Store, useStore } from "../../store/store.ts";
+import "./single.css";
+
+/** How many neighbors the strip shows on each side. */
+const NEAR = 12;
+
+/** One of a picture's files, or its web copy, as a tab. */
+interface Face {
+  readonly key: string;
+  /** The tab's words, such as "RAW .CR3" or "Web copy". */
+  readonly name: string;
+  /** Its full name, on hover. */
+  readonly title: string;
+  /** Where its picture is; none for a file with no picture (a sidecar). */
+  readonly src?: string | undefined;
+  readonly film?: boolean;
+  /** A camera's own film, which shows only once its maker's app exports it. */
+  readonly source?: boolean;
+  /** Where a film plays from; none for a film with no copy that plays (a client gallery's). */
+  readonly play?: string | undefined;
+}
+
+/** The kind of a file, in a tab's words. */
+const KIND_WORDS = {
+  raw: "RAW",
+  image: "Picture",
+  video: "Film",
+  pdf: "PDF",
+  sidecar: "Sidecar",
+  source: "360 film",
+  other: "File",
+} as const;
+
+/** A picture's tabs: each local file in its stack's order, then the web copy. */
+export const facesOf = (p: Picture): Face[] => {
+  const files = p.stack?.files ?? [];
+  const raw = files.some((f) => f.kind === "raw");
+  return [
+    ...files.map((f) => {
+      const dot = f.name.lastIndexOf(".");
+      const kind = f.kind === "image" && raw ? "Export" : KIND_WORDS[f.kind];
+      return {
+        key: f.file,
+        name: dot === -1 ? kind : `${kind} ${f.name.slice(dot)}`,
+        title: f.name,
+        src:
+          f.kind === "sidecar" || f.kind === "source" || f.kind === "other"
+            ? undefined
+            : thumbUrl(f.file, "preview"),
+        source: f.kind === "source",
+        film: f.kind === "video",
+        play: f.kind === "video" ? filmUrl(f.file) : undefined,
+      };
+    }),
+    ...(p.cloud && p.cloud.kind !== "file"
+      ? [
+          {
+            key: "cloud",
+            name: "Web copy",
+            title: p.cloud.name,
+            src: cloudThumbUrl(p.cloud.ref),
+            film: p.cloud.kind === "video",
+            play: p.cloud.film,
+          },
+        ]
+      : []),
+  ];
+};
+
+/**
+ * Moves to a picture and keeps a field's place: a field of the right column that had the cursor
+ * has it again once the column shows the new picture. Stepping through several picked pictures
+ * keeps them picked and only moves the keyboard's place; else the picture moved to is picked.
+ */
+const moveKeeping = (store: Store, id: string, many: boolean): void => {
+  const active = document.activeElement;
+  const name =
+    active instanceof HTMLElement && active.closest(".right")
+      ? active.getAttribute("aria-label")
+      : null;
+  if (name !== null) (active as HTMLElement).blur();
+  if (many) store.focus(id);
+  else store.pick(id);
+  if (name !== null)
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`.right [aria-label="${CSS.escape(name)}"]`)?.focus(),
+    );
+};
+
+/** The picture large, in the tab picked. */
+const Stage = ({ picture }: { readonly picture: Picture }) => {
+  const faces = facesOf(picture);
+  const [tab, setTab] = useState(faces[0]?.key);
+  const face = faces.find((f) => f.key === tab) ?? faces[0];
+  return (
+    <div className="single-stage">
+      {faces.length > 1 && (
+        <div className="single-tabs" role="tablist" aria-label="Files">
+          {faces.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              title={f.title}
+              aria-selected={f === face}
+              onClick={() => setTab(f.key)}
+            >
+              {f.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="single-picture" role="tabpanel">
+        {face?.play ? (
+          <video src={face.play} poster={face.src} controls preload="metadata">
+            <track kind="captions" />
+          </video>
+        ) : face?.src ? (
+          <img
+            src={face.src}
+            alt={picture.facts.alt ?? ""}
+            style={
+              picture.cloud?.preview
+                ? { backgroundImage: `url("${picture.cloud.preview}")` }
+                : undefined
+            }
+          />
+        ) : (
+          <p className="single-none">
+            {face?.source
+              ? `${face.title} shows once its camera's app exports it.`
+              : face
+                ? `${face.title} has no picture to show.`
+                : "This picture has no file to show."}
+          </p>
+        )}
+        {face?.film && <span className="tile-film">Film</span>}
+      </div>
+    </div>
+  );
+};
 
 export const SingleView = () => {
   const shown = useShown();
   const [focus, store] = useStore((s) => s.focus);
+  const [album] = useStore((s) => s.album);
+  const [changes] = useStore((s) => s.changes);
+  const [selected] = useStore((s) => s.selected);
+  const strip = useRef<HTMLDivElement>(null);
+  // With several picked, Single steps through those (the right column edits them all); else
+  // through everything shown, the picture on screen being the one picked.
+  // Several picked stay picked even when the filter hides some of them.
+  const picked = useMemo(() => shown.filter((q) => selected.has(q.id)), [shown, selected]);
+  const many = selected.size > 1;
+  const run = many && picked.length ? picked : shown;
   const at = Math.max(
     0,
-    shown.findIndex((p) => p.id === focus),
+    run.findIndex((q) => q.id === focus),
   );
-  const p = shown[at];
+  const p = run[at];
+  useEffect(() => {
+    if (!many && p && !(selected.size === 1 && selected.has(p.id))) store.pick(p.id);
+  }, [many, p, selected, store]);
+  useEffect(() => {
+    strip.current
+      ?.querySelector("[data-focus]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [p]);
+  useViewKeys(
+    (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !p) return false;
+      const by =
+        e.key === "ArrowLeft" || e.key === "PageUp"
+          ? -1
+          : e.key === "ArrowRight" || e.key === "PageDown"
+            ? 1
+            : 0;
+      if (by) {
+        const next = run[at + by];
+        if (next) moveKeeping(store, next.id, many);
+        return true;
+      }
+      if (e.key === " ") {
+        store.setView("gallery");
+        return true;
+      }
+      return false;
+    },
+    ["PageUp", "PageDown"],
+  );
   if (!p) return null;
-  // The arrows are off at either end, so there is always a picture to go to.
-  const go = (by: number): void => store.pick((shown[at + by] as Picture).id);
-  const src = pictureThumb(p, "preview");
+  const near = run.slice(Math.max(0, at - NEAR), at + NEAR + 1);
+  const touched = touchedOf(changes, near);
+  const go = (by: number): void => moveKeeping(store, (run[at + by] as Picture).id, many);
   return (
     <figure className="single">
-      {src && <img src={src} alt={p.facts.alt ?? ""} />}
+      <Stage key={p.id} picture={p} />
       <figcaption>
         <button
           type="button"
           aria-label="The picture before"
+          aria-keyshortcuts="ArrowLeft PageUp"
           disabled={at === 0}
           onClick={() => go(-1)}
         >
           ←
         </button>
-        <span>{nameOf(p)}</span>
+        <WhereMark where={p.where} />
+        <span className="single-name">{nameOf(p)}</span>
+        <span className="single-at">
+          {at + 1} of {run.length}
+          {run === picked && " picked"}
+        </span>
+        {p.facts.taken && <span className="single-at">{p.facts.taken.replace("T", " ")}</span>}
+        {p.mark && <SyncMark mark={p.mark} />}
         <button
           type="button"
           aria-label="The picture after"
-          disabled={at === shown.length - 1}
+          aria-keyshortcuts="ArrowRight PageDown"
+          disabled={at === run.length - 1}
           onClick={() => go(1)}
         >
           →
         </button>
       </figcaption>
+      <div ref={strip} className="single-strip" aria-label="Neighbors">
+        {near.map((q) => (
+          <Tile
+            key={q.id}
+            picture={q}
+            selected={selected.has(q.id)}
+            focused={q.id === p.id}
+            size={64}
+            suggestion={touched.get(q.id)?.suggestion === true}
+            changed={touched.get(q.id)?.changed === true}
+            warning={warningOf(q, album)}
+            onPick={() => moveKeeping(store, q.id, many)}
+          />
+        ))}
+      </div>
     </figure>
   );
 };
