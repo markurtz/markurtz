@@ -38,8 +38,8 @@ import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { storageFromEnv, type Storage } from "../../storage.ts";
-import { sharedArgs } from "../../sync/make/image.ts";
-import { versionOf } from "../../sync/send.ts";
+import { sharedArgs, versionFor } from "../../sync/make/image.ts";
+import { publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
 import type { AlbumId, Change, FactValue } from "../albums/types.ts";
 
@@ -519,7 +519,17 @@ export const writeCloud = async (
     next.files.filter((f) => entries.has(String(f.n))),
     place,
     job,
+    // Only what the copies say needs them stamped: a release, say, leaves them as they are.
+    (f) => {
+      const was = (now as MediaRecord).files.find((x) => x.n === f.n);
+      return was === undefined || publishedOf(was) !== publishedOf(f);
+    },
   );
+  // Stamping a film can take minutes: a record changed meanwhile isn't written over.
+  if (JSON.stringify(readRecord(plan.album)) !== plan.was)
+    throw new InputError(
+      `${plan.album}'s record changed while its copies were stamped: preview it again`,
+    );
   writeRecord(
     plan.album,
     withRun(
@@ -530,6 +540,14 @@ export const writeCloud = async (
   );
   return { ...done(stamp.stamped, stamp.failed), unstamped: stamp.unstamped };
 };
+
+/**
+ * The version of a file's stamped copies: from the version they were made with, which names the
+ * file and the way its copies were made, and what they say now. It is never one a sync gives, so
+ * a sync from the file's folder makes its copies afresh, the way copies are made then.
+ */
+export const stampedVersion = (f: RecordFile): string =>
+  versionFor(f.version, `stamped\n${publishedOf(f)}`);
 
 /** A record with some files' versions changed. */
 const withVersions = (record: MediaRecord, versions: ReadonlyMap<number, string>): MediaRecord => ({
@@ -552,25 +570,27 @@ interface Stamped {
 
 /**
  * Stamps files' facts into their web copies. A copy's name carries its version and the host keeps
- * it as never changing, so stamped copies go up under the version a sync would give the file now
- * (the old ones stay till host upkeep cleans them); a file takes its new version only once every
- * copy is up. A file whose version is the same already says what its copies do. Stop leaves the
- * rest unstamped, said as such, so a run never stops half told.
+ * it as never changing, so stamped copies go up under a new version ({@link stampedVersion}; the
+ * old ones stay till host upkeep cleans them); a file takes its new version only once every copy
+ * is up. Stop leaves the rest unstamped, said as such, so a run never stops half told.
+ *
+ * @param needs Whether a file's copies need stamping: every file named, unless told.
  */
 const stampCopies = async (
   path: string,
   files: readonly RecordFile[],
   place: CloudPlace,
   job: Job,
+  needs: (f: RecordFile) => boolean = () => true,
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
   const storage = place.media();
   const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
   try {
     for (const f of files) {
-      const version = versionOf({ fingerprint: f.fingerprint, kind: f.kind }, f);
       const from = copiesOf(path, f);
-      if (version === f.version || !from.length) continue;
+      if (!from.length || !needs(f)) continue;
+      const version = stampedVersion(f);
       const to = copiesOf(path, { ...f, version });
       const args = restampArgs(f);
       let whole = true;
@@ -621,10 +641,9 @@ const stampCopies = async (
 };
 
 /**
- * Stamps again the copies of a record's files that still say what they said before a cloud edit:
- * those whose version isn't the one their facts give now.
+ * Stamps again the copies of a record's files that still say what they said before a cloud edit.
  *
- * @param entries The files, by number; every file when none are named.
+ * @param entries The files, by number: those a cloud edit couldn't stamp.
  */
 export const stampAgain = async (
   album: AlbumId,
@@ -634,7 +653,7 @@ export const stampAgain = async (
 ): Promise<CloudWritten> => {
   const record = readRecord(album);
   if (!record) throw new InputError(`${album} has no record, so nothing of it is in the cloud`);
-  const files = record.files.filter((f) => !entries.length || entries.includes(String(f.n)));
+  const files = record.files.filter((f) => entries.includes(String(f.n)));
   const stamp = await stampCopies(album, files, place, job);
   if (stamp.versions.size)
     writeRecord(

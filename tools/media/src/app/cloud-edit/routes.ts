@@ -376,7 +376,10 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     })
     .post(
       "/cloud-edit/stamp",
-      checked("json", z.strictObject({ album: z.string().min(1), entries: z.array(z.string()) })),
+      checked(
+        "json",
+        z.strictObject({ album: z.string().min(1), entries: z.array(z.string()).min(1) }),
+      ),
       async (c) => {
         const { album, entries } = c.req.valid("json");
         const dev = ctx.mode.dev;
