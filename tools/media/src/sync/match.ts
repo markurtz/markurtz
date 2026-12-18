@@ -107,6 +107,8 @@ export const diffItem = <C extends Candidate>(
     readonly version: (c: C, entry: RecordFile) => string;
     readonly entry: (c: C, before: RecordFile) => RecordFile;
     readonly hosted: (key: string) => boolean;
+    /** Repair every file whose pixels are the same, so its copies go up again. */
+    readonly force?: boolean;
   },
 ): Diff<C> => {
   const byPrint = new Map(record.files.map((f) => [f.fingerprint, f]));
@@ -140,7 +142,8 @@ export const diffItem = <C extends Candidate>(
     const outcome: Outcome =
       before.fingerprint !== c.fingerprint
         ? "re-edited"
-        : before.version !== on.version(c, on.entry(c, before)) ||
+        : on.force === true ||
+            before.version !== on.version(c, on.entry(c, before)) ||
             // A download's address carries its name, so a new name must go up too.
             copiesOf(path, on.entry(c, before)).some((k) => !on.hosted(k))
           ? "repaired"

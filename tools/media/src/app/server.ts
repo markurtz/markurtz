@@ -98,7 +98,7 @@ export const rangeOf = (
   header: string | undefined,
   size: number,
 ): { start: number; end: number; partial: boolean } | undefined => {
-  if (!header) return { start: 0, end: size - 1, partial: false };
+  if (!header) return { start: 0, end: Math.max(0, size - 1), partial: false };
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m || (!m[1] && !m[2])) return undefined;
   const [start, end] = m[1]
@@ -236,15 +236,18 @@ const apiOf = (ctx: AppContext) =>
     .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
       const file = inFolders(c.req.valid("query").file, ctx.localFile);
       if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
-      const size = statSync(file).size;
+      const size = statSync(file, { throwIfNoEntry: false })?.size;
+      if (size === undefined) throw new InputError(`${file} isn't there any more`);
       const range = rangeOf(c.req.header("range"), size);
       if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
       const { start, end, partial } = range;
+      const type = FILM_TYPES[extname(file).slice(1).toLowerCase()] as string;
+      if (size === 0) return c.body(null, 200, { "Content-Type": type, "Content-Length": "0" });
       return c.body(
         Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
         partial ? 206 : 200,
         {
-          "Content-Type": FILM_TYPES[extname(file).slice(1).toLowerCase()] as string,
+          "Content-Type": type,
           "Accept-Ranges": "bytes",
           "Content-Length": String(end - start + 1),
           "Cache-Control": "private, no-cache",
