@@ -110,6 +110,7 @@ const syncSchema = z.strictObject({
   select: z.string().optional(),
   tagsMode: z.enum(TAG_MODES).optional(),
   allowGaps: z.boolean().optional(),
+  force: z.boolean().optional(),
 });
 
 /** A new item as the page asks for it. */
