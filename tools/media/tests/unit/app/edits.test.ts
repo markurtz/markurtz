@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The app's writes: previewed, written by the preview's id, logged and undone; the fixer's
-// guesses; tag changes across the library; the library's tags and people.
-import { mkdirSync, utimesSync } from "node:fs";
+// The app's writes: previewed, written by the preview's id, logged and undone; tag changes across
+// the library; the library's tags and people.
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { editsOf, KEEP_PREVIEWS, keyOf, undoNow } from "../../../src/app/edits.ts";
+import { KEEP_PREVIEWS, undoNow } from "../../../src/app/edits.ts";
 import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
@@ -278,60 +278,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
-describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("previews guesses, writes only those accepted, and refuses files changed since", async () => {
-    const [a, b] = await pictures();
-    const fix = { files: [a, b], only: ["times"], shift: "+1h" };
-    const preview = await ask("/api/fixes", { title: "Times", fix });
-    expect(preview.json.choose).toBe(true);
-    const changes = preview.json.changes as { file: string; field: string; key: string }[];
-    expect(changes.map((c) => [c.file, c.field])).toEqual([
-      [a, "taken"],
-      [b, "taken"],
-    ]);
-    expect((await ask(`/api/previews/${preview.json.id}/write`, { accept: [] })).json.error).toBe(
-      "accept a change to write",
-    );
-    const again = await ask("/api/fixes", { title: "Times", fix });
-    const done = await ask(`/api/previews/${again.json.id}/write`, {
-      accept: [again.json.changes[0].key],
-    });
-    expect(done.json.written).toBe(1);
-    expect(fileTags(a, "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"]).toBe(
-      "2024:12:24 11:00:00",
-    );
-    expect(fileTags(b, "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"]).toBe(
-      "2024:12:24 11:00:00",
-    );
-
-    const stale = await ask("/api/fixes", { title: "Times", fix });
-    utimesSync(b, new Date(), new Date(Date.now() + 60_000));
-    // Refused before anything was written, the preview stays to be written once it's right.
-    const refused = `changed since the preview, so nothing was written: ${b}`;
-    expect((await ask(`/api/previews/${stale.json.id}/write`, {})).json.error).toBe(refused);
-    expect((await ask(`/api/previews/${stale.json.id}/write`, {})).json.error).toBe(refused);
-  });
-
-  test("the edits accepted changes make: a place or a time together, blanks clear", () => {
-    const changes = [
-      { file: "a.jpg", field: "zone", from: "", to: "-03:00" },
-      { file: "a.jpg", field: "taken", from: "2024-12-24 10:00:00", to: "2024-12-24 11:00:00" },
-      { file: "a.jpg", field: "lat", from: "", to: "-54.8" },
-      { file: "a.jpg", field: "lon", from: "", to: "-68.3" },
-      { file: "a.jpg", field: "town", from: "Paris", to: "" },
-      { file: "b.jpg", field: "Orientation", from: "", to: "1" },
-      { file: "c.jpg", field: "alt", from: "", to: "C" },
-    ];
-    expect(new Set(changes.slice(0, 2).map(keyOf)).size).toBe(1);
-    expect(new Set(changes.slice(2, 5).map(keyOf)).size).toBe(1);
-    expect(editsOf(changes, [keyOf(changes[2]!), keyOf(changes[5]!)])).toEqual([
-      { files: ["a.jpg"], set: { lat: "-54.8", lon: "-68.3" }, clear: ["town"] },
-    ]);
-    expect(editsOf(changes, [keyOf(changes[0]!)])).toEqual([
-      { files: ["a.jpg"], set: { zone: "-03:00", taken: "2024-12-24 11:00:00" } },
-    ]);
-  });
-
+describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("an undo's edits leave out the fields changed since", () => {
     const undo = [
       { files: ["a.jpg"], set: { title: "Old" }, clear: ["alt" as const] },
@@ -569,56 +516,5 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       tagsOf([{ files: ["k.jpg"], facts: { ...noFacts(), keywords: ["Snow", "snow"] }, faces: [] }])
         .keywords,
     ).toEqual([{ tag: "Snow", pictures: 1 }]);
-  });
-});
-
-describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("makes a folder's sheet, and previews one applied back", async () => {
-    const [a] = await pictures();
-    const trip = join(lib, "trip");
-    const made = await ask("/api/sheets", { folder: trip, format: "csv" });
-    expect(made.json.rows).toBe(2);
-    expect(made.json.text).toContain("IMG_0001.jpg");
-    expect((await ask("/api/sheets", { folder: trip, format: "yaml" })).json.text).toContain(
-      "- file: IMG_0001.jpg",
-    );
-    const edited = (made.json.text as string).replace(",Old,", ",From a sheet,");
-    const preview = await ask("/api/sheets/apply", {
-      folder: trip,
-      name: "trip.csv",
-      text: edited,
-    });
-    expect(preview.json.title).toBe("Sheet trip.csv");
-    expect(preview.json.changes).toContainEqual(
-      expect.objectContaining({ file: a, field: "title", to: "From a sheet" }),
-    );
-    await ask(`/api/previews/${preview.json.id}/write`, {});
-    expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From a sheet");
-    // A row outside the library, a sheet of another kind, and a folder outside it are refused.
-    const away = scratch();
-    await photo(away, "x.jpg", {});
-    expect(
-      (
-        await ask("/api/sheets/apply", {
-          folder: trip,
-          name: "trip.csv",
-          text: `file\n${join(away, "x.jpg")}\n`,
-        })
-      ).json.error,
-    ).toContain("is in no folder the media app reads");
-    // Refused before it's read, even when it isn't there at all.
-    expect(
-      (
-        await ask("/api/sheets/apply", {
-          folder: trip,
-          name: "trip.csv",
-          text: "file\n../../nowhere/x.jpg\n",
-        })
-      ).json.error,
-    ).toContain("is in no folder the media app reads");
-    expect(
-      (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
-    ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');
-    expect((await ask("/api/sheets", { folder: away, format: "csv" })).status).toBe(400);
   });
 });

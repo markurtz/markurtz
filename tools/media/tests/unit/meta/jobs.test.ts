@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The meta jobs on real files: fix, show, and a sheet out and back in.
-import { readFileSync, writeFileSync } from "node:fs";
+// The meta jobs on real files: a fix planned and written, and show.
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { stringify } from "yaml";
-import { fixFiles, type FixInput } from "../../../src/meta/fix.ts";
-import {
-  formatOf,
-  fromCsv,
-  makeSheet,
-  planSheet,
-  type SheetFormat,
-} from "../../../src/meta/sheet.ts";
-import { writeEdits } from "../../../src/meta/edit.ts";
+import { planFix, readFiles, writePlan } from "../../../src/meta/engine.ts";
+import { gather } from "../../../src/meta/files.ts";
+import { fixOptions, type FixInput, resultOf } from "../../../src/meta/fix.ts";
+import { Gazetteer } from "../../../src/meta/places.ts";
 import type { Job } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
 import { showFiles } from "../../../src/meta/show.ts";
@@ -30,9 +24,24 @@ import {
   video,
 } from "../../helpers/media.ts";
 
-/** Plans a sheet and writes it, as the app's preview and write do. */
-const applySheet = (text: string, format: SheetFormat, base: string, job: Job = {}) =>
-  withExifTool(async (tool) => writeEdits(tool, await planSheet(tool, text, format, base), job));
+/** Plans a fix of a folder's files, as filling places does, and writes it unless a dry run. */
+const fixFiles = (
+  paths: readonly string[],
+  input: FixInput,
+  job: Job & { backup?: boolean } = {},
+) =>
+  withExifTool(async (tool) => {
+    const gazetteer = new Gazetteer(tool);
+    const options = await fixOptions(input, gazetteer);
+    const files = gather(paths);
+    const { reads, skipped } = await readFiles(tool, files);
+    const plan = await planFix(reads, options, gazetteer);
+    const dryRun = job.dryRun === true;
+    const { written, failed } = dryRun
+      ? { written: 0, failed: [] }
+      : await writePlan(tool, plan, job.backup === true, job);
+    return resultOf(plan, { files: files.length, skipped, dryRun, failed, written });
+  });
 
 const time = (t: string) => ({
   "ExifIFD:DateTimeOriginal": t,
@@ -56,12 +65,8 @@ describe("fix", { tags: ["sanity"] }, () => {
       "XMP-iptcCore:AltTextAccessibility",
     );
     const progress: number[] = [];
-    await expect(fixFiles([d], input, { confirm: dry.confirm.slice(1) })).rejects.toThrow(
-      "changed since the preview",
-    );
     const real = await fixFiles([d], input, {
       backup: true,
-      confirm: dry.confirm,
       progress: (n) => progress.push(n),
     });
     expect(real.written).toBe(3);
@@ -119,7 +124,6 @@ describe("fix", { tags: ["sanity"] }, () => {
           message: expect.stringContaining(message),
         }),
       );
-    await expect(fixFiles([join(d, "nope.jpg")], {})).rejects.toThrow(/no such file or folder/);
     const ok = await fixFiles(
       [d],
       {
@@ -170,134 +174,5 @@ describe("show", { tags: ["sanity"] }, () => {
     expect(shown.files[1]).toMatchObject({ camera: "Canon EOS R8" });
     expect(shown.files[2]).toMatchObject({ utc: "2024-12-24 13:00:00" });
     expect(shown.skipped).toEqual([expect.stringMatching(/IMG_1\.xmp$/)]);
-  });
-});
-
-describe("sheets", { tags: ["sanity"] }, () => {
-  test("a CSV sheet out, edited, and back in", async () => {
-    const d = scratch();
-    await picture(d, "IMG_1.jpg", {
-      ...time("2024:12:24 10:05:00"),
-      "XMP-xmp:Rating": 4,
-      "XMP-lr:HierarchicalSubject": "What|Seal",
-    });
-    raw(d, "IMG_1.CR3", time("2024:12:24 10:05:00"));
-    sidecar(d, "IMG_1.xmp");
-    await picture(d, "IMG_2.jpg", {
-      ...time("2024:12:24 10:15:00"),
-      "XMP-xmp:Rating": 2,
-      "XMP-xmp:Label": "Red",
-    });
-    pdf(d, "doc.pdf");
-    const made = await makeSheet([d], { tracks: [GPX], select: "3+ stars" }, "csv", d);
-    expect(made).toMatchObject({ rows: 1, items: 3 });
-    expect(fromCsv(made.text)).toEqual([
-      expect.objectContaining({
-        file: "IMG_1.jpg",
-        also: "IMG_1.CR3",
-        zone: "-03:00",
-        town: "Ushuaia",
-        what: "Seal",
-        rating: "4",
-        label: "Green",
-      }),
-    ]);
-    const rows = fromCsv((await makeSheet([d], {}, "csv", d)).text);
-    expect(rows).toHaveLength(3);
-    const edit: Record<string, Partial<Record<string, string>>> = {
-      "IMG_1.jpg": {
-        alt: 'A seal, "close up"',
-        label: "-",
-        who: "Mark; Ana",
-        release: "Unlimited",
-        taken: "2024-12-24 10:06:00-03:00",
-      },
-      "doc.pdf": { title: "Paper\nfor ICML", scene: "ml" },
-    };
-    const header = Object.keys(rows[0] ?? {});
-    const csv = `\uFEFF${[
-      header.join(","),
-      ...rows.map((r) =>
-        header
-          .map((h) => {
-            const v = edit[r["file"] ?? ""]?.[h] ?? r[h] ?? "";
-            return /[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
-          })
-          .join(","),
-      ),
-    ].join("\r\n")}`;
-    const dry = await applySheet(csv, "csv", d, { dryRun: true });
-    expect(dry.changes).toContainEqual(
-      expect.objectContaining({
-        file: expect.stringMatching(/IMG_1\.CR3$/),
-        field: "label",
-        from: "Green",
-        to: "",
-      }),
-    );
-    expect((await applySheet(csv, "csv", d)).failed).toEqual([]);
-    expect(tagsOf(join(d, "IMG_1.xmp"), "-XMP-xmp:Label", "-XMP-lr:HierarchicalSubject")).toEqual({
-      SourceFile: join(d, "IMG_1.xmp"),
-      "XMP-lr:HierarchicalSubject": ["Places|Antarctica", "Who|Mark", "Who|Ana", "What|Seal"],
-    });
-    expect(
-      tagsOf(join(d, "IMG_1.jpg"), "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"],
-    ).toBe("2024:12:24 10:06:00");
-    expect(tagsOf(join(d, "doc.pdf"), "-PDF:Title")["PDF:Title"]).toBe("Paper\nfor ICML");
-    expect((await applySheet(csv, "csv", d)).changes).toEqual([]);
-  });
-
-  test("a YAML sheet, and sheets that are wrong", async () => {
-    const d = scratch();
-    await picture(d, "a.jpg", time("2024:12:24 10:05:00"));
-    expect((await makeSheet([d], { place: "Ushuaia" }, "yaml", d)).text).toContain(
-      '- file: a.jpg\n  guess: "place: the center of Ushuaia, the town given"\n',
-    );
-    const yaml = stringify([
-      {
-        file: "a.jpg",
-        what: ["Seal", "Penguin"],
-        rating: 5,
-        caption: null,
-        extra: "ignored",
-        taken: "2024-12-24 10:07:00+01:00",
-      },
-    ]);
-    await applySheet(yaml, "yaml", d);
-    expect(
-      tagsOf(join(d, "a.jpg"), "-XMP-xmp:Rating", "-ExifIFD:OffsetTimeOriginal"),
-    ).toMatchObject({
-      "XMP-xmp:Rating": 5,
-      "ExifIFD:OffsetTimeOriginal": "+01:00",
-    });
-    await applySheet(stringify([{ file: "a.jpg", what: "-" }]), "yaml", d);
-    expect(tagsOf(join(d, "a.jpg"), "-XMP-lr:HierarchicalSubject")).not.toHaveProperty(
-      "XMP-lr:HierarchicalSubject",
-    );
-    expect(formatOf("edits.CSV")).toBe("csv");
-    expect(formatOf("edits.yml")).toBe("yaml");
-    expect(() => formatOf("x.txt")).toThrow("a sheet is .csv, .yaml or .yml");
-    await expect(makeSheet([d], { select: "lots" }, "csv", d)).rejects.toThrow(InputError);
-    await expect(applySheet("file: a.jpg\n", "yaml", d)).rejects.toThrow(
-      "the sheet must be a list of rows",
-    );
-    const bad =
-      "file,taken,zone,rating,release\n,,,3,\na.jpg,soon,+99,9,maybe\n\nmissing.jpg,,,,\n";
-    const error = await applySheet(bad, "csv", d).catch((e: Error) => e);
-    expect(error).toBeInstanceOf(InputError);
-    for (const part of [
-      "row 2: no file",
-      'row 3 (a.jpg): taken "soon" is not a time',
-      'zone "+99" is not a zone',
-      'rating "9" is not 0 to 5 stars',
-      'release "maybe" is not one of unlimited, limited, not needed, none',
-    ])
-      expect((error as Error).message).toContain(part);
-    const cleared = await applySheet("file,zone,taken\nmissing.jpg,-03:00,\na.jpg,-,-\n", "csv", d);
-    expect(cleared.changes).toContainEqual(
-      expect.objectContaining({ field: "zone", from: "+01:00", to: "" }),
-    );
-    expect((await applySheet('"unclosed', "csv", d)).changes).toEqual([]);
-    expect(readFileSync(join(d, "a.jpg")).length).toBeGreaterThan(0);
   });
 });

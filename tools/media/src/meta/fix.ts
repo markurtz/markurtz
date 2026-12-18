@@ -2,17 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Fixing the facts inside files, in place: times, places, tags, words and format. It never takes
- * a destination, never goes online and never uploads. Run with `dryRun` first, it returns the
- * field-by-field changes, the guesses with their reasons, the gaps left and any conflicts.
+ * What a fix of the facts inside files is asked (times, places, tags, words and format), checked
+ * into the engine's options, and what a planned fix comes to: the field-by-field changes, the
+ * guesses with their reasons, the gaps left and any conflicts. It never goes online.
  *
  * @module
  */
 
 import { readFileSync } from "node:fs";
-import type { ExifTool } from "../shared/exiftool.ts";
-import { confirmed, InputError, type Job } from "../shared/job.ts";
-import { existing, withExifTool } from "../shared/run.ts";
+import { InputError } from "../shared/job.ts";
 import {
   type ClockPair,
   type Failure,
@@ -20,13 +18,9 @@ import {
   type FixKind,
   type FixOptions,
   type Plan,
-  planFix,
-  readFiles,
   WORD_FACTS,
-  writePlan,
 } from "./engine.ts";
 import { parseRelease, RELEASES } from "./facts.ts";
-import { gather } from "./files.ts";
 import { Gazetteer, type Near, NEAR_DEFAULT } from "./places.ts";
 import { parseTags } from "./tags.ts";
 import { joinTracks, readTrack, type Track } from "./timeline.ts";
@@ -197,39 +191,3 @@ export const resultOf = (
   failed: extra.failed,
   confirm: confirmOf(plan.changes),
 });
-
-/** Fixes files already gathered, with one exiftool. */
-export const fixWith = async (
-  tool: ExifTool,
-  files: readonly string[],
-  input: FixInput,
-  job: Job & { readonly backup?: boolean },
-): Promise<FixResult> => {
-  const gazetteer = new Gazetteer(tool);
-  const options = await fixOptions(input, gazetteer);
-  const { reads, skipped } = await readFiles(tool, files);
-  const plan = await planFix(reads, options, gazetteer);
-  const dryRun = job.dryRun === true;
-  confirmed(job, confirmOf(plan.changes));
-  const { written, failed } = dryRun
-    ? { written: 0, failed: [] }
-    : await writePlan(tool, plan, job.backup === true, job);
-  return resultOf(plan, { files: files.length, skipped, dryRun, failed, written });
-};
-
-/**
- * Fixes the facts inside files and folders, in place. An originals (RAW) folder and its exports
- * folder given together get the same facts: matched by name, then by capture time and camera.
- *
- * @param paths Files and folders.
- * @param job With `backup`, an untouched copy is kept beside each changed file; with `confirm`, the
- *   preview's `confirm`, it writes only if the changes are still the ones previewed.
- */
-export const fixFiles = async (
-  paths: readonly string[],
-  input: FixInput,
-  job: Job & { readonly backup?: boolean } = {},
-): Promise<FixResult> => {
-  const files = gather(existing(paths));
-  return withExifTool((tool) => fixWith(tool, files, input, job));
-};
