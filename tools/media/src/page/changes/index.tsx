@@ -24,7 +24,6 @@ import {
 } from "../api.ts";
 import { MADE_IN_CLOUD } from "../../app/albums/types.ts";
 import { STALE } from "../../app/changes/types.ts";
-import { afterCloud, cloudPart } from "../dock/Changes.tsx";
 import { CloudReview } from "../dock/CloudReview.tsx";
 import { SOURCE_WORDS } from "../shared/marks.tsx";
 import { useShell } from "../shell/context.ts";
@@ -34,6 +33,8 @@ import {
   conflictsOf,
   done,
   factName,
+  afterCloud,
+  cloudPart,
   isReady,
   kindOf,
   namedOf,

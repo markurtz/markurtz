@@ -2,23 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { answer, api, type AlbumId, type Change, type CloudPreview } from "../api.ts";
+import { answer, api, type CloudPreview } from "../api.ts";
 import { refersTo, refOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { ChangesList } from "../changes/index.tsx";
-
-/** The part of a change that only the cloud can take: its targets with no file here, in this album. */
-export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {
-  const targets = c.targets.filter((t) => !t.ref.files.length && t.ref.cloud?.album === album);
-  return targets.length ? { ...c, targets } : undefined;
-};
-
-/** The changes in the store's waiting list that a cloud write took: their cloud targets gone. */
-export const afterCloud = (changes: readonly Change[], album: AlbumId | undefined): Change[] =>
-  changes.flatMap((c) => {
-    const left = c.targets.filter((t) => t.ref.files.length || t.ref.cloud?.album !== album);
-    return left.length ? [{ ...c, targets: left }] : [];
-  });
+import { cloudPart } from "../changes/model.ts";
 
 /**
  * The Changes drawer: the collected changes by kind, each to accept or drop, with Review changes

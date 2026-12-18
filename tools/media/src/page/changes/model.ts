@@ -16,6 +16,7 @@
 import type { FileEdit } from "../../meta/edit.ts";
 import type { Fact } from "../../meta/facts.ts";
 import type {
+  AlbumId,
   Change,
   Collected,
   FactValue,
@@ -453,3 +454,16 @@ export const kindOf = (c: Change): string =>
   ]
     .map(label)
     .join(", ");
+
+/** The part of a change that only the cloud can take: its targets with no file here, in this album. */
+export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {
+  const only = c.targets.filter((t) => !t.ref.files.length && t.ref.cloud?.album === album);
+  return only.length ? { ...c, targets: only } : undefined;
+};
+
+/** The changes in the store's waiting list that a cloud write took: their cloud targets gone. */
+export const afterCloud = (changes: readonly Change[], album: AlbumId | undefined): Change[] =>
+  changes.flatMap((c) => {
+    const left = c.targets.filter((t) => t.ref.files.length || t.ref.cloud?.album !== album);
+    return left.length ? [{ ...c, targets: left }] : [];
+  });
