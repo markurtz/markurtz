@@ -42,7 +42,7 @@ describe("filters", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
       target: { value: "local" },
     });
-    expect(count()).toBe("2 of 7");
+    expect(count()).toBe("4 of 7");
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
       target: { value: "" },
     });

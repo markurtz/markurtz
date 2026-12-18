@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's server: who it lets in, and the API the page calls.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
@@ -28,6 +28,9 @@ const KEY = "launch-key";
 const PORT = 5199;
 const caches = new Caches();
 const tool = new CachedExifTool(caches);
+
+/** Where the page asks for a film. */
+const url = (file: string): string => `/api/film?${new URLSearchParams({ file })}`;
 
 let lib = "";
 let local = "";
@@ -174,6 +177,37 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       `/api/thumb?${new URLSearchParams({ file: join(scratch(), "x.jpg"), size: "thumb" })}`,
     );
     expect(outside.status).toBe(400);
+  });
+
+  test("plays a film a part at a time, and nothing else", async () => {
+    mkdirSync(join(lib, "trip"), { recursive: true });
+    const film = join(lib, "trip", "clip.MOV");
+    writeFileSync(film, "0123456789");
+    const whole = await ask(url(film));
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("content-type")).toBe("video/quicktime");
+    expect(whole.headers.get("accept-ranges")).toBe("bytes");
+    expect(await whole.text()).toBe("0123456789");
+    const part = await ask(url(film), { headers: { range: "bytes=2-4" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-4/10");
+    expect(await part.text()).toBe("234");
+    const tail = await ask(url(film), { headers: { range: "bytes=-3" } });
+    expect(await tail.text()).toBe("789");
+    const open = await ask(url(film), { headers: { range: "bytes=8-" } });
+    expect(await open.text()).toBe("89");
+    const bad = await Promise.all(
+      ["bytes=20-", "bytes=-", "items=1-2", "bytes=5-2"].map((range) =>
+        ask(url(film), { headers: { range } }),
+      ),
+    );
+    expect(bad.map((b) => [b.status, b.headers.get("content-range")])).toEqual(
+      Array.from({ length: 4 }, () => [416, "bytes */10"]),
+    );
+    const still = join(lib, "trip", "a.jpg");
+    writeFileSync(still, "x");
+    expect((await ask(url(still))).status).toBe(400);
+    expect((await ask(url(join(scratch(), "x.mp4")))).status).toBe(400);
   });
 
   test("lists and stops jobs, and streams news", async () => {

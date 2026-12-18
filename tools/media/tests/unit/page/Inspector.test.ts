@@ -77,7 +77,7 @@ describe("the inspector", { tags: ["smoke"] }, () => {
   });
 
   test("a picture with no time, nowhere to go, and no original", () => {
-    inspect(e);
+    inspect({ ...e, standings: [] });
     expect(screen.getByText("No item or gallery takes it.")).toBeTruthy();
     expect(screen.getByText("An export with no original")).toBeTruthy();
     inspect(Object.assign({}, b, { day: undefined }));

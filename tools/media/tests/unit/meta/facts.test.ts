@@ -4,6 +4,7 @@
 // Reading facts from exiftool's answer, and comparing them.
 import { describe, expect, test } from "vitest";
 import {
+  shownSize,
   factText,
   fromUtc,
   has,
@@ -158,5 +159,15 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(factText({ ...f, rating: 3 }, "rating")).toBe("3");
     expect(fromUtc("2024-12-24 13:00:00", "-03:00")).toBe("2024-12-24 10:00:00");
     expect(fromUtc("2024-12-24 13:00:00.50", "+01:00")).toBe("2024-12-24 14:00:00.50");
+  });
+});
+
+describe("a picture's shown size", { tags: ["smoke"] }, () => {
+  test("turned a quarter by an orientation of 5 to 8; none without a size", () => {
+    expect(shownSize("6000 4000", 1)).toEqual({ width: 6000, height: 4000 });
+    expect(shownSize("6000x4000", undefined)).toEqual({ width: 6000, height: 4000 });
+    expect(shownSize("6000 4000", 6)).toEqual({ width: 4000, height: 6000 });
+    expect(shownSize(undefined, 6)).toEqual({});
+    expect(shownSize("0 0", 1)).toEqual({});
   });
 });

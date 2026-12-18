@@ -119,8 +119,22 @@ export const refersTo = (ref: PictureRef, p: Picture): boolean => {
 export const nameOf = (p: Picture): string => p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id;
 
 /**
- * The pictures a filter and sort leave, on one side: after the next Sync (where pictures leaving
- * are gone), or as the site has them now (where pictures not sent yet aren't there).
+ * Whether a picture is on one side of the next Sync. After it: every picture that will be on the
+ * site, those leaving included (they carry their mark), but not one with no cloud copy that won't
+ * go (not selected, blocked, or with no status here). Now: only the pictures with a cloud copy. A
+ * Local only folder has no site, so it shows everything on both sides.
+ */
+export const onSide = (p: Picture, album: AlbumId | undefined, side: Side): boolean => {
+  if (album === undefined || album.startsWith("/") || p.cloud) return true;
+  if (side === "now") return false;
+  const status = statusOf(p, album);
+  return status !== undefined && status !== "not selected" && status !== "blocked";
+};
+
+/**
+ * The pictures a filter and sort leave, on one side of the next Sync (`onSide`). A status filter
+ * or a pick of pictures reaches its pictures whichever side is shown, so a warning or a blocked
+ * count never leads to nothing.
  */
 export const shownOf = (
   pictures: readonly Picture[],
@@ -132,7 +146,7 @@ export const shownOf = (
   const words = filter.words.toLowerCase().split(/\s+/).filter(Boolean);
   const only = new Set(filter.only);
   const out = pictures.filter((p) => {
-    if (side === "after" ? p.mark === "leaving" : p.where === "local") return false;
+    if (!filter.status && !only.size && !onSide(p, album, side)) return false;
     if (only.size && !only.has(p.id)) return false;
     if (filter.where && p.where !== filter.where) return false;
     if (filter.noAlt && p.facts.alt) return false;
