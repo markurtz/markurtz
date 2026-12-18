@@ -10,12 +10,13 @@
  * @module
  */
 
+import { statSync } from "node:fs";
 import { itemOf } from "../../catalog/records.ts";
 import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
 import { type Changed, setItem, switchItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
-import { type Attached, type Local, readLocal, writeLocal } from "../albums/local.ts";
+import { type Attached, checkLocal, type Local, readLocal, writeLocal } from "../albums/local.ts";
 import type { AlbumId } from "../albums/types.ts";
 
 /** A folder as a new album or Add folder gives it: its path, and its own rule if any. */
@@ -56,6 +57,20 @@ export const forgotten = (local: Local, album: AlbumId): Local => {
   return { ...local, albums: rest, loose: [...local.loose, ...freed] };
 };
 
+/**
+ * The settings with folders attached to a new album, checked as a write would check them, but
+ * nothing written.
+ *
+ * @throws InputError for a bad rule, or a folder that isn't there.
+ */
+const attachable = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
+  const next = checkLocal(attachTo(local, album, folders));
+  for (const f of folders)
+    if (!statSync(f.path, { throwIfNoEntry: false })?.isDirectory())
+      throw new InputError(`${f.path}: no such folder`);
+  return next;
+};
+
 /** A new album as the page asks for it. */
 export interface NewAlbum {
   /** An item kind, or `gallery` for a client gallery. */
@@ -83,8 +98,11 @@ export interface MadeAlbum {
  * gallery only its place in the settings, as its first Sync makes it in the bucket. Then its
  * folders are attached.
  *
+ * The settings change is checked before anything is made, in the preview too, so a bad rule or
+ * a folder that has gone never leaves a record with no folders.
+ *
  * @param galleries The client galleries the bucket has now, so a name isn't taken twice.
- * @throws InputError for an album that can't be made as asked.
+ * @throws InputError for an album that can't be made as asked, or a client gallery with no folder.
  */
 export const newAlbum = async (
   asked: NewAlbum,
@@ -98,26 +116,31 @@ export const newAlbum = async (
   const local = readLocal(localFile);
   let path: string;
   let made: Made | undefined;
+  let next: Local;
   if (asked.kind === "gallery") {
     const slug = asked.name?.trim() || slugOf(title);
     path = itemOf(`studio/clients/${slug}`).path;
     if (galleries.includes(slug) || local.albums[path])
       throw new InputError(`${path} is taken: give it another name`);
+    if (!folders.length)
+      throw new InputError(
+        "a client gallery is made from a folder: add the folder its photos are in",
+      );
+    next = attachable(local, path, folders);
   } else {
-    made = await newItem(
-      {
-        kind: asked.kind,
-        title,
-        draft: asked.draft !== false,
-        ...(asked.name?.trim() ? { name: asked.name.trim() } : {}),
-        ...(folders[0] ? { from: folders[0].path } : {}),
-      },
-      job,
-    );
+    const item = {
+      kind: asked.kind,
+      title,
+      draft: asked.draft !== false,
+      ...(asked.name?.trim() ? { name: asked.name.trim() } : {}),
+      ...(folders[0] ? { from: folders[0].path } : {}),
+    };
+    made = await newItem(item, { ...job, dryRun: true });
     path = made.path;
+    next = attachable(local, path, folders);
+    if (job.dryRun !== true) made = await newItem(item, job);
   }
-  if (job.dryRun !== true && folders.length)
-    writeLocal(attachTo(readLocal(localFile), path, folders), undefined, localFile);
+  if (job.dryRun !== true && folders.length) writeLocal(next, undefined, localFile);
   return {
     path,
     kind: asked.kind,

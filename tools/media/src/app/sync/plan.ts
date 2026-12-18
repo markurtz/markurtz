@@ -9,12 +9,13 @@
  * folder's own select rule and skip list, so a folder nested inside an attached one that goes
  * elsewhere (another album, or Local only) never reaches this album: the Sync matches the
  * middle's preview. What leaves is what the preview marks Leaving: published pictures the rule
- * now leaves out, removed by their exact names.
+ * now leaves out, removed by their cloud entries (a file number or a photo id), never by name.
  *
  * @module
  */
 
 import { existsSync } from "node:fs";
+import { keys } from "@markurtz/media-contract/gallery";
 import { dirname } from "node:path";
 import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
@@ -35,6 +36,9 @@ import { isIn, type Local, routesOf } from "../albums/local.ts";
 import type { AlbumId } from "../albums/types.ts";
 import type { Scanner } from "../scan.ts";
 
+/** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
+const IDLE = new Set(["same", "missing"]);
+
 /** One item's part of a sync, as the page shows it: what it does, without what sending needs. */
 const itemView = (p: ItemPlan) => ({
   kind: p.kind,
@@ -52,6 +56,20 @@ const itemView = (p: ItemPlan) => ({
   ...(p.blocked ? { blocked: p.blocked } : {}),
 });
 
+/**
+ * Whether this run leaves a gallery without its "Download all" zip: a photo left out of it (or
+ * gone from the folder) counts as missing, and a gallery with a missing photo gets no zip, while
+ * a change to its photos takes the old zip down.
+ */
+const dropsZip = (p: GalleryPlan): boolean =>
+  p.todo &&
+  p.gallerySteps.some((s) => s.outcome === "missing") &&
+  (!p.hosted.includes(keys.zip(p.id)) ||
+    p.gallerySteps.some(
+      (s) =>
+        !IDLE.has(s.outcome) && (s.outcome !== "repaired" || s.before?.file !== s.upload?.name),
+    ));
+
 /** One client gallery's part of a sync, as the page shows it. */
 const galleryView = (p: GalleryPlan) => ({
   kind: p.kind,
@@ -62,6 +80,8 @@ const galleryView = (p: GalleryPlan) => ({
   kept: p.kept,
   details: p.details,
   zip: p.zip,
+  /** The run leaves the gallery with no "Download all", as a photo is left out. */
+  noZip: dropsZip(p),
 });
 
 /** One picture in one of the four lists. */
@@ -74,6 +94,11 @@ export interface SyncLine {
   readonly outcome: string;
   /** A renamed file's name before. */
   readonly was?: string;
+  /**
+   * A leaving picture's cloud entry, which removes it and names it in `stay`: the record's file
+   * number, or the client gallery photo's id. Names can repeat in an album; this can't.
+   */
+  readonly entry?: string;
 }
 
 /** What Sync of one album does, in four lists, and each part as the sync works it out. */
@@ -96,15 +121,17 @@ export interface AlbumSync {
 export interface AlbumSyncInput {
   /** Pictures left out of this Sync, by every local file of each (unticked in the preview). */
   readonly leave?: readonly string[] | undefined;
-  /** Names of pictures that stay on the site this time, though the rule leaves them out. */
+  /** Pictures that stay on the site this time, though the rule leaves them out, by their entry. */
   readonly stay?: readonly string[] | undefined;
   readonly tagsMode?: TagMode | undefined;
   /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
   readonly allowGaps?: boolean | undefined;
+  /**
+   * Send every file again, so its web copies go up anew. Each one goes through the checks again
+   * and takes this run's tag choice, so a picture can be held back that went before.
+   */
+  readonly force?: boolean | undefined;
 }
-
-/** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
-const IDLE = new Set(["same", "missing"]);
 
 /** Every step of a plan as a line, with its local file. */
 const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
@@ -154,6 +181,9 @@ export const filesFor = (
   };
 };
 
+/** The cloud entries of leaving lines. */
+const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
+
 /** A Sync worked out: what the page shows, and what running it needs. */
 export interface Planned {
   readonly view: AlbumSync;
@@ -188,6 +218,7 @@ export const planAlbum = async (
           routes: onlyTo(routesOf(local), album),
           ...(input.tagsMode === undefined ? {} : { tagsMode: input.tagsMode }),
           ...(input.allowGaps === undefined ? {} : { allowGaps: input.allowGaps }),
+          ...(input.force === undefined ? {} : { force: input.force }),
         },
         job,
       )
@@ -197,19 +228,17 @@ export const planAlbum = async (
   const media = await albumMedia(scanner, local, album, side, { ...job, dryRun: true });
   const stay = new Set(input.stay ?? []);
   const remove = media.pictures
-    .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.name))
-    .map((p): SyncLine =>
-      Object.assign(
-        { name: p.cloud?.name as string, outcome: "leaving" },
+    .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.ref.entry))
+    .map((p): SyncLine => {
+      const cloud = p.cloud as NonNullable<typeof p.cloud>;
+      return Object.assign(
+        { name: cloud.name, outcome: "leaving", entry: cloud.ref.entry },
         p.stack ? { file: p.stack.id } : {},
-      ),
-    );
+      );
+    });
+  // By entry, never by name: two pictures of one album can share a file name.
   const removing = remove.length
-    ? await removeFiles(
-        album,
-        remove.map((r) => r.name),
-        { ...job, dryRun: true },
-      )
+    ? await removeFiles(album, entriesOf(remove), { ...job, dryRun: true }, "entry")
     : undefined;
   return {
     view: {
@@ -244,8 +273,9 @@ export const runAlbum = async (planned: Planned, job: Job = {}): Promise<Synced>
   const removed = gone
     ? await removeFiles(
         planned.view.album,
-        planned.view.remove.map((r) => r.name),
+        entriesOf(planned.view.remove),
         { ...job, confirm: gone.removed.map(String) },
+        "entry",
       )
     : undefined;
   return { sent, removed };

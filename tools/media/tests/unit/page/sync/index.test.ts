@@ -100,7 +100,7 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
             host: "",
             send: SYNC.send.filter((l) => !leave.includes(l.file as string)),
             update: SYNC.update.filter((l) => !leave.includes(l.file as string)),
-            remove: SYNC.remove.filter((l) => !stay.includes(l.name)),
+            remove: SYNC.remove.filter((l) => !stay.includes(l.entry as string)),
           },
         },
       ];
@@ -125,7 +125,7 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(asked()).toEqual({ album: ANT, leave: [], stay: [] }));
     // A whole list out: the remove list's pictures stay on the site.
     fireEvent.click(within(list("To remove")).getAllByRole("checkbox")[0] as HTMLElement);
-    await waitFor(() => expect(asked()).toEqual({ album: ANT, leave: [], stay: ["IMG_9.jpg"] }));
+    await waitFor(() => expect(asked()).toEqual({ album: ANT, leave: [], stay: ["9"] }));
     fireEvent.click(await within(list("To remove")).findByRole("checkbox", { name: /To remove/ }));
     await waitFor(() => expect(asked()).toEqual({ album: ANT, leave: [], stay: [] }));
     // A line the album has no picture for is left out by its own file.
@@ -138,13 +138,52 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
       target: { value: "keep" },
     });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Send with missing facts" }));
-    await waitFor(() => expect(asked()).toMatchObject({ tagsMode: "keep", allowGaps: true }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Send every picture again" }));
+    expect(within(dialog).getByText(/one that is on the site now can be held back/)).toBeTruthy();
+    await waitFor(() =>
+      expect(asked()).toMatchObject({ tagsMode: "keep", allowGaps: true, force: true }),
+    );
     fireEvent.submit(within(dialog).getByRole("form", { name: "How it syncs" }));
-    const go = await within(dialog).findByRole("button", { name: "Sync 2 pictures" });
+    const go = (await within(dialog).findByRole("button", {
+      name: "Sync 2 pictures",
+    })) as HTMLButtonElement;
+    // Only once the ticks have settled and the look is fresh can it run.
+    await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
     await waitFor(() => expect(ran(win.calls, "c1")).toBe(true));
     expect(await screen.findByText("Synced antarctica")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Sync" })).toBeNull();
+  });
+
+  test("says when a gallery loses Download all, as a photo is left out", async () => {
+    win.routes["POST /album-sync/preview"] = () => [
+      200,
+      {
+        id: "c1",
+        title: "Sync lee",
+        dev: false,
+        sync: {
+          ...SYNC,
+          offline: [],
+          parts: [
+            {
+              kind: "gallery",
+              path: "studio/clients/lee",
+              folder: "/pics/lee",
+              rule: "every picture",
+              counts: {},
+              kept: [],
+              details: false,
+              zip: false,
+              noZip: true,
+            },
+          ],
+        },
+      },
+    ];
+    await open();
+    const dialog = await openSync();
+    expect(within(dialog).getByText(/the client loses "Download all"/)).toBeTruthy();
   });
 
   test("with nothing to send, brings the record up to date; with one, says picture", async () => {

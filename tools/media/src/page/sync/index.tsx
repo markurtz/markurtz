@@ -10,7 +10,7 @@
  */
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type AlbumSync, answer, api, type Picture, type SyncLine } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
@@ -43,12 +43,13 @@ export const summaryOf = (pictures: readonly Picture[]): string => {
 };
 
 /** A line's own key, the same in every preview. */
-const keyOf = (l: SyncLine): string => l.file ?? l.name;
+const keyOf = (l: SyncLine): string => l.entry ?? l.file ?? l.name;
 
-/** The picture a line is, by its local file or its cloud name. */
+/** The picture a line is, by its cloud entry, its local file or its cloud name. */
 const pictureOf = (pictures: readonly Picture[], l: SyncLine): Picture | undefined =>
   pictures.find(
     (p) =>
+      (l.entry !== undefined && p.cloud?.ref.entry === l.entry) ||
       (l.file !== undefined && p.stack?.files.some((f) => f.file === l.file)) ||
       (l.file === undefined && p.cloud?.name === l.name),
   );
@@ -154,9 +155,28 @@ const Part = ({ part }: { readonly part: AlbumSync["parts"][number] }) => (
         <Listed title="New gear for Toolkit" items={part.newGear} />
       </>
     )}
+    {part.kind === "gallery" && part.noZip && (
+      <p className="callout warn">
+        This Sync leaves out some of the gallery's photos, so the client loses "Download all" until
+        a Sync sends every photo.
+      </p>
+    )}
     <Listed title="Staying here" items={part.kept} />
   </section>
 );
+
+/** How long the ticks must rest before the Sync looks again. */
+export const SETTLE_MS = 400;
+
+/** A value once it has stopped changing for a moment; the first one at once. */
+const useSettled = <T,>(value: T): T => {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+};
 
 /** How the files' tags join the album's. */
 type TagsMode = "add" | "keep" | "replace";
@@ -170,20 +190,24 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
   const [off, setOff] = useState<readonly Off[]>([]);
   const [tagsMode, setTagsMode] = useState<TagsMode>("add");
   const [allowGaps, setAllowGaps] = useState(false);
+  const [force, setForce] = useState(false);
   const asked = useMemo(
     () => ({
       album: props.album,
       leave: off.filter((o) => o.list !== "remove").flatMap((o) => o.files),
-      stay: off.filter((o) => o.list === "remove").map((o) => o.line.name),
+      stay: off.filter((o) => o.list === "remove").map((o) => o.line.entry as string),
       ...(tagsMode === "add" ? {} : { tagsMode }),
       ...(allowGaps ? { allowGaps } : {}),
+      ...(force ? { force } : {}),
     }),
-    [props.album, off, tagsMode, allowGaps],
+    [props.album, off, tagsMode, allowGaps, force],
   );
+  // Each look reads every file of the album, so it waits for the ticking to settle.
+  const settled = useSettled(asked);
   const plan = useQuery({
-    queryKey: ["album-sync", asked],
+    queryKey: ["album-sync", settled],
     queryFn: ({ signal }) =>
-      answer(api["album-sync"].preview.$post({ json: asked }, { init: { signal } })),
+      answer(api["album-sync"].preview.$post({ json: settled }, { init: { signal } })),
     // A fresh look each time: the folders may have changed.
     staleTime: 0,
     gcTime: 0,
@@ -230,6 +254,16 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
           />{" "}
           Send with missing facts
         </label>
+        <label>
+          <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />{" "}
+          Send every picture again
+        </label>
+        {force && (
+          <p className="callout warn">
+            Every picture goes through the checks again and takes the tag choice above, so one that
+            is on the site now can be held back.
+          </p>
+        )}
       </form>
       {plan.isPending ? (
         <p className="muted">Working out what goes…</p>
@@ -266,7 +300,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
                 ? `Sync ${total} ${total === 1 ? "picture" : "pictures"}`
                 : "Bring the record up to date"
             }
-            disabled={blocked || plan.isPlaceholderData}
+            disabled={blocked || plan.isPlaceholderData || settled !== asked}
             onCancel={props.onClose}
             onDone={() => {
               refresh();
