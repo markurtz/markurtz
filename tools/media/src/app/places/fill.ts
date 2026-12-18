@@ -19,6 +19,7 @@ import type { Job } from "../../shared/job.ts";
 import { planFix, readFiles } from "../../meta/engine.ts";
 import { fixOptions } from "../../meta/fix.ts";
 import type { Gazetteer } from "../../meta/places.ts";
+import type { Facts, Read } from "../../meta/facts.ts";
 import type { Track } from "../../meta/timeline.ts";
 
 /** The facts a place or a time is, as one. */
@@ -33,6 +34,30 @@ const GAP_FACTS: Readonly<Record<FillKind, readonly string[]>> = {
 
 /** What to fill: places only, or places, zones and times. */
 export type FillKind = "places" | "all";
+
+/** Place and time facts set by hand but not written yet, for a file: "" clears one. */
+export interface Known {
+  readonly file: string;
+  readonly set: Readonly<Record<string, string>>;
+}
+
+/** The reads with what was set by hand laid over them, so a fill lends those values too. */
+const knownOver = (reads: readonly Read[], known: readonly Known[]): Read[] => {
+  const by = new Map(known.map((k) => [k.file, k.set]));
+  return reads.map((r) => {
+    const set = by.get(r.info.file);
+    if (!set) return r;
+    const facts: Facts = { ...r.facts };
+    const own = facts as unknown as Record<string, unknown>;
+    for (const [fact, value] of Object.entries(set)) {
+      if (!(PLACE_FACTS as readonly string[]).includes(fact) && fact !== "taken" && fact !== "zone")
+        continue;
+      if (value === "") delete own[fact];
+      else own[fact] = fact === "lat" || fact === "lon" ? Number(value) : value;
+    }
+    return { ...r, facts };
+  });
+};
 
 /** One picture's suggestion: the facts to set, what they were, and why. */
 export interface Suggestion {
@@ -58,6 +83,7 @@ export interface Filled {
  *
  * @param targets Each picture's files, its leading file first.
  * @param context The album's other files, read only for what they lend.
+ * @param known Place and time facts set by hand on some files and not written yet: taken as theirs.
  */
 export const fill = async (
   tool: ExifTool,
@@ -67,6 +93,7 @@ export const fill = async (
     readonly targets: readonly (readonly string[])[];
     readonly context: readonly string[];
     readonly track: Track;
+    readonly known?: readonly Known[];
   },
   job: Job = {},
 ): Promise<Filled> => {
@@ -79,7 +106,7 @@ export const fill = async (
   };
   const files = [...new Set([...input.targets.flat(), ...input.context])].toSorted();
   const { reads } = await readFiles(tool, files, job);
-  const plan = await planFix(reads, options, gazetteer);
+  const plan = await planFix(knownOver(reads, input.known ?? []), options, gazetteer);
   const owner = new Map<string, number>();
   input.targets.forEach((t, i) => {
     for (const f of t) owner.set(f, i);

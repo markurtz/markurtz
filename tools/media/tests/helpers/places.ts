@@ -127,6 +127,7 @@ export const placesRoutes = (routes: Routes, media: AlbumMedia = PLACED): void =
         { from: Date.UTC(2024, 11, 24, 13), to: Date.UTC(2024, 11, 24, 13, 20), lat: 0, lon: 0 },
       ],
       zones: [],
+      left: 3,
     },
   ];
   routes["POST /places/zones"] = ({ body }) => [

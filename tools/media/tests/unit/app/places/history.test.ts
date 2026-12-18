@@ -55,8 +55,9 @@ describe("the location history", { tags: ["smoke"] }, () => {
       at(i * 40, i),
       at(i * 40 + 20, i),
     ]).flat();
-    expect((await historyOf({ points: many, zones: [] }, 0, 1e12, towns)).stays).toHaveLength(
-      MOST_STAYS,
-    );
+    const cut = await historyOf({ points: many, zones: [] }, 0, 1e12, towns);
+    expect(cut.stays).toHaveLength(MOST_STAYS);
+    expect(cut.left).toBe(5);
+    expect(history.left).toBe(0);
   });
 });

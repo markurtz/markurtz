@@ -15,7 +15,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type PointerEvent, useMemo, useState } from "react";
 import { answer, api } from "../../api.ts";
-import { layOver } from "../../places/model.ts";
+import { editsOf, layOver } from "../../places/model.ts";
 import { pickOf, pictureThumb } from "../../shared/Tile.tsx";
 import { useShell } from "../../shell/context.ts";
 import { nameOf, useMedia, useShown } from "../../store/media.ts";
@@ -75,6 +75,7 @@ export const TimelineView = () => {
   const history = useHistory(moments[0]?.from, moments.at(-1)?.to);
   const stays = history.data?.stays ?? [];
   const withHistory = history.data?.timeline === true;
+  const staysLeft = history.data?.left ?? 0;
   const columns = [...cameras, ...(withHistory ? ["Location history"] : [])];
   const untimed = laid.length - moments.reduce((n, m) => n + m.pictures.length, 0);
 
@@ -86,7 +87,7 @@ export const TimelineView = () => {
     if (!ms) return;
     const all = layOver(
       (media.data?.pictures ?? []).filter((p) => cameraOf(p) === drag.camera),
-      changes,
+      editsOf(changes),
     );
     const op = { kind: "shift" as const, ms };
     const moved = moveTimes(all, op);
@@ -175,6 +176,12 @@ export const TimelineView = () => {
           Time…
         </button>
         {untimed > 0 && <small className="muted">{untimed} with no time</small>}
+        {staysLeft > 0 && (
+          <small className="muted">
+            Location history: the last {staysLeft} {staysLeft === 1 ? "stay" : "stays"} left out
+            (too many to draw)
+          </small>
+        )}
       </div>
       <div className="tl-heads">
         <span className="tl-rail" />

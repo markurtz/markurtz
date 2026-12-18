@@ -5,7 +5,7 @@
 // moment or the clock, each place's zone, lining a camera up with the phone, and the changes.
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/page/api.ts";
-import { layOver } from "../../../../src/page/places/model.ts";
+import { keyOfPicture, layOver } from "../../../../src/page/places/model.ts";
 import {
   cameraOf,
   momentOf,
@@ -111,6 +111,14 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     expect(
       moveTimes(layOver([b], []), { kind: "zone", zone: "-05:00", keep: "moment" })[0]?.after.taken,
     ).toBe("2024-12-24 09:30:00.25");
+    // Near a clock change, keeping the moment takes the offset the zone kept at that moment:
+    // 01:30 -07:00 is 08:30 UTC, after New York's clocks went forward (04:30 -04:00), even though
+    // New York read 01:30 under -05:00.
+    const early = zoned("e.jpg", "2024-03-10 01:30:00", "-07:00");
+    expect(
+      moveTimes(layOver([early], []), { kind: "zone", zone: "America/New_York", keep: "moment" })[0]
+        ?.after,
+    ).toEqual({ taken: "2024-03-10 04:30:00", zone: "-04:00" });
   });
 
   test("each picture's place's zone; a picture with none stays", () => {
@@ -138,7 +146,7 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     const changes = timeChanges(moveTimes(layOver([a, c], []), op), op);
     expect(changes).toEqual([
       expect.objectContaining({
-        id: `time:${a.id}`,
+        id: `time:${keyOfPicture(a)}`,
         title: "Zone -05:00, keeping the moment: a.jpg",
         set: { taken: "2024-12-24 08:00:00", zone: "-05:00" },
         targets: [

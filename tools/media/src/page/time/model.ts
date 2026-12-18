@@ -22,7 +22,7 @@ import {
 } from "../../meta/times.ts";
 import type { Change, Picture } from "../api.ts";
 import type { Laid } from "../places/model.ts";
-import { textOfFact } from "../places/model.ts";
+import { keyOfPicture, textOfFact } from "../places/model.ts";
 import { nameOf, refOf } from "../store/media.ts";
 
 export { parseShift, shiftText, zoneFor };
@@ -99,9 +99,14 @@ export const moveTimes = (pictures: readonly Laid[], op: TimeOp): Moved[] => {
     else if (op.kind === "shift" || op.kind === "pair")
       after = { taken: shiftLocal(taken, op.ms), zone: p.zone };
     else if (op.kind === "zone") {
-      // A zone's name gives the offset it kept on that picture's day.
-      const zone = zoneFor(op.zone, taken.slice(0, 19));
-      if (!zone) return [];
+      // A zone's name gives the offset it kept at the picture's moment: keeping the moment, that
+      // is read again at the clock reading the first guess gives, for a picture near a clock change.
+      const guess = zoneFor(op.zone, taken.slice(0, 19));
+      if (!guess) return [];
+      const zone =
+        op.keep === "moment" && p.zone
+          ? (zoneFor(op.zone, (keepMoment(guess, "moment").taken as string).slice(0, 19)) as string)
+          : guess;
       after = keepMoment(zone, op.keep);
     } else {
       const zone = op.zones.get(p.picture.id);
@@ -141,7 +146,7 @@ export const timeChanges = (moved: readonly Moved[], op: TimeOp): Change[] => {
     if (m.after.taken !== m.before.taken) set["taken"] = m.after.taken as string;
     if (m.after.zone !== m.before.zone && m.after.zone) set["zone"] = m.after.zone;
     return {
-      id: `time:${m.picture.id}`,
+      id: `time:${keyOfPicture(m.picture)}`,
       title: `${title}: ${nameOf(m.picture)}`,
       set,
       add: [],

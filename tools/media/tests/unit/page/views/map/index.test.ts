@@ -91,7 +91,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(document.querySelectorAll(".pin-mark.picked")).toHaveLength(2));
   });
 
-  test("a click on the map puts the picked there, named by its nearest town", async () => {
+  test("a click on the map offers the spot; a yes puts the picked there, named by its nearest town", async () => {
     const store = await openMap();
     // Nothing picked: a click does nothing.
     act(() => map().fire("click", { point: {}, lngLat: { lat: 1, lng: 2 }, originalEvent: {} }));
@@ -108,11 +108,22 @@ describe("the map view", { tags: ["smoke"] }, () => {
     );
     expect(store.get().changes).toEqual([]);
     expect(
-      screen.getByText(/Click the map, or drag a picked pin, to put b\.jpg there/),
+      screen.getByText(/Click the map, or drag a picked pin, to put b\.jpg somewhere/),
     ).toBeTruthy();
-    act(() =>
-      map().fire("click", { point: {}, lngLat: { lat: -54.9, lng: -68.1 }, originalEvent: {} }),
-    );
+    expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();
+    // A click only offers the spot: Cancel lets it go, and nothing is collected.
+    const click = (lat: number, lng: number) =>
+      act(() =>
+        map().fire("click", { point: { x: 10, y: 20 }, lngLat: { lat, lng }, originalEvent: {} }),
+      );
+    click(-54.9, -68.1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();
+    expect(store.get().changes).toEqual([]);
+    click(-54.9, -68.1);
+    const offer = screen.getByRole("dialog", { name: "Put here?" });
+    expect(offer.style.left).toBe("10px");
+    fireEvent.click(screen.getByRole("button", { name: "Put b.jpg here" }));
     await waitFor(() => expect(store.get().changes).toHaveLength(1));
     expect(store.get().changes[0]?.set).toMatchObject({ lat: "-54.900000", town: "Ushuaia" });
     expect(win.calls.find((c) => c.path === "/places/near")?.query).toEqual({
@@ -129,6 +140,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     const store = await openMap();
     act(() => store.select([b?.id as string]));
     act(() => map().fire("click", { point: {}, lngLat: { lat: 1, lng: 2 }, originalEvent: {} }));
+    fireEvent.click(screen.getByRole("button", { name: "Put b.jpg here" }));
     expect(await screen.findByText("exiftool is gone")).toBeTruthy();
   });
 

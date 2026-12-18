@@ -18,6 +18,8 @@ import { useShell } from "../shell/context.ts";
 import { useMedia, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import {
+  editsOf,
+  knownOf,
   layOver,
   namedPictures,
   type Place,
@@ -123,7 +125,7 @@ export const useFill = (): [
   boolean,
 ] => {
   const media = useMedia();
-  const [, store] = useStore((s) => s.album);
+  const [collected, store] = useStore((s) => s.changes);
   const { tell } = useShell();
   const [busy, setBusy] = useState(false);
   const run = async (kind: "places" | "all", pictures: readonly Picture[]): Promise<void> => {
@@ -144,6 +146,7 @@ export const useFill = (): [
             kind,
             targets: targets.map((p) => p.stack?.files.map((f) => f.file) ?? []),
             context,
+            known: knownOf(media.data?.pictures ?? [], collected),
           },
         }),
       );
@@ -200,7 +203,7 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Place | null>();
   const [finding, setFinding] = useState(false);
-  const first = pictures[0] && layOver([pictures[0]], changes)[0];
+  const first = pictures[0] && layOver([pictures[0]], editsOf(changes))[0];
   const own = first ? placeOfPicture(first) : undefined;
   const none = pictures.length === 0;
 

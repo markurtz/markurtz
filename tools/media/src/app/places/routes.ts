@@ -113,13 +113,17 @@ export const placesApiOf = (ctx: AppContext) => {
           kind: z.enum(["places", "all"]),
           targets: z.array(z.array(z.string()).min(1)).min(1),
           context: z.array(z.string()).optional(),
+          known: z
+            .array(z.strictObject({ file: z.string(), set: z.record(z.string(), z.string()) }))
+            .optional(),
         }),
       ),
       async (c) => {
-        const { kind, targets, context = [] } = c.req.valid("json");
+        const { kind, targets, context = [], known = [] } = c.req.valid("json");
         const own = (files: readonly string[]) => files.map((f) => inFolders(f, ctx.localFile));
         const asked = targets.map(own);
         const around = own(context);
+        const hand = known.map((k) => ({ file: inFolders(k.file, ctx.localFile), set: k.set }));
         const n = asked.length;
         const title = `${kind === "places" ? "Fill places" : "Fill in"} for ${n} ${n === 1 ? "picture" : "pictures"}`;
         const filled = await ctx.jobs.run(
@@ -128,8 +132,13 @@ export const placesApiOf = (ctx: AppContext) => {
             const files = named();
             if (files.some((f) => !tracks.ready(f)))
               job.progress?.(0, 1, "Reading the Timeline file");
-            const track = tracks.all(files);
-            return fill(tool, places, { kind, targets: asked, context: around, track }, job);
+            const track = await tracks.all(files);
+            return fill(
+              tool,
+              places,
+              { kind, targets: asked, context: around, track, known: hand },
+              job,
+            );
           },
           c.req.raw.signal,
         );
@@ -146,10 +155,10 @@ export const placesApiOf = (ctx: AppContext) => {
         const history: History = files.length
           ? await ctx.jobs.run(
               "Reading the Timeline file",
-              async () => historyOf(tracks.all(files), from, to, places),
+              async () => historyOf(await tracks.all(files), from, to, places),
               c.req.raw.signal,
             )
-          : { stays: [], zones: [] };
+          : { stays: [], zones: [], left: 0 };
         return c.json({ timeline: files.length > 0, ...history });
       },
     )

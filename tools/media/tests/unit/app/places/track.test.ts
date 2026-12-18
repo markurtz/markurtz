@@ -24,53 +24,62 @@ const timeline = (lat: number) =>
   });
 
 describe("the Timeline cache", { tags: ["smoke"] }, () => {
-  test("reads a file once, keeps it on disk, and reads it again once it changes", () => {
+  test("reads a file once, keeps it on disk, and reads it again once it changes", async () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
     const cache = join(d, "tracks");
     const tracks = new Tracks(cache);
     expect(tracks.ready(file)).toBe(false);
-    const first = tracks.one(file);
+    const first = await tracks.one(file);
     expect(first.points[0]).toMatchObject({ lat: -54.8, lon: -68.3 });
     expect(first.zones).toEqual([expect.objectContaining({ minutes: -180 })]);
     expect(tracks.ready(file)).toBe(true);
-    expect(tracks.one(file)).toBe(first);
+    expect(await tracks.one(file)).toBe(first);
     expect(readdirSync(cache)).toHaveLength(1);
 
     // A second launch reads the kept copy, not the file.
     const again = new Tracks(cache);
-    expect(again.one(file)).toEqual(first);
+    expect(await again.one(file)).toEqual(first);
 
     // The file changes: read afresh.
     writeFileSync(file, timeline(-55));
     utimesSync(file, new Date(2030, 0, 1), new Date(2030, 0, 1));
     expect(again.ready(file)).toBe(false);
-    expect(again.one(file).points[0]?.lat).toBe(-55);
+    expect((await again.one(file)).points[0]?.lat).toBe(-55);
   });
 
-  test("joins several files, and none is no track", () => {
+  test("joins several files, and none is no track", async () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
     const tracks = new Tracks(join(d, "tracks"));
-    expect(tracks.all([])).toBe(NO_TRACK);
-    const both = tracks.all([file, join(FIXTURES, "track.gpx")]);
+    expect(await tracks.all([])).toBe(NO_TRACK);
+    const both = await tracks.all([file, join(FIXTURES, "track.gpx")]);
     expect(both.points.length).toBeGreaterThan(4);
   });
 
-  test("says when a file is missing or no track, and lives without a cache it can't write", () => {
+  test("says when a file is missing or no track, and lives without a cache it can't write", async () => {
     const d = scratch();
     // The cache's folder is a file: nothing is kept, but the track still reads.
     const blocked = join(d, "blocked");
     writeFileSync(blocked, "");
     const tracks = new Tracks(blocked);
-    expect(tracks.one(join(FIXTURES, "track.gpx")).points).toHaveLength(4);
-    expect(() => tracks.one(join(d, "gone.json"))).toThrow(/is its drive connected/);
+    expect((await tracks.one(join(FIXTURES, "track.gpx"))).points).toHaveLength(4);
+    await expect(tracks.one(join(d, "gone.json"))).rejects.toThrow(/is its drive connected/);
     expect(tracks.ready(join(d, "gone.json"))).toBe(false);
     const bad = join(d, "bad.json");
     writeFileSync(bad, "not a track");
-    expect(() => tracks.one(bad)).toThrow(InputError);
+    await expect(tracks.one(bad)).rejects.toThrow(InputError);
     expect(existsSync(join(d, "tracks"))).toBe(false);
+  });
+
+  test("says plainly when a file is too large to read at once", async () => {
+    const d = scratch();
+    const file = join(d, "Timeline.json");
+    writeFileSync(file, timeline(-54.8));
+    await expect(new Tracks(join(d, "tracks"), 10).one(file)).rejects.toThrow(
+      /is 0 MB, more than the 0 MB this app can read at once/,
+    );
   });
 });

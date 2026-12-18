@@ -3,18 +3,52 @@
 
 /**
  * The Timeline files named in the local settings, read once. A Google Maps Timeline export can be
- * several hundred MB, so each file is read once into a cache beside the local settings, by its
- * size and modified time, and read from there until the file changes. The cache holds only times,
- * points and UTC offsets, and stays on this machine (it is git-ignored with the settings).
+ * several hundred MB, so each file is read once, off the server's thread (so thumbnails and progress
+ * keep coming), into a cache beside the local settings, by its size and modified time, and read
+ * from there until the file changes. The cache holds only times, points and UTC offsets, and stays
+ * on this machine (it is git-ignored with the settings).
  *
  * @module
  */
 
+import { constants } from "node:buffer";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readTrack, joinTracks, type Track } from "../../meta/timeline.ts";
+import { Worker } from "node:worker_threads";
+import { joinTracks, type Track } from "../../meta/timeline.ts";
 import { InputError } from "../../shared/job.ts";
+
+/** The reader of the Timeline module, loaded in a worker thread. */
+const TIMELINE = new URL("../../meta/timeline.ts", import.meta.url).href;
+
+/** What the worker runs: read the file and its track, and send back the track or why not. */
+const READER = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { readFileSync } = require("node:fs");
+import(workerData.module)
+  .then(({ readTrack }) => {
+    parentPort.postMessage({ track: readTrack(readFileSync(workerData.file, "utf8"), workerData.file) });
+  })
+  .catch((error) => parentPort.postMessage({ error: String(error.message ?? error) }));
+`;
+
+/** Reads a file's track in a worker thread. */
+const readOff = (file: string): Promise<Track> =>
+  new Promise((done, fail) => {
+    const worker = new Worker(READER, { eval: true, workerData: { file, module: TIMELINE } });
+    worker.once("message", (m: { track?: Track; error?: string }) => {
+      if (m.track) done(m.track);
+      else fail(new InputError(m.error as string));
+    });
+    // Once it has answered this changes nothing; before, it says the reader stopped short.
+    worker.once("exit", (code) =>
+      fail(new InputError(`couldn't read the Timeline file ${file} (the reader stopped, ${code})`)),
+    );
+  });
+
+/** The most bytes of a file that can be read as text at once. */
+export const MOST_BYTES = constants.MAX_STRING_LENGTH;
 
 /** A file as the cache knows it: changed when its size or modified time does. */
 interface Seen {
@@ -57,10 +91,13 @@ const trackOf = (kept: Kept): Track => ({
 /** The cache of the Timeline files, kept in a folder (beside the local settings). */
 export class Tracks {
   private readonly dir: string;
+  private readonly most: number;
   private readonly held = new Map<string, Seen & { readonly track: Track }>();
 
-  constructor(dir: string) {
+  /** @param most The largest file it reads, in bytes (as much as fits in one text). */
+  constructor(dir: string, most = MOST_BYTES) {
     this.dir = dir;
+    this.most = most;
   }
 
   /** Where a file's cached track is kept. */
@@ -84,19 +121,23 @@ export class Tracks {
    *
    * @throws InputError when it can't be read or is no Timeline or GPX file.
    */
-  one(file: string): Track {
+  async one(file: string): Promise<Track> {
     const seen = seenOf(file);
     const held = this.held.get(file);
     if (held && held.size === seen.size && held.mtimeMs === seen.mtimeMs) return held.track;
     const cached = this.fromDisk(file, seen);
-    const track = cached ?? this.read(file, seen);
+    const track = cached ?? (await this.read(file, seen));
     this.held.set(file, { ...seen, track });
     return track;
   }
 
   /** Every file's tracks, as one. */
-  all(files: readonly string[]): Track {
-    return files.length ? joinTracks(files.map((f) => this.one(f))) : NO_TRACK;
+  async all(files: readonly string[]): Promise<Track> {
+    if (!files.length) return NO_TRACK;
+    const tracks: Track[] = [];
+    // One at a time: each may be hundreds of MB.
+    for (const f of files) tracks.push(await this.one(f));
+    return joinTracks(tracks);
   }
 
   /** The track kept on disk, if it is of the file as it is now. */
@@ -109,14 +150,18 @@ export class Tracks {
     }
   }
 
-  /** Reads a file whole, then keeps its track on disk (a write that fails only costs a reread). */
-  private read(file: string, seen: Seen): Track {
-    let track: Track;
-    try {
-      track = readTrack(readFileSync(file, "utf8"), file);
-    } catch (error) {
-      throw new InputError((error as Error).message);
+  /**
+   * Reads a file whole, off this thread, then keeps its track on disk (a write that fails only
+   * costs a reread).
+   */
+  private async read(file: string, seen: Seen): Promise<Track> {
+    if (seen.size > this.most) {
+      const mb = (n: number) => Math.floor(n / 1_000_000);
+      throw new InputError(
+        `the Timeline file ${file} is ${mb(seen.size)} MB, more than the ${mb(this.most)} MB this app can read at once: export a shorter span, or split it`,
+      );
     }
+    const track = await readOff(file);
     const to = this.keptFile(file);
     try {
       mkdirSync(dirname(to), { recursive: true });
