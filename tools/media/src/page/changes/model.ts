@@ -16,6 +16,7 @@
 import type { FileEdit } from "../../meta/edit.ts";
 import type { Fact } from "../../meta/facts.ts";
 import type {
+  AlbumId,
   Change,
   Collected,
   FactValue,
@@ -453,3 +454,22 @@ export const kindOf = (c: Change): string =>
   ]
     .map(label)
     .join(", ");
+
+/** The part of a change that only the cloud can take: its targets with no file here, in this album. */
+export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {
+  const only = c.targets.filter((t) => !t.ref.files.length && t.ref.cloud?.album === album);
+  return only.length ? { ...c, targets: only } : undefined;
+};
+
+/**
+ * The changes left after a cloud review wrote the ones sent: each sent change loses the pictures
+ * it was sent for, and goes when none are left. A change not sent, held back or collected while
+ * the review was open, stays whole.
+ */
+export const afterCloud = (changes: readonly Change[], sent: readonly Change[]): Change[] =>
+  changes.flatMap((c) => {
+    const own = sent.find((s) => s.id === c.id);
+    if (!own) return [c];
+    const left = c.targets.filter((t) => !own.targets.some((s) => sameRef(s.ref, t.ref)));
+    return left.length ? [{ ...c, targets: left }] : [];
+  });

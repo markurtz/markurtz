@@ -2,34 +2,23 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { answer, api, type AlbumId, type Change, type CloudPreview } from "../api.ts";
+import { answer, api, type Change, type CloudPreview } from "../api.ts";
 import { refersTo, refOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
-import { ChangesList } from "../changes/index.tsx";
-
-/** The part of a change that only the cloud can take: its targets with no file here, in this album. */
-export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {
-  const targets = c.targets.filter((t) => !t.ref.files.length && t.ref.cloud?.album === album);
-  return targets.length ? { ...c, targets } : undefined;
-};
-
-/** The changes in the store's waiting list that a cloud write took: their cloud targets gone. */
-export const afterCloud = (changes: readonly Change[], album: AlbumId | undefined): Change[] =>
-  changes.flatMap((c) => {
-    const left = c.targets.filter((t) => t.ref.files.length || t.ref.cloud?.album !== album);
-    return left.length ? [{ ...c, targets: left }] : [];
-  });
+import { ChangesList, useCloudChanges } from "../changes/index.tsx";
 
 /**
  * The Changes drawer: the collected changes by kind, each to accept or drop, with Review changes
  * for the pictures' files; Review cloud changes for those only the cloud can take; and the cloud edits waiting to be written back into files, offered as
  * changes once their pictures' folders are here.
  */
-export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview) => void }) => {
-  const [changes, store] = useStore((s) => s.changes);
+export const ChangesDrawer = (props: {
+  readonly onCloud: (preview: CloudPreview, sent: readonly Change[]) => void;
+}) => {
+  const [, store] = useStore((s) => s.changes);
   const [album] = useStore((s) => s.album);
   const media = useMedia();
-  const cloud = changes.flatMap((c) => cloudPart(c, album) ?? []);
+  const { cloud } = useCloudChanges();
   const waiting = useQuery({
     queryKey: ["waiting", album],
     queryFn: () => answer(api["cloud-edit"].waiting.$get({ query: { album: album as string } })),
@@ -41,13 +30,15 @@ export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview)
     return p ? [{ ...c, targets: c.targets.map((t) => ({ ...t, ref: refOf(p) })) }] : [];
   });
   const review = useMutation({
-    mutationFn: () =>
-      answer(
+    mutationFn: async (sent: Change[]) => ({
+      sent,
+      preview: await answer(
         api["cloud-edit"].preview.$post({
-          json: { album: album as string, changes: cloud as never },
+          json: { album: album as string, changes: sent as never },
         }),
       ),
-    onSuccess: props.onCloud,
+    }),
+    onSuccess: ({ preview, sent }) => props.onCloud(preview, sent),
   });
   const take = useMutation({
     mutationFn: () =>
@@ -70,7 +61,7 @@ export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview)
             type="button"
             className="btn btn--sm"
             disabled={review.isPending}
-            onClick={() => review.mutate()}
+            onClick={() => review.mutate(cloud)}
           >
             Review cloud changes
           </button>

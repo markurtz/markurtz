@@ -197,7 +197,9 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     // A picture in another album stays in the change, for that album's review.
     const away = { ref: { files: ["/pics/other/z.jpg"] }, was: { alt: "" } };
     const wide = { ...only, id: "wide", targets: [...only.targets, away] };
-    withChanges({ changes: [only, wide] });
+    // A suggestion not accepted yet is not sent, and stays whole.
+    const held = setChange([C as never], "town", "X", { source: "suggestion" }) as Change;
+    withChanges({ changes: [only, wide, held] });
     const store = await openKept(testStore(ANT), createElement(ChangesList));
     fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
     const review = await screen.findByRole("dialog", {
@@ -208,8 +210,15 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
       changes: [only, { ...wide, targets: only.targets }],
     });
     expect(win.calls.some((c) => c.path === "/edits")).toBe(false);
+    // A change collected while the review is open was not sent, and stays too.
+    const late = setChange([C as never], "title", "Late") as Change;
+    act(() => store.addChange(late));
     fireEvent.click(within(review).getByRole("button", { name: /^Write/ }));
-    await waitFor(() => expect(store.get().changes).toEqual([{ ...wide, targets: [away] }]));
+    await waitFor(() => expect(store.get().changes).not.toContainEqual(only));
+    expect(store.get().changes).toHaveLength(3);
+    expect(store.get().changes).toEqual(
+      expect.arrayContaining([{ ...wide, targets: [away] }, held, late]),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
