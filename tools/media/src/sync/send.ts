@@ -273,6 +273,11 @@ export interface SyncInput {
   readonly allowGaps?: boolean;
   /** Where each folder goes when no item is named: the folders' routes. */
   readonly routes?: Routes;
+  /**
+   * Send every matched file again: one that would be the same, renamed or have only its details
+   * changed is repaired instead, so its web copies go up anew.
+   */
+  readonly force?: boolean;
 }
 
 /** One step of a run as the app shows it: a file's outcome and number. */
@@ -482,6 +487,7 @@ const planItem = async (
     version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
+    force: input.force === true,
   });
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const gaps: Record<string, string[]> = {};
@@ -609,7 +615,7 @@ export const planSync = async (
               tool,
               t.files,
               t.to as string,
-              { ...input, select: input.select ?? t.folderRule },
+              { ...input, select: input.select ?? t.folderRule, force: input.force },
               job,
             )
           : await planItem(tool, places, storage, t, input),

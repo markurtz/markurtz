@@ -128,6 +128,20 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["cloud", true],
       ["cloud", true],
     ]);
+
+    // A film plays from its 1080p copy on the media host, where there is one.
+    const first = record.files[0] as NonNullable<(typeof record.files)[number]>;
+    putRecord(site, ANT, {
+      ...record,
+      files: [{ ...first, kind: "video", copies: [1080], duration: "0:12" }],
+    });
+    const host = { ...side(s), url: (key: string) => `https://media.test/${key}` };
+    const [film] = (await albumMedia(s, checkLocal({}), ANT, host)).pictures;
+    expect(film?.cloud?.film).toBe(
+      `https://media.test/${ANT}/${String(first.n).padStart(2, "0")}/video-1080p-${first.version}.mp4`,
+    );
+    const [plain] = (await albumMedia(s, checkLocal({}), ANT, side(s))).pictures;
+    expect(plain?.cloud).not.toHaveProperty("film");
   });
 
   test("merges a client gallery's photos, a film among them", async () => {

@@ -208,6 +208,14 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     writeFileSync(still, "x");
     expect((await ask(url(still))).status).toBe(400);
     expect((await ask(url(join(scratch(), "x.mp4")))).status).toBe(400);
+    // An empty film is empty; one gone since the scan says so.
+    const empty = join(lib, "trip", "empty.mp4");
+    writeFileSync(empty, "");
+    const none = await ask(url(empty));
+    expect([none.status, await none.text()]).toEqual([200, ""]);
+    const gone = await ask(url(join(lib, "trip", "gone.mp4")));
+    expect(gone.status).toBe(400);
+    expect(await gone.text()).toContain("isn't there any more");
   });
 
   test("lists and stops jobs, and streams news", async () => {
