@@ -424,17 +424,23 @@ export const targetsOf = (
       continue;
     }
     const was = out[same] as Target;
-    const joined = [...was.files, ...t.files];
-    if (!was.rules && was.folderRule === t.folderRule) {
-      out[same] = { ...was, files: joined };
-      continue;
-    }
-    // Different rules: each folder keeps its own.
-    const rules = { ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }) };
-    rules[dirname(t.files[0] as string)] = t.folderRule;
-    out[same] = { files: joined, to: t.to as string, rules };
+    // Every folder keeps its own rule as it joins; the map goes when they all agree.
+    out[same] = {
+      files: [...was.files, ...t.files],
+      to: t.to as string,
+      rules: {
+        ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }),
+        [dirname(t.files[0] as string)]: t.folderRule,
+      },
+    };
   }
-  return out;
+  return out.map((t): Target => {
+    const all = Object.values(t.rules ?? {});
+    if (!t.rules || !all.every((r) => r === all[0])) return t;
+    // One rule after all: the target takes it whole.
+    const one: Target = { files: t.files, to: t.to as string };
+    return all[0] === undefined ? one : Object.assign(one, { folderRule: all[0] });
+  });
 };
 
 /** Whether a target is a client gallery. */
@@ -479,7 +485,11 @@ const planItem = async (
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([at, r]) => [at, pick(r)] as const);
   const [first] = byFolder as [(typeof byFolder)[number]];
-  const ruleOf = (file: string) => (byFolder.find(([at]) => at === dirname(file)) ?? first)[1].rule;
+  // Every folder has its entry when there are several: a file never borrows another's rule.
+  const ruleOf = (file: string) =>
+    byFolder.length === 1
+      ? first[1].rule
+      : (byFolder.find(([at]) => at === dirname(file)) as typeof first)[1].rule;
   const kept = [
     ...read.kept,
     ...read.uploads
@@ -566,9 +576,7 @@ const planItem = async (
     rule:
       byFolder.length === 1
         ? `${ruleText(first[1].rule)} (${first[1].from})`
-        : byFolder
-            .map(([at, r]) => `${ruleText(r.rule)} for ${basename(at)} (${r.from})`)
-            .join("; "),
+        : byFolder.map(([at, r]) => `${ruleText(r.rule)} for ${at} (${r.from})`).join("; "),
     steps: diff.steps.map((s) => ({
       outcome: s.outcome,
       n: s.n,

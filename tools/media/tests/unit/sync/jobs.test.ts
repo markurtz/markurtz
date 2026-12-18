@@ -14,7 +14,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
@@ -498,14 +498,30 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     ];
     const both = only(await planSync([d], { routes: split }));
     expect(both.rule).toBe(
-      `5+ stars for ${basename(d)} (the folder's settings); every file for Day 2 (the folder's settings)`,
+      `5+ stars for ${d} (the folder's settings); every file for ${day2} (the folder's settings)`,
     );
     expect(both.steps.map((x) => x.name)).toEqual(["e.jpg"]);
-    // A third folder with the first's rule joins it.
-    const day3 = join(d, "Day 3");
-    mkdirSync(day3);
-    await photo(day3, "f.jpg", good("2024:12:30 09:00:00"), { color: "#666666" });
-    expect(only(await planSync([d], { routes: split })).rule).toContain("5+ stars for Day 3");
+    // Folders join in code order (capitals first), and two with one rule join before a third with
+    // another: each still keeps its own.
+    const zed = join(d, "Zed");
+    const alpha = join(d, "alpha");
+    const beta = join(d, "beta");
+    for (const [at, name] of [
+      [zed, "z.jpg"],
+      [alpha, "y.jpg"],
+      [beta, "x.jpg"],
+    ] as const) {
+      mkdirSync(at);
+      // oxlint-disable-next-line no-await-in-loop -- three pictures, one exiftool
+      await photo(at, name, good("2024:12:30 09:00:00"), { color: "#666666" });
+    }
+    const three: Routes = (dir) => [
+      { item: ANT, select: dir === beta ? "every file" : "5+ stars", skip: [] },
+    ];
+    const joinedPlan = only(await planSync([zed, alpha, beta], { routes: three }));
+    expect(joinedPlan.steps.map((x) => x.name)).toEqual(["x.jpg"]);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${alpha}`);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${zed}`);
   });
 
   test("a route's skip holds when the run names its item, and only then", async () => {
