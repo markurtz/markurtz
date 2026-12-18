@@ -31,7 +31,7 @@ export const SYNC: AlbumSync = {
   host: "R2",
   send: [{ name: "d.jpg", file: "/pics/trip/d.jpg", outcome: "new" }],
   update: [{ name: "b.jpg", file: "/pics/trip/b.jpg", outcome: "renamed", was: "old.jpg" }],
-  remove: [{ name: "IMG_9.jpg", outcome: "leaving" }],
+  remove: [{ name: "IMG_9.jpg", outcome: "leaving", entry: "9" }],
   writeBack: [],
   parts: [
     {
@@ -58,6 +58,7 @@ export const SYNC: AlbumSync = {
       kept: [],
       details: false,
       zip: false,
+      noZip: false,
     },
   ],
   offline: ["/drive/trip"],

@@ -39,12 +39,15 @@ export const syncApiOf = (ctx: AppContext) => {
   const { preview, routes } = keeperOf(ctx);
   /** Records changed this launch: on the site once they are committed and deployed. */
   const awaiting = new Set<string>();
+  /**
+   * The client galleries in the bucket. A bucket that can't be listed stops the job: a new
+   * gallery could take a client's name, and a delete would only forget a gallery that stays live.
+   */
   const galleries = async (): Promise<string[]> => {
     try {
       return await galleriesIn(clientFromEnv(ctx.mode.dev));
-    } catch {
-      // No client bucket here (such as in CI): there are no galleries to clash with.
-      return [];
+    } catch (e) {
+      throw new InputError(`the client galleries can't be listed: ${(e as Error).message}`);
     }
   };
   /** Tells the page an album changed, so the drop-down and the album are read again. */
@@ -66,6 +69,7 @@ export const syncApiOf = (ctx: AppContext) => {
           stay: z.array(z.string()).optional(),
           tagsMode: z.enum(TAG_MODES).optional(),
           allowGaps: z.boolean().optional(),
+          force: z.boolean().optional(),
         }),
       ),
       async (c) => {
@@ -107,7 +111,7 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const asked = c.req.valid("json");
-        const taken = await galleries();
+        const taken = asked.kind === "gallery" ? await galleries() : [];
         const { found, ...head } = await preview(
           c.req.raw.signal,
           `New ${asked.kind === "gallery" ? "client gallery" : asked.kind}: ${asked.title.trim()}`,

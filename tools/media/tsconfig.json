@@ -2,5 +2,11 @@
   "extends": "../../tsconfig.json",
   // Node code only: the page (src/page) and its tests have their own, with the browser's types.
   "include": ["src", "tests", "*.ts"],
-  "exclude": ["src/page", "tests/unit/page", "tests/helpers/page.ts", "tests/helpers/window.ts", "tests/helpers/albums.ts"]
+  "exclude": [
+    "src/page",
+    "tests/unit/page",
+    "tests/helpers/page.ts",
+    "tests/helpers/window.ts",
+    "tests/helpers/albums.ts"
+  ]
 }
