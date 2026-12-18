@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { answer, api, type Face, type Previewed } from "./api.ts";
+import { answer, api, type Face, type Previewed } from "../api.ts";
 
 /** The groups a face's pictures can be tagged under. */
 const GROUPS = [
@@ -16,15 +16,13 @@ const GROUPS = [
 const suggested = (face: Face): string => face.paths[0] ?? face.name;
 
 /**
- * Faces in bulk: every name Lightroom's face regions give across the library, and for one, a tag
+ * The Faces drawer: faces in bulk: every name Lightroom's face regions give across the library, and for one, a tag
  * for every picture it's in that lacks it, previewed a picture at a time to check before writing.
  */
-export const FacesPanel = (props: { readonly onPreview: (preview: Previewed) => void }) => {
-  const [open, setOpen] = useState(false);
+export const FacesTool = (props: { readonly onPreview: (preview: Previewed) => void }) => {
   const faces = useQuery({
     queryKey: ["faces"],
     queryFn: () => answer(api.faces.$get()),
-    enabled: open,
   });
   const [picked, setPicked] = useState<Face | undefined>(undefined);
   const [group, setGroup] = useState<string>("who");
@@ -42,10 +40,9 @@ export const FacesPanel = (props: { readonly onPreview: (preview: Previewed) => 
   };
   const left = picked?.untagged.length ?? 0;
   return (
-    <details className="faces-panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Faces</summary>
+    <div className="faces-panel">
       <p className="muted">Tag every picture a face is in, then check each one in the review.</p>
-      {faces.isPending && open && <p className="muted">Reading the faces…</p>}
+      {faces.isPending && <p className="muted">Reading the faces…</p>}
       {faces.error && <p className="problem">{faces.error.message}</p>}
       {faces.data?.length === 0 && <p className="muted">Lightroom names no faces here.</p>}
       <ul className="face-list">
@@ -109,6 +106,6 @@ export const FacesPanel = (props: { readonly onPreview: (preview: Previewed) => 
           {review.error && <p className="problem">{review.error.message}</p>}
         </form>
       )}
-    </details>
+    </div>
   );
 };

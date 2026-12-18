@@ -37,6 +37,7 @@ export type {
   Where,
 } from "../app/albums/types.ts";
 export type { Local } from "../app/albums/local.ts";
+export type { CloudPreview, HistoryEntry } from "../app/cloud-edit/routes.ts";
 export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */

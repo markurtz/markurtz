@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// Faces in bulk: every name Lightroom's faces give, and a tag for every picture a face is in,
+// The Faces drawer: faces in bulk: every name Lightroom's faces give, and a tag for every picture a face is in,
 // previewed a picture at a time.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test } from "vitest";
-import type { Face, Previewed } from "../../../src/page/api.ts";
-import { FacesPanel } from "../../../src/page/FacesPanel.tsx";
-import { type Call, fakeBrowser, type Routes, show, tidyPage } from "../../helpers/page.ts";
+import type { Face, Previewed } from "../../../../src/page/api.ts";
+import { FacesTool } from "../../../../src/page/tools/Faces.tsx";
+import { type Call, fakeBrowser, type Routes, show, tidyPage } from "../../../helpers/page.ts";
 
 afterEach(tidyPage);
 
@@ -22,10 +22,7 @@ const FACES: Face[] = [
 const open = async (routes: Routes) => {
   const calls: Call[] = fakeBrowser(routes);
   const previews: Previewed[] = [];
-  show(createElement(FacesPanel, { onPreview: (p: Previewed) => previews.push(p) }));
-  const panel = document.querySelector("details") as HTMLDetailsElement;
-  panel.open = true;
-  fireEvent(panel, new Event("toggle"));
+  show(createElement(FacesTool, { onPreview: (p: Previewed) => previews.push(p) }));
   return { calls, previews };
 };
 
@@ -88,12 +85,5 @@ describe("faces", { tags: ["smoke"] }, () => {
     tidyPage();
     await open({ "GET /faces": () => [500, { error: "exiftool stopped" }] });
     expect(await screen.findByText("exiftool stopped")).toBeTruthy();
-  });
-
-  test("reads nothing until it's opened", async () => {
-    const calls = fakeBrowser({ "GET /faces": () => [200, FACES] });
-    show(createElement(FacesPanel, { onPreview: () => undefined }));
-    expect(screen.getByText("Faces")).toBeTruthy();
-    expect(calls).toEqual([]);
   });
 });

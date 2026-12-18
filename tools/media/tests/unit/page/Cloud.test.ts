@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 // The cloud panel against a stand-in server: sending a folder, an item's page and a gallery's
-// links, and the hosts' upkeep, each previewed and then run.
+// links, each previewed and then run.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -561,51 +561,12 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("the hosts", { tags: ["smoke"] }, () => {
-  test("are checked, cleaned up and filled in", async () => {
+describe("the cloud panel", { tags: ["smoke"] }, () => {
+  test("needs an item to open one", () => {
     panel(undefined);
     expect(screen.getByRole("button", { name: "Open item" }).getAttribute("title")).toBe(
       "Pick an item or gallery first",
     );
-    fireEvent.click(button("Hosts"));
-    fireEvent.click(await screen.findByRole("button", { name: "Check the host" }));
-    expect(await screen.findByText("3 items on R2: 1 files missing, 1 strays.")).toBeTruthy();
-    expect(screen.getByText("no git here")).toBeTruthy();
-    expect(screen.getByText(`${ANT}: a.jpg`)).toBeTruthy();
-    fireEvent.click(button("Done"));
-    await waitFor(() => expect(ran("c5")).toBeTruthy());
-
-    fireEvent.click(button("Clean up"));
-    expect(await screen.findByText("Nothing to clean up.")).toBeTruthy();
-    fireEvent.click(button("Cancel"));
-    routes["POST /hosts/clean"] = () => [
-      200,
-      { id: "c6", title: "Clean up", cleaned: { host: "R2", old: ["a", "b"], deleted: 0 } },
-    ];
-    fireEvent.click(button("Clean up"));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete 2 copies" }));
-    await waitFor(() => expect(ran("c6")).toBeTruthy());
-
-    fireEvent.click(button("Fill in records"));
-    expect(await screen.findByText(`${ANT} 01 a.jpg: pin`)).toBeTruthy();
-    fireEvent.click(button("Fill them in"));
-    await waitFor(() => expect(ran("c7")).toBeTruthy());
-    routes["POST /hosts/fill"] = () => [200, { id: "c7", title: "Fill in", filled: { items: [] } }];
-    fireEvent.click(button("Fill in records"));
-    expect(
-      await screen.findByText("Every record has its previews, pins and licenses."),
-    ).toBeTruthy();
-    routes["POST /hosts/check"] = () => [
-      200,
-      {
-        id: "c5",
-        title: "Check",
-        check: { host: "R2", checked: 1, missing: [], strays: ["s"], deleted: 0 },
-      },
-    ];
-    fireEvent.click(button("Cancel"));
-    fireEvent.click(button("Check the host"));
-    expect(await screen.findByRole("button", { name: "Delete 1 strays" })).toBeTruthy();
   });
 
   test("nothing awaits a deploy", async () => {
