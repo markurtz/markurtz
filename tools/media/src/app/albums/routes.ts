@@ -23,6 +23,19 @@ import { albumMedia } from "./media.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
 import type { AlbumId } from "./types.ts";
 
+/** The media host's addresses, when this machine names one; none where it names none. */
+export const filmUrlOf = (
+  sources: Pick<ThumbSources, "media">,
+): ((key: string) => string) | undefined => {
+  try {
+    const media = sources.media();
+    return (key) => media.url(key);
+  } catch {
+    // No media host here (such as in CI): films show their poster.
+    return undefined;
+  }
+};
+
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
   /** How many pictures of each album needed Mark when its media was last read. */
@@ -59,7 +72,7 @@ export const albumApiOf = (ctx: AppContext) => {
             ctx.scanner,
             local,
             album,
-            { records: allRecords(), gallery: ctx.scanner.gallery },
+            { records: allRecords(), gallery: ctx.scanner.gallery, url: filmUrlOf(thumbs()) },
             job,
           ),
         c.req.raw.signal,
