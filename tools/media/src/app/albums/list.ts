@@ -2,18 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The albums the drop-down lists, cloud first: every item with a record, every client gallery
- * in the bucket, and every Local only folder; each with its section, title, count, cover and the
- * folders attached to it.
+ * The albums the drop-down lists, cloud first: every item with a record, every item the site has
+ * a file for (with no media sent yet), and every client gallery in the bucket; each with its
+ * section, title, count, cover and the folders attached to it.
  *
  * @module
  */
 
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
-import { itemFileOf, readFacts } from "../../catalog/items.ts";
+import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import type { Local } from "./local.ts";
@@ -30,6 +29,8 @@ import {
 export interface Cloud {
   /** Every record, by page path. */
   readonly records: readonly { readonly path: string; readonly record: MediaRecord }[];
+  /** Every item the site has a file for, sent anything or not. */
+  readonly items: readonly ItemFile[];
   /** Every client gallery in the bucket, by its short name. */
   readonly galleries: readonly string[];
   /** Reads a client gallery's gallery.json. */
@@ -40,10 +41,10 @@ export interface Cloud {
   readonly problems?: readonly string[];
 }
 
-/** An item's title, from its own file; its short name when it has none. */
-export const titleOf = (path: string): string => {
+/** An item's title, from its own file (the one given, else where it would be); its short name when it has none. */
+export const titleOf = (path: string, own?: string): string => {
   const item = itemOf(path);
-  const file = itemFileOf(item);
+  const file = own ?? itemFileOf(item);
   const title = file && existsSync(file) ? readFacts(file)["title"] : undefined;
   return typeof title === "string" && title.trim() ? title.trim() : item.slug;
 };
@@ -107,21 +108,6 @@ const galleryRow = async (
   };
 };
 
-/** A Local only folder's row. */
-const folderRow = (path: string, cloud: Cloud): AlbumRow => {
-  const attention = cloud.attention?.get(path);
-  return {
-    id: path,
-    section: "local",
-    kind: "folder",
-    title: basename(path) || path,
-    count: 0,
-    draft: false,
-    ...(attention === undefined ? {} : { attention }),
-    folders: 1,
-  };
-};
-
 /** Rows in the drop-down's order: by section, then newest year first, then by title. */
 const ordered = (rows: readonly AlbumRow[]): AlbumRow[] =>
   rows.toSorted(
@@ -131,16 +117,18 @@ const ordered = (rows: readonly AlbumRow[]): AlbumRow[] =>
       a.title.localeCompare(b.title),
   );
 
-/** An album attached to folders with no record or gallery yet, so its folders aren't lost. */
-const waitingRow = (path: string, local: Local): AlbumRow => {
+/** An item with nothing sent yet: one the site has a file for, or one only attached to folders. */
+const emptyRow = (path: string, local: Local, file?: string): AlbumRow => {
   const item = itemOf(path);
   return {
     id: path,
     section: SECTION_OF[item.kind],
     kind: item.kind,
-    title: item.kind === "gallery" ? item.slug : titleOf(path),
+    title: item.kind === "gallery" ? item.slug : titleOf(path, file),
     count: 0,
-    draft: item.kind !== "gallery",
+    // On the site already when it has a file there; a new one starts as a draft.
+    draft: item.kind !== "gallery" && file === undefined,
+    empty: true,
     folders: local.albums[path]?.length ?? 0,
   };
 };
@@ -152,8 +140,9 @@ export interface AlbumList {
 }
 
 /**
- * Every album: items with records, client galleries, and Local only folders. An album attached
- * to folders but with no record or gallery yet lists too, so its folders aren't lost.
+ * Every album: items with records, every other item the site has a file for, and client
+ * galleries. An album attached to folders but with no record or gallery yet lists too, so its
+ * folders aren't lost.
  */
 export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList> => {
   const problems = [...(cloud.problems ?? [])];
@@ -164,29 +153,26 @@ export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList>
     cloud.galleries.map((g) => galleryRow(g, local, cloud, problems)),
   );
   const known = new Set([...rows, ...galleries].map((r) => r.id));
+  const empty = cloud.items
+    .filter(({ item }) => !known.has(item.path))
+    .map(({ item, file }) => emptyRow(item.path, local, file));
+  for (const r of empty) known.add(r.id);
   const waiting = Object.keys(local.albums)
     .filter((path) => !known.has(path))
-    .map((path) => waitingRow(path, local));
-  return {
-    albums: ordered([
-      ...rows,
-      ...galleries,
-      ...waiting,
-      ...local.loose.map((f) => folderRow(f, cloud)),
-    ]),
-    problems,
-  };
+    .map((path) => emptyRow(path, local));
+  return { albums: ordered([...rows, ...galleries, ...empty, ...waiting]), problems };
 };
 
-/** One album's row, read alone: its record, else its gallery, else a Local only folder or one waiting. */
+/** One album's row, read alone: its record, else its gallery, else its site file, else one waiting. */
 const rowOf = async (local: Local, cloud: Cloud, id: AlbumId): Promise<AlbumRow | undefined> => {
   const record = cloud.records.find((r) => r.path === id);
   if (record) return recordRow(id, record.record, local, cloud);
   const slug = id.startsWith("studio/clients/") ? id.slice("studio/clients/".length) : undefined;
   if (slug !== undefined && cloud.galleries.includes(slug))
     return galleryRow(slug, local, cloud, []);
-  if (local.albums[id]) return waitingRow(id, local);
-  return local.loose.includes(id) ? folderRow(id, cloud) : undefined;
+  const own = cloud.items.find(({ item }) => item.path === id);
+  if (own) return emptyRow(id, local, own.file);
+  return local.albums[id] ? emptyRow(id, local) : undefined;
 };
 
 /** An attached folder, and whether its drive is there now. */
@@ -209,7 +195,7 @@ const folderOf = (f: {
 export const showAlbum = async (local: Local, cloud: Cloud, id: AlbumId): Promise<Album> => {
   const row = await rowOf(local, cloud, id);
   if (!row) throw new InputError(`${id} is no album`);
-  const own = row.kind === "folder" ? [{ path: id, skip: [] }] : (local.albums[id] ?? []);
+  const own = local.albums[id] ?? [];
   const select = cloud.records.find((r) => r.path === id)?.record.select;
   return {
     ...row,

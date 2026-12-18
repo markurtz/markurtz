@@ -13,7 +13,7 @@ import type { Local } from "../../src/app/albums/local.ts";
 import type { AlbumSync } from "../../src/app/sync/plan.ts";
 import { ANT, type Call, type Routes } from "./page.ts";
 
-/** The trip folder's settings: the album with its two folders, and one Local only folder. */
+/** The trip folder's settings: the album with its two folders. */
 export const LOCAL: Local = {
   albums: {
     [ANT]: [
@@ -21,7 +21,6 @@ export const LOCAL: Local = {
       { path: "/drive/trip", select: "3+ stars", skip: ["x.jpg"] },
     ],
   },
-  loose: ["/pics/loose"],
   timeline: [],
 };
 

@@ -16,7 +16,7 @@ import { filmFile } from "@markurtz/media-contract/files";
 import { fileKey, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
-import { checkStop, InputError, type Job, partOf } from "../../shared/job.ts";
+import { checkStop, type Job, partOf } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
 import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
@@ -89,7 +89,6 @@ const cloudOf = async (
   id: AlbumId,
   side: CloudSide,
 ): Promise<{ entry: CloudEntry; facts: Facts }[]> => {
-  if (id.startsWith("/")) return [];
   const item = itemOf(id);
   if (item.kind === "gallery") {
     const gallery = await side.gallery(item.slug);
@@ -137,8 +136,7 @@ const dayOf = (facts: Facts): { day?: string } =>
   facts.taken ? { day: facts.taken.slice(0, 10) } : {};
 
 /**
- * An album's media: the cloud's entries merged with the stacks of its connected folders. A Local
- * only folder (an id that is a path) is read as it is, with no cloud side and no marks.
+ * An album's media: the cloud's entries merged with the stacks of its connected folders.
  *
  * @param local The local settings: the album's folders, and every folder to pair files across.
  */
@@ -149,18 +147,13 @@ export const albumMedia = async (
   side: CloudSide,
   job: Job = {},
 ): Promise<AlbumMedia & { attention: number }> => {
-  const loose = id.startsWith("/");
-  if (loose && !local.loose.includes(id)) throw new InputError(`${id} is no album`);
-  const folders = loose ? [id] : (local.albums[id]?.map((f) => f.path) ?? []);
+  const folders = local.albums[id]?.map((f) => f.path) ?? [];
   // A folder inside another of the album's is read with it.
   const outer = folders.filter((f) => !folders.some((o) => o !== f && isIn(f, o)));
   const connected = outer.filter((f) => existsSync(f));
   const routes = routesOf(local);
   /** Whether a stack's folder goes to this album: its nearest folder of the settings decides. */
-  const ours = (stack: Stack): boolean =>
-    loose
-      ? routes(dirname(stack.id)).length === 0
-      : routes(dirname(stack.id)).some((r) => r.item === id);
+  const ours = (stack: Stack): boolean => routes(dirname(stack.id)).some((r) => r.item === id);
   const cloud = await cloudOf(id, side);
   const views: FolderView[] = [];
   for (const [i, folder] of connected.entries()) {
@@ -186,15 +179,14 @@ export const albumMedia = async (
   let attention = 0;
   // Each folder read is outermost, so no stack is read twice; one beneath that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
-    const at = loose
-      ? undefined
-      : ((stack.fingerprint === undefined ? undefined : byPrint.get(stack.fingerprint)) ??
-        stack.files
-          .map((f) => byName.get(basename(f.file).toLowerCase()))
-          .find((n) => n !== undefined));
+    const at =
+      (stack.fingerprint === undefined ? undefined : byPrint.get(stack.fingerprint)) ??
+      stack.files
+        .map((f) => byName.get(basename(f.file).toLowerCase()))
+        .find((n) => n !== undefined);
     const match = at === undefined || used.has(at) ? undefined : cloud[at];
     if (match) used.add(at as number);
-    const status = loose ? undefined : stack.standings.find((s) => s.to === id)?.status;
+    const status = stack.standings.find((s) => s.to === id)?.status;
     const mark = status === undefined ? undefined : MARKS[status];
     if (status !== undefined && NEEDS.has(status)) attention += 1;
     pictures.push({
@@ -227,7 +219,7 @@ export const albumMedia = async (
   return {
     album: id,
     pictures: sorted,
-    absent: views.flatMap((v) => v.absent).filter((a) => loose || a.to === id),
+    absent: views.flatMap((v) => v.absent).filter((a) => a.to === id),
     offline: outer.filter((f) => !connected.includes(f)),
     problems: views.flatMap((v) => v.problems),
     unsure: views.flatMap((v) => [...v.unsure, ...v.kept]),

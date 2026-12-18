@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The media app end to end, as `media` starts it: local settings of its own (MEDIA_LOCAL) with a
-// Local only folder of sample pictures and an album's folder, driven in Chromium through Playwright.
+// The media app end to end, as `media` starts it: local settings of its own (MEDIA_LOCAL) with
+// folders of sample pictures attached to albums of a copy of the site (MEDIA_SITE) that nothing
+// has been sent to yet, driven in Chromium through Playwright.
 // It writes alt text through the review, then undoes it from the history, and checks the file each
 // time; then tags through the dock. On the map it fills a place from the same camera's neighbor,
 // into Changes only, and the timeline gives the camera its column. It opens an album from the
@@ -13,16 +14,42 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
-import { type Browser, chromium } from "@playwright/test";
+import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch, tagsOf } from "../helpers/media.ts";
+import { siteCopy } from "../helpers/site.ts";
 
 const MEDIA = join(import.meta.dirname, "../../bin/media");
 const START_MS = 60_000;
 const ALT = "XMP-iptcCore:AltTextAccessibility";
 /** An album with a folder but no record yet: its Sync can only say so. */
 const ICE = "studio/albums/e2e-ice";
+/** Albums the site has a file for, with nothing sent yet: the sample pictures' folders feed them. */
+const TRIP = "studio/albums/antarctica";
+const SHIP = "studio/albums/iceland-2025";
+/** Their titles, as the drop-down lists them. */
+const TRIP_TITLE = "Silence at the Bottom of the World";
+const SHIP_TITLE = "Chasing Solar Maximum";
+
+/** Opens an album from the drop-down, found by its name. */
+const openAlbum = async (page: Page, name: string): Promise<void> => {
+  const albums = page.getByRole("region", { name: "Albums" });
+  await albums.getByRole("searchbox").fill(name);
+  await albums.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+};
+
+/**
+ * Opens an album and shows its blocked pictures: the samples have no place or alt text, so the
+ * next Sync wouldn't send them and After sync leaves them out.
+ */
+const openBlocked = async (page: Page, name: string): Promise<void> => {
+  await openAlbum(page, name);
+  await page
+    .getByRole("navigation", { name: "Album" })
+    .getByRole("button", { name: /^Blocked/ })
+    .click();
+};
 
 /** A port nothing is listening on. */
 const freePort = (): Promise<number> =>
@@ -86,11 +113,20 @@ describe("the media app", { tags: ["regression"] }, () => {
     });
     const settings = join(home, "settings.yaml");
     saveLocal(
-      { albums: { [ICE]: [{ path: own, skip: [] }] }, loose: [folder, ship], timeline: [] },
+      {
+        albums: {
+          [ICE]: [{ path: own, skip: [] }],
+          // Every file goes, so each shows on the After sync side: none of them has stars.
+          [TRIP]: [{ path: folder, select: "every file", skip: [] }],
+          [SHIP]: [{ path: ship, select: "every file", skip: [] }],
+        },
+        timeline: [],
+      },
       settings,
     );
     [app, url] = await start(
-      { ...process.env, MEDIA_DRIVER: "", MEDIA_LOCAL: settings },
+      // A copy of the site with no records: nothing has been sent to any item yet.
+      { ...process.env, MEDIA_DRIVER: "", MEDIA_LOCAL: settings, MEDIA_SITE: siteCopy() },
       await freePort(),
     );
     browser = await chromium.launch();
@@ -107,10 +143,7 @@ describe("the media app", { tags: ["regression"] }, () => {
     page.on("pageerror", (e) => faults.push(e.message));
     await page.route(/openfreemap/, (r) => r.abort());
     await page.goto(url);
-    await page
-      .getByRole("region", { name: "Albums" })
-      .getByRole("button", { name: /^trip/ })
-      .click();
+    await openBlocked(page, TRIP_TITLE);
     await page.locator(".tile").first().click();
     const alt = page.getByRole("complementary", { name: "Picked" }).getByRole("textbox", {
       name: "Alt text",
@@ -175,10 +208,7 @@ describe("the media app", { tags: ["regression"] }, () => {
     page.on("pageerror", (e) => faults.push(e.message));
     await page.route(/openfreemap/, (r) => r.abort());
     await page.goto(url);
-    await page
-      .getByRole("region", { name: "Albums" })
-      .getByRole("button", { name: /^trip/ })
-      .click();
+    await openBlocked(page, TRIP_TITLE);
     await expect.poll(() => page.locator(".gallery .tile").count()).toBe(3);
     // Two days, each a heading; the second day's picks its two pictures.
     await page.locator(".gallery-head").filter({ hasText: "Jun 15" }).getByRole("button").click();
@@ -218,9 +248,8 @@ describe("the media app", { tags: ["regression"] }, () => {
     page.on("pageerror", (e) => faults.push(e.message));
     await page.route(/openfreemap/, (r) => r.abort());
     await page.goto(url);
+    await openAlbum(page, "e2e-ice");
     const albums = page.getByRole("region", { name: "Albums" });
-    await albums.getByRole("searchbox").fill("e2e-ice");
-    await albums.getByRole("button", { name: /^e2e-ice/ }).click();
     const column = page.getByRole("navigation", { name: "Album" });
     await column.getByText("ice", { exact: true }).waitFor();
     await column.getByRole("button", { name: "Sync" }).click();
@@ -242,10 +271,7 @@ describe("the media app", { tags: ["regression"] }, () => {
     page.on("pageerror", (e) => faults.push(e.message));
     await page.route(/openfreemap/, (r) => r.abort());
     await page.goto(url);
-    await page
-      .getByRole("region", { name: "Albums" })
-      .getByRole("button", { name: /^ship/ })
-      .click();
+    await openBlocked(page, SHIP_TITLE);
     await page.locator(".tile").first().waitFor();
     await page.keyboard.press("Alt+Digit4");
     await page.locator("canvas.maplibregl-canvas").waitFor();

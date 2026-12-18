@@ -19,6 +19,9 @@ import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
 import { photo, scratch, type Tags } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 
+/** An album the whole test library is attached to, so the app reads it. */
+const WHOLE = "studio/albums/library";
+
 const KEY = "launch-key";
 const PORT = 5199;
 const caches = new Caches();
@@ -34,7 +37,7 @@ let ctx: AppContext;
 const attach = (...pairs: [string, string][]): void => {
   const albums: Local["albums"] = {};
   for (const [folder, item] of pairs) albums[item] = [{ path: folder, skip: [] }];
-  saveLocal({ ...EMPTY, albums, loose: [lib] }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }], ...albums } }, local);
 };
 let news: News[];
 let forgot: number;
@@ -60,7 +63,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(lib);
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, loose: [lib] }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
   news = [];
   forgot = 0;
   const jobs = new Jobs();

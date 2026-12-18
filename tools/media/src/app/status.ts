@@ -15,6 +15,7 @@
 import { basename } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { ITEMS, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
+import { startedRecord } from "../catalog/items.ts";
 import { itemOf } from "../catalog/records.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { diffItem, matchItem } from "../sync/match.ts";
@@ -235,7 +236,8 @@ export const standingsOf = async (
         // oxlint-disable-next-line no-await-in-loop -- a folder goes to few places
         got = withGallery(item.path, await sources.gallery(item.slug), uploads, place.select);
       else {
-        const record = sources.records.find((r) => r.path === item.path)?.record;
+        const record =
+          sources.records.find((r) => r.path === item.path)?.record ?? startedRecord(item.path);
         if (!record) {
           problems.push(`${item.path} has no record yet: make the item first`);
           continue;

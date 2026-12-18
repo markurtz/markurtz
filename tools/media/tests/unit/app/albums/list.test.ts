@@ -45,6 +45,7 @@ const cloudWith = (
   more: Partial<Cloud> = {},
 ): Cloud => ({
   records: allRecords(),
+  items: [],
   galleries: Object.keys(galleries),
   gallery: (id) => {
     const g = galleries[id];
@@ -53,8 +54,14 @@ const cloudWith = (
   ...more,
 });
 
+/** An item the site has a file for. */
+const own = (kind: "album" | "project", slug: string, file: string) => ({
+  item: { kind, slug, path: `${kind === "album" ? "studio/albums" : "lab/projects"}/${slug}` },
+  file,
+});
+
 describe("the albums", { tags: ["smoke"] }, () => {
-  test("list every item with a record, client gallery and Local only folder, in sections", async () => {
+  test("list every item with a record and every client gallery, in sections", async () => {
     putRecord(site, ANT, {
       kind: "album",
       next: 4,
@@ -77,7 +84,6 @@ describe("the albums", { tags: ["smoke"] }, () => {
     const pics = scratch();
     const local = checkLocal({
       albums: { [ANT]: [{ path: pics }], "studio/albums/iceland": [{ path: join(pics, "x") }] },
-      loose: ["/pics/Unsorted"],
     });
     const { albums: rows, problems } = await listAlbums(
       local,
@@ -86,7 +92,6 @@ describe("the albums", { tags: ["smoke"] }, () => {
         {
           attention: new Map([
             [ANT, 2],
-            ["/pics/Unsorted", 1],
             [LEE, 0],
           ]),
         },
@@ -102,7 +107,6 @@ describe("the albums", { tags: ["smoke"] }, () => {
       ["projects", "lab/projects/coffee-table", expect.any(String)],
       ["recipes", "lab/recipes/garlic-noodles", expect.any(String)],
       ["research", "professional/research/a-paper", "a-paper"],
-      ["local", "/pics/Unsorted", "Unsorted"],
     ]);
     expect(rows[0]).toEqual({
       id: ANT,
@@ -119,7 +123,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
     expect(rows[2]).toMatchObject({ draft: true, cover: { entry: "1" } });
     expect(rows[2]).not.toHaveProperty("year");
     // Attached to folders, with no record yet: it lists, as a draft, so its folders aren't lost.
-    expect(rows[1]).toMatchObject({ count: 0, draft: true, folders: 1 });
+    expect(rows[1]).toMatchObject({ count: 0, draft: true, empty: true, folders: 1 });
     expect(rows.find((r) => r.id === LEE)).toEqual({
       id: LEE,
       section: "galleries",
@@ -133,19 +137,44 @@ describe("the albums", { tags: ["smoke"] }, () => {
       folders: 0,
     });
     expect(rows.find((r) => r.id === "studio/clients/broken")).toMatchObject({ count: 0 });
-    expect(rows.at(-1)).toEqual({
-      id: "/pics/Unsorted",
-      section: "local",
-      kind: "folder",
-      title: "Unsorted",
-      count: 0,
-      draft: false,
-      attention: 1,
-      folders: 1,
-    });
     expect(problems).toEqual(["studio/clients/broken: its gallery.json can't be read (no bucket)"]);
     // A record with no files has no cover.
     expect(rows.find((r) => r.id === "lab/projects/coffee-table")).not.toHaveProperty("cover");
+  });
+
+  test("every item the site has a file for lists, with nothing sent yet, once", async () => {
+    putRecord(site, ANT, { kind: "album" });
+    const { albums: rows } = await listAlbums(
+      checkLocal({ albums: { "lab/projects/bench": [{ path: "/b" }] } }),
+      cloudWith(
+        {},
+        {
+          items: [
+            own("album", "antarctica", join(site, "src/content/studio/antarctica.yaml")),
+            own("project", "bench", join(site, "nowhere.md")),
+          ],
+        },
+      ),
+    );
+    expect(rows.map((r) => r.id)).toEqual([ANT, "lab/projects/bench"]);
+    expect(rows[0]).not.toHaveProperty("empty");
+    // On the site already: live, titled by its file (its short name when that can't be read).
+    expect(rows[1]).toEqual({
+      id: "lab/projects/bench",
+      section: "projects",
+      kind: "project",
+      title: "bench",
+      count: 0,
+      draft: false,
+      empty: true,
+      folders: 1,
+    });
+    const bench = await showAlbum(
+      EMPTY,
+      cloudWith({}, { items: [own("project", "bench", join(site, "nowhere.md"))] }),
+      "lab/projects/bench",
+    );
+    expect(bench).toMatchObject({ empty: true, draft: false, attached: [] });
   });
 
   test("a gallery attached to folders with nothing sent yet lists by its name", async () => {
@@ -178,7 +207,6 @@ describe("one album", { tags: ["smoke"] }, () => {
           { path: "/drive/ant" },
         ],
       },
-      loose: [join(pics, "Other")],
     });
     const album = await showAlbum(local, cloudWith({}), ANT);
     expect(album.attached).toEqual([
@@ -186,9 +214,9 @@ describe("one album", { tags: ["smoke"] }, () => {
       { path: "/drive/ant", skip: [], state: "offline" },
     ]);
     expect(album.select).toBe("4+ stars");
-    const loose = await showAlbum(local, cloudWith({}), join(pics, "Other"));
-    expect(loose.attached).toEqual([{ path: join(pics, "Other"), skip: [], state: "offline" }]);
-    expect(loose).not.toHaveProperty("select");
+    await expect(showAlbum(local, cloudWith({}), join(pics, "Other"))).rejects.toThrow(
+      "is no album",
+    );
     // A gallery, read alone; an album attached to folders with nothing sent yet.
     const lee = await showAlbum(
       checkLocal({ albums: { "studio/albums/iceland": [{ path: "/i" }] } }),

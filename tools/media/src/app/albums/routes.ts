@@ -13,6 +13,7 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
+import { allItems } from "../../catalog/items.ts";
 import { allRecords } from "../../catalog/records.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
@@ -48,7 +49,14 @@ export const albumApiOf = (ctx: AppContext) => {
     } catch (error) {
       problems.push(`The client galleries can't be listed: ${(error as Error).message}`);
     }
-    return { records: allRecords(), galleries, gallery: ctx.scanner.gallery, attention, problems };
+    return {
+      records: allRecords(),
+      items: allItems(),
+      galleries,
+      gallery: ctx.scanner.gallery,
+      attention,
+      problems,
+    };
   };
   const thumbs = (): ThumbSources => ({
     records: allRecords(),

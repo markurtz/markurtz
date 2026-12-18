@@ -23,36 +23,42 @@ import { scratch } from "../../../helpers/media.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee";
+const BENCH = "lab/projects/bench";
 
-/** Settings with a trip folder sent to two albums, a nested Local only folder, and another. */
+/** Settings with a trip folder sent to two albums, and a folder in it sent to a project. */
 const setUp = () => {
   const d = scratch();
   const trip = join(d, "trip");
-  const loose = join(trip, "private");
-  const other = join(d, "other");
-  for (const f of [loose, other]) mkdirSync(f, { recursive: true });
+  const inner = join(trip, "private");
+  mkdirSync(inner, { recursive: true });
   const file = join(d, "settings.yaml");
   saveLocal(
     {
       ...EMPTY,
-      albums: { [ANT]: [{ path: trip, skip: [] }], [LEE]: [{ path: trip, skip: [] }] },
-      loose: [loose, other],
+      albums: {
+        [ANT]: [{ path: trip, skip: [] }],
+        [LEE]: [{ path: trip, skip: [] }],
+        [BENCH]: [{ path: inner, skip: [] }],
+      },
     },
     file,
   );
-  return { d, trip, loose, other, file };
+  return { d, trip, inner, file };
 };
 
 describe("the albums' history", { tags: ["sanity"] }, () => {
-  test("files a write under each album its files go to, or its Local only folder", () => {
-    const { d, trip, loose, other, file } = setUp();
+  test("files a write under each album its files go to, by the nearest folder attached", () => {
+    const { d, trip, inner, file } = setUp();
     const local = {
       ...EMPTY,
-      albums: { [ANT]: [{ path: trip, skip: [] }], [LEE]: [{ path: trip, skip: [] }] },
-      loose: [loose, other],
+      albums: {
+        [ANT]: [{ path: trip, skip: [] }],
+        [LEE]: [{ path: trip, skip: [] }],
+        [BENCH]: [{ path: inner, skip: [] }],
+      },
     };
     expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);
-    expect(albumsOf(local, join(loose, "b.jpg"))).toEqual([loose]);
+    expect(albumsOf(local, join(inner, "b.jpg"))).toEqual([BENCH]);
     expect(albumsOf(local, join(d, "away", "c.jpg"))).toEqual([]);
 
     expect(logWrite(file, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
@@ -64,14 +70,14 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     );
     const two = logWrite(
       file,
-      { title: "Two", files: 1, undo: [{ files: [join(loose, "b.jpg")] }], wrote: [] },
+      { title: "Two", files: 1, undo: [{ files: [join(inner, "b.jpg")] }], wrote: [] },
       at,
     );
     const sent = logEvent(file, ANT, { title: "Sync", files: 3 });
     expect(sent?.kind).toBe("sync");
     expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["Sync", "One"]);
     expect(readHistory(file, LEE).map((e) => e.title)).toEqual(["One"]);
-    expect(readHistory(file, loose).map((e) => e.title)).toEqual(["Two"]);
+    expect(readHistory(file, BENCH).map((e) => e.title)).toEqual(["Two"]);
     expect(readHistory(file, "studio/albums/none")).toEqual([]);
     // Each entry once, newest first; a line cut short is skipped.
     appendFileSync(historyFile(file, ANT), '{"id": "cut sho');

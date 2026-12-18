@@ -6,7 +6,7 @@
 // sides, the keys, the dev switch and news.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import { FakeEvents, type Routes } from "../../../helpers/page.ts";
+import { BENCH, FakeEvents, type Routes } from "../../../helpers/page.ts";
 import {
   nothing,
   open,
@@ -50,7 +50,7 @@ describe("the window", { tags: ["smoke"] }, () => {
   });
 
   test("an album with no pictures yet says so", async () => {
-    await open("/pics/loose");
+    await open(BENCH);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
   });
 

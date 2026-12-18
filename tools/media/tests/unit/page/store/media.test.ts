@@ -102,8 +102,7 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
     // A status filter or a pick reaches its pictures on either side.
     expect(ids("now", { status: "blocked" })).toEqual(["blocked"]);
     expect(ids("after", { only: ["none"] })).toEqual(["none"]);
-    // A Local only folder, or no album, has no site: everything shows.
-    expect(shownOf(held, "/pics/loose", NO_FILTER, BY_TIME, "now")).toHaveLength(3);
+    // No album has no site: everything shows.
     expect(shownOf(held, undefined, NO_FILTER, BY_TIME, "after")).toHaveLength(3);
   });
 

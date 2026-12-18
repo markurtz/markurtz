@@ -457,6 +457,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       planSync([d], { to: "studio/albums/nowhere" }),
       "studio/albums/nowhere has no record: make the item first",
     );
+    // An item the site has a file for, with nothing sent yet, starts from an empty record.
+    const first = only(await planSync([d], { to: "studio/albums/iceland-2025" }));
+    expect(first).toMatchObject({ path: "studio/albums/iceland-2025", counts: { new: 3 } });
+    expect(first).not.toHaveProperty("makes");
     await refused(planSync([join(d, "nope")]), "no such file or folder");
     const empty = join(scratch(), "Empty");
     mkdirSync(empty);

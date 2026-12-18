@@ -4,8 +4,7 @@
 /**
  * The app's local settings: one git-ignored file in the repo, `tools/media/.local/settings.yaml`,
  * that says which folders on this machine feed which album, each with its own select rule and
- * skip list, the folders attached to no album yet (Local only), and the Google Maps Timeline
- * exports places are read from.
+ * skip list, and the Google Maps Timeline exports places are read from.
  *
  * ```yaml
  * albums:
@@ -13,15 +12,13 @@
  *     - path: /Users/mark/Pictures/Antarctica
  *       select: 4+ stars
  *       skip: [IMG_0412.jpg]
- * loose:
- *   - /Users/mark/Pictures/Unsorted
  * timeline:
  *   - /Users/mark/Downloads/Timeline.json
  * ```
  *
  * A folder can feed more than one album. An attached folder covers the folders beneath it, up to
- * the nearest folder of its own: a folder beneath that is attached or Local only goes where it
- * says, and nowhere its outer folder goes.
+ * the nearest folder of its own: a folder beneath that is attached goes where it says, and
+ * nowhere its outer folder goes.
  *
  * @module
  */
@@ -55,8 +52,6 @@ export type Attached = z.infer<typeof attachedSchema>;
 export const localSchema = z.strictObject({
   /** Each album's folders, by the album's page path. */
   albums: z.record(z.string(), z.array(attachedSchema)).default({}),
-  /** Folders attached to no album: each is its own Local only album. */
-  loose: z.array(z.string().min(1)).default([]),
   /** Google Maps Timeline exports, read for places. */
   timeline: z.array(z.string().min(1)).default([]),
 });
@@ -65,7 +60,7 @@ export const localSchema = z.strictObject({
 export type Local = z.infer<typeof localSchema>;
 
 /** Local settings with nothing in them. */
-export const EMPTY: Local = { albums: {}, loose: [], timeline: [] };
+export const EMPTY: Local = { albums: {}, timeline: [] };
 
 /** A path as it may be typed: `~` for the home folder; resolved. */
 export const expand = (path: string): string =>
@@ -107,10 +102,12 @@ const wholeOf = <T extends { readonly path: string }>(f: T): T => ({
  * Local settings, checked and tidied: paths expanded, each album's page path in its short form.
  *
  * @throws InputError naming what isn't right: a bad rule or page path, a relative path, one
- *   folder twice in an album, a loose folder that is attached.
+ *   folder twice in an album.
  */
 export const checkLocal = (value: unknown): Local => {
-  const got = localSchema.safeParse(value ?? {});
+  // Settings written while the app had Local only folders list them under `loose`: they go.
+  const { loose: _loose, ...rest } = (value ?? {}) as Record<string, unknown>;
+  const got = localSchema.safeParse(rest);
   if (!got.success) throw new InputError(issues(got.error));
   const albums: Record<string, Attached[]> = {};
   for (const [album, folders] of Object.entries(got.data.albums)) {
@@ -124,12 +121,7 @@ export const checkLocal = (value: unknown): Local => {
     }
     if (own.length) albums[path] = own;
   }
-  const attached = new Set(Object.values(albums).flatMap((own) => own.map((f) => f.path)));
-  const loose = [...new Set(got.data.loose.map(absolute))];
-  for (const f of loose)
-    if (attached.has(f))
-      throw new InputError(`${f} is attached to an album, so it can't be Local only too`);
-  return { albums, loose, timeline: [...new Set(got.data.timeline.map(absolute))] };
+  return { albums, timeline: [...new Set(got.data.timeline.map(absolute))] };
 };
 
 /**
@@ -159,7 +151,6 @@ const pathsOf = (local: Local): [string, boolean][] => [
   ...Object.values(local.albums).flatMap((own) =>
     own.map((f): [string, boolean] => [f.path, true]),
   ),
-  ...local.loose.map((f): [string, boolean] => [f, true]),
   ...local.timeline.map((f): [string, boolean] => [f, false]),
 ];
 
@@ -196,8 +187,8 @@ export const saveLocal = (local: Local, file: string = LOCAL_FILE): void => {
 };
 
 /**
- * Every folder the app reads: those attached to an album and the Local only ones, outermost
- * first, a folder inside another left out (it is read with it).
+ * Every folder the app reads: those attached to an album, outermost first, a folder inside
+ * another left out (it is read with it).
  */
 export const foldersOf = (local: Local): string[] => {
   const all = [
@@ -214,14 +205,14 @@ export const foldersOf = (local: Local): string[] => {
 
 /**
  * Where each folder goes: the nearest folder of the settings that holds it decides. Attached, it
- * goes to every album that folder is attached to, with that album's rule and skip list; Local
- * only, it goes nowhere of its own. A folder beneath none goes nowhere of its own.
+ * goes to every album that folder is attached to, with that album's rule and skip list. A folder
+ * beneath none goes nowhere of its own.
  */
 export const routesOf = (local: Local): Routes => {
   const attached = Object.entries(local.albums).flatMap(([item, own]) =>
     own.map(({ path, ...route }) => ({ path, route: { item, ...route } })),
   );
-  const marks = [...new Set([...attached.map((a) => a.path), ...local.loose])];
+  const marks = [...new Set(attached.map((a) => a.path))];
   return (folder: string): Route[] => {
     const nearest = marks
       .filter((m) => isIn(folder, m))

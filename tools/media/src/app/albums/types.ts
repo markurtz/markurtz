@@ -14,11 +14,7 @@ import type { Facts } from "../../meta/facts.ts";
 import type { Absent } from "../status.ts";
 import type { Duplicate, Stack } from "../scan.ts";
 
-/**
- * An album's id: an item's page path (`studio/albums/antarctica`, `studio/clients/lee-party`), or
- * the absolute path of a folder that is attached to nothing (a Local only folder), which always
- * starts with `/`.
- */
+/** An album's id: an item's page path (`studio/albums/antarctica`, `studio/clients/lee-party`). */
 export type AlbumId = string;
 
 /** The drop-down's sections, in order. */
@@ -29,7 +25,6 @@ export const SECTIONS = [
   "recipes",
   "posts",
   "research",
-  "local",
 ] as const;
 
 /** One section of the drop-down. */
@@ -58,13 +53,15 @@ export interface CloudRef {
 export interface AlbumRow {
   readonly id: AlbumId;
   readonly section: SectionId;
-  /** The item's kind; `folder` for a Local only folder. */
-  readonly kind: ItemKind | "folder";
+  /** The item's kind. */
+  readonly kind: ItemKind;
   readonly title: string;
-  /** How many files the cloud has (for a Local only folder: none, as it isn't read to list). */
+  /** How many files the cloud has; none for an item nothing has been sent for yet. */
   readonly count: number;
   /** Left out of the site while set: a draft record. Client galleries are never drafts. */
   readonly draft: boolean;
+  /** Set while nothing has been sent for it: no record, and no gallery in the bucket. */
+  readonly empty?: true;
   /** The year it is filed under in its section, newest first: its newest picture's. */
   readonly year?: string;
   readonly cover?: CloudRef;

@@ -12,8 +12,8 @@
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
-import type { ItemKind } from "@markurtz/media-contract/records";
-import { quoteAmbiguous, type Item } from "./records.ts";
+import { type ItemKind, itemPath, type MediaRecord, SLUG } from "@markurtz/media-contract/records";
+import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
 
 /** Where each kind's files live in the content folder, and whether the facts are front matter. */
@@ -61,6 +61,59 @@ export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefine
   const place = PLACES[item.kind];
   return place ? join(contentDir(), place.dir, `${item.slug}${place.ext}`) : undefined;
 };
+
+/** An item named by a file in the content folder, and that file. */
+export interface ItemFile {
+  readonly item: Item;
+  readonly file: string;
+}
+
+/** A kind's items, one per file of its folder; a name starting `_` is an example. */
+const itemsIn = (kind: ItemKind, dir: string, ext: string): ItemFile[] => {
+  const at = join(contentDir(), dir);
+  if (!existsSync(at)) return [];
+  return readdirSync(at)
+    .filter((f) => f.endsWith(ext) && !f.startsWith("_"))
+    .map((f) => ({ slug: f.slice(0, -ext.length), file: join(at, f) }))
+    .filter(({ slug }) => SLUG.test(slug))
+    .map(({ slug, file }) => ({ item: { kind, slug, path: itemPath(kind, slug) }, file }));
+};
+
+/** The posts: hosted ones (`<yyyy-mm>-<slug>/index.mdx`) and linked ones (`<yyyy-mm>-<slug>.yaml`). */
+const postsIn = (): ItemFile[] => {
+  const at = join(contentDir(), "posts");
+  if (!existsSync(at)) return [];
+  return readdirSync(at)
+    .filter((f) => !f.startsWith("_"))
+    .flatMap((f) => {
+      const hosted = join(at, f, "index.mdx");
+      const file = f.endsWith(".yaml") ? join(at, f) : existsSync(hosted) ? hosted : undefined;
+      const slug = f.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "");
+      return file && SLUG.test(slug)
+        ? [{ item: { kind: "post" as const, slug, path: itemPath("post", slug) }, file }]
+        : [];
+    });
+};
+
+/**
+ * Every item the site has a file for: albums, projects, recipes, talks, papers and posts, whether
+ * or not any media has been sent for it yet. Client galleries and experiments have no files here.
+ */
+export const allItems = (): ItemFile[] => [
+  ...Object.entries(PLACES).flatMap(([kind, place]) =>
+    itemsIn(kind as ItemKind, place.dir, place.ext),
+  ),
+  ...postsIn(),
+];
+
+/**
+ * The record a Sync starts from for an item the site has a file for but nothing has been sent to
+ * yet: an empty one, live. Undefined for an item with no file here, which has to be made first.
+ */
+export const startedRecord = (path: string): MediaRecord | undefined =>
+  allItems().some(({ item }) => item.path === path)
+    ? emptyRecord(itemOf(path).kind, false)
+    : undefined;
 
 /** Whether a file's facts are front matter between `---` lines. */
 const isFront = (file: string): boolean => !file.endsWith(".yaml");

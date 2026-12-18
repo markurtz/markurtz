@@ -210,13 +210,10 @@ export const syncApiOf = (ctx: AppContext) => {
       const album = c.req.valid("json").id;
       const local = readLocal(ctx.localFile);
       const gallery = album.startsWith("studio/clients/");
-      const cloud = album.startsWith("/")
-        ? false
-        : gallery
-          ? (await galleries()).includes(album.slice("studio/clients/".length))
-          : allRecords().some((r) => r.path === album);
-      if (album.startsWith("/") ? !local.loose.includes(album) : !cloud && !local.albums[album])
-        throw new InputError(`${album} is no album`);
+      const cloud = gallery
+        ? (await galleries()).includes(album.slice("studio/clients/".length))
+        : allRecords().some((r) => r.path === album);
+      if (!cloud && !local.albums[album]) throw new InputError(`${album} is no album`);
       const { found, ...head } = await preview(
         c.req.raw.signal,
         `Delete ${album}`,

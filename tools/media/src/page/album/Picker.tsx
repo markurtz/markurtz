@@ -3,20 +3,18 @@
 
 /**
  * The album drop-down: a search box, then every album by section (Albums by year, newest first,
- * Client galleries, Projects, Recipes, Posts, Research and talks, Local only folders). Each row
- * has its cover, title, count and a dot when it needs you, and a small menu (open, rename, live
- * or draft, delete); each section has New.
+ * Client galleries, Projects, Recipes, Posts, Research and talks), each item listed whether or
+ * not anything has been sent for it yet. Each row has its cover, title, count and a dot when it
+ * needs you, and a small menu (open, rename, live or draft, delete); each section has New.
  *
  * @module
  */
 
 import { type SyntheticEvent, useMemo, useState } from "react";
 import { type AlbumRow, cloudThumbUrl, SECTIONS, type SectionId } from "../api.ts";
-import { useShell } from "../shell/context.ts";
 import { useAlbums } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { DeleteDialog, KIND_OF, NewAlbumDialog, RenameDialog, SwitchDialog } from "./dialogs.tsx";
-import { pickFolders, useLocal, withLoose } from "./local.ts";
 
 /** Each section of the drop-down, in words. */
 export const SECTION_WORDS: Readonly<Record<SectionId, string>> = {
@@ -26,7 +24,6 @@ export const SECTION_WORDS: Readonly<Record<SectionId, string>> = {
   recipes: "Recipes",
   posts: "Posts",
   research: "Research and talks",
-  local: "Local only",
 };
 
 /** Hides a cover the cloud has no copy of to show. */
@@ -63,7 +60,8 @@ const Row = (props: { readonly row: AlbumRow; readonly onPicked: () => void }) =
   const [menu, setMenu] = useState(false);
   const [open, setOpen] = useState<Open>();
   const close = (): void => setOpen(undefined);
-  const cloud = row.kind !== "folder";
+  // An item nothing has been sent for has no record yet to rename or switch.
+  const sent = !row.empty;
   const item = (what: Open, words: string) => (
     <li>
       <button
@@ -121,11 +119,11 @@ const Row = (props: { readonly row: AlbumRow; readonly onPicked: () => void }) =
               Open
             </button>
           </li>
-          {cloud && row.kind !== "gallery" && item("rename", "Rename…")}
-          {cloud &&
+          {sent && row.kind !== "gallery" && item("rename", "Rename…")}
+          {sent &&
             row.kind !== "gallery" &&
             item("switch", row.draft ? "Put live…" : "Make a draft…")}
-          {item("delete", row.kind === "folder" ? "Forget…" : "Delete…")}
+          {(sent || row.folders > 0) && item("delete", "Delete…")}
         </ul>
       )}
       {open === "rename" && <RenameDialog album={row} onClose={close} />}
@@ -138,20 +136,9 @@ const Row = (props: { readonly row: AlbumRow; readonly onPicked: () => void }) =
 /** The drop-down: a search box and every album by section, each with New. */
 export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
   const albums = useAlbums();
-  const { tell } = useShell();
-  const { save } = useLocal();
   const [words, setWords] = useState("");
   const [making, setMaking] = useState<SectionId>();
   const sections = useMemo(() => bySection(albums.data?.albums ?? [], words), [albums.data, words]);
-  /** Adds Local only folders, picked with the Mac's picker. */
-  const addLoose = async (): Promise<void> => {
-    const picked = await pickFolders();
-    if (picked.length)
-      save.mutate((local) => withLoose(local, picked), {
-        onSuccess: () =>
-          tell({ text: `Added ${picked.length === 1 ? picked[0] : `${picked.length} folders`}` }),
-      });
-  };
   return (
     <section className="album-picker" aria-label="Albums">
       <input
@@ -165,7 +152,6 @@ export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
         onChange={(e) => setWords(e.target.value)}
       />
       {albums.error && <p className="problem">{albums.error.message}</p>}
-      {save.error && <p className="problem">{save.error.message}</p>}
       {albums.data?.problems.map((p) => (
         <p key={p} className="problem">
           {p}
@@ -180,7 +166,7 @@ export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
                 type="button"
                 className="btn btn--ghost btn--sm"
                 aria-label={`New in ${SECTION_WORDS[section]}`}
-                onClick={() => (section === "local" ? void addLoose() : setMaking(section))}
+                onClick={() => setMaking(section)}
               >
                 New
               </button>
@@ -206,7 +192,7 @@ export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
           </section>
         ) : null,
       )}
-      {making !== undefined && making !== "local" && (
+      {making !== undefined && (
         <NewAlbumDialog kind={KIND_OF[making]} onClose={() => setMaking(undefined)} />
       )}
     </section>

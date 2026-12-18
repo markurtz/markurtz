@@ -19,6 +19,9 @@ import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 
+/** An album the whole test library is attached to, so the app reads it. */
+const WHOLE = "studio/albums/library";
+
 const KEY = "launch-key";
 const PORT = 5198;
 const caches = new Caches();
@@ -40,7 +43,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, loose: [lib] }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,
@@ -132,7 +135,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       "that preview is gone: preview it again",
     );
 
-    const log = await ask(`/api/history?album=${encodeURIComponent(lib)}`);
+    const log = await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`);
     expect(log.json).toEqual([
       expect.objectContaining({ id: done.json.log, title: "Words", files: 1 }),
     ]);
@@ -151,7 +154,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(undone.json.written).toBe(1);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
     expect(
-      (await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json.map(
+      (await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json.map(
         (e: { title: string }) => e.title,
       ),
     ).toEqual(["Undo: Words", "Words"]);
@@ -195,7 +198,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       ask(`/api/previews/${preview.json.id}/write`, {}),
     ]);
     expect(both.map((r) => r.status).toSorted()).toEqual([200, 400]);
-    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json).toHaveLength(1);
+    expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json).toHaveLength(1);
   });
 
   test("names the place a picture moves to, or takes the old names away", async () => {
@@ -428,7 +431,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       "What|Animals|Seal|Harbor",
     );
     // The records changed too, which an undo here can't put back.
-    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json[0]).toMatchObject({
+    expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json[0]).toMatchObject({
       records: true,
     });
     expect((await ask(`/api/log/${renamed.json.log}/undo`, {})).json.error).toBe(

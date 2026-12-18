@@ -7,7 +7,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { warningsOf } from "../../../../src/page/dock/warnings.ts";
-import { ANT, change, FakeEvents, job, TRIP_MEDIA } from "../../../helpers/page.ts";
+import { ANT, BENCH, change, FakeEvents, job, TRIP_MEDIA } from "../../../helpers/page.ts";
 import { open, read, undoPreview, useWindow, win } from "../../../helpers/window.ts";
 
 useWindow();
@@ -273,11 +273,9 @@ describe("the changes", { tags: ["sanity"] }, () => {
     ).toBeTruthy();
   });
 
-  test("reads no waiting edits for a folder on its own", async () => {
-    await open("/pics/loose");
-    await waitFor(() => expect(read("/albums/media")).toBe(1));
-    drawer("Changes");
-    expect(read("/cloud-edit/waiting")).toBe(0);
+  test("reads the waiting edits of an item with nothing sent yet too", async () => {
+    await open(BENCH);
+    await waitFor(() => expect(read("/cloud-edit/waiting")).toBe(1));
   });
 });
 

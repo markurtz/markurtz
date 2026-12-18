@@ -39,7 +39,6 @@ export const KIND_WORDS: Readonly<Record<string, string>> = {
   post: "Post",
   talk: "Talk",
   paper: "Paper",
-  folder: "Local only folder",
 };
 
 /** A short name from a title, as the server makes it: lowercase words joined by dashes. */
@@ -105,24 +104,18 @@ const madeWords = (made: { path: string; draft: boolean; folders: readonly strin
 
 /**
  * A new album: its kind, title, the address it gets (shown as you type), its folders with an
- * optional rule each, starting as a draft. Opened from a section's New, or from a Local only
- * folder (which it then takes).
+ * optional rule each, starting as a draft. Opened from a section's New.
  */
-export const NewAlbumDialog = (props: {
-  readonly kind: string;
-  /** Folders it starts with: a Local only folder made into an album. */
-  readonly folders?: readonly string[];
-  readonly onClose: () => void;
-}) => {
+export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose: () => void }) => {
   const [, store] = useStore((s) => s.album);
   const kinds = useQuery({
     queryKey: ["album-kinds"],
     queryFn: () => answer(api.albums.kinds.$get()),
   });
   const [kind, setKind] = useState(props.kind);
-  const [title, setTitle] = useState(props.folders?.[0] ? lastName(props.folders[0]) : "");
+  const [title, setTitle] = useState("");
   const [name, setName] = useState("");
-  const [folders, setFolders] = useState<readonly string[]>(props.folders ?? []);
+  const [folders, setFolders] = useState<readonly string[]>([]);
   const [select, setSelect] = useState("");
   const [draft, setDraft] = useState(true);
   const address = addressOf(kind, title, name);
@@ -327,7 +320,7 @@ const goneWords = (d: {
         `${d.hosted} files on the host${d.links.length ? ", deleted" : ", deleted at the next clean-up"}`,
       ]
     : []),
-  ...d.folders.map((f) => `${lastName(f)} goes back to Local only`),
+  ...d.folders.map((f) => `${lastName(f)}, no longer attached (its files stay)`),
 ];
 
 /** Deletes an album, once its address is typed: listing its record, web copies and links. */

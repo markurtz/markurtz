@@ -261,40 +261,38 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
     <Section id="album.upkeep" title="Upkeep">
       <div className="cloud-actions">
         <FillIn />
-        {album.kind !== "folder" && (
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={job.busy}
-            onClick={() =>
-              job.ask(async () => {
-                const kept = await answer(api.hosts.check.$post({ json: { path } }));
-                const { missing, strays, unknown } = kept.check;
-                const deletes = strays.length > 0 && !unknown;
-                return {
-                  kept,
-                  body: (
-                    <>
-                      <p>
-                        {missing.length
-                          ? `${missing.length} files missing on ${kept.check.host}.`
-                          : "Every file is on the host."}
-                      </p>
-                      {unknown && <p className="callout warn">{unknown}</p>}
-                      <Listed title="Stray files" items={strays} tone="warn" />
-                    </>
-                  ),
-                  label: deletes ? `Delete ${strays.length} strays` : "Done",
-                  danger: deletes,
-                  done: deletes ? "Strays deleted" : "Host checked",
-                };
-              })
-            }
-          >
-            Check the host
-          </button>
-        )}
-        {album.kind !== "gallery" && album.kind !== "folder" && (
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={job.busy}
+          onClick={() =>
+            job.ask(async () => {
+              const kept = await answer(api.hosts.check.$post({ json: { path } }));
+              const { missing, strays, unknown } = kept.check;
+              const deletes = strays.length > 0 && !unknown;
+              return {
+                kept,
+                body: (
+                  <>
+                    <p>
+                      {missing.length
+                        ? `${missing.length} files missing on ${kept.check.host}.`
+                        : "Every file is on the host."}
+                    </p>
+                    {unknown && <p className="callout warn">{unknown}</p>}
+                    <Listed title="Stray files" items={strays} tone="warn" />
+                  </>
+                ),
+                label: deletes ? `Delete ${strays.length} strays` : "Done",
+                danger: deletes,
+                done: deletes ? "Strays deleted" : "Host checked",
+              };
+            })
+          }
+        >
+          Check the host
+        </button>
+        {album.kind !== "gallery" && (
           <button
             type="button"
             className="btn btn--sm"

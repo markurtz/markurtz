@@ -6,7 +6,7 @@
  * web copies) and every sync, newest first, with what an undo needs. One file per album, beside
  * the local settings and never committed (`history/<album>.jsonl`), so a folder's cache can be
  * deleted without forgetting how to undo. A write to files goes in the history of every album
- * those files go to; a Local only folder's writes go in its own.
+ * those files go to.
  *
  * @module
  */
@@ -78,23 +78,19 @@ export const historyFile = (localFile: string, album: AlbumId): string =>
 
 /**
  * The albums a file's writes belong to: every album its nearest folder of the settings is attached
- * to, or that folder itself when it is Local only. None for a file in no folder of the settings.
+ * to. None for a file in no folder of the settings.
  */
 export const albumsOf = (local: Local, file: string): AlbumId[] => {
   const at = resolve(file);
-  const nearest = [
-    ...local.loose,
-    ...Object.values(local.albums)
-      .flat()
-      .map((f) => f.path),
-  ]
+  const nearest = Object.values(local.albums)
+    .flat()
+    .map((f) => f.path)
     .filter((m) => isIn(at, m))
     .reduce<string | undefined>(
       (a, m) => (a === undefined || m.length > a.length ? m : a),
       undefined,
     );
   if (nearest === undefined) return [];
-  if (local.loose.includes(nearest)) return [nearest];
   return routesOf(local)(nearest).map((r) => r.item);
 };
 

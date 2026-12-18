@@ -110,15 +110,6 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media.offline).toEqual(["/drive/gone"]);
     expect(media.attention).toBe(2);
 
-    // The same folder Local only: every picture here, with no marks.
-    const loose = await albumMedia(s, checkLocal({ loose: [d] }), d, side(s));
-    expect(shown(loose.pictures)).toEqual([
-      ["a.jpg", "local", undefined],
-      ["c.jpg", "local", undefined],
-      ["renamed.jpg", "local", undefined],
-    ]);
-    expect(loose.attention).toBe(0);
-
     // An album no folder feeds: all of it from the cloud, drafts marked.
     const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
     putRecord(site, ANT, { ...record, draft: true });
@@ -210,19 +201,23 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     stop.abort(new Error("stopped"));
     const s = scanner();
     await expect(
-      albumMedia(s, checkLocal({ loose: ["/x"] }), "/x", side(s), { signal: stop.signal }),
+      albumMedia(s, checkLocal({ albums: { [ANT]: [{ path: "/x" }] } }), ANT, side(s), {
+        signal: stop.signal,
+      }),
     ).resolves.toMatchObject({ pictures: [], offline: ["/x"] });
     const d = scratch();
     await expect(
-      albumMedia(s, checkLocal({ loose: [d] }), d, side(s), { signal: stop.signal }),
+      albumMedia(s, checkLocal({ albums: { [ANT]: [{ path: d }] } }), ANT, side(s), {
+        signal: stop.signal,
+      }),
     ).rejects.toThrow("stopped");
-    // A folder that is no Local only album isn't read.
+    // A folder is no album: only items are read.
     await expect(albumMedia(s, checkLocal({}), "/etc", side(s))).rejects.toThrow(
-      "/etc is no album",
+      "is not an item's page path",
     );
   });
 
-  test("reads each folder once, leaving out a folder beneath that goes elsewhere", async () => {
+  test("reads each folder once, leaving out a folder beneath that goes elsewhere, and only that", async () => {
     const d = scratch();
     for (const sub of ["Best", "Party", "Held"]) mkdirSync(join(d, sub));
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
@@ -234,16 +229,15 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
         [ANT]: [{ path: d }, { path: join(d, "Best"), select: "every file" }],
         [LEE]: [{ path: join(d, "Party") }],
       },
-      loose: [join(d, "Held")],
     });
     const s = scanner();
     const names = async (id: string): Promise<string[]> =>
       (await albumMedia(s, local, id, side(s))).pictures.map((p) =>
         p.id.slice(p.id.lastIndexOf("/") + 1),
       );
-    expect(await names(ANT)).toEqual(["a.jpg", "b.jpg"]);
+    // A folder beneath that is attached to nothing goes with the folder it is in.
+    expect(await names(ANT)).toEqual(["a.jpg", "b.jpg", "h.jpg"]);
     expect(await names(LEE)).toEqual(["c.jpg"]);
-    expect(await names(join(d, "Held"))).toEqual(["h.jpg"]);
   });
 });
 

@@ -41,7 +41,7 @@ describe("the file", { tags: ["smoke"] }, () => {
   });
 
   test("is written checked, and refuses a change made from an old read", () => {
-    const d = folders("Antarctica", "Antarctica/Day 2", "Party", "Loose");
+    const d = folders("Antarctica", "Antarctica/Day 2", "Party");
     const file = join(d, ".local", "settings.yaml");
     const stamp = stampOf(file);
     const local = writeLocal(
@@ -50,7 +50,6 @@ describe("the file", { tags: ["smoke"] }, () => {
           [`/${ANT}/`]: [{ path: join(d, "Antarctica"), select: "4+ stars", skip: ["a.jpg"] }],
           [LEE]: [{ path: join(d, "Party") }],
         },
-        loose: [join(d, "Loose"), join(d, "Loose")],
       },
       stamp,
       file,
@@ -60,27 +59,27 @@ describe("the file", { tags: ["smoke"] }, () => {
         [ANT]: [{ path: join(d, "Antarctica"), select: "4+ stars", skip: ["a.jpg"] }],
         [LEE]: [{ path: join(d, "Party"), skip: [] }],
       },
-      loose: [join(d, "Loose")],
       timeline: [],
     });
     expect(readFileSync(file, "utf8")).toMatch(/^# The media app's local settings/);
     expect(readLocal(file)).toEqual(local);
     expect(() => writeLocal(EMPTY, stamp, file)).toThrow("changed since they were read");
     // A folder already listed may be offline; a new one must be there.
-    saveLocal({ ...local, loose: [join(d, "Gone")] }, file);
-    expect(writeLocal({ ...local, loose: [join(d, "Gone")] }, stampOf(file), file).loose).toEqual([
-      join(d, "Gone"),
+    const gone = {
+      ...local,
+      albums: { ...local.albums, [LEE]: [{ path: join(d, "Gone"), skip: [] }] },
+    };
+    saveLocal(gone, file);
+    expect(writeLocal(gone, stampOf(file), file).albums[LEE]).toEqual([
+      { path: join(d, "Gone"), skip: [] },
     ]);
-    expect(() => writeLocal({ ...local, loose: [join(d, "Other")] }, undefined, file)).toThrow(
-      "no such folder",
-    );
+    const other = (path: string) => ({ ...local, albums: { [LEE]: [{ path, skip: [] }] } });
+    expect(() => writeLocal(other(join(d, "Other")), undefined, file)).toThrow("no such folder");
     expect(() => writeLocal({ ...local, timeline: [join(d, "Party")] }, undefined, file)).toThrow(
       "no such file",
     );
-    expect(() => writeLocal({ ...local, loose: ["/"] }, undefined, file)).toThrow("whole disk");
-    expect(() => writeLocal({ ...local, loose: ["/a\nb"] }, undefined, file)).toThrow(
-      "no line break",
-    );
+    expect(() => writeLocal(other("/"), undefined, file)).toThrow("whole disk");
+    expect(() => writeLocal(other("/a\nb"), undefined, file)).toThrow("no line break");
     writeFileSync(join(d, "Timeline.json"), "{}");
     expect(writeLocal({ timeline: [join(d, "Timeline.json")] }, undefined, file).timeline).toEqual([
       join(d, "Timeline.json"),
@@ -94,7 +93,7 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(() => readLocal(file)).toThrow(InputError);
     expect(() => readLocal(file)).toThrow(`${file}: albums:`);
     expect(() => checkLocal({ albums: { nowhere: [] } })).toThrow("not an item's page path");
-    expect(() => checkLocal({ loose: ["relative/path"] })).toThrow("give the whole path");
+    expect(() => checkLocal({ timeline: ["relative/path"] })).toThrow("give the whole path");
     expect(() =>
       checkLocal({ albums: { [ANT]: [{ path: "/a" }], [`${ANT}/`]: [{ path: "/b" }] } }),
     ).toThrow("listed twice");
@@ -110,12 +109,14 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a", select: "lots" }] } })).toThrow(
       "not a rule",
     );
-    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a" }] }, loose: ["/a"] })).toThrow(
-      "can't be Local only too",
-    );
+    // Settings from when the app had Local only folders read with those left out.
+    expect(checkLocal({ albums: { [ANT]: [{ path: "/a" }] }, loose: ["/a"] })).toEqual({
+      albums: { [ANT]: [{ path: "/a", skip: [] }] },
+      timeline: [],
+    });
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
-    expect(checkLocal({ loose: ["~/Pictures"] }).loose).toEqual([join(homedir(), "Pictures")]);
+    expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);
   });
 });
 
@@ -123,14 +124,13 @@ describe("asking it", { tags: ["smoke"] }, () => {
   const local = checkLocal({
     albums: {
       [ANT]: [{ path: "/pics/ant", select: "4+ stars" }, { path: "/drive/ant" }],
-      [LEE]: [{ path: "/pics/ant/Day 2", skip: ["x.jpg"] }],
+      [LEE]: [{ path: "/pics/ant/Day 2", skip: ["x.jpg"] }, { path: "/pics/lee" }],
     },
-    loose: ["/pics/loose", "/pics"],
     timeline: ["/t/Timeline.json"],
   });
 
   test("lists every folder to read, outermost only", () => {
-    expect(foldersOf(local)).toEqual(["/drive/ant", "/pics"]);
+    expect(foldersOf(local)).toEqual(["/drive/ant", "/pics/ant", "/pics/lee"]);
     expect(foldersOf(EMPTY)).toEqual([]);
   });
 
@@ -139,16 +139,11 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(routes("/pics/ant")).toEqual([{ item: ANT, select: "4+ stars", skip: [] }]);
     // Day 2 has its own attachment: it goes there alone, not also where /pics/ant goes.
     expect(routes("/pics/ant/Day 2/morning")).toEqual([{ item: LEE, skip: ["x.jpg"] }]);
-    expect(routes("/pics/loose")).toEqual([]);
     expect(routes("/pics/other")).toEqual([]);
     expect(routes("/elsewhere")).toEqual([]);
-    // A Local only folder inside an attached one stops the outer album's route.
-    const held = checkLocal({
-      albums: { [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] },
-      loose: ["/p/held"],
-    });
-    expect(routesOf(held)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
-    expect(routesOf(held)("/p/held/y")).toEqual([]);
+    // One folder may feed two albums.
+    const both = checkLocal({ albums: { [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] } });
+    expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
   });
 
   test("knows the paths it may read", () => {

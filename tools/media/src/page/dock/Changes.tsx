@@ -22,7 +22,7 @@ export const useWaiting = () => {
   const waiting = useQuery({
     queryKey: ["waiting", album],
     queryFn: () => answer(api["cloud-edit"].waiting.$get({ query: { album: album as string } })),
-    enabled: album !== undefined && !album.startsWith("/"),
+    enabled: album !== undefined,
   });
   // Each edit whose picture's folder is here, as a change to that picture's files.
   const found = (waiting.data ?? []).flatMap((c) => {

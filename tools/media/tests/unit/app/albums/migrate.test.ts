@@ -65,10 +65,12 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     if (!moved?.moved) throw new Error("not moved");
     expect(moved.local).toEqual({
       albums: { [ANT]: [{ path: ant, select: "4+ stars", skip: ["a.jpg"] }] },
-      loose: [pics, loose],
       timeline: [join(d, "Timeline.json")],
     });
-    expect(moved.dropped).toEqual([]);
+    // A library folder with nothing attached at or beneath it is said, to attach by hand.
+    expect(moved.dropped).toEqual([
+      `${loose}: is attached to no album; attach it to one to sync it`,
+    ]);
     expect(moved.oldFiles.toSorted()).toEqual(
       [ant, join(pics, "Empty")].map((f) => join(f, OLD_FILE)).toSorted(),
     );
@@ -97,7 +99,7 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     expect(moved.dropped).toEqual([]);
   });
 
-  test("says what it couldn't keep, and keeps those folders from their outer folder's items", () => {
+  test("says what it couldn't keep, and that those folders now go with their outer folder", () => {
     const d = scratch();
     const trip = join(d, "Trip");
     old(trip, `to:\n  - item: ${ANT}\n`);
@@ -114,34 +116,31 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     const moved = moveOldSettings(envWith(d, [d]), file);
     if (!moved?.moved) throw new Error("not moved");
     const at = (name: string): string => join(trip, name);
-    // Each now goes where its pictures match, as a folder with an old file naming no item did.
-    expect(moved.local.loose.toSorted()).toEqual(
-      [
-        d,
-        ...[
-          "Skip only",
-          "Nothing",
-          "Broken",
-          "Wrong shape",
-          "Bad entry",
-          "Bad skip",
-          "No item",
-        ].map(at),
-      ].toSorted(),
-    );
-    expect(routesOf(moved.local)(at("Skip only"))).toEqual([]);
-    expect(moved.dropped).toHaveLength(8);
+    const inner = [
+      "Skip only",
+      "Nothing",
+      "Broken",
+      "Wrong shape",
+      "Bad entry",
+      "Bad skip",
+      "No item",
+    ];
+    // Each now goes with the folder it is in.
+    expect(routesOf(moved.local)(at("Skip only"))).toEqual([{ item: ANT, skip: [] }]);
+    expect(moved.dropped).toHaveLength(15);
     expect(moved.dropped).toEqual(
       expect.arrayContaining([
-        `${join(d, "Elsewhere", OLD_FILE)}: names no item, so its skip list (c.jpg) isn't kept; its folder goes where its pictures match`,
+        `${join(d, "Elsewhere", OLD_FILE)}: names no item, so its skip list (c.jpg) isn't kept`,
         `${join(d, "Locked")}: can't be read (operation not permitted), so nothing beneath it was looked at`,
-        `${join(at("Bad entry"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right); its folder now goes where its pictures match`,
-        `${join(at("Bad skip"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right); its folder now goes where its pictures match`,
-        `${join(at("Wrong shape"), OLD_FILE)}: can't be read (it isn't a list of \`to\` and \`skip\`); its folder now goes where its pictures match`,
-        `${join(at("Skip only"), OLD_FILE)}: names no item, so its skip list (b.jpg) isn't kept; its folder goes where its pictures match`,
-        expect.stringMatching(/Broken\/\.media\.yaml: can't be read \(.+\); its folder now goes/),
-        expect.stringMatching(
-          /^\/.+ for nowhere: .*not an item's page path.*; that folder goes where its pictures match$/,
+        `${join(at("Bad entry"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right)`,
+        `${join(at("Bad skip"), OLD_FILE)}: can't be read (an entry of \`to\` or \`skip\` isn't right)`,
+        `${join(at("Wrong shape"), OLD_FILE)}: can't be read (it isn't a list of \`to\` and \`skip\`)`,
+        `${join(at("Skip only"), OLD_FILE)}: names no item, so its skip list (b.jpg) isn't kept`,
+        expect.stringMatching(/Broken\/\.media\.yaml: can't be read \(.+\)$/),
+        expect.stringMatching(/^\/.+ for nowhere: .*not an item's page path/),
+        ...inner.map(
+          (n) =>
+            `${at(n)}: now goes with the folder it is in; attach it to its own album to keep it apart`,
         ),
       ]),
     );
@@ -157,9 +156,9 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     const moved = moveOldSettings(envWith(d, [good, bad]), join(d, "settings.yaml"));
     if (!moved?.moved) throw new Error("not moved");
     expect(moved.local.albums).toEqual({ [ANT]: [{ path: good, skip: [] }] });
-    expect(moved.local.loose).toEqual([bad]);
     expect(moved.dropped).toEqual([
-      expect.stringMatching(/^\/.+\/Bad for studio\/albums\/antarctica: .+; that folder goes/),
+      expect.stringMatching(/^\/.+\/Bad for studio\/albums\/antarctica: .+not a rule/),
+      `${bad}: is attached to no album; attach it to one to sync it`,
     ]);
   });
 

@@ -11,7 +11,6 @@ import {
   open,
   press,
   pressed,
-  read,
   tile,
   undoPreview,
   useWindow,
@@ -52,10 +51,7 @@ describe("the Tools menu", { tags: ["smoke"] }, () => {
   test("opens each tool in a drawer, which holds the window's keys", async () => {
     win.routes["GET /tags"] = () => [200, TAGS];
     win.routes["GET /faces"] = () => [200, []];
-    win.routes["GET /local"] = () => [
-      200,
-      { local: { albums: {}, loose: [], timeline: [] }, stamp: "s1" },
-    ];
+    win.routes["GET /local"] = () => [200, { local: { albums: {}, timeline: [] }, stamp: "s1" }];
     await open();
     const tags = tool("Tags");
     // While a drawer is open, Esc is the drawer's: it doesn't also clear the selection.
@@ -250,8 +246,8 @@ describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
 });
 
 describe("the Settings tool", { tags: ["smoke"] }, () => {
-  test("adds and takes out Timeline files and Local only folders, and picks the host", async () => {
-    let local = { albums: {}, loose: ["/pics/loose"], timeline: ["/data/Timeline.json"] };
+  test("adds and takes out Timeline files, and picks the host", async () => {
+    let local = { albums: {}, timeline: ["/data/Timeline.json"] };
     let stamp = 1;
     win.routes["GET /local"] = () => [200, { local, stamp: `s${stamp}` }];
     win.routes["PUT /local"] = ({ body }) => {
@@ -262,30 +258,22 @@ describe("the Settings tool", { tags: ["smoke"] }, () => {
       stamp += 1;
       return [200, { local, stamp: `s${stamp}` }];
     };
-    win.routes["POST /pick-folders"] = () => [200, { paths: ["/pics/new", "/pics/loose"] }];
     await open();
     const settings = tool("Settings");
     expect(await within(settings).findByText("Timeline.json")).toBeTruthy();
-    fireEvent.change(within(settings).getByRole("textbox", { name: "Timeline file" }), {
-      target: { value: " ~/Downloads/Timeline 2.json " },
-    });
-    fireEvent.click(within(settings).getAllByRole("button", { name: "Add" })[0] as HTMLElement);
+    // Folders are attached to albums, not listed here.
+    expect(within(settings).queryByRole("button", { name: "Choose folders…" })).toBeNull();
+    // Nothing typed adds nothing.
+    fireEvent.click(within(settings).getByRole("button", { name: "Add" }));
+    const box = within(settings).getByRole("textbox", { name: "Timeline file" });
+    fireEvent.change(box, { target: { value: " ~/Downloads/Timeline 2.json " } });
+    fireEvent.click(within(settings).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(local.timeline).toEqual(["/data/Timeline.json", "~/Downloads/Timeline 2.json"]),
     );
+    expect(stamp).toBe(2);
     fireEvent.click(within(settings).getByRole("button", { name: "Take out /data/Timeline.json" }));
     await waitFor(() => expect(local.timeline).toEqual(["~/Downloads/Timeline 2.json"]));
-    // Nothing typed adds nothing.
-    fireEvent.click(within(settings).getAllByRole("button", { name: "Add" })[1] as HTMLElement);
-    fireEvent.change(within(settings).getByRole("textbox", { name: "Folder" }), {
-      target: { value: "/pics/other" },
-    });
-    fireEvent.click(within(settings).getAllByRole("button", { name: "Add" })[1] as HTMLElement);
-    await waitFor(() => expect(local.loose).toEqual(["/pics/loose", "/pics/other"]));
-    fireEvent.click(within(settings).getByRole("button", { name: "Choose folders…" }));
-    await waitFor(() => expect(local.loose).toEqual(["/pics/loose", "/pics/other", "/pics/new"]));
-    fireEvent.click(within(settings).getByRole("button", { name: "Take out /pics/other" }));
-    await waitFor(() => expect(local.loose).toEqual(["/pics/loose", "/pics/new"]));
 
     fireEvent.click(within(settings).getByRole("radio", { name: "Dev" }));
     await waitFor(() => expect(sent(true)).toBe(true));
@@ -297,23 +285,14 @@ describe("the Settings tool", { tags: ["smoke"] }, () => {
 
     // Settings changed elsewhere since they were read are refused, and say so.
     stamp += 5;
-    fireEvent.click(within(settings).getByRole("button", { name: "Take out /pics/new" }));
+    fireEvent.click(
+      within(settings).getByRole("button", { name: "Take out ~/Downloads/Timeline 2.json" }),
+    );
     expect(
       await within(settings).findByText(
         "the local settings changed since they were read: look again",
       ),
     ).toBeTruthy();
-    win.routes["POST /pick-folders"] = () => [
-      400,
-      { error: "choosing a folder needs macOS: paste its path" },
-    ];
-    fireEvent.click(within(settings).getByRole("button", { name: "Choose folders…" }));
-    expect(
-      await within(settings).findByText("choosing a folder needs macOS: paste its path"),
-    ).toBeTruthy();
-    win.routes["POST /pick-folders"] = () => [200, { paths: [] }];
-    fireEvent.click(within(settings).getByRole("button", { name: "Choose folders…" }));
-    await waitFor(() => expect(read("/pick-folders")).toBe(3));
   });
 
   test("says when the settings can't be read", async () => {
