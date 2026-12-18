@@ -151,6 +151,13 @@ describe("the changes", { tags: ["sanity"] }, () => {
       store.dropChange("bad");
       store.addChange(both("mixed"));
       store.addChange({ ...both("cloud"), targets: [both("cloud").targets[0] as never] });
+      // A suggestion not accepted yet is neither sent nor taken out.
+      store.addChange({
+        ...both("held"),
+        source: "suggestion",
+        reason: "Timeline",
+        targets: [both("held").targets[0] as never],
+      });
     });
     listed = screen.getByRole("region", { name: "Changes" });
     expect(within(listed).getByText("2 changes are for pictures only the cloud has.")).toBeTruthy();
@@ -194,7 +201,15 @@ describe("the changes", { tags: ["sanity"] }, () => {
       entries: ["9"],
     });
     // The cloud's part leaves the list: a change only the cloud had goes whole.
-    expect(store.get().changes.map((c) => [c.id, c.targets.length])).toEqual([["mixed", 1]]);
+    expect(
+      store
+        .get()
+        .changes.map((c) => [c.id, c.targets.length])
+        .toSorted(),
+    ).toEqual([
+      ["held", 1],
+      ["mixed", 1],
+    ]);
     expect(screen.queryByRole("dialog", { name: /In the cloud/ })).toBeNull();
   });
 
