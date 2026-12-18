@@ -80,6 +80,8 @@ export const MapView = () => {
   const [loaded, setLoaded] = useState(false);
   const [countries, setCountries] = useState<Countries>();
   const [drawing, setDrawing] = useState<Box>();
+  /** A click on the map with pictures picked: where, waiting for a yes before they go there. */
+  const [offer, setOffer] = useState<{ lat: number; lon: number; x: number; y: number }>();
   const laid = useMemo(() => layOver(shown, changes), [shown, changes]);
   const pins = useMemo(() => pinsOf(laid), [laid]);
   const unplaced = laid.filter((p) => p.lat === undefined && p.picture.where !== "cloud");
@@ -95,8 +97,8 @@ export const MapView = () => {
   };
 
   // What the map's handlers read: the latest values, not those of its first render.
-  const now = useRef({ pins, picked, shown, store, placeHere });
-  now.current = { pins, picked, shown, store, placeHere };
+  const now = useRef({ pins, picked, shown, store, placeHere, setOffer });
+  now.current = { pins, picked, shown, store, placeHere, setOffer };
 
   useEffect(() => {
     let live = true;
@@ -193,8 +195,12 @@ export const MapView = () => {
     m.on("click", (e: MapMouseEvent) => {
       const hit = m.queryRenderedFeatures(e.point, { layers: ["clusters", "points"] });
       const { picked: chosen } = now.current;
-      if (!hit.length && chosen.length && !e.originalEvent.shiftKey)
-        void now.current.placeHere(chosen, e.lngLat.lat, e.lngLat.lng);
+      // A stray click must not move a whole selection: it offers the spot, and waits for a yes.
+      now.current.setOffer(
+        !hit.length && chosen.length && !e.originalEvent.shiftKey
+          ? { lat: e.lngLat.lat, lon: e.lngLat.lng, x: e.point.x, y: e.point.y }
+          : undefined,
+      );
     });
     return () => {
       m.remove();
@@ -318,12 +324,38 @@ export const MapView = () => {
         <PlaceTools pictures={picked} />
         <p className="muted">
           {picked.length
-            ? `Click the map, or drag a picked pin, to put ${namedPictures(picked)} there.`
+            ? `Click the map, or drag a picked pin, to put ${namedPictures(picked)} somewhere.`
             : "Pick pins to place them; Shift and drag to pick a box."}
         </p>
       </div>
       <div ref={area} className="map-box">
         <section ref={box} className="map" aria-label="Map" />
+        {offer && picked.length > 0 && (
+          <div
+            className="map-offer"
+            role="dialog"
+            aria-label="Put here?"
+            style={{ left: offer.x, top: offer.y }}
+          >
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              onClick={() => {
+                setOffer(undefined);
+                void placeHere(picked, offer.lat, offer.lon);
+              }}
+            >
+              Put {namedPictures(picked)} here
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              onClick={() => setOffer(undefined)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
         {drawing && (
           <div
             className="map-drawn"

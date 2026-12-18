@@ -55,6 +55,34 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
     expect(tagsOf(near, "-GPSLatitude")).not.toHaveProperty("GPS:GPSLatitude");
   });
 
+  test("lends a place set by hand and not written yet, as if the file had it", async () => {
+    const d = scratch();
+    const handPlaced = await picture(d, "IMG_0200.jpg", {
+      ...CAMERA,
+      ...time("2024:12:24 08:00:00"),
+    });
+    const near = await picture(d, "IMG_0201.jpg", { ...CAMERA, ...time("2024:12:24 08:05:00") });
+    const filled = await fill(tool, places, {
+      kind: "places",
+      targets: [[near]],
+      context: [handPlaced],
+      track: NO_TRACK,
+      known: [
+        {
+          file: handPlaced,
+          set: { lat: "-54.8", lon: "-68.3", town: "Ushuaia", alt: "not a place" },
+        },
+        { file: near, set: { zone: "" } },
+      ],
+    });
+    expect(filled.suggestions).toEqual([
+      expect.objectContaining({
+        target: 0,
+        set: expect.objectContaining({ lat: "-54.8", lon: "-68.3" }),
+      }),
+    ]);
+  });
+
   test("Fill in takes the zone and time too, from the Timeline file", async () => {
     const d = scratch();
     const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));

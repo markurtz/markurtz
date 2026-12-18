@@ -127,6 +127,22 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       expect.objectContaining({ target: 0, set: expect.objectContaining({ town: "Ushuaia" }) }),
     ]);
     expect(ctx.jobs.list()[0]).toMatchObject({ title: "Fill places for 1 picture", state: "done" });
+    // A place set by hand on a file, not yet written, is taken as the file's.
+    const hand = await ask("/places/fill", {
+      kind: "places",
+      targets: [[near]],
+      known: [{ file: near, set: { lat: "-60", lon: "-45", town: "Signy" } }],
+    });
+    expect(hand.json["suggestions"]).toEqual([]);
+    expect(
+      (
+        await ask("/places/fill", {
+          kind: "places",
+          targets: [[near]],
+          known: [{ file: "/etc/passwd", set: {} }],
+        })
+      ).status,
+    ).toBe(400);
     const two = await ask("/places/fill", { kind: "all", targets: [[near], [placed]] });
     expect(two.status).toBe(200);
     expect(ctx.jobs.list()[0]).toMatchObject({ title: "Fill in for 2 pictures" });
@@ -146,6 +162,7 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       timeline: false,
       stays: [],
       zones: [],
+      left: 0,
     });
     settings([join(FIXTURES, "track.gpx")]);
     const { json } = await ask(`/places/history?from=${from}&to=${to}`);

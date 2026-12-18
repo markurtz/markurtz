@@ -175,6 +175,43 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     expect(screen.getByText(/No picture picked has a time/)).toBeTruthy();
   });
 
+  test("works from the times before a suggestion, and says so", () => {
+    const store = testStore(ANT);
+    const guess = (p: Picture, taken: string) => ({
+      id: `fill:${p.id}`,
+      title: "Time",
+      set: { taken, zone: "-03:00" },
+      add: [],
+      remove: [],
+      targets: [{ ref: { files: p.stack?.files.map((f) => f.file) ?? [] }, was: {} }],
+      source: "suggestion" as const,
+      reason: "Timeline",
+    });
+    act(() => {
+      store.addChange(guess(a as Picture, "2024-12-24 07:00:00"));
+      store.addChange(guess(none as Picture, "2024-12-24 08:00:00"));
+    });
+    // Only suggested so far: nothing to work from until it is accepted.
+    showPart(store, createElement(TimeTool, { pictures: [none as Picture] }));
+    expect(screen.getByText(/only suggested so far/)).toBeTruthy();
+    tidyPage();
+    showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
+    expect(screen.getByText(/1 picked has a time suggested, not accepted/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
+      target: { value: "+1h" },
+    });
+    // From the file's 10:00, not the suggested 07:00.
+    expect(rows()[0]).toEqual([
+      "a.jpg",
+      "24 Dec 2024 10:00:00 -03:00",
+      "24 Dec 2024 11:00:00 -03:00",
+    ]);
+    tidyPage();
+    act(() => store.addChange(guess(b as Picture, "2024-12-24 07:30:00")));
+    showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
+    expect(screen.getByText(/2 picked have times suggested/)).toBeTruthy();
+  });
+
   test("counts the rows it doesn't show", () => {
     const many = Array.from({ length: SHOWN_ROWS + 2 }, (_, i) =>
       shot(`${i}.jpg`, `2024-12-24 10:0${i % 10}:00`),

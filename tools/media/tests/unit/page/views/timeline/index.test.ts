@@ -42,6 +42,7 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     expect(within(history).getByText("Ushuaia")).toBeTruthy();
     expect(history.querySelector(".moving")).toBeTruthy();
     expect(within(history).getByText("Somewhere")).toBeTruthy();
+    expect(screen.getByText(/the last 3 stays left out/)).toBeTruthy();
     expect(screen.getByText("1 with no time")).toBeTruthy();
     // Fewer than three moments: no jump line.
     expect(screen.queryByRole("navigation", { name: "Jump to a moment" })).toBeNull();
@@ -104,7 +105,10 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
   });
 
   test("a jump line for three moments or more, and no history column without a Timeline file", async () => {
-    win.routes["GET /places/history"] = () => [200, { timeline: false, stays: [], zones: [] }];
+    win.routes["GET /places/history"] = () => [
+      200,
+      { timeline: false, stays: [], zones: [], left: 0 },
+    ];
     win.routes["GET /albums/media"] = () => [
       200,
       {

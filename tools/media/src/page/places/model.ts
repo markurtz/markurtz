@@ -55,6 +55,9 @@ export interface Laid {
   readonly taken?: string | undefined;
   readonly zone?: string | undefined;
   readonly town?: string | undefined;
+  readonly state?: string | undefined;
+  readonly country?: string | undefined;
+  readonly countryCode?: string | undefined;
   /** For each fact a change sets, where it came from. */
   readonly pending: Readonly<Record<string, Pending>>;
 }
@@ -66,23 +69,29 @@ const num = (v: FactValue): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-/** The changes laid over each picture, in the order they were collected (the last one wins). */
+/**
+ * The changes laid over each picture, in the order they were collected (the last one wins). A
+ * cleared name ("") leaves the picture without it.
+ */
 export const layOver = (pictures: readonly Picture[], changes: readonly Change[]): Laid[] => {
   const keyed = changes.filter((c) => Object.keys(c.set).some((f) => LAID.has(f)));
   return pictures.map((p) => {
-    let { lat, lon, zone, town } = p.facts;
+    let { lat, lon, zone, town, state, country, countryCode } = p.facts;
     let taken = p.facts.taken?.replace("T", " ");
     const pending: Record<string, Pending> = {};
     for (const c of keyed) {
       if (!c.targets.some((t) => refersTo(t.ref, p))) continue;
       for (const [fact, value] of Object.entries(c.set)) {
         if (!LAID.has(fact)) continue;
-        const text = typeof value === "string" ? value : undefined;
+        const text = typeof value === "string" && value !== "" ? value : undefined;
         if (fact === "lat") lat = num(value);
         else if (fact === "lon") lon = num(value);
         else if (fact === "taken") taken = text;
         else if (fact === "zone") zone = text;
         else if (fact === "town") town = text;
+        else if (fact === "state") state = text;
+        else if (fact === "country") country = text;
+        else countryCode = text;
         pending[fact] = {
           source: c.source === "suggestion" ? "suggested" : "changed",
           reason: c.reason,
@@ -90,12 +99,57 @@ export const layOver = (pictures: readonly Picture[], changes: readonly Change[]
         };
       }
     }
-    return { picture: p, lat, lon, taken, zone, town, pending };
+    return { picture: p, lat, lon, taken, zone, town, state, country, countryCode, pending };
   });
 };
 
+/**
+ * The changes a tool builds on: those made by hand. A suggestion waits to be accepted, so a tool
+ * never carries its value into a change of its own (dropping the suggestion would leave it there).
+ */
+export const editsOf = (changes: readonly Change[]): Change[] =>
+  changes.filter((c) => c.source !== "suggestion");
+
+/** The place and time facts a fill takes as known. */
+const KNOWN: ReadonlySet<string> = new Set([...PLACE_FACTS, "taken", "zone"]);
+
+/**
+ * The place and time facts set by hand on pictures with files here, not written yet, for each of
+ * their files: a fill takes them as the files' own, so a place just set is lent to its neighbors.
+ */
+export const knownOf = (
+  pictures: readonly Picture[],
+  changes: readonly Change[],
+): { file: string; set: Record<string, string> }[] => {
+  const edits = editsOf(changes);
+  return pictures.flatMap((p) => {
+    if (!p.stack) return [];
+    const set: Record<string, string> = {};
+    for (const c of edits) {
+      if (!c.targets.some((t) => refersTo(t.ref, p))) continue;
+      for (const [fact, value] of Object.entries(c.set))
+        if (KNOWN.has(fact) && typeof value === "string") set[fact] = value;
+    }
+    return Object.keys(set).length ? p.stack.files.map((f) => ({ file: f.file, set })) : [];
+  });
+};
+
+/** How many of the pictures have a suggestion waiting for any of these facts. */
+export const waitingOn = (laid: readonly Laid[], facts: readonly string[]): number =>
+  laid.filter((l) => facts.some((f) => l.pending[f]?.source === "suggested")).length;
+
 /** The facts {@link layOver} follows. */
 const LAID: ReadonlySet<string> = new Set(["lat", "lon", "taken", "zone", ...TOWN_FACTS]);
+
+/**
+ * A picture's key for a change id that outlasts a folder going on or offline (its id doesn't):
+ * its fingerprint, else its leading file, else its cloud copy.
+ */
+export const keyOfPicture = (p: Picture): string =>
+  p.stack?.fingerprint ??
+  p.cloud?.fingerprint ??
+  p.stack?.files[0]?.file ??
+  (p.cloud ? `${p.cloud.ref.album}#${p.cloud.ref.entry}` : p.id);
 
 /** A short key for a set of pictures, so a second change to the same ones replaces the first. */
 export const keyOfIds = (ids: readonly string[]): string => {
@@ -116,7 +170,7 @@ export const changeOf = (
   set: Values,
   more: { readonly source?: "edit" | "suggestion"; readonly reason?: string } = {},
 ): Change => ({
-  id: `${kind}:${keyOfIds(pictures.map((p) => p.id))}`,
+  id: `${kind}:${keyOfIds(pictures.map(keyOfPicture))}`,
   title,
   set,
   add: [],
@@ -129,13 +183,14 @@ export const changeOf = (
   ...(more.reason === undefined ? {} : { reason: more.reason }),
 });
 
-/** A place's facts as a change sets them: the point to six places, and its names. */
+/**
+ * A place's facts as a change sets them: the point to six places, and every name, cleared ("")
+ * where the place has none, so no name of the old place stays behind.
+ */
 export const placeValues = (place: Place): Record<string, string> => ({
   lat: place.lat.toFixed(6),
   lon: place.lon.toFixed(6),
-  ...Object.fromEntries(
-    TOWN_FACTS.flatMap((f) => (place[f] === undefined ? [] : [[f, place[f] as string]])),
-  ),
+  ...Object.fromEntries(TOWN_FACTS.map((f) => [f, place[f] ?? ""])),
 });
 
 /**
@@ -147,12 +202,12 @@ export const placeChanges = (pictures: readonly Picture[], place: Place): Change
   const cloud = pictures.filter((p) => p.where === "cloud");
   const named = place.town ?? `${place.lat.toFixed(4)}, ${place.lon.toFixed(4)}`;
   const values = placeValues(place);
-  const town = Object.fromEntries(TOWN_FACTS.flatMap((f) => (values[f] ? [[f, values[f]]] : [])));
+  const town = Object.fromEntries(TOWN_FACTS.map((f) => [f, values[f] as string]));
   return [
     ...(here.length
       ? [changeOf("place", `Place: ${named} for ${namedPictures(here)}`, here, values)]
       : []),
-    ...(cloud.length && Object.keys(town).length
+    ...(cloud.length && TOWN_FACTS.some((f) => town[f])
       ? [changeOf("town", `Town: ${named} for ${namedPictures(cloud)}`, cloud, town)]
       : []),
   ];
@@ -181,9 +236,9 @@ export const placeOfPicture = (laid: Laid): Place | undefined =>
         lat: laid.lat,
         lon: laid.lon,
         town: laid.town,
-        state: laid.picture.facts.state,
-        country: laid.picture.facts.country,
-        countryCode: laid.picture.facts.countryCode,
+        state: laid.state,
+        country: laid.country,
+        countryCode: laid.countryCode,
       };
 
 /** A fill's suggestion for one picture, as the server gives it. */
@@ -212,7 +267,7 @@ export const suggestionChanges = (
     const reason = s.reasons.join("; ") || (kind === "places" ? "Fill places" : "Fill in");
     return [
       {
-        id: `fill:${p.id}`,
+        id: `fill:${keyOfPicture(p)}`,
         title: `${what} for ${nameOf(p)}`,
         set: s.set,
         add: [],

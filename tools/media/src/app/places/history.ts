@@ -37,6 +37,8 @@ export interface Stay {
 export interface History {
   readonly stays: readonly Stay[];
   readonly zones: Track["zones"];
+  /** Stays past the most one answer names, left out. */
+  readonly left: number;
 }
 
 /** The track's points in a span, in time order. */
@@ -73,7 +75,8 @@ export const historyOf = async (
   to: number,
   gazetteer: Gazetteer,
 ): Promise<History> => {
-  const stays = staysOf(within(track.points, from, to)).slice(0, MOST_STAYS);
+  const all = staysOf(within(track.points, from, to));
+  const stays = all.slice(0, MOST_STAYS);
   const named = await Promise.all(
     stays.map(async (s): Promise<Stay> => {
       if (s.moving) return s;
@@ -86,5 +89,9 @@ export const historyOf = async (
       );
     }),
   );
-  return { stays: named, zones: track.zones.filter((z) => z.to >= from && z.from <= to) };
+  return {
+    stays: named,
+    zones: track.zones.filter((z) => z.to >= from && z.from <= to),
+    left: all.length - stays.length,
+  };
 };

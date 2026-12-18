@@ -7,7 +7,10 @@ import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/page/api.ts";
 import {
   changeOf,
+  editsOf,
   keyOfIds,
+  keyOfPicture,
+  knownOf,
   layOver,
   namedPictures,
   parsePoint,
@@ -16,6 +19,7 @@ import {
   placeValues,
   suggestionChanges,
   textOfFact,
+  waitingOn,
 } from "../../../../src/page/places/model.ts";
 import { cloudPicture, picture, stack } from "../../../helpers/page.ts";
 
@@ -26,6 +30,10 @@ const placed: Picture = {
   ...a,
   id: "/pics/trip/p.jpg",
   facts: { ...a.facts, lat: -54.8, lon: -68.3, town: "Ushuaia", country: "Argentina" },
+  cloud: {
+    ...(a.cloud as NonNullable<Picture["cloud"]>),
+    ref: { album: "studio/albums/antarctica", entry: "p" },
+  },
   stack: {
     ...(a.stack as NonNullable<Picture["stack"]>),
     id: "/pics/trip/p.jpg",
@@ -59,7 +67,8 @@ describe("the place sums", { tags: ["smoke"] }, () => {
       source: "suggestion" as const,
       reason: "Timeline",
     };
-    const tags = changeOf("tags", "Tags", [a], { title: "x" });
+    // Only the facts it follows: the title beside the zone lays nothing.
+    const tags = changeOf("tags", "Tags", [a], { title: "x", zone: "-03:00" });
     const [la, lb, lsky] = layOver([a, b, sky], [...place, later, tags]);
     expect(la).toMatchObject({
       taken: "2024-12-28 09:30:00",
@@ -87,7 +96,15 @@ describe("the place sums", { tags: ["smoke"] }, () => {
   });
 
   test("a place by hand: the point and names here, the town alone in the cloud", () => {
-    expect(placeValues({ lat: 1, lon: 2 })).toEqual({ lat: "1.000000", lon: "2.000000" });
+    // Every name is set, cleared where the new place has none: no old name stays behind.
+    expect(placeValues({ lat: 1, lon: 2 })).toEqual({
+      lat: "1.000000",
+      lon: "2.000000",
+      town: "",
+      state: "",
+      country: "",
+      countryCode: "",
+    });
     const [here, cloud] = placeChanges([a, sky], USHUAIA);
     expect(here).toMatchObject({
       title: "Place: Ushuaia for a.jpg",
@@ -97,7 +114,7 @@ describe("the place sums", { tags: ["smoke"] }, () => {
     });
     expect(cloud).toMatchObject({
       title: "Town: Ushuaia for IMG_9.jpg",
-      set: { town: "Ushuaia", country: "Argentina", countryCode: "AR" },
+      set: { town: "Ushuaia", state: "", country: "Argentina", countryCode: "AR" },
     });
     expect(cloud?.set).not.toHaveProperty("lat");
     // A bare point names itself, and gives the cloud nothing to set.
@@ -135,6 +152,21 @@ describe("the place sums", { tags: ["smoke"] }, () => {
       state: undefined,
     });
     expect(placeOfPicture(la as never)).toBeUndefined();
+    // A place set by hand is copied whole, never mixed with the file's old names.
+    const [moved] = layOver(
+      [placed],
+      placeChanges([placed], { lat: 48.85, lon: 2.35, town: "Paris", countryCode: "FR" }),
+    );
+    expect(placeOfPicture(moved as never)).toEqual({
+      lat: 48.85,
+      lon: 2.35,
+      town: "Paris",
+      state: undefined,
+      country: undefined,
+      countryCode: "FR",
+    });
+    const [state] = layOver([placed], [changeOf("s", "S", [placed], { state: "Texas" })]);
+    expect(state?.state).toBe("Texas");
   });
 
   test("a fill's suggestions as changes, a picture each", () => {
@@ -149,7 +181,7 @@ describe("the place sums", { tags: ["smoke"] }, () => {
     );
     expect(changes).toEqual([
       expect.objectContaining({
-        id: `fill:${a.id}`,
+        id: `fill:${keyOfPicture(a)}`,
         title: "Place for a.jpg",
         reason: "Timeline",
         source: "suggestion",
@@ -163,5 +195,48 @@ describe("the place sums", { tags: ["smoke"] }, () => {
         [{ target: 0, set: { lat: "1", zone: "-03:00" }, was: {}, reasons: [] }],
       ),
     ).toEqual([expect.objectContaining({ title: "Place and time for a.jpg", reason: "Fill in" })]);
+  });
+
+  test("tools build on edits only; suggestions waiting are counted", () => {
+    const edit = changeOf("t", "T", [a], { taken: "2024-12-28 09:30:00" });
+    const guess = {
+      ...changeOf("f", "F", [b], { zone: "-03:00", lat: "1" }),
+      source: "suggestion" as const,
+    };
+    expect(editsOf([edit, guess])).toEqual([edit]);
+    const laid = layOver([a, b], [edit, guess]);
+    expect(waitingOn(laid, ["taken", "zone"])).toBe(1);
+    expect(waitingOn(laid, ["taken"])).toBe(0);
+  });
+
+  test("what a fill takes as known: place and time set by hand, for each file", () => {
+    const edit = changeOf("p", "P", [placed], {
+      lat: "1.5",
+      town: "",
+      alt: "x",
+      what: ["y"],
+    } as never);
+    const guess = { ...changeOf("g", "G", [a], { lat: "2" }), source: "suggestion" as const };
+    expect(knownOf([placed, a, sky], [edit, guess])).toEqual([
+      { file: "/pics/trip/p.jpg", set: { lat: "1.5", town: "" } },
+    ]);
+  });
+
+  test("a picture's key outlasts its id", () => {
+    expect(
+      keyOfPicture({
+        ...a,
+        stack: { ...(a.stack as NonNullable<Picture["stack"]>), fingerprint: "f1" },
+      }),
+    ).toBe("f1");
+    expect(
+      keyOfPicture({
+        ...sky,
+        cloud: { ...(sky.cloud as NonNullable<Picture["cloud"]>), fingerprint: "f2" },
+      }),
+    ).toBe("f2");
+    expect(keyOfPicture(placed)).toBe("/pics/trip/p.jpg");
+    expect(keyOfPicture(sky)).toBe(`${sky.cloud?.ref.album}#${sky.cloud?.ref.entry}`);
+    expect(keyOfPicture({ ...sky, cloud: undefined } as never)).toBe(sky.id);
   });
 });

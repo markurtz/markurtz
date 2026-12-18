@@ -13,7 +13,7 @@
 
 import { useMemo, useState } from "react";
 import { answer, api, type Picture } from "../api.ts";
-import { layOver, type Laid, namedPictures } from "../places/model.ts";
+import { editsOf, layOver, type Laid, namedPictures, waitingOn } from "../places/model.ts";
 import { Drawer } from "../shared/Overlays.tsx";
 import { useShell } from "../shell/context.ts";
 import { nameOf, useMedia, usePicked } from "../store/media.ts";
@@ -118,7 +118,11 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
   const media = useMedia();
   const [changes, store] = useStore((s) => s.changes);
   const { tell } = useShell();
-  const laid = useMemo(() => layOver(props.pictures, changes), [props.pictures, changes]);
+  const laid = useMemo(() => layOver(props.pictures, editsOf(changes)), [props.pictures, changes]);
+  const waiting = useMemo(
+    () => waitingOn(layOver(props.pictures, changes), ["taken", "zone"]),
+    [props.pictures, changes],
+  );
   const first = laid.find((p) => p.taken);
   const [mode, setMode] = useState<Mode>("shift");
   const [exact, setExact] = useState(first?.taken?.slice(0, 19) ?? "");
@@ -135,7 +139,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
     if (!pair) return [];
     const camera = cameraOf(pair.camera.picture);
     const all = (media.data?.pictures ?? []).filter((p) => p.stack && cameraOf(p) === camera);
-    return layOver(all, changes);
+    return layOver(all, editsOf(changes));
   }, [pair, media.data, changes]);
 
   const op = ((): TimeOp | undefined => {
@@ -189,17 +193,29 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
   };
 
   const collect = (): void => {
-    if (!op || !moved.length) return;
-    for (const c of timeChanges(moved, op)) store.addChange(c);
+    // The button only offers this with an operation that moves something.
+    for (const c of timeChanges(moved, op as TimeOp)) store.addChange(c);
     const n = moved.length;
     tell({ text: `${n} ${n === 1 ? "time" : "times"} in Changes.` });
   };
 
   if (!laid.some((p) => p.taken))
-    return <p className="muted">No picture picked has a time. Fill in can suggest one.</p>;
+    return (
+      <p className="muted">
+        {waiting
+          ? "The times picked are only suggested so far. Accept them in Changes first."
+          : "No picture picked has a time. Fill in can suggest one."}
+      </p>
+    );
 
   return (
     <div className="time-tool">
+      {waiting > 0 && (
+        <p className="muted">
+          {waiting} picked {waiting === 1 ? "has a time" : "have times"} suggested, not accepted:
+          this works from the time before {waiting === 1 ? "it" : "them"}.
+        </p>
+      )}
       <fieldset className="segmented">
         <legend className="vh">What to do</legend>
         {MODES.map(([id, words]) => (
