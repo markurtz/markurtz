@@ -292,12 +292,14 @@ export interface GalleryStep {
  * new; so two files with the same pixels keep their own photos, and a new photo under a renamed
  * photo's old name doesn't take its id. A photo sent before fingerprints were kept is sent again
  * (re-edited), as its pixels can't be compared. A same photo whose files are not all in the bucket
- * is repaired, and a gallery photo the folder lacks is missing.
+ * is repaired, as is every same or renamed photo when the run is forced; a gallery photo the
+ * folder lacks is missing.
  */
 export const galleryDiff = (
   uploads: readonly Upload[],
   previous: Gallery | undefined,
   hosted: ReadonlySet<string>,
+  force = false,
 ): GalleryStep[] => {
   const photos = previous?.photos ?? [];
   const used = new Set<string>();
@@ -331,7 +333,7 @@ export const galleryDiff = (
     if (!before) return { outcome: "new", upload: u };
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
     const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
-    if (!whole) return { outcome: "repaired", upload: u, before };
+    if (force || !whole) return { outcome: "repaired", upload: u, before };
     return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
   });
   for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
@@ -537,7 +539,7 @@ export const planGallery = async (
   tool: ExifTool,
   files: readonly string[],
   path: string,
-  input: { readonly select?: string | undefined },
+  input: { readonly select?: string | undefined; readonly force?: boolean | undefined },
   job: Job = {},
 ): Promise<GalleryPlan> => {
   const id = path.slice(path.lastIndexOf("/") + 1);
@@ -583,7 +585,7 @@ export const planGallery = async (
   const previous = await readJson<Gallery>(storage, keys.gallery(id));
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const hosted = new Set(await storage.list(`galleries/${id}/`));
-  const steps = galleryDiff(uploads, previous, hosted);
+  const steps = galleryDiff(uploads, previous, hosted, input.force === true);
   const counts: Partial<Record<Outcome, number>> = {};
   for (const s of steps) counts[s.outcome] = (counts[s.outcome] ?? 0) + 1;
   const missing = steps.some((s) => s.outcome === "missing");
