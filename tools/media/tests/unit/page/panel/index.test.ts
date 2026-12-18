@@ -71,6 +71,21 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(within(panel()).getAllByTitle("From the file").length).toBeGreaterThan(10);
   });
 
+  test("opens the place and time tools for the pictures picked", async () => {
+    withChanges();
+    await openKept();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Place…" }));
+    const place = await screen.findByRole("dialog", { name: "Place for a.jpg" });
+    expect(within(place).getByLabelText("Town or coordinates")).toBeTruthy();
+    fireEvent.click(within(place).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Time…" }));
+    const time = await screen.findByRole("dialog", { name: "Time for a.jpg" });
+    fireEvent.click(within(time).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   test("a picture only the cloud has shows the cloud's values, and no files", async () => {
     withChanges();
     await openKept();

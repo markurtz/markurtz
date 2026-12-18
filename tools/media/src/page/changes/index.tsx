@@ -10,11 +10,12 @@
  */
 
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   answer,
   api,
   type Change,
+  type CloudPreview,
   type Collected,
   type FactValue,
   type Picture,
@@ -23,6 +24,8 @@ import {
 } from "../api.ts";
 import { MADE_IN_CLOUD } from "../../app/albums/types.ts";
 import { STALE } from "../../app/changes/types.ts";
+import { afterCloud, cloudPart } from "../dock/Changes.tsx";
+import { CloudReview } from "../dock/CloudReview.tsx";
 import { SOURCE_WORDS } from "../shared/marks.tsx";
 import { useShell } from "../shell/context.ts";
 import { nameOf, refersTo, refOf, useMedia } from "../store/media.ts";
@@ -214,14 +217,18 @@ export const useVerdicts = () => {
 
 /**
  * Review changes: previews every ready change on the pictures' files in the one review, which
- * writes them together. Pictures only the cloud has are left for cloud editing, and said so.
+ * writes them together. Pictures only the cloud has go to the cloud review instead: at once when no
+ * file is changed, or on the next Review changes once the files' review is written.
  */
 export const ReviewChanges = () => {
-  const [changes] = useStore((s) => s.changes);
+  const [changes, store] = useStore((s) => s.changes);
+  const [album] = useStore((s) => s.album);
   const { verdicts } = useKept();
   const media = useMedia();
   const { review, tell } = useShell();
+  const [cloudShown, setCloudShown] = useState<CloudPreview>();
   const plan = reviewPlan({ changes, verdicts }, media.data?.pictures ?? []);
+  const cloud = plan.changes.flatMap((c) => cloudPart(c, album) ?? []);
   const preview = useMutation({
     mutationFn: () => {
       const n = plan.edits.length;
@@ -237,6 +244,16 @@ export const ReviewChanges = () => {
     onSuccess: (previewed) => review(previewed),
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
+  const cloudPreview = useMutation({
+    mutationFn: () =>
+      answer(
+        api["cloud-edit"].preview.$post({
+          json: { album: album as string, changes: cloud as never },
+        }),
+      ),
+    onSuccess: setCloudShown,
+    onError: (error) => tell({ text: error.message, tone: "problem" }),
+  });
   const run = (): void => {
     for (const { change, problem } of plan.bad)
       tell({ text: `${change.title} waits: ${problem}.`, tone: "problem" });
@@ -245,21 +262,43 @@ export const ReviewChanges = () => {
       tell({
         text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. The review writes over ${since.length === 1 ? "it" : "them"}.`,
       });
-    if (plan.cloud.length)
-      tell({
-        text: `${plan.cloud.length} ${plan.cloud.length === 1 ? "picture is" : "pictures are"} only in the cloud: cloud editing writes ${plan.cloud.length === 1 ? "it" : "them"}.`,
-      });
-    if (plan.edits.length) preview.mutate();
+    if (plan.edits.length) {
+      if (plan.cloud.length)
+        tell({
+          text: `${plan.cloud.length} ${plan.cloud.length === 1 ? "picture is" : "pictures are"} only in the cloud: Review changes again for ${plan.cloud.length === 1 ? "it" : "them"} once the files are written.`,
+        });
+      preview.mutate();
+    } else if (cloud.length) cloudPreview.mutate();
+  };
+  /** The changes the cloud review wrote leave the list, or keep only their other pictures. */
+  const written = (): void => {
+    for (const c of store.get().changes.filter((x) => cloudPart(x, album))) {
+      const [left] = afterCloud([c], album);
+      if (left) store.addChange(left);
+      else store.dropChange(c.id);
+    }
   };
   return (
-    <button
-      type="button"
-      className="btn btn--primary btn--sm"
-      disabled={(!plan.changes.length && !plan.bad.length) || preview.isPending}
-      onClick={run}
-    >
-      Review changes
-    </button>
+    <>
+      <button
+        type="button"
+        className="btn btn--primary btn--sm"
+        disabled={
+          (!plan.changes.length && !plan.bad.length) || preview.isPending || cloudPreview.isPending
+        }
+        onClick={run}
+      >
+        Review changes
+      </button>
+      {cloudShown && (
+        <CloudReview
+          key={cloudShown.id}
+          preview={cloudShown}
+          onClose={() => setCloudShown(undefined)}
+          onWritten={written}
+        />
+      )}
+    </>
   );
 };
 

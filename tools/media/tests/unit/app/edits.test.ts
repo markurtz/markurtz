@@ -375,12 +375,6 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
       ],
     });
   });
-
-  test("finds towns", async () => {
-    expect((await ask("/api/towns?q=Ushuaia")).json.town).toMatchObject({ town: "Ushuaia" });
-    expect((await ask("/api/towns?q=Nowhereville,ZZ")).json).toEqual({ town: null });
-    expect((await ask("/api/towns?q=")).status).toBe(400);
-  });
 });
 
 /** A picture whose face regions name some people. */

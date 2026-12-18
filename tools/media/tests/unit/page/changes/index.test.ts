@@ -140,8 +140,9 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
       expect(lent.review).toHaveBeenCalledWith(expect.objectContaining({ id: "1" })),
     );
     expect(lent.tell).toHaveBeenCalledWith({
-      text: "1 picture is only in the cloud: cloud editing writes it.",
+      text: "1 picture is only in the cloud: Review changes again for it once the files are written.",
     });
+    expect(win.calls.some((c) => c.path === "/cloud-edit/preview")).toBe(false);
     expect(win.calls.find((c) => c.path === "/edits")?.body).toEqual({
       title: "Changes to 1 picture",
       edits: [{ files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"], set: { alt: "A seal" } }],
@@ -167,21 +168,66 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
       expect(lent.tell).toHaveBeenCalledWith({ text: "a.jpg changed", tone: "problem" }),
     );
     expect(lent.tell).toHaveBeenCalledWith({
-      text: "2 pictures are only in the cloud: cloud editing writes them.",
+      text: "2 pictures are only in the cloud: Review changes again for them once the files are written.",
     });
     expect(win.calls.find((c) => c.path === "/edits")?.body).toMatchObject({
       title: "Changes to 2 pictures",
     });
   });
 
-  test("leaves to the cloud a change of only cloud pictures", async () => {
+  test("sends a change of only cloud pictures to the cloud's review, which takes it", async () => {
+    const only = setChange([C as never], "alt", "x") as Change;
+    win.routes["POST /cloud-edit/preview"] = () => [
+      200,
+      {
+        id: "e1",
+        title: "In the cloud: Alt text for IMG_9.jpg",
+        album: ANT,
+        dev: false,
+        pictures: [
+          { entry: "9", name: "IMG_9.jpg", changes: [{ field: "alt", from: "", to: "x" }] },
+        ],
+        newTags: [],
+      },
+    ];
+    win.routes["POST /cloud-edit/e1/run"] = () => [
+      200,
+      { title: "In the cloud: Alt text", written: 1, stamped: 0, failed: [], unstamped: [] },
+    ];
+    // A picture in another album stays in the change, for that album's review.
+    const away = { ref: { files: ["/pics/other/z.jpg"] }, was: { alt: "" } };
+    const wide = { ...only, id: "wide", targets: [...only.targets, away] };
+    withChanges({ changes: [only, wide] });
+    const store = await openKept(testStore(ANT), createElement(ChangesList));
+    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    const review = await screen.findByRole("dialog", {
+      name: "In the cloud: Alt text for IMG_9.jpg",
+    });
+    expect(win.calls.find((c) => c.path === "/cloud-edit/preview")?.body).toEqual({
+      album: ANT,
+      changes: [only, { ...wide, targets: only.targets }],
+    });
+    expect(win.calls.some((c) => c.path === "/edits")).toBe(false);
+    fireEvent.click(within(review).getByRole("button", { name: /^Write/ }));
+    await waitFor(() => expect(store.get().changes).toEqual([{ ...wide, targets: [away] }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("says why the cloud's review can't open", async () => {
+    win.routes["POST /cloud-edit/preview"] = () => [
+      400,
+      { error: "these changes change nothing in the cloud" },
+    ];
     withChanges({ changes: [setChange([C as never], "alt", "x") as Change] });
     await openKept(testStore(ANT), createElement(ChangesList));
     fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
-    expect(lent.tell).toHaveBeenCalledWith({
-      text: "1 picture is only in the cloud: cloud editing writes it.",
-    });
-    expect(win.calls.some((c) => c.path === "/edits")).toBe(false);
+    await waitFor(() =>
+      expect(lent.tell).toHaveBeenCalledWith({
+        text: "these changes change nothing in the cloud",
+        tone: "problem",
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
