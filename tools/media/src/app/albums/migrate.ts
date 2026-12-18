@@ -22,6 +22,7 @@ import {
   isIn,
   type Local,
   LOCAL_FILE,
+  REPORT_FILE,
   saveLocal,
   writeWhole,
 } from "./local.ts";
@@ -113,9 +114,6 @@ export type Moved =
       /** Library folders that aren't there now: the move waits for every one. */
       readonly missing: readonly string[];
     };
-
-/** The report of the move, kept beside the settings. */
-export const REPORT_FILE = "moved.txt";
 
 /**
  * Moves the old settings into the local settings file, once: when that file doesn't exist yet

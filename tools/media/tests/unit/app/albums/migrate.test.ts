@@ -8,13 +8,8 @@ import * as fs from "node:fs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { readLocal, routesOf } from "../../../../src/app/albums/local.ts";
-import {
-  ENV_FILE,
-  moveOldSettings,
-  OLD_FILE,
-  REPORT_FILE,
-} from "../../../../src/app/albums/migrate.ts";
+import { readLocal, REPORT_FILE, routesOf } from "../../../../src/app/albums/local.ts";
+import { ENV_FILE, moveOldSettings, OLD_FILE } from "../../../../src/app/albums/migrate.ts";
 import { scratch } from "../../../helpers/media.ts";
 
 // A folder named Locked can't be read, as a Mac's Photos Library can't.

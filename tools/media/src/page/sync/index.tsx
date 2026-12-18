@@ -131,6 +131,12 @@ const Part = ({ part }: { readonly part: AlbumSync["parts"][number] }) => (
     {"makes" in part && part.makes && (
       <p className="callout">Its record doesn't exist yet: this Sync makes {part.makes}.</p>
     )}
+    {"starts" in part && part.starts && (
+      <p className="callout">
+        First Sync of {part.path}:{" "}
+        {part.starts === "live" ? "its pictures go live." : "its pictures start as drafts."}
+      </p>
+    )}
     <p className="muted">
       From {part.folder}. Picked by {part.rule}.
     </p>

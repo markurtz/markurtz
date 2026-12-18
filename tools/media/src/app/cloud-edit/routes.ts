@@ -21,7 +21,7 @@ import { readRecord } from "../../catalog/records.ts";
 import { setItem, switchItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
-import { REPORT_FILE } from "../albums/migrate.ts";
+import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
 import { KEEP_PREVIEWS } from "../edits.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
