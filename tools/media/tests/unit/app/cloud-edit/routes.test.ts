@@ -308,6 +308,8 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
       unstamped: ["2"],
     });
     expect(again.json.failed[0]).toMatch(/: it isn't on the host$/);
+    // Naming no file would stamp a whole album: it is refused.
+    expect((await ask("/cloud-edit/stamp", { album: ANT, entries: [] })).status).toBe(400);
   });
 
   test("reads what the move from the old settings couldn't keep, or nothing", async () => {
