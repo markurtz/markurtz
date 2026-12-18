@@ -45,6 +45,7 @@ const itemView = (p: ItemPlan) => ({
   path: p.path,
   folder: p.folder,
   ...(p.makes ? { makes: p.makes.path } : {}),
+  ...(p.starts ? { starts: p.starts } : {}),
   rule: p.rule,
   counts: p.counts,
   leftOut: p.leftOut,

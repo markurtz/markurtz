@@ -298,6 +298,11 @@ export interface ItemPlan {
   readonly folder: string;
   /** The album this run makes first, when no item has these files. */
   readonly makes?: MadeItem;
+  /**
+   * Set at an item's first Sync (the site has its file, but nothing has been sent to it): whether
+   * its pictures go live or start as drafts, as its own file says.
+   */
+  readonly starts?: "live" | "draft";
   /** The rule for pictures, and where it came from. */
   readonly rule: string;
   readonly steps: readonly StepView[];
@@ -461,7 +466,9 @@ const planItem = async (
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
   // An item the site has a file for starts from an empty record at its first Sync.
-  let record = path === undefined ? undefined : (readRecord(path) ?? startedRecord(path));
+  const sent = path === undefined ? undefined : readRecord(path);
+  const started = path === undefined || sent ? undefined : startedRecord(path);
+  let record = sent ?? started;
   let makes: MadeItem | undefined;
   if (target.to !== undefined && !record)
     throw new InputError(`${target.to} has no record: make the item first`);
@@ -575,6 +582,7 @@ const planItem = async (
     path,
     folder,
     ...(makes ? { makes } : {}),
+    ...(started ? { starts: started.draft ? ("draft" as const) : ("live" as const) } : {}),
     rule:
       byFolder.length === 1
         ? `${ruleText(first[1].rule)} (${first[1].from})`

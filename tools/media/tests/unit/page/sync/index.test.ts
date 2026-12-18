@@ -292,6 +292,24 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
   });
 
+  test.each([
+    ["live", "its pictures go live."],
+    ["draft", "its pictures start as drafts."],
+  ] as const)("an item's first Sync says it: %s", async (starts, said) => {
+    win.routes["POST /album-sync/preview"] = () => [
+      200,
+      {
+        id: "c1",
+        title: "Sync antarctica",
+        dev: false,
+        sync: { ...SYNC, parts: [{ ...SYNC.parts[0], makes: undefined, starts }] },
+      },
+    ];
+    await open();
+    const dialog = await openSync();
+    expect(within(dialog).getByText(`First Sync of ${ANT}: ${said}`)).toBeTruthy();
+  });
+
   test("the folder's album with no cover still opens it", async () => {
     win.routes["GET /albums/one"] = () => [200, { ...TRIP_ALBUM, cover: undefined }];
     win.routes["GET /albums"] = () => [

@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { imageFile } from "@markurtz/media-contract/files";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
-import { REPORT_FILE } from "../../../../src/app/albums/migrate.ts";
+import { REPORT_FILE } from "../../../../src/app/albums/local.ts";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import { logWrite } from "../../../../src/app/history/log.ts";
 import type { CloudPlan } from "../../../../src/app/cloud-edit/edit.ts";

@@ -281,13 +281,17 @@ describe("the changes", { tags: ["sanity"] }, () => {
 
 describe("the warnings", { tags: ["sanity"] }, () => {
   test("lists what needs a look by kind, and picks its pictures", async () => {
-    win.routes["GET /history/moved"] = () => [200, { lines: ["/pics/old: skip-only file"] }];
+    // What the settings' move couldn't keep, and the folders that were Local only.
+    const moved = [
+      "/pics/old: skip-only file",
+      "/pics/lone: is attached to no album; attach it to one to sync it",
+      `/pics/trip/held: was Local only; its pictures now go to ${ANT} with /pics/trip`,
+    ];
+    win.routes["GET /history/moved"] = () => [200, { lines: moved }];
     const store = await open();
     await waitFor(() => expect(read("/history/moved")).toBe(1));
     const counter = within(dock()).getByRole("button", { name: /^Warnings/ });
-    const lines = warningsOf(TRIP_MEDIA, ANT, ["/pics/old: skip-only file"]).flatMap(
-      (g) => g.lines,
-    );
+    const lines = warningsOf(TRIP_MEDIA, ANT, moved).flatMap((g) => g.lines);
     await waitFor(() => expect(counter.textContent).toBe(`Warnings${lines.length}`));
     const listed = drawer("Warnings");
     for (const w of [
@@ -297,7 +301,7 @@ describe("the warnings", { tags: ["sanity"] }, () => {
       `gone.jpg: ${ANT} has it, no folder here does`,
       "g.jpg and h.jpg may be one picture",
       "z.jpg, c.jpg: the same pixels",
-      "/pics/old: skip-only file",
+      ...moved,
     ])
       expect(within(listed).getAllByText(w).length).toBeGreaterThan(0);
     const noAlt = warningsOf(TRIP_MEDIA, ANT).find((g) => g.id === "alt");

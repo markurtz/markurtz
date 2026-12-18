@@ -6,7 +6,14 @@
 // sides, the keys, the dev switch and news.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import { BENCH, FakeEvents, type Routes } from "../../../helpers/page.ts";
+import {
+  BENCH,
+  FakeEvents,
+  picture,
+  type Routes,
+  stack,
+  TRIP_MEDIA,
+} from "../../../helpers/page.ts";
 import {
   nothing,
   open,
@@ -33,6 +40,20 @@ vi.mock("maplibre-gl", () => ({
   LngLatBounds: vi.fn<() => void>(),
 }));
 
+/** The media of an item with nothing sent yet, a picture per status; none has nowhere to go yet. */
+const statusMedia = (statuses: (string | undefined)[]) => ({
+  ...TRIP_MEDIA,
+  album: BENCH,
+  pictures: statuses.map((status, i) =>
+    picture(
+      stack(`${i}.jpg`, "2024-12-28 09:00:00", {
+        standings: status ? [{ to: BENCH, status, why: [] }] : [],
+      } as Parameters<typeof stack>[2]),
+      "local",
+    ),
+  ),
+});
+
 describe("the window", { tags: ["smoke"] }, () => {
   test("says why an album can't be read, has nothing yet, or reads still", async () => {
     let gate = nothing;
@@ -52,6 +73,40 @@ describe("the window", { tags: ["smoke"] }, () => {
   test("an album with no pictures yet says so", async () => {
     await open(BENCH);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+  });
+
+  test("says why none of an album's pictures go at the next Sync, and shows them", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      statusMedia(["blocked", "blocked", "not selected", undefined]),
+    ];
+    const store = await open(BENCH);
+    expect(
+      await screen.findByText("None of the 4 pictures here goes at the next Sync."),
+    ).toBeTruthy();
+    expect(screen.getByText(/The rest have nowhere to go yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show the 1 not picked" }));
+    expect(store.get().filter.status).toBe("not selected");
+    store.clearFilter();
+    fireEvent.click(await screen.findByRole("button", { name: "Show the 2 blocked" }));
+    expect(store.get().filter.status).toBe("blocked");
+    expect(document.querySelectorAll(".tile")).toHaveLength(2);
+  });
+
+  test("with one picture, none blocked or unpicked, says so", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        album: BENCH,
+        pictures: [picture(stack("a.jpg", "2024-12-28 09:00:00"), "local")],
+      },
+    ];
+    await open(BENCH);
+    expect(
+      await screen.findByText("None of the 1 picture here goes at the next Sync."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();
   });
 
   test("picks a view by button and by ⌥ and a digit; plain digits are left alone", async () => {

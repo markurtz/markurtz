@@ -126,8 +126,10 @@ const emptyRow = (path: string, local: Local, file?: string): AlbumRow => {
     kind: item.kind,
     title: item.kind === "gallery" ? item.slug : titleOf(path, file),
     count: 0,
-    // On the site already when it has a file there; a new one starts as a draft.
-    draft: item.kind !== "gallery" && file === undefined,
+    // On the site already when it has a file there, unless that says draft; a new one is a draft.
+    draft:
+      item.kind !== "gallery" &&
+      (file === undefined || (existsSync(file) && readFacts(file)["draft"] === true)),
     empty: true,
     folders: local.albums[path]?.length ?? 0,
   };

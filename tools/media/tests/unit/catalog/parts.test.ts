@@ -249,8 +249,11 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     // A folder with no page in it, and a name that is no short name, are no items.
     mkdirSync(join(c, "posts/2026-12-unfinished"));
     writeFileSync(join(c, "projects/Not A Slug.md"), "---\ntitle: x\n---\n");
+    // The same short name months apart is one item.
+    writeFileSync(join(c, "posts/2027-01-my-post.yaml"), "title: Again\n");
     const items = allItems();
     const paths = items.map((i) => i.item.path);
+    expect(paths.filter((p) => p === "blog/posts/my-post")).toHaveLength(1);
     expect(paths).toContain("studio/albums/antarctica");
     expect(paths).toContain("blog/posts/my-post");
     expect(paths).toContain("blog/posts/how-to-get-faster-mobilenetv2-performance-on-cpus");

@@ -99,21 +99,26 @@ const postsIn = (): ItemFile[] => {
  * Every item the site has a file for: albums, projects, recipes, talks, papers and posts, whether
  * or not any media has been sent for it yet. Client galleries and experiments have no files here.
  */
-export const allItems = (): ItemFile[] => [
-  ...Object.entries(PLACES).flatMap(([kind, place]) =>
-    itemsIn(kind as ItemKind, place.dir, place.ext),
-  ),
-  ...postsIn(),
-];
+export const allItems = (): ItemFile[] => {
+  const all = [
+    ...Object.entries(PLACES).flatMap(([kind, place]) =>
+      itemsIn(kind as ItemKind, place.dir, place.ext),
+    ),
+    ...postsIn(),
+  ];
+  // Two posts of one short name (months apart) are one item: the first listed stands.
+  return all.filter((f, i) => all.findIndex((g) => g.item.path === f.item.path) === i);
+};
 
 /**
  * The record a Sync starts from for an item the site has a file for but nothing has been sent to
- * yet: an empty one, live. Undefined for an item with no file here, which has to be made first.
+ * yet: an empty one, a draft when the item's own file says it is one. Undefined for an item with
+ * no file here, which has to be made first.
  */
-export const startedRecord = (path: string): MediaRecord | undefined =>
-  allItems().some(({ item }) => item.path === path)
-    ? emptyRecord(itemOf(path).kind, false)
-    : undefined;
+export const startedRecord = (path: string): MediaRecord | undefined => {
+  const own = allItems().find(({ item }) => item.path === path);
+  return own ? emptyRecord(itemOf(path).kind, readFacts(own.file)["draft"] === true) : undefined;
+};
 
 /** Whether a file's facts are front matter between `---` lines. */
 const isFront = (file: string): boolean => !file.endsWith(".yaml");

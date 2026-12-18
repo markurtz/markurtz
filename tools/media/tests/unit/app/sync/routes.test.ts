@@ -4,7 +4,7 @@
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
 // renaming, switching, changing and deleting albums, a gallery's links, and the records awaiting
 // a deploy. On a scratch copy of the site, with a local host and client bucket.
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, type Local, readLocal, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -16,6 +16,7 @@ import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
+import { siteDir } from "../../../../src/shared/site.ts";
 import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 
@@ -332,9 +333,25 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["a.jpg", "new"],
       ["b.jpg", "new"],
     ]);
+    expect(shown.sync.parts[0]).toMatchObject({ starts: "live" });
     await call(app, `/cloud/${shown.id}/run`, {});
     expect(readRecord(ice)?.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
     expect(readRecord(ice)).not.toHaveProperty("draft");
+    // Sent once, it starts no more.
+    const again = await call<SyncPreview>(app, "/album-sync/preview", { album: ice });
+    expect(again.sync.parts[0]).not.toHaveProperty("starts");
+  });
+
+  test("an item whose own file says it is a draft starts as one", async () => {
+    const app = appOf(ctx);
+    const ice = "studio/albums/iceland-2025";
+    const file = join(siteDir(), "src/content/studio/iceland-2025.yaml");
+    writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
+    settle({ [ice]: [{ path: await folder("Iceland"), select: "every file", skip: [] }] });
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ice });
+    expect(shown.sync.parts[0]).toMatchObject({ starts: "draft" });
+    await call(app, `/cloud/${shown.id}/run`, {});
+    expect(readRecord(ice)?.draft).toBe(true);
   });
 
   test("sends only what goes to the album: a nested folder that goes elsewhere stays out", async () => {

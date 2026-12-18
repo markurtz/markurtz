@@ -15,6 +15,7 @@ import {
   known,
   LOCAL_FILE,
   readLocal,
+  REPORT_FILE,
   routesOf,
   saveLocal,
   stampOf,
@@ -117,6 +118,38 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
     expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);
+  });
+});
+
+describe("settings from when the app had Local only folders", { tags: ["smoke"] }, () => {
+  test("say once, in the report, where each folder's pictures go now, then lose the list", () => {
+    const d = scratch();
+    const file = join(d, "settings.yaml");
+    writeFileSync(
+      file,
+      `albums:\n  ${ANT}:\n    - path: /x\n  ${LEE}:\n    - path: /x\nloose:\n  - /x/held\n  - /y\n  - 3\n`,
+    );
+    const report = join(d, REPORT_FILE);
+    writeFileSync(report, "/old: an earlier line\n");
+    expect(readLocal(file)).toEqual({
+      albums: { [ANT]: [{ path: "/x", skip: [] }], [LEE]: [{ path: "/x", skip: [] }] },
+      timeline: [],
+    });
+    const said = [
+      "/old: an earlier line",
+      `/x/held: was Local only; its pictures now go to ${ANT} and ${LEE} with /x`,
+      "/y: was Local only and is attached to no album; attach it to one to sync it",
+      "",
+    ].join("\n");
+    expect(readFileSync(report, "utf8")).toBe(said);
+    // Saved without them: read again, nothing more is said.
+    expect(readFileSync(file, "utf8")).not.toContain("loose");
+    readLocal(file);
+    expect(readFileSync(report, "utf8")).toBe(said);
+    // An empty or odd list just goes.
+    writeFileSync(file, "loose: nothing\n");
+    expect(readLocal(file)).toEqual(EMPTY);
+    expect(readFileSync(report, "utf8")).toBe(said);
   });
 });
 

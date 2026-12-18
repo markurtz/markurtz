@@ -3,7 +3,7 @@
 
 // The albums the drop-down lists, cloud first, and one album with its folders. On a scratch copy
 // of the site.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -168,6 +168,18 @@ describe("the albums", { tags: ["smoke"] }, () => {
       draft: false,
       empty: true,
       folders: 1,
+    });
+    // An item whose own file says draft lists as one.
+    const held = join(site, "held.md");
+    writeFileSync(held, "---\ntitle: Held\ndraft: true\n---\n");
+    const drafted = await listAlbums(
+      EMPTY,
+      cloudWith({}, { items: [own("project", "held", held)] }),
+    );
+    expect(drafted.albums.find((r) => r.id === "lab/projects/held")).toMatchObject({
+      title: "Held",
+      draft: true,
+      empty: true,
     });
     const bench = await showAlbum(
       EMPTY,

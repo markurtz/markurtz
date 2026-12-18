@@ -20,8 +20,8 @@ import { SelectionPanel } from "../panel/index.tsx";
 import { SelectionBar } from "../select/index.tsx";
 import { Empty, Help, Skeleton, Toasts, useToasts } from "../shared/Overlays.tsx";
 import { Review } from "../shared/Review.tsx";
-import { useMedia } from "../store/media.ts";
-import { useFold, useStore, type ViewName } from "../store/store.ts";
+import { statusOf, useMedia, useShown } from "../store/media.ts";
+import { NO_FILTER, useFold, useStore, type ViewName } from "../store/store.ts";
 import { GalleryView } from "../views/gallery/index.tsx";
 import { MapView } from "../views/map/index.tsx";
 import { SingleView } from "../views/single/index.tsx";
@@ -43,11 +43,52 @@ const VIEW_PARTS: Readonly<Record<ViewName, () => React.JSX.Element | null>> = {
   timeline: TimelineView,
 };
 
+/**
+ * Why After sync shows none of an album's pictures, with a way to see them: those blocked, and
+ * those its rule doesn't pick.
+ */
+const NoneGoing = () => {
+  const media = useMedia();
+  const [album, store] = useStore((s) => s.album);
+  const pictures = media.data?.pictures ?? [];
+  const blocked = pictures.filter((p) => statusOf(p, album) === "blocked").length;
+  const unpicked = pictures.filter((p) => statusOf(p, album) === "not selected").length;
+  const n = pictures.length;
+  return (
+    <Empty
+      title={`None of the ${n} ${n === 1 ? "picture" : "pictures"} here goes at the next Sync.`}
+    >
+      {blocked > 0 && (
+        <button
+          type="button"
+          className="btn btn--sm"
+          onClick={() => store.setFilter({ status: "blocked" })}
+        >
+          Show the {blocked} blocked
+        </button>
+      )}{" "}
+      {unpicked > 0 && (
+        <button
+          type="button"
+          className="btn btn--sm"
+          onClick={() => store.setFilter({ status: "not selected" })}
+        >
+          Show the {unpicked} not picked
+        </button>
+      )}
+      {blocked + unpicked < n && " The rest have nowhere to go yet: see Warnings."}
+    </Empty>
+  );
+};
+
 /** The middle: the album's pictures in the view picked, or why there are none. */
 const Middle = () => {
   const [album] = useStore((s) => s.album);
   const [view] = useStore((s) => s.view);
+  const [side] = useStore((s) => s.side);
+  const [filter] = useStore((s) => s.filter);
   const media = useMedia();
+  const shown = useShown();
   const View = VIEW_PARTS[view];
   if (album === undefined)
     return (
@@ -57,6 +98,8 @@ const Middle = () => {
   if (media.error) return <Empty title="This album can't be read.">{media.error.message}</Empty>;
   if (!media.data.pictures.length)
     return <Empty title="Nothing here yet.">Attach a folder to add its pictures.</Empty>;
+  const unfiltered = JSON.stringify(filter) === JSON.stringify(NO_FILTER);
+  if (!shown.length && side === "after" && unfiltered) return <NoneGoing />;
   return <View />;
 };
 
