@@ -25,6 +25,13 @@ const openSync = async (): Promise<HTMLElement> => {
   return dialog;
 };
 
+/** A To write back line: a picture with a cloud edit waiting. */
+const waitingLine = (entry: string) => ({
+  name: `${entry}.jpg`,
+  outcome: "edited in the cloud",
+  entry,
+});
+
 /** What the page asked the preview for, the last time. */
 const asked = (): unknown => win.calls.findLast((c) => c.path === "/album-sync/preview")?.body;
 
@@ -153,6 +160,51 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(ran(win.calls, "c1")).toBe(true));
     expect(await screen.findByText("Synced antarctica")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Sync" })).toBeNull();
+  });
+
+  test("holds back pictures with cloud edits waiting, and sends one anyway when ticked", async () => {
+    const line = {
+      name: "a.jpg",
+      file: "/pics/trip/a.jpg",
+      outcome: "edited in the cloud",
+      entry: "1",
+      edits: ["alt for a.jpg"],
+    };
+    win.routes["POST /album-sync/preview"] = () => [
+      200,
+      {
+        id: "c1",
+        title: "Sync antarctica",
+        dev: false,
+        sync: { ...SYNC, parts: [], offline: [], writeBack: [line] },
+      },
+    ];
+    await open();
+    const dialog = await openSync();
+    expect(within(dialog).getByText(/Cloud edits waiting: 1 picture has/)).toBeTruthy();
+    const back = within(dialog).getByRole("region", { name: "To write back" });
+    expect(within(back).getByText("alt for a.jpg")).toBeTruthy();
+    const a = within(back).getByRole("checkbox", { name: /a\.jpg/ }) as HTMLInputElement;
+    expect(a.checked).toBe(false);
+    fireEvent.click(a);
+    await waitFor(() => expect(asked()).toMatchObject({ sendWaiting: ["1"] }));
+    fireEvent.click(within(back).getByRole("checkbox", { name: /To write back/ }));
+    await waitFor(() => expect(asked()).not.toHaveProperty("sendWaiting"));
+  });
+
+  test("names it pictures when more than one have cloud edits waiting", async () => {
+    win.routes["POST /album-sync/preview"] = () => [
+      200,
+      {
+        id: "c1",
+        title: "Sync antarctica",
+        dev: false,
+        sync: { ...SYNC, parts: [], offline: [], writeBack: [waitingLine("1"), waitingLine("2")] },
+      },
+    ];
+    await open();
+    const dialog = await openSync();
+    expect(within(dialog).getByText(/Cloud edits waiting: 2 pictures have/)).toBeTruthy();
   });
 
   test("says when a gallery loses Download all, as a photo is left out", async () => {
