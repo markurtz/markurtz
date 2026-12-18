@@ -75,7 +75,7 @@ describe("the media app", { tags: ["regression"] }, () => {
     app?.kill("SIGTERM");
   });
 
-  test("writes alt text through the review, then undoes it from the history", async () => {
+  test("collects alt text, writes it through the review, then undoes it from the history", async () => {
     const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     const faults: string[] = [];
     page.on("pageerror", (e) => faults.push(e.message));
@@ -86,8 +86,14 @@ describe("the media app", { tags: ["regression"] }, () => {
       .getByRole("button", { name: /^trip/ })
       .click();
     await page.locator(".tile").first().click();
-    await page.getByRole("button", { name: "Edit words" }).click();
-    await page.getByRole("textbox", { name: "Alt" }).fill("A gentoo penguin on the ice");
+    const alt = page.getByRole("complementary", { name: "Picked" }).getByRole("textbox", {
+      name: "Alt text",
+    });
+    await alt.fill("A gentoo penguin on the ice");
+    await alt.press("Enter");
+    // The table shows the change collected, and writes it through the one review.
+    await page.keyboard.press("Alt+Digit3");
+    await page.getByRole("table", { name: "Pictures as a table" }).getByTitle("Changed").waitFor();
     await page.getByRole("button", { name: "Review changes" }).click();
     await page.locator("dialog.review").waitFor();
     await page.getByRole("button", { name: /^Write/ }).click();
