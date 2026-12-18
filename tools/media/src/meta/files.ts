@@ -11,8 +11,12 @@
 import { readdirSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 
-/** What a file is to the toolkit. */
-export type Kind = "raw" | "image" | "video" | "pdf" | "sidecar" | "other";
+/**
+ * What a file is to the toolkit. A `source` is a camera's own file that only its maker's app
+ * reads (an Insta360 or GoPro 360 film, `.insv`): it shows, as needing an export, and is never
+ * sent as it is.
+ */
+export type Kind = "raw" | "image" | "video" | "pdf" | "sidecar" | "source" | "other";
 
 const KINDS: Readonly<Record<string, Kind>> = {
   cr3: "raw",
@@ -38,7 +42,20 @@ const KINDS: Readonly<Record<string, Kind>> = {
   xmp: "sidecar",
   // Camera Raw's own data beside a RAW (its AI masks and denoise), which only Lightroom reads.
   acr: "sidecar",
+  insv: "source",
 };
+
+/**
+ * Files no part of the toolkit reads, lists or sends: a 360 camera's low-resolution preview
+ * (`.lrv`), which its app makes beside each film.
+ */
+const IGNORED: ReadonlySet<string> = new Set(["lrv"]);
+
+/** Whether the toolkit leaves a file out everywhere. */
+export const ignored = (file: string): boolean => IGNORED.has(extname(file).slice(1).toLowerCase());
+
+/** Why a camera's own file isn't sent, as the app and sync say it. */
+export const NEEDS_EXPORT = "needs an export (360 camera file)";
 
 /** A file's kind, from its extension. */
 export const kindOf = (file: string): Kind =>
@@ -48,10 +65,11 @@ export const kindOf = (file: string): Kind =>
 export const stemOf = (file: string): string => basename(file, extname(file));
 
 /** Whether meta reads and writes the facts of this kind. */
-export const fixable = (kind: Kind): boolean => kind !== "sidecar" && kind !== "other";
+export const fixable = (kind: Kind): boolean =>
+  kind !== "sidecar" && kind !== "source" && kind !== "other";
 
-/** Every file under the given files and folders, absolute, sorted, once each; hidden files and
- * exiftool's backups (`<name>_original`) left out. */
+/** Every file under the given files and folders, absolute, sorted, once each; hidden files,
+ * exiftool's backups (`<name>_original`) and {@link ignored} files left out. */
 export const gather = (paths: readonly string[]): string[] => {
   const found = new Set<string>();
   const walk = (path: string): void => {
@@ -60,7 +78,8 @@ export const gather = (paths: readonly string[]): string[] => {
       return;
     }
     for (const entry of readdirSync(path))
-      if (!entry.startsWith(".") && !entry.endsWith("_original")) walk(join(path, entry));
+      if (!entry.startsWith(".") && !entry.endsWith("_original") && !ignored(entry))
+        walk(join(path, entry));
   };
   for (const p of paths) walk(resolve(p));
   return [...found].toSorted();
