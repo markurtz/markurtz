@@ -170,9 +170,10 @@ export const SingleView = () => {
   const strip = useRef<HTMLDivElement>(null);
   // With several picked, Single steps through those (the right column edits them all); else
   // through everything shown, the picture on screen being the one picked.
+  // Several picked stay picked even when the filter hides some of them.
   const picked = useMemo(() => shown.filter((q) => selected.has(q.id)), [shown, selected]);
-  const many = picked.length > 1;
-  const run = many ? picked : shown;
+  const many = selected.size > 1;
+  const run = many && picked.length ? picked : shown;
   const at = Math.max(
     0,
     run.findIndex((q) => q.id === focus),
@@ -229,7 +230,7 @@ export const SingleView = () => {
         <span className="single-name">{nameOf(p)}</span>
         <span className="single-at">
           {at + 1} of {run.length}
-          {many && " picked"}
+          {run === picked && " picked"}
         </span>
         {p.facts.taken && <span className="single-at">{p.facts.taken.replace("T", " ")}</span>}
         {p.mark && <SyncMark mark={p.mark} />}
@@ -248,7 +249,7 @@ export const SingleView = () => {
           <Tile
             key={q.id}
             picture={q}
-            selected={many || q.id === p.id}
+            selected={selected.has(q.id)}
             focused={q.id === p.id}
             size={64}
             suggestion={touched.get(q.id)?.suggestion === true}

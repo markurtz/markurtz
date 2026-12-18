@@ -4,9 +4,9 @@
 /**
  * The keys a view takes for itself, on top of the window's: each view hands {@link useViewKeys} a
  * handler that says whether it used a key. Keys wait while a dialog or drawer is open, and while a
- * field has the cursor, except the few a handler takes even then. A key aimed at a button, link or
- * other control (Enter or Space on Sync, a tab, a counter) is that control's: a view takes keys
- * only from the page itself or a picture's tile.
+ * field has the cursor, except the few a handler takes even then. A control keeps the keys it uses
+ * (Enter and Space on a button or link, the arrows too on a tab, menu item, list or slider); every
+ * other key, and every key on a picture's tile, is the view's.
  *
  * @module
  */
@@ -17,13 +17,23 @@ import { held, typing } from "../shell/keys.ts";
 /** A view's keys: true when it used the key, so the browser doesn't too. */
 export type KeyHandler = (e: KeyboardEvent) => boolean;
 
-/** Whether a key is aimed at a control of its own: anything focused but the page and the tiles. */
-export const aimedElsewhere = (e: KeyboardEvent): boolean =>
-  e.target instanceof HTMLElement &&
-  e.target !== document.body &&
-  e.target.closest(".tile") === null &&
-  e.target.closest("button, a[href], [role], [tabindex], summary, input, select, textarea") !==
-    null;
+/** The keys a control that moves within itself uses, besides Enter and Space. */
+const MOVING = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
+
+/** Controls that move within themselves with the arrows. */
+const MOVERS =
+  '[role="tab"], [role="menuitem"], [role="option"], [role="radio"], [role="slider"], select, input';
+
+/** Whether a key is one the focused control uses itself; a picture's tile leaves all to the view. */
+export const aimedElsewhere = (e: KeyboardEvent): boolean => {
+  const at = e.target;
+  if (!(at instanceof HTMLElement) || at.closest(".tile")) return false;
+  if (MOVING.has(e.key)) return at.closest(MOVERS) !== null;
+  return (
+    (e.key === "Enter" || e.key === " ") &&
+    at.closest('button, a[href], summary, [role="button"], [tabindex]') !== null
+  );
+};
 
 /**
  * Listens for a view's keys while it is shown.

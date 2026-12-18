@@ -117,7 +117,7 @@ describe("one picture and the selection", { tags: ["sanity"] }, () => {
     expect([...store.get().selected]).toEqual(["/pics/trip/a.jpg"]);
   });
 
-  test("the arrow buttons keep their own focus", async () => {
+  test("the arrow buttons keep their own focus, and the arrow keys still move from them", async () => {
     await open();
     fireEvent.doubleClick(tile("a.jpg"));
     const after = screen.getByRole("button", { name: "The picture after" });
@@ -125,6 +125,29 @@ describe("one picture and the selection", { tags: ["sanity"] }, () => {
     fireEvent.click(after);
     expect(named()).toBe("b.jpg");
     expect(document.activeElement).toBe(after);
+    fireEvent.keyDown(after, { key: "ArrowRight" });
+    expect(named()).toBe("c.jpg");
+    // Space on the button is the button's.
+    fireEvent.keyDown(after, { key: " " });
+    expect(document.querySelector(".single")).toBeTruthy();
+  });
+
+  test("with several picked and only one shown, the hidden ones stay picked", async () => {
+    const store = await open();
+    act(() => {
+      store.select(["/pics/trip/a.jpg", "/pics/trip/d.jpg"]);
+      store.setFilter({ words: "a.jpg" });
+      store.setView("single");
+    });
+    expect(named()).toBe("a.jpg");
+    expect(within(single()).getByText("1 of 1 picked")).toBeTruthy();
+    expect(store.get().selected.size).toBe(2);
+    // None of them shown: Single shows what is, and still drops nothing.
+    act(() => store.setFilter({ words: "c.jpg" }));
+    expect(named()).toBe("c.jpg");
+    expect(within(single()).getByText("1 of 1")).toBeTruthy();
+    press("ArrowRight");
+    expect(store.get().selected.size).toBe(2);
   });
 });
 
