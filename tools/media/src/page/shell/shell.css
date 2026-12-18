@@ -166,35 +166,6 @@
   overflow: auto;
 }
 
-/* The gallery: a heading per day, its tiles wrapping beneath. */
-.gallery {
-  padding: 0 var(--space-4) var(--space-6);
-}
-
-.gallery section.day h2 {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  margin-block: var(--space-4) var(--space-2);
-}
-
-.gallery section.day h2 button {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-ink);
-  font: 650 0.95rem/1.2 var(--font-display);
-  letter-spacing: -0.01em;
-  text-transform: none;
-  cursor: pointer;
-}
-
-.tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 /* A tile's marks: where it is, how the next Sync changes it, a film, a warning. */
 .tile-marks {
   position: absolute;
@@ -324,39 +295,6 @@ button.source-mark {
 
 .source-mark.saved {
   background: var(--color-mark);
-}
-
-/* One picture at a time. */
-.single {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  height: 100%;
-  margin: 0;
-  padding: var(--space-4);
-}
-
-.single img {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  object-fit: contain;
-}
-
-.single figcaption {
-  display: flex;
-  gap: var(--space-3);
-  justify-content: center;
-  align-items: center;
-  padding-block-start: var(--space-3);
-  font: 500 0.78rem/1 var(--font-mono);
-}
-
-.single figcaption button {
-  padding: 4px 12px;
-  background: none;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-full);
-  cursor: pointer;
 }
 
 /* The table. */
