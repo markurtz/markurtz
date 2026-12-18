@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Editing what only the cloud has: changes worked out against the record or gallery.json, then
+// written there and stamped into the web copies.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import sharp from "sharp";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { filmFile, imageFile } from "@markurtz/media-contract/files";
+import type { RecordFile } from "@markurtz/media-contract/records";
+import type { Change } from "../../../../src/app/albums/types.ts";
+import {
+  applyChanges,
+  copiesOf,
+  factText,
+  fileWith,
+  photoWith,
+  placeFromEnv,
+  planCloud,
+  restampArgs,
+  writeCloud,
+  type CloudPlace,
+} from "../../../../src/app/cloud-edit/edit.ts";
+import { readRecord } from "../../../../src/catalog/records.ts";
+import { readJson, writeJson } from "../../../../src/shared/client.ts";
+import { ExifTool } from "../../../../src/shared/exiftool.ts";
+import { InputError } from "../../../../src/shared/job.ts";
+import { localStorage } from "../../../../src/storage.ts";
+import { scratch, tagsOf } from "../../../helpers/media.ts";
+import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+
+const ANT = "studio/albums/antarctica";
+const LEE = "studio/clients/lee";
+const tool = new ExifTool();
+
+let site = "";
+let media = "";
+let client = "";
+let place: CloudPlace;
+
+beforeEach(() => {
+  site = siteCopy();
+  media = scratch();
+  client = scratch();
+  vi.stubEnv("MEDIA_SITE", site);
+  place = { media: () => localStorage(media), client: () => localStorage(client), tool };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+});
+
+/** A change to cloud pictures of an album, by entry. */
+const edit = (
+  entries: readonly string[],
+  more: Partial<Pick<Change, "set" | "add" | "remove">>,
+  album = ANT,
+): Change => ({
+  id: "c",
+  title: "Edit",
+  set: more.set ?? {},
+  add: more.add ?? [],
+  remove: more.remove ?? [],
+  targets: entries.map((entry) => ({ ref: { files: [], cloud: { album, entry } }, was: {} })),
+  source: "edit",
+});
+
+/** The trip album's record: two pictures and a film, each picture's copies on the host. */
+const trip = async (extra: Record<string, unknown> = {}): Promise<void> => {
+  putRecord(site, ANT, {
+    kind: "album",
+    next: 4,
+    files: [
+      imageEntry(1, {
+        title: "Seal",
+        taken: "2024-12-28T09:25:01-03:00",
+        place: { town: "Ushuaia", country: "Argentina", code: "AR", pin: [-54.8, -68.3] },
+        tags: { what: ["Animals|Seal"] },
+        widths: [480],
+      }),
+      imageEntry(2, { name: "IMG_0002.jpg", widths: [480, 960] }),
+      {
+        n: 3,
+        kind: "video",
+        name: "MVI_0003.mp4",
+        fingerprint: "b".repeat(64),
+        version: "0123abcd",
+        draft: true,
+      },
+    ],
+    ...extra,
+  });
+  const copy = join(media, imageFile(`${ANT}/01`, "0123abcd", 480));
+  mkdirSync(dirname(copy), { recursive: true });
+  await sharp({ create: { width: 8, height: 8, channels: 3, background: "#fff" } })
+    .webp()
+    .toFile(copy);
+};
+
+/** The Lee gallery, with two photos. */
+const lee = async (): Promise<Gallery> => {
+  const gallery: Gallery = {
+    id: "lee",
+    title: "Lee",
+    date: "2026-06-01",
+    cover: "a",
+    parts: [],
+    deliveries: [],
+    photos: [
+      {
+        id: "a",
+        taken: "2026-06-01T10:00:00",
+        w: 4,
+        h: 3,
+        part: "p",
+        delivery: "d",
+        file: "A.jpg",
+        who: ["Lee"],
+        where: "Austin",
+      },
+      {
+        id: "b",
+        taken: "2026-06-01T11:00:00",
+        w: 4,
+        h: 3,
+        part: "p",
+        delivery: "d",
+        file: "B.jpg",
+      },
+    ],
+  };
+  await writeJson(localStorage(client), keys.gallery("lee"), gallery);
+  return gallery;
+};
+
+describe("working out a cloud edit", { tags: ["smoke"] }, () => {
+  test("sets, adds and takes off facts and tags, refusing what needs the file", () => {
+    expect(applyChanges({} as never, [])).toEqual({});
+    const out = applyChanges({ who: ["Ana"], what: undefined } as never, [
+      edit([], { set: { title: "  Ice  ", alt: " ", scene: "Beach", what: undefined } }),
+      edit([], { add: ["who|Ben", "who|Ana", "what|Ice"], remove: ["who|Ana"] }),
+      edit([], { set: { who: ["Cy", "Cy"] } }),
+    ]);
+    expect(out).toMatchObject({
+      title: "Ice",
+      alt: undefined,
+      scene: ["Beach"],
+      who: ["Cy"],
+      what: ["Ice"],
+    });
+    expect(() => applyChanges({} as never, [edit([], { set: { lat: "1" } })])).toThrow(
+      "the exact place needs the picture's own file: attach its folder",
+    );
+    expect(() => applyChanges({} as never, [edit([], { set: { rating: "5" } })])).toThrow(
+      "rating needs the picture's own file",
+    );
+    expect(() => applyChanges({} as never, [edit([], { add: ["who|"] })])).toThrow(
+      "who| isn't a tag such as who|Family|Ana",
+    );
+    expect(() => applyChanges({} as never, [edit([], { add: ["title|x"] })])).toThrow(InputError);
+    expect(() =>
+      applyChanges({} as never, [edit([], { set: { alt: "x" } })], (f) => f === "who"),
+    ).toThrow("alt needs the picture's own file");
+    expect(factText(undefined)).toBe("");
+    expect(factText(["a", "b"])).toBe("a; b");
+  });
+
+  test("makes a record file and a gallery photo from facts", () => {
+    const f = imageEntry(1, {
+      place: { town: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
+    }) as unknown as RecordFile;
+    const same = fileWith(f, {
+      town: "Ushuaia",
+      country: "Argentina",
+      countryCode: "ar",
+      taken: "2024-12-28 09:25:01",
+      zone: "-03:00",
+      release: "unlimited",
+      who: ["Ana"],
+    } as never);
+    expect(same.place).toEqual({
+      town: "Ushuaia",
+      country: "Argentina",
+      code: "AR",
+      pin: [-54.8, -68.3],
+    });
+    expect(same.taken).toBe("2024-12-28T09:25:01-03:00");
+    expect(same.tags).toEqual({ who: ["Ana"] });
+    expect(same.release).toBe("unlimited");
+    const moved = fileWith(f, { town: "Puerto Williams", state: "Magallanes" } as never);
+    expect(moved.place).toEqual({ town: "Puerto Williams", state: "Magallanes" });
+    expect(moved).not.toHaveProperty("alt");
+    expect(fileWith({ ...f, place: undefined } as RecordFile, {} as never)).not.toHaveProperty(
+      "place",
+    );
+    expect(() => fileWith(f, { release: "maybe" } as never)).toThrow(
+      "IMG_0001.jpg: a release is unlimited, limited, not needed, none, not maybe",
+    );
+    expect(() => fileWith(f, { taken: "yesterday" } as never)).toThrow(
+      "IMG_0001.jpg: a time is YYYY-MM-DD HH:MM:SS, and a zone +HH:MM, not yesterday",
+    );
+    const photo = {
+      id: "a",
+      taken: "2026-06-01T10:00:00",
+      w: 1,
+      h: 1,
+      part: "p",
+      delivery: "d",
+      file: "A.jpg",
+      who: ["Lee"],
+      where: "Austin",
+    };
+    expect(photoWith(photo, { what: ["Cake"], taken: "2026-06-01 12:00:00" } as never)).toEqual({
+      id: "a",
+      taken: "2026-06-01T12:00:00",
+      w: 1,
+      h: 1,
+      part: "p",
+      delivery: "d",
+      file: "A.jpg",
+      what: ["Cake"],
+    });
+    expect(photoWith(photo, { town: "Waco", who: ["Lee"] } as never)).toMatchObject({
+      where: "Waco",
+      taken: "2026-06-01T10:00:00",
+    });
+  });
+
+  test("works out a record's changes, refusing a record left wrong or a person unreleased", async () => {
+    await expect(planCloud(ANT, [edit(["1"], { set: { title: "x" } })], place)).rejects.toThrow(
+      `${ANT} has no record, so nothing of it is in the cloud`,
+    );
+    await trip();
+    const plan = await planCloud(
+      ANT,
+      [
+        edit(["1", "2"], { set: { caption: "On the ice" }, add: ["what|Animals|Penguin"] }),
+        // A target with a file here is the files' to change.
+        {
+          ...edit([], {}),
+          targets: [
+            { ref: { files: ["/pics/a.jpg"], cloud: { album: ANT, entry: "2" } }, was: {} },
+          ],
+          set: { title: "no" },
+        },
+        edit(["1"], { set: { title: "Seal" } }, "studio/albums/other"),
+      ],
+      place,
+    );
+    expect(plan.title).toBe("In the cloud: what and caption for 2 pictures");
+    expect(plan.pictures.map((p) => [p.entry, p.changes])).toEqual([
+      [
+        "1",
+        [
+          { field: "what", from: "Animals|Seal", to: "Animals|Seal; Animals|Penguin" },
+          { field: "caption", from: "", to: "On the ice" },
+        ],
+      ],
+      [
+        "2",
+        [
+          { field: "what", from: "", to: "Animals|Penguin" },
+          { field: "caption", from: "", to: "On the ice" },
+        ],
+      ],
+    ]);
+    expect(plan.pictures[0]?.was).toEqual({ what: ["Animals|Seal"], caption: undefined });
+    expect(plan.newTags).toContain("what|Animals|Penguin");
+    const many = await planCloud(
+      ANT,
+      [edit(["1"], { set: { title: "A", headline: "B", caption: "C", alt: "D" } })],
+      place,
+    );
+    expect(many.title).toBe("In the cloud: 4 facts for IMG_0001.jpg");
+    await expect(planCloud(ANT, [edit(["1"], { set: { title: "Seal" } })], place)).rejects.toThrow(
+      "these changes change nothing in the cloud",
+    );
+    await expect(planCloud(ANT, [edit(["2"], { set: { alt: "" } })], place)).rejects.toThrow(
+      "IMG_0002.jpg: every picture that is not a draft needs its alt",
+    );
+    await expect(
+      planCloud(
+        ANT,
+        [edit(["2"], { set: { country: "" } }), edit(["1"], { set: { license: "x" } })],
+        place,
+      ),
+    ).rejects.toThrow("license needs the picture's own file");
+    await expect(planCloud(ANT, [edit(["1"], { add: ["who|Ana"] })], place)).rejects.toThrow(
+      "IMG_0001.jpg names Ana with no model release: set its release, or keep it a draft",
+    );
+    // A draft may name anyone; so may a picture whose release covers it.
+    expect(
+      (await planCloud(ANT, [edit(["3"], { add: ["who|Ana"] })], place)).pictures,
+    ).toHaveLength(1);
+    expect(
+      (
+        await planCloud(
+          ANT,
+          [edit(["1"], { add: ["who|Ana"], set: { release: "unlimited" } })],
+          place,
+        )
+      ).pictures,
+    ).toHaveLength(1);
+    await expect(planCloud("studio/albums/bad", [], place)).rejects.toThrow(InputError);
+  });
+
+  test("works out a client gallery's changes, which keep only tags, town and time", async () => {
+    await expect(planCloud(LEE, [edit(["a"], { add: ["what|Cake"] }, LEE)], place)).rejects.toThrow(
+      `${LEE} has no gallery in local`,
+    );
+    await lee();
+    const plan = await planCloud(
+      LEE,
+      [edit(["a", "b"], { add: ["what|Cake"], set: { town: "Waco" } }, LEE)],
+      place,
+    );
+    expect(plan.kind).toBe("gallery");
+    expect((plan.next as Gallery).photos.map((p) => [p.what, p.where])).toEqual([
+      [["Cake"], "Waco"],
+      [["Cake"], "Waco"],
+    ]);
+    await expect(planCloud(LEE, [edit(["a"], { set: { alt: "x" } }, LEE)], place)).rejects.toThrow(
+      "alt needs the picture's own file",
+    );
+    await expect(
+      planCloud(LEE, [edit(["a"], { set: { town: "Austin" } }, LEE)], place),
+    ).rejects.toThrow("these changes change nothing in the cloud");
+  });
+});
+
+describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
+  test("writes the record and stamps the web copies, saying which it couldn't", async () => {
+    await trip();
+    const plan = await planCloud(
+      ANT,
+      [
+        edit(["1", "2"], {
+          set: { title: "Fur seal", town: "Puerto Williams" },
+          add: ["what|Animals|Penguin"],
+        }),
+      ],
+      place,
+    );
+    const done = await writeCloud(plan, place, { by: "test" });
+    expect(done).toMatchObject({ album: ANT, written: 2, stamped: 1 });
+    expect(done.failed).toEqual([
+      expect.stringMatching(/^studio\/albums\/antarctica\/02\/.*: it isn't on the host$/),
+      expect.stringMatching(/^studio\/albums\/antarctica\/02\/.*: it isn't on the host$/),
+    ]);
+    const record = readRecord(ANT);
+    expect(record?.runs[0]?.command).toBe("test");
+    expect(record?.files[0]).toMatchObject({
+      title: "Fur seal",
+      place: { town: "Puerto Williams", country: "Argentina", code: "AR" },
+    });
+    expect(record?.files[0]?.place).not.toHaveProperty("pin");
+    const copy = join(media, imageFile(`${ANT}/01`, "0123abcd", 480));
+    const stamped = tagsOf(
+      copy,
+      "-XMP-dc:Title",
+      "-XMP-photoshop:City",
+      "-XMP-lr:HierarchicalSubject",
+      "-ExifIFD:DateTimeOriginal",
+    );
+    expect(stamped).toMatchObject({
+      "XMP-dc:Title": "Fur seal",
+      "XMP-photoshop:City": "Puerto Williams",
+      "XMP-lr:HierarchicalSubject": ["What|Animals|Seal", "What|Animals|Penguin"],
+      "ExifIFD:DateTimeOriginal": "2024:12:28 09:25:01",
+    });
+    // A record changed since is refused.
+    await expect(writeCloud(plan, place)).rejects.toThrow(
+      `${ANT}'s record changed since the preview: preview it again`,
+    );
+  });
+
+  test("says a copy exiftool can't write, and stops when asked", async () => {
+    await trip();
+    const copy = join(media, imageFile(`${ANT}/01`, "0123abcd", 480));
+    writeFileSync(copy, "not a picture");
+    const plan = await planCloud(ANT, [edit(["1"], { set: { title: "x" } })], place);
+    const done = await writeCloud(plan, place);
+    expect(done.failed[0]).toMatch(/^studio\/albums\/antarctica\/01\/.*: /);
+    expect(readFileSync(copy, "utf8")).toBe("not a picture");
+    const again = await planCloud(ANT, [edit(["1"], { set: { title: "y" } })], place);
+    const stop = new AbortController();
+    stop.abort();
+    await expect(writeCloud(again, place, { signal: stop.signal })).rejects.toThrow();
+  });
+
+  test("writes a client gallery's gallery.json only", async () => {
+    await lee();
+    const plan = await planCloud(LEE, [edit(["b"], { add: ["who|Lee"] }, LEE)], place);
+    expect(await writeCloud(plan, place)).toEqual({
+      album: LEE,
+      written: 1,
+      stamped: 0,
+      failed: [],
+    });
+    const now = await readJson<Gallery>(localStorage(client), keys.gallery("lee"));
+    expect(now?.photos[1]?.who).toEqual(["Lee"]);
+    await expect(writeCloud(plan, place)).rejects.toThrow(
+      `${LEE} changed since the preview: preview it again`,
+    );
+  });
+
+  test("stamps a film's copies and knows a download has none", () => {
+    const film = {
+      n: 3,
+      kind: "video",
+      name: "M.mp4",
+      version: "0123abcd",
+      copies: [1080],
+      taken: "2024-12-28T09:25:01-03:00",
+    } as unknown as RecordFile;
+    expect(copiesOf(ANT, film)).toEqual([
+      { key: filmFile(`${ANT}/03`, "0123abcd", 1080), type: "video/mp4" },
+    ]);
+    expect(restampArgs(film)).toContain("-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01-03:00");
+    expect(restampArgs({ ...film, taken: undefined } as unknown as RecordFile)).not.toContain(
+      "-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01-03:00",
+    );
+    expect(
+      restampArgs({ ...film, kind: "image", taken: undefined } as unknown as RecordFile),
+    ).toContain("-ExifIFD:DateTimeOriginal=");
+    expect(copiesOf(ANT, { ...film, kind: "file" } as unknown as RecordFile)).toEqual([]);
+    expect(copiesOf(ANT, { ...film, copies: undefined } as unknown as RecordFile)).toEqual([]);
+    expect(copiesOf(ANT, { ...film, kind: "image" } as unknown as RecordFile)).toEqual([]);
+  });
+
+  test("finds the cloud as .env names it", () => {
+    vi.stubEnv("MEDIA_DRIVER", "");
+    vi.stubEnv("MEDIA_CLIENT_DIR", client);
+    vi.stubEnv("CI", "");
+    const own = placeFromEnv(tool, false);
+    expect(own.media().name).toContain("local");
+    expect(own.client().name).toContain("local");
+  });
+});

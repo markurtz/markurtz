@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Cloud edits waiting to be written back: an edit made with no folder here changed the cloud, not
+ * the picture's own files, so each is kept as a change for the files, per album beside its
+ * history. When the picture's folder is back, the page offers them as ordinary collected changes,
+ * and the one review shows where a file changed the same fact since (each change keeps the value
+ * it replaced).
+ *
+ * @module
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { writeWhole } from "../albums/local.ts";
+import type { AlbumId, Change } from "../albums/types.ts";
+import { historyDir } from "../history/log.ts";
+import { type CloudPlan, CLOUD_FACTS } from "./edit.ts";
+
+/** An album's waiting file. */
+export const waitingFile = (localFile: string, album: AlbumId): string =>
+  join(historyDir(localFile), `${encodeURIComponent(album)}.waiting.json`);
+
+/** The changes waiting to be written back to an album's files. */
+export const readWaiting = (localFile: string, album: AlbumId): Change[] => {
+  const file = waitingFile(localFile, album);
+  if (!existsSync(file)) return [];
+  try {
+    const got = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return Array.isArray(got) ? (got as Change[]) : [];
+  } catch {
+    // A file cut short is read as none waiting: nothing is written to files unseen anyway.
+    return [];
+  }
+};
+
+/** The changes a written cloud edit leaves for the files, one per picture. */
+export const waitingOf = (plan: CloudPlan, log: string): Change[] =>
+  plan.pictures.map((p) => {
+    const fields = CLOUD_FACTS.filter((f) => f in p.now);
+    return {
+      id: `cloud-${log}-${p.entry}`,
+      title: `${fields.join(", ")} for ${p.name}`,
+      set: Object.fromEntries(fields.map((f) => [f, p.now[f]])),
+      add: [],
+      remove: [],
+      targets: [
+        {
+          ref: {
+            files: [],
+            cloud: { album: plan.album, entry: p.entry },
+            ...(p.fingerprint === undefined ? {} : { fingerprint: p.fingerprint }),
+          },
+          was: p.was,
+        },
+      ],
+      source: "edit",
+      reason: "made in the cloud",
+    };
+  });
+
+/**
+ * Keeps more changes waiting for an album's files. A later one for the same picture and fact
+ * replaces that fact in the earlier one, so only the latest value is written back.
+ */
+export const addWaiting = (localFile: string, album: AlbumId, changes: readonly Change[]): void => {
+  const entryOf = (c: Change): string | undefined => c.targets[0]?.ref.cloud?.entry;
+  const fresh = new Set(
+    changes.flatMap((c) => Object.keys(c.set).map((f) => `${entryOf(c)} ${f}`)),
+  );
+  const kept = readWaiting(localFile, album).flatMap((c): Change[] => {
+    const set = Object.fromEntries(
+      Object.entries(c.set).filter(([f]) => !fresh.has(`${entryOf(c)} ${f}`)),
+    );
+    return Object.keys(set).length ? [{ ...c, set }] : [];
+  });
+  writeWhole(waitingFile(localFile, album), JSON.stringify([...kept, ...changes], null, 1));
+};
+
+/** Takes changes out of an album's waiting list, by id: written back, or dropped. */
+export const dropWaiting = (localFile: string, album: AlbumId, ids: readonly string[]): number => {
+  const gone = new Set(ids);
+  const all = readWaiting(localFile, album);
+  const left = all.filter((c) => !gone.has(c.id));
+  if (left.length !== all.length)
+    writeWhole(waitingFile(localFile, album), JSON.stringify(left, null, 1));
+  return all.length - left.length;
+};

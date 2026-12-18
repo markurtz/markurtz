@@ -3,20 +3,18 @@
 
 // The app's writes: previewed, written by the preview's id, logged and undone; the fixer's
 // guesses; tag changes across the library; the library's tags and people.
-import { appendFileSync, mkdirSync, utimesSync } from "node:fs";
+import { mkdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { editsOf, KEEP_PREVIEWS, keyOf, undoNow } from "../../../src/app/edits.ts";
 import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
-import { LOG_FILE, logWrite, markUndone, readLog, undoable } from "../../../src/app/log.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { changeOf, changeTitle, tagEdits, tagsOf } from "../../../src/app/tags.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
-import { InputError } from "../../../src/shared/job.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
@@ -134,7 +132,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       "that preview is gone: preview it again",
     );
 
-    const log = await ask("/api/log");
+    const log = await ask(`/api/history?album=${encodeURIComponent(lib)}`);
     expect(log.json).toEqual([
       expect.objectContaining({ id: done.json.log, title: "Words", files: 1 }),
     ]);
@@ -152,7 +150,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const undone = await ask(`/api/previews/${back.json.id}/write`, {});
     expect(undone.json.written).toBe(1);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
-    expect((await ask("/api/log")).json.map((e: { title: string }) => e.title)).toEqual([
+    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json.map((e: { title: string }) => e.title)).toEqual([
       "Undo: Words",
       "Words",
     ]);
@@ -196,7 +194,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       ask(`/api/previews/${preview.json.id}/write`, {}),
     ]);
     expect(both.map((r) => r.status).toSorted()).toEqual([200, 400]);
-    expect((await ask("/api/log")).json).toHaveLength(1);
+    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json).toHaveLength(1);
   });
 
   test("names the place a picture moves to, or takes the old names away", async () => {
@@ -488,7 +486,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       "What|Animals|Seal|Harbor",
     );
     // The records changed too, which an undo here can't put back.
-    expect((await ask("/api/log")).json[0]).toMatchObject({ records: true });
+    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json[0]).toMatchObject({ records: true });
     expect((await ask(`/api/log/${renamed.json.log}/undo`, {})).json.error).toBe(
       "Rename what|Animals|Seals into what|Animals|Seal changed the media records too, so it can't be undone here: change the tags back",
     );
@@ -625,37 +623,5 @@ describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
       (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
     ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');
     expect((await ask("/api/sheets", { folder: away, format: "csv" })).status).toBe(400);
-  });
-});
-
-describe("the job log", { tags: ["sanity"] }, () => {
-  test("keeps writes in their library folder, skips a line cut short, and marks undos", () => {
-    const d = scratch();
-    const folders = [join(d, "a"), join(d, "b"), join(d, "none")];
-    expect(logWrite(folders, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
-    expect(
-      logWrite(folders, {
-        title: "Away",
-        files: 1,
-        undo: [{ files: [join(d, "c", "x.jpg")] }],
-        wrote: [],
-      }),
-    ).toBeUndefined();
-    const at = new Date("2026-12-17T10:00:00Z");
-    const one = logWrite(
-      folders,
-      { title: "One", files: 1, undo: [{ files: [join(d, "a", "x.jpg")] }], wrote: [] },
-      at,
-    );
-    const two = logWrite(
-      folders,
-      { title: "Two", files: 1, undo: [{ files: [join(d, "b", "y.jpg")] }], wrote: [] },
-      at,
-    );
-    appendFileSync(join(d, "b", CACHE_DIR, LOG_FILE), '{"id": "cut sho');
-    expect(readLog(folders).map((e) => e.title)).toEqual(["Two", "One"]);
-    markUndone(folders, one?.id as string, two?.id as string);
-    expect(() => undoable(folders, one?.id as string)).toThrow(InputError);
-    expect(undoable(folders, two?.id as string).title).toBe("Two");
   });
 });
