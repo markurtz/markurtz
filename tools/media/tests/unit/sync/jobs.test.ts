@@ -476,7 +476,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 
-  test("folders that go to one item go together, by one rule", async () => {
+  test("folders that go to one item go together, each by its own rule", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
     mkdirSync(day2);
@@ -491,12 +491,37 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(only(plan).counts).toEqual({ new: 4 });
     expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
     expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
-    const split: Routes = (dir) =>
-      dir === day2 ? [{ item: ANT, select: "every file", skip: [] }] : [{ item: ANT, skip: [] }];
-    await refused(
-      planSync([d], { routes: split }),
-      "both go to studio/albums/antarctica by different rules",
+    // Day 2 takes every file, the trip only 5+ stars: each folder's files keep their own rule.
+    putRecord(site, ANT, { kind: "album" });
+    const split: Routes = (dir) => [
+      { item: ANT, select: dir === day2 ? "every file" : "5+ stars", skip: [] },
+    ];
+    const both = only(await planSync([d], { routes: split }));
+    expect(both.rule).toBe(
+      `5+ stars for ${d} (the folder's settings); every file for ${day2} (the folder's settings)`,
     );
+    expect(both.steps.map((x) => x.name)).toEqual(["e.jpg"]);
+    // Folders join in code order (capitals first), and two with one rule join before a third with
+    // another: each still keeps its own.
+    const zed = join(d, "Zed");
+    const alpha = join(d, "alpha");
+    const beta = join(d, "beta");
+    for (const [at, name] of [
+      [zed, "z.jpg"],
+      [alpha, "y.jpg"],
+      [beta, "x.jpg"],
+    ] as const) {
+      mkdirSync(at);
+      // oxlint-disable-next-line no-await-in-loop -- three pictures, one exiftool
+      await photo(at, name, good("2024:12:30 09:00:00"), { color: "#666666" });
+    }
+    const three: Routes = (dir) => [
+      { item: ANT, select: dir === beta ? "every file" : "5+ stars", skip: [] },
+    ];
+    const joinedPlan = only(await planSync([zed, alpha, beta], { routes: three }));
+    expect(joinedPlan.steps.map((x) => x.name)).toEqual(["x.jpg"]);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${alpha}`);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${zed}`);
   });
 
   test("a route's skip holds when the run names its item, and only then", async () => {
