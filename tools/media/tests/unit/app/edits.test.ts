@@ -150,10 +150,11 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const undone = await ask(`/api/previews/${back.json.id}/write`, {});
     expect(undone.json.written).toBe(1);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
-    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json.map((e: { title: string }) => e.title)).toEqual([
-      "Undo: Words",
-      "Words",
-    ]);
+    expect(
+      (await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json.map(
+        (e: { title: string }) => e.title,
+      ),
+    ).toEqual(["Undo: Words", "Words"]);
     expect((await ask(`/api/log/${done.json.log}/undo`, {})).json.error).toBe(
       "Words was undone already",
     );
@@ -486,7 +487,9 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       "What|Animals|Seal|Harbor",
     );
     // The records changed too, which an undo here can't put back.
-    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json[0]).toMatchObject({ records: true });
+    expect((await ask(`/api/history?album=${encodeURIComponent(lib)}`)).json[0]).toMatchObject({
+      records: true,
+    });
     expect((await ask(`/api/log/${renamed.json.log}/undo`, {})).json.error).toBe(
       "Rename what|Animals|Seals into what|Animals|Seal changed the media records too, so it can't be undone here: change the tags back",
     );

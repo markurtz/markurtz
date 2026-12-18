@@ -94,9 +94,13 @@ describe("the tag box", { tags: ["smoke"] }, () => {
     // A full tag on every picture changes nothing when clicked.
     const count = store.get().changes.length;
     fireEvent.click(tile("a.jpg"));
-    const groups = screen.getByRole("region", { name: "Tags" }).querySelector(".tag-box") as HTMLElement;
+    const groups = screen
+      .getByRole("region", { name: "Tags" })
+      .querySelector(".tag-box") as HTMLElement;
     fireEvent.click(
-      within(groups.querySelector(".tag-group") as HTMLElement).getAllByRole("button")[0] as HTMLElement,
+      within(groups.querySelector(".tag-group") as HTMLElement).getAllByRole(
+        "button",
+      )[0] as HTMLElement,
     );
     expect(store.get().changes).toHaveLength(count);
   });

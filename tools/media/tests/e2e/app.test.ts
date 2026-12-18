@@ -3,7 +3,7 @@
 
 // The media app end to end, as `media` starts it: local settings of its own (MEDIA_LOCAL) with a
 // Local only folder of sample pictures, driven in Chromium through Playwright. It writes alt text through the review, then
-// undoes it from the history, and checks the file each time. It stays on this machine: local
+// undoes it from the history, and checks the file each time; then tags through the dock. It stays on this machine: local
 // folders only, and the map's tiles are refused. Run by hand with the e2e project
 // (`mise run test --block media --e2e`, MEDIA_E2E=1).
 import { type ChildProcess, spawn } from "node:child_process";
@@ -94,11 +94,30 @@ describe("the media app", { tags: ["regression"] }, () => {
     await page.locator(".toast").waitFor();
     expect(tagsOf(file, `-${ALT}`)[ALT]).toBe("A gentoo penguin on the ice");
 
-    await page.locator(".dock").getByRole("button", { name: "History" }).click();
-    await page.locator("dialog.drawer").getByRole("button", { name: "Undo" }).first().click();
+    const dock = page.locator(".dock");
+    await dock.getByRole("button", { name: "History" }).click();
+    await page
+      .getByRole("region", { name: "History" })
+      .getByRole("button", { name: "Undo" })
+      .first()
+      .click();
     await page.locator("dialog.review").waitFor();
     await page.getByRole("button", { name: /^Write/ }).click();
     await expect.poll(() => tagsOf(file, `-${ALT}`)[ALT]).toBeUndefined();
+
+    // A tag typed in the dock's tag box is collected as a change; a quick tag key takes it off.
+    await dock.getByRole("button", { name: "Tags" }).click();
+    const tags = page.getByRole("region", { name: "Tags" });
+    await tags.getByRole("combobox", { name: "Add a tag" }).first().fill("what|Penguin");
+    await tags.getByRole("combobox", { name: "Add a tag" }).first().press("Enter");
+    await expect
+      .poll(() => dock.getByRole("button", { name: /^Changes/ }).textContent())
+      .toBe("Changes1");
+    await tags.locator(".pin-from").getByRole("button", { name: "Penguin" }).click();
+    await page.keyboard.press("1");
+    await expect
+      .poll(() => dock.getByRole("button", { name: /^Changes/ }).textContent())
+      .toBe("Changes2");
     expect(faults).toEqual([]);
   }, 60_000);
 });

@@ -391,7 +391,7 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     const again = await planCloud(ANT, [edit(["1"], { set: { title: "y" } })], place);
     const stop = new AbortController();
     stop.abort();
-    await expect(writeCloud(again, place, { signal: stop.signal })).rejects.toThrow();
+    await expect(writeCloud(again, place, { signal: stop.signal })).rejects.toThrow(/abort/i);
   });
 
   test("writes a client gallery's gallery.json only", async () => {

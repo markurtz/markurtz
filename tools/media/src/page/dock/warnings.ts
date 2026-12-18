@@ -33,6 +33,9 @@ const shown = (p: Picture): boolean => {
 const unreleased = (p: Picture): string[] =>
   p.facts.release && RELEASED.has(p.facts.release) ? [] : p.facts.who.filter((w) => !isPet(w));
 
+/** A group with each picture named once. */
+const once = (g: WarningGroup): WarningGroup => ({ ...g, pictures: [...new Set(g.pictures)] });
+
 /**
  * An album's warnings by kind, in the order they matter: what can't be sent, what a page would
  * show wrong, then what the folders say. Kinds with nothing are left out.
@@ -115,7 +118,5 @@ export const warningsOf = (
       pictures: [],
     },
   ];
-  return groups
-    .filter((g) => g.lines.length > 0)
-    .map((g) => ({ ...g, pictures: [...new Set(g.pictures)] }));
+  return groups.filter((g) => g.lines.length > 0).map(once);
 };

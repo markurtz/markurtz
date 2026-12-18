@@ -35,6 +35,10 @@ const TAGS = {
   ],
 };
 
+/** Whether the page asked for dev (or production). */
+const sent = (dev: boolean): boolean =>
+  win.calls.some((c) => c.path === "/dev" && (c.body as { dev: boolean }).dev === dev);
+
 /** Opens a tool from the menu, and gives its drawer. */
 const tool = (name: string): HTMLElement => {
   fireEvent.click(within(menu()).getByRole("menuitem", { name }));
@@ -251,10 +255,10 @@ describe("the Settings tool", { tags: ["smoke"] }, () => {
     let stamp = 1;
     win.routes["GET /local"] = () => [200, { local, stamp: `s${stamp}` }];
     win.routes["PUT /local"] = ({ body }) => {
-      const sent = body as { local: typeof local; stamp: string };
-      if (sent.stamp !== `s${stamp}`)
+      const put = body as { local: typeof local; stamp: string };
+      if (put.stamp !== `s${stamp}`)
         return [400, { error: "the local settings changed since they were read: look again" }];
-      local = sent.local;
+      local = put.local;
       stamp += 1;
       return [200, { local, stamp: `s${stamp}` }];
     };
@@ -285,8 +289,6 @@ describe("the Settings tool", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(local.loose).toEqual(["/pics/loose", "/pics/new"]));
 
     fireEvent.click(within(settings).getByRole("radio", { name: "Dev" }));
-    const sent = (dev: boolean): boolean =>
-      win.calls.some((c) => c.path === "/dev" && (c.body as { dev: boolean }).dev === dev);
     await waitFor(() => expect(sent(true)).toBe(true));
     await waitFor(() =>
       expect(within(settings).getByRole("radio", { name: "Dev" })).toHaveProperty("checked", true),

@@ -44,6 +44,10 @@ const arranging = (refuse?: string): Array<Record<string, unknown>> => {
   return asked;
 };
 
+/** A cloud picture moved into another album. */
+const inGallery = (p: Picture, album: string): Picture =>
+  ({ ...p, cloud: { ...p.cloud, ref: { album, entry: p.cloud?.ref.entry } } }) as Picture;
+
 const nine = cloudPicture(9);
 const ten = { ...cloudPicture(10), cloud: { ...cloudPicture(10).cloud, draft: true } } as Picture;
 
@@ -61,13 +65,15 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Put first" }));
     fireEvent.click(await screen.findByRole("button", { name: "Put them first" }));
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Order set" }));
-    expect((asked.at(-1)?.["order"] as string[])[0]).toBe("9");
+    expect((asked.at(-1)?.["order"] as string[] | undefined)?.[0]).toBe("9");
     fireEvent.click(screen.getByRole("button", { name: "Put last" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect((asked.at(-1)?.["order"] as string[]).at(-1)).toBe("9");
+    expect((asked.at(-1)?.["order"] as string[] | undefined)?.at(-1)).toBe("9");
 
     fireEvent.click(screen.getByRole("button", { name: "Make drafts" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Make drafts" })).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Make drafts" })).toHaveLength(2),
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "Make drafts" })[1] as HTMLElement);
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Off the site" }));
     expect(asked.at(-1)).toEqual({ album: ANT, draft: { entries: ["9"], draft: true } });
@@ -83,7 +89,9 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     actions([ten]);
     expect(screen.queryByRole("button", { name: "Make it the cover" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Put live" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Put live" })).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Put live" })).toHaveLength(2),
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "Put live" })[1] as HTMLElement);
     await waitFor(() => expect(asked).toHaveLength(1));
     expect(asked[0]).toEqual({ album: ANT, draft: { entries: ["10"], draft: false } });
@@ -92,14 +100,13 @@ describe("picture actions", { tags: ["sanity"] }, () => {
   test("in a client gallery, only removes, by the pictures' names", async () => {
     const asked = arranging();
     const lee = "studio/clients/lee";
-    const own = [nine, ten].map(
-      (p) => ({ ...p, cloud: { ...p.cloud, ref: { album: lee, entry: p.cloud?.ref.entry } } }) as Picture,
-    );
-    actions(own, lee);
+    actions([inGallery(nine, lee), inGallery(ten, lee)], lee);
     expect(screen.queryByRole("button", { name: "Put first" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove from the album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove 2 pictures" }));
-    await waitFor(() => expect(asked).toEqual([{ album: lee, remove: ["IMG_9.jpg", "IMG_10.jpg"] }]));
+    await waitFor(() =>
+      expect(asked).toEqual([{ album: lee, remove: ["IMG_9.jpg", "IMG_10.jpg"] }]),
+    );
   });
 
   test("says why an arrangement is refused, and shows nothing for pictures not in the cloud", async () => {
