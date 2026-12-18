@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { aimedElsewhere, isArrow, useViewKeys } from "../../../../src/page/select/keys.ts";
+import { useHoldKeys } from "../../../../src/page/shell/keys.ts";
 
 afterEach(cleanup);
 
@@ -22,10 +23,9 @@ describe("a view's keys", { tags: ["sanity"] }, () => {
     const field = document.body.appendChild(document.createElement("input"));
     fireEvent.keyDown(field, { key: "x" });
     fireEvent.keyDown(field, { key: "PageDown" });
-    const dialog = document.body.appendChild(document.createElement("dialog"));
-    dialog.open = true;
+    const overlay = renderHook(() => useHoldKeys());
     globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "x" }));
-    dialog.remove();
+    overlay.unmount();
     const before = new KeyboardEvent("keydown", { key: "x", cancelable: true });
     before.preventDefault();
     globalThis.dispatchEvent(before);

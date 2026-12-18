@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef } from "react";
-import { typing } from "../shell/keys.ts";
+import { held, typing } from "../shell/keys.ts";
 
 /** A view's keys: true when it used the key, so the browser doesn't too. */
 export type KeyHandler = (e: KeyboardEvent) => boolean;
@@ -24,9 +24,6 @@ export const aimedElsewhere = (e: KeyboardEvent): boolean =>
   e.target.closest(".tile") === null &&
   e.target.closest("button, a[href], [role], [tabindex], summary, input, select, textarea") !==
     null;
-
-/** Whether a dialog or drawer is open, which holds every key of the window. */
-const held = (): boolean => document.querySelector("dialog[open]") !== null;
 
 /**
  * Listens for a view's keys while it is shown.

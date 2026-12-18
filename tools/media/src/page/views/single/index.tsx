@@ -7,7 +7,7 @@
  * a strip of its neighbors below. Moving picks the picture moved to, so the right column always
  * shows its values; with several picked, it steps through those, which stay picked, and says so: the arrows move when no field has the cursor, and Page Up and Page Down move
  * even from a field, which keeps its place, so a caption or a tag can be typed picture after
- * picture. Space goes back to the gallery. A film plays from its local file.
+ * picture. Space goes back to the gallery. A film plays from its local file, or its web copy.
  *
  * @module
  */
@@ -35,7 +35,9 @@ interface Face {
   /** Where its picture is; none for a file with no picture (a sidecar). */
   readonly src?: string | undefined;
   readonly film?: boolean;
-  /** Where a film plays from; none for a film with no copy that plays yet (the web copy's). */
+  /** A camera's own film, which shows only once its maker's app exports it. */
+  readonly source?: boolean;
+  /** Where a film plays from; none for a film with no copy that plays (a client gallery's). */
   readonly play?: string | undefined;
 }
 
@@ -46,6 +48,7 @@ const KIND_WORDS = {
   video: "Film",
   pdf: "PDF",
   sidecar: "Sidecar",
+  source: "360 film",
   other: "File",
 } as const;
 
@@ -61,7 +64,11 @@ export const facesOf = (p: Picture): Face[] => {
         key: f.file,
         name: dot === -1 ? kind : `${kind} ${f.name.slice(dot)}`,
         title: f.name,
-        src: f.kind === "sidecar" || f.kind === "other" ? undefined : thumbUrl(f.file, "preview"),
+        src:
+          f.kind === "sidecar" || f.kind === "source" || f.kind === "other"
+            ? undefined
+            : thumbUrl(f.file, "preview"),
+        source: f.kind === "source",
         film: f.kind === "video",
         play: f.kind === "video" ? filmUrl(f.file) : undefined,
       };
@@ -74,6 +81,7 @@ export const facesOf = (p: Picture): Face[] => {
             title: p.cloud.name,
             src: cloudThumbUrl(p.cloud.ref),
             film: p.cloud.kind === "video",
+            play: p.cloud.film,
           },
         ]
       : []),
@@ -140,7 +148,11 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
           />
         ) : (
           <p className="single-none">
-            {face ? `${face.title} has no picture to show.` : "This picture has no file to show."}
+            {face?.source
+              ? `${face.title} shows once its camera's app exports it.`
+              : face
+                ? `${face.title} has no picture to show.`
+                : "This picture has no file to show."}
           </p>
         )}
         {face?.film && <span className="tile-film">Film</span>}

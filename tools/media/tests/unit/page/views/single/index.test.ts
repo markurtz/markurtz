@@ -171,8 +171,10 @@ describe("one picture's keys", { tags: ["sanity"] }, () => {
 
 describe("a picture's faces", { tags: ["sanity"] }, () => {
   test("a picture alone, a sidecar, a film, a PDF and a file with no kind", () => {
-    const st = stack("clip.mp4", undefined, { files: ["clip.xmp", "notes.pdf", "README"] });
-    const kinds = ["video", "sidecar", "pdf", "other"] as const;
+    const st = stack("clip.mp4", undefined, {
+      files: ["clip.xmp", "notes.pdf", "README", "VID_1.insv"],
+    });
+    const kinds = ["video", "sidecar", "pdf", "other", "source"] as const;
     const files = st.files.map((f, i) => ({ ...f, kind: kinds[i] as (typeof kinds)[number] }));
     const p: Picture = { id: st.id, where: "local", facts: st.facts, stack: { ...st, files } };
     expect(facesOf(p).map((f) => [f.name, f.src !== undefined, f.film === true])).toEqual([
@@ -180,6 +182,7 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
       ["Sidecar .xmp", false, false],
       ["PDF .pdf", true, false],
       ["File", false, false],
+      ["360 film .insv", false, false],
     ]);
     const jpg = stack("only.jpg", undefined);
     expect(facesOf({ id: jpg.id, where: "local", facts: jpg.facts, stack: jpg })[0]?.name).toBe(
@@ -237,6 +240,30 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     expect(within(single()).getByText("This picture has no file to show.")).toBeTruthy();
   });
 
+  test("a 360 camera's film shows once it is exported", async () => {
+    const clip = stack("VID_1.insv", "2024-12-28T08:00:00", {
+      standings: [{ to: ANT, status: "blocked" }],
+    });
+    const files = clip.files.map((f) => Object.assign({}, f, { kind: "source" as const }));
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        pictures: [{ id: clip.id, where: "local", facts: clip.facts, stack: { ...clip, files } }],
+      },
+    ];
+    const store = await open(null);
+    act(() => store.openAlbum(ANT));
+    // Blocked until exported, so After sync shows it only to a status filter.
+    act(() => store.setFilter({ status: "blocked" }));
+    act(() => store.setView("single"));
+    await waitFor(() =>
+      expect(
+        within(single()).getByText("VID_1.insv shows once its camera's app exports it."),
+      ).toBeTruthy(),
+    );
+  });
+
   test("a local film plays from its file", async () => {
     const clip = stack("clip.mp4", "2024-12-28T08:00:00", {
       standings: [{ to: ANT, status: "ready" }],
@@ -267,5 +294,23 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     act(() => store.openAlbum(ANT));
     act(() => store.setView("single"));
     await waitFor(() => expect(single().querySelector(".single-picture .tile-film")).toBeTruthy());
+    expect(single().querySelector("video")).toBeNull();
+  });
+
+  test("a record's film plays from its web copy", async () => {
+    const film = cloudPicture(6, "2024-12-28T08:00:00");
+    const play = "https://media.example/films/6-1080.mp4";
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        pictures: [{ ...film, cloud: { ...film.cloud, kind: "video", film: play } }],
+      },
+    ];
+    const store = await open(null);
+    act(() => store.openAlbum(ANT));
+    act(() => store.setView("single"));
+    const video = await waitFor(() => single().querySelector("video") as HTMLVideoElement);
+    expect(video.getAttribute("src")).toBe(play);
   });
 });
