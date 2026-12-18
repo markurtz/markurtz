@@ -7,13 +7,13 @@
  * a strip of its neighbors below. Moving picks the picture moved to, so the right column always
  * shows its values: the arrows move when no field has the cursor, and Page Up and Page Down move
  * even from a field, which keeps its place, so a caption or a tag can be typed picture after
- * picture. Space goes back to the gallery.
+ * picture. Space goes back to the gallery. A film plays from its local file.
  *
  * @module
  */
 
 import { useEffect, useRef, useState } from "react";
-import { cloudThumbUrl, type Picture, thumbUrl } from "../../api.ts";
+import { cloudThumbUrl, filmUrl, type Picture, thumbUrl } from "../../api.ts";
 import { useViewKeys } from "../../select/keys.ts";
 import { touchedOf, warningOf } from "../../select/marks.ts";
 import { SyncMark, WhereMark } from "../../shared/marks.tsx";
@@ -35,6 +35,8 @@ interface Face {
   /** Where its picture is; none for a file with no picture (a sidecar). */
   readonly src?: string | undefined;
   readonly film?: boolean;
+  /** Where a film plays from; none for a film with no copy that plays yet (the web copy's). */
+  readonly play?: string | undefined;
 }
 
 /** The kind of a file, in a tab's words. */
@@ -61,6 +63,7 @@ export const facesOf = (p: Picture): Face[] => {
         title: f.name,
         src: f.kind === "sidecar" || f.kind === "other" ? undefined : thumbUrl(f.file, "preview"),
         film: f.kind === "video",
+        play: f.kind === "video" ? filmUrl(f.file) : undefined,
       };
     }),
     ...(p.cloud && p.cloud.kind !== "file"
@@ -116,7 +119,11 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
         </div>
       )}
       <div className="single-picture" role="tabpanel">
-        {face?.src ? (
+        {face?.play ? (
+          <video src={face.play} poster={face.src} controls preload="metadata">
+            <track kind="captions" />
+          </video>
+        ) : face?.src ? (
           <img
             src={face.src}
             alt={picture.facts.alt ?? ""}

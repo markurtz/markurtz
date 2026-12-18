@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Each picture's shape, its width over its height: the cloud copy's size when it has one, else the
- * shape of its thumbnail once that has loaded (kept for the session, so a view drawn again doesn't
+ * Each picture's shape, its width over its height: its size as the album gives it, else the shape
+ * of its thumbnail once that has loaded (kept for the session, so a view drawn again doesn't
  * reflow), else 3:2, a camera's usual shape.
  *
  * @module
@@ -25,7 +25,7 @@ export const forgetRatios = (): void => {
 
 /** A picture's width over its height, as well as it is known. */
 export const ratioOf = (p: Picture, measured: ReadonlyMap<string, number>): number =>
-  p.cloud?.width && p.cloud.height ? p.cloud.width / p.cloud.height : (measured.get(p.id) ?? USUAL);
+  p.width && p.height ? p.width / p.height : (measured.get(p.id) ?? USUAL);
 
 /**
  * The shapes thumbnails have shown, and the handler that notes one as it loads: put it on the

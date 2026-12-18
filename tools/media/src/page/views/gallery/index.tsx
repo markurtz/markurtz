@@ -21,7 +21,7 @@ import type { Picture } from "../../api.ts";
 import { isArrow, useViewKeys } from "../../select/keys.ts";
 import { touchedOf, warningOf } from "../../select/marks.ts";
 import { Tile } from "../../shared/Tile.tsx";
-import { useShown } from "../../store/media.ts";
+import { statusOf, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import {
   type Box,
@@ -212,6 +212,8 @@ export const GalleryView = () => {
                         suggestion={marks?.suggestion === true}
                         changed={marks?.changed === true}
                         warning={warningOf(p, album)}
+                        status={statusOf(p, album)}
+                        why={p.stack?.standings.find((s) => s.to === album)?.why}
                         onPick={(how) => store.pick(c.id, how, order)}
                         onOpen={() => {
                           store.pick(c.id);

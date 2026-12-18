@@ -34,10 +34,12 @@ describe("the gallery", { tags: ["smoke"] }, () => {
     const store = await open();
     expect(heading(/No time/)).toBeTruthy();
     expect(tile("IMG_9.jpg").querySelector("img")?.style.backgroundImage).toContain("data:");
-    expect(within(tile("b.jpg")).getByText("Changed")).toBeTruthy();
-    expect(within(tile("d.jpg")).getByText("New")).toBeTruthy();
-    expect(tile("c.jpg").querySelector(".tile-warning")?.getAttribute("title")).toBe(
-      "Blocked: no alt text",
+    expect(tile("b.jpg").querySelector(".sync-mark")?.textContent).toBe("Changed");
+    expect(tile("d.jpg").querySelector(".sync-mark")?.textContent).toBe("New");
+    // The status, with why on hover, and a warning's triangle.
+    expect(tile("b.jpg").querySelector(".badge")?.getAttribute("title")).toBe("re-edited");
+    expect(tile("e.jpg").querySelector(".tile-warning")?.getAttribute("title")).toBe(
+      "An export with no original",
     );
     // A day's heading picks its day; with Shift, another day as well.
     fireEvent.click(within(heading(/Dec 28/)).getByRole("button"));
