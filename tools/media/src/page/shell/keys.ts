@@ -42,7 +42,8 @@ export const useShellKeys = (store: Store, blocked: boolean, onHelp: () => void)
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
       if (blocked || holding > 0) return;
-      const view = viewOf(e);
+      // In a field, ⌥ and a digit types a sign, so it never picks a view there.
+      const view = typing(e) ? undefined : viewOf(e);
       if (view) {
         e.preventDefault();
         store.setView(view);

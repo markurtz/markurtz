@@ -119,6 +119,13 @@ const cloudOf = async (
   });
 };
 
+/** A picture's shape: its local leader's size as shown, else the cloud copy's; none unknown. */
+const shapeOf = (size: {
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+}): { width?: number; height?: number } =>
+  size.width && size.height ? { width: size.width, height: size.height } : {};
+
 /** A picture's day, from its facts. */
 const dayOf = (facts: Facts): { day?: string } =>
   facts.taken ? { day: facts.taken.slice(0, 10) } : {};
@@ -190,6 +197,7 @@ export const albumMedia = async (
       facts: stack.facts,
       ...(stack.day === undefined ? {} : { day: stack.day }),
       ...(mark === undefined ? {} : { mark }),
+      ...shapeOf(stack.width ? stack : (match?.entry ?? {})),
       stack,
       ...(match ? { cloud: match.entry } : {}),
     });
@@ -201,6 +209,7 @@ export const albumMedia = async (
         where: "cloud",
         facts: c.facts,
         ...dayOf(c.facts),
+        ...shapeOf(c.entry),
         cloud: c.entry,
       });
   const sorted = pictures.toSorted(
