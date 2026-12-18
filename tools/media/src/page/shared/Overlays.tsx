@@ -15,6 +15,7 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["⌘A", "Pick every picture shown"],
   ["1–9", "Quick tags: add or take off the pinned tag"],
   ["B", "Paint tags on pictures"],
+  ["T, P, K", "Tag, place or time the picked pictures"],
   ["[ and ]", "Fold the album, or the details"],
   ["/", "Search"],
   ["?", "These shortcuts"],
