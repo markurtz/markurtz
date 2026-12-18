@@ -184,6 +184,9 @@ export interface Change {
   readonly reason?: string;
 }
 
+/** The reason a cloud edit carries once it is offered back as a change for the files. */
+export const MADE_IN_CLOUD = "made in the cloud";
+
 /** An album's media: the merged pictures and what is wrong with reading them. */
 export interface AlbumMedia {
   readonly album: AlbumId;

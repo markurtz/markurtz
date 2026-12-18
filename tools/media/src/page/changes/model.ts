@@ -26,7 +26,9 @@ import type {
 } from "../api.ts";
 import { RELEASES } from "@markurtz/media-contract/tags";
 import { normalZone, parseStamp } from "../../meta/times.ts";
+import { label } from "../model.ts";
 import type { Source } from "../shared/marks.tsx";
+import { partsOf } from "../tags/model.ts";
 import { nameOf, refersTo, refOf } from "../store/media.ts";
 
 /** The tag groups a picture's facts hold as lists: none, one or many tags each. */
@@ -440,3 +442,14 @@ export const reviewPlan = (
   }
   return { edits, cloud: [...cloud], changes: ready, bad };
 };
+
+/** What a change changes, as its kind: the facts it sets, and the tag groups it adds to or takes from. */
+export const kindOf = (c: Change): string =>
+  [
+    ...new Set([
+      ...Object.keys(c.set),
+      ...[...c.add, ...c.remove].map((t) => partsOf(t)?.group ?? "tags"),
+    ]),
+  ]
+    .map(label)
+    .join(", ");

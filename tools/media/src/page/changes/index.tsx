@@ -22,6 +22,7 @@ import {
   type Stamped,
   type Verdict,
 } from "../api.ts";
+import { MADE_IN_CLOUD } from "../../app/albums/types.ts";
 import { STALE } from "../../app/changes/types.ts";
 import { afterCloud, cloudPart } from "../dock/Changes.tsx";
 import { CloudReview } from "../dock/CloudReview.tsx";
@@ -34,6 +35,7 @@ import {
   done,
   factName,
   isReady,
+  kindOf,
   namedOf,
   type Origin,
   problemOf,
@@ -300,7 +302,11 @@ export const ReviewChanges = () => {
   );
 };
 
-/** The changes, each with its pictures, what changed since, and Drop; for the Changes drawer. */
+/**
+ * The collected changes by kind, with Review changes for the pictures' files: each change can be
+ * dropped, a waiting suggestion accepted, and a value changed in the files since is said. A cloud
+ * edit offered back says what dropping it means.
+ */
 export const ChangesList = () => {
   const [changes, store] = useStore((s) => s.changes);
   const { verdicts } = useKept();
@@ -309,40 +315,55 @@ export const ChangesList = () => {
   const pictures = media.data?.pictures ?? [];
   const conflicts = conflictsOf(changes, pictures);
   if (!changes.length) return <p className="muted">No changes waiting.</p>;
+  const kinds = new Map<string, Change[]>();
+  for (const c of changes) kinds.set(kindOf(c), [...(kinds.get(kindOf(c)) ?? []), c]);
   return (
     <div className="changes-list">
       <ReviewChanges />
-      <ul>
-        {changes.map((c) => {
-          const waiting = !isReady(c, verdicts);
-          const own = conflicts.filter((x) => x.change === c);
-          return (
-            <li key={c.id} data-waiting={waiting || undefined}>
-              <span className="change-title">{c.title}</span>
-              {c.reason && <small>{c.reason}</small>}
-              {waiting && (
-                <button type="button" className="link" onClick={() => accept(c)}>
-                  Accept
-                </button>
-              )}
-              <button
-                type="button"
-                className="link"
-                aria-label={`Drop ${c.title}`}
-                onClick={() => store.dropChange(c.id)}
-              >
-                Drop
-              </button>
-              {own.map((x) => (
-                <p key={`${x.picture.id}|${x.fact}`} className="callout warn">
-                  {nameOf(x.picture)}: {factName(x.fact)} changed since, from{" "}
-                  {textOf(x.was) || "none"} to {textOf(x.now) || "none"}.
-                </p>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
+      {[...kinds].map(([kind, own]) => (
+        <section key={kind} className="change-kind">
+          <h3>
+            {kind} <small>{own.length}</small>
+          </h3>
+          <ul>
+            {own.map((c) => {
+              const waiting = !isReady(c, verdicts);
+              return (
+                <li key={c.id} data-waiting={waiting || undefined}>
+                  <span className="change-title">{c.title}</span>
+                  {c.reason && <small>· {c.reason}</small>}
+                  {waiting && (
+                    <button type="button" className="link" onClick={() => accept(c)}>
+                      Accept
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="link"
+                    aria-label={`Drop ${c.title}`}
+                    onClick={() => store.dropChange(c.id)}
+                  >
+                    Drop
+                  </button>
+                  {c.reason === MADE_IN_CLOUD && (
+                    <small className="change-note">
+                      Dropping it puts the files' value back on the site at the next Sync.
+                    </small>
+                  )}
+                  {conflicts
+                    .filter((x) => x.change === c)
+                    .map((x) => (
+                      <p key={`${x.picture.id}|${x.fact}`} className="callout warn">
+                        {nameOf(x.picture)}: {factName(x.fact)} changed since, from{" "}
+                        {textOf(x.was) || "none"} to {textOf(x.now) || "none"}.
+                      </p>
+                    ))}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 };
