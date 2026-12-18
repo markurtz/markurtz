@@ -211,11 +211,24 @@ const openPart = (store: Store, part: "tags" | "place" | "time"): void => {
   });
 };
 
+/** T, P and K: the part of the right column each opens for the pictures picked. */
+const PART_KEYS: Readonly<Record<string, "tags" | "place" | "time">> = {
+  t: "tags",
+  p: "place",
+  k: "time",
+};
+
 /** The selection bar, shown while anything is picked. */
 export const SelectionBar = () => {
   const [selected, store] = useStore((s) => s.selected);
   const [only] = useStore((s) => s.filter.only);
   const shown = useShown();
+  useViewKeys((e) => {
+    const part = PART_KEYS[e.key.toLowerCase()];
+    if (!part || !selected.size || e.metaKey || e.ctrlKey || e.altKey) return false;
+    openPart(store, part);
+    return true;
+  });
   if (selected.size === 0) return null;
   const visible = shown.filter((p) => selected.has(p.id)).length;
   const hidden = selected.size - visible;
