@@ -39,6 +39,7 @@ import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
+import { placesApiOf } from "./places/routes.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
@@ -263,6 +264,7 @@ const apiOf = (ctx: AppContext) =>
       return c.json({ stopped: true });
     })
     .route("/", albumApiOf(ctx))
+    .route("/", placesApiOf(ctx))
     .route("/", editApiOf(ctx))
     .route("/", cloudApiOf(ctx))
     .route("/", syncApiOf(ctx))

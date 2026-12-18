@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The places routes through the app: towns by name and nearest a point, a place's zone, Fill
+// places as a job, the location history, and the country outlines. Nothing is written.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import { Jobs } from "../../../../src/app/jobs.ts";
+import { COUNTRIES, countriesOf } from "../../../../src/app/places/routes.ts";
+import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { galleryReader } from "../../../../src/app/status.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { CAMERA, FIXTURES, photo, scratch } from "../../../helpers/media.ts";
+
+const KEY = "launch-key";
+const PORT = 5199;
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const ANT = "studio/albums/antarctica";
+
+let site = "";
+let pics = "";
+let local = "";
+let ctx: AppContext;
+
+/** Writes the local settings, with these Timeline files. */
+const settings = (timeline: string[] = []): void =>
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics, skip: [] }] }, timeline }, local);
+
+beforeEach(() => {
+  site = scratch();
+  vi.stubEnv("MEDIA_SITE", site);
+  const d = scratch();
+  pics = join(d, "Antarctica");
+  mkdirSync(pics);
+  local = join(d, "settings.yaml");
+  settings();
+  ctx = {
+    key: KEY,
+    port: PORT,
+    mode: { dev: false },
+    localFile: local,
+    jobs: new Jobs(),
+    scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** Asks the app as the page does, and reads its JSON. */
+const ask = async (path: string, body?: unknown) => {
+  const res = await appOf(ctx).request(`/api${path}`, {
+    ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    headers: {
+      host: `127.0.0.1:${PORT}`,
+      cookie: `${KEY_COOKIE}=${KEY}`,
+      "content-type": "application/json",
+    },
+  });
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+};
+
+describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("find towns by name and nearest a point", async () => {
+    expect((await ask("/places/town?q=Ushuaia")).json["town"]).toMatchObject({ town: "Ushuaia" });
+    expect((await ask("/places/town?q=Nowhereville,ZZ")).json).toEqual({ town: null });
+    expect((await ask("/places/town?q=")).status).toBe(400);
+    expect((await ask("/places/near?lat=-54.8&lon=-68.3")).json["town"]).toMatchObject({
+      town: "Ushuaia",
+      country: "Argentina",
+    });
+    expect((await ask("/places/near?lat=-91&lon=0")).status).toBe(400);
+  });
+
+  test("give each place's zone on its day, none where no zone is known", async () => {
+    const real = ctx.scanner.places;
+    // A point no town is near.
+    const places = {
+      nearest: (p: { lat: number; lon: number }) =>
+        p.lat === 0 ? Promise.resolve(undefined) : real.nearest(p),
+    } as unknown as Gazetteer;
+    ctx = { ...ctx, scanner: { ...ctx.scanner, places } };
+    const { json } = await ask("/places/zones", {
+      points: [
+        { lat: -54.8, lon: -68.3, taken: "2024-12-24 10:00:00" },
+        { lat: 48.85, lon: 2.35, taken: "2024-07-01T10:00:00" },
+        { lat: 0, lon: -160, taken: "2024-07-01 10:00:00" },
+      ],
+    });
+    expect(json["zones"]).toEqual(["-03:00", "+02:00", null]);
+    expect((await ask("/places/zones", { points: [] })).status).toBe(400);
+  });
+
+  test("Fill places runs as a job over the album's files, and refuses others", async () => {
+    const placed = await photo(pics, "IMG_0100.jpg", {
+      ...CAMERA,
+      "ExifIFD:DateTimeOriginal": "2024:12:24 08:00:00",
+      "GPS:GPSLatitude": 54.8,
+      "GPS:GPSLatitudeRef": "S",
+      "GPS:GPSLongitude": 68.3,
+      "GPS:GPSLongitudeRef": "W",
+    });
+    const near = await photo(
+      pics,
+      "IMG_0101.jpg",
+      { ...CAMERA, "ExifIFD:DateTimeOriginal": "2024:12:24 08:05:00" },
+      { color: "#101010" },
+    );
+    settings([join(FIXTURES, "track.gpx")]);
+    const { json } = await ask("/places/fill", {
+      kind: "places",
+      targets: [[near]],
+      context: [placed],
+    });
+    expect(json["suggestions"]).toEqual([
+      expect.objectContaining({ target: 0, set: expect.objectContaining({ town: "Ushuaia" }) }),
+    ]);
+    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Fill places for 1 picture", state: "done" });
+    // A place set by hand on a file, not yet written, is taken as the file's.
+    const hand = await ask("/places/fill", {
+      kind: "places",
+      targets: [[near]],
+      known: [{ file: near, set: { lat: "-60", lon: "-45", town: "Signy" } }],
+    });
+    expect(hand.json["suggestions"]).toEqual([]);
+    expect(
+      (
+        await ask("/places/fill", {
+          kind: "places",
+          targets: [[near]],
+          known: [{ file: "/etc/passwd", set: {} }],
+        })
+      ).status,
+    ).toBe(400);
+    const two = await ask("/places/fill", { kind: "all", targets: [[near], [placed]] });
+    expect(two.status).toBe(200);
+    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Fill in for 2 pictures" });
+    expect((await ask("/places/fill", { kind: "places", targets: [["/etc/passwd"]] })).status).toBe(
+      400,
+    );
+    settings([join(pics, "gone.json")]);
+    expect((await ask("/places/fill", { kind: "places", targets: [[near]] })).json).toEqual({
+      error: expect.stringMatching(/is its drive connected/),
+    });
+  });
+
+  test("the location history, from the Timeline file when one is named", async () => {
+    const from = Date.UTC(2024, 11, 24, 12);
+    const to = Date.UTC(2024, 11, 24, 15);
+    expect((await ask(`/places/history?from=${from}&to=${to}`)).json).toEqual({
+      timeline: false,
+      stays: [],
+      zones: [],
+      left: 0,
+    });
+    settings([join(FIXTURES, "track.gpx")]);
+    const { json } = await ask(`/places/history?from=${from}&to=${to}`);
+    expect(json["timeline"]).toBe(true);
+    expect(json["stays"]).toEqual([expect.objectContaining({ town: "Ushuaia" })]);
+    expect((await ask(`/places/history?from=${to}&to=${from}`)).status).toBe(400);
+  });
+
+  test("the country outlines, from the site, and none when it has none", async () => {
+    expect((await ask("/places/countries")).json).toEqual({
+      type: "FeatureCollection",
+      features: [],
+    });
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(
+      join(site, COUNTRIES),
+      JSON.stringify([
+        {
+          n: "Nowhere",
+          p: [
+            [
+              [0, 0],
+              [1, 0],
+              [1, 1],
+            ],
+          ],
+        },
+      ]),
+    );
+    // Read once a launch: a new app reads the file.
+    const { json } = await ask("/places/countries");
+    expect(json["features"]).toEqual([
+      expect.objectContaining({
+        properties: { name: "Nowhere" },
+        geometry: {
+          type: "MultiPolygon",
+          coordinates: [
+            [
+              [
+                [0, 0],
+                [1, 0],
+                [1, 1],
+                [0, 0],
+              ],
+            ],
+          ],
+        },
+      }),
+    ]);
+  });
+
+  test("outlines keep a ring that is already closed as it is", () => {
+    const ring = [
+      [0, 0],
+      [1, 0],
+      [0, 0],
+    ] as [number, number][];
+    expect(countriesOf([{ n: "A", p: [ring] }]).features[0]?.geometry.coordinates).toEqual([
+      [ring],
+    ]);
+    expect(countriesOf([{ n: "B", p: [[]] }]).features[0]?.geometry.coordinates).toEqual([[[]]]);
+  });
+});
