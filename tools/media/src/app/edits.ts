@@ -557,10 +557,6 @@ export const editApiOf = (ctx: AppContext) => {
         );
       },
     )
-    .get("/towns", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
-      const town = await ctx.scanner.places.named(c.req.valid("query").q);
-      return c.json(town?.at ? { town } : { town: null });
-    })
     .get("/tags", async (c) =>
       c.json(
         await ctx.jobs.run(
