@@ -377,14 +377,15 @@ interface Target {
   readonly files: readonly string[];
   readonly to?: string;
   readonly folderRule?: string;
+  /** Each folder's own rule, when the folders that go to one item give different ones. */
+  readonly rules?: Readonly<Record<string, string | undefined>>;
 }
 
 /**
  * Where a run's files go: everything to the item named, else each folder by its routes (an
  * attached folder's routes cover the folders beneath it). Each route's skip list holds, also for
- * the item named. Folders that go to one item go together, so an item is planned once.
- *
- * @throws InputError for folders that send one item different rules.
+ * the item named. Folders that go to one item go together, so an item is planned once; when
+ * they give it different rules, each folder's files keep their folder's rule.
  */
 export const targetsOf = (
   files: readonly string[],
@@ -423,13 +424,23 @@ export const targetsOf = (
       continue;
     }
     const was = out[same] as Target;
-    if (was.folderRule !== t.folderRule)
-      throw new InputError(
-        `${dirname(was.files[0] as string)} and ${dirname(t.files[0] as string)} both go to ${t.to} by different rules: give them one rule, or send them one at a time`,
-      );
-    out[same] = { ...was, files: [...was.files, ...t.files] };
+    // Every folder keeps its own rule as it joins; the map goes when they all agree.
+    out[same] = {
+      files: [...was.files, ...t.files],
+      to: t.to as string,
+      rules: {
+        ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }),
+        [dirname(t.files[0] as string)]: t.folderRule,
+      },
+    };
   }
-  return out;
+  return out.map((t): Target => {
+    const all = Object.values(t.rules ?? {});
+    if (!t.rules || !all.every((r) => r === all[0])) return t;
+    // One rule after all: the target takes it whole.
+    const one: Target = { files: t.files, to: t.to as string };
+    return all[0] === undefined ? one : Object.assign(one, { folderRule: all[0] });
+  });
 };
 
 /** Whether a target is a client gallery. */
@@ -462,13 +473,23 @@ const planItem = async (
   }
   const item = record as MediaRecord;
   const takes = ITEMS[item.kind].takes;
-  let picked;
-  try {
-    picked = ruleFor({ run: input.select, folder: target.folderRule, item: item.select });
-  } catch (error) {
-    throw new InputError((error as Error).message);
-  }
-  const { rule, from } = picked;
+  const pick = (folderRule: string | undefined) => {
+    try {
+      return ruleFor({ run: input.select, folder: folderRule, item: item.select });
+    } catch (error) {
+      throw new InputError((error as Error).message);
+    }
+  };
+  // One rule for the item, or one for each folder when its folders give different ones.
+  const byFolder = Object.entries(target.rules ?? { [folder]: target.folderRule })
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([at, r]) => [at, pick(r)] as const);
+  const [first] = byFolder as [(typeof byFolder)[number]];
+  // Every folder has its entry when there are several: a file never borrows another's rule.
+  const ruleOf = (file: string) =>
+    byFolder.length === 1
+      ? first[1].rule
+      : (byFolder.find(([at]) => at === dirname(file)) as typeof first)[1].rule;
   const kept = [
     ...read.kept,
     ...read.uploads
@@ -481,7 +502,11 @@ const planItem = async (
   // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
-    .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
+    .map((u) =>
+      Object.assign(u, {
+        passes: u.kind !== "image" || passes(ruleOf(u.file), u.facts),
+      }),
+    );
   const hosted = new Set(await storage.list(`${path}/`));
   const diff: Diff<Upload> = diffItem(path, item, candidates, {
     version: versionOf,
@@ -548,7 +573,10 @@ const planItem = async (
     path,
     folder,
     ...(makes ? { makes } : {}),
-    rule: `${ruleText(rule)} (${from})`,
+    rule:
+      byFolder.length === 1
+        ? `${ruleText(first[1].rule)} (${first[1].from})`
+        : byFolder.map(([at, r]) => `${ruleText(r.rule)} for ${at} (${r.from})`).join("; "),
     steps: diff.steps.map((s) => ({
       outcome: s.outcome,
       n: s.n,
