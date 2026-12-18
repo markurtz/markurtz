@@ -2,33 +2,84 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { answer, api, type Change, type CloudPreview } from "../api.ts";
+import { ChangesList, useCloudChanges } from "../changes/index.tsx";
+import { done } from "../changes/model.ts";
 import { refersTo, refOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
-import { ChangesList, useCloudChanges } from "../changes/index.tsx";
 
 /**
- * The Changes drawer: the collected changes by kind, each to accept or drop, with Review changes
- * for the pictures' files; Review cloud changes for those only the cloud can take; and the cloud edits waiting to be written back into files, offered as
- * changes once their pictures' folders are here.
+ * The cloud edits waiting to be written back into an album's files. An edit stays on the list,
+ * so Sync keeps holding its picture, until the files hold its facts (the review wrote it) or it
+ * is dropped from the collected changes (the files' value stands); never when only offered.
  */
-export const ChangesDrawer = (props: {
-  readonly onCloud: (preview: CloudPreview, sent: readonly Change[]) => void;
-}) => {
-  const [, store] = useStore((s) => s.changes);
+export const useWaiting = () => {
   const [album] = useStore((s) => s.album);
+  const [changes] = useStore((s) => s.changes);
+  const offered = useRef(new Set<string>());
   const media = useMedia();
-  const { cloud } = useCloudChanges();
   const waiting = useQuery({
     queryKey: ["waiting", album],
     queryFn: () => answer(api["cloud-edit"].waiting.$get({ query: { album: album as string } })),
     enabled: album !== undefined && !album.startsWith("/"),
   });
-  const here = (waiting.data ?? []).flatMap((c) => {
+  // Each edit whose picture's folder is here, as a change to that picture's files.
+  const found = (waiting.data ?? []).flatMap((c) => {
     const ref = c.targets[0]?.ref;
     const p = media.data?.pictures.find((x) => x.where === "both" && ref && refersTo(ref, x));
-    return p ? [{ ...c, targets: c.targets.map((t) => ({ ...t, ref: refOf(p) })) }] : [];
+    return p
+      ? [{ change: { ...c, targets: c.targets.map((t) => ({ ...t, ref: refOf(p) })) }, p }]
+      : [];
   });
+  const collected = new Set(changes.map((c) => c.id));
+  const known = new Set(found.map((f) => f.change.id));
+  // Offered edits that left the collected changes: written, or dropped.
+  const left = [...offered.current].filter((id) => !collected.has(id) && known.has(id));
+  for (const id of collected) if (known.has(id)) offered.current.add(id);
+  const written = [
+    ...new Set([...found.filter((f) => done(f.change, f.p)).map((f) => f.change.id), ...left]),
+  ];
+  const drop = useMutation({
+    mutationFn: (ids: readonly string[]) =>
+      answer(
+        api["cloud-edit"].waiting.drop.$post({
+          json: { album: album as string, ids: [...ids] },
+        }),
+      ),
+    onSuccess: () => void waiting.refetch(),
+  });
+  const key = written.join(" ");
+  useEffect(() => {
+    if (!key || drop.isPending) return;
+    for (const id of written) offered.current.delete(id);
+    drop.mutate(written);
+  }, [key]);
+  return {
+    waiting,
+    /** The edits whose folder is here, not yet in the files. */
+    here: found.filter((f) => !written.includes(f.change.id)).map((f) => f.change),
+    /** How many wait for their folder. */
+    away: (waiting.data?.length ?? 0) - found.length,
+    error: drop.error,
+  };
+};
+
+/**
+ * The Changes drawer: the collected changes by kind, each to accept or drop, with Review changes
+ * for the pictures' files; Review cloud changes for those only the cloud can take; and the cloud
+ * edits waiting to be written back into files, offered as changes once their pictures' folders
+ * are here, and kept waiting till the review has written them.
+ */
+export const ChangesDrawer = (props: {
+  readonly onCloud: (preview: CloudPreview, sent: readonly Change[]) => void;
+  readonly waiting: ReturnType<typeof useWaiting>;
+}) => {
+  const [changes, store] = useStore((s) => s.changes);
+  const [album] = useStore((s) => s.album);
+  const { cloud } = useCloudChanges();
+  const { waiting, here, away } = props.waiting;
+  const offered = here.filter((c) => !changes.some((x) => x.id === c.id));
   const review = useMutation({
     mutationFn: async (sent: Change[]) => ({
       sent,
@@ -39,18 +90,6 @@ export const ChangesDrawer = (props: {
       ),
     }),
     onSuccess: ({ preview, sent }) => props.onCloud(preview, sent),
-  });
-  const take = useMutation({
-    mutationFn: () =>
-      answer(
-        api["cloud-edit"].waiting.drop.$post({
-          json: { album: album as string, ids: here.map((c) => c.id) },
-        }),
-      ),
-    onSuccess: () => {
-      for (const c of here) store.addChange(c);
-      void waiting.refetch();
-    },
   });
   return (
     <section className="dock-drawer" aria-label="Changes">
@@ -76,24 +115,27 @@ export const ChangesDrawer = (props: {
       {(waiting.data?.length ?? 0) > 0 && (
         <section className="change-kind">
           <h3>Made in the cloud</h3>
-          {here.length > 0 && (
+          {offered.length > 0 && (
             <p className="dock-actions">
               <button
                 type="button"
                 className="btn btn--sm"
-                disabled={take.isPending}
-                onClick={() => take.mutate()}
+                onClick={() => {
+                  for (const c of offered) store.addChange(c);
+                }}
               >
-                Write back {here.length} to files
+                Write back {offered.length} to files
               </button>
             </p>
           )}
-          {(waiting.data?.length ?? 0) > here.length && (
+          {here.length > offered.length && (
             <p className="muted">
-              {(waiting.data?.length ?? 0) - here.length} wait for their folder to be here.
+              {here.length - offered.length} in the review above: they stay waiting till it writes
+              them.
             </p>
           )}
-          {take.error && <p className="problem">{take.error.message}</p>}
+          {away > 0 && <p className="muted">{away} wait for their folder to be here.</p>}
+          {props.waiting.error && <p className="problem">{props.waiting.error.message}</p>}
         </section>
       )}
     </section>

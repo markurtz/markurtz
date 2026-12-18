@@ -19,7 +19,7 @@ import { useStore } from "../store/store.ts";
 import { Tagging, useTagKeys } from "../tags/index.tsx";
 import { leafOf } from "../tags/model.ts";
 import { useSession } from "../tags/session.ts";
-import { ChangesDrawer } from "./Changes.tsx";
+import { ChangesDrawer, useWaiting } from "./Changes.tsx";
 import { CloudReview } from "./CloudReview.tsx";
 import { HistoryDrawer } from "./History.tsx";
 import { JobsDrawer } from "./Jobs.tsx";
@@ -41,6 +41,8 @@ export const Dock = () => {
   const [cloud, setCloud] = useState<{ preview: CloudPreview; sent?: readonly Change[] }>();
   const { taken } = useCloudChanges();
   useTagKeys();
+  // Always on, so cloud edits written by the review leave the waiting list whatever is open.
+  const waiting = useWaiting();
   const moved = useQuery({
     queryKey: ["moved"],
     queryFn: () => answer(api.history.moved.$get()),
@@ -69,7 +71,7 @@ export const Dock = () => {
   };
   return (
     <div className="dock-bar">
-      {open === "changes" && <ChangesDrawer onCloud={toCloud} />}
+      {open === "changes" && <ChangesDrawer onCloud={toCloud} waiting={waiting} />}
       {open === "warnings" && <WarningsDrawer groups={groups} />}
       {open === "jobs" && <JobsDrawer jobs={jobs} />}
       {open === "history" && (
