@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The map view: the place tools across the top, the map filling the middle, and the pictures with
+ * no place in a strip along the foot. Pins waiting in Changes: dashed teal when suggested, amber
+ * when changed by hand; the picked ones filled teal.
+ */
+.map-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+.map-tools .place-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.map-tools p {
+  margin: 0;
+  font-size: 12px;
+}
+.map-box {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+}
+.map-box .map {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
+}
+.map-drawn {
+  position: absolute;
+  z-index: 2;
+  border: 1px dashed var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 12%, transparent);
+  pointer-events: none;
+}
+.pin-mark {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-mark);
+  border-radius: 50%;
+  background: var(--color-ink);
+  cursor: pointer;
+}
+.pin-mark.suggested {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--color-mark) 25%, transparent);
+}
+.pin-mark.changed {
+  border-color: var(--palette-amber-700, #86590a);
+  background: var(--palette-amber-300, #e3b45a);
+}
+.pin-mark.picked {
+  width: 16px;
+  height: 16px;
+  background: var(--color-mark);
+  box-shadow: 0 0 0 2px var(--color-bg);
+  cursor: grab;
+}
+.map-strip {
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--color-line);
+}
+.map-strip h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.map-strip ol {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+.map-strip button {
+  display: block;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: var(--color-surface-sunken);
+  cursor: grab;
+}
+.map-strip button[aria-pressed="true"] {
+  border-color: var(--color-selected);
+}
+.map-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
