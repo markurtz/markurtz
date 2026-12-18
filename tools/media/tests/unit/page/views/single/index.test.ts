@@ -2,25 +2,38 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// One picture alone, with the pictures before and after it.
+// One picture alone: its files as tabs, its neighbors, and the keys that move.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { ANT } from "../../../../helpers/page.ts";
-import { open, tile, useWindow } from "../../../../helpers/window.ts";
+import type { Picture } from "../../../../../src/app/albums/types.ts";
+import { facesOf } from "../../../../../src/page/views/single/index.tsx";
+import { ANT, change, cloudPicture, stack, TRIP_MEDIA } from "../../../../helpers/page.ts";
+import { open, press, pressed, tile, useWindow, win } from "../../../../helpers/window.ts";
 
 useWindow();
+
+/** What Single shows of the picture. */
+const single = (): HTMLElement => document.querySelector(".single") as HTMLElement;
+
+/** Where the picture shown comes from. */
+const shown = (): string | null | undefined =>
+  single().querySelector(".single-picture img")?.getAttribute("src");
+
+/** The name under the picture. */
+const named = (): string | null | undefined => single().querySelector(".single-name")?.textContent;
 
 describe("one picture", { tags: ["smoke"] }, () => {
   test("steps to the pictures before and after, and stops at the first", async () => {
     await open();
     fireEvent.doubleClick(tile("b.jpg"));
-    const single = document.querySelector(".single") as HTMLElement;
-    expect(within(single).getByText("b.jpg")).toBeTruthy();
+    expect(named()).toBe("b.jpg");
+    expect(within(single()).getByText("2 of 7")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "The picture after" }));
-    expect(within(single).getByText("c.jpg")).toBeTruthy();
+    expect(named()).toBe("c.jpg");
     fireEvent.click(screen.getByRole("button", { name: "The picture before" }));
     fireEvent.click(screen.getByRole("button", { name: "The picture before" }));
-    expect(within(single).getByText("a.jpg")).toBeTruthy();
+    expect(named()).toBe("a.jpg");
+    expect(pressed()).toContain("a.jpg");
     expect(screen.getByRole("button", { name: "The picture before" })).toHaveProperty(
       "disabled",
       true,
@@ -34,13 +47,163 @@ describe("one picture", { tags: ["smoke"] }, () => {
     store.setSide("now");
     // On the site now: the pictures not sent yet aren't there.
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "The picture after" })).toBeTruthy(),
-    );
-    expect(screen.getByRole("button", { name: "The picture after" })).toHaveProperty(
-      "disabled",
-      true,
+      expect(screen.getByRole("button", { name: "The picture after" })).toHaveProperty(
+        "disabled",
+        true,
+      ),
     );
     act(() => store.setFilter({ words: "nothing has this" }));
-    expect(document.querySelector(".single")).toBeNull();
+    expect(single()).toBeNull();
+  });
+
+  test("its files are tabs: the export, the RAW, the web copy", async () => {
+    await open();
+    fireEvent.doubleClick(tile("a.jpg"));
+    const tabs = screen.getByRole("tablist", { name: "Files" });
+    expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["Export .jpg", "RAW .CR3", "Web copy"]);
+    expect(shown()).toContain("a.jpg");
+    fireEvent.click(within(tabs).getByRole("tab", { name: "RAW .CR3" }));
+    expect(shown()).toContain("a.CR3");
+    expect(within(tabs).getByRole("tab", { name: "RAW .CR3" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.click(within(tabs).getByRole("tab", { name: "Web copy" }));
+    expect(shown()).toContain("/api/albums/thumb");
+  });
+
+  test("the neighbors strip moves to the one clicked and shows their marks", async () => {
+    const store = await open();
+    act(() => store.addChange(change("1")));
+    fireEvent.doubleClick(tile("c.jpg"));
+    const strip = document.querySelector(".single-strip") as HTMLElement;
+    expect(strip.querySelectorAll(".tile")).toHaveLength(7);
+    expect(strip.querySelector("[data-changed]")?.getAttribute("data-id")).toBe("/pics/trip/a.jpg");
+    fireEvent.click(strip.querySelector('[data-id="/pics/trip/e.jpg"]') as HTMLElement);
+    expect(named()).toBe("e.jpg");
+  });
+});
+
+describe("one picture's keys", { tags: ["sanity"] }, () => {
+  test("arrows move, Page Down moves from a field and keeps its place, Space goes back", async () => {
+    const store = await open();
+    fireEvent.doubleClick(tile("a.jpg"));
+    press("ArrowRight");
+    expect(named()).toBe("b.jpg");
+    press("ArrowLeft");
+    press("ArrowLeft");
+    expect(named()).toBe("a.jpg");
+    press("ArrowRight", { metaKey: true });
+    press("x");
+    expect(named()).toBe("a.jpg");
+    // A field in the right column keeps the cursor as the picture changes.
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "Caption");
+    (document.querySelector(".right") as HTMLElement).append(field);
+    field.focus();
+    fireEvent.keyDown(field, { key: "PageDown" });
+    expect(named()).toBe("b.jpg");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    // An arrow in a field is the field's.
+    fireEvent.keyDown(field, { key: "ArrowRight" });
+    expect(named()).toBe("b.jpg");
+    field.blur();
+    press("PageUp");
+    expect(named()).toBe("a.jpg");
+    press(" ");
+    expect(store.get().view).toBe("gallery");
+  });
+
+  test("the last picture goes no further", async () => {
+    const store = await open();
+    act(() => {
+      store.pick("/pics/trip/f.jpg");
+      store.setView("single");
+    });
+    press("ArrowRight");
+    expect(named()).toBe("f.jpg");
+  });
+});
+
+describe("a picture's faces", { tags: ["sanity"] }, () => {
+  test("a picture alone, a sidecar, a film, a PDF and a file with no kind", () => {
+    const st = stack("clip.mp4", undefined, { files: ["clip.xmp", "notes.pdf", "README"] });
+    const kinds = ["video", "sidecar", "pdf", "other"] as const;
+    const files = st.files.map((f, i) => ({ ...f, kind: kinds[i] as (typeof kinds)[number] }));
+    const p: Picture = { id: st.id, where: "local", facts: st.facts, stack: { ...st, files } };
+    expect(facesOf(p).map((f) => [f.name, f.src !== undefined, f.film === true])).toEqual([
+      ["Film .mp4", true, true],
+      ["Sidecar .xmp", false, false],
+      ["PDF .pdf", true, false],
+      ["File", false, false],
+    ]);
+    const jpg = stack("only.jpg", undefined);
+    expect(facesOf({ id: jpg.id, where: "local", facts: jpg.facts, stack: jpg })[0]?.name).toBe(
+      "Picture .jpg",
+    );
+    const film = cloudPicture(3);
+    const cloudFilm = {
+      ...film,
+      cloud: { ...(film.cloud as NonNullable<Picture["cloud"]>), kind: "video" as const },
+    };
+    expect(facesOf(cloudFilm)).toEqual([expect.objectContaining({ name: "Web copy", film: true })]);
+    const file = {
+      ...film,
+      cloud: { ...(film.cloud as NonNullable<Picture["cloud"]>), kind: "file" as const },
+    };
+    expect(facesOf(file)).toEqual([]);
+  });
+
+  test("a face with no picture says so, and a picture with no face too", async () => {
+    const sidecar = stack("only.xmp", "2024-12-28T08:00:00");
+    const cloudFile = cloudPicture(4, "2024-12-28T08:30:00");
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        pictures: [
+          {
+            id: sidecar.id,
+            where: "local",
+            facts: sidecar.facts,
+            day: "2024-12-28",
+            stack: {
+              ...sidecar,
+              files: [
+                {
+                  ...(sidecar.files[0] as NonNullable<Picture["stack"]>["files"][number]),
+                  kind: "sidecar",
+                },
+              ],
+            },
+          },
+          { ...cloudFile, cloud: { ...cloudFile.cloud, kind: "file" } },
+          ...TRIP_MEDIA.pictures,
+        ],
+      },
+    ];
+    const store = await open();
+    act(() => {
+      store.pick(sidecar.id);
+      store.setView("single");
+    });
+    expect(within(single()).getByText("only.xmp has no picture to show.")).toBeTruthy();
+    press("ArrowRight");
+    expect(within(single()).getByText("This picture has no file to show.")).toBeTruthy();
+  });
+
+  test("a film shows its mark", async () => {
+    const film = cloudPicture(5, "2024-12-28T08:00:00");
+    win.routes["GET /albums/media"] = () => [
+      200,
+      { ...TRIP_MEDIA, pictures: [{ ...film, cloud: { ...film.cloud, kind: "video" } }] },
+    ];
+    const store = await open(null);
+    act(() => store.openAlbum(ANT));
+    act(() => store.setView("single"));
+    await waitFor(() => expect(single().querySelector(".single-picture .tile-film")).toBeTruthy());
   });
 });
