@@ -758,6 +758,27 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     await refused(removeFiles("studio/clients/nobody", ["a.jpg"]), "has no gallery");
   });
 
+  test("by entry, names photos by their ids, which two files of one name can't share", async () => {
+    const d = await party();
+    await send(d);
+    await refused(removeFiles(G, ["p1.jpg"], {}, "entry"), "has no photo p1.jpg");
+    expect(await removeFiles(G, ["p2"], { dryRun: true }, "entry")).toMatchObject({
+      removed: ["p2"],
+    });
+    await expect(removeFiles(G, ["p2"], { confirm: ["p2.jpg"] }, "entry")).rejects.toThrow(
+      "it changed since the preview",
+    );
+    expect(
+      (
+        await previewed(
+          (job) => removeFiles(G, ["p2"], job, "entry"),
+          (preview) => preview.removed,
+        )
+      ).removed,
+    ).toEqual(["p2"]);
+    expect(galleryJson().photos.map((p) => p.id)).toEqual(["p1", "p3"]);
+  });
+
   test("a file that won't delete is left as a stray, for a host check to delete", async () => {
     const d = await party();
     await send(d);
