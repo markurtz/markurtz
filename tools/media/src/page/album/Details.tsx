@@ -3,8 +3,8 @@
 
 /**
  * The album's own parts below its folders: Details (title, one line, cover, order, the album's
- * rule), Links (a client gallery's), and Upkeep (checking the host and filling in its record),
- * each looked at first and run as shown.
+ * rule), Links (a client gallery's), and Upkeep (Fill in for places and times, checking the host
+ * and filling in its record), each looked at first and run as shown.
  *
  * @module
  */
@@ -15,6 +15,7 @@ import { type Album, answer, api } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Section } from "../shared/Section.tsx";
+import { FillIn } from "../places/index.tsx";
 import { Listed, usePreview } from "../sync/jobs.tsx";
 
 /** The fields Details can change, in words: blank leaves one as it is. */
@@ -259,38 +260,41 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
   return (
     <Section id="album.upkeep" title="Upkeep">
       <div className="cloud-actions">
-        <button
-          type="button"
-          className="btn btn--sm"
-          disabled={job.busy}
-          onClick={() =>
-            job.ask(async () => {
-              const kept = await answer(api.hosts.check.$post({ json: { path } }));
-              const { missing, strays, unknown } = kept.check;
-              const deletes = strays.length > 0 && !unknown;
-              return {
-                kept,
-                body: (
-                  <>
-                    <p>
-                      {missing.length
-                        ? `${missing.length} files missing on ${kept.check.host}.`
-                        : "Every file is on the host."}
-                    </p>
-                    {unknown && <p className="callout warn">{unknown}</p>}
-                    <Listed title="Stray files" items={strays} tone="warn" />
-                  </>
-                ),
-                label: deletes ? `Delete ${strays.length} strays` : "Done",
-                danger: deletes,
-                done: deletes ? "Strays deleted" : "Host checked",
-              };
-            })
-          }
-        >
-          Check the host
-        </button>
-        {album.kind !== "gallery" && (
+        <FillIn />
+        {album.kind !== "folder" && (
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={job.busy}
+            onClick={() =>
+              job.ask(async () => {
+                const kept = await answer(api.hosts.check.$post({ json: { path } }));
+                const { missing, strays, unknown } = kept.check;
+                const deletes = strays.length > 0 && !unknown;
+                return {
+                  kept,
+                  body: (
+                    <>
+                      <p>
+                        {missing.length
+                          ? `${missing.length} files missing on ${kept.check.host}.`
+                          : "Every file is on the host."}
+                      </p>
+                      {unknown && <p className="callout warn">{unknown}</p>}
+                      <Listed title="Stray files" items={strays} tone="warn" />
+                    </>
+                  ),
+                  label: deletes ? `Delete ${strays.length} strays` : "Done",
+                  danger: deletes,
+                  done: deletes ? "Strays deleted" : "Host checked",
+                };
+              })
+            }
+          >
+            Check the host
+          </button>
+        )}
+        {album.kind !== "gallery" && album.kind !== "folder" && (
           <button
             type="button"
             className="btn btn--sm"

@@ -33,7 +33,7 @@ import {
 } from "../../sync/send.ts";
 import { albumMedia, type CloudSide } from "../albums/media.ts";
 import { isIn, type Local, routesOf } from "../albums/local.ts";
-import type { AlbumId } from "../albums/types.ts";
+import type { AlbumId, Change, Picture } from "../albums/types.ts";
 import type { Scanner } from "../scan.ts";
 
 /** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
@@ -99,6 +99,8 @@ export interface SyncLine {
    * number, or the client gallery photo's id. Names can repeat in an album; this can't.
    */
   readonly entry?: string;
+  /** A To write back line's cloud edits, in words, such as "alt for IMG_1.jpg". */
+  readonly edits?: readonly string[];
 }
 
 /** What Sync of one album does, in four lists, and each part as the sync works it out. */
@@ -131,6 +133,13 @@ export interface AlbumSyncInput {
    * and takes this run's tag choice, so a picture can be held back that went before.
    */
   readonly force?: boolean | undefined;
+  /**
+   * Pictures with cloud edits waiting to be written back that go in this Sync anyway, by their
+   * entry. The rest are held back: sending their files would put back what the cloud edit changed.
+   */
+  readonly sendWaiting?: readonly string[] | undefined;
+  /** The album's cloud edits waiting to be written back (read by the server, not sent by the page). */
+  readonly waiting?: readonly Change[] | undefined;
 }
 
 /** Every step of a plan as a line, with its local file. */
@@ -181,6 +190,39 @@ export const filesFor = (
   };
 };
 
+/**
+ * The album's pictures with cloud edits waiting to be written back whose files are here: each a
+ * To write back line, with its edits in words. Their files are held out of a Sync unless asked
+ * for, so a Sync never puts back what a cloud edit changed.
+ */
+const waitingHere = (pictures: readonly Picture[], waiting: readonly Change[]): SyncLine[] => {
+  const edits = new Map<string, string[]>();
+  for (const c of waiting) {
+    const entry = c.targets[0]?.ref.cloud?.entry;
+    if (entry !== undefined) edits.set(entry, [...(edits.get(entry) ?? []), c.title]);
+  }
+  return pictures.flatMap((p): SyncLine[] => {
+    const own = p.cloud && p.stack ? edits.get(p.cloud.ref.entry) : undefined;
+    return own && p.cloud && p.stack
+      ? [
+          {
+            name: p.cloud.name,
+            file: p.stack.id,
+            outcome: "edited in the cloud",
+            entry: p.cloud.ref.entry,
+            edits: own,
+          },
+        ]
+      : [];
+  });
+};
+
+/** Every local file of a To write back line's picture. */
+const heldFiles = (pictures: readonly Picture[], line: SyncLine): string[] =>
+  pictures
+    .filter((p) => p.cloud?.ref.entry === line.entry)
+    .flatMap((p) => p.stack?.files.map((f) => f.file) ?? []);
+
 /** The cloud entries of leaving lines. */
 const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
 
@@ -210,7 +252,14 @@ export const planAlbum = async (
     throw new InputError("a Local only folder has no Sync: make it an album, or attach it to one");
   if (!local.albums[album]?.length)
     throw new InputError(`${album} has no folder attached: add one to sync it`);
-  const { files, offline } = filesFor(local, album, input.leave);
+  // What leaves is what the preview marks Leaving, so Sync does what the middle shows.
+  const media = await albumMedia(scanner, local, album, side, { ...job, dryRun: true });
+  const writeBack = waitingHere(media.pictures, input.waiting ?? []);
+  const going = new Set(input.sendWaiting ?? []);
+  const held = writeBack
+    .filter((l) => !going.has(l.entry as string))
+    .flatMap((l) => heldFiles(media.pictures, l));
+  const { files, offline } = filesFor(local, album, [...(input.leave ?? []), ...held]);
   const plan = files.length
     ? await planSync(
         files,
@@ -224,8 +273,6 @@ export const planAlbum = async (
       )
     : undefined;
   const lines = plan?.items.flatMap(linesOf) ?? [];
-  // What leaves is what the preview marks Leaving, so Sync does what the middle shows.
-  const media = await albumMedia(scanner, local, album, side, { ...job, dryRun: true });
   const stay = new Set(input.stay ?? []);
   const remove = media.pictures
     .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.ref.entry))
@@ -247,7 +294,7 @@ export const planAlbum = async (
       send: lines.filter((l) => l.outcome === "new"),
       update: lines.filter((l) => l.outcome !== "new"),
       remove,
-      writeBack: [],
+      writeBack,
       parts: plan?.items.map((p) => (p.kind === "item" ? itemView(p) : galleryView(p))) ?? [],
       offline,
     },
