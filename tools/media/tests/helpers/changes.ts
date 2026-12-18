@@ -11,12 +11,12 @@
 import { waitFor } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { vi } from "vitest";
-import type { Collected } from "../../src/page/api.ts";
+import type { Collected, Picture, Stack } from "../../src/page/api.ts";
 import { ChangesKeeper } from "../../src/page/changes/index.tsx";
 import { ShellContext, type ShellServices } from "../../src/page/shell/context.ts";
 import { Shell } from "../../src/page/shell/Shell.tsx";
 import type { Store } from "../../src/page/store/store.ts";
-import { ANT, showWith, testStore } from "./page.ts";
+import { ANT, showWith, testStore, TRIP_MEDIA } from "./page.ts";
 import { tile, win } from "./window.ts";
 
 /** What the stand-in server keeps of the changes now. */
@@ -60,4 +60,15 @@ export const openKept = async (
   );
   await waitFor(() => tile("a.jpg"));
   return store;
+};
+
+/** Makes the trip's picture of this name one nothing takes, and gives it. */
+export const nothingTakes = (name: string): Picture => {
+  const pictures = [...TRIP_MEDIA.pictures];
+  const at = pictures.findIndex((p) => p.id.endsWith(`/${name}`));
+  const was = pictures[at] as Picture;
+  const now: Picture = { ...was, stack: { ...(was.stack as Stack), standings: [] } };
+  pictures[at] = now;
+  win.routes["GET /albums/media"] = () => [200, { ...TRIP_MEDIA, pictures }];
+  return now;
 };
