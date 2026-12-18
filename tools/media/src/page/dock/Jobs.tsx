@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { answer, api, type JobView } from "./api.ts";
+import { answer, api, type JobView } from "../api.ts";
 
 /** A running job: its title, a bar, how far, what it is on, and Stop. */
 const Running = ({ job }: { readonly job: JobView }) => (
@@ -39,20 +39,12 @@ const Finished = ({ job }: { readonly job: JobView }) => (
   </li>
 );
 
-/**
- * The activity bar along the foot: running jobs with their progress, the last few finished, and
- * the history of changes.
- */
-export const JobTray = (props: {
-  readonly jobs: readonly JobView[];
-  readonly onHistory: () => void;
-}) => {
+/** The Jobs drawer: running work with its progress and Stop, then what finished lately. */
+export const JobsDrawer = (props: { readonly jobs: readonly JobView[] }) => {
   const running = props.jobs.filter((j) => j.state === "running");
-  const finished = props.jobs
-    .filter((j, i, all) => j.state !== "running" && all.findIndex((k) => k.title === j.title) === i)
-    .slice(0, running.length ? 1 : 3);
+  const finished = props.jobs.filter((j) => j.state !== "running").slice(0, 8);
   return (
-    <footer className="tray" aria-label="Activity">
+    <section className="dock-drawer" aria-label="Jobs">
       <ol className="jobs">
         {props.jobs.length === 0 && <li className="muted">Nothing running.</li>}
         {running.map((j) => (
@@ -62,9 +54,6 @@ export const JobTray = (props: {
           <Finished key={j.id} job={j} />
         ))}
       </ol>
-      <button type="button" className="btn btn--ghost btn--sm" onClick={props.onHistory}>
-        History
-      </button>
-    </footer>
+    </section>
   );
 };
