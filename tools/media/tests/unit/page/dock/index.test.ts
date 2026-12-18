@@ -86,7 +86,7 @@ describe("the dock", { tags: ["smoke"] }, () => {
     const listed = screen.getByRole("region", { name: "Changes" });
     expect(within(listed).getByRole("heading", { name: "Who 1" })).toBeTruthy();
     expect(within(listed).getByText("Who: add Ana")).toBeTruthy();
-    fireEvent.click(within(listed).getByRole("button", { name: "Drop" }));
+    fireEvent.click(within(listed).getByRole("button", { name: "Drop Who: add Ana" }));
     expect(store.get().changes).toEqual([]);
     expect(within(listed).getByText("No changes waiting.")).toBeTruthy();
     fireEvent.click(changes);
@@ -224,6 +224,11 @@ describe("the changes", { tags: ["sanity"] }, () => {
       targets: [{ ref: { files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"] } }],
     });
     expect(await within(listed).findByText("· made in the cloud")).toBeTruthy();
+    expect(
+      within(listed).getByText(
+        "Dropping it puts the files' value back on the site at the next Sync.",
+      ),
+    ).toBeTruthy();
     await waitFor(() =>
       expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull(),
     );

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { answer, api, type Local, useMode } from "../api.ts";
+import { answer, api, useMode } from "../api.ts";
+import { pickFolders, useLocal, withLoose } from "../album/local.ts";
 import { lastName } from "../model.ts";
 
 /**
@@ -13,25 +14,20 @@ import { lastName } from "../model.ts";
  */
 export const SettingsTool = () => {
   const queries = useQueryClient();
-  const local = useQuery({ queryKey: ["local"], queryFn: () => answer(api.local.$get()) });
+  const { read: local, save } = useLocal();
   const mode = useMode();
   const [timeline, setTimeline] = useState("");
   const [loose, setLoose] = useState("");
-  const save = useMutation({
-    mutationFn: (next: Local) =>
-      answer(api.local.$put({ json: { local: next, stamp: local.data?.stamp as string } })),
-    onSuccess: (saved) => {
-      queries.setQueryData(["local"], saved);
+  const saved = {
+    onSuccess: () => {
       setTimeline("");
       setLoose("");
     },
-  });
+  };
   const pick = useMutation({
-    mutationFn: () => answer(api["pick-folders"].$post()),
-    onSuccess: ({ paths }) => {
-      const now = local.data?.local;
-      if (now && paths.length)
-        save.mutate({ ...now, loose: [...new Set([...now.loose, ...paths])] });
+    mutationFn: pickFolders,
+    onSuccess: (paths) => {
+      if (paths.length) save.mutate((now) => withLoose(now, paths));
     },
   });
   const dev = useMutation({
@@ -49,10 +45,11 @@ export const SettingsTool = () => {
     (field: "timeline" | "loose", path: string) =>
     (e: FormEvent): void => {
       e.preventDefault();
-      if (now && path.trim()) save.mutate({ ...now, [field]: [...now[field], path.trim()] });
+      if (path.trim())
+        save.mutate((was) => ({ ...was, [field]: [...was[field], path.trim()] }), saved);
     };
   const remove = (field: "timeline" | "loose", path: string): void => {
-    if (now) save.mutate({ ...now, [field]: now[field].filter((p) => p !== path) });
+    save.mutate((was) => ({ ...was, [field]: was[field].filter((p) => p !== path) }));
   };
   return (
     <div className="settings">

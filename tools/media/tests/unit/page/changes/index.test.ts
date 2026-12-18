@@ -107,7 +107,7 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     withChanges({ changes: [suggestion, edit] });
     const store = await openKept(testStore(ANT), createElement(ChangesList));
     const list = await screen.findByText("Town: Ushuaia for a.jpg");
-    expect(within(list.closest("li") as HTMLElement).getByText("Timeline")).toBeTruthy();
+    expect(within(list.closest("li") as HTMLElement).getByText("· Timeline")).toBeTruthy();
     fireEvent.click(
       within(list.closest("li") as HTMLElement).getByRole("button", { name: "Accept" }),
     );
