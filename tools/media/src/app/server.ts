@@ -41,6 +41,7 @@ import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
+import { cloudEditApiOf } from "./cloud-edit/routes.ts";
 import { known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
@@ -265,6 +266,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", editApiOf(ctx))
     .route("/", cloudApiOf(ctx))
     .route("/", syncApiOf(ctx))
+    .route("/", cloudEditApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {

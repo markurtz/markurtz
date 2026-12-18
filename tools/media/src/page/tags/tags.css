@@ -1,0 +1,97 @@
+/* Fast tagging: the tag box, quick tags and paint. */
+.tagging h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.95rem;
+}
+
+.tag-box,
+.quick-tags,
+.paint-tags {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.tag-group ul,
+.tag-recent ul,
+.quick-tags ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 2px 8px;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+}
+
+li.chip {
+  padding: 0;
+}
+
+.chip[data-partial] {
+  border-style: dashed;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--color-accent-fill);
+}
+
+.chip-name,
+.chip-off {
+  padding: 2px 6px;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip-name small {
+  margin-inline-start: 4px;
+  color: var(--color-ink-muted);
+}
+
+.tag-find {
+  position: relative;
+}
+
+.tag-find input {
+  width: 100%;
+}
+
+.tag-find [role="listbox"] {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 7;
+  margin: 2px 0 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.tag-find [role="option"] {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.tag-find [role="option"][aria-selected="true"] {
+  background: var(--color-surface-hover);
+}
+
+.quick-tags li {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}

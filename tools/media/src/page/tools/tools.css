@@ -1,0 +1,48 @@
+/* The tools' drawers: the tag tree, people, hosts and settings. */
+.tag-tree fieldset {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.tag-tree legend {
+  font-weight: 600;
+}
+
+.tag-tree ul,
+.people ul,
+.settings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-tree li,
+.settings li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.people li button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.settings section {
+  margin-block-end: var(--space-4);
+}
+
+.settings form,
+.picture-actions,
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}

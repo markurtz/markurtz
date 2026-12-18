@@ -39,7 +39,7 @@ import { formatOf, makeSheet, planSheet } from "../meta/sheet.ts";
 import type { Change } from "../meta/engine.ts";
 import { type FixInput, fixWith, type FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
-import { type LogEntry, logWrite, markUndone, readLog, undoable, type Wrote } from "./log.ts";
+import { type LogEntry, logWrite, markUndone, undoable, type Wrote } from "./history/log.ts";
 import { foldersOf, readLocal } from "./albums/local.ts";
 import { type AppContext, checked, inFolders } from "./server.ts";
 import {
@@ -300,7 +300,7 @@ export const editApiOf = (ctx: AppContext) => {
     // entry that may have changed records isn't undone here.
     const records = more.after !== undefined && !done.failed.length;
     const entry = done.undo.length
-      ? logWrite(folders(), {
+      ? logWrite(ctx.localFile, {
           title,
           files: done.written,
           undo: done.undo,
@@ -416,7 +416,7 @@ export const editApiOf = (ctx: AppContext) => {
               const done = await write(preview.title, preview.plan, job, {
                 undoes: preview.undoes,
               });
-              if (done.entry) markUndone(folders(), preview.undoes, done.entry.id);
+              if (done.entry) markUndone(ctx.localFile, preview.undoes, done.entry.id);
               return done;
             }
             if (preview.kind === "tags" && preview.records) {
@@ -440,16 +440,8 @@ export const editApiOf = (ctx: AppContext) => {
         return c.json(writtenOf(out.done, out.entry));
       },
     )
-    .get("/log", (c) =>
-      c.json(
-        readLog(folders()).map((e) => {
-          const { undo: _undo, wrote: _wrote, ...shown } = e;
-          return shown;
-        }),
-      ),
-    )
     .post("/log/:id/undo", async (c) => {
-      const entry = undoable(folders(), c.req.param("id"));
+      const entry = undoable(ctx.localFile, c.req.param("id"));
       const title = `Undo: ${entry.title}`;
       const { plan, held } = await ctx.jobs.run(
         `Previewing: ${title}`,

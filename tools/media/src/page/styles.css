@@ -1283,23 +1283,6 @@ ol.history {
   }
 }
 
-/* Sheets: download the folder as a sheet, or apply one back. */
-.sheets {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.sheet-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.sheets label.btn {
-  justify-self: start;
-  cursor: pointer;
-}
-
 /* A button that reads as a line of text, such as a duplicate's. */
 button.link {
   padding: 0;

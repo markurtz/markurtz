@@ -2,48 +2,46 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The Tools menu in the top bar, each tool a side drawer: Tags, Faces, Sheets (for the album's
- * first folder here) and the hosts' upkeep.
+ * The Tools menu in the top bar, each tool a side drawer: Tags (the library's tag tree), People
+ * and releases, Faces, Host upkeep and Settings.
  *
  * @module
  */
 
 import { useState } from "react";
-import { HostDrawer } from "../Cloud.tsx";
-import { FacesPanel } from "../FacesPanel.tsx";
-import { SheetsPanel } from "../SheetsPanel.tsx";
-import { TagsPanel } from "../TagsPanel.tsx";
 import { useShell } from "../shell/context.ts";
 import { Drawer } from "../shared/Overlays.tsx";
-import { useAlbum } from "../store/media.ts";
-import { useStore } from "../store/store.ts";
+import { FacesTool } from "./Faces.tsx";
+import { HostsTool } from "./Hosts.tsx";
+import { SettingsTool } from "./Settings.tsx";
+import { PeopleTool, TagsTool } from "./Tags.tsx";
+import "./tools.css";
 
-/** The tools, by name. */
-type Tool = "tags" | "faces" | "sheets" | "hosts";
+export { PictureActions } from "./PictureActions.tsx";
+
+/** The tools, in the menu's order, with their names. */
+const TOOLS = [
+  ["tags", "Tags"],
+  ["people", "People and releases"],
+  ["faces", "Faces"],
+  ["hosts", "Host upkeep"],
+  ["settings", "Settings"],
+] as const;
+
+/** One tool. */
+type Tool = (typeof TOOLS)[number][0];
 
 export const ToolsMenu = () => {
   const [open, setOpen] = useState<Tool>();
   const [menu, setMenu] = useState(false);
-  const { review, tell } = useShell();
-  const [, store] = useStore((s) => s.filter);
-  const album = useAlbum();
-  const folder = album.data?.attached.find((f) => f.state === "connected")?.path;
+  const { review } = useShell();
   const close = (): void => setOpen(undefined);
-  const item = (tool: Tool, name: string, disabled = false) => (
-    <li>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={disabled}
-        onClick={() => {
-          setMenu(false);
-          setOpen(tool);
-        }}
-      >
-        {name}
-      </button>
-    </li>
-  );
+  /** Opens a previewed write in the review, closing the drawer it came from. */
+  const toReview: typeof review = (preview) => {
+    close();
+    review(preview);
+  };
+  const name = TOOLS.find(([id]) => id === open)?.[1] as string;
   return (
     <div className="tools-menu">
       <button
@@ -57,28 +55,31 @@ export const ToolsMenu = () => {
       </button>
       {menu && (
         <ul role="menu" aria-label="Tools">
-          {item("tags", "Tags")}
-          {item("faces", "Faces")}
-          {item("sheets", "Sheets", folder === undefined)}
-          {item("hosts", "Hosts")}
+          {TOOLS.map(([id, label]) => (
+            <li key={id}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  setOpen(id);
+                }}
+              >
+                {label}
+              </button>
+            </li>
+          ))}
         </ul>
       )}
-      {open === "tags" && (
-        <Drawer label="Tags" onClose={close}>
-          <TagsPanel onPreview={review} onSearch={(words) => store.setFilter({ words })} />
+      {open !== undefined && (
+        <Drawer label={name} onClose={close}>
+          {open === "tags" && <TagsTool onPreview={toReview} />}
+          {open === "people" && <PeopleTool />}
+          {open === "faces" && <FacesTool onPreview={toReview} />}
+          {open === "hosts" && <HostsTool />}
+          {open === "settings" && <SettingsTool />}
         </Drawer>
       )}
-      {open === "faces" && (
-        <Drawer label="Faces" onClose={close}>
-          <FacesPanel onPreview={review} />
-        </Drawer>
-      )}
-      {open === "sheets" && folder !== undefined && (
-        <Drawer label="Sheets" onClose={close}>
-          <SheetsPanel folder={folder} onPreview={review} />
-        </Drawer>
-      )}
-      {open === "hosts" && <HostDrawer onClose={close} onTell={tell} />}
     </div>
   );
 };
