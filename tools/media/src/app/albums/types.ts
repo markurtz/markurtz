@@ -124,6 +124,12 @@ export interface Picture {
   readonly day?: string;
   /** How the next Sync changes it, when it does. */
   readonly mark?: Mark;
+  /**
+   * Its size in pixels as it is shown (turned by its orientation): the local leader's, else the
+   * cloud copy's; none when neither is known. A view keeps each picture's shape by it.
+   */
+  readonly width?: number;
+  readonly height?: number;
   /** Its local files, with where they stand; none for a picture only in the cloud. */
   readonly stack?: Stack;
   /** What the cloud has of it; none for a picture only here. */

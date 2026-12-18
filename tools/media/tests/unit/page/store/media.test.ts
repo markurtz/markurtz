@@ -38,7 +38,7 @@ describe("statuses", { tags: ["smoke"] }, () => {
         "studio/clients/lee",
       ),
     ).toBe("client");
-    expect(statusOf(ALL[5] as Picture, ANT)).toBeUndefined();
+    expect(statusOf(ALL[5] as Picture, "studio/albums/elsewhere")).toBeUndefined();
   });
 });
 
@@ -78,15 +78,33 @@ describe("references", { tags: ["smoke"] }, () => {
 });
 
 describe("what a filter leaves", { tags: ["smoke"] }, () => {
-  test("after sync hides what leaves; on the site now hides what isn't sent", () => {
+  test("after sync shows what will be on the site; on the site now, what has a cloud copy", () => {
     const leaving: Picture = { ...(ALL[0] as Picture), id: "x", mark: "leaving" };
-    expect(shownOf([...ALL, leaving], ANT, NO_FILTER, BY_TIME, "after")).toHaveLength(7);
+    const stand = (id: string, status?: "blocked" | "not selected"): Picture => {
+      const p = ALL[2] as Picture;
+      const stack = p.stack as NonNullable<Picture["stack"]>;
+      return { ...p, id, stack: { ...stack, standings: status ? [{ to: ANT, status }] : [] } };
+    };
+    const held = [stand("blocked", "blocked"), stand("unpicked", "not selected"), stand("none")];
+    const ids = (side: "after" | "now", filter: Partial<typeof NO_FILTER> = {}): string[] =>
+      shownOf([...ALL, leaving, ...held], ANT, { ...NO_FILTER, ...filter }, BY_TIME, side).map(
+        (p) => p.id,
+      );
+    // Those that won't go (blocked, not selected, or with no status here) aren't after it.
+    expect(ids("after")).toHaveLength(ALL.length + 1);
+    expect(ids("after")).toContain("x");
     expect(names(shownOf([...ALL, leaving], ANT, NO_FILTER, BY_TIME, "now"))).toEqual([
       "a.jpg",
       "b.jpg",
       "IMG_9.jpg",
       "a.jpg",
     ]);
+    // A status filter or a pick reaches its pictures on either side.
+    expect(ids("now", { status: "blocked" })).toEqual(["blocked"]);
+    expect(ids("after", { only: ["none"] })).toEqual(["none"]);
+    // A Local only folder, or no album, has no site: everything shows.
+    expect(shownOf(held, "/pics/loose", NO_FILTER, BY_TIME, "now")).toHaveLength(3);
+    expect(shownOf(held, undefined, NO_FILTER, BY_TIME, "after")).toHaveLength(3);
   });
 
   test("by words, where, alt text, status, group, tags and a pick of ids", () => {

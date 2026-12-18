@@ -123,6 +123,9 @@ export interface FileInfo {
   /** Apple's id tying a Live Photo's still to its video. */
   readonly contentId?: string;
   readonly orientation?: number;
+  /** Its size in pixels as it is shown: turned the way its orientation says. */
+  readonly width?: number;
+  readonly height?: number;
   readonly colorSpace?: number;
   readonly profile?: string;
   readonly author?: string;
@@ -153,6 +156,7 @@ export const READ_TAGS = [
   "-IFD0:Make",
   "-IFD0:Model",
   "-IFD0:Orientation",
+  "-Composite:ImageSize",
   "-IFD0:ImageDescription",
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
@@ -376,6 +380,7 @@ export const readRow = (row: Row): Read => {
     ...opt("utc", utc),
     ...opt("contentId", first(row, ["Apple:ContentIdentifier", "Keys:ContentIdentifier"])?.[0]),
     ...opt("orientation", num("IFD0:Orientation")),
+    ...shownSize(text(row["Composite:ImageSize"]), num("IFD0:Orientation")),
     ...opt("colorSpace", num("ExifIFD:ColorSpace")),
     ...opt("profile", text(row["ICC_Profile:ProfileDescription"])),
     ...opt("author", text(row["PDF:Author"])),
@@ -383,6 +388,19 @@ export const readRow = (row: Row): Read => {
     ...opt("faces", facesOf(row)),
   };
   return { info, facts, sources };
+};
+
+/**
+ * A picture's size as it is shown, from exiftool's "width height": an orientation of 5 to 8 turns
+ * it a quarter, so its sides swap. None for a file with no size.
+ */
+export const shownSize = (
+  size: string | undefined,
+  orientation: number | undefined,
+): { width?: number; height?: number } => {
+  const [w, h] = (size ?? "").split(/[ x]/).map(Number);
+  if (!w || !h) return {};
+  return (orientation ?? 1) >= 5 ? { width: h, height: w } : { width: w, height: h };
 };
 
 /** A region as exiftool reads Lightroom's region list, read whole so each name keeps its type. */
