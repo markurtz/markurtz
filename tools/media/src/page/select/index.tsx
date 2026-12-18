@@ -196,7 +196,7 @@ export const ViewTools = () => {
 
 /**
  * Opens a part of the right column for the pictures picked: the column, then the part's fold, then
- * its first field, so Tag, Place and Time go straight to typing.
+ * its first field (a button only where it has none), so Tag, Place and Time go straight to typing.
  */
 const openPart = (store: Store, part: "tags" | "place" | "time"): void => {
   store.fold("shell.right", true);
@@ -204,7 +204,10 @@ const openPart = (store: Store, part: "tags" | "place" | "time"): void => {
   requestAnimationFrame(() => {
     const body = document.getElementById(`fold-panel-${part}`);
     body?.scrollIntoView({ block: "nearest" });
-    body?.querySelector<HTMLElement>("input, textarea, select, button")?.focus();
+    const field =
+      body?.querySelector<HTMLElement>("input, textarea, select") ??
+      body?.querySelector<HTMLElement>("button");
+    field?.focus();
   });
 };
 

@@ -22,6 +22,10 @@ const shown = (): string | null | undefined =>
 /** The name under the picture. */
 const named = (): string | null | undefined => single().querySelector(".single-name")?.textContent;
 
+/** The right column's caption field. */
+const caption = (): HTMLElement =>
+  document.querySelector<HTMLElement>('.right [aria-label="Caption"]') as HTMLElement;
+
 describe("one picture", { tags: ["smoke"] }, () => {
   test("steps to the pictures before and after, and stops at the first", async () => {
     await open();
@@ -164,17 +168,14 @@ describe("one picture's keys", { tags: ["sanity"] }, () => {
     press("x");
     expect(named()).toBe("a.jpg");
     // A field in the right column keeps the cursor as the picture changes.
-    const field = document.createElement("input");
-    field.setAttribute("aria-label", "Caption");
-    (document.querySelector(".right") as HTMLElement).append(field);
-    field.focus();
-    fireEvent.keyDown(field, { key: "PageDown" });
+    caption().focus();
+    fireEvent.keyDown(caption(), { key: "PageDown" });
     expect(named()).toBe("b.jpg");
-    await waitFor(() => expect(document.activeElement).toBe(field));
+    await waitFor(() => expect(document.activeElement).toBe(caption()));
     // An arrow in a field is the field's.
-    fireEvent.keyDown(field, { key: "ArrowRight" });
+    fireEvent.keyDown(caption(), { key: "ArrowRight" });
     expect(named()).toBe("b.jpg");
-    field.blur();
+    caption().blur();
     press("PageUp");
     expect(named()).toBe("a.jpg");
     press(" ");

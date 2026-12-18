@@ -27,6 +27,7 @@ import { MapView } from "../views/map/index.tsx";
 import { SingleView } from "../views/single/index.tsx";
 import { TableView } from "../views/table/index.tsx";
 import { TimelineView } from "../views/timeline/index.tsx";
+import { ChangesKeeper } from "../changes/index.tsx";
 import { ShellContext } from "./context.ts";
 import { useShellKeys } from "./keys.ts";
 import { MiddleBar } from "./MiddleBar.tsx";
@@ -156,6 +157,7 @@ export const Shell = () => {
         />
       )}
       <Toasts toasts={toasts.toasts} onDismiss={toasts.dismiss} />
+      <ChangesKeeper />
     </ShellContext.Provider>
   );
 };

@@ -13,7 +13,6 @@ import { createElement, type ReactElement } from "react";
 import { afterEach, vi } from "vitest";
 import { STALE } from "../../src/app/changes/types.ts";
 import type { Collected, Picture, Stack } from "../../src/page/api.ts";
-import { ChangesKeeper } from "../../src/page/changes/index.tsx";
 import { ShellContext, type ShellServices } from "../../src/page/shell/context.ts";
 import { Shell } from "../../src/page/shell/Shell.tsx";
 import type { Store } from "../../src/page/store/store.ts";
@@ -59,8 +58,8 @@ export const lent = {
 };
 
 /**
- * The window, open on the trip album, with the changes kept on the server, and more parts beside
- * it (lent {@link lent}'s review and toasts).
+ * The window, open on the trip album, with the changes kept on the server (its own keeper reads
+ * and saves them), and more parts beside it (lent {@link lent}'s review and toasts).
  */
 export const openKept = async (
   store: Store = testStore(ANT),
@@ -72,7 +71,6 @@ export const openKept = async (
       ShellContext.Provider,
       { value: { ...lent, jobs: [], writes: 0 } },
       createElement(Shell),
-      createElement(ChangesKeeper),
       ...more,
     ),
   );
