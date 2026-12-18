@@ -32,6 +32,8 @@ import { dayText, label } from "../model.ts";
 import { SourceMark, StatusMark, SyncMark, WHERE_WORDS, WhereMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
+import { PlaceDrawer } from "../places/index.tsx";
+import { TimeDrawer } from "../time/index.tsx";
 import { nameOf, statusOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import "./panel.css";
@@ -454,6 +456,7 @@ const useSeen = (): Seen[] => {
 export const SelectionPanel = () => {
   const seen = useSeen();
   const warnings = useWarnings(seen);
+  const [drawer, setDrawer] = useState<"place" | "time">();
   if (!seen.length) return null;
   const one = seen.length === 1 ? (seen[0] as Seen) : undefined;
   const stack = one?.picture.stack;
@@ -473,9 +476,25 @@ export const SelectionPanel = () => {
       </Section>
       <Section id="panel.place" title="Place">
         {facts(["town", "state", "country", "lat", "lon"])}
+        <button
+          type="button"
+          className="btn btn--sm"
+          title="Find a town or a point, copy and paste a place, or fill places"
+          onClick={() => setDrawer("place")}
+        >
+          Place…
+        </button>
       </Section>
       <Section id="panel.time" title="Time">
         {facts(["taken", "zone"])}
+        <button
+          type="button"
+          className="btn btn--sm"
+          title="Shift times, set a zone, take the zone from the place, or line up cameras"
+          onClick={() => setDrawer("time")}
+        >
+          Time…
+        </button>
       </Section>
       <Section id="panel.words" title="Words">
         <Field seen={seen} fact="title" />
@@ -528,6 +547,8 @@ export const SelectionPanel = () => {
           </ul>
         </Section>
       )}
+      {drawer === "place" && <PlaceDrawer onClose={() => setDrawer(undefined)} />}
+      {drawer === "time" && <TimeDrawer onClose={() => setDrawer(undefined)} />}
     </aside>
   );
 };
