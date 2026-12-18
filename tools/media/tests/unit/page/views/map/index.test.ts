@@ -41,6 +41,12 @@ const openMap = async (): Promise<Store> => {
 const map = () => seen.maps[0] as NonNullable<(typeof seen.maps)[number]>;
 
 /** The pins the map was given last. */
+/** A click on the map at a spot. */
+const click = (lat: number, lng: number) =>
+  act(() =>
+    map().fire("click", { point: { x: 10, y: 20 }, lngLat: { lat, lng }, originalEvent: {} }),
+  );
+
 const pinIds = (): string[] =>
   (
     (map().sources["pins"] as { data: unknown }).data as {
@@ -112,10 +118,6 @@ describe("the map view", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();
     // A click only offers the spot: Cancel lets it go, and nothing is collected.
-    const click = (lat: number, lng: number) =>
-      act(() =>
-        map().fire("click", { point: { x: 10, y: 20 }, lngLat: { lat, lng }, originalEvent: {} }),
-      );
     click(-54.9, -68.1);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();

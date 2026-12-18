@@ -331,9 +331,9 @@ export const MapView = () => {
       <div ref={area} className="map-box">
         <section ref={box} className="map" aria-label="Map" />
         {offer && picked.length > 0 && (
-          <div
+          <dialog
+            open
             className="map-offer"
-            role="dialog"
             aria-label="Put here?"
             style={{ left: offer.x, top: offer.y }}
           >
@@ -354,7 +354,7 @@ export const MapView = () => {
             >
               Cancel
             </button>
-          </div>
+          </dialog>
         )}
         {drawing && (
           <div

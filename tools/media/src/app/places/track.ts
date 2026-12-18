@@ -70,6 +70,9 @@ interface Kept extends Seen {
 export const NO_TRACK: Track = { points: [], zones: [] };
 
 /** A file's size and modified time, or why it can't be read. */
+/** Whole megabytes, for a message. */
+const mb = (n: number): number => Math.floor(n / 1_000_000);
+
 const seenOf = (file: string): Seen => {
   try {
     const s = statSync(file);
@@ -139,8 +142,10 @@ export class Tracks {
   async all(files: readonly string[]): Promise<Track> {
     if (!files.length) return NO_TRACK;
     const tracks: Track[] = [];
-    // One at a time: each may be hundreds of MB.
-    for (const f of files) tracks.push(await this.one(f));
+    for (const f of files) {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time: each may be hundreds of MB
+      tracks.push(await this.one(f));
+    }
     return joinTracks(tracks);
   }
 
@@ -160,7 +165,6 @@ export class Tracks {
    */
   private async read(file: string, seen: Seen): Promise<Track> {
     if (seen.size > this.most) {
-      const mb = (n: number) => Math.floor(n / 1_000_000);
       throw new InputError(
         `the Timeline file ${file} is ${mb(seen.size)} MB, more than the ${mb(this.most)} MB this app can read at once: export a shorter span, or split it`,
       );

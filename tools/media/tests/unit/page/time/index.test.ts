@@ -59,6 +59,18 @@ beforeEach(() => {
 
 afterEach(tidyPage);
 
+/** A suggested time for a picture, as Fill in makes one. */
+const guess = (p: Picture, taken: string) => ({
+  id: `fill:${p.id}`,
+  title: "Time",
+  set: { taken, zone: "-03:00" },
+  add: [],
+  remove: [],
+  targets: [{ ref: { files: p.stack?.files.map((f) => f.file) ?? [] }, was: {} }],
+  source: "suggestion" as const,
+  reason: "Timeline",
+});
+
 describe("the Time tool", { tags: ["smoke"] }, () => {
   test("shifts, with before and after as you type, into Changes", () => {
     const store = testStore(ANT);
@@ -177,16 +189,6 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
 
   test("works from the times before a suggestion, and says so", () => {
     const store = testStore(ANT);
-    const guess = (p: Picture, taken: string) => ({
-      id: `fill:${p.id}`,
-      title: "Time",
-      set: { taken, zone: "-03:00" },
-      add: [],
-      remove: [],
-      targets: [{ ref: { files: p.stack?.files.map((f) => f.file) ?? [] }, was: {} }],
-      source: "suggestion" as const,
-      reason: "Timeline",
-    });
     act(() => {
       store.addChange(guess(a as Picture, "2024-12-24 07:00:00"));
       store.addChange(guess(none as Picture, "2024-12-24 08:00:00"));
