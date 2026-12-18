@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* In view: a line per kind of picture, each a button that picks them. */
+
+.in-view > .muted {
+  margin-block: 0 var(--space-3);
+}
+
+.in-view-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.in-view-lines span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in-view-more {
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-link);
+  font: 500 0.75rem/1.2 var(--font-mono);
+  cursor: pointer;
+}

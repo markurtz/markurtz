@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The middle's finding tools and the selection bar. */
+
+.view-tools-end {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.view-tools input[type="range"] {
+  width: 7rem;
+  accent-color: var(--color-mark);
+}
+
+.chip.held {
+  background: color-mix(in srgb, var(--color-mark) 14%, var(--color-surface));
+  border-color: var(--color-mark);
+}
+
+.selection-bar small {
+  color: var(--color-ink-muted);
+}
+
+.selection-actions,
+.selection-end {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.selection-end {
+  margin-inline-start: auto;
+}
