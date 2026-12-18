@@ -240,11 +240,15 @@ describe("the map view", { tags: ["smoke"] }, () => {
   });
 
   test("a picture with no thumbnail still shows in the strip; none unplaced, no strip", async () => {
+    const x = shot("x.pdf", undefined);
     win.routes["GET /albums/media"] = () => [
       200,
       {
         ...PLACED,
-        pictures: [{ ...shot("x.pdf", undefined), stack: undefined, where: "local" }, a],
+        pictures: [
+          { ...x, stack: { ...(x.stack as NonNullable<Picture["stack"]>), files: [] } },
+          a,
+        ],
       },
     ];
     const store = await open(null);

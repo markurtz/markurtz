@@ -20,7 +20,7 @@ export const shot = (
   more: { camera?: string; zone?: string; lat?: number; lon?: number; town?: string } = {},
   where: Picture["where"] = "local",
 ): Picture => {
-  const p = picture(stack(name, taken), where);
+  const p = picture(stack(name, taken, { standings: [{ to: ANT, status: "ready" }] }), where);
   const st = p.stack as NonNullable<Picture["stack"]>;
   const { camera, ...facts } = more;
   return {

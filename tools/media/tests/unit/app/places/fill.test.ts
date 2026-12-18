@@ -34,21 +34,22 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
     });
     const near = await picture(d, "IMG_0101.jpg", { ...CAMERA, ...time("2024:12:24 08:05:00") });
     const far = await picture(d, "far.jpg", time("2030:01:01 08:00:00"));
+    const farther = await picture(d, "farther.jpg", time("2031:01:01 08:00:00"));
     const filled = await fill(tool, places, {
       kind: "places",
-      targets: [[near], [far]],
+      targets: [[farther], [near], [far]],
       context: [placed],
       track: NO_TRACK,
     });
     expect(filled.suggestions).toEqual([
       {
-        target: 0,
+        target: 1,
         set: expect.objectContaining({ lat: "-54.8", lon: "-68.3", town: "Ushuaia" }),
         was: expect.objectContaining({ lat: "" }),
         reasons: [expect.stringContaining("IMG_0100.jpg")],
       },
     ]);
-    expect(filled.gaps).toEqual([1]);
+    expect(filled.gaps).toEqual([0, 2]);
     expect(filled.conflicts).toEqual([]);
     // Nothing written.
     expect(tagsOf(near, "-GPSLatitude")).not.toHaveProperty("GPS:GPSLatitude");
