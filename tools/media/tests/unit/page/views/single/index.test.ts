@@ -87,6 +87,47 @@ describe("one picture", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("one picture and the selection", { tags: ["sanity"] }, () => {
+  test("with several picked, steps through those, which stay picked", async () => {
+    const store = await open();
+    act(() => {
+      store.pick("/pics/trip/f.jpg");
+      store.select(["/pics/trip/b.jpg", "/pics/trip/d.jpg", "/pics/trip/e.jpg"]);
+      store.setView("single");
+    });
+    // The keyboard was on a picture not picked: Single opens on the first picked.
+    expect(named()).toBe("b.jpg");
+    expect(within(single()).getByText("1 of 3 picked")).toBeTruthy();
+    press("ArrowRight");
+    expect(named()).toBe("d.jpg");
+    fireEvent.click(single().querySelector('[data-id="/pics/trip/e.jpg"]') as HTMLElement);
+    expect(named()).toBe("e.jpg");
+    expect(store.get().selected.size).toBe(3);
+    expect(single().querySelectorAll(".single-strip .tile[aria-pressed=true]")).toHaveLength(3);
+  });
+
+  test("with one picked but hidden, the picture shown becomes the one picked", async () => {
+    const store = await open();
+    act(() => {
+      store.pick("/pics/trip/f.jpg");
+      store.setFilter({ words: "a.jpg" });
+      store.setView("single");
+    });
+    expect(named()).toBe("a.jpg");
+    expect([...store.get().selected]).toEqual(["/pics/trip/a.jpg"]);
+  });
+
+  test("the arrow buttons keep their own focus", async () => {
+    await open();
+    fireEvent.doubleClick(tile("a.jpg"));
+    const after = screen.getByRole("button", { name: "The picture after" });
+    after.focus();
+    fireEvent.click(after);
+    expect(named()).toBe("b.jpg");
+    expect(document.activeElement).toBe(after);
+  });
+});
+
 describe("one picture's keys", { tags: ["sanity"] }, () => {
   test("arrows move, Page Down moves from a field and keeps its place, Space goes back", async () => {
     const store = await open();
