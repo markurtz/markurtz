@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
@@ -166,5 +167,19 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(((await stale.json()) as { error: string }).error).toContain("changed since");
     // A file read by any route is checked too.
     expect((await ask("/local", { method: "PUT", body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("a film's address", { tags: ["smoke"] }, () => {
+  test("from the media host, or none where this machine names no host", () => {
+    const host = { url: (key: string) => `https://media.test/${key}` } as Storage;
+    expect(filmUrlOf({ media: () => host })?.("a/b.mp4")).toBe("https://media.test/a/b.mp4");
+    expect(
+      filmUrlOf({
+        media: () => {
+          throw new Error("PUBLIC_MEDIA_BASE is not set");
+        },
+      }),
+    ).toBeUndefined();
   });
 });

@@ -26,6 +26,9 @@ export const useHoldKeys = (): void => {
   }, []);
 };
 
+/** Whether a dialog or drawer is open: the one rule every part's keys wait by. */
+export const held = (): boolean => holding > 0;
+
 /** Whether a key press is typing into a field. */
 export const typing = (e: KeyboardEvent): boolean =>
   e.target instanceof HTMLElement &&
@@ -41,7 +44,7 @@ const viewOf = (e: KeyboardEvent) =>
 export const useShellKeys = (store: Store, blocked: boolean, onHelp: () => void): void => {
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
-      if (blocked || holding > 0) return;
+      if (blocked || held()) return;
       // In a field, ⌥ and a digit types a sign, so it never picks a view there.
       const view = typing(e) ? undefined : viewOf(e);
       if (view) {

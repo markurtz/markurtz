@@ -47,7 +47,9 @@ export const Tile = (props: {
   const p = props.picture;
   const src = pictureThumb(p);
   const ratio = p.width && p.height ? p.width / p.height : 1;
-  const film = p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video";
+  // A 360 camera's own film shows as a film too, though only its export can be sent.
+  const lead = p.stack?.files[0]?.kind;
+  const film = p.cloud?.kind === "video" || lead === "video" || lead === "source";
   return (
     <button
       type="button"

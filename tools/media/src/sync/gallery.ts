@@ -748,6 +748,12 @@ export interface PhotosRemoved {
 }
 
 /**
+ * How removal words name files: by file name (or an item's number), or by the cloud's own entry
+ * (a gallery photo's id, an item file's number), which two files of one name can't share.
+ */
+export type RemoveBy = "name" | "entry";
+
+/**
  * Takes named photos out of a gallery: the zip, which held them, goes first, then they leave
  * gallery.json, then their files go at once (a client's photos never wait for a clean-up). A
  * file that fails to go is a stray from then on, which a host check deletes. Their ids are kept
@@ -759,6 +765,7 @@ export const removePhotos = async (
   path: string,
   names: readonly string[],
   job: Job = {},
+  by: RemoveBy = "name",
 ): Promise<PhotosRemoved> => {
   const client = clientFromEnv(job.dev === true);
   const id = path.slice(path.lastIndexOf("/") + 1);
@@ -770,7 +777,10 @@ export const removePhotos = async (
   const gone = [
     ...new Set(
       names.map((w) => {
-        const p = gallery.photos.find((x) => x.file.toLowerCase() === w.toLowerCase());
+        const p =
+          by === "entry"
+            ? gallery.photos.find((x) => x.id === w)
+            : gallery.photos.find((x) => x.file.toLowerCase() === w.toLowerCase());
         if (!p) throw new InputError(`${path} has no photo ${w}`);
         return p;
       }),
@@ -780,13 +790,13 @@ export const removePhotos = async (
     throw new InputError(`that is every photo in ${path}: remove the whole gallery instead`);
   const result = (written: boolean): PhotosRemoved => ({
     path,
-    removed: gone.map((p) => p.file),
+    removed: gone.map((p) => (by === "entry" ? p.id : p.file)),
     written,
   });
   if (job.dryRun === true) return result(false);
   confirmed(
     job,
-    gone.map((p) => p.file),
+    gone.map((p) => (by === "entry" ? p.id : p.file)),
     true,
   );
   const out = new Set(gone.map((p) => p.id));

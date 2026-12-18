@@ -15,8 +15,8 @@ import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
-import { type Fact, type Facts, has, same } from "../meta/facts.ts";
-import { gather, kindOf, type Kind } from "../meta/files.ts";
+import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
+import { gather, kindOf, type Kind, NEEDS_EXPORT } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
 import type { Gazetteer } from "../meta/places.ts";
@@ -25,7 +25,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, partOf } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
-import { NO_ROUTES, type Routes } from "../sync/settings.ts";
+import { NO_ROUTES, type Route, type Routes } from "../sync/settings.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
 import { type Absent, type Sources, type Standing, standingsOf } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
@@ -212,6 +212,20 @@ const stackOf = (
   };
 };
 
+/**
+ * A camera's own file (a 360 film) as a stack of its own: shown, blocked everywhere it would go
+ * until it has an export, and never sent as it is.
+ */
+export const sourceStack = (folder: string, file: string, routes: readonly Route[]): Stack => ({
+  id: file,
+  files: [{ file, kind: "source", name: relative(folder, file) }],
+  why: [],
+  facts: noFacts(),
+  sources: {},
+  standings: routes.map((r) => ({ to: r.item, status: "blocked", why: [NEEDS_EXPORT] })),
+  alone: NEEDS_EXPORT,
+});
+
 /** Whether a path is a folder or in it. */
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
@@ -301,24 +315,27 @@ export const scanFolder = async (
       pruneThumbs(dir, own);
     }
   }
-  const stacks = units
-    .map((u) =>
+  const stacks = [
+    ...units.map((u) =>
       stackOf(
         folder,
         u,
         standings.get(u.members[0]?.info.file ?? "") ?? [],
         u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
       ),
-    )
-    .toSorted(
-      (a, b) =>
-        Number(!a.facts.taken) - Number(!b.facts.taken) ||
-        (a.facts.taken ?? "").localeCompare(b.facts.taken ?? "") ||
-        a.id.localeCompare(b.id),
-    );
+    ),
+    ...skipped
+      .filter((f) => kindOf(f) === "source" && isIn(f, folder))
+      .map((f) => sourceStack(folder, f, routes(dirname(f)))),
+  ].toSorted(
+    (a, b) =>
+      Number(!a.facts.taken) - Number(!b.facts.taken) ||
+      (a.facts.taken ?? "").localeCompare(b.facts.taken ?? "") ||
+      a.id.localeCompare(b.id),
+  );
   for (const st of stacks) if (st.alone) problems.push(`${st.files[0]?.name}: ${st.alone}`);
   const kept = skipped
-    .filter((f) => kindOf(f) !== "other" && isIn(f, folder))
+    .filter((f) => kindOf(f) !== "other" && kindOf(f) !== "source" && isIn(f, folder))
     .map((f) => `${relative(folder, f)}: exiftool could not read it`);
   const unsure = paired.unsure;
   const duplicates = [...prints]
