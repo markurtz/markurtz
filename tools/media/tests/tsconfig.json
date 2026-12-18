@@ -11,6 +11,7 @@
     "helpers/page.ts",
     "helpers/window.ts",
     "helpers/albums.ts",
+    "helpers/places.ts",
     "../src/page"
   ]
 }

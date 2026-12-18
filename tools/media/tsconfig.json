@@ -7,6 +7,7 @@
     "tests/unit/page",
     "tests/helpers/page.ts",
     "tests/helpers/window.ts",
-    "tests/helpers/albums.ts"
+    "tests/helpers/albums.ts",
+    "tests/helpers/places.ts"
   ]
 }
