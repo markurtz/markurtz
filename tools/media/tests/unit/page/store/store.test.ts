@@ -43,7 +43,7 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(createStore().get().view).toBe("gallery");
   });
 
-  test("keeps the album, view, side, size, grouping, folds and changes, and reads them back", () => {
+  test("keeps the album, view, side, size, grouping and folds, and reads them back", () => {
     const kept = storage();
     const store = createStore(kept);
     store.openAlbum("studio/albums/x");
@@ -62,10 +62,10 @@ describe("the store", { tags: ["smoke"] }, () => {
       size: 480,
       grouping: "scene",
       folded: { "album.folders": true },
-      changes: [{ id: "c" }],
     });
-    // The selection and focus aren't kept.
+    // The selection, focus and changes aren't kept: the server keeps the changes.
     expect(again.selected.size).toBe(0);
+    expect(again.changes).toEqual([]);
     expect(again.focus).toBeUndefined();
     // Anything odd is left out.
     const odd = storage({
@@ -85,7 +85,7 @@ describe("the store", { tags: ["smoke"] }, () => {
     ).toBe("none");
   });
 
-  test("leaves out a kept size it can't show and kept changes that aren't right", () => {
+  test("leaves out a kept size it can't show, and changes kept by an older page", () => {
     const kept = storage({
       [KEPT]: JSON.stringify({
         size: 9000,
@@ -94,7 +94,7 @@ describe("the store", { tags: ["smoke"] }, () => {
     });
     const store = createStore(kept);
     expect(store.get().size).toBe(480);
-    expect(store.get().changes.map((c) => c.id)).toEqual(["ok"]);
+    expect(store.get().changes).toEqual([]);
   });
 
   test("writes only what is kept, when it changes, and works on when storage refuses", () => {

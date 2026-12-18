@@ -57,19 +57,14 @@ describe("picking", { tags: ["smoke"] }, () => {
     const store = await open();
     act(() => store.fold("shell.right", false));
     fireEvent.click(tile("a.jpg"));
-    const part = document.createElement("div");
-    part.id = "fold-panel-place";
-    const field = document.createElement("input");
-    part.append(field);
-    document.body.append(part);
     fireEvent.click(within(bar()).getByRole("button", { name: "Place" }));
     expect(store.get().folded["shell.right"]).toBeUndefined();
-    await waitFor(() => expect(document.activeElement).toBe(field));
+    await waitFor(() => expect(document.activeElement?.closest("#fold-panel-place")).toBeTruthy());
+    expect(document.activeElement?.tagName).not.toBe("BUTTON");
     act(() => store.fold("panel.tags", false));
     fireEvent.click(within(bar()).getByRole("button", { name: "Tag" }));
     fireEvent.click(within(bar()).getByRole("button", { name: "Time" }));
     expect(store.get().folded["panel.tags"]).toBeUndefined();
-    part.remove();
   });
 });
 

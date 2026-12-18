@@ -59,12 +59,7 @@ describe("keeping the changes", { tags: ["smoke"] }, () => {
     win.routes["PUT /changes"] = () => [500, { error: "disk full" }];
     const store = await openKept();
     act(() => store.addChange(change("x")));
-    await waitFor(() =>
-      expect(lent.tell).toHaveBeenCalledWith({
-        text: "The changes can't be kept: disk full",
-        tone: "problem",
-      }),
-    );
+    expect(await screen.findByText("The changes can't be kept: disk full")).toBeTruthy();
     expect(store.get().changes).toHaveLength(1);
   });
 
@@ -222,12 +217,11 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
     withChanges();
     win.routes["GET /changes"] = () => [400, { error: "changes.json: Unexpected token" }];
     await openKept();
-    await waitFor(() =>
-      expect(lent.tell).toHaveBeenCalledWith({
-        text: "The changes kept on this computer can't be read, so none are kept now: changes.json: Unexpected token",
-        tone: "problem",
-      }),
-    );
+    expect(
+      await screen.findByText(
+        "The changes kept on this computer can't be read, so none are kept now: changes.json: Unexpected token",
+      ),
+    ).toBeTruthy();
   });
 });
 

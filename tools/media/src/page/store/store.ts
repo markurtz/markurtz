@@ -6,7 +6,8 @@
  * what is folded, and the changes collected for the one review. Every part of the window reads it
  * with {@link useStore} and changes it through its actions, so the five views, the selection panel
  * and the album column always agree. What should outlast a reload (the album, view, folds, size,
- * grouping, the side shown and the collected changes) is kept in the browser's local storage.
+ * grouping and the side shown) is kept in the browser's local storage; the collected changes are
+ * kept on this computer by the server, not here.
  *
  * @module
  */
@@ -116,22 +117,10 @@ const keptOf = (s: State) => ({
   size: s.size,
   grouping: s.grouping,
   folded: s.folded,
-  changes: s.changes,
 });
 
 /** A tile height the gallery can show. */
 const clamp = (size: number): number => Math.max(80, Math.min(480, Math.round(size)));
-
-/** Whether something kept looks like a change, so a stale or broken one is left out. */
-const isChange = (c: unknown): c is Change =>
-  typeof c === "object" &&
-  c !== null &&
-  typeof (c as Change).id === "string" &&
-  typeof (c as Change).title === "string" &&
-  Array.isArray((c as Change).targets) &&
-  Array.isArray((c as Change).add) &&
-  Array.isArray((c as Change).remove) &&
-  typeof (c as Change).set === "object";
 
 /** Whether anything kept differs between two states. */
 const keptChanged = (a: State, b: State): boolean =>
@@ -140,8 +129,7 @@ const keptChanged = (a: State, b: State): boolean =>
   a.side !== b.side ||
   a.size !== b.size ||
   a.grouping !== b.grouping ||
-  a.folded !== b.folded ||
-  a.changes !== b.changes;
+  a.folded !== b.folded;
 
 /** The state a launch starts from: the first one, with what was kept. */
 const startOf = (kept: Storage | null): State => {
@@ -155,7 +143,6 @@ const startOf = (kept: Storage | null): State => {
       ...(typeof got.size === "number" ? { size: clamp(got.size) } : {}),
       ...(got.grouping === "scene" || got.grouping === "none" ? { grouping: got.grouping } : {}),
       ...(got.folded && typeof got.folded === "object" ? { folded: got.folded } : {}),
-      ...(Array.isArray(got.changes) ? { changes: got.changes.filter(isChange) } : {}),
     };
   } catch {
     return FIRST;
