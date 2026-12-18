@@ -217,13 +217,19 @@ describe("the albums", { tags: ["smoke"] }, () => {
       item("project", "done", "---\nyear: 2025\norder: 1\n---\n"),
       item("project", "making", "---\nyear: 2019\norder: 9\nbadge: In progress\n---\n"),
       // Recipes by course, newest first in each; an unknown course after the known ones.
+      // Within a course: no group first, then by group, then newest first.
       item("recipe", "cake", "---\nyear: 2025\ncourse: dessert\n---\n"),
-      item("recipe", "stew", "---\nyear: 2020\ncourse: main\n---\n"),
-      item("recipe", "roast", "---\nyear: 2024\ncourse: main\n---\n"),
+      item("recipe", "stew", "---\nyear: 2026\ncourse: main\ngroup: beef\n---\n"),
+      item("recipe", "roast", "---\nyear: 2024\ncourse: main\ngroup: chicken\n---\n"),
+      item("recipe", "plain", "---\nyear: 2019\ncourse: main\n---\n"),
+      item("recipe", "mystery", "---\nyear: 2026\ncourse: main\ngroup: snack\n---\n"),
       item("recipe", "odd", "---\nyear: 2026\ncourse: snack\n---\n"),
       // Posts newest first.
       item("post", "older", "date: 2020-01-02\n"),
       item("post", "newer", "date: 2024-05-06\n"),
+      // One day's posts go by file name, last first.
+      item("post", "same-a", "date: 2022-01-01\n"),
+      item("post", "same-b", "date: 2022-01-01\n"),
       // Papers before talks, each newest first.
       item("talk", "talk", "year: 2026\norder: 1\n"),
       item("paper", "paper", "year: 2020\norder: 1\n"),
@@ -246,11 +252,15 @@ describe("the albums", { tags: ["smoke"] }, () => {
       "a",
       "making",
       "done",
+      "plain",
       "roast",
       "stew",
+      "mystery",
       "cake",
       "odd",
       "newer",
+      "same-b",
+      "same-a",
       "older",
       "paper",
       "talk",

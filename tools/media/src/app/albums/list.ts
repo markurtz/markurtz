@@ -114,12 +114,25 @@ const galleryRow = async (
 /** The badges of a project still being made, which the site lists first, as In the works. */
 const IN_THE_WORKS = new Set(["In progress", "Coming soon"]);
 
-/** The recipe courses in the site's order (src/content/labels.yaml). */
-const coursesOf = (): readonly string[] => {
+/** The recipe courses and groups in the site's order (src/content/labels.yaml). */
+interface RecipeLabels {
+  readonly course: readonly string[];
+  readonly group: readonly string[];
+}
+
+/** A list of words from a labels file's value; none when it isn't one. */
+const wordsIn = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+
+/** A value's place in a list of labels; past the end when it isn't there. */
+const rankIn = (list: readonly string[], value: unknown): number =>
+  list.includes(String(value)) ? list.indexOf(String(value)) : list.length;
+
+/** The recipe courses and groups in the site's order. */
+const recipeLabelsOf = (): RecipeLabels => {
   const file = join(contentDir(), "labels.yaml");
   const labels: unknown = existsSync(file) ? parse(readFileSync(file, "utf8")) : undefined;
-  const course = (labels as { recipes?: { course?: unknown } } | undefined)?.recipes?.course;
-  return Array.isArray(course) ? course.map(String) : [];
+  const own = (labels as { recipes?: Record<string, unknown> } | undefined)?.recipes;
+  return { course: wordsIn(own?.["course"]), group: wordsIn(own?.["group"]) };
 };
 
 /** A number from a fact, or the fallback when it has none. */
@@ -129,17 +142,19 @@ const numberOf = (value: unknown, fallback: number): number =>
 /**
  * Where a row sits in its section as the site lists it by default, lowest first: albums,
  * projects, papers and talks newest year first, then by their files' `order` (projects still
- * being made first); recipes by course, newest first in each; posts newest first; client
+ * being made first); recipes by course, then group, newest first in each; posts newest first
+ * (one day's by file name, last first); client
  * galleries newest first. A row whose file can't be read goes last.
  */
-const siteKey = (row: AlbumRow, file: string | undefined, courses: readonly string[]): number[] => {
+const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels): number[] => {
   const facts = file && existsSync(file) ? readFacts(file) : undefined;
   const year = numberOf(facts?.["year"], Number(row.year ?? 0));
   if (!facts) return [Number.MAX_SAFE_INTEGER, -year];
   switch (row.kind) {
     case "recipe": {
-      const course = courses.indexOf(String(facts["course"]));
-      return [course === -1 ? courses.length : course, -year];
+      // In a course, those with no group first, then by group, as the Recipes page's rail.
+      const group = facts["group"] === undefined ? -1 : rankIn(labels.group, facts["group"]);
+      return [rankIn(labels.course, facts["course"]), group, -year];
     }
     case "post":
       return [-(Date.parse(String(facts["date"])) || 0)];
@@ -155,11 +170,11 @@ const kindRank = (row: AlbumRow): number => (row.kind === "talk" ? 1 : 0);
 
 /** Rows in the drop-down's order: by section, then as the site lists each by default. */
 const ordered = (rows: readonly AlbumRow[], files: ReadonlyMap<string, string>): AlbumRow[] => {
-  const courses = coursesOf();
+  const labels = recipeLabelsOf();
   const keys = new Map(
     rows.map((r) => [
       r.id,
-      r.kind === "gallery" ? [-Number(r.year ?? 0)] : siteKey(r, files.get(r.id), courses),
+      r.kind === "gallery" ? [-Number(r.year ?? 0)] : siteKey(r, files.get(r.id), labels),
     ]),
   );
   const byKey = (a: AlbumRow, b: AlbumRow): number => {
@@ -173,6 +188,7 @@ const ordered = (rows: readonly AlbumRow[], files: ReadonlyMap<string, string>):
       SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) ||
       kindRank(a) - kindRank(b) ||
       byKey(a, b) ||
+      (a.kind === "post" ? (files.get(b.id) ?? "").localeCompare(files.get(a.id) ?? "") : 0) ||
       a.title.localeCompare(b.title),
   );
 };
