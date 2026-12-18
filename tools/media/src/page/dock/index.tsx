@@ -11,14 +11,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { answer, api, type CloudPreview } from "../api.ts";
+import { answer, api, type Change, type CloudPreview } from "../api.ts";
+import { useCloudChanges } from "../changes/index.tsx";
 import { useShell } from "../shell/context.ts";
 import { useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { Tagging, useTagKeys } from "../tags/index.tsx";
 import { leafOf } from "../tags/model.ts";
 import { useSession } from "../tags/session.ts";
-import { afterCloud, ChangesDrawer, cloudPart } from "./Changes.tsx";
+import { ChangesDrawer } from "./Changes.tsx";
 import { CloudReview } from "./CloudReview.tsx";
 import { HistoryDrawer } from "./History.tsx";
 import { JobsDrawer } from "./Jobs.tsx";
@@ -31,13 +32,14 @@ type Drawer = "changes" | "warnings" | "jobs" | "history" | "tags";
 
 export const Dock = () => {
   const { jobs, review } = useShell();
-  const [changes, store] = useStore((s) => s.changes);
+  const [changes] = useStore((s) => s.changes);
   const [album] = useStore((s) => s.album);
   const media = useMedia();
   const [painting, session] = useSession((s) => s.painting);
   const [palette] = useSession((s) => s.palette);
   const [open, setOpen] = useState<Drawer>();
-  const [cloud, setCloud] = useState<{ preview: CloudPreview; collected: boolean }>();
+  const [cloud, setCloud] = useState<{ preview: CloudPreview; sent?: readonly Change[] }>();
+  const { taken } = useCloudChanges();
   useTagKeys();
   const moved = useQuery({
     queryKey: ["moved"],
@@ -61,13 +63,13 @@ export const Dock = () => {
     </button>
   );
   /** Opens a cloud review, closing the drawer it came from. */
-  const toCloud = (preview: CloudPreview, collected = false): void => {
+  const toCloud = (preview: CloudPreview, sent?: readonly Change[]): void => {
     setOpen(undefined);
-    setCloud({ preview, collected });
+    setCloud(sent ? { preview, sent } : { preview });
   };
   return (
     <div className="dock-bar">
-      {open === "changes" && <ChangesDrawer onCloud={(preview) => toCloud(preview, true)} />}
+      {open === "changes" && <ChangesDrawer onCloud={toCloud} />}
       {open === "warnings" && <WarningsDrawer groups={groups} />}
       {open === "jobs" && <JobsDrawer jobs={jobs} />}
       {open === "history" && (
@@ -107,13 +109,8 @@ export const Dock = () => {
           preview={cloud.preview}
           onClose={() => setCloud(undefined)}
           onWritten={() => {
-            // The changes it wrote leave the list: those only the cloud had, whole.
-            if (cloud.collected)
-              for (const c of changes.filter((x) => cloudPart(x, album))) {
-                const [kept] = afterCloud([c], album);
-                if (kept) store.addChange(kept);
-                else store.dropChange(c.id);
-              }
+            // The changes it was sent leave the list, for the pictures it wrote; the rest stay.
+            if (cloud.sent) taken(cloud.sent);
           }}
         />
       )}

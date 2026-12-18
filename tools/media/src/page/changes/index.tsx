@@ -24,13 +24,14 @@ import {
 } from "../api.ts";
 import { MADE_IN_CLOUD } from "../../app/albums/types.ts";
 import { STALE } from "../../app/changes/types.ts";
-import { afterCloud, cloudPart } from "../dock/Changes.tsx";
 import { CloudReview } from "../dock/CloudReview.tsx";
 import { SOURCE_WORDS } from "../shared/marks.tsx";
 import { useShell } from "../shell/context.ts";
 import { nameOf, refersTo, refOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import {
+  afterCloud,
+  cloudPart,
   conflictsOf,
   done,
   factName,
@@ -216,19 +217,48 @@ export const useVerdicts = () => {
 };
 
 /**
+ * The changes a cloud review can take: the ready ones, each cut to its pictures only the cloud has
+ * in this album, so a change waiting for a verdict or held back for a bad value is never sent; and
+ * what to do once the review wrote them, which takes out only what was sent.
+ */
+export const useCloudChanges = (): {
+  readonly cloud: Change[];
+  readonly taken: (sent: readonly Change[]) => void;
+} => {
+  const [changes, store] = useStore((s) => s.changes);
+  const [album] = useStore((s) => s.album);
+  const { verdicts } = useKept();
+  const media = useMedia();
+  const ready = reviewPlan({ changes, verdicts }, media.data?.pictures ?? []).changes;
+  return {
+    cloud: ready.flatMap((c) => cloudPart(c, album) ?? []),
+    taken: (sent) => {
+      const now = store.get().changes;
+      const left = afterCloud(now, sent);
+      for (const c of now) {
+        if (!sent.some((s) => s.id === c.id)) continue;
+        const kept = left.find((x) => x.id === c.id);
+        if (kept) store.addChange(kept);
+        else store.dropChange(c.id);
+      }
+    },
+  };
+};
+
+/**
  * Review changes: previews every ready change on the pictures' files in the one review, which
  * writes them together. Pictures only the cloud has go to the cloud review instead: at once when no
  * file is changed, or on the next Review changes once the files' review is written.
  */
 export const ReviewChanges = () => {
-  const [changes, store] = useStore((s) => s.changes);
+  const [changes] = useStore((s) => s.changes);
   const [album] = useStore((s) => s.album);
   const { verdicts } = useKept();
   const media = useMedia();
   const { review, tell } = useShell();
-  const [cloudShown, setCloudShown] = useState<CloudPreview>();
+  const { cloud, taken } = useCloudChanges();
+  const [cloudShown, setCloudShown] = useState<{ preview: CloudPreview; sent: Change[] }>();
   const plan = reviewPlan({ changes, verdicts }, media.data?.pictures ?? []);
-  const cloud = plan.changes.flatMap((c) => cloudPart(c, album) ?? []);
   const preview = useMutation({
     mutationFn: () => {
       const n = plan.edits.length;
@@ -245,12 +275,14 @@ export const ReviewChanges = () => {
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
   const cloudPreview = useMutation({
-    mutationFn: () =>
-      answer(
+    mutationFn: async (sent: Change[]) => ({
+      sent,
+      preview: await answer(
         api["cloud-edit"].preview.$post({
-          json: { album: album as string, changes: cloud as never },
+          json: { album: album as string, changes: sent as never },
         }),
       ),
+    }),
     onSuccess: setCloudShown,
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
@@ -268,15 +300,7 @@ export const ReviewChanges = () => {
           text: `${plan.cloud.length} ${plan.cloud.length === 1 ? "picture is" : "pictures are"} only in the cloud: Review changes again for ${plan.cloud.length === 1 ? "it" : "them"} once the files are written.`,
         });
       preview.mutate();
-    } else if (cloud.length) cloudPreview.mutate();
-  };
-  /** The changes the cloud review wrote leave the list, or keep only their other pictures. */
-  const written = (): void => {
-    for (const c of store.get().changes.filter((x) => cloudPart(x, album))) {
-      const [left] = afterCloud([c], album);
-      if (left) store.addChange(left);
-      else store.dropChange(c.id);
-    }
+    } else if (cloud.length) cloudPreview.mutate(cloud);
   };
   return (
     <>
@@ -292,10 +316,10 @@ export const ReviewChanges = () => {
       </button>
       {cloudShown && (
         <CloudReview
-          key={cloudShown.id}
-          preview={cloudShown}
+          key={cloudShown.preview.id}
+          preview={cloudShown.preview}
           onClose={() => setCloudShown(undefined)}
-          onWritten={written}
+          onWritten={() => taken(cloudShown.sent)}
         />
       )}
     </>
