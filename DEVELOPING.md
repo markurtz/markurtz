@@ -231,7 +231,7 @@ Run a fix, or set tags, place, time and words on the files you pick, in the medi
 
 2. **Fill the gaps** ([Fix the facts in your files](#fix-the-facts-in-your-files)). A sync holds back an item with a picture that has no time, zone, place or alt text, and lists what each lacks.
 
-3. **Send them**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A folder's `.media.yaml` can say which items its files go to (`to`, each with its own select rule) and which files it skips (`skip`).
+3. **Send them**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. In the app, attach each folder to the albums its files go to, each with its own select rule and the files it skips.
 
    Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item, the folder's settings or the run say otherwise (by stars, color label or keywords, or every file). The default rule is in `tools/media/select.yaml`.
 

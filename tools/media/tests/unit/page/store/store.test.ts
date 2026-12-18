@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The shared store: what it starts from, every action, what it keeps, and its hooks.
+import { act, render, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { describe, expect, test, vi } from "vitest";
+import {
+  createStore,
+  FIRST,
+  KEPT,
+  NO_FILTER,
+  type Store,
+  StoreProvider,
+  useFold,
+  useStore,
+} from "../../../../src/page/store/store.ts";
+
+/** A local storage of its own. */
+const storage = (start: Record<string, string> = {}): Storage => {
+  const items = new Map(Object.entries(start));
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (k) => items.get(k) ?? null,
+    key: (n) => [...items.keys()][n] ?? null,
+    removeItem: (k) => void items.delete(k),
+    setItem: (k, v) => void items.set(k, v),
+  };
+};
+
+const ORDER = ["a", "b", "c", "d"];
+
+describe("the store", { tags: ["smoke"] }, () => {
+  test("starts as a first launch, with nothing kept", () => {
+    expect(createStore(null).get()).toEqual(FIRST);
+    expect(createStore(storage()).get()).toEqual(FIRST);
+    expect(createStore(storage({ [KEPT]: "{not json" })).get()).toEqual(FIRST);
+    expect(createStore().get().view).toBe("gallery");
+  });
+
+  test("keeps the album, view, side, size, grouping, folds and changes, and reads them back", () => {
+    const kept = storage();
+    const store = createStore(kept);
+    store.openAlbum("studio/albums/x");
+    store.setView("table");
+    store.setSide("now");
+    store.setSize(1000);
+    store.setGrouping("scene");
+    store.fold("album.folders");
+    store.addChange({ id: "c", title: "Who: add Ana", pictures: ["a"], edit: {} });
+    store.pick("a");
+    const again = createStore(kept).get();
+    expect(again).toMatchObject({
+      album: "studio/albums/x",
+      view: "table",
+      side: "now",
+      size: 480,
+      grouping: "scene",
+      folded: { "album.folders": true },
+      changes: [{ id: "c" }],
+    });
+    // The selection and focus aren't kept.
+    expect(again.selected.size).toBe(0);
+    expect(again.focus).toBeUndefined();
+    // Anything odd is left out.
+    const odd = storage({
+      [KEPT]: JSON.stringify({
+        album: 3,
+        view: "x",
+        side: "y",
+        size: "z",
+        grouping: "day",
+        folded: 1,
+        changes: {},
+      }),
+    });
+    expect(createStore(odd).get()).toEqual(FIRST);
+    expect(
+      createStore(storage({ [KEPT]: JSON.stringify({ grouping: "none" }) })).get().grouping,
+    ).toBe("none");
+  });
+
+  test("opening another album starts its selection and filter empty", () => {
+    const store = createStore(null);
+    store.openAlbum("x");
+    store.setFilter({ words: "ice" });
+    store.pick("a");
+    store.openAlbum("x");
+    expect(store.get().filter.words).toBe("ice");
+    store.openAlbum("y");
+    expect(store.get()).toMatchObject({ album: "y", filter: NO_FILTER });
+    expect(store.get().selected.size).toBe(0);
+    expect(store.get().focus).toBeUndefined();
+    expect(store.get().anchor).toBeUndefined();
+  });
+
+  test("picks one, toggles, ranges from the anchor, and adds", () => {
+    const store = createStore(null);
+    store.pick("b");
+    expect([...store.get().selected]).toEqual(["b"]);
+    store.pick("d", "range", ORDER);
+    expect([...store.get().selected]).toEqual(["b", "c", "d"]);
+    expect(store.get().anchor).toBe("b");
+    store.pick("a", "range", ORDER);
+    expect([...store.get().selected].toSorted()).toEqual(["a", "b", "c", "d"]);
+    store.pick("c", "toggle");
+    expect(store.get().selected.has("c")).toBe(false);
+    store.pick("c", "toggle");
+    expect(store.get().selected.has("c")).toBe(true);
+    store.pick("z", "add");
+    expect(store.get().selected.has("z")).toBe(true);
+    // A range with no order, or from a picture not in it, is the picture alone.
+    store.clear();
+    store.pick("q", "range");
+    expect([...store.get().selected]).toEqual(["q"]);
+    store.select(["a", "b"]);
+    store.select(["c"], true);
+    expect([...store.get().selected]).toEqual(["a", "b", "c"]);
+    store.select(["d"]);
+    expect([...store.get().selected]).toEqual(["d"]);
+    // A range with no anchor runs from the picture itself.
+    const fresh = createStore(null);
+    fresh.pick("b", "range", ORDER);
+    expect([...fresh.get().selected]).toEqual(["b"]);
+  });
+
+  test("moves focus, folds, filters, sorts and keeps changes", () => {
+    const store = createStore(null);
+    store.focus("a");
+    expect(store.get().focus).toBe("a");
+    store.focus(undefined);
+    expect("focus" in store.get()).toBe(false);
+    store.fold("k");
+    expect(store.get().folded).toEqual({ k: true });
+    store.fold("k");
+    expect(store.get().folded).toEqual({});
+    store.fold("k", false);
+    store.fold("k", false);
+    expect(store.get().folded).toEqual({ k: true });
+    store.fold("k", true);
+    expect(store.get().folded).toEqual({});
+    store.setFilter({ noAlt: true });
+    store.setFilter({ words: "x" });
+    expect(store.get().filter).toEqual({ ...NO_FILTER, noAlt: true, words: "x" });
+    store.clearFilter();
+    expect(store.get().filter).toEqual(NO_FILTER);
+    store.setSort({ by: "name", desc: true });
+    expect(store.get().sort).toEqual({ by: "name", desc: true });
+    store.setSize(10);
+    expect(store.get().size).toBe(80);
+    store.setSize(200.4);
+    expect(store.get().size).toBe(200);
+    const change = { id: "1", title: "t", pictures: [], edit: null };
+    store.addChange(change);
+    store.addChange({ ...change, title: "again" });
+    expect(store.get().changes).toEqual([{ ...change, title: "again" }]);
+    store.addChange({ ...change, id: "2" });
+    store.dropChange("1");
+    expect(store.get().changes.map((c) => c.id)).toEqual(["2"]);
+    store.clearChanges();
+    expect(store.get().changes).toEqual([]);
+  });
+
+  test("tells listeners, until they stop listening", () => {
+    const store = createStore(null);
+    const heard = vi.fn<() => void>();
+    const stop = store.subscribe(heard);
+    store.setView("map");
+    stop();
+    store.setView("table");
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A wrapper giving a hook this store. */
+const within = (store: Store) => (props: { readonly children?: ReactNode }) =>
+  createElement(StoreProvider, { store }, props.children);
+
+describe("the hooks", { tags: ["smoke"] }, () => {
+  test("useStore re-renders on change, and needs a provider", () => {
+    const store = createStore(null);
+    const { result } = renderHook(() => useStore((s) => s.view), { wrapper: within(store) });
+    expect(result.current[0]).toBe("gallery");
+    act(() => store.setView("timeline"));
+    expect(result.current[0]).toBe("timeline");
+    expect(result.current[1]).toBe(store);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(createElement(() => useStore((s) => s.view)[0]))).toThrow(
+      "useStore needs a StoreProvider above it",
+    );
+    vi.restoreAllMocks();
+  });
+
+  test("useFold is open until folded", () => {
+    const store = createStore(null);
+    const { result } = renderHook(() => useFold("x"), { wrapper: within(store) });
+    expect(result.current[0]).toBe(true);
+    act(() => result.current[1]());
+    expect(result.current[0]).toBe(false);
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
+  });
+});

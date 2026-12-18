@@ -4,7 +4,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.tsx";
+import { Shell } from "./shell/Shell.tsx";
+import { createStore, StoreProvider } from "./store/store.ts";
 import "./styles.css";
 
 const queries = new QueryClient({
@@ -14,7 +15,9 @@ const queries = new QueryClient({
 createRoot(document.querySelector("#root") as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
-      <App />
+      <StoreProvider store={createStore()}>
+        <Shell />
+      </StoreProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

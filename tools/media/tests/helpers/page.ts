@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The app's page in jsdom: a stand-in server answering the page's calls from a small library, its
+ * The app's page in jsdom: a stand-in server answering the page's calls from a few albums, its
  * news stream, and the browser parts jsdom lacks (sizes, ResizeObserver, dialogs, scrolling).
  *
  * @module
@@ -12,9 +12,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { vi } from "vitest";
+import type { Album, AlbumMedia, AlbumRow, Picture } from "../../src/app/albums/types.ts";
 import type { JobView, News } from "../../src/app/jobs.ts";
 import type { FolderView, Stack } from "../../src/app/scan.ts";
 import type { Standing } from "../../src/app/status.ts";
+import { createStore, type Store, StoreProvider } from "../../src/page/store/store.ts";
 
 /** The width and height jsdom gives every element: four tiles to a row. */
 export const SIZE = { width: 800, height: 600 };
@@ -30,7 +32,7 @@ export interface Call {
 /** An answer: its status and JSON body. */
 export type Reply = readonly [number, unknown];
 
-/** How the stand-in server answers a call, by method and path ("GET /library"). */
+/** How the stand-in server answers a call, by method and path ("GET /albums"). */
 export type Routes = Record<string, (call: Call) => Reply | Promise<Reply>>;
 
 /** A stack for the grid. */
@@ -61,7 +63,8 @@ export const stack = (
   ...(more.alone ? { alone: more.alone } : {}),
 });
 
-const ANT = "studio/albums/antarctica";
+/** The album the page opens on. */
+export const ANT = "studio/albums/antarctica";
 
 /**
  * The trip folder: three pictures on one day, two on the next, one with no time. Rows of four:
@@ -126,48 +129,156 @@ export const job = (id: number, state: JobView["state"], label = ""): JobView =>
   label,
 });
 
-/** The routes for a library with the trip in it. */
-export const libraryRoutes = (): Routes => {
-  let library = { folders: ["/pics"], timeline: [] as string[], gone: ["/drive"], dev: false };
-  return {
-    "GET /library": () => [200, library],
-    "PUT /library": ({ body }) => {
-      const asked = body as { folders: string[]; timeline: string[] };
-      if (asked.folders.some((f) => f.includes("bad")))
-        return [400, { error: "bad: no such folder" }];
-      library = { ...library, ...asked };
-      return [200, library];
-    },
-    "PUT /dev": ({ body }) => {
-      library = { ...library, dev: (body as { dev: boolean }).dev };
-      return [200, library];
-    },
-    "POST /pick-folders": () => [200, { paths: ["/picked", "/pics", "/picked/too"] }],
-    "GET /tree": () => [
-      200,
-      [
-        {
-          root: "/pics",
-          folders: [
-            { path: "/pics", name: "", files: 0 },
-            { path: "/pics/trip", name: "trip", files: 6 },
-            { path: "/pics/bad", name: "bad", files: 1 },
-          ],
+/** A picture from a stack: here and in the cloud unless told, with how the next Sync changes it. */
+export const picture = (
+  st: Stack,
+  where: Picture["where"] = "both",
+  mark?: Picture["mark"],
+): Picture => ({
+  id: st.id,
+  where,
+  facts: st.facts,
+  ...(st.day ? { day: st.day } : {}),
+  ...(mark ? { mark } : {}),
+  stack: st,
+  ...(where === "both"
+    ? {
+        cloud: {
+          ref: { album: ANT, entry: st.id.slice(-5, -4) },
+          name: st.files[0]?.name ?? "",
+          kind: "image" as const,
         },
-      ],
-    ],
+      }
+    : {}),
+});
+
+/** A picture only the cloud has. */
+export const cloudPicture = (n: number, taken?: string): Picture => ({
+  id: `${ANT}#${n}`,
+  where: "cloud",
+  facts: {
+    ...(taken ? { taken } : {}),
+    title: `Cloud ${n}`,
+    alt: "Ice",
+    town: "Ushuaia",
+    who: [],
+    what: ["Ice"],
+    scene: [],
+    keywords: [],
+  },
+  ...(taken ? { day: taken.slice(0, 10) } : {}),
+  cloud: {
+    ref: { album: ANT, entry: String(n) },
+    name: `IMG_${n}.jpg`,
+    kind: "image",
+    width: 1600,
+    height: 1067,
+    preview: "data:image/webp;base64,UklGRg==",
+  },
+});
+
+/** The trip album's media: the trip's stacks, with one picture only the cloud has. */
+export const TRIP_MEDIA: AlbumMedia = {
+  album: ANT,
+  pictures: [
+    picture(TRIP.stacks[0] as Stack),
+    picture(TRIP.stacks[1] as Stack, "both", "changed"),
+    picture(TRIP.stacks[2] as Stack, "local"),
+    cloudPicture(9, "2024-12-28 12:00:00"),
+    picture(TRIP.stacks[3] as Stack, "local", "new"),
+    picture(TRIP.stacks[4] as Stack, "local"),
+    picture(TRIP.stacks[5] as Stack, "local"),
+  ],
+  absent: [{ to: ANT, name: "gone.jpg" }],
+  offline: ["/drive/trip"],
+  problems: ["e.jpg: an export with no original"],
+  unsure: ["g.jpg and h.jpg may be one picture"],
+  duplicates: [{ fingerprint: "f1", files: ["/pics/trip2/z.jpg", "/pics/trip/c.jpg"] }],
+};
+
+/** The albums in the drop-down. */
+export const ALBUMS: AlbumRow[] = [
+  {
+    id: ANT,
+    section: "albums",
+    kind: "album",
+    title: "Antarctica",
+    count: 4,
+    draft: false,
+    year: "2024",
+    cover: { album: ANT, entry: "1" },
+    attention: 1,
+    folders: 2,
+  },
+  {
+    id: "studio/clients/lee",
+    section: "galleries",
+    kind: "gallery",
+    title: "Lee",
+    count: 2,
+    draft: false,
+    folders: 0,
+  },
+  {
+    id: "/pics/loose",
+    section: "local",
+    kind: "folder",
+    title: "loose",
+    count: 0,
+    draft: false,
+    folders: 1,
+  },
+];
+
+/** The trip album, with its folders. */
+export const TRIP_ALBUM: Album = {
+  ...(ALBUMS[0] as AlbumRow),
+  attached: [
+    { path: "/pics/trip", skip: [], state: "connected" },
+    { path: "/drive/trip", skip: [], state: "offline" },
+  ],
+};
+
+/** The routes for the albums, with the trip album's media. */
+export const albumRoutes = (): Routes => {
+  let dev = false;
+  return {
+    "GET /mode": () => [200, { dev }],
+    "PUT /dev": ({ body }) => {
+      dev = (body as { dev: boolean }).dev;
+      return [200, { dev }];
+    },
+    "GET /albums": () => [200, ALBUMS],
+    "GET /albums/one": ({ query }) => {
+      if (query["id"] === ANT) return [200, TRIP_ALBUM];
+      const row = ALBUMS.find((a) => a.id === query["id"]);
+      return row ? [200, { ...row, attached: [] }] : [400, { error: `${query["id"]} is no album` }];
+    },
+    "GET /albums/media": ({ query }) =>
+      query["id"] === ANT
+        ? [200, TRIP_MEDIA]
+        : query["id"] === "/pics/loose"
+          ? [200, { ...TRIP_MEDIA, album: "/pics/loose", pictures: [] }]
+          : [400, { error: `${query["id"]} can't be read` }],
     "GET /items": () => [
       200,
       { items: [{ path: ANT, kind: "album", files: 4, draft: false }], galleries: ["lee"] },
     ],
-    "GET /folder": ({ query }) =>
-      query["path"] === "/pics/trip"
-        ? [200, TRIP]
-        : [400, { error: `${query["path"]} can't be read` }],
     "GET /jobs": () => [200, []],
     "POST /jobs/1/stop": () => [200, { stopped: true }],
   };
 };
+
+/** A store that keeps nothing between tests, open on an album when one is given. */
+export const testStore = (album?: string): Store => {
+  const store = createStore(null);
+  if (album !== undefined) store.openAlbum(album);
+  return store;
+};
+
+/** Renders a part of the page with a store and its own query cache, as main.tsx does. */
+export const showWith = (store: Store, page: ReactElement): ReturnType<typeof render> =>
+  show(createElement(StoreProvider, { store }, page));
 
 /** A dialog opened, as jsdom can't. */
 function showModal(this: HTMLDialogElement): void {

@@ -4,7 +4,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { answer, api, type Previewed } from "./api.ts";
 import { dayText } from "./model.ts";
-import { Drawer, Empty } from "./Overlays.tsx";
+import { Drawer, Empty } from "./shared/Overlays.tsx";
 
 /** A number as two digits. */
 const two = (n: number): string => String(n).padStart(2, "0");

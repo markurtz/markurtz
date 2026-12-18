@@ -3,11 +3,12 @@
 
 // The app's writes: previewed, written by the preview's id, logged and undone; the fixer's
 // guesses; tag changes across the library; the library's tags and people.
-import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { editsOf, KEEP_PREVIEWS, keyOf, undoNow } from "../../../src/app/edits.ts";
+import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { LOG_FILE, logWrite, markUndone, readLog, undoable } from "../../../src/app/log.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
@@ -26,7 +27,7 @@ const caches = new Caches();
 const tool = new CachedExifTool(caches);
 
 let lib = "";
-let env = "";
+let local = "";
 let site = "";
 let ctx: AppContext;
 let app: ReturnType<typeof appOf>;
@@ -40,13 +41,13 @@ beforeEach(() => {
   const d = scratch();
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
-  env = join(d, ".env");
-  writeFileSync(env, `MEDIA_LIBRARY="${lib}"\n`);
+  local = join(d, "settings.yaml");
+  saveLocal({ ...EMPTY, loose: [lib] }, local);
   ctx = {
     key: KEY,
     port: PORT,
     mode: { dev: false },
-    envFile: env,
+    localFile: local,
     jobs: new Jobs(),
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
   };
@@ -253,7 +254,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const [a] = await pictures();
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: ["/etc/hosts"] }] })).json.error,
-    ).toContain("is not in the library");
+    ).toContain("is in no folder the media app reads");
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: [a], set: { rating: "9" } }] })).json
         .error,
@@ -609,7 +610,7 @@ describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
           text: `file\n${join(away, "x.jpg")}\n`,
         })
       ).json.error,
-    ).toContain("is not in the library");
+    ).toContain("is in no folder the media app reads");
     // Refused before it's read, even when it isn't there at all.
     expect(
       (
@@ -619,7 +620,7 @@ describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
           text: "file\n../../nowhere/x.jpg\n",
         })
       ).json.error,
-    ).toContain("is not in the library");
+    ).toContain("is in no folder the media app reads");
     expect(
       (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
     ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');

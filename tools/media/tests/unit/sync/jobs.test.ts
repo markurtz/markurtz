@@ -23,12 +23,7 @@ import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
-import {
-  readSettings,
-  SETTINGS_FILE,
-  settingsFor,
-  writeSettings,
-} from "../../../src/sync/settings.ts";
+import { checkRoute, type Route, type Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -119,6 +114,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+
+/** Routes that send a folder, and every folder beneath it, where the list says. */
+const under =
+  (root: string, ...to: Route[]): Routes =>
+  (dir) =>
+    dir === root || dir.startsWith(`${root}/`) ? to : [];
 
 describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a folder no item has becomes a new album, then goes up in time order", async () => {
@@ -409,47 +410,39 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(p).not.toHaveProperty("makes");
   });
 
-  test("a folder's settings choose its items, its rule and the files it skips", async () => {
+  test("a folder's routes choose its items, its rule and the files it skips", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     putRecord(site, "lab/projects/bench", { kind: "project" });
-    expect(readSettings(d)).toBeUndefined();
-    writeSettings(d, {
-      to: [{ item: ANT, select: "every file" }, { item: "lab/projects/bench/" }],
-      skip: ["C.JPG"],
-    });
-    expect(readFileSync(join(d, SETTINGS_FILE), "utf8")).toBe(
-      "to:\n  - item: studio/albums/antarctica\n    select: every file\n  - item: lab/projects/bench/\nskip:\n  - C.JPG\n",
+    const routes = under(
+      d,
+      { item: ANT, select: "every file", skip: ["C.JPG"] },
+      {
+        item: "lab/projects/bench/",
+        skip: [],
+      },
     );
-    const plan = await planSync([d]);
+    const plan = await planSync([d], { routes });
     expect(plan.items.map((p) => [p.path, (p as ItemPlan).counts, p.rule])).toEqual([
+      // C.JPG is skipped for the album only.
       [ANT, { new: 3 }, "every file (the folder's settings)"],
       [
         "lab/projects/bench",
-        { new: 2 },
+        { new: 3 },
         "3+ stars, not private (the default rule in tools/media/select.yaml)",
       ],
     ]);
     // This run's rule wins over the folder's.
-    expect(only(await planSync([d], { select: "4+ stars" })).rule).toBe(
+    expect(only(await planSync([d], { select: "4+ stars", routes })).rule).toBe(
       "4+ stars (this run's rule)",
     );
-    writeSettings(d, { to: [], skip: ["a.jpg"] });
-    expect(readSettings(d)).toEqual({ to: [], skip: ["a.jpg"] });
-    expect(only(await planSync([d])).counts).toEqual({ new: 2 });
-    writeSettings(d, { to: [], skip: [] });
-    expect(existsSync(join(d, SETTINGS_FILE))).toBe(false);
-    writeSettings(d, { to: [], skip: [] });
-
-    writeFileSync(join(d, SETTINGS_FILE), "to:\n  - item: nowhere\nextra: 1\n");
-    expect(() => readSettings(d)).toThrow(
-      /to\.0\.item: not an item's page path; the file: Unrecognized key/,
+    // A folder attached to nothing goes to the item that has its files, skipping nothing.
+    expect(only(await planSync([d])).counts).toEqual({ new: 3 });
+    expect(checkRoute({ item: ANT })).toEqual({ item: ANT, skip: [] });
+    expect(() => checkRoute({ item: "nowhere", extra: 1 })).toThrow(
+      /item: not an item's page path; : Unrecognized key/,
     );
-    writeFileSync(join(d, SETTINGS_FILE), "");
-    expect(readSettings(d)).toEqual({ to: [], skip: [] });
-    expect(() => writeSettings(d, { to: [{ item: ANT, select: "lots" }], skip: [] })).toThrow(
-      InputError,
-    );
+    expect(() => checkRoute({ item: ANT, select: "lots" })).toThrow(InputError);
   });
 
   test("refuses what it can't send", async () => {
@@ -489,25 +482,36 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     mkdirSync(day2);
     await photo(day2, "e.jpg", good("2024:12:29 09:00:00"), { color: "#555555" });
     putRecord(site, ANT, { kind: "album" });
-    // Day 2 has no file of its own, so it takes the folder above's, skip included.
-    writeSettings(d, { to: [{ item: ANT }], skip: ["e.jpg"] });
-    expect(settingsFor(day2)).toEqual(readSettings(d));
-    expect((await planSync([day2])).items).toEqual([]);
-    writeSettings(d, { to: [{ item: ANT }], skip: [] });
-    const { plan, results } = await syncNow([d]);
+    // A route's skip list holds for the folders beneath it too: with every file skipped, nothing goes.
+    expect(
+      (await planSync([day2], { routes: under(d, { item: ANT, skip: ["e.jpg"] }) })).items,
+    ).toEqual([]);
+    const { plan, results } = await syncNow([d], { routes: under(d, { item: ANT, skip: [] }) });
     expect(plan.items).toHaveLength(1);
     expect(only(plan).counts).toEqual({ new: 4 });
     expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
     expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
-    writeSettings(day2, { to: [{ item: ANT, select: "every file" }], skip: [] });
-    await refused(planSync([d]), "both go to studio/albums/antarctica by different rules");
+    const split: Routes = (dir) =>
+      dir === day2 ? [{ item: ANT, select: "every file", skip: [] }] : [{ item: ANT, skip: [] }];
+    await refused(
+      planSync([d], { routes: split }),
+      "both go to studio/albums/antarctica by different rules",
+    );
   });
 
-  test("a folder's skip holds when the run names the item", async () => {
+  test("a route's skip holds when the run names its item, and only then", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
-    writeSettings(d, { to: [], skip: ["a.jpg"] });
-    expect(only(await planSync([d], { to: ANT })).steps.map((x) => x.name)).not.toContain("a.jpg");
+    const routes = under(d, { item: ANT, skip: ["a.jpg"] });
+    expect(only(await planSync([d], { to: ANT, routes })).steps.map((x) => x.name)).not.toContain(
+      "a.jpg",
+    );
+    putRecord(site, "lab/projects/bench", { kind: "project" });
+    expect(
+      only(
+        await planSync([d], { to: "lab/projects/bench", routes, select: "every file" }),
+      ).steps.map((x) => x.name),
+    ).toContain("a.jpg");
   });
 
   test("two folders an item already holds, planned apart, are refused", async () => {

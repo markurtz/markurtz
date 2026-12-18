@@ -7,7 +7,7 @@ import { answer, api, type Previewed, type Stack, thumbUrl } from "./api.ts";
 import { filesOf, named } from "./edit.ts";
 import { Editor, usePreviewing } from "./Editors.tsx";
 import { dayText, groupOf, label } from "./model.ts";
-import { Empty } from "./Overlays.tsx";
+import { Empty } from "./shared/Overlays.tsx";
 
 /** The inspector's sections that a key opens. */
 export type Section = "time" | "place" | "tags" | "words";

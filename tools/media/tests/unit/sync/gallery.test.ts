@@ -510,11 +510,12 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
   });
 
-  test("a folder's settings send it to a gallery, with its rule", async () => {
+  test("a folder's route sends it to a gallery, with its rule", async () => {
     const d = await party();
     await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
-    writeFileSync(join(d, ".media.yaml"), `to:\n  - item: ${G}\n    select: 5+ stars\n`);
-    const { plan: p } = await syncNow([d]);
+    const { plan: p } = await syncNow([d], {
+      routes: () => [{ item: G, select: "5+ stars", skip: [] }],
+    });
     expect(p.items[0]).toMatchObject({ kind: "gallery", rule: "5+ stars", counts: { new: 1 } });
     expect(galleryJson().photos.map((x) => x.file)).toEqual(["p9.jpg"]);
   });

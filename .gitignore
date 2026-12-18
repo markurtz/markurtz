@@ -338,6 +338,8 @@ infra/dist/
 apps/web/public/media/
 # ...and client galleries here, with their KV in a file.
 tools/media/.clients/
+# The media app's local settings (which folders feed which album) and its cloud thumbnails.
+tools/media/.local/
 
 
 # The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).

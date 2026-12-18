@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The album's data as the window reads it: statuses, tags, names, and what a filter leaves.
+import { describe, expect, test } from "vitest";
+import type { Picture } from "../../../../src/page/api.ts";
+import { hasTag, nameOf, shownOf, stacksOf, statusOf } from "../../../../src/page/store/media.ts";
+import { NO_FILTER, type Sort } from "../../../../src/page/store/store.ts";
+import { ANT, cloudPicture, TRIP_MEDIA } from "../../../helpers/page.ts";
+
+const ALL = TRIP_MEDIA.pictures;
+const BY_TIME: Sort = { by: "taken", desc: false };
+const names = (pictures: readonly Picture[]): string[] => pictures.map(nameOf);
+
+/** The names a filter leaves. */
+const left = (filter: Partial<typeof NO_FILTER>): string[] =>
+  names(shownOf(ALL, ANT, { ...NO_FILTER, ...filter }, BY_TIME, "after"));
+
+describe("statuses", { tags: ["smoke"] }, () => {
+  test("from the local files' standing, else what the cloud has", () => {
+    expect(statusOf(ALL[0] as Picture, ANT)).toBe("public");
+    expect(statusOf(ALL[1] as Picture, "studio/clients/lee")).toBe("client");
+    const cloud = cloudPicture(1);
+    expect(statusOf(cloud, ANT)).toBe("public");
+    expect(statusOf({ ...cloud, cloud: { ...cloud.cloud!, draft: true } }, ANT)).toBe("draft");
+    expect(
+      statusOf(
+        { ...cloud, cloud: { ...cloud.cloud!, ref: { album: "studio/clients/lee", entry: "1" } } },
+        "studio/clients/lee",
+      ),
+    ).toBe("client");
+    expect(statusOf(ALL[5] as Picture, ANT)).toBeUndefined();
+  });
+});
+
+describe("tags and names", { tags: ["smoke"] }, () => {
+  test("a tag by its full path; a name from the files, the cloud, or the id", () => {
+    const p = ALL[0] as Picture;
+    expect(hasTag(p, "what|penguin")).toBe(true);
+    expect(hasTag(p, "who|penguin")).toBe(false);
+    expect(nameOf(p)).toBe("a.jpg");
+    expect(nameOf(cloudPicture(2))).toBe("IMG_2.jpg");
+    const { cloud: _c, ...bare } = cloudPicture(3);
+    expect(nameOf(bare)).toBe(`${ANT}#3`);
+    expect(stacksOf(ALL)).toHaveLength(6);
+  });
+});
+
+describe("what a filter leaves", { tags: ["smoke"] }, () => {
+  test("after sync hides what leaves; on the site now hides what isn't sent", () => {
+    const leaving: Picture = { ...(ALL[0] as Picture), id: "x", mark: "leaving" };
+    expect(shownOf([...ALL, leaving], ANT, NO_FILTER, BY_TIME, "after")).toHaveLength(7);
+    expect(names(shownOf([...ALL, leaving], ANT, NO_FILTER, BY_TIME, "now"))).toEqual([
+      "a.jpg",
+      "b.jpg",
+      "IMG_9.jpg",
+      "a.jpg",
+    ]);
+  });
+
+  test("by words, where, alt text, status, group, tags and a pick of ids", () => {
+    expect(left({ words: "  title  B.JPG " })).toEqual(["b.jpg"]);
+    expect(left({ where: "cloud" })).toEqual(["IMG_9.jpg"]);
+    expect(left({ noAlt: true })).not.toContain("a.jpg");
+    expect(left({ status: "changed" })).toEqual(["b.jpg"]);
+    expect(left({ status: "online" })).toEqual(["a.jpg", "IMG_9.jpg"]);
+    expect(left({ tags: ["what|Ice"] })).toEqual(["IMG_9.jpg"]);
+    expect(left({ only: ["/pics/trip/c.jpg"] })).toEqual(["c.jpg"]);
+  });
+
+  test("sorted by name, or reversed", () => {
+    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "name", desc: false }, "after"))).toEqual([
+      "a.jpg",
+      "b.jpg",
+      "c.jpg",
+      "d.jpg",
+      "e.jpg",
+      "f.jpg",
+      "IMG_9.jpg",
+    ]);
+    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "taken", desc: true }, "after"))[0]).toBe(
+      "f.jpg",
+    );
+  });
+});

@@ -7,11 +7,12 @@
  * @module
  */
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hc } from "hono/client";
 import { useEffect, useState } from "react";
 import type { JobView, News } from "../app/jobs.ts";
 import type { Api } from "../app/server.ts";
+import type { CloudRef } from "../app/albums/types.ts";
 import type { Size } from "../app/thumbs.ts";
 
 export type { Previewed, Written } from "../app/edits.ts";
@@ -19,6 +20,21 @@ export type { Face, LibraryTags, Person, TagCount } from "../app/tags.ts";
 export type { FolderView, Stack } from "../app/scan.ts";
 export type { Standing, Status, Group } from "../app/status.ts";
 export type { JobView };
+export type {
+  Album,
+  AlbumFolder,
+  AlbumId,
+  AlbumMedia,
+  AlbumRow,
+  CloudEntry,
+  CloudRef,
+  Mark,
+  Picture,
+  SectionId,
+  Where,
+} from "../app/albums/types.ts";
+export type { Local } from "../app/albums/local.ts";
+export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */
 export const api = hc<Api>("/api");
@@ -37,15 +53,20 @@ export const answer = async <T>(
 export const thumbUrl = (file: string, size: Size): string =>
   `/api/thumb?${new URLSearchParams({ file, size })}`;
 
-/** Whether a changed folder is in a folder shown (the shown folder reads every folder beneath). */
-const within = (changed: string, shown: string): boolean =>
-  changed === shown || changed.startsWith(`${shown}/`);
+/** Where a picture only the cloud has keeps its thumbnail. */
+export const cloudThumbUrl = (ref: CloudRef): string =>
+  `/api/albums/thumb?${new URLSearchParams({ album: ref.album, entry: ref.entry })}`;
 
 /**
- * Listens to the server's news: keeps the job tray, and rereads folders that change. A folder
- * still being read when it changes again is read again once that read ends, never stopped and
- * started over: a folder that keeps changing (Lightroom saving to its files) still gets shown.
+ * Listens to the server's news: keeps the job list, and rereads albums when their folders or the
+ * local settings change. An album still being read when a folder changes again is read again once
+ * that read ends, never stopped and started over: a folder that keeps changing (Lightroom saving
+ * to its files) still gets shown.
  */
+/** Whether the app writes to the dev host: the top bar's switch, and the window's amber. */
+export const useMode = () =>
+  useQuery({ queryKey: ["mode"], queryFn: () => answer(api.mode.$get()) });
+
 export const useNews = (): readonly JobView[] => {
   const queries = useQueryClient();
   const [jobs, setJobs] = useState<readonly JobView[]>([]);
@@ -63,16 +84,13 @@ export const useNews = (): readonly JobView[] => {
       const news = JSON.parse(e.data) as News;
       if (news.type === "job")
         setJobs((all) => [news.job, ...all.filter((j) => j.id !== news.job.id)].slice(0, 20));
-      else if (news.type === "library")
-        void queries.invalidateQueries({
-          predicate: (q) => q.queryKey[0] === "library" || q.queryKey[0] === "tree",
-        });
       else {
-        void queries.invalidateQueries({ queryKey: ["tree"] });
-        for (const q of queries.getQueryCache().findAll({ queryKey: ["folder"] }))
-          if (within(news.folder, String(q.queryKey[1])))
-            if (q.state.fetchStatus === "fetching") late.add(q.queryHash);
-            else void queries.invalidateQueries({ queryKey: q.queryKey, exact: true });
+        void queries.invalidateQueries({
+          predicate: (q) => ["albums", "album", "local"].includes(String(q.queryKey[0])),
+        });
+        for (const q of queries.getQueryCache().findAll({ queryKey: ["album-media"] }))
+          if (q.state.fetchStatus === "fetching") late.add(q.queryHash);
+          else void queries.invalidateQueries({ queryKey: q.queryKey, exact: true });
       }
     };
     events.addEventListener("job", hear);

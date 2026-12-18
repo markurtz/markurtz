@@ -2,17 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { type Stack, thumbUrl } from "./api.ts";
+import { type Stack, thumbUrl } from "../api.ts";
 
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["Arrows", "Move; with Shift, select as you go"],
-  ["Space", "Preview"],
-  ["T", "Tags"],
-  ["P", "Place"],
-  ["K", "Time"],
-  ["A", "Words and alt text"],
-  ["⌘A", "Select the day"],
+  ["1–5", "Gallery, single, table, map, timeline"],
+  ["[ and ]", "Fold the album, or the details"],
   ["/", "Search"],
   ["?", "These shortcuts"],
   ["Esc", "Close, or clear the selection"],

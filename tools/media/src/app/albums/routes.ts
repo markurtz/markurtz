@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The album routes: the albums for the drop-down, one album, its merged media, a cloud picture's
+ * thumbnail, and the local settings file. Mounted beside the rest of the API.
+ *
+ * @module
+ */
+
+import { createReadStream, statSync } from "node:fs";
+import { Readable } from "node:stream";
+import { Hono } from "hono";
+import { z } from "zod";
+import { galleriesIn } from "../../catalog/links.ts";
+import { allRecords } from "../../catalog/records.ts";
+import { clientFromEnv } from "../../shared/client.ts";
+import { storageFromEnv } from "../../storage.ts";
+import { type AppContext, checked } from "../server.ts";
+import { type Cloud, listAlbums, showAlbum } from "./list.ts";
+import { readLocal, stampOf, writeLocal } from "./local.ts";
+import { albumMedia } from "./media.ts";
+import { cloudThumb, type ThumbSources } from "./thumbs.ts";
+import type { AlbumId } from "./types.ts";
+
+/** The album routes, by themselves, so the page's client knows their types. */
+export const albumApiOf = (ctx: AppContext) => {
+  /** How many pictures of each album needed Mark when its media was last read. */
+  const attention = new Map<AlbumId, number>();
+  const cloud = async (): Promise<Cloud> => {
+    let galleries: string[] = [];
+    try {
+      galleries = await galleriesIn(clientFromEnv(ctx.mode.dev));
+    } catch {
+      // No client bucket here (such as in CI): there are no galleries to list.
+    }
+    return { records: allRecords(), galleries, gallery: ctx.scanner.gallery, attention };
+  };
+  const thumbs = (): ThumbSources => ({
+    records: allRecords(),
+    media: () => storageFromEnv(),
+    client: () => clientFromEnv(ctx.mode.dev).storage,
+    ...ctx.thumbs,
+  });
+  const id = z.object({ id: z.string().min(1) });
+  return new Hono()
+    .get("/albums", async (c) => c.json(await listAlbums(readLocal(ctx.localFile), await cloud())))
+    .get("/albums/one", checked("query", id), async (c) =>
+      c.json(await showAlbum(readLocal(ctx.localFile), await cloud(), c.req.valid("query").id)),
+    )
+    .get("/albums/media", checked("query", id), async (c) => {
+      const album = c.req.valid("query").id;
+      const local = readLocal(ctx.localFile);
+      const { attention: needs, ...media } = await ctx.jobs.run(
+        `Reading ${album.slice(album.lastIndexOf("/") + 1)}`,
+        (job) =>
+          albumMedia(
+            ctx.scanner,
+            local,
+            album,
+            { records: allRecords(), gallery: ctx.scanner.gallery },
+            job,
+          ),
+        c.req.raw.signal,
+      );
+      attention.set(album, needs);
+      return c.json(media);
+    })
+    .get(
+      "/albums/thumb",
+      checked("query", z.object({ album: z.string().min(1), entry: z.string().min(1) })),
+      async (c) => {
+        const thumb = await cloudThumb(c.req.valid("query"), thumbs());
+        const tag = `"${thumb.file.slice(thumb.file.lastIndexOf("/") + 1)}"`;
+        if (c.req.header("if-none-match") === tag) return c.body(null, 304);
+        return c.body(Readable.toWeb(createReadStream(thumb.file)) as ReadableStream, 200, {
+          "Content-Type": thumb.type,
+          "Cache-Control": "private, no-cache",
+          ETag: tag,
+          "Content-Length": String(statSync(thumb.file).size),
+        });
+      },
+    )
+    .get("/local", (c) =>
+      c.json({ local: readLocal(ctx.localFile), stamp: stampOf(ctx.localFile) }),
+    )
+    .put(
+      "/local",
+      checked("json", z.strictObject({ local: z.unknown(), stamp: z.string() })),
+      (c) => {
+        const { local, stamp } = c.req.valid("json");
+        const saved = writeLocal(local, stamp, ctx.localFile);
+        ctx.onLocal?.(saved);
+        ctx.jobs.tell({ type: "library" });
+        return c.json({ local: saved, stamp: stampOf(ctx.localFile) });
+      },
+    );
+};

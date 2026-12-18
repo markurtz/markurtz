@@ -6,8 +6,8 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Empty, Preview, TOAST_MS, useToasts } from "../../../src/page/Overlays.tsx";
-import { fakeBrowser, show, stack, tidyPage } from "../../helpers/page.ts";
+import { Empty, Preview, TOAST_MS, useToasts } from "../../../../src/page/shared/Overlays.tsx";
+import { fakeBrowser, show, stack, tidyPage } from "../../../helpers/page.ts";
 
 afterEach(() => {
   vi.useRealTimers();

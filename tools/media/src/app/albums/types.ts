@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The album model's types, shared by the server and the page: albums and their sections, the
+ * folders attached to an album, and the pictures of an album, merged from the cloud and its
+ * folders. The page imports this file too, so nothing here may reach Node.
+ *
+ * @module
+ */
+
+import type { ItemKind } from "@markurtz/media-contract/records";
+import type { Facts } from "../../meta/facts.ts";
+import type { Absent } from "../status.ts";
+import type { Duplicate, Stack } from "../scan.ts";
+
+/**
+ * An album's id: an item's page path (`studio/albums/antarctica`, `studio/clients/lee-party`), or
+ * the absolute path of a folder that is attached to nothing (a Local only folder), which always
+ * starts with `/`.
+ */
+export type AlbumId = string;
+
+/** The drop-down's sections, in order. */
+export const SECTIONS = [
+  "albums",
+  "galleries",
+  "projects",
+  "recipes",
+  "posts",
+  "research",
+  "local",
+] as const;
+
+/** One section of the drop-down. */
+export type SectionId = (typeof SECTIONS)[number];
+
+/** The section each kind of item is listed in. */
+export const SECTION_OF: Readonly<Record<ItemKind, SectionId>> = {
+  album: "albums",
+  gallery: "galleries",
+  project: "projects",
+  experiment: "projects",
+  recipe: "recipes",
+  post: "posts",
+  talk: "research",
+  paper: "research",
+};
+
+/** A picture the cloud has, by where to ask for its thumbnail. */
+export interface CloudRef {
+  readonly album: AlbumId;
+  /** The record's file number, or a client gallery's photo id. */
+  readonly entry: string;
+}
+
+/** One row of the drop-down. */
+export interface AlbumRow {
+  readonly id: AlbumId;
+  readonly section: SectionId;
+  /** The item's kind; `folder` for a Local only folder. */
+  readonly kind: ItemKind | "folder";
+  readonly title: string;
+  /** How many files the cloud has (for a Local only folder: none, as it isn't read to list). */
+  readonly count: number;
+  /** Left out of the site while set: a draft record. Client galleries are never drafts. */
+  readonly draft: boolean;
+  /** The year it is filed under in its section, newest first: its newest picture's. */
+  readonly year?: string;
+  readonly cover?: CloudRef;
+  /** How many of its pictures need Mark, from the last time its media was read; none unread. */
+  readonly attention?: number;
+  /** How many folders are attached to it. */
+  readonly folders: number;
+}
+
+/** A folder attached to an album, as the album shows it. */
+export interface AlbumFolder {
+  readonly path: string;
+  /** Its select rule for this album, overriding the album's own. */
+  readonly select?: string;
+  /** Files, by name, that never go to this album from it. */
+  readonly skip: readonly string[];
+  /** Connected when it is there, offline when it isn't (a drive unplugged). */
+  readonly state: "connected" | "offline";
+}
+
+/** One album: its row, its attached folders, and its record's own settings. */
+export interface Album extends AlbumRow {
+  readonly attached: readonly AlbumFolder[];
+  /** Its record's select rule, for an item with a record. */
+  readonly select?: string;
+}
+
+/** Where a picture is: in the cloud and an attached folder, only in the cloud, or only here. */
+export type Where = "both" | "cloud" | "local";
+
+/** How the next Sync changes a picture against what the site has now. */
+export type Mark = "new" | "changed" | "leaving";
+
+/** What the cloud has of a picture: its record's file, or its client gallery's photo. */
+export interface CloudEntry {
+  readonly ref: CloudRef;
+  /** The original's file name, as sync last saw it. */
+  readonly name: string;
+  readonly fingerprint?: string;
+  readonly kind: "image" | "video" | "pdf" | "file";
+  readonly width?: number;
+  readonly height?: number;
+  /** A draft, left out of the site. */
+  readonly draft?: boolean;
+  /** Its blurred preview, a tiny WebP data URI, for showing at once. */
+  readonly preview?: string;
+}
+
+/** One picture of an album: a stack of local files, a cloud entry, or both. */
+export interface Picture {
+  /** The stack's id (its leader's path) when it has local files, else `<album>#<key>`. */
+  readonly id: string;
+  readonly where: Where;
+  /** Its facts: the files' when it has local files, else the cloud's. */
+  readonly facts: Facts;
+  /** Its day, `YYYY-MM-DD`, for grouping; none without a time. */
+  readonly day?: string;
+  /** How the next Sync changes it, when it does. */
+  readonly mark?: Mark;
+  /** Its local files, with where they stand; none for a picture only in the cloud. */
+  readonly stack?: Stack;
+  /** What the cloud has of it; none for a picture only here. */
+  readonly cloud?: CloudEntry;
+}
+
+/** An album's media: the merged pictures and what is wrong with reading them. */
+export interface AlbumMedia {
+  readonly album: AlbumId;
+  /** In time order, those with no time last. */
+  readonly pictures: readonly Picture[];
+  /** Files the cloud has that an attached folder lacks. */
+  readonly absent: readonly Absent[];
+  /** Folders that are attached but not there now. */
+  readonly offline: readonly string[];
+  readonly problems: readonly string[];
+  /** Pairings the readers weren't sure of, and files no stack holds. */
+  readonly unsure: readonly string[];
+  readonly duplicates: readonly Duplicate[];
+}

@@ -9,9 +9,9 @@
  * and 4K copies and poster, a PDF's cover) and uploads them with the PDFs and other downloads as
  * they are, four at a time, writing the record after each, so a run that stops can be run again.
  *
- * Where a folder's files go: the item a run names; else the items its `.media.yaml` lists, each
- * with its own rule; else the one whose record shares its files, the album named after the
- * folder, or a new album. A client gallery, by its page path `studio/clients/<name>`, gets its
+ * Where a folder's files go: the item a run names; else the items the folder is attached to (its
+ * routes), each with its own rule; else the one whose record shares its files, the album named
+ * after the folder, or a new album. A client gallery, by its page path `studio/clients/<name>`, gets its
  * photos the gallery's way (gallery.ts).
  *
  * @module
@@ -83,7 +83,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { passes, ruleFor, ruleText } from "./select.ts";
-import { SETTINGS_FILE, settingsFor } from "./settings.ts";
+import { NO_ROUTES, type Routes, skips } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -271,6 +271,8 @@ export interface SyncInput {
   readonly tagsMode?: TagMode;
   /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
   readonly allowGaps?: boolean;
+  /** Where each folder goes when no item is named: the folders' routes. */
+  readonly routes?: Routes;
 }
 
 /** One step of a run as the app shows it: a file's outcome and number. */
@@ -373,28 +375,40 @@ interface Target {
 }
 
 /**
- * Where a run's files go: everything to the item named, else each folder by its settings (or the
- * nearest folder above's). A folder's `skip` holds either way. Folders that go to one item go
- * together, so an item is planned once.
+ * Where a run's files go: everything to the item named, else each folder by its routes (an
+ * attached folder's routes cover the folders beneath it). Each route's skip list holds, also for
+ * the item named. Folders that go to one item go together, so an item is planned once.
  *
  * @throws InputError for folders that send one item different rules.
  */
-export const targetsOf = (files: readonly string[], to: string | undefined): Target[] => {
+export const targetsOf = (
+  files: readonly string[],
+  to: string | undefined,
+  routes: Routes = NO_ROUTES,
+): Target[] => {
   const byFolder = new Map<string, string[]>();
   for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
   const each = [...byFolder].flatMap(([folder, own]): Target[] => {
-    const settings = settingsFor(folder);
-    const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
-    const left = own.filter((f) => !skip.has(basename(f).toLowerCase()));
-    if (!left.length) return [];
-    if (to !== undefined) return [{ files: left, to: itemOf(to).path }];
-    if (!settings?.to.length) return [{ files: left }];
-    return settings.to.map((t) =>
-      Object.assign(
-        { files: left, to: itemOf(t.item).path },
-        t.select === undefined ? {} : { folderRule: t.select },
-      ),
-    );
+    const going = routes(folder);
+    const kept = (skip: { skip: readonly string[] } | undefined): string[] =>
+      own.filter((f) => !skip || !skips(skip, basename(f)));
+    if (to !== undefined) {
+      const path = itemOf(to).path;
+      const left = kept(going.find((r) => itemOf(r.item).path === path));
+      return left.length ? [{ files: left, to: path }] : [];
+    }
+    if (!going.length) return [{ files: own }];
+    return going.flatMap((r) => {
+      const left = kept(r);
+      return left.length
+        ? [
+            Object.assign(
+              { files: left, to: itemOf(r.item).path },
+              r.select === undefined ? {} : { folderRule: r.select },
+            ),
+          ]
+        : [];
+    });
   });
   const out: Target[] = [];
   for (const t of each) {
@@ -568,7 +582,7 @@ export const planSync = async (
     throw new InputError(`tags join as add, keep or replace, not "${mode}"`);
   const files = gather(existing(paths));
   if (!files.length) throw new InputError(`no files in ${paths.join(", ")}`);
-  const targets = targetsOf(files, input.to);
+  const targets = targetsOf(files, input.to, input.routes);
   // A gallery's photos are named by the folder that holds them, not a folder above it.
   for (const t of targets.filter(isGallery)) {
     const holder = dirname(t.files[0] as string);
@@ -610,7 +624,7 @@ export const planSync = async (
     const was = seen.get(p.path);
     if (was !== undefined)
       throw new InputError(
-        `${was} and ${p.folder} both go to ${p.path}: send them one at a time, or name the item in each folder's ${SETTINGS_FILE}`,
+        `${was} and ${p.folder} both go to ${p.path}: send them one at a time, or attach each folder to its item`,
       );
     seen.set(p.path, p.folder);
   }
