@@ -9,12 +9,15 @@
  * @module
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
+import { contentDir } from "../../shared/site.ts";
 import type { Local } from "./local.ts";
 import {
   type Album,
@@ -108,14 +111,71 @@ const galleryRow = async (
   };
 };
 
-/** Rows in the drop-down's order: by section, then newest year first, then by title. */
-const ordered = (rows: readonly AlbumRow[]): AlbumRow[] =>
-  rows.toSorted(
+/** The badges of a project still being made, which the site lists first, as In the works. */
+const IN_THE_WORKS = new Set(["In progress", "Coming soon"]);
+
+/** The recipe courses in the site's order (src/content/labels.yaml). */
+const coursesOf = (): readonly string[] => {
+  const file = join(contentDir(), "labels.yaml");
+  const labels: unknown = existsSync(file) ? parse(readFileSync(file, "utf8")) : undefined;
+  const course = (labels as { recipes?: { course?: unknown } } | undefined)?.recipes?.course;
+  return Array.isArray(course) ? course.map(String) : [];
+};
+
+/** A number from a fact, or the fallback when it has none. */
+const numberOf = (value: unknown, fallback: number): number =>
+  typeof value === "number" ? value : fallback;
+
+/**
+ * Where a row sits in its section as the site lists it by default, lowest first: albums,
+ * projects, papers and talks newest year first, then by their files' `order` (projects still
+ * being made first); recipes by course, newest first in each; posts newest first; client
+ * galleries newest first. A row whose file can't be read goes last.
+ */
+const siteKey = (row: AlbumRow, file: string | undefined, courses: readonly string[]): number[] => {
+  const facts = file && existsSync(file) ? readFacts(file) : undefined;
+  const year = numberOf(facts?.["year"], Number(row.year ?? 0));
+  if (!facts) return [Number.MAX_SAFE_INTEGER, -year];
+  switch (row.kind) {
+    case "recipe": {
+      const course = courses.indexOf(String(facts["course"]));
+      return [course === -1 ? courses.length : course, -year];
+    }
+    case "post":
+      return [-(Date.parse(String(facts["date"])) || 0)];
+    default: {
+      const works = row.kind === "project" && IN_THE_WORKS.has(String(facts["badge"]));
+      return [works ? -Infinity : -year, numberOf(facts["order"], Number.MAX_SAFE_INTEGER)];
+    }
+  }
+};
+
+/** Within Research and talks, the papers (the site's Research page) before the talks (Speaking). */
+const kindRank = (row: AlbumRow): number => (row.kind === "talk" ? 1 : 0);
+
+/** Rows in the drop-down's order: by section, then as the site lists each by default. */
+const ordered = (rows: readonly AlbumRow[], files: ReadonlyMap<string, string>): AlbumRow[] => {
+  const courses = coursesOf();
+  const keys = new Map(
+    rows.map((r) => [
+      r.id,
+      r.kind === "gallery" ? [-Number(r.year ?? 0)] : siteKey(r, files.get(r.id), courses),
+    ]),
+  );
+  const byKey = (a: AlbumRow, b: AlbumRow): number => {
+    const x = keys.get(a.id) as number[];
+    const y = keys.get(b.id) as number[];
+    for (const [i, v] of x.entries()) if (v !== y[i]) return v - (y[i] as number);
+    return 0;
+  };
+  return rows.toSorted(
     (a, b) =>
       SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) ||
-      (b.year ?? "").localeCompare(a.year ?? "") ||
+      kindRank(a) - kindRank(b) ||
+      byKey(a, b) ||
       a.title.localeCompare(b.title),
   );
+};
 
 /** An item with nothing sent yet: one the site has a file for, or one only attached to folders. */
 const emptyRow = (path: string, local: Local, file?: string): AlbumRow => {
@@ -162,7 +222,8 @@ export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList>
   const waiting = Object.keys(local.albums)
     .filter((path) => !known.has(path))
     .map((path) => emptyRow(path, local));
-  return { albums: ordered([...rows, ...galleries, ...empty, ...waiting]), problems };
+  const files = new Map(cloud.items.map(({ item, file }) => [item.path, file]));
+  return { albums: ordered([...rows, ...galleries, ...empty, ...waiting], files), problems };
 };
 
 /** One album's row, read alone: its record, else its gallery, else its site file, else one waiting. */
