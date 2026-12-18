@@ -40,6 +40,7 @@ import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { placesApiOf } from "./places/routes.ts";
+import { changesApiOf } from "./changes/routes.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
@@ -269,6 +270,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", cloudApiOf(ctx))
     .route("/", syncApiOf(ctx))
     .route("/", cloudEditApiOf(ctx))
+    .route("/", changesApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {

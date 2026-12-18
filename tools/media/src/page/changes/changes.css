@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The collected changes' list, and what a source mark opens. */
+.changes-list {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.changes-list ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+}
+
+.changes-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+
+.changes-list li[data-waiting] .change-title {
+  font-style: italic;
+}
+
+.changes-list li small {
+  color: var(--color-ink-muted);
+}
+
+.changes-list li .callout {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.mark-detail {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.mark-detail p,
+.mark-detail dl {
+  margin: 0;
+}
+
+.mark-detail dl div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: var(--space-2);
+}
+
+.mark-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

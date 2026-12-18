@@ -7,8 +7,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Previewed, Stack } from "../../../src/page/api.ts";
-import { Editor } from "../../../src/page/Editors.tsx";
-import type { Section } from "../../../src/page/Inspector.tsx";
+import { Editor, type Section } from "../../../src/page/Editors.tsx";
 import { type Call, fakeBrowser, type Routes, show, stack, tidyPage } from "../../helpers/page.ts";
 
 afterEach(tidyPage);

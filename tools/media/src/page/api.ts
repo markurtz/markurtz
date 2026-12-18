@@ -39,6 +39,7 @@ export type {
 export type { Local } from "../app/albums/local.ts";
 export type { AlbumSync, SyncLine } from "../app/sync/plan.ts";
 export type { CloudPreview, HistoryEntry } from "../app/cloud-edit/routes.ts";
+export type { Collected, KeptMark, Stamped, Verdict } from "../app/changes/types.ts";
 export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */
