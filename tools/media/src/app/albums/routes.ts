@@ -29,12 +29,13 @@ export const albumApiOf = (ctx: AppContext) => {
   const attention = new Map<AlbumId, number>();
   const cloud = async (): Promise<Cloud> => {
     let galleries: string[] = [];
+    const problems: string[] = [];
     try {
       galleries = await galleriesIn(clientFromEnv(ctx.mode.dev));
-    } catch {
-      // No client bucket here (such as in CI): there are no galleries to list.
+    } catch (error) {
+      problems.push(`The client galleries can't be listed: ${(error as Error).message}`);
     }
-    return { records: allRecords(), galleries, gallery: ctx.scanner.gallery, attention };
+    return { records: allRecords(), galleries, gallery: ctx.scanner.gallery, attention, problems };
   };
   const thumbs = (): ThumbSources => ({
     records: allRecords(),

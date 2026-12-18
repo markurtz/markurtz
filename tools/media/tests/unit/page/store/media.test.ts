@@ -5,7 +5,15 @@
 // The album's data as the window reads it: statuses, tags, names, and what a filter leaves.
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/page/api.ts";
-import { hasTag, nameOf, shownOf, stacksOf, statusOf } from "../../../../src/page/store/media.ts";
+import {
+  hasTag,
+  nameOf,
+  refersTo,
+  refOf,
+  shownOf,
+  stacksOf,
+  statusOf,
+} from "../../../../src/page/store/media.ts";
 import { NO_FILTER, type Sort } from "../../../../src/page/store/store.ts";
 import { ANT, cloudPicture, TRIP_MEDIA } from "../../../helpers/page.ts";
 
@@ -44,6 +52,28 @@ describe("tags and names", { tags: ["smoke"] }, () => {
     const { cloud: _c, ...bare } = cloudPicture(3);
     expect(nameOf(bare)).toBe(`${ANT}#3`);
     expect(stacksOf(ALL)).toHaveLength(6);
+  });
+});
+
+describe("references", { tags: ["smoke"] }, () => {
+  test("name a picture by its files, its cloud copy or its fingerprint, surviving a reread", () => {
+    const a = ALL[0] as Picture;
+    const ref = refOf(a);
+    expect(ref).toEqual({
+      files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"],
+      cloud: { album: ANT, entry: "a" },
+    });
+    // Its drive unplugged: only the cloud copy is left, and the reference still finds it.
+    const { stack: _s, ...cloudOnly } = { ...a, id: `${ANT}#a`, where: "cloud" as const };
+    expect(refersTo(ref, cloudOnly)).toBe(true);
+    // A new export leads the stack: a file in common is enough.
+    expect(refersTo({ files: ["/pics/trip/a.CR3"] }, a)).toBe(true);
+    const printed = { ...cloudPicture(4), cloud: { ...cloudPicture(4).cloud!, fingerprint: "f9" } };
+    expect(refOf(printed)).toMatchObject({ files: [], fingerprint: "f9" });
+    expect(refersTo({ files: [], fingerprint: "f9" }, printed)).toBe(true);
+    expect(refersTo({ files: [], fingerprint: "f8" }, printed)).toBe(false);
+    expect(refersTo(ref, ALL[2] as Picture)).toBe(false);
+    expect(refersTo({ files: [], cloud: { album: ANT, entry: "zz" } }, printed)).toBe(false);
   });
 });
 

@@ -50,7 +50,7 @@ export const AlbumPicker = (props: { readonly onPicked?: () => void }) => {
   const albums = useAlbums();
   const [, store] = useStore((s) => s.album);
   const [words, setWords] = useState("");
-  const sections = useMemo(() => bySection(albums.data ?? [], words), [albums.data, words]);
+  const sections = useMemo(() => bySection(albums.data?.albums ?? [], words), [albums.data, words]);
   return (
     <section className="album-picker" aria-label="Albums">
       <input
@@ -61,6 +61,11 @@ export const AlbumPicker = (props: { readonly onPicked?: () => void }) => {
         onChange={(e) => setWords(e.target.value)}
       />
       {albums.error && <p className="problem">{albums.error.message}</p>}
+      {albums.data?.problems.map((p) => (
+        <p key={p} className="problem">
+          {p}
+        </p>
+      ))}
       {sections.map(({ section, rows }) => (
         <section key={section}>
           <h2>{SECTION_WORDS[section]}</h2>

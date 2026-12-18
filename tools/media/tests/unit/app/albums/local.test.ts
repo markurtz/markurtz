@@ -101,9 +101,12 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a" }, { path: "/a" }] } })).toThrow(
       "attached to studio/albums/antarctica twice",
     );
-    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a" }, { path: "/a/b" }] } })).toThrow(
-      "/a/b is inside /a",
-    );
+    // Folders of one album may nest: the nearer one's rule holds beneath it.
+    expect(
+      checkLocal({ albums: { [ANT]: [{ path: "/a" }, { path: "/a/b" }] } }).albums[ANT],
+    ).toHaveLength(2);
+    writeFileSync(file, "  \n");
+    expect(() => readLocal(file)).toThrow("the file is empty");
     expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a", select: "lots" }] } })).toThrow(
       "not a rule",
     );
@@ -131,14 +134,21 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(foldersOf(EMPTY)).toEqual([]);
   });
 
-  test("routes a folder to each album that holds it, by its nearest attached folder", () => {
+  test("routes a folder by its nearest folder of the settings, never also by an outer one", () => {
     const routes = routesOf(local);
     expect(routes("/pics/ant")).toEqual([{ item: ANT, select: "4+ stars", skip: [] }]);
-    expect(routes("/pics/ant/Day 2/morning")).toEqual([
-      { item: ANT, select: "4+ stars", skip: [] },
-      { item: LEE, skip: ["x.jpg"] },
-    ]);
+    // Day 2 has its own attachment: it goes there alone, not also where /pics/ant goes.
+    expect(routes("/pics/ant/Day 2/morning")).toEqual([{ item: LEE, skip: ["x.jpg"] }]);
     expect(routes("/pics/loose")).toEqual([]);
+    expect(routes("/pics/other")).toEqual([]);
+    expect(routes("/elsewhere")).toEqual([]);
+    // A Local only folder inside an attached one stops the outer album's route.
+    const held = checkLocal({
+      albums: { [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] },
+      loose: ["/p/held"],
+    });
+    expect(routesOf(held)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
+    expect(routesOf(held)("/p/held/y")).toEqual([]);
   });
 
   test("knows the paths it may read", () => {

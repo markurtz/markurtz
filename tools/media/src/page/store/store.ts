@@ -18,7 +18,7 @@ import {
   useContext,
   useSyncExternalStore,
 } from "react";
-import type { AlbumId, Where } from "../api.ts";
+import type { AlbumId, Change, Where } from "../api.ts";
 
 /** The five views, in the order keys 1 to 5 pick them. */
 export const VIEWS = ["gallery", "single", "table", "map", "timeline"] as const;
@@ -54,18 +54,8 @@ export interface Sort {
   readonly desc: boolean;
 }
 
-/**
- * A change waiting for the one review: an edit, or an accepted suggestion, to some pictures. The
- * changes panel gives `edit` its shape; the store only keeps, drops and counts them.
- */
-export interface Change {
-  readonly id: string;
-  /** What it does, in words, such as "Who: add Ana". */
-  readonly title: string;
-  /** The pictures it changes, by id. */
-  readonly pictures: readonly string[];
-  readonly edit: unknown;
-}
+/** A change waiting for the one review: its shape is shared, in the album types. */
+export type { Change } from "../api.ts";
 
 /** The store's state. */
 export interface State {
@@ -129,6 +119,30 @@ const keptOf = (s: State) => ({
   changes: s.changes,
 });
 
+/** A tile height the gallery can show. */
+const clamp = (size: number): number => Math.max(80, Math.min(480, Math.round(size)));
+
+/** Whether something kept looks like a change, so a stale or broken one is left out. */
+const isChange = (c: unknown): c is Change =>
+  typeof c === "object" &&
+  c !== null &&
+  typeof (c as Change).id === "string" &&
+  typeof (c as Change).title === "string" &&
+  Array.isArray((c as Change).targets) &&
+  Array.isArray((c as Change).add) &&
+  Array.isArray((c as Change).remove) &&
+  typeof (c as Change).set === "object";
+
+/** Whether anything kept differs between two states. */
+const keptChanged = (a: State, b: State): boolean =>
+  a.album !== b.album ||
+  a.view !== b.view ||
+  a.side !== b.side ||
+  a.size !== b.size ||
+  a.grouping !== b.grouping ||
+  a.folded !== b.folded ||
+  a.changes !== b.changes;
+
 /** The state a launch starts from: the first one, with what was kept. */
 const startOf = (kept: Storage | null): State => {
   try {
@@ -138,10 +152,10 @@ const startOf = (kept: Storage | null): State => {
       ...(typeof got.album === "string" ? { album: got.album } : {}),
       ...(VIEWS.includes(got.view as ViewName) ? { view: got.view as ViewName } : {}),
       ...(got.side === "now" ? { side: "now" as const } : {}),
-      ...(typeof got.size === "number" ? { size: got.size } : {}),
+      ...(typeof got.size === "number" ? { size: clamp(got.size) } : {}),
       ...(got.grouping === "scene" || got.grouping === "none" ? { grouping: got.grouping } : {}),
       ...(got.folded && typeof got.folded === "object" ? { folded: got.folded } : {}),
-      ...(Array.isArray(got.changes) ? { changes: got.changes } : {}),
+      ...(Array.isArray(got.changes) ? { changes: got.changes.filter(isChange) } : {}),
     };
   } catch {
     return FIRST;
@@ -153,8 +167,15 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
   let state = startOf(kept);
   const listeners = new Set<() => void>();
   const set = (next: Partial<State>): void => {
+    const was = state;
     state = { ...state, ...next };
-    kept?.setItem(KEPT, JSON.stringify(keptOf(state)));
+    // Only what is kept is written, and only when it changed: a click that picks writes nothing.
+    if (keptChanged(was, state))
+      try {
+        kept?.setItem(KEPT, JSON.stringify(keptOf(state)));
+      } catch {
+        // Storage full or refused: the window works on; this launch's state isn't kept.
+      }
     for (const l of listeners) l();
   };
   const actions = {
@@ -171,7 +192,7 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
     setFilter: (patch: Partial<Filter>): void => set({ filter: { ...state.filter, ...patch } }),
     clearFilter: (): void => set({ filter: NO_FILTER }),
     setSort: (sort: Sort): void => set({ sort }),
-    setSize: (size: number): void => set({ size: Math.max(80, Math.min(480, Math.round(size))) }),
+    setSize: (size: number): void => set({ size: clamp(size) }),
     setGrouping: (grouping: Grouping): void => set({ grouping }),
     /**
      * Picks a picture as a click does.

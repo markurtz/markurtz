@@ -23,7 +23,7 @@ export const MiddleBar = () => {
             key={v}
             type="button"
             aria-pressed={view === v}
-            aria-keyshortcuts={String(i + 1)}
+            aria-keyshortcuts={`Alt+${i + 1}`}
             onClick={() => store.setView(v)}
           >
             {label(v)}

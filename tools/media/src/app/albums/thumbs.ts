@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
@@ -18,7 +18,7 @@ import { fileKey, type MediaRecord } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import type { Storage } from "../../storage.ts";
-import { LOCAL_DIR } from "./local.ts";
+import { LOCAL_DIR, writeWhole } from "./local.ts";
 import type { CloudRef } from "./types.ts";
 
 /** Where cloud thumbnails come from. */
@@ -74,8 +74,7 @@ export const cloudThumb = async (ref: CloudRef, sources: ThumbSources): Promise<
   if (!existsSync(file)) {
     const bytes = await storage.bytes(key);
     if (!bytes) throw new InputError(`the cloud has no copy at ${key}`);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, bytes);
+    writeWhole(file, bytes);
   }
   return { file, type };
 };

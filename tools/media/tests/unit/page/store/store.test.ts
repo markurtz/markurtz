@@ -6,6 +6,7 @@
 import { act, render, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
+import { change } from "../../../helpers/page.ts";
 import {
   createStore,
   FIRST,
@@ -51,7 +52,7 @@ describe("the store", { tags: ["smoke"] }, () => {
     store.setSize(1000);
     store.setGrouping("scene");
     store.fold("album.folders");
-    store.addChange({ id: "c", title: "Who: add Ana", pictures: ["a"], edit: {} });
+    store.addChange(change("c"));
     store.pick("a");
     const again = createStore(kept).get();
     expect(again).toMatchObject({
@@ -82,6 +83,34 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(
       createStore(storage({ [KEPT]: JSON.stringify({ grouping: "none" }) })).get().grouping,
     ).toBe("none");
+  });
+
+  test("leaves out a kept size it can't show and kept changes that aren't right", () => {
+    const kept = storage({
+      [KEPT]: JSON.stringify({
+        size: 9000,
+        changes: [change("ok"), { id: "old", pictures: [] }, null],
+      }),
+    });
+    const store = createStore(kept);
+    expect(store.get().size).toBe(480);
+    expect(store.get().changes.map((c) => c.id)).toEqual(["ok"]);
+  });
+
+  test("writes only what is kept, when it changes, and works on when storage refuses", () => {
+    const kept = storage();
+    const write = vi.spyOn(kept, "setItem");
+    const store = createStore(kept);
+    store.pick("a");
+    store.focus("b");
+    expect(write).not.toHaveBeenCalled();
+    store.setView("map");
+    expect(write).toHaveBeenCalledTimes(1);
+    write.mockImplementation(() => {
+      throw new Error("quota");
+    });
+    store.setView("table");
+    expect(store.get().view).toBe("table");
   });
 
   test("opening another album starts its selection and filter empty", () => {
@@ -154,11 +183,10 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(store.get().size).toBe(80);
     store.setSize(200.4);
     expect(store.get().size).toBe(200);
-    const change = { id: "1", title: "t", pictures: [], edit: null };
-    store.addChange(change);
-    store.addChange({ ...change, title: "again" });
-    expect(store.get().changes).toEqual([{ ...change, title: "again" }]);
-    store.addChange({ ...change, id: "2" });
+    store.addChange(change("1", "t"));
+    store.addChange(change("1", "again"));
+    expect(store.get().changes).toEqual([change("1", "again")]);
+    store.addChange(change("2"));
     store.dropChange("1");
     expect(store.get().changes.map((c) => c.id)).toEqual(["2"]);
     store.clearChanges();

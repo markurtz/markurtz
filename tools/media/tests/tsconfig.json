@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vitest/globals", "vite/client"]
   },
-  "include": ["unit/page", "helpers/page.ts", "../src/page"]
+  "include": ["unit/page", "helpers/page.ts", "helpers/window.ts", "../src/page"]
 }

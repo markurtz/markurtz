@@ -97,7 +97,7 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("list the albums, show one, and read its media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
-    expect(await json<unknown[]>("/albums")).toEqual([
+    expect((await json<{ albums: unknown[] }>("/albums")).albums).toEqual([
       expect.objectContaining({ id: ANT, count: 1, folders: 1 }),
     ]);
     expect(await json(`/albums/one?id=${ANT}`)).toMatchObject({
@@ -109,18 +109,20 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media).not.toHaveProperty("attention");
     expect(ctx.jobs.list()[0]).toMatchObject({ title: "Reading antarctica", state: "done" });
     // What needed Mark when it was read shows in the list after.
-    expect(await json<{ attention?: number }[]>("/albums")).toEqual([
+    expect((await json<{ albums: { attention?: number }[] }>("/albums")).albums).toEqual([
       expect.objectContaining({ attention: 0 }),
     ]);
     expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
+    // A folder that is no Local only album isn't read.
+    expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);
   });
 
   test("lists no galleries where there is no client bucket", async () => {
     vi.stubEnv("CI", "true");
-    expect(await json<unknown[]>("/albums")).toEqual([
-      expect.objectContaining({ id: ANT, count: 0 }),
-    ]);
+    const { albums, problems } = await json<{ albums: unknown[]; problems: string[] }>("/albums");
+    expect(albums).toEqual([expect.objectContaining({ id: ANT, count: 0 })]);
+    expect(problems).toEqual([expect.stringMatching(/^The client galleries can't be listed: /)]);
   });
 
   test("serve a cloud picture's thumbnail", async () => {

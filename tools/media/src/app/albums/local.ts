@@ -19,13 +19,15 @@
  *   - /Users/mark/Downloads/Timeline.json
  * ```
  *
- * A folder can feed more than one album. An attached folder covers the folders beneath it.
+ * A folder can feed more than one album. An attached folder covers the folders beneath it, up to
+ * the nearest folder of its own: a folder beneath that is attached or Local only goes where it
+ * says, and nowhere its outer folder goes.
  *
  * @module
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
@@ -73,6 +75,17 @@ export const expand = (path: string): string =>
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
 
+/**
+ * Writes a file whole or not at all: to a new file beside it, then moved over it, so a crash
+ * mid-write never leaves one cut off.
+ */
+export const writeWhole = (file: string, data: string | Uint8Array): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  const part = `${file}.${randomBytes(4).toString("hex")}.part`;
+  writeFileSync(part, data);
+  renameSync(part, file);
+};
+
 /** The issues of a failed check, in one line. */
 const issues = (error: z.ZodError): string =>
   error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ");
@@ -94,7 +107,7 @@ const wholeOf = <T extends { readonly path: string }>(f: T): T => ({
  * Local settings, checked and tidied: paths expanded, each album's page path in its short form.
  *
  * @throws InputError naming what isn't right: a bad rule or page path, a relative path, one
- *   folder twice in an album or inside another of its folders, a loose folder that is attached.
+ *   folder twice in an album, a loose folder that is attached.
  */
 export const checkLocal = (value: unknown): Local => {
   const got = localSchema.safeParse(value ?? {});
@@ -104,14 +117,10 @@ export const checkLocal = (value: unknown): Local => {
     const path = itemOf(album).path;
     if (albums[path]) throw new InputError(`${path} is listed twice`);
     const own = folders.map(wholeOf);
+    const seen = new Set<string>();
     for (const f of own) {
-      const outer = own.find((o) => o !== f && isIn(f.path, o.path));
-      if (outer)
-        throw new InputError(
-          f.path === outer.path
-            ? `${f.path} is attached to ${path} twice`
-            : `${f.path} is inside ${outer.path}, which ${path} already has`,
-        );
+      if (seen.has(f.path)) throw new InputError(`${f.path} is attached to ${path} twice`);
+      seen.add(f.path);
     }
     if (own.length) albums[path] = own;
   }
@@ -131,7 +140,9 @@ export const checkLocal = (value: unknown): Local => {
 export const readLocal = (file: string = LOCAL_FILE): Local => {
   if (!existsSync(file)) return EMPTY;
   try {
-    return checkLocal(parse(readFileSync(file, "utf8")));
+    const text = readFileSync(file, "utf8");
+    if (!text.trim()) throw new Error("the file is empty: put back a saved copy, or delete it");
+    return checkLocal(parse(text));
   } catch (error) {
     throw new InputError(`${file}: ${(error as Error).message}`);
   }
@@ -178,8 +189,7 @@ export const writeLocal = (value: unknown, stamp?: string, file: string = LOCAL_
 
 /** Writes settings already checked, as they are. */
 export const saveLocal = (local: Local, file: string = LOCAL_FILE): void => {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
+  writeWhole(
     file,
     `# The media app's local settings: which folders feed which album. Never committed.\n${stringify(local)}`,
   );
@@ -203,18 +213,25 @@ export const foldersOf = (local: Local): string[] => {
 };
 
 /**
- * Where each folder goes: every album with a folder that holds it (an album's folders never nest,
- * so there is one at most). A folder beneath none goes nowhere of its own.
+ * Where each folder goes: the nearest folder of the settings that holds it decides. Attached, it
+ * goes to every album that folder is attached to, with that album's rule and skip list; Local
+ * only, it goes nowhere of its own. A folder beneath none goes nowhere of its own.
  */
-export const routesOf =
-  (local: Local): Routes =>
-  (folder: string): Route[] =>
-    Object.entries(local.albums).flatMap(([item, own]) => {
-      const holder = own.find((f) => isIn(folder, f.path));
-      if (!holder) return [];
-      const { path: _path, ...route } = holder;
-      return [{ item, ...route }];
-    });
+export const routesOf = (local: Local): Routes => {
+  const attached = Object.entries(local.albums).flatMap(([item, own]) =>
+    own.map(({ path, ...route }) => ({ path, route: { item, ...route } })),
+  );
+  const marks = [...new Set([...attached.map((a) => a.path), ...local.loose])];
+  return (folder: string): Route[] => {
+    const nearest = marks
+      .filter((m) => isIn(folder, m))
+      .reduce<string | undefined>(
+        (a, m) => (a === undefined || m.length > a.length ? m : a),
+        undefined,
+      );
+    return attached.filter((a) => a.path === nearest).map((a) => a.route);
+  };
+};
 
 /**
  * A path the page asked for, if it is in a folder the app reads.

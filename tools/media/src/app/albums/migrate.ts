@@ -11,8 +11,8 @@
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import {
   type Attached,
@@ -23,6 +23,7 @@ import {
   type Local,
   LOCAL_FILE,
   saveLocal,
+  writeWhole,
 } from "./local.ts";
 
 /** The repo's .env, where the old folder lines were. */
@@ -45,11 +46,18 @@ const listOf = (line: string): string[] => {
 };
 
 /** Every `.media.yaml` in a folder or beneath it, not looking inside hidden folders. */
-const oldFilesIn = (root: string): string[] => {
-  if (!existsSync(root)) return [];
+const oldFilesIn = (root: string, unread: string[]): string[] => {
   const out: string[] = [];
   const walk = (dir: string): void => {
-    const entries = readdirSync(dir, { withFileTypes: true });
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      unread.push(
+        `${dir}: can't be read (${(error as Error).message}), so nothing beneath it was looked at`,
+      );
+      return;
+    }
     if (entries.some((e) => e.isFile() && e.name === OLD_FILE)) out.push(dir);
     for (const e of entries)
       if (e.isDirectory() && !e.name.startsWith(".")) walk(join(dir, e.name));
@@ -58,45 +66,69 @@ const oldFilesIn = (root: string): string[] => {
   return out;
 };
 
-/** One old folder file, as it was: where it went and what it skipped; nothing for one unreadable. */
-const readOld = (dir: string): { to: { item: string; select?: string }[]; skip: string[] } => {
+/** One old folder file, as it was: where it went and what it skipped, or why it can't be read. */
+const readOld = (
+  dir: string,
+): { to: { item: string; select?: string }[]; skip: string[] } | { error: string } => {
   try {
-    const value = parse(readFileSync(join(dir, OLD_FILE), "utf8")) as {
-      to?: { item?: unknown; select?: unknown }[];
-      skip?: unknown[];
-    } | null;
-    const to = (Array.isArray(value?.to) ? value.to : [])
-      .filter((t) => typeof t?.item === "string")
-      .map((t) =>
-        typeof t.select === "string"
-          ? { item: t.item as string, select: t.select }
-          : { item: t.item as string },
-      );
-    const skip = (Array.isArray(value?.skip) ? value.skip : []).filter(
-      (s): s is string => typeof s === "string",
+    const value = parse(readFileSync(join(dir, OLD_FILE), "utf8")) as unknown;
+    if (value === null || value === undefined) return { to: [], skip: [] };
+    const got = value as { to?: unknown; skip?: unknown };
+    if (
+      typeof value !== "object" ||
+      (got.to !== undefined && !Array.isArray(got.to)) ||
+      (got.skip !== undefined && !Array.isArray(got.skip))
+    )
+      return { error: "it isn't a list of `to` and `skip`" };
+    const to = ((got.to ?? []) as { item?: unknown; select?: unknown }[]).map((t) =>
+      typeof t?.item === "string" && (t.select === undefined || typeof t.select === "string")
+        ? t.select === undefined
+          ? { item: t.item }
+          : { item: t.item, select: t.select }
+        : undefined,
     );
-    return { to, skip };
-  } catch {
-    return { to: [], skip: [] };
+    const skip = (got.skip ?? []) as unknown[];
+    if (to.includes(undefined) || skip.some((x) => typeof x !== "string"))
+      return { error: "an entry of `to` or `skip` isn't right" };
+    return { to: to as { item: string; select?: string }[], skip: skip as string[] };
+  } catch (error) {
+    return { error: (error as Error).message.split("\n")[0] as string };
   }
 };
 
-/** What the move did. */
-export interface Moved {
-  readonly local: Local;
-  /** The old folder files, now read by nothing. */
-  readonly oldFiles: readonly string[];
-  /** Old settings it couldn't keep, each with why. */
-  readonly dropped: readonly string[];
-}
+/** What the move did, or why it waits. */
+export type Moved =
+  | {
+      readonly moved: true;
+      readonly local: Local;
+      /** The old folder files, now read by nothing. */
+      readonly oldFiles: readonly string[];
+      /** Old settings it couldn't keep whole, each with what was lost and why. */
+      readonly dropped: readonly string[];
+      /** The file the report is kept in, beside the settings. */
+      readonly report: string;
+    }
+  | {
+      readonly moved: false;
+      /** Library folders that aren't there now: the move waits for every one. */
+      readonly missing: readonly string[];
+    };
+
+/** The report of the move, kept beside the settings. */
+export const REPORT_FILE = "moved.txt";
 
 /**
  * Moves the old settings into the local settings file, once: when that file doesn't exist yet
- * and .env names a library. Every folder with a `.media.yaml` that sends it somewhere is attached
- * to each item it names, with its rule and skip list; each library folder attached to nothing
- * (nor holding a folder that is) becomes Local only.
+ * and .env names a library. It never sends a picture anywhere the old files didn't: each folder
+ * with a `.media.yaml` that sends it somewhere is attached to each item it names, with its rule
+ * and skip list, and the nearest attached folder decides, as the nearest old file did. A folder
+ * whose old file names no item, or can't be read, is made Local only when it is beneath an
+ * attached folder, so it goes where its pictures match, as before. Each library folder not
+ * inside an attached folder becomes Local only. What can't be carried over whole is reported,
+ * on the console and in a file beside the settings. While a library folder is missing (a drive
+ * unplugged), nothing moves and .env is left as it is, so its files are read when it is back.
  *
- * @returns What it moved; nothing when there was nothing to move.
+ * @returns What it moved, or which folders it waits for; nothing when there was nothing to move.
  */
 export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Moved | undefined => {
   if (existsSync(file) || !existsSync(envFile)) return undefined;
@@ -105,35 +137,70 @@ export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Mov
   const folders = at(NAMES.folders) === -1 ? [] : listOf(lines[at(NAMES.folders)] as string);
   const timeline = at(NAMES.timeline) === -1 ? [] : listOf(lines[at(NAMES.timeline)] as string);
   if (!folders.length && !timeline.length) return undefined;
+  const missing = folders.filter((f) => !existsSync(f));
+  if (missing.length) return { moved: false, missing };
   const albums: Record<string, Attached[]> = {};
   const oldFiles: string[] = [];
+  const dropped: string[] = [];
+  /** Folders with an old file that sends them nowhere: they stop an outer folder's items. */
+  const stops: string[] = [];
   for (const root of folders)
-    for (const dir of oldFilesIn(root)) {
-      oldFiles.push(join(dir, OLD_FILE));
-      const { to, skip } = readOld(dir);
+    for (const dir of oldFilesIn(root, dropped)) {
+      const old = join(dir, OLD_FILE);
+      oldFiles.push(old);
+      const got = readOld(dir);
+      if ("error" in got) {
+        dropped.push(
+          `${old}: can't be read (${got.error}); its folder now goes where its pictures match`,
+        );
+        stops.push(dir);
+        continue;
+      }
+      const { to, skip } = got;
+      if (!to.length) {
+        if (skip.length)
+          dropped.push(
+            `${old}: names no item, so its skip list (${skip.join(", ")}) isn't kept; its folder goes where its pictures match`,
+          );
+        stops.push(dir);
+      }
       for (const { item, ...t } of to)
         albums[item] = [...(albums[item] ?? []), { path: dir, ...t, skip }];
     }
-  const dropped: string[] = [];
   const keep: Record<string, Attached[]> = {};
-  // Each album is checked alone, so one that can't be kept (a page path that is no item, two
-  // folders one inside the other) leaves the rest.
+  // Each album is checked alone, so one that can't be kept (a page path that is no item) leaves
+  // the rest; its folders then stop the outer folders' items, as a folder with no old file would.
   for (const [item, own] of Object.entries(albums))
     try {
-      const checked = checkLocal({ ...EMPTY, albums: { [item]: own } });
-      Object.assign(keep, checked.albums);
+      Object.assign(keep, checkLocal({ ...EMPTY, albums: { [item]: own } }).albums);
     } catch (error) {
-      dropped.push(`${item}: ${(error as Error).message}`);
+      dropped.push(
+        `${item}: ${(error as Error).message}; its folders go where their pictures match`,
+      );
+      stops.push(...own.map((f) => f.path));
     }
   const attached = Object.values(keep).flatMap((own) => own.map((f) => f.path));
-  const loose = folders.filter((f) => !attached.some((a) => isIn(f, a)));
+  const loose = [
+    ...folders.filter((f) => !attached.some((a) => isIn(f, a))),
+    ...stops.filter((s) => !attached.includes(s) && attached.some((a) => isIn(s, a))),
+  ];
   const local = checkLocal({ albums: keep, loose, timeline });
   saveLocal(local, file);
-  writeFileSync(
+  const report = join(dirname(file), REPORT_FILE);
+  writeWhole(
+    report,
+    [
+      `The media app moved its settings from .env and these ${OLD_FILE} files into ${file}:`,
+      ...oldFiles.map((f) => `  ${f}`),
+      ...(dropped.length ? ["Not kept whole:", ...dropped.map((d) => `  ${d}`)] : []),
+      "",
+    ].join("\n"),
+  );
+  writeWhole(
     envFile,
     lines
       .filter((l) => !lineOf(NAMES.folders).test(l) && !lineOf(NAMES.timeline).test(l))
       .join("\n"),
   );
-  return { local, oldFiles, dropped };
+  return { moved: true, local, oldFiles, dropped, report };
 };

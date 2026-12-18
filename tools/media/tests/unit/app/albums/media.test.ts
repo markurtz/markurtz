@@ -3,7 +3,7 @@
 
 // An album's media: the cloud's entries merged with its folders' files, each saying where it is
 // and how the next Sync changes it. On a scratch copy of the site, with a local host.
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -196,13 +196,40 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     stop.abort(new Error("stopped"));
     const s = scanner();
     await expect(
-      albumMedia(s, checkLocal({ loose: [scratch()] }), "/x", side(s), { signal: stop.signal }),
-    ).resolves.toMatchObject({ pictures: [] });
+      albumMedia(s, checkLocal({ loose: ["/x"] }), "/x", side(s), { signal: stop.signal }),
+    ).resolves.toMatchObject({ pictures: [], offline: ["/x"] });
+    const d = scratch();
     await expect(
-      albumMedia(s, checkLocal({ loose: [scratch()] }), scratch(), side(s), {
-        signal: stop.signal,
-      }),
+      albumMedia(s, checkLocal({ loose: [d] }), d, side(s), { signal: stop.signal }),
     ).rejects.toThrow("stopped");
+    // A folder that is no Local only album isn't read.
+    await expect(albumMedia(s, checkLocal({}), "/etc", side(s))).rejects.toThrow(
+      "/etc is no album",
+    );
+  });
+
+  test("reads each folder once, leaving out a folder beneath that goes elsewhere", async () => {
+    const d = scratch();
+    for (const sub of ["Best", "Party", "Held"]) mkdirSync(join(d, sub));
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(join(d, "Best"), "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    await photo(join(d, "Party"), "c.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
+    await photo(join(d, "Held"), "h.jpg", good("2024:12:28 12:00:00"), { color: "#444444" });
+    const local = checkLocal({
+      albums: {
+        [ANT]: [{ path: d }, { path: join(d, "Best"), select: "every file" }],
+        [LEE]: [{ path: join(d, "Party") }],
+      },
+      loose: [join(d, "Held")],
+    });
+    const s = scanner();
+    const names = async (id: string): Promise<string[]> =>
+      (await albumMedia(s, local, id, side(s))).pictures.map((p) =>
+        p.id.slice(p.id.lastIndexOf("/") + 1),
+      );
+    expect(await names(ANT)).toEqual(["a.jpg", "b.jpg"]);
+    expect(await names(LEE)).toEqual(["c.jpg"]);
+    expect(await names(join(d, "Held"))).toEqual(["h.jpg"]);
   });
 });
 
