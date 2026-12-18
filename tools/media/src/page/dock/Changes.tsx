@@ -3,21 +3,9 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { answer, api, type AlbumId, type Change, type CloudPreview } from "../api.ts";
-import { label } from "../model.ts";
 import { refersTo, refOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
-import { partsOf } from "../tags/model.ts";
-
-/** What a change changes, as its kind: the facts it sets, and the tag groups it adds to or takes from. */
-export const kindOf = (c: Change): string =>
-  [
-    ...new Set([
-      ...Object.keys(c.set),
-      ...[...c.add, ...c.remove].map((t) => partsOf(t)?.group ?? "tags"),
-    ]),
-  ]
-    .map(label)
-    .join(", ");
+import { ChangesList } from "../changes/index.tsx";
 
 /** The part of a change that only the cloud can take: its targets with no file here, in this album. */
 export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {
@@ -33,16 +21,14 @@ export const afterCloud = (changes: readonly Change[], album: AlbumId | undefine
   });
 
 /**
- * The Changes drawer: the collected changes by kind, each to drop; Review cloud changes for those
- * only the cloud can take; and the cloud edits waiting to be written back into files, offered as
+ * The Changes drawer: the collected changes by kind, each to accept or drop, with Review changes
+ * for the pictures' files; Review cloud changes for those only the cloud can take; and the cloud edits waiting to be written back into files, offered as
  * changes once their pictures' folders are here.
  */
 export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview) => void }) => {
   const [changes, store] = useStore((s) => s.changes);
   const [album] = useStore((s) => s.album);
   const media = useMedia();
-  const kinds = new Map<string, Change[]>();
-  for (const c of changes) kinds.set(kindOf(c), [...(kinds.get(kindOf(c)) ?? []), c]);
   const cloud = changes.flatMap((c) => cloudPart(c, album) ?? []);
   const waiting = useQuery({
     queryKey: ["waiting", album],
@@ -77,25 +63,7 @@ export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview)
   });
   return (
     <section className="dock-drawer" aria-label="Changes">
-      {changes.length === 0 && <p className="muted">No changes waiting.</p>}
-      {[...kinds].map(([kind, own]) => (
-        <section key={kind} className="change-kind">
-          <h3>
-            {kind} <small>{own.length}</small>
-          </h3>
-          <ul>
-            {own.map((c) => (
-              <li key={c.id}>
-                {c.title}
-                {c.reason && <small className="muted"> · {c.reason}</small>}
-                <button type="button" className="link" onClick={() => store.dropChange(c.id)}>
-                  Drop
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <ChangesList />
       {cloud.length > 0 && (
         <p className="dock-actions">
           <button

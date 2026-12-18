@@ -66,6 +66,23 @@ describe("picking", { tags: ["smoke"] }, () => {
     fireEvent.click(within(bar()).getByRole("button", { name: "Time" }));
     expect(store.get().folded["panel.tags"]).toBeUndefined();
   });
+
+  test("T, P and K do the same from the keyboard, only with pictures picked and no ⌘", async () => {
+    const store = await open();
+    act(() => store.fold("shell.right", false));
+    press("p");
+    expect(store.get().folded["shell.right"]).toBe(true);
+    fireEvent.click(tile("a.jpg"));
+    act(() => store.fold("panel.time", false));
+    press("k", { metaKey: true });
+    expect(store.get().folded["panel.time"]).toBe(true);
+    press("K");
+    expect(store.get().folded["shell.right"]).toBeUndefined();
+    expect(store.get().folded["panel.time"]).toBeUndefined();
+    act(() => store.fold("panel.tags", false));
+    press("t");
+    expect(store.get().folded["panel.tags"]).toBeUndefined();
+  });
 });
 
 describe("finding", { tags: ["smoke"] }, () => {
