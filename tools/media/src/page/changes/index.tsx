@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
   answer,
@@ -18,8 +18,10 @@ import {
   type Collected,
   type FactValue,
   type Picture,
+  type Stamped,
   type Verdict,
 } from "../api.ts";
+import { STALE } from "../../app/changes/types.ts";
 import { SOURCE_WORDS } from "../shared/marks.tsx";
 import { useShell } from "../shell/context.ts";
 import { nameOf, refersTo, refOf, useMedia } from "../store/media.ts";
@@ -29,7 +31,9 @@ import {
   done,
   factName,
   isReady,
+  namedOf,
   type Origin,
+  problemOf,
   prune,
   reviewPlan,
   sameRef,
@@ -54,25 +58,58 @@ export const useKept = (): Kept => {
   return got.data ? { verdicts: got.data.verdicts, kept: got.data.kept } : NONE;
 };
 
+/** Each query cache's saves, one after another, so each is made from the last one's stamp. */
+const queues = new WeakMap<QueryClient, Promise<void>>();
+
+/** Marks kept, ours over theirs where both mark one picture's fact. */
+const joinKept = (theirs: Kept["kept"], ours: Kept["kept"]): Kept["kept"] => [
+  ...theirs.filter((t) => !ours.some((o) => o.fact === t.fact && sameRef(o.ref, t.ref))),
+  ...ours,
+];
+
 /**
  * Keeps the server's copy whole: the store's changes with the verdicts and marks given, or those
- * kept now. A failed write is said in a toast; the store still has the changes.
+ * kept now. Saves go one at a time. When another window kept changes since this one read them,
+ * theirs join this window's (this window's win where both have one) and the save is made again.
+ * A failed save is said in a toast; the store still has the changes.
  */
 export const useSave = () => {
   const queries = useQueryClient();
   const [, store] = useStore((s) => s.changes);
   const { tell } = useShell();
-  const put = useMutation({
-    mutationFn: (json: Collected) => answer(api.changes.$put({ json: json as never })),
-    onSuccess: (saved) => queries.setQueryData(["changes"], saved),
-    onError: (error) =>
-      tell({ text: `The changes can't be kept: ${error.message}`, tone: "problem" }),
-  });
+  const put = async (json: Stamped): Promise<void> => {
+    queries.setQueryData(["changes"], await answer(api.changes.$put({ json: json as never })));
+  };
+  const save = async (patch: Partial<Kept>): Promise<void> => {
+    const now = queries.getQueryData<Stamped>(["changes"]) ?? {
+      ...NONE,
+      changes: [],
+      stamp: "none",
+    };
+    const next = { verdicts: now.verdicts, kept: now.kept, ...patch };
+    queries.setQueryData(["changes"], { ...next, changes: store.get().changes, stamp: now.stamp });
+    try {
+      await put({ ...next, changes: store.get().changes, stamp: now.stamp });
+    } catch (error) {
+      if (!(error as Error).message.startsWith(STALE)) throw error;
+      const theirs = await answer(api.changes.$get());
+      const have = new Set(store.get().changes.map((c) => c.id));
+      for (const c of theirs.changes) if (!have.has(c.id)) store.addChange(c);
+      await put({
+        verdicts: { ...theirs.verdicts, ...next.verdicts },
+        kept: joinKept(theirs.kept, next.kept),
+        changes: store.get().changes,
+        stamp: theirs.stamp,
+      });
+    }
+  };
   return (patch: Partial<Kept> = {}): void => {
-    const now = queries.getQueryData<Collected>(["changes"]) ?? { ...NONE, changes: [] };
-    const next = { verdicts: now.verdicts, kept: now.kept, ...patch, changes: store.get().changes };
-    queries.setQueryData(["changes"], next);
-    put.mutate(next);
+    const queued = (queues.get(queries) ?? Promise.resolve())
+      .then(() => save(patch))
+      .catch((error: unknown) =>
+        tell({ text: `The changes can't be kept: ${(error as Error).message}`, tone: "problem" }),
+      );
+    queues.set(queries, queued);
   };
 };
 
@@ -88,6 +125,14 @@ export const ChangesKeeper = () => {
   const media = useMedia();
   const save = useSave();
   const loaded = useRef(false);
+  const { tell } = useShell();
+  useEffect(() => {
+    if (got.error)
+      tell({
+        text: `The changes kept on this computer can't be read, so none are kept now: ${got.error.message}`,
+        tone: "problem",
+      });
+  }, [got.error]);
   useEffect(() => {
     if (!got.data || loaded.current) return;
     loaded.current = true;
@@ -119,14 +164,21 @@ export const ChangesKeeper = () => {
 
 /**
  * Collects a change: one that leaves every picture as its file has it takes out the change it
- * replaces, as typing a value back does.
+ * replaces, as typing a value back does. A value the files can't take is refused at once, named
+ * by the pictures' files, so the review never meets it.
  */
 export const useCollect = () => {
   const [, store] = useStore((s) => s.changes);
   const media = useMedia();
+  const { tell } = useShell();
   return (change: Change | undefined): void => {
     if (!change) return;
     const pictures = (media.data?.pictures ?? []).filter((p) => targets(change, p));
+    const problem = problemOf(change);
+    if (problem) {
+      tell({ text: `${namedOf(pictures)}: ${problem}.`, tone: "problem" });
+      return;
+    }
     if (pictures.length && pictures.every((p) => done(change, p))) store.dropChange(change.id);
     else store.addChange(change);
   };
@@ -184,6 +236,13 @@ export const ReviewChanges = () => {
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
   const run = (): void => {
+    for (const { change, problem } of plan.bad)
+      tell({ text: `${change.title} waits: ${problem}.`, tone: "problem" });
+    const since = conflictsOf(plan.changes, media.data?.pictures ?? []);
+    if (since.length)
+      tell({
+        text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. The review writes over ${since.length === 1 ? "it" : "them"}.`,
+      });
     if (plan.cloud.length)
       tell({
         text: `${plan.cloud.length} ${plan.cloud.length === 1 ? "picture is" : "pictures are"} only in the cloud: cloud editing writes ${plan.cloud.length === 1 ? "it" : "them"}.`,
@@ -194,7 +253,7 @@ export const ReviewChanges = () => {
     <button
       type="button"
       className="btn btn--primary btn--sm"
-      disabled={!plan.changes.length || preview.isPending}
+      disabled={(!plan.changes.length && !plan.bad.length) || preview.isPending}
       onClick={run}
     >
       Review changes

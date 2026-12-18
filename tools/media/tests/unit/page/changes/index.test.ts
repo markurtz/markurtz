@@ -4,13 +4,13 @@
 
 // The collected changes: kept on the server with the browser's, taken out once written, listed
 // with what changed since, and written together through the one review.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, test } from "vitest";
 import type { AlbumMedia, Change } from "../../../../src/page/api.ts";
 import { ChangesList } from "../../../../src/page/changes/index.tsx";
 import { setChange } from "../../../../src/page/changes/model.ts";
-import { lent, openKept, server, withChanges } from "../../../helpers/changes.ts";
+import { lent, openKept, server, withChanges, useSettledSaves } from "../../../helpers/changes.ts";
 import {
   ANT,
   change,
@@ -22,6 +22,7 @@ import {
 import { useWindow, win, withEdits } from "../../../helpers/window.ts";
 
 useWindow();
+useSettledSaves();
 
 const [A, B, , C] = TRIP_MEDIA.pictures as AlbumMedia["pictures"];
 
@@ -186,5 +187,114 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
       text: "1 picture is only in the cloud: cloud editing writes it.",
     });
     expect(win.calls.some((c) => c.path === "/edits")).toBe(false);
+  });
+});
+
+describe("two windows and a broken file", { tags: ["smoke"] }, () => {
+  test("a save after another window's joins both, this window's winning", async () => {
+    const ours = { ref: { files: ["/x.jpg"] }, fact: "alt", source: "suggested" } as const;
+    withChanges({ kept: [ours] });
+    const store = await openKept();
+    await waitFor(() => expect(server.stamp).toBe(1));
+    // Another window keeps a change, a verdict and marks, one on the same fact as ours.
+    const other = { ref: { files: ["/y.jpg"] }, fact: "alt", source: "saved" } as const;
+    server.kept = {
+      changes: [change("theirs")],
+      verdicts: { theirs: "accepted" },
+      kept: [{ ref: { files: ["/x.jpg"] }, fact: "alt", source: "saved" }, other],
+    };
+    server.stamp = 7;
+    act(() => store.addChange(change("mine")));
+    await waitFor(() =>
+      expect(server.kept.changes.map((c) => c.id).toSorted()).toEqual(["mine", "theirs"]),
+    );
+    expect(
+      store
+        .get()
+        .changes.map((c) => c.id)
+        .toSorted(),
+    ).toEqual(["mine", "theirs"]);
+    expect(server.kept.verdicts).toEqual({ theirs: "accepted" });
+    expect(server.kept.kept).toEqual([other, ours]);
+  });
+
+  test("says when the kept changes can't be read", async () => {
+    withChanges();
+    win.routes["GET /changes"] = () => [400, { error: "changes.json: Unexpected token" }];
+    await openKept();
+    await waitFor(() =>
+      expect(lent.tell).toHaveBeenCalledWith({
+        text: "The changes kept on this computer can't be read, so none are kept now: changes.json: Unexpected token",
+        tone: "problem",
+      }),
+    );
+  });
+});
+
+describe("what the review leaves out", { tags: ["smoke"] }, () => {
+  test("a value the files can't take waits, named; a value changed since is said", async () => {
+    withEdits();
+    const late = { ...(setChange([A as never], "taken", "x") as Change), set: { taken: "soon" } };
+    withChanges({ changes: [late, setChange([A as never], "alt", "A seal") as Change] });
+    await openKept(testStore(ANT), createElement(ChangesList));
+    reread({ a: { alt: "A walrus" } });
+    await screen.findByText("a.jpg: Alt text changed since, from A penguin to A walrus.");
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(lent.tell).toHaveBeenCalledWith({
+      text: `${late.title} waits: Taken "soon" is not a time such as 2024-12-24 10:00:00.`,
+      tone: "problem",
+    });
+    expect(lent.tell).toHaveBeenCalledWith({
+      text: "1 value was changed in the files since it was edited: a.jpg Alt text. The review writes over it.",
+    });
+  });
+
+  test("names every value changed since, and waits with only a bad value", async () => {
+    const late = { ...(setChange([A as never], "taken", "x") as Change), set: { taken: "soon" } };
+    const both = setChange([A as never, B as never], "title", "T") as Change;
+    withChanges({
+      changes: [
+        late,
+        {
+          ...both,
+          targets: both.targets.map((t) => Object.assign({}, t, { was: { title: "Old" } })),
+        },
+      ],
+    });
+    await openKept(testStore(ANT), createElement(ChangesList));
+    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    expect(lent.tell).toHaveBeenCalledWith({
+      text: "2 values were changed in the files since they were edited: a.jpg Title, b.jpg Title. The review writes over them.",
+    });
+  });
+});
+
+describe("from collecting to written", { tags: ["smoke"] }, () => {
+  test("a change outlasts a reload, is reviewed and written, then leaves with its mark kept", async () => {
+    withChanges();
+    withEdits();
+    const first = await openKept();
+    act(() => first.addChange(setChange([B as never], "alt", "A seal") as Change));
+    await waitFor(() => expect(server.kept.changes).toHaveLength(1));
+    cleanup();
+    // A new window, with nothing in its own storage, reads the change back.
+    const store = await openKept(testStore(ANT), createElement(ChangesList));
+    await waitFor(() => expect(store.get().changes).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    await waitFor(() => expect(lent.review).toHaveBeenCalled());
+    expect(win.calls.find((c) => c.path === "/edits")?.body).toMatchObject({
+      edits: [{ files: ["/pics/trip/b.jpg"], set: { alt: "A seal" } }],
+    });
+    // The write lands; the album is read again.
+    reread({ b: { alt: "A seal" } });
+    await waitFor(() => expect(store.get().changes).toEqual([]));
+    await waitFor(() => expect(server.kept.changes).toEqual([]));
+    expect(server.kept.kept).toEqual([
+      {
+        ref: expect.objectContaining({ files: ["/pics/trip/b.jpg"] }),
+        fact: "alt",
+        source: "saved",
+      },
+    ]);
   });
 });

@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import type { Change, Picture } from "../../../../src/page/api.ts";
 import {
   applied,
+  checkValue,
   conflictsOf,
   done,
   factName,
@@ -14,6 +15,7 @@ import {
   isReady,
   isTagFact,
   namedOf,
+  problemOf,
   prune,
   reviewPlan,
   same,
@@ -168,41 +170,66 @@ describe("what the review writes", { tags: ["smoke"] }, () => {
     expect(plan.cloud).toEqual([C]);
     expect(plan.changes).toHaveLength(8);
     expect(plan.edits).toEqual([
-      {
-        files: ["/pics/trip/a.jpg"],
-        set: { alt: "A seal", title: "Back" },
-        add: ["who|Bo"],
-      },
+      { files: ["/pics/trip/a.jpg"], set: { alt: "A seal", title: "Back", who: "Bo" } },
       { files: ["/pics/trip/b.jpg"], set: { alt: "A seal" }, clear: ["caption"] },
-      {
-        files: ["/pics/trip/t.jpg"],
-        set: { who: "Cy; Di" },
-        add: ["who|Bo"],
-        remove: ["who|Family"],
-      },
+      { files: ["/pics/trip/t.jpg"], set: { who: "Cy; Di" } },
     ]);
-    const flip = reviewPlan(
+    expect(plan.bad).toEqual([]);
+  });
+
+  test("sends each tag group whole, as the changes leave it in the order made", () => {
+    const ana: Picture = { ...T, facts: { ...T.facts, who: ["Ana"] } };
+    const addThenNone = reviewPlan(
       {
         changes: [
-          tagChange([A], "who|Bo", "add") as Change,
-          { ...(tagChange([A], "who|Bo", "add") as Change), id: "x", add: [], remove: ["who|Bo"] },
-          { ...(tagChange([A], "who|Bo", "add") as Change), id: "y" },
+          tagChange([A], "who|Ana", "add") as Change,
+          { ...(setChange([A], "who", ["X"]) as Change), set: { who: [] } },
         ],
         verdicts: {},
       },
       [A],
     );
-    expect(flip.edits).toEqual([{ files: ["/pics/trip/a.jpg"], add: ["who|Bo"] }]);
-    const back = reviewPlan(
+    expect(addThenNone.edits).toEqual([{ files: ["/pics/trip/a.jpg"], clear: ["who"] }]);
+    const offThenSet = reviewPlan(
       {
         changes: [
-          { ...(tagChange([A], "who|Bo", "add") as Change), id: "x", add: [], remove: ["who|Bo"] },
+          tagChange([ana], "who|Ana", "remove") as Change,
+          setChange([ana], "who", ["Ana", "Bob"]) as Change,
         ],
         verdicts: {},
       },
+      [ana],
+    );
+    expect(offThenSet.edits).toEqual([{ files: ["/pics/trip/t.jpg"], set: { who: "Ana; Bob" } }]);
+  });
+
+  test("leaves out a change with a value the files can't take, and says why", () => {
+    const late = { ...(setChange([A], "taken", "x") as Change), set: { taken: "soon" } };
+    const plan = reviewPlan(
+      { changes: [late, setChange([A], "alt", "Ok") as Change], verdicts: {} },
       [A],
     );
-    expect(back.edits).toEqual([{ files: ["/pics/trip/a.jpg"], remove: ["who|Bo"] }]);
+    expect(plan.bad).toEqual([
+      { change: late, problem: 'Taken "soon" is not a time such as 2024-12-24 10:00:00' },
+    ]);
+    expect(plan.edits).toEqual([{ files: ["/pics/trip/a.jpg"], set: { alt: "Ok" } }]);
+  });
+
+  test("checks each kind of value as the files' writer would", () => {
+    expect(checkValue("taken", "2024-12-24 10:00:00")).toBeUndefined();
+    expect(checkValue("taken", "")).toBeUndefined();
+    expect(checkValue("who", "anything; at all")).toBeUndefined();
+    expect(checkValue("zone", "-03:00")).toBeUndefined();
+    expect(checkValue("zone", "3h")).toBe('Zone "3h" is not a zone such as -03:00');
+    expect(checkValue("rating", "6")).toBe('Rating "6" is not 0 to 5 stars');
+    expect(checkValue("rating", "5")).toBeUndefined();
+    expect(checkValue("lat", "91")).toBe('Latitude "91" is not a number from -90 to 90');
+    expect(checkValue("lon", "x")).toBe('Longitude "x" is not a number from -180 to 180');
+    expect(checkValue("lon", "-170.5")).toBeUndefined();
+    expect(checkValue("release", "Limited")).toBeUndefined();
+    expect(checkValue("release", "maybe")).toMatch(/^Release "maybe" is not one of unlimited/);
+    expect(checkValue("title", "x")).toBeUndefined();
+    expect(problemOf(tagChange([A], "who|Bo", "add") as Change)).toBeUndefined();
   });
 });
 

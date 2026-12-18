@@ -37,7 +37,7 @@ export type {
   Where,
 } from "../app/albums/types.ts";
 export type { Local } from "../app/albums/local.ts";
-export type { Collected, KeptMark, Verdict } from "../app/changes/types.ts";
+export type { Collected, KeptMark, Stamped, Verdict } from "../app/changes/types.ts";
 export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */

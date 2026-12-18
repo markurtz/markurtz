@@ -5,7 +5,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { changesApiOf, changesFile, readChanges } from "../../../../src/app/changes/routes.ts";
+import {
+  changesApiOf,
+  changesFile,
+  changesStamp,
+  readChanges,
+} from "../../../../src/app/changes/routes.ts";
 import { type Collected, NOTHING } from "../../../../src/app/changes/types.ts";
 import type { AppContext } from "../../../../src/app/server.ts";
 import { scratch } from "../../../helpers/media.ts";
@@ -43,15 +48,30 @@ describe("the collected changes", { tags: ["smoke"] }, () => {
   test("are none at first, then what was kept, beside the settings", async () => {
     const { app, file } = routes();
     expect(file.endsWith("/changes.json")).toBe(true);
-    expect(await (await app.request("/changes")).json()).toEqual(NOTHING);
+    expect(await (await app.request("/changes")).json()).toEqual({ ...NOTHING, stamp: "none" });
     const put = await app.request("/changes", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(COLLECTED),
+      body: JSON.stringify({ ...COLLECTED, stamp: "none" }),
     });
-    expect(await put.json()).toEqual(COLLECTED);
-    expect(await (await app.request("/changes")).json()).toEqual(COLLECTED);
+    const { stamp, ...kept } = (await put.json()) as Collected & { stamp: string };
+    expect(kept).toEqual(COLLECTED);
+    expect(stamp).toBe(changesStamp(file));
+    expect(await (await app.request("/changes")).json()).toEqual({ ...COLLECTED, stamp });
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(COLLECTED);
+  });
+
+  test("refuse a write made from what another window kept over since", async () => {
+    const { app } = routes();
+    const write = (stamp: string) =>
+      app.request("/changes", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...NOTHING, stamp }),
+      });
+    expect((await write("none")).ok).toBe(true);
+    const stale = await write("none");
+    expect(stale.ok).toBe(false);
   });
 
   test("refuse a change that isn't one", async () => {
@@ -59,7 +79,7 @@ describe("the collected changes", { tags: ["smoke"] }, () => {
     const put = await app.request("/changes", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...COLLECTED, verdicts: { x: "maybe" } }),
+      body: JSON.stringify({ ...COLLECTED, verdicts: { x: "maybe" }, stamp: "none" }),
     });
     expect(put.ok).toBe(false);
   });

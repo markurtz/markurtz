@@ -8,11 +8,17 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Store } from "../../../../../src/page/store/store.ts";
 import { LAYOUT_KEY } from "../../../../../src/page/views/table/columns.ts";
-import { nothingTakes, openKept, withChanges } from "../../../../helpers/changes.ts";
+import {
+  nothingTakes,
+  openKept,
+  withChanges,
+  useSettledSaves,
+} from "../../../../helpers/changes.ts";
 import { ANT } from "../../../../helpers/page.ts";
 import { press, useWindow, win, withEdits } from "../../../../helpers/window.ts";
 
 useWindow();
+useSettledSaves();
 
 beforeEach(() => {
   localStorage.clear();
@@ -181,6 +187,11 @@ describe("filling down and pasting", { tags: ["smoke"] }, () => {
     paste("T1\tA1\tx\r\nT2\tA2\nT3\nT4\nT5\nT6\nT7\nT8");
     expect(titles(store)).toContain("Alt text: A1 for c.jpg");
     expect(titles(store)).toContain("Title: T2 for IMG_9.jpg");
+    const rated = titles(store).length;
+    fireEvent.click(cell("c.jpg", "rating"));
+    paste("9");
+    expect(await screen.findByText('c.jpg: Rating "9" is not 0 to 5 stars.')).toBeTruthy();
+    expect(titles(store)).toHaveLength(rated);
     fireEvent.click(cell("c.jpg", "name"));
     const before = titles(store).length;
     paste("Name");

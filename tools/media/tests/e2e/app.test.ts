@@ -91,7 +91,9 @@ describe("the media app", { tags: ["regression"] }, () => {
     });
     await alt.fill("A gentoo penguin on the ice");
     await alt.press("Enter");
-    // The table shows the change collected, and writes it through the one review.
+    // The table shows the change collected, and writes it through the one review. View keys
+    // are left to the field while one has the focus.
+    await alt.blur();
     await page.keyboard.press("Alt+Digit3");
     await page.getByRole("table", { name: "Pictures as a table" }).getByTitle("Changed").waitFor();
     await page.getByRole("button", { name: "Review changes" }).click();

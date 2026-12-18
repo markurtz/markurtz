@@ -3,12 +3,14 @@
 
 /**
  * The collected changes' routes: read them, and keep them whole. They live in `changes.json`
- * beside the local settings file (git-ignored with it), written whole or not at all. The window is
- * their one writer: each write replaces what was kept.
+ * beside the local settings file (git-ignored with it), written whole or not at all. Each read
+ * gives a stamp of the file, and a write made from an older stamp is refused, so two windows never
+ * write over each other: the page reads again, merges, and writes once more.
  *
  * @module
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
@@ -16,7 +18,7 @@ import { z } from "zod";
 import { InputError } from "../../shared/job.ts";
 import { writeWhole } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
-import { type Collected, NOTHING } from "./types.ts";
+import { type Collected, NOTHING, STALE, type Stamped } from "./types.ts";
 
 /** A fact's value: text, tags, or none. */
 const value = z.union([z.string(), z.array(z.string())]).optional();
@@ -54,6 +56,12 @@ export const collectedSchema = z.strictObject({
   ),
 });
 
+/** A stamp of the file as it is now; `none` before it exists. */
+export const changesStamp = (file: string): string =>
+  existsSync(file)
+    ? createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16)
+    : "none";
+
 /** Where the collected changes are kept: beside the local settings. */
 export const changesFile = (localFile: string): string => join(dirname(localFile), "changes.json");
 
@@ -74,9 +82,14 @@ export const readChanges = (file: string): Collected => {
 /** The routes, by themselves, so the page's client knows their types. */
 export const changesApiOf = (ctx: AppContext) =>
   new Hono()
-    .get("/changes", (c) => c.json(readChanges(changesFile(ctx.localFile))))
-    .put("/changes", checked("json", collectedSchema), (c) => {
-      const collected = c.req.valid("json") as Collected;
-      writeWhole(changesFile(ctx.localFile), `${JSON.stringify(collected, undefined, 2)}\n`);
-      return c.json(collected);
+    .get("/changes", (c) => {
+      const file = changesFile(ctx.localFile);
+      return c.json<Stamped>({ ...readChanges(file), stamp: changesStamp(file) });
+    })
+    .put("/changes", checked("json", collectedSchema.extend({ stamp: z.string() })), (c) => {
+      const { stamp, ...collected } = c.req.valid("json") as Stamped;
+      const file = changesFile(ctx.localFile);
+      if (stamp !== changesStamp(file)) throw new InputError(`${STALE}: read them again`);
+      writeWhole(file, `${JSON.stringify(collected, undefined, 2)}\n`);
+      return c.json<Stamped>({ ...collected, stamp: changesStamp(file) });
     });
