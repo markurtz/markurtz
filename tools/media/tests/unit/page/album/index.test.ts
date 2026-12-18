@@ -390,6 +390,8 @@ describe("the album", { tags: ["smoke"] }, () => {
 
   test("looks after its host: checks it and fills in its record", async () => {
     await open();
+    // Fill in, for the album's places and times, sits beside them.
+    expect(await within(column()).findByRole("button", { name: "Fill in" })).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Check the host" }));
     expect(await within(column()).findByText("1 files missing on R2.")).toBeTruthy();
     expect(within(column()).getByText("no git")).toBeTruthy();
@@ -531,6 +533,9 @@ describe("a Local only folder", { tags: ["smoke"] }, () => {
     expect(await within(column()).findByRole("button", { name: "loose" })).toBeTruthy();
     expect(within(column()).queryByRole("button", { name: "Sync" })).toBeNull();
     expect(within(column()).getByRole("button", { name: "Forget this folder…" })).toBeTruthy();
+    // Its pictures can be filled in, but it has no host to look after.
+    expect(within(column()).getByRole("button", { name: "Fill in" })).toBeTruthy();
+    expect(within(column()).queryByRole("button", { name: "Check the host" })).toBeNull();
     fireEvent.click(within(column()).getByRole("button", { name: "Make an album from it…" }));
     const dialog = screen.getByRole("dialog", { name: "New" });
     expect((within(dialog).getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(

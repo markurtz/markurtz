@@ -70,10 +70,12 @@ const SyncList = (props: {
   readonly off: readonly Off[];
   readonly pictures: readonly Picture[];
   readonly onTick: (lines: readonly SyncLine[], on: boolean) => void;
+  /** To write back's lines that go anyway, by entry: the rest are held back. */
+  readonly sending?: readonly string[];
 }) => {
   const all = [...props.lines, ...props.off.map((o) => o.line)];
-  const on = new Set(props.lines.map(keyOf));
-  const whole = all.length > 0 && props.off.length === 0;
+  const on = new Set(props.sending ?? props.lines.map(keyOf));
+  const whole = all.length > 0 && all.every((l) => on.has(keyOf(l)));
   return (
     <section className="sync-list" aria-label={props.title}>
       <header>
@@ -81,7 +83,7 @@ const SyncList = (props: {
           <input
             type="checkbox"
             checked={whole}
-            disabled={!all.length || props.id === "writeBack"}
+            disabled={!all.length}
             onChange={(e) => props.onTick(all, e.target.checked)}
           />{" "}
           <strong>{props.title}</strong> <small>{props.lines.length}</small>
@@ -98,7 +100,6 @@ const SyncList = (props: {
                   <input
                     type="checkbox"
                     checked={on.has(keyOf(l))}
-                    disabled={props.id === "writeBack"}
                     onChange={(e) => props.onTick([l], e.target.checked)}
                   />
                   {thumb ? (
@@ -109,6 +110,7 @@ const SyncList = (props: {
                   <span className="sync-name">
                     {l.name}
                     {l.was && <small> was {l.was}</small>}
+                    {l.edits && <small> {l.edits.join("; ")}</small>}
                   </span>
                   <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>
                 </label>
@@ -191,6 +193,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
   const [tagsMode, setTagsMode] = useState<TagsMode>("add");
   const [allowGaps, setAllowGaps] = useState(false);
   const [force, setForce] = useState(false);
+  const [sendWaiting, setSendWaiting] = useState<readonly string[]>([]);
   const asked = useMemo(
     () => ({
       album: props.album,
@@ -199,8 +202,9 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
       ...(tagsMode === "add" ? {} : { tagsMode }),
       ...(allowGaps ? { allowGaps } : {}),
       ...(force ? { force } : {}),
+      ...(sendWaiting.length ? { sendWaiting: [...sendWaiting] } : {}),
     }),
-    [props.album, off, tagsMode, allowGaps, force],
+    [props.album, off, tagsMode, allowGaps, force, sendWaiting],
   );
   // Each look reads every file of the album, so it waits for the ticking to settle.
   const settled = useSettled(asked);
@@ -214,6 +218,12 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
     // While it looks again, the last look stays in sight, but can't be run.
     placeholderData: keepPreviousData,
   });
+  const tickWaiting = (lines: readonly SyncLine[], on: boolean) =>
+    setSendWaiting((was) => {
+      const these = lines.map((l) => l.entry as string);
+      const rest = was.filter((e) => !these.includes(e));
+      return on ? [...rest, ...these] : rest;
+    });
   const tick = (list: ListId) => (lines: readonly SyncLine[], on: boolean) =>
     setOff((was) => {
       const keys = new Set(lines.map(keyOf));
@@ -279,17 +289,39 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
               tone="warn"
             />
           )}
-          {LISTS.map(([id, title]) => (
-            <SyncList
-              key={id}
-              id={id}
-              title={title}
-              lines={plan.data.sync[id]}
-              off={off.filter((o) => o.list === id)}
-              pictures={pictures}
-              onTick={tick(id)}
-            />
-          ))}
+          {plan.data.sync.writeBack.length > 0 && (
+            <p className="callout warn">
+              Cloud edits waiting: {plan.data.sync.writeBack.length}{" "}
+              {plan.data.sync.writeBack.length === 1 ? "picture has" : "pictures have"} edits made
+              in the cloud that aren't in the files yet, so this Sync holds them back. Write the
+              edits back first (they're in Changes), or tick a picture under To write back to send
+              its files as they are, which undoes its cloud edit.
+            </p>
+          )}
+          {LISTS.map(([id, title]) =>
+            id === "writeBack" ? (
+              <SyncList
+                key={id}
+                id={id}
+                title={title}
+                lines={plan.data.sync.writeBack}
+                off={[]}
+                pictures={pictures}
+                sending={sendWaiting}
+                onTick={tickWaiting}
+              />
+            ) : (
+              <SyncList
+                key={id}
+                id={id}
+                title={title}
+                lines={plan.data.sync[id]}
+                off={off.filter((o) => o.list === id)}
+                pictures={pictures}
+                onTick={tick(id)}
+              />
+            ),
+          )}
           {plan.data.sync.parts.map((p) => (
             <Part key={p.path} part={p} />
           ))}

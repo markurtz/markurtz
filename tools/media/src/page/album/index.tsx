@@ -153,7 +153,7 @@ export const AlbumColumn = () => {
           <Folders album={a} />
           {a.kind !== "folder" && a.kind !== "gallery" && <Details album={a} />}
           {a.kind === "gallery" && <Links album={a} />}
-          {a.kind !== "folder" && <Upkeep album={a} />}
+          <Upkeep album={a} />
           <DeleteAlbum album={a} />
         </>
       )}

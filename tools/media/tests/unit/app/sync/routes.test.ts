@@ -12,6 +12,7 @@ import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
+import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
@@ -223,6 +224,54 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(ran.done.removed.removed).toEqual([1]);
     expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["b.jpg"]);
+  });
+
+  test("holds back a picture with cloud edits waiting, unless asked to send it anyway", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await makeTrip(app, d);
+    const all = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    await call(app, `/cloud/${all.id}/run`, {});
+    addWaiting(local, ANT, [
+      {
+        id: "cloud-1-1",
+        title: "alt for a.jpg",
+        set: { alt: "A seal" },
+        add: [],
+        remove: [],
+        targets: [
+          { ref: { files: [], cloud: { album: ANT, entry: "1" } }, was: { alt: "A penguin" } },
+        ],
+        source: "edit",
+        reason: "made in the cloud",
+      },
+      {
+        id: "cloud-1-x",
+        title: "alt for gone.jpg",
+        set: { alt: "x" },
+        add: [],
+        remove: [],
+        targets: [{ ref: { files: [], cloud: { album: ANT, entry: "9" } }, was: {} }],
+        source: "edit",
+      },
+    ]);
+    const held = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT, force: true });
+    expect(held.sync.writeBack).toEqual([
+      {
+        name: "a.jpg",
+        file: join(d, "a.jpg"),
+        outcome: "edited in the cloud",
+        entry: "1",
+        edits: ["alt for a.jpg"],
+      },
+    ]);
+    expect(held.sync.update.map((l) => l.name)).toEqual(["b.jpg"]);
+    const anyway = await call<SyncPreview>(app, "/album-sync/preview", {
+      album: ANT,
+      force: true,
+      sendWaiting: ["1"],
+    });
+    expect(anyway.sync.update.map((l) => l.name)).toEqual(["a.jpg", "b.jpg"]);
   });
 
   test("removes a leaving picture by its file number, never another of the same name", async () => {
