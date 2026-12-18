@@ -121,6 +121,7 @@ describe("keys", { tags: ["smoke"] }, () => {
     press("/");
     expect(document.activeElement).toBe(search);
     fireEvent.keyDown(search, { key: "2" });
+    fireEvent.keyDown(search, { key: "™", altKey: true, code: "Digit2" });
     expect(store.get().view).toBe("gallery");
     fireEvent.keyDown(search, { key: "Escape" });
     expect(document.activeElement).not.toBe(search);

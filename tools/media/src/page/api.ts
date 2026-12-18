@@ -57,6 +57,9 @@ export const answer = async <T>(
 export const thumbUrl = (file: string, size: Size): string =>
   `/api/thumb?${new URLSearchParams({ file, size })}`;
 
+/** Where a local film plays from, a part at a time. */
+export const filmUrl = (file: string): string => `/api/film?${new URLSearchParams({ file })}`;
+
 /** Where a picture only the cloud has keeps its thumbnail. */
 export const cloudThumbUrl = (ref: CloudRef): string =>
   `/api/albums/thumb?${new URLSearchParams({ album: ref.album, entry: ref.entry })}`;
