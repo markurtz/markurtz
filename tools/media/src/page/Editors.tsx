@@ -19,8 +19,10 @@ import {
   tagsOn,
   WORDS,
 } from "./edit.ts";
-import type { Section } from "./Inspector.tsx";
 import { label } from "./model.ts";
+
+/** The kinds of editor, each for a kind of fact. */
+export type Section = "time" | "place" | "tags" | "words";
 
 /** An example of each group's tags, for its box. */
 const EXAMPLES: Readonly<Record<TagGroup, string>> = {

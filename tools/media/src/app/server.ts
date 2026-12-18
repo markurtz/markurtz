@@ -38,6 +38,7 @@ import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
+import { changesApiOf } from "./changes/routes.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
@@ -216,6 +217,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", albumApiOf(ctx))
     .route("/", editApiOf(ctx))
     .route("/", cloudApiOf(ctx))
+    .route("/", changesApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {
