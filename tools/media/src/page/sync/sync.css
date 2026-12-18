@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* The cloud's panel and drawers, on the app's shared parts (.panel, .callout, .chip, .btn). */
+/* Cloud jobs' previews and forms, on the app's shared parts (.panel, .callout, .chip, .btn). */
 
 .cloud-actions {
   display: flex;
@@ -22,28 +22,9 @@
   gap: var(--space-2);
 }
 
-.cloud-part h3,
-.cloud-links h3 {
+.cloud-part h3 {
   margin: 0;
   font-size: 0.95rem;
-}
-
-.cloud-steps {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-
-.cloud-steps td {
-  padding: 0.25rem 0.5rem 0.25rem 0;
-  border-block-end: 1px solid var(--color-line);
-  vertical-align: baseline;
-}
-
-.cloud-steps td:nth-child(2) {
-  font-family: var(--font-mono);
-  color: var(--color-muted, inherit);
-  text-align: end;
 }
 
 .cloud-rows {
@@ -63,11 +44,6 @@
 
 .cloud-rows > li > span:nth-child(2) {
   flex: 1;
-}
-
-.cloud-files {
-  max-block-size: 16rem;
-  overflow: auto;
 }
 
 .cloud-form {
@@ -110,11 +86,6 @@
   gap: var(--space-1);
 }
 
-.cloud-send-form {
-  padding-block-end: var(--space-3);
-  border-block-end: 1px solid var(--color-line);
-}
-
 .cloud-edit {
   display: grid;
   gap: var(--space-3);
@@ -143,4 +114,49 @@
 .chip.dev {
   border-color: var(--color-mark);
   color: var(--color-mark);
+}
+
+/* The album's Sync: the button, its line, and the preview's four lists. */
+.sync-button {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.sync-dialog > header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.sync-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sync-list ul {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-list li > label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.sync-list img,
+.sync-list .no-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.sync-name {
+  flex: 1;
 }

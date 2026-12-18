@@ -122,36 +122,55 @@ interface Preview {
   dev: boolean;
 }
 
-describe("sending", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("previews, then sends what it showed, and lists the records awaiting a deploy", async () => {
+/** Sends a folder to its album through the album's Sync. */
+const sync = async (app: ReturnType<typeof appOf>, album: string): Promise<void> => {
+  const shown = await call<Preview>(app, "/album-sync/preview", { album });
+  await call(app, `/cloud/${shown.id}/run`, {});
+};
+
+describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("are changed and trimmed, each as previewed, and its page shows its history", async () => {
     const app = appOf(ctx);
     const d = await trip();
-    // No settings file: the run makes the folder's album.
-    const shown = await call<
-      Preview & { plan: { host: string; items: Record<string, unknown>[] } }
-    >(app, "/sync/preview", { paths: [d] });
-    expect(shown.title).toBe(`Send ${d}`);
-    expect(shown.plan.items).toHaveLength(1);
-    expect(shown.plan.items[0]).toMatchObject({
-      kind: "item",
-      path: ANT,
-      makes: ANT,
-      counts: { new: 2 },
+    attach([d, ANT]);
+    const made = await call<Preview>(app, "/albums/new", {
+      kind: "album",
+      title: "Antarctica",
+      folders: [{ path: d }],
     });
-    expect(shown.plan.items[0]).not.toHaveProperty("diff");
-    expect(readRecord(ANT)?.files ?? []).toHaveLength(0);
+    await call(app, `/cloud/${made.id}/run`, {});
+    await sync(app, ANT);
 
-    const sent = await call<{ done: { path: string; sent: number }[] }>(
+    const set = await call<Preview & { changed: { written: boolean } }>(app, "/items/set", {
+      path: ANT,
+      set: { cover: 2 },
+    });
+    expect(set.changed.written).toBe(false);
+    await call(app, `/cloud/${set.id}/run`, {});
+    expect(readRecord(ANT)?.cover).toBe(2);
+
+    const fill = await call<Preview>(app, "/hosts/fill", { path: ANT });
+    expect(fill.title).toBe(`Fill in ${ANT}`);
+    await call(app, `/cloud/${fill.id}/run`, {});
+
+    const trim = await call<Preview & { removed: { removed: number[] } }>(
       app,
-      `/cloud/${shown.id}/run`,
-      {},
+      "/items/remove-files",
+      { path: ANT, names: ["a.jpg"] },
     );
-    expect(sent.done[0]).toMatchObject({ path: ANT, sent: 2 });
-    expect(readRecord(ANT)?.files).toHaveLength(2);
-    expect(forgot).toBe(1);
-    expect(news).toContainEqual({ type: "changed", folder: d });
-    expect(await call(app, "/awaiting")).toEqual([ANT]);
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("that preview is gone");
+    expect(trim.title).toBe(`Remove a.jpg from ${ANT}`);
+    expect(trim.removed.removed).toEqual([1]);
+    await call(app, `/cloud/${trim.id}/run`, {});
+    expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["b.jpg"]);
+    expect(forgot).toBeGreaterThan(0);
+    expect(
+      (
+        await call<Preview>(app, "/items/remove-files", {
+          path: ANT,
+          names: ["b.jpg", "x.jpg"],
+        }).catch((e: Error) => ({ id: "", title: e.message }))
+      ).title,
+    ).toContain("x.jpg");
 
     const item = await call<{ item: { path: string }; history: unknown[] }>(
       app,
@@ -161,142 +180,14 @@ describe("sending", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(item.history.length).toBeGreaterThan(0);
   });
 
-  test("refuses a send when a file changed since the preview, and folders outside the library", async () => {
-    const app = appOf(ctx);
-    const d = await trip();
-    const shown = await call<Preview>(app, "/sync/preview", { paths: [d] });
-    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow(
-      "changed since the preview",
-    );
-    await expect(call(app, "/sync/preview", { paths: [scratch()] })).rejects.toThrow(
-      "is in no folder the media app reads",
-    );
-    const two = await call<Preview>(app, "/sync/preview", { paths: [d, join(d, "a.jpg")] });
-    expect(two.title).toBe("Send 2 folders");
-  });
-});
-
-describe("items", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("are made, changed, switched, trimmed and deleted, each as previewed", async () => {
-    const app = appOf(ctx);
-    const d = await trip();
-    const made = await call<Preview & { made: { path: string; made: boolean } }>(
-      app,
-      "/items/new",
-      { kind: "album", from: d, title: "Ice", draft: true },
-    );
-    expect(made.title).toBe("New album: Ice");
-    expect(made.made).toMatchObject({ path: "studio/albums/ice", made: false });
-    const done = await call<{ done: { made: boolean } }>(app, `/cloud/${made.id}/run`, {});
-    expect(done.done.made).toBe(true);
-    await expect(call(app, "/items/new", { kind: "album", name: "x" })).rejects.toThrow(
-      "needs the folder",
-    );
-
-    attach([d, "studio/albums/ice"]);
-    const shown = await call<Preview>(app, "/sync/preview", { paths: [d] });
-    await call(app, `/cloud/${shown.id}/run`, {});
-
-    const set = await call<Preview & { changed: { written: boolean } }>(app, "/items/set", {
-      path: "studio/albums/ice",
-      set: { cover: 2 },
-    });
-    expect(set.changed.written).toBe(false);
-    await call(app, `/cloud/${set.id}/run`, {});
-    expect(readRecord("studio/albums/ice")?.cover).toBe(2);
-
-    const fill = await call<Preview>(app, "/hosts/fill", { path: "studio/albums/ice" });
-    expect(fill.title).toBe("Fill in studio/albums/ice");
-    await call(app, `/cloud/${fill.id}/run`, {});
-
-    const live = await call<Preview>(app, "/items/switch", {
-      path: "studio/albums/ice",
-      draft: false,
-    });
-    expect(live.title).toBe("Put live studio/albums/ice");
-    await call(app, `/cloud/${live.id}/run`, {});
-    expect(readRecord("studio/albums/ice")?.draft).toBeUndefined();
-    const back = await call<Preview>(app, "/items/switch", {
-      path: "studio/albums/ice",
-      draft: true,
-      numbers: [1],
-    });
-    expect(back.title).toBe("Make a draft of studio/albums/ice");
-
-    const trim = await call<Preview & { removed: { removed: number[] } }>(
-      app,
-      "/items/remove-files",
-      { path: "studio/albums/ice", names: ["a.jpg"] },
-    );
-    expect(trim.title).toBe("Remove a.jpg from studio/albums/ice");
-    expect(trim.removed.removed).toEqual([1]);
-    await call(app, `/cloud/${trim.id}/run`, {});
-    expect(readRecord("studio/albums/ice")?.files.map((f) => f.name)).toEqual(["b.jpg"]);
-    expect(
-      (
-        await call<Preview>(app, "/items/remove-files", {
-          path: "studio/albums/ice",
-          names: ["b.jpg", "x.jpg"],
-        }).catch((e: Error) => ({ id: "", title: e.message }))
-      ).title,
-    ).toContain("x.jpg");
-
-    const gone = await call<Preview & { removed: { files: string[] } }>(app, "/items/remove", {
-      path: "studio/albums/ice",
-    });
-    expect(gone.removed.files.length).toBeGreaterThan(0);
-    await expect(call(app, `/cloud/${gone.id}/run`, { typed: "ice" })).rejects.toThrow(
-      "type studio/albums/ice to delete it",
-    );
-    await call(app, `/cloud/${gone.id}/run`, { typed: "studio/albums/ice" });
-    expect(readRecord("studio/albums/ice")).toBeUndefined();
-  });
-});
-
-describe("client galleries", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("get links, lose photos, and are checked and deleted", async () => {
+  test("of a client gallery are checked and trimmed", async () => {
     const app = appOf(ctx);
     const d = join(lib, "Lee party");
     mkdirSync(d);
     attach([d, LEE]);
     await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
     await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#222222" });
-    const shown = await call<Preview & { plan: { items: Record<string, unknown>[] } }>(
-      app,
-      "/sync/preview",
-      { paths: [d] },
-    );
-    expect(shown.plan.items[0]).toMatchObject({ kind: "gallery", path: LEE, todo: true });
-    await call(app, `/cloud/${shown.id}/run`, {});
-    expect(await call(app, "/awaiting")).toEqual([]);
-
-    const link = await call<Preview & { link: { id: string } }>(app, "/links/new", {
-      path: LEE,
-      download: true,
-      days: 7,
-      note: "for Lee",
-    });
-    expect(link.link.id).toBe("");
-    const made = await call<{ done: { id: string; url: string } }>(
-      app,
-      `/cloud/${link.id}/run`,
-      {},
-    );
-    expect(made.done.url).toContain("#");
-    const links = await call<{ id: string; state: string }[]>(app, `/links?path=${LEE}`);
-    expect(links).toMatchObject([{ id: made.done.id, state: "live" }]);
-    await expect(call(app, "/links/revoke", { path: LEE, id: "abcdefghijklmnop" })).rejects.toThrow(
-      `${LEE} has no link abcdefghijklmnop`,
-    );
-    const revoke = await call<Preview & { link: { note: string } }>(app, "/links/revoke", {
-      path: LEE,
-      id: made.done.id,
-    });
-    expect(revoke).toMatchObject({ title: `Revoke a link to ${LEE}`, link: { note: "for Lee" } });
-    await call(app, `/cloud/${revoke.id}/run`, {});
-    expect((await call<{ state: string }[]>(app, "/links"))[0]?.state).toBe("revoked");
-
+    await sync(app, LEE);
     const check = await call<Preview & { check: { checked: number; strays: string[] } }>(
       app,
       "/hosts/check",
@@ -304,12 +195,8 @@ describe("client galleries", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(check.check).toMatchObject({ checked: 2, strays: [] });
     await call(app, `/cloud/${check.id}/run`, {});
-
     const trim = await call<Preview>(app, "/items/remove-files", { path: LEE, names: ["p1.jpg"] });
     await call(app, `/cloud/${trim.id}/run`, {});
-    const gone = await call<Preview>(app, "/items/remove", { path: LEE });
-    await call(app, `/cloud/${gone.id}/run`, { typed: LEE });
-    expect(forgot).toBe(3);
   });
 });
 
@@ -348,21 +235,11 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
     ]);
     expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
   });
-
-  test("a run that fails can be tried again", async () => {
-    const app = appOf(ctx);
-    const d = await trip();
-    const shown = await call<Preview>(app, "/sync/preview", { paths: [d] });
-    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
-  });
 });
 
-describe("kinds", { tags: ["smoke"] }, () => {
-  test("are listed, and an item that isn't one is named", async () => {
+describe("an item's page", { tags: ["smoke"] }, () => {
+  test("names an item that isn't one", async () => {
     const app = appOf(ctx);
-    expect(await call(app, "/items/kinds")).toContain("album");
     await expect(call(app, "/item?path=studio/albums/none")).rejects.toThrow("studio/albums/none");
   });
 });

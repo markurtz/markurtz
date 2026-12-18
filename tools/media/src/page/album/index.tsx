@@ -2,172 +2,166 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The left column: the album open, picked from a drop-down of every album by section, then its
- * cover, kind, Sync, folders and status counts. Folded, it is a narrow rail.
+ * The left column: the album open. Its name opens the drop-down of every album; under it the
+ * cover, what it is, and Sync with a line saying what it would do; then its parts, each folding:
+ * Status (each count filters the middle), Folders, Details, Links (a client gallery's) and
+ * Upkeep, with Delete at the foot. Folded, it is a narrow rail: the cover, Sync, and how many
+ * pictures need you.
  *
  * @module
  */
 
-import { type SyntheticEvent, useMemo, useState } from "react";
-import { type AlbumRow, cloudThumbUrl, SECTIONS, type SectionId } from "../api.ts";
-import { CloudPanel } from "../Cloud.tsx";
-import { useShell } from "../shell/context.ts";
+import { useMemo, useState } from "react";
+import { type Album, type AlbumId, cloudThumbUrl, type Picture } from "../api.ts";
+import { label } from "../model.ts";
 import { Section } from "../shared/Section.tsx";
-import { useAlbum, useAlbums, useMedia, statusOf } from "../store/media.ts";
-import { useStore } from "../store/store.ts";
-import { GROUPS, label } from "../model.ts";
+import { refersTo, statusOf, useAlbum, useMedia } from "../store/media.ts";
+import { type Filter, NO_FILTER, type State, useStore } from "../store/store.ts";
+import { SyncButton } from "../sync/index.tsx";
+import { Details, Links, Upkeep } from "./Details.tsx";
+import { DeleteDialog } from "./dialogs.tsx";
+import { Folders } from "./Folders.tsx";
+import { AlbumPicker, hide } from "./Picker.tsx";
+import "./album.css";
 
-/** Hides a cover the cloud has no copy of to show (a host not reached, a copy not made). */
-const hide = (e: SyntheticEvent<HTMLImageElement>): void => {
-  e.currentTarget.hidden = true;
+export { AlbumPicker, SECTION_WORDS } from "./Picker.tsx";
+
+/** One line of Status: its name, how many, and the filter it sets. */
+interface StatusLine {
+  readonly key: string;
+  readonly name: string;
+  readonly count: number;
+  readonly filter: Partial<Filter>;
+}
+
+/** The Status lines of an album's pictures, those with none left out (but the total). */
+export const statusLines = (
+  pictures: readonly Picture[],
+  album: AlbumId | undefined,
+  changes: State["changes"],
+): StatusLine[] => {
+  const of = (test: (p: Picture) => boolean) => pictures.filter(test);
+  const changed = of((p) => changes.some((c) => c.targets.some((t) => refersTo(t.ref, p))));
+  const lines: StatusLine[] = [
+    {
+      key: "out",
+      name: "Out of sync",
+      count: of((p) => ["changed", "deselected", "missing"].includes(statusOf(p, album) ?? ""))
+        .length,
+      filter: { status: "out" },
+    },
+    {
+      key: "ready",
+      name: "Not sent",
+      count: of((p) => statusOf(p, album) === "ready").length,
+      filter: { status: "ready" },
+    },
+    {
+      key: "blocked",
+      name: "Blocked",
+      count: of((p) => statusOf(p, album) === "blocked").length,
+      filter: { status: "blocked" },
+    },
+    {
+      key: "cloud",
+      name: "Cloud only",
+      count: of((p) => p.where === "cloud").length,
+      filter: { where: "cloud" },
+    },
+    {
+      key: "changes",
+      name: "Changes",
+      count: changed.length,
+      filter: { only: changed.map((p) => p.id) },
+    },
+  ];
+  return [
+    ...lines.filter((l) => l.count > 0),
+    { key: "all", name: "All", count: pictures.length, filter: NO_FILTER },
+  ];
 };
 
-/** Each section of the drop-down, in words. */
-export const SECTION_WORDS: Readonly<Record<SectionId, string>> = {
-  albums: "Albums",
-  galleries: "Client galleries",
-  projects: "Projects",
-  recipes: "Recipes",
-  posts: "Posts",
-  research: "Research and talks",
-  local: "Local only",
-};
-
-/** The albums by section, those matching the words only. */
-const bySection = (rows: readonly AlbumRow[], words: string) => {
-  const find = words.trim().toLowerCase();
-  const shown = rows.filter(
-    (r) => !find || r.title.toLowerCase().includes(find) || r.id.toLowerCase().includes(find),
+/** The album's Status: a line per count, each filtering the middle to its pictures. */
+const Status = () => {
+  const media = useMedia();
+  const [album] = useStore((s) => s.album);
+  const [changes, store] = useStore((s) => s.changes);
+  const lines = useMemo(
+    () => statusLines(media.data?.pictures ?? [], album, changes),
+    [media.data, album, changes],
   );
-  return SECTIONS.map((section) => ({
-    section,
-    rows: shown.filter((r) => r.section === section),
-  })).filter((s) => s.rows.length);
+  return (
+    <Section id="album.status" title="Status" summary={media.data?.pictures.length}>
+      <ul className="counts">
+        {lines.map((l) => (
+          <li key={l.key}>
+            <button
+              type="button"
+              onClick={() => (l.key === "all" ? store.clearFilter() : store.setFilter(l.filter))}
+            >
+              {l.name} <small>{l.count}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
 };
 
-/** The drop-down: a search box and every album by section, each with its count. */
-export const AlbumPicker = (props: { readonly onPicked?: () => void }) => {
-  const albums = useAlbums();
-  const [, store] = useStore((s) => s.album);
-  const [words, setWords] = useState("");
-  const sections = useMemo(() => bySection(albums.data?.albums ?? [], words), [albums.data, words]);
+/** What the album is: "Album · Live · 42". */
+const kindLine = (a: Album): string =>
+  `${label(a.kind)} · ${a.draft ? "Draft" : "Live"} · ${a.count}`;
+
+/** Delete, at the foot of the album. */
+const DeleteAlbum = ({ album }: { readonly album: Album }) => {
+  const [open, setOpen] = useState(false);
   return (
-    <section className="album-picker" aria-label="Albums">
-      <input
-        type="search"
-        aria-label="Find an album"
-        placeholder="Find an album"
-        value={words}
-        onChange={(e) => setWords(e.target.value)}
-      />
-      {albums.error && <p className="problem">{albums.error.message}</p>}
-      {albums.data?.problems.map((p) => (
-        <p key={p} className="problem">
-          {p}
-        </p>
-      ))}
-      {sections.map(({ section, rows }) => (
-        <section key={section}>
-          <h2>{SECTION_WORDS[section]}</h2>
-          <ul>
-            {rows.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    store.openAlbum(r.id);
-                    props.onPicked?.();
-                  }}
-                >
-                  <span>{r.title}</span>
-                  <small>{r.count}</small>
-                  {r.attention ? <span className="attention-dot" title="Needs you" /> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </section>
+    <div className="album-delete">
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(true)}>
+        {album.kind === "folder" ? "Forget this folder…" : "Delete…"}
+      </button>
+      {open && <DeleteDialog album={album} onClose={() => setOpen(false)} />}
+    </div>
   );
 };
 
 /** The left column, open: the album's name (the drop-down), what it is, and its parts. */
 export const AlbumColumn = () => {
   const [albumId] = useStore((s) => s.album);
-  const [, store] = useStore((s) => s.filter);
-  const [picking, setPicking] = useState(albumId === undefined);
   const album = useAlbum();
-  const media = useMedia();
-  const { tell } = useShell();
-  const counts = useMemo(() => {
-    const out = new Map<string, number>();
-    for (const p of media.data?.pictures ?? []) {
-      const s = statusOf(p, albumId);
-      if (s) out.set(s, (out.get(s) ?? 0) + 1);
-    }
-    return out;
-  }, [media.data, albumId]);
-  const connected = album.data?.attached.find((f) => f.state === "connected")?.path;
+  const [picking, setPicking] = useState(albumId === undefined);
+  const a = album.data;
   return (
     <nav className="album-column" aria-label="Album">
       <button
         type="button"
         className="album-name"
-        aria-expanded={picking}
+        aria-expanded={picking || album.isError}
         onClick={() => setPicking((p) => !p)}
       >
-        {album.data?.title ?? (albumId === undefined ? "Pick an album" : albumId)}
+        {a?.title ?? (albumId === undefined ? "Pick an album" : albumId)}
       </button>
-      {picking && <AlbumPicker onPicked={() => setPicking(false)} />}
-      {album.data && (
+      {(picking || album.isError) && <AlbumPicker onPicked={() => setPicking(false)} />}
+      {a && (
         <>
-          {album.data.cover && (
-            <img
-              className="album-cover"
-              src={cloudThumbUrl(album.data.cover)}
-              alt=""
-              onError={hide}
-            />
+          {a.cover && (
+            <img className="album-cover" src={cloudThumbUrl(a.cover)} alt="" onError={hide} />
           )}
-          <p className="muted">
-            {label(album.data.kind)} · {album.data.draft ? "Draft" : "Live"} · {album.data.count}
-          </p>
-          <Section id="album.status" title="Status" summary={media.data?.pictures.length}>
-            <ul className="counts">
-              {GROUPS.flatMap((g) => g.statuses)
-                .filter((s) => counts.get(s))
-                .map((s) => (
-                  <li key={s}>
-                    <button type="button" onClick={() => store.setFilter({ status: s })}>
-                      {label(s)} <small>{counts.get(s)}</small>
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </Section>
-          <Section id="album.folders" title="Folders" summary={album.data.attached.length}>
-            <ul className="folders">
-              {album.data.attached.map((f) => (
-                <li key={f.path} title={f.path} data-state={f.state}>
-                  {f.path.slice(f.path.lastIndexOf("/") + 1)}{" "}
-                  <small>{f.state === "connected" ? "Connected" : "Offline"}</small>
-                </li>
-              ))}
-            </ul>
-          </Section>
-          <CloudPanel
-            folder={connected}
-            item={album.data.kind === "folder" ? "" : album.data.id}
-            onTell={tell}
-          />
+          <p className="muted">{kindLine(a)}</p>
+          <SyncButton />
+          <Status />
+          <Folders album={a} />
+          {a.kind !== "folder" && a.kind !== "gallery" && <Details album={a} />}
+          {a.kind === "gallery" && <Links album={a} />}
+          {a.kind !== "folder" && <Upkeep album={a} />}
+          <DeleteAlbum album={a} />
         </>
       )}
     </nav>
   );
 };
 
-/** The left column folded: a narrow rail with the cover and how many pictures need Mark. */
+/** The left column folded: a narrow rail with the cover, Sync, and how many pictures need you. */
 export const AlbumRail = () => {
   const album = useAlbum();
   return (
@@ -175,7 +169,12 @@ export const AlbumRail = () => {
       {album.data?.cover && (
         <img src={cloudThumbUrl(album.data.cover)} alt={album.data.title} onError={hide} />
       )}
-      {album.data?.attention ? <span className="attention">{album.data.attention}</span> : null}
+      <SyncButton compact />
+      {album.data?.attention ? (
+        <span className="attention" title="Needs you">
+          {album.data.attention}
+        </span>
+      ) : null}
     </div>
   );
 };
