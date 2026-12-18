@@ -21,6 +21,7 @@ import { NEW_KINDS } from "../../catalog/new.ts";
 import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
+import { readWaiting } from "../cloud-edit/waiting.ts";
 import type { ItemResult } from "../../sync/send.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -70,10 +71,12 @@ export const syncApiOf = (ctx: AppContext) => {
           tagsMode: z.enum(TAG_MODES).optional(),
           allowGaps: z.boolean().optional(),
           force: z.boolean().optional(),
+          sendWaiting: z.array(z.string()).optional(),
         }),
       ),
       async (c) => {
-        const { album, ...input } = c.req.valid("json");
+        const { album, ...asked } = c.req.valid("json");
+        const input = { ...asked, waiting: readWaiting(ctx.localFile, album) };
         const local = readLocal(ctx.localFile);
         const side = { records: allRecords(), gallery: ctx.scanner.gallery };
         const {
