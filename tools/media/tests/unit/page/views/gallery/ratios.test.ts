@@ -37,20 +37,22 @@ describe("shapes", { tags: ["sanity"] }, () => {
   });
 
   test("a thumbnail's shape is noted once, kept, and only a real change notes it again", () => {
-    const { result } = renderHook(() => useRatios());
+    const { result } = renderHook(() => useRatios((id) => id !== "sized"));
     const [, onLoad] = result.current;
     act(() => onLoad(thumb(400, 300, "p")));
     const first = result.current[0];
     expect(first.get("p")).toBeCloseTo(4 / 3);
-    // The same shape again, a thumbnail not loaded, one in no tile, and no picture change nothing.
+    // The same shape again, a thumbnail not loaded, one in no tile, one with a size already, and
+    // no picture change nothing.
     act(() => {
       onLoad(thumb(400, 300, "p"));
       onLoad(thumb(0, 0, "q"));
       onLoad(thumb(10, 10));
+      onLoad(thumb(10, 20, "sized"));
       onLoad({ target: document.createElement("div") } as unknown as SyntheticEvent);
     });
     expect(result.current[0]).toBe(first);
     // A gallery drawn again starts from what was seen.
-    expect(renderHook(() => useRatios()).result.current[0].get("p")).toBeCloseTo(4 / 3);
+    expect(renderHook(() => useRatios(() => true)).result.current[0].get("p")).toBeCloseTo(4 / 3);
   });
 });

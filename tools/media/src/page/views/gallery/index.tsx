@@ -98,7 +98,9 @@ export const GalleryView = () => {
   const [changes] = useStore((s) => s.changes);
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [measured, onLoad] = useRatios();
+  const byId = useMemo(() => new Map(shown.map((p) => [p.id, p])), [shown]);
+  // Only a picture the album gives no size needs its thumbnail's shape.
+  const [measured, onLoad] = useRatios((id) => !byId.get(id)?.width);
   const [box, setBox] = useState<Box>();
   const drag = useRef<Drag>(undefined);
   useEffect(() => {
@@ -112,7 +114,6 @@ export const GalleryView = () => {
     [shown, grouping, measured, across, size],
   );
   const order = useMemo(() => orderOf(lines), [lines]);
-  const byId = useMemo(() => new Map(shown.map((p) => [p.id, p])), [shown]);
   const touched = useMemo(() => touchedOf(changes, shown), [changes, shown]);
   const list = useVirtualizer({
     count: lines.length,
@@ -120,12 +121,18 @@ export const GalleryView = () => {
     estimateSize: (i) => (lines[i + 1]?.y ?? height) - (lines[i] as Line).y,
     overscan: 4,
   });
-  // The keyboard's place stays in sight, whichever view or panel moved it.
+  // Rows can change height without changing in number (a side folded, a shape arriving): the
+  // list sizes its rows again whenever the layout changes, so it draws the stretch on screen.
+  useEffect(() => list.measure(), [lines, list]);
+  // The keyboard's place stays in sight when it moves, whichever view or panel moved it; a layout
+  // changing under a scroll doesn't pull the view back to it.
+  const placed = useRef(lines);
+  placed.current = lines;
   useEffect(() => {
     if (focus === undefined) return;
-    const row = lineOf(lines, focus);
+    const row = lineOf(placed.current, focus);
     if (row !== -1) list.scrollToIndex(row, { align: "auto" });
-  }, [focus, lines, list]);
+  }, [focus, list]);
   useViewKeys((e) => {
     if (isArrow(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const to = stepOf(lines, focus, e.key);

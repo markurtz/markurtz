@@ -4,7 +4,7 @@
 
 // The gallery: rows by day under headings that pick, tiles with their marks, the keys and a box.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import { forgetRatios } from "../../../../../src/page/views/gallery/ratios.ts";
 import { change, TRIP_MEDIA } from "../../../../helpers/page.ts";
@@ -97,6 +97,12 @@ describe("the gallery", { tags: ["smoke"] }, () => {
 
   test("a picture's shape, once its thumbnail loads, shapes its tile", async () => {
     await open();
+    // The keyboard is on a picture; a shape arriving later doesn't scroll back to it.
+    fireEvent.click(tile("b.jpg"));
+    const gallery = document.querySelector(".gallery") as HTMLElement;
+    const scrolled = vi.mocked(gallery.scrollTo);
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+    scrolled.mockClear();
     const cell = tile("a.jpg").parentElement as HTMLElement;
     const before = cell.style.width;
     const img = tile("a.jpg").querySelector("img") as HTMLImageElement;
@@ -106,6 +112,7 @@ describe("the gallery", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect((tile("a.jpg").parentElement as HTMLElement).style.width).not.toBe(before),
     );
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });
 
@@ -122,6 +129,12 @@ describe("the gallery's keys", { tags: ["sanity"] }, () => {
     expect(pressed()).toEqual(["IMG_9.jpg"]);
     press("ArrowLeft", { shiftKey: true });
     expect(pressed()).toEqual(["c.jpg", "IMG_9.jpg"]);
+    // A key aimed at another control is that control's.
+    const views = screen.getByRole("button", { name: "Gallery" });
+    views.focus();
+    fireEvent.keyDown(views, { key: "Enter" });
+    expect(store.get().view).toBe("gallery");
+    views.blur();
     // Cmd with an arrow is the browser's.
     press("ArrowLeft", { metaKey: true });
     expect(pressed()).toEqual(["c.jpg", "IMG_9.jpg"]);

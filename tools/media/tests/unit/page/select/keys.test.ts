@@ -5,7 +5,7 @@
 // A view's own keys: they wait while typing (but for the few taken anyway) and while a dialog is open.
 import { cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { isArrow, useViewKeys } from "../../../../src/page/select/keys.ts";
+import { aimedElsewhere, isArrow, useViewKeys } from "../../../../src/page/select/keys.ts";
 
 afterEach(cleanup);
 
@@ -34,6 +34,27 @@ describe("a view's keys", { tags: ["sanity"] }, () => {
     globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "x" }));
     expect(heard).toHaveBeenCalledTimes(3);
     field.remove();
+  });
+
+  test("a key aimed at another control is that control's; a tile's and the page's are the view's", () => {
+    const heard = vi.fn<(e: KeyboardEvent) => boolean>(() => true);
+    const { unmount } = renderHook(() => useViewKeys(heard));
+    const sync = document.body.appendChild(document.createElement("button"));
+    const tile = document.body.appendChild(document.createElement("button"));
+    tile.className = "tile";
+    const plain = document.body.appendChild(document.createElement("div"));
+    fireEvent.keyDown(sync, { key: "Enter" });
+    fireEvent.keyDown(tile, { key: "Enter" });
+    fireEvent.keyDown(plain, { key: " " });
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    expect(heard.mock.calls.map(([e]) => [(e.target as HTMLElement).tagName, e.key])).toEqual([
+      ["BUTTON", "Enter"],
+      ["DIV", " "],
+      ["BODY", "ArrowLeft"],
+    ]);
+    expect(aimedElsewhere(new KeyboardEvent("keydown"))).toBe(false);
+    unmount();
+    for (const el of [sync, tile, plain]) el.remove();
   });
 
   test("the four arrows", () => {

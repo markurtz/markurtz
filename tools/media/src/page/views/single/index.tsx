@@ -5,14 +5,14 @@
  * One picture at a time: the one the keyboard is on (else the first shown), large, with its files
  * as tabs (RAW, export, sidecar, the web copy) to compare what is here with what the site has, and
  * a strip of its neighbors below. Moving picks the picture moved to, so the right column always
- * shows its values: the arrows move when no field has the cursor, and Page Up and Page Down move
+ * shows its values; with several picked, it steps through those, which stay picked, and says so: the arrows move when no field has the cursor, and Page Up and Page Down move
  * even from a field, which keeps its place, so a caption or a tag can be typed picture after
  * picture. Space goes back to the gallery. A film plays from its local file.
  *
  * @module
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cloudThumbUrl, filmUrl, type Picture, thumbUrl } from "../../api.ts";
 import { useViewKeys } from "../../select/keys.ts";
 import { touchedOf, warningOf } from "../../select/marks.ts";
@@ -81,14 +81,19 @@ export const facesOf = (p: Picture): Face[] => {
 };
 
 /**
- * Moves to a picture and keeps a field's place: the field the cursor was in (in the right column)
- * has it again once the column shows the new picture.
+ * Moves to a picture and keeps a field's place: a field of the right column that had the cursor
+ * has it again once the column shows the new picture. Stepping through several picked pictures
+ * keeps them picked and only moves the keyboard's place; else the picture moved to is picked.
  */
-const moveKeeping = (store: Store, id: string): void => {
+const moveKeeping = (store: Store, id: string, many: boolean): void => {
   const active = document.activeElement;
-  const name = active instanceof HTMLElement ? active.getAttribute("aria-label") : null;
+  const name =
+    active instanceof HTMLElement && active.closest(".right")
+      ? active.getAttribute("aria-label")
+      : null;
   if (name !== null) (active as HTMLElement).blur();
-  store.pick(id);
+  if (many) store.focus(id);
+  else store.pick(id);
   if (name !== null)
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`.right [aria-label="${CSS.escape(name)}"]`)?.focus(),
@@ -149,10 +154,21 @@ export const SingleView = () => {
   const [focus, store] = useStore((s) => s.focus);
   const [album] = useStore((s) => s.album);
   const [changes] = useStore((s) => s.changes);
+  const [selected] = useStore((s) => s.selected);
   const strip = useRef<HTMLDivElement>(null);
-  const found = shown.findIndex((p) => p.id === focus);
-  const at = Math.max(0, found);
-  const p = shown[at];
+  // With several picked, Single steps through those (the right column edits them all); else
+  // through everything shown, the picture on screen being the one picked.
+  const picked = useMemo(() => shown.filter((q) => selected.has(q.id)), [shown, selected]);
+  const many = picked.length > 1;
+  const run = many ? picked : shown;
+  const at = Math.max(
+    0,
+    run.findIndex((q) => q.id === focus),
+  );
+  const p = run[at];
+  useEffect(() => {
+    if (!many && p && !(selected.size === 1 && selected.has(p.id))) store.pick(p.id);
+  }, [many, p, selected, store]);
   useEffect(() => {
     strip.current
       ?.querySelector("[data-focus]")
@@ -168,8 +184,8 @@ export const SingleView = () => {
             ? 1
             : 0;
       if (by) {
-        const next = shown[at + by];
-        if (next) moveKeeping(store, next.id);
+        const next = run[at + by];
+        if (next) moveKeeping(store, next.id, many);
         return true;
       }
       if (e.key === " ") {
@@ -181,9 +197,9 @@ export const SingleView = () => {
     ["PageUp", "PageDown"],
   );
   if (!p) return null;
-  const near = shown.slice(Math.max(0, at - NEAR), at + NEAR + 1);
+  const near = run.slice(Math.max(0, at - NEAR), at + NEAR + 1);
   const touched = touchedOf(changes, near);
-  const go = (by: number): void => moveKeeping(store, (shown[at + by] as Picture).id);
+  const go = (by: number): void => moveKeeping(store, (run[at + by] as Picture).id, many);
   return (
     <figure className="single">
       <Stage key={p.id} picture={p} />
@@ -200,7 +216,8 @@ export const SingleView = () => {
         <WhereMark where={p.where} />
         <span className="single-name">{nameOf(p)}</span>
         <span className="single-at">
-          {at + 1} of {shown.length}
+          {at + 1} of {run.length}
+          {many && " picked"}
         </span>
         {p.facts.taken && <span className="single-at">{p.facts.taken.replace("T", " ")}</span>}
         {p.mark && <SyncMark mark={p.mark} />}
@@ -208,7 +225,7 @@ export const SingleView = () => {
           type="button"
           aria-label="The picture after"
           aria-keyshortcuts="ArrowRight PageDown"
-          disabled={at === shown.length - 1}
+          disabled={at === run.length - 1}
           onClick={() => go(1)}
         >
           →
@@ -219,13 +236,13 @@ export const SingleView = () => {
           <Tile
             key={q.id}
             picture={q}
-            selected={q.id === p.id}
+            selected={many || q.id === p.id}
             focused={q.id === p.id}
             size={64}
             suggestion={touched.get(q.id)?.suggestion === true}
             changed={touched.get(q.id)?.changed === true}
             warning={warningOf(q, album)}
-            onPick={() => moveKeeping(store, q.id)}
+            onPick={() => moveKeeping(store, q.id, many)}
           />
         ))}
       </div>
