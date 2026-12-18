@@ -113,6 +113,7 @@ export const ChangesDrawer = (props: { readonly onCloud: (preview: CloudPreview)
         </p>
       )}
       {review.error && <p className="problem">{review.error.message}</p>}
+      {waiting.error && <p className="problem">{waiting.error.message}</p>}
       {(waiting.data?.length ?? 0) > 0 && (
         <section className="change-kind">
           <h3>Made in the cloud</h3>

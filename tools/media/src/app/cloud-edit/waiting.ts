@@ -11,10 +11,11 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../albums/local.ts";
 import type { AlbumId, Change } from "../albums/types.ts";
+import { InputError } from "../../shared/job.ts";
 import { historyDir } from "../history/log.ts";
 import { type CloudPlan, CLOUD_FACTS } from "./edit.ts";
 
@@ -22,15 +23,34 @@ import { type CloudPlan, CLOUD_FACTS } from "./edit.ts";
 export const waitingFile = (localFile: string, album: AlbumId): string =>
   join(historyDir(localFile), `${encodeURIComponent(album)}.waiting.json`);
 
-/** The changes waiting to be written back to an album's files. */
+/**
+ * The changes waiting to be written back to an album's files.
+ *
+ * @throws InputError for a file that can't be read, which says so rather than hide its edits.
+ */
 export const readWaiting = (localFile: string, album: AlbumId): Change[] => {
   const file = waitingFile(localFile, album);
   if (!existsSync(file)) return [];
+  let got: unknown;
   try {
-    const got = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    return Array.isArray(got) ? (got as Change[]) : [];
+    got = JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    // A file cut short is read as none waiting: nothing is written to files unseen anyway.
+    got = undefined;
+  }
+  if (!Array.isArray(got))
+    throw new InputError(
+      `${file} can't be read, so the cloud edits waiting in it are hidden: mend or remove it`,
+    );
+  return got as Change[];
+};
+
+/** An album's waiting changes; a broken file is set aside beside it, kept for a look. */
+const waitingOrNone = (localFile: string, album: AlbumId): Change[] => {
+  try {
+    return readWaiting(localFile, album);
+  } catch {
+    const file = waitingFile(localFile, album);
+    renameSync(file, `${file}.broken`);
     return [];
   }
 };
@@ -71,7 +91,7 @@ export const addWaiting = (localFile: string, album: AlbumId, changes: readonly 
   const fresh = new Set(
     changes.flatMap((c) => Object.keys(c.set).map((f) => `${entryOf(c)} ${f}`)),
   );
-  const kept = readWaiting(localFile, album).flatMap((c): Change[] => {
+  const kept = waitingOrNone(localFile, album).flatMap((c): Change[] => {
     const set = Object.fromEntries(
       Object.entries(c.set).filter(([f]) => !fresh.has(`${entryOf(c)} ${f}`)),
     );

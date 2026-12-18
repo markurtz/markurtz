@@ -13,6 +13,8 @@ export interface CloudDone {
   readonly written: number;
   readonly stamped: number;
   readonly failed: readonly string[];
+  /** The files whose copies keep their old facts, by entry, to stamp again. */
+  readonly unstamped: readonly string[];
   readonly log?: string;
 }
 
@@ -39,6 +41,35 @@ export const CloudReview = (props: {
   const { tell } = useShell();
   const refresh = useCloudRefresh();
   const count = preview.pictures.reduce((n, p) => n + p.changes.length, 0);
+  const since = preview.pictures.some((p) => p.changes.some((c) => c.since));
+  /** Says what a write did, offering to stamp again the copies it couldn't. */
+  const told = (done: CloudDone): void => {
+    tell({
+      text: `${done.title}: ${done.written} ${done.written === 1 ? "picture" : "pictures"} changed${done.stamped ? `, ${done.stamped} web ${done.stamped === 1 ? "copy" : "copies"} stamped` : ""}.`,
+      ...(done.failed.length
+        ? { tone: "problem" as const, more: `Not stamped: ${done.failed.join("; ")}` }
+        : {}),
+      ...(done.unstamped.length
+        ? {
+            action: {
+              label: "Stamp again",
+              run: () => again.mutate(done.unstamped),
+            },
+          }
+        : {}),
+    });
+  };
+  const again = useMutation({
+    mutationFn: (entries: readonly string[]) =>
+      answer(
+        api["cloud-edit"].stamp.$post({ json: { album: preview.album, entries: [...entries] } }),
+      ) as Promise<CloudDone>,
+    onSuccess: (done) => {
+      refresh();
+      told(done);
+    },
+    onError: (error) => tell({ text: error.message, tone: "problem" }),
+  });
   const write = useMutation({
     mutationFn: () =>
       answer(
@@ -46,12 +77,7 @@ export const CloudReview = (props: {
       ) as Promise<CloudDone>,
     onSuccess: (done) => {
       refresh();
-      tell({
-        text: `${done.title}: ${done.written} ${done.written === 1 ? "picture" : "pictures"} changed${done.stamped ? `, ${done.stamped} web ${done.stamped === 1 ? "copy" : "copies"} stamped` : ""}.`,
-        ...(done.failed.length
-          ? { tone: "problem" as const, more: `Not stamped: ${done.failed.join("; ")}` }
-          : {}),
-      });
+      told(done);
       props.onWritten?.(done);
       props.onClose();
     },
@@ -72,13 +98,14 @@ export const CloudReview = (props: {
             <h3>{p.name}</h3>
             <ul className="changes">
               {p.changes.map((c) => (
-                <li key={c.field}>
+                <li key={c.field} data-since={c.since}>
                   <span className="field">{label(c.field)}</span>
                   <del>{c.from || "none"}</del>
                   <span aria-hidden="true" className="arrow">
                     →
                   </span>
                   <ins>{c.to || "none"}</ins>
+                  {c.since && <small className="problem"> changed since</small>}
                 </li>
               ))}
             </ul>
@@ -87,8 +114,15 @@ export const CloudReview = (props: {
         {preview.newTags.length > 0 && (
           <p className="callout">New tags for the site: {preview.newTags.join(", ")}.</p>
         )}
+        {since && (
+          <p className="callout warn">
+            Some facts changed since that edit: putting them back drops the later change.
+          </p>
+        )}
         <p className="muted">
-          The record changes here, to commit; the web copies change on the host at once.
+          The record changes here, to commit. Web copies with these facts go up on the host now,
+          under new addresses the site uses once it is released; host upkeep cleans the old ones 30
+          days after no release uses them.
         </p>
       </div>
       {write.error && <p className="callout problem">{write.error.message}</p>}

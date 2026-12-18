@@ -30,7 +30,10 @@ export interface CloudUndo {
   readonly album: AlbumId;
   readonly entries: readonly {
     readonly entry: string;
+    /** The facts as they were, which an undo sets again. */
     readonly set: Readonly<Record<string, FactValue>>;
+    /** The facts as the edit wrote them, so an undo can mark those changed since. */
+    readonly wrote?: Readonly<Record<string, FactValue>>;
   }[];
 }
 

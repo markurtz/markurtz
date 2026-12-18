@@ -13,7 +13,7 @@
 import { useEffect } from "react";
 import type { Picture } from "../api.ts";
 import { useShell } from "../shell/context.ts";
-import { typing } from "../shell/keys.ts";
+import { held, typing } from "../shell/keys.ts";
 import { useMedia, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { leafOf, tagChange, toggleChange } from "./model.ts";
@@ -22,9 +22,6 @@ import { useTagged } from "./TagBox.tsx";
 
 /** No pictures, kept the same between renders. */
 const NONE: readonly Picture[] = [];
-
-/** Whether a dialog or drawer is open over the window: its keys wait then. */
-const covered = (): boolean => document.querySelector("dialog[open]") !== null;
 
 /** The picture a pointer is over, by its tile. */
 const tileAt = (target: EventTarget | null): string | undefined =>
@@ -45,7 +42,7 @@ export const useTagKeys = (): void => {
 
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || covered()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || held()) return;
       if (e.key === "b" || e.key === "B") {
         session.paint(!session.get().painting);
         return;
@@ -103,7 +100,7 @@ export const useTagKeys = (): void => {
       e.stopPropagation();
     };
     const escape = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape" || covered()) return;
+      if (e.key !== "Escape" || held()) return;
       e.stopPropagation();
       session.paint(false);
     };
