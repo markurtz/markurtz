@@ -24,7 +24,7 @@
   background: none;
   color: var(--color-ink-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-md);
   cursor: pointer;
 }
 .time-tool .segmented label:has(input:disabled) {
@@ -38,7 +38,7 @@
 .time-field {
   display: grid;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 .time-keep,
 .time-pair {
@@ -47,7 +47,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 .time-pair legend {
   margin-bottom: 4px;
@@ -56,7 +56,7 @@
 .time-moves {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 .time-moves th,

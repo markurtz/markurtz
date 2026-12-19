@@ -4,33 +4,46 @@
 /**
  * The window, around one album: the top bar; on the left the album (folded, a rail); in the
  * middle its pictures in one of five views; on the right the pictures picked, or what is in view
- * when none is; the bar of counters along the foot. Every part folds and is remembered, `[` and
- * `]` folding the sides. The shell also keeps the one review and the toasts, lent to every part
+ * when none is. Nothing runs along the foot. Every part folds and is remembered, `[` and `]`
+ * folding the sides, and the side columns' inner edges drag to resize them. The shell also keeps
+ * the one review of a write to files, the one of a cloud edit, and the toasts, lent to every part
  * through {@link ShellContext}.
  *
  * @module
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useMemo, useState } from "react";
 import { AlbumColumn, AlbumRail } from "../album/index.tsx";
-import { answer, api, type Previewed, useMode, useNews, type Written } from "../api.ts";
-import { Dock } from "../dock/index.tsx";
+import {
+  answer,
+  api,
+  type Change,
+  type CloudPreview,
+  type Previewed,
+  useMode,
+  useNews,
+  type Written,
+} from "../api.ts";
+import { ChangesKeeper, useCloudChanges } from "../changes/index.tsx";
+import { CloudReview, Keepers, PaintBar, PendingParts } from "../dock/index.tsx";
 import { InView } from "../inview/index.tsx";
 import { SelectionPanel } from "../panel/index.tsx";
 import { SelectionBar } from "../select/index.tsx";
-import { Empty, Help, Skeleton, Toasts, useToasts } from "../shared/Overlays.tsx";
+import { Empty } from "../shared/Empty.tsx";
+import { Help, Skeleton, Toasts, useToasts } from "../shared/Overlays.tsx";
 import { Review } from "../shared/Review.tsx";
-import { statusOf, useMedia, useShown } from "../store/media.ts";
-import { NO_FILTER, useFold, useStore, type ViewName } from "../store/store.ts";
+import { isFiltered } from "../filters/facets.ts";
+import { useMedia, useShown } from "../store/media.ts";
+import { useFold, useStore, type ViewName } from "../store/store.ts";
 import { GalleryView } from "../views/gallery/index.tsx";
 import { MapView } from "../views/map/index.tsx";
 import { SingleView } from "../views/single/index.tsx";
 import { TableView } from "../views/table/index.tsx";
 import { TimelineView } from "../views/timeline/index.tsx";
-import { ChangesKeeper } from "../changes/index.tsx";
 import { ShellContext } from "./context.ts";
 import { useShellKeys } from "./keys.ts";
 import { MiddleBar } from "./MiddleBar.tsx";
+import { Resizer } from "./Resizer.tsx";
 import { TopBar } from "./TopBar.tsx";
 import { Unplugged } from "./Unplugged.tsx";
 import "./shell.css";
@@ -44,89 +57,11 @@ const VIEW_PARTS: Readonly<Record<ViewName, () => React.JSX.Element | null>> = {
   timeline: TimelineView,
 };
 
-/** One reason none of an album's pictures go, with the pictures it holds back. */
-interface Held {
-  readonly text: string;
-  readonly ids: readonly string[];
-}
-
-/** How many pictures, with the verb for one or for many. */
-const count = (ids: readonly string[], one: string, many: string): string =>
-  `${ids.length} ${ids.length === 1 ? one : many}`;
-
-/**
- * Why After sync shows none of an album's pictures, reason by reason, each with a way to see its
- * pictures: those blocked (by each reason), those its rule doesn't pick, and those with no place
- * to go.
- */
-const NoneGoing = () => {
-  const media = useMedia();
-  const [album, store] = useStore((s) => s.album);
-  const pictures = media.data?.pictures ?? [];
-  const n = pictures.length;
-  const blocked = new Map<string, string[]>();
-  const unpicked: string[] = [];
-  const nowhere: string[] = [];
-  for (const p of pictures) {
-    const status = statusOf(p, album);
-    if (status === "blocked") {
-      const why = p.stack?.standings.find((s) => s.to === album)?.why?.join(", ") ?? "";
-      blocked.set(why, [...(blocked.get(why) ?? []), p.id]);
-    } else if (status === "not selected") unpicked.push(p.id);
-    else nowhere.push(p.id);
-  }
-  const held: Held[] = [
-    ...[...blocked].map(([why, ids]) => ({
-      text: `${count(ids, "is blocked", "are blocked")}${why ? `: ${why}` : ""}.`,
-      ids,
-    })),
-    ...(unpicked.length
-      ? [
-          {
-            text: `${count(unpicked, "isn't", "aren't")} picked by the album's rule.`,
-            ids: unpicked,
-          },
-        ]
-      : []),
-    ...(nowhere.length
-      ? [
-          {
-            text: `${count(nowhere, "has", "have")} no place to go yet: see Warnings.`,
-            ids: nowhere,
-          },
-        ]
-      : []),
-  ];
-  return (
-    <div className="empty-state">
-      <p className="empty-title">
-        None of the {n} {n === 1 ? "picture" : "pictures"} here goes at the next Sync.
-      </p>
-      <ul className="none-going muted">
-        {held.map((h) => (
-          <li key={h.text}>
-            {h.text}{" "}
-            <button
-              type="button"
-              className="btn btn--sm"
-              aria-label={`Show them: ${h.text}`}
-              onClick={() => store.setFilter({ only: h.ids })}
-            >
-              Show them
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};
-
 /** The middle: the album's pictures in the view picked, or why there are none. */
 const Middle = () => {
   const [album] = useStore((s) => s.album);
   const [view] = useStore((s) => s.view);
-  const [side] = useStore((s) => s.side);
-  const [filter] = useStore((s) => s.filter);
+  const [filtered, store] = useStore((s) => isFiltered(s.filter));
   const media = useMedia();
   const shown = useShown();
   const View = VIEW_PARTS[view];
@@ -138,8 +73,20 @@ const Middle = () => {
   if (media.error) return <Empty title="This album can't be read.">{media.error.message}</Empty>;
   if (!media.data.pictures.length)
     return <Empty title="Nothing here yet.">Attach a folder to add its pictures.</Empty>;
-  const unfiltered = JSON.stringify(filter) === JSON.stringify(NO_FILTER);
-  if (!shown.length && side === "after" && unfiltered) return <NoneGoing />;
+  // The map keeps drawing with nothing shown: its places and history still help.
+  if (filtered && !shown.length && view !== "map")
+    return (
+      <Empty
+        title="No pictures match these filters."
+        action={
+          <button type="button" className="btn" onClick={store.clearFilter}>
+            Clear filters
+          </button>
+        }
+      >
+        Take a filter off, or clear them all.
+      </Empty>
+    );
   return <View />;
 };
 
@@ -152,13 +99,15 @@ const Right = () => {
 export const Shell = () => {
   const jobs = useNews();
   const dev = useMode().data?.dev === true;
-  const [, store] = useStore((s) => s.album);
+  const [widths, store] = useStore((s) => s.widths);
   const [left, foldLeft] = useFold("shell.left");
   const [right, foldRight] = useFold("shell.right");
   const [review, setReview] = useState<Previewed>();
+  const [cloud, setCloud] = useState<{ preview: CloudPreview; sent?: readonly Change[] }>();
   const [help, setHelp] = useState(false);
   const [writes, setWrites] = useState(0);
   const toasts = useToasts();
+  const { taken } = useCloudChanges();
   const onHelp = useCallback(() => setHelp(true), []);
   useShellKeys(store, review !== undefined || help, onHelp);
   /** Previews undoing a write, from its toast: the review shows what it would put back. */
@@ -186,51 +135,71 @@ export const Shell = () => {
     });
   };
   const services = useMemo(
-    () => ({ review: setReview, tell: toasts.push, jobs, writes }),
+    () => ({
+      review: setReview,
+      cloud: (preview: CloudPreview, sent?: readonly Change[]) =>
+        setCloud(sent ? { preview, sent } : { preview }),
+      tell: toasts.push,
+      jobs,
+      writes,
+    }),
     [toasts.push, jobs, writes],
   );
   return (
     <ShellContext.Provider value={services}>
-      <div
-        className={dev ? "shell dev" : "shell"}
-        data-left={left ? "open" : "rail"}
-        data-right={right ? "open" : "closed"}
-      >
-        <TopBar onHelp={onHelp} />
-        <aside className="left">
-          <button
-            type="button"
-            className="fold-side"
-            aria-label={left ? "Fold the album" : "Open the album"}
-            aria-keyshortcuts="["
-            aria-expanded={left}
-            onClick={() => foldLeft()}
-          />
-          {left ? <AlbumColumn /> : <AlbumRail />}
-        </aside>
-        <main className="middle">
-          <Unplugged />
-          <MiddleBar />
-          <SelectionBar />
-          <div className="view">
-            <Middle />
-          </div>
-        </main>
-        <aside className="right" aria-label="Details">
-          <button
-            type="button"
-            className="fold-side"
-            aria-label={right ? "Fold the details" : "Open the details"}
-            aria-keyshortcuts="]"
-            aria-expanded={right}
-            onClick={() => foldRight()}
-          />
-          {right && <Right />}
-        </aside>
-        <footer className="dock">
-          <Dock />
-        </footer>
-      </div>
+      <Keepers>
+        <div
+          className={dev ? "shell dev" : "shell"}
+          data-left={left ? "open" : "rail"}
+          data-right={right ? "open" : "closed"}
+          style={
+            {
+              "--left-width": `${widths.left}px`,
+              "--right-width": `${widths.right}px`,
+            } as CSSProperties
+          }
+        >
+          <TopBar onHelp={onHelp} />
+          <aside className="left">
+            <button
+              type="button"
+              className="fold-side"
+              aria-label={left ? "Fold the album" : "Open the album"}
+              aria-keyshortcuts="["
+              aria-expanded={left}
+              onClick={() => foldLeft()}
+            />
+            <div className="side-body">{left ? <AlbumColumn /> : <AlbumRail />}</div>
+            {left && <Resizer side="left" />}
+          </aside>
+          <main className="middle">
+            <Unplugged />
+            <MiddleBar />
+            <SelectionBar />
+            <PaintBar />
+            <div className="view">
+              <Middle />
+            </div>
+          </main>
+          <aside className="right" aria-label="Details">
+            <button
+              type="button"
+              className="fold-side"
+              aria-label={right ? "Fold the details" : "Open the details"}
+              aria-keyshortcuts="]"
+              aria-expanded={right}
+              onClick={() => foldRight()}
+            />
+            {right && <Resizer side="right" />}
+            {right && (
+              <div className="side-body">
+                <Right />
+                <PendingParts />
+              </div>
+            )}
+          </aside>
+        </div>
+      </Keepers>
       {help && <Help onClose={() => setHelp(false)} />}
       {review && (
         <Review
@@ -238,6 +207,17 @@ export const Shell = () => {
           preview={review}
           onClose={() => setReview(undefined)}
           onWritten={written}
+        />
+      )}
+      {cloud && (
+        <CloudReview
+          key={cloud.preview.id}
+          preview={cloud.preview}
+          onClose={() => setCloud(undefined)}
+          onWritten={() => {
+            // The changes it was sent leave the list, for the pictures it wrote; the rest stay.
+            if (cloud.sent) taken(cloud.sent);
+          }}
         />
       )}
       <Toasts toasts={toasts.toasts} onDismiss={toasts.dismiss} />

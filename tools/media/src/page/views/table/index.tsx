@@ -42,11 +42,11 @@ import {
   textOf,
   valueOf,
 } from "../../changes/model.ts";
-import { label } from "../../model.ts";
 import { SourceMark, WHERE_WORDS, WhereMark } from "../../shared/marks.tsx";
 import { pickOf, pictureThumb } from "../../shared/Tile.tsx";
 import { useShell } from "../../shell/context.ts";
-import { nameOf, statusOf, useShown } from "../../store/media.ts";
+import { STATE_WORDS, stateOf } from "../../filters/states.ts";
+import { nameOf, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import { type Column, COLUMNS, HEADINGS, isEditable, useLayout } from "./columns.ts";
 import { kindOf, readSheet, type SheetRow, toCsv, toYaml } from "./sheet.ts";
@@ -69,10 +69,7 @@ const valueIn = (row: Row, fact: string) =>
 /** A cell's text: a fact's value, or what the column says of the picture. */
 const cellText = (row: Row, column: Column, album: string | undefined): string => {
   if (column === "name") return nameOf(row.picture);
-  if (column === "status") {
-    const s = statusOf(row.picture, album);
-    return s ? label(s) : "";
-  }
+  if (column === "status") return STATE_WORDS[stateOf(row.picture, album)].name;
   if (column === "where") return WHERE_WORDS[row.picture.where];
   if (column === "thumb") return "";
   return textOf(valueIn(row, column));

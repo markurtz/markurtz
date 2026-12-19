@@ -3,19 +3,19 @@
 
 /**
  * The small marks the whole window shares: where a picture is, how the next Sync changes it, a
- * status, and where a value came from. Each is written once here so tiles, table cells, pins,
+ * state, and where a value came from. Each is written once here so tiles, table cells, pins,
  * timeline dots and the panel all look and read alike.
  *
  * @module
  */
 
 import type { Mark, Status, Where } from "../api.ts";
-import { groupOf, label } from "../model.ts";
+import { STATE_OF_STATUS, STATE_WORDS, stateGroupOf } from "../filters/states.ts";
 
 /** Where a picture is, in words. */
 export const WHERE_WORDS: Readonly<Record<Where, string>> = {
   both: "Cloud and local",
-  cloud: "Cloud only",
+  cloud: "Site only",
   local: "Local only",
 };
 
@@ -49,18 +49,21 @@ export const SyncMark = ({ mark }: { readonly mark: Mark }) => (
   <span className={`sync-mark ${mark}`}>{MARK_WORDS[mark]}</span>
 );
 
-/** A status, as a round chip in its group's color, with why on hover. */
+/** A status, as a round chip with its state's name in its group's color, with why on hover. */
 export const StatusMark = (props: {
   readonly status: Status;
   readonly why?: readonly string[] | undefined;
-}) => (
-  <span
-    className={`badge ${groupOf(props.status)}`}
-    {...(props.why?.length ? { title: props.why.join(", ") } : {})}
-  >
-    {label(props.status)}
-  </span>
-);
+}) => {
+  const state = STATE_OF_STATUS[props.status];
+  return (
+    <span
+      className={`badge ${stateGroupOf(state)}`}
+      {...(props.why?.length ? { title: props.why.join(", ") } : {})}
+    >
+      {STATE_WORDS[state].name}
+    </span>
+  );
+};
 
 /**
  * Where a value came from, with the reason for a suggestion (such as "Timeline" or "neighbor

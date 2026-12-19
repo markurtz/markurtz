@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The dock: changes, warnings, jobs and history, each opening its drawer, and the cloud's review.
+// What the dock held, with no bar along the foot: unsaved edits and warnings at the foot of the
+// right column, Activity and History in the top bar, and the cloud's review.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
@@ -12,12 +13,24 @@ import { open, read, undoPreview, useWindow, win } from "../../../helpers/window
 
 useWindow();
 
-/** The dock's bar. */
-const dock = (): HTMLElement => document.querySelector(".dock") as HTMLElement;
+/** The buttons at the foot of the right column. */
+const dock = (): HTMLElement => document.querySelector(".pending-buttons") as HTMLElement;
 
-/** Opens a drawer by its counter. */
+/** The top bar. */
+const top = (): HTMLElement => document.querySelector(".top") as HTMLElement;
+
+/** Where each part opens from, and its button's name. */
+const OPENS: Readonly<Record<string, readonly [() => HTMLElement, string]>> = {
+  Changes: [dock, "Unsaved edits"],
+  Warnings: [dock, "Warnings"],
+  History: [top, "History"],
+  Activity: [top, "Activity"],
+};
+
+/** Opens a part by its button. */
 const drawer = (name: string): HTMLElement => {
-  fireEvent.click(within(dock()).getByRole("button", { name: new RegExp(`^${name}`) }));
+  const [where, button] = OPENS[name] as readonly [() => HTMLElement, string];
+  fireEvent.click(within(where()).getByRole("button", { name: new RegExp(`^${button}`) }));
   return screen.getByRole("region", { name });
 };
 
@@ -76,12 +89,13 @@ const warned = (p: Picture, i: number): Picture => {
   return p;
 };
 
-describe("the dock", { tags: ["smoke"] }, () => {
-  test("counts changes, warnings, jobs and history, each opening its drawer", async () => {
+describe("the dock's parts", { tags: ["smoke"] }, () => {
+  test("count unsaved edits and say what runs, each opening its part", async () => {
     const store = await open();
+    expect(document.querySelector(".dock")).toBeNull();
     act(() => store.addChange(change("c1")));
-    const changes = within(dock()).getByRole("button", { name: /^Changes/ });
-    expect(changes.textContent).toBe("Changes1");
+    const changes = within(dock()).getByRole("button", { name: /^Unsaved edits/ });
+    expect(changes.textContent).toBe("Unsaved edits1");
     fireEvent.click(changes);
     const listed = screen.getByRole("region", { name: "Changes" });
     expect(within(listed).getByRole("heading", { name: "Who 1" })).toBeTruthy();
@@ -92,7 +106,8 @@ describe("the dock", { tags: ["smoke"] }, () => {
     fireEvent.click(changes);
     expect(screen.queryByRole("region", { name: "Changes" })).toBeNull();
 
-    fireEvent.click(within(dock()).getByRole("button", { name: /^Jobs/ }));
+    const activity = within(top()).getByRole("button", { name: /^Activity/ });
+    fireEvent.click(activity);
     expect(screen.getByText("Nothing running.")).toBeTruthy();
     act(() => {
       FakeEvents.tell({ type: "job", job: job(1, "running", "a.jpg") });
@@ -101,14 +116,16 @@ describe("the dock", { tags: ["smoke"] }, () => {
       FakeEvents.tell({ type: "job", job: job(4, "stopped") });
       FakeEvents.tell({ type: "job", job: job(5, "done") });
     });
-    expect(within(dock()).getByRole("button", { name: /^Jobs/ }).textContent).toBe("Jobs2");
-    const jobs = screen.getByRole("region", { name: "Jobs" });
-    expect(within(jobs).getByText("1 of 2 · a.jpg")).toBeTruthy();
+    // The button names the newest job running.
+    expect(activity.textContent).toBe("Job 3");
+    const jobs = screen.getByRole("region", { name: "Activity" });
+    expect(within(jobs).getByText("1 of 2")).toBeTruthy();
+    expect(within(jobs).getByText("a.jpg")).toBeTruthy();
     expect(within(jobs).getByText("Working")).toBeTruthy();
     expect(within(jobs).getByText("Failed: no exiftool")).toBeTruthy();
     expect(within(jobs).getByText("Stopped")).toBeTruthy();
     expect(within(jobs).getByText("Done")).toBeTruthy();
-    const first = within(jobs).getByText("1 of 2 · a.jpg").closest("li") as HTMLElement;
+    const first = within(jobs).getByText("1 of 2").closest("li") as HTMLElement;
     fireEvent.click(within(first).getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(read("/jobs/1/stop")).toBe(1));
     // A stop the server refuses says so.

@@ -47,7 +47,7 @@ describe("picking", { tags: ["smoke"] }, () => {
     // What the filter hides stays picked, and the bar says so.
     act(() => store.setFilter({ only: ["/pics/trip/a.jpg"] }));
     expect(within(bar()).getByText(/1 hidden by the filter/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Only 1 picked/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove 1 selected" }));
     expect(count()).toBe("7");
     fireEvent.click(within(bar()).getByRole("button", { name: "Pick all 7" }));
     expect(pressed()).toHaveLength(7);
@@ -86,7 +86,7 @@ describe("picking", { tags: ["smoke"] }, () => {
 });
 
 describe("finding", { tags: ["smoke"] }, () => {
-  test("by words, where, status and missing alt text; Clear filters", async () => {
+  test("by words; by states and what is missing, each with its count; Clear filters", async () => {
     await open();
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), {
@@ -94,39 +94,51 @@ describe("finding", { tags: ["smoke"] }, () => {
     });
     expect(count()).toBe("1 of 7");
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Where" }), {
-      target: { value: "local" },
-    });
-    expect(count()).toBe("4 of 7");
-    fireEvent.change(screen.getByRole("combobox", { name: "Where" }), { target: { value: "" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
-      target: { value: "local" },
-    });
-    expect(count()).toBe("4 of 7");
-    // The first choice says what the side shows; Every status shows every picture.
-    expect(screen.getByRole("option", { name: "Going at the next Sync" })).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
-      target: { value: "every" },
-    });
     expect(count()).toBe("7");
-    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
-      target: { value: "" },
-    });
-    const noAlt = screen.getByRole("button", { name: "No alt text" });
-    fireEvent.click(noAlt);
-    expect(count()).toBe("5 of 7");
-    expect(noAlt.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(noAlt);
+    const filter = screen.getByRole("button", { name: "Filter" });
+    fireEvent.click(filter);
+    const pop = screen.getByRole("dialog", { name: "Filter" });
+    const value = (name: string) =>
+      within(pop).getByRole("checkbox", { name: new RegExp(`^${name}\\s*\\d`) });
+    // Each state sits under its group, with how many pictures it would show.
+    for (const group of ["On the site", "Changing at next Sync", "Not syncing"])
+      expect(within(pop).getByText(group)).toBeTruthy();
+    expect(value("Site only").closest("label")?.textContent).toBe("Site only1");
+    expect(value("Site only").closest("label")?.getAttribute("title")).toBe(
+      "On the site, with no file on this Mac.",
+    );
+    fireEvent.click(value("Site only"));
+    expect(count()).toBe("1 of 7");
+    expect(filter.textContent).toBe("Filter1");
+    // Within a facet, any value; the counts say what each would add.
+    fireEvent.click(value("Edited"));
+    expect(count()).toBe("2 of 7");
+    // Across facets, every one: Site only or Edited, and missing alt text.
+    fireEvent.click(value("Alt text"));
+    expect(count()).toBe(
+      `${Number(value("Alt text").closest("label")?.textContent?.slice(8))} of 7`,
+    );
+    // Each value picked is a chip that takes it out.
+    const chips = document.querySelector(".filter-chips") as HTMLElement;
+    fireEvent.click(within(chips).getByRole("button", { name: "Remove Missing: Alt text" }));
+    expect(count()).toBe("2 of 7");
+    fireEvent.click(within(pop).getByRole("button", { name: "Clear filters" }));
     expect(count()).toBe("7");
+    expect(within(pop).getByRole("button", { name: "Clear filters" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    // Esc closes it, and focus goes back to the button.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Filter" })).toBeNull();
+    expect(document.activeElement).toBe(filter);
   });
 
   test("a tag the filter holds is a chip that takes it out", async () => {
     const store = await open();
     act(() => store.setFilter({ tags: ["what|Ice"] }));
     expect(count()).toBe("1 of 7");
-    const chip = screen.getByRole("button", { name: /What: Ice/ });
-    expect(chip.getAttribute("title")).toBe("what › Ice");
-    fireEvent.click(chip);
+    fireEvent.click(screen.getByRole("button", { name: "Remove what › Ice" }));
     expect(count()).toBe("7");
   });
 

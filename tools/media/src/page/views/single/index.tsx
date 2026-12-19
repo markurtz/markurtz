@@ -185,6 +185,7 @@ export const SingleView = () => {
   // The strip keeps the picture shown in sight, each time it changes.
   const showing = p?.id;
   useEffect(() => {
+    /* v8 ignore next -- the window shows its empty state, not an empty Single */
     if (showing === undefined) return;
     strip.current
       ?.querySelector("[data-focus]")
@@ -212,6 +213,7 @@ export const SingleView = () => {
     },
     ["PageUp", "PageDown"],
   );
+  /* v8 ignore next -- as above */
   if (!p) return null;
   const near = run.slice(Math.max(0, at - NEAR), at + NEAR + 1);
   const touched = touchedOf(changes, near);

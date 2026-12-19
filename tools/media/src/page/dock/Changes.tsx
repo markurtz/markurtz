@@ -90,7 +90,7 @@ export const ChangesDrawer = (props: {
     onSuccess: ({ preview, sent }) => props.onCloud(preview, sent),
   });
   return (
-    <section className="dock-drawer" aria-label="Changes">
+    <section className="pending-part" aria-label="Changes">
       <ChangesList />
       {cloud.length > 0 && (
         <p className="dock-actions">

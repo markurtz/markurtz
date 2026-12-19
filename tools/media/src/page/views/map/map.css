@@ -27,7 +27,7 @@
 }
 .map-tools p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .map-box {
   position: relative;
@@ -89,7 +89,7 @@
 }
 .map-strip h3 {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .map-strip ol {

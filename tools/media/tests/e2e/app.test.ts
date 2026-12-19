@@ -5,7 +5,7 @@
 // folders of sample pictures attached to albums of a copy of the site (MEDIA_SITE) that nothing
 // has been sent to yet, driven in Chromium through Playwright.
 // It writes alt text through the review, then undoes it from the history, and checks the file each
-// time; then tags through the dock. On the map it fills a place from the same camera's neighbor,
+// time; then tags from the foot of the right column. On the map it fills a place from the same camera's neighbor,
 // into Changes only, and the timeline gives the camera its column. It opens an album from the
 // drop-down and looks at its Sync, which sends nothing. It stays on this machine: local
 // folders only, and the map's tiles are refused. It runs with the e2e project, in CI too
@@ -40,8 +40,8 @@ const openAlbum = async (page: Page, name: string): Promise<void> => {
 };
 
 /**
- * Opens an album and shows its blocked pictures: the samples have no place or alt text, so the
- * next Sync wouldn't send them and After sync leaves them out.
+ * Opens an album and shows only its blocked pictures: the samples have no place or alt text, so
+ * the next Sync wouldn't send them.
  */
 const openBlocked = async (page: Page, name: string): Promise<void> => {
   await openAlbum(page, name);
@@ -116,7 +116,7 @@ describe("the media app", { tags: ["sanity"] }, () => {
       {
         albums: {
           [ICE]: [{ path: own, skip: [] }],
-          // Every file goes, so each shows on the After sync side: none of them has stars.
+          // Every file is included: none of them has stars.
           [TRIP]: [{ path: folder, select: "every file", skip: [] }],
           [SHIP]: [{ path: ship, select: "every file", skip: [] }],
         },
@@ -161,8 +161,7 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await page.locator(".toast").waitFor();
     expect(tagsOf(file, `-${ALT}`)[ALT]).toBe("A gentoo penguin on the ice");
 
-    const dock = page.locator(".dock");
-    await dock.getByRole("button", { name: "History" }).click();
+    await page.locator(".top").getByRole("button", { name: "History" }).click();
     await page
       .getByRole("region", { name: "History" })
       .getByRole("button", { name: "Undo" })
@@ -172,20 +171,21 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await page.getByRole("button", { name: /^Write/ }).click();
     await expect.poll(() => tagsOf(file, `-${ALT}`)[ALT]).toBeUndefined();
 
-    // A tag typed in the dock's tag box is collected as a change; a quick tag key takes it off,
-    // and the two cancel: nothing is left to write.
+    // A tag typed in the tag box is collected as a change; a quick tag key takes it off, and the
+    // two cancel: nothing is left to write.
+    const dock = page.locator(".pending-buttons");
     await dock.getByRole("button", { name: "Tags" }).click();
     const tags = page.getByRole("region", { name: "Tags" });
     await tags.getByRole("combobox", { name: "Add a tag" }).first().fill("what|Penguin");
     await tags.getByRole("combobox", { name: "Add a tag" }).first().press("Enter");
     await expect
-      .poll(() => dock.getByRole("button", { name: /^Changes/ }).textContent())
-      .toBe("Changes1");
+      .poll(() => dock.getByRole("button", { name: /^Unsaved edits/ }).textContent())
+      .toBe("Unsaved edits1");
     await tags.locator(".pin-from").getByRole("button", { name: "Penguin" }).click();
     await page.keyboard.press("1");
     await expect
-      .poll(() => dock.getByRole("button", { name: /^Changes/ }).textContent())
-      .toBe("Changes0");
+      .poll(() => dock.getByRole("button", { name: /^Unsaved edits/ }).textContent())
+      .toBe("Unsaved edits0");
     expect(faults).toEqual([]);
   }, 60_000);
 

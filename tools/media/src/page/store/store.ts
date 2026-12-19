@@ -6,8 +6,8 @@
  * what is folded, and the changes collected for the one review. Every part of the window reads it
  * with {@link useStore} and changes it through its actions, so the five views, the selection panel
  * and the album column always agree. What should outlast a reload (the album, view, folds, size,
- * grouping and the side shown) is kept in the browser's local storage; the collected changes are
- * kept on this computer by the server, not here.
+ * grouping and the side columns' widths) is kept in the browser's local storage; the collected
+ * changes are kept on this computer by the server, not here.
  *
  * @module
  */
@@ -19,16 +19,13 @@ import {
   useContext,
   useSyncExternalStore,
 } from "react";
-import type { AlbumId, Change, Where } from "../api.ts";
+import type { AlbumId, Change } from "../api.ts";
 
 /** The five views, in the order keys 1 to 5 pick them. */
 export const VIEWS = ["gallery", "single", "table", "map", "timeline"] as const;
 
 /** One of the five views. */
 export type ViewName = (typeof VIEWS)[number];
-
-/** Which side the middle shows: the album as the next Sync leaves it, or as the site has it now. */
-export type Side = "after" | "now";
 
 /** How pictures are grouped in the gallery. */
 export type Grouping = "day" | "scene" | "none";
@@ -37,12 +34,11 @@ export type Grouping = "day" | "scene" | "none";
 export interface Filter {
   /** Words to find, each in any of a picture's names, words, tags or places. */
   readonly words: string;
-  /** A status, or a group of statuses, with this album; empty for all. */
-  readonly status: string;
-  /** Where the pictures are; empty for anywhere. */
-  readonly where: Where | "";
-  /** Only pictures with no alt text. */
-  readonly noAlt: boolean;
+  /**
+   * The values picked in each facet of the filter, by facet (such as `state`): a picture needs any
+   * one value of a facet, and every facet with a value picked. None picked shows everything.
+   */
+  readonly values: Readonly<Record<string, readonly string[]>>;
   /** Tags every picture shown has, each its full path such as `what|Animals|Penguin`. */
   readonly tags: readonly string[];
   /** Only these pictures, by id: a heading's or a warning's pick. Empty for no such limit. */
@@ -58,12 +54,23 @@ export interface Sort {
 /** A change waiting for the one review: its shape is shared, in the album types. */
 export type { Change } from "../api.ts";
 
+/** The side columns' widths in pixels, as dragged. */
+export interface Widths {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** How wide each side column can be dragged, in pixels. */
+export const WIDTHS = {
+  left: { min: 224, max: 448, first: 272 },
+  right: { min: 256, max: 512, first: 336 },
+} as const;
+
 /** The store's state. */
 export interface State {
   /** The album open; none before the first is picked. */
   readonly album?: AlbumId;
   readonly view: ViewName;
-  readonly side: Side;
   readonly filter: Filter;
   readonly sort: Sort;
   /** The gallery's tile height in pixels. */
@@ -77,15 +84,14 @@ export interface State {
   readonly anchor?: string;
   /** Each fold that is closed, by its key (open is the default). */
   readonly folded: Readonly<Record<string, boolean>>;
+  readonly widths: Widths;
   readonly changes: readonly Change[];
 }
 
 /** No filter. */
 export const NO_FILTER: Filter = {
   words: "",
-  status: "",
-  where: "",
-  noAlt: false,
+  values: {},
   tags: [],
   only: [],
 };
@@ -93,13 +99,13 @@ export const NO_FILTER: Filter = {
 /** The state of a first launch. */
 export const FIRST: State = {
   view: "gallery",
-  side: "after",
   filter: NO_FILTER,
   sort: { by: "taken", desc: false },
   size: 180,
   grouping: "day",
   selected: new Set(),
   folded: {},
+  widths: { left: WIDTHS.left.first, right: WIDTHS.right.first },
   changes: [],
 };
 
@@ -113,23 +119,29 @@ export const KEPT = "media-app";
 const keptOf = (s: State) => ({
   ...(s.album === undefined ? {} : { album: s.album }),
   view: s.view,
-  side: s.side,
   size: s.size,
   grouping: s.grouping,
   folded: s.folded,
+  widths: s.widths,
 });
 
 /** A tile height the gallery can show. */
 const clamp = (size: number): number => Math.max(80, Math.min(480, Math.round(size)));
 
+/** A side column's width it can be dragged to. */
+const widthOf = (side: keyof Widths, width: unknown): number =>
+  typeof width === "number" && Number.isFinite(width)
+    ? Math.max(WIDTHS[side].min, Math.min(WIDTHS[side].max, Math.round(width)))
+    : WIDTHS[side].first;
+
 /** Whether anything kept differs between two states. */
 const keptChanged = (a: State, b: State): boolean =>
   a.album !== b.album ||
   a.view !== b.view ||
-  a.side !== b.side ||
   a.size !== b.size ||
   a.grouping !== b.grouping ||
-  a.folded !== b.folded;
+  a.folded !== b.folded ||
+  a.widths !== b.widths;
 
 /** The state a launch starts from: the first one, with what was kept. */
 const startOf = (kept: Storage | null): State => {
@@ -139,10 +151,17 @@ const startOf = (kept: Storage | null): State => {
       ...FIRST,
       ...(typeof got.album === "string" ? { album: got.album } : {}),
       ...(VIEWS.includes(got.view as ViewName) ? { view: got.view as ViewName } : {}),
-      ...(got.side === "now" ? { side: "now" as const } : {}),
       ...(typeof got.size === "number" ? { size: clamp(got.size) } : {}),
       ...(got.grouping === "scene" || got.grouping === "none" ? { grouping: got.grouping } : {}),
       ...(got.folded && typeof got.folded === "object" ? { folded: got.folded } : {}),
+      ...(got.widths && typeof got.widths === "object"
+        ? {
+            widths: {
+              left: widthOf("left", got.widths.left),
+              right: widthOf("right", got.widths.right),
+            },
+          }
+        : {}),
     };
   } catch {
     return FIRST;
@@ -174,13 +193,22 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
       set({ album, selected: new Set(), filter: NO_FILTER });
     },
     setView: (view: ViewName): void => set({ view }),
-    setSide: (side: Side): void => set({ side }),
     /** Changes some of the filter, keeping the rest. */
     setFilter: (patch: Partial<Filter>): void => set({ filter: { ...state.filter, ...patch } }),
+    /** Picks a value of a facet of the filter, or takes it out when picked. */
+    toggleValue: (facet: string, value: string): void => {
+      const was = state.filter.values[facet] ?? [];
+      const now = was.includes(value) ? was.filter((v) => v !== value) : [...was, value];
+      const { [facet]: _was, ...rest } = state.filter.values;
+      set({ filter: { ...state.filter, values: now.length ? { ...rest, [facet]: now } : rest } });
+    },
     clearFilter: (): void => set({ filter: NO_FILTER }),
     setSort: (sort: Sort): void => set({ sort }),
     setSize: (size: number): void => set({ size: clamp(size) }),
     setGrouping: (grouping: Grouping): void => set({ grouping }),
+    /** Sets a side column's width, kept between its least and most. */
+    setWidth: (side: keyof Widths, width: number): void =>
+      set({ widths: { ...state.widths, [side]: widthOf(side, width) } }),
     /**
      * Picks a picture as a click does.
      *

@@ -9,7 +9,7 @@ import type { WarningGroup } from "./warnings.ts";
 export const WarningsDrawer = (props: { readonly groups: readonly WarningGroup[] }) => {
   const [, store] = useStore((s) => s.album);
   return (
-    <section className="dock-drawer" aria-label="Warnings">
+    <section className="pending-part" aria-label="Warnings">
       {props.groups.length === 0 && <p className="muted">Nothing needs a look.</p>}
       {props.groups.map((g) => (
         <Section

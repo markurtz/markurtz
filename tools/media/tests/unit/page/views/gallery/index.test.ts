@@ -210,7 +210,7 @@ describe("the gallery's keys", { tags: ["sanity"] }, () => {
     press("q");
     press("Enter");
     expect(store.get().view).toBe("gallery");
-    // With nothing shown, an arrow has nowhere to go.
+    // With nothing shown, the empty state stands in and an arrow has nowhere to go.
     act(() => store.setFilter({ words: "nothing has this" }));
     press("ArrowRight");
     expect(store.get().focus).toBe("/pics/trip/a.jpg");

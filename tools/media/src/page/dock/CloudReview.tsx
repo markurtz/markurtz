@@ -4,7 +4,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { answer, api, type CloudPreview, useReread } from "../api.ts";
 import { label } from "../model.ts";
-import { Dialog } from "../shared/Overlays.tsx";
+import { Dialog } from "../shared/Dialog.tsx";
 import { useShell } from "../shell/context.ts";
 import { Host } from "../sync/jobs.tsx";
 

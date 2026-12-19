@@ -34,7 +34,15 @@ const showPart = (store: Store, part: React.ReactElement) =>
     store,
     createElement(
       ShellContext.Provider,
-      { value: { review: () => undefined, tell: (t) => told.push(t), jobs: [], writes: 0 } },
+      {
+        value: {
+          review: () => undefined,
+          cloud: () => undefined,
+          tell: (t) => told.push(t),
+          jobs: [],
+          writes: 0,
+        },
+      },
       part,
     ),
   );

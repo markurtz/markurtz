@@ -30,7 +30,7 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
   color: var(--color-ink-muted);
-  font: 500 0.72rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
   cursor: pointer;
 }
 
@@ -66,7 +66,7 @@
 
 .single-none {
   color: var(--color-ink-muted);
-  font: 500 0.82rem/1.4 var(--font-mono);
+  font: 500 var(--text-md)/1.4 var(--font-mono);
 }
 
 .single figcaption {
@@ -76,7 +76,7 @@
   justify-content: center;
   align-items: center;
   padding-block: var(--space-2);
-  font: 500 0.78rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
 .single-at {

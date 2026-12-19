@@ -11,6 +11,7 @@ describe("the shell's services", { tags: ["smoke"] }, () => {
   test("do nothing outside a shell", () => {
     const { result } = renderHook(useShell);
     expect(result.current.review({} as never)).toBeUndefined();
+    expect(result.current.cloud({} as never)).toBeUndefined();
     expect(result.current.tell({ text: "hi" })).toBeUndefined();
     expect(result.current.jobs).toEqual([]);
     expect(result.current.writes).toBe(0);

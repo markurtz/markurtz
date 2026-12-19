@@ -92,7 +92,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("IMG_9.jpg"));
     expect(box("Town").value).toBe("Ushuaia");
     expect(box("Taken").value).toBe("2024-12-28 12:00:00");
-    expect(within(panel()).getAllByText("Cloud only")).toHaveLength(2);
+    expect(within(panel()).getAllByText("Site only")).toHaveLength(2);
     expect(within(panel()).queryByText("Files")).toBeNull();
     expect(within(panel()).getByText("Public")).toBeTruthy();
     // Its Cloud section arranges it on the site.
@@ -252,7 +252,7 @@ const open = (): HTMLElement => {
 };
 
 describe("writing what the panel collected", { tags: ["smoke"] }, () => {
-  test("goes from the bottom bar's Changes, in the gallery, through the one review", async () => {
+  test("goes from Unsaved edits, in the gallery, through the one review", async () => {
     withChanges();
     withEdits();
     const store = await openKept();
@@ -260,8 +260,8 @@ describe("writing what the panel collected", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("a.jpg"));
     type("Alt text", "A seal");
     fireEvent.click(
-      within(document.querySelector(".dock") as HTMLElement).getByRole("button", {
-        name: /^Changes/,
+      within(document.querySelector(".pending-buttons") as HTMLElement).getByRole("button", {
+        name: /^Unsaved edits/,
       }),
     );
     const listed = screen.getByRole("region", { name: "Changes" });
@@ -358,7 +358,7 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     type("Title", "Ice");
     expect(store.get().changes.map((c) => c.title)).toEqual(["Title: Ice for 2 pictures"]);
     expect(within(panel()).getByText("Cloud and local, Public")).toBeTruthy();
-    expect(within(panel()).getByText("Cloud and local, Changed")).toBeTruthy();
+    expect(within(panel()).getByText("Cloud and local, Edited")).toBeTruthy();
     // A tag some have can go on the rest.
     addTag("who › Ana");
     fireEvent.click(tile("c.jpg"), { metaKey: true });

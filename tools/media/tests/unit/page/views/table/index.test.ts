@@ -58,11 +58,11 @@ const paste = (text: string, on: HTMLElement = grid()): void => {
 const titles = (store: Store): string[] => store.get().changes.map((c) => c.title);
 
 describe("the rows", { tags: ["smoke"] }, () => {
-  test("a picture nothing takes has no status", async () => {
+  test("a picture nothing takes is not included", async () => {
     const f = nothingTakes("f.jpg");
     const store = await openTable();
     act(() => store.setFilter({ only: [f.id] }));
-    expect(cell("f.jpg", "status").textContent).toBe("");
+    expect(cell("f.jpg", "status").textContent).toBe("Not included");
   });
 
   test("list the pictures, their places and where they are; a click picks one", async () => {
@@ -71,11 +71,12 @@ describe("the rows", { tags: ["smoke"] }, () => {
     fireEvent.click(within(grid()).getByText("IMG_9.jpg"));
     expect(store.get().selected).toEqual(new Set([`${ANT}#9`]));
     expect(within(grid()).getByText("Ushuaia")).toBeTruthy();
-    expect(within(grid()).getAllByText("Cloud only")).toHaveLength(1);
+    // Where it is, and its state.
+    expect(within(grid()).getAllByText("Site only")).toHaveLength(2);
     expect(within(grid()).getAllByText("Public").length).toBeGreaterThan(0);
     expect(cell("a.jpg", "thumb").querySelector("img")).toBeTruthy();
-    expect(cell("IMG_9.jpg", "status").textContent).toBe("Public");
-    expect(cell("f.jpg", "status").textContent).toBe("Ready");
+    expect(cell("IMG_9.jpg", "status").textContent).toBe("Site only");
+    expect(cell("f.jpg", "status").textContent).toBe("New");
   });
 });
 
@@ -142,11 +143,11 @@ describe("the keys", { tags: ["smoke"] }, () => {
     expect(store.get().selected.size).toBe(2);
   });
 
-  test("an empty table has nowhere to move", async () => {
+  test("gives way to the empty state when the filters leave no rows", async () => {
     const store = await openTable();
     act(() => store.setFilter({ words: "nothing has this" }));
-    fireEvent.keyDown(grid(), { key: "ArrowDown" });
-    expect(grid().querySelector("[data-cursor]")).toBeNull();
+    expect(screen.queryByRole("table", { name: "Pictures as a table" })).toBeNull();
+    expect(screen.getByText("No pictures match these filters.")).toBeTruthy();
   });
 });
 

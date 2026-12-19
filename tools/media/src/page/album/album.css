@@ -12,7 +12,7 @@
 .album-picker .year {
   margin: var(--space-2) 0 0;
   color: var(--color-ink-muted);
-  font: 600 0.72rem/1 var(--font-mono);
+  font: 600 var(--text-sm)/1 var(--font-mono);
 }
 
 .album-row {
@@ -105,7 +105,7 @@
 .folder-rule,
 .album-dialog .address {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: var(--text-md);
 }
 
 .album-delete {
@@ -129,7 +129,7 @@
   display: grid;
   gap: var(--space-1);
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-md);
 }
 
 .details > div {

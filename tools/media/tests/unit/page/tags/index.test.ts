@@ -28,9 +28,9 @@ afterEach(() => {
   resetSession();
 });
 
-/** Opens the Tags drawer from the dock. */
+/** Opens Tags from the foot of the right column. */
 const drawer = (): HTMLElement => {
-  const dock = document.querySelector(".dock") as HTMLElement;
+  const dock = document.querySelector(".pending-buttons") as HTMLElement;
   if (!screen.queryByRole("region", { name: "Tags" }))
     fireEvent.click(within(dock).getByRole("button", { name: "Tags" }));
   return screen.getByRole("region", { name: "Tags" });
@@ -193,7 +193,7 @@ describe("paint", { tags: ["smoke"] }, () => {
     expect(store.get().changes).toEqual([]);
     fireEvent.click(paint);
     expect(document.body.dataset["painting"]).toBe("");
-    expect((document.querySelector(".dock-painting") as HTMLElement).textContent).toContain(
+    expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
       "Painting Ice",
     );
     // A click paints; it doesn't pick.
@@ -221,25 +221,25 @@ describe("paint", { tags: ["smoke"] }, () => {
     fireEvent.pointerUp(tile("IMG_9.jpg"));
     expect(store.get().changes).toHaveLength(n);
     press("Escape");
-    expect(document.querySelector(".dock-painting")).toBeNull();
+    expect(document.querySelector(".paint-bar")).toBeNull();
     expect(document.body.dataset["painting"]).toBeUndefined();
     // B starts and stops it; with no tags to paint, it says so.
     press("b");
-    expect(document.querySelector(".dock-painting") as HTMLElement).toBeTruthy();
+    expect(document.querySelector(".paint-bar") as HTMLElement).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("region", { name: "Tags" })).getByRole("button", {
         name: "Take off What › Ice",
       }),
     );
-    expect((document.querySelector(".dock-painting") as HTMLElement).textContent).toContain(
+    expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
       "nothing yet",
     );
     fireEvent.pointerDown(tile("a.jpg"));
     expect(await screen.findByText("Pick the tags to paint first.")).toBeTruthy();
-    fireEvent.click(document.querySelector(".dock-painting") as HTMLElement);
+    fireEvent.click(document.querySelector(".paint-bar button") as HTMLElement);
     press("B");
     act(() => press("B"));
-    expect(document.querySelector(".dock-painting")).toBeNull();
+    expect(document.querySelector(".paint-bar")).toBeNull();
   });
 });
 

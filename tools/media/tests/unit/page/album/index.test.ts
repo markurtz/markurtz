@@ -266,19 +266,17 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.error(column().querySelector(".album-cover") as HTMLElement);
     expect((column().querySelector(".album-cover") as HTMLImageElement).hidden).toBe(true);
     const status = (name: RegExp) => within(column()).getByRole("button", { name });
-    fireEvent.click(status(/^Out of sync 1/));
-    expect(store.get().filter.status).toBe("out");
-    fireEvent.click(status(/^Not sent 4/));
-    expect(store.get().filter.status).toBe("ready");
+    fireEvent.click(status(/^Changing at next Sync 5/));
+    expect(store.get().filter.values).toEqual({ state: ["new", "edited", "removing"] });
     // A count of none is left out.
     expect(within(column()).queryByRole("button", { name: /^Blocked/ })).toBeNull();
-    fireEvent.click(status(/^Cloud only 1/));
-    expect(store.get().filter.where).toBe("cloud");
+    fireEvent.click(status(/^Site only 1/));
+    expect(store.get().filter.values).toEqual({ state: ["site-only"] });
     fireEvent.click(status(/^All 7/));
-    expect(store.get().filter.where).toBe("");
-    expect(within(column()).queryByRole("button", { name: /^Changes/ })).toBeNull();
+    expect(store.get().filter.values).toEqual({});
+    expect(within(column()).queryByRole("button", { name: /^Unsaved edits/ })).toBeNull();
     store.addChange(change("x"));
-    fireEvent.click(await within(column()).findByRole("button", { name: /^Changes 1/ }));
+    fireEvent.click(await within(column()).findByRole("button", { name: /^Unsaved edits 1/ }));
     expect(store.get().filter.only).toEqual(["/pics/trip/a.jpg"]);
     expect(count()).toBe("1 of 7");
   });

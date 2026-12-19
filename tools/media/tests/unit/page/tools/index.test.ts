@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The Tools menu: Tags, People and releases, Faces, Host upkeep and Settings, each in its drawer.
+// The Tools menu (Tags, People and releases, Faces, Host upkeep) and Settings, each in its side
+// panel.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { ANT } from "../../../helpers/page.ts";
@@ -38,9 +39,10 @@ const TAGS = {
 const sent = (dev: boolean): boolean =>
   win.calls.some((c) => c.path === "/dev" && (c.body as { dev: boolean }).dev === dev);
 
-/** Opens a tool from the menu, and gives its drawer. */
+/** Opens a tool from the menu (Settings from its own button), and gives its side panel. */
 const tool = (name: string): HTMLElement => {
-  fireEvent.click(within(menu()).getByRole("menuitem", { name }));
+  if (name === "Settings") fireEvent.click(screen.getByRole("button", { name }));
+  else fireEvent.click(within(menu()).getByRole("menuitem", { name }));
   return screen.getByRole("dialog", { name });
 };
 
@@ -48,25 +50,31 @@ const tool = (name: string): HTMLElement => {
 const ran = (id: string): boolean => win.calls.some((c) => c.path === `/cloud/${id}/run`);
 
 describe("the Tools menu", { tags: ["smoke"] }, () => {
-  test("opens each tool in a drawer, which holds the window's keys", async () => {
+  test("opens each tool in a side panel, which holds the window's keys", async () => {
     win.routes["GET /tags"] = () => [200, TAGS];
     win.routes["GET /faces"] = () => [200, []];
     win.routes["GET /local"] = () => [200, { local: { albums: {}, timeline: [] }, stamp: "s1" }];
     await open();
     const tags = tool("Tags");
-    // While a drawer is open, Esc is the drawer's: it doesn't also clear the selection.
+    // While a panel is open, Esc is the panel's: it doesn't also clear the selection.
     fireEvent.click(tile("a.jpg"));
     press("Escape");
     expect(pressed()).toEqual(["a.jpg"]);
     fireEvent.click(within(tags).getByRole("button", { name: "Close" }));
     for (const name of ["People and releases", "Faces", "Host upkeep", "Settings"]) {
-      const drawer = tool(name);
-      fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
+      const panel = tool(name);
+      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog", { name })).toBeNull();
     }
-    // A second press closes the menu unused.
+    // A second press closes the menu unused, as do Esc and a click outside it.
     menu();
     fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    menu();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    menu();
+    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
@@ -286,12 +294,14 @@ describe("the Settings tool", { tags: ["smoke"] }, () => {
     fireEvent.click(within(settings).getByRole("button", { name: "Take out /data/Timeline.json" }));
     await waitFor(() => expect(local.timeline).toEqual(["~/Downloads/Timeline 2.json"]));
 
-    fireEvent.click(within(settings).getByRole("radio", { name: "Dev" }));
+    fireEvent.click(within(settings).getByRole("switch", { name: "Dev" }));
     await waitFor(() => expect(sent(true)).toBe(true));
     await waitFor(() =>
-      expect(within(settings).getByRole("radio", { name: "Dev" })).toHaveProperty("checked", true),
+      expect(
+        within(settings).getByRole("switch", { name: "Dev" }).getAttribute("aria-checked"),
+      ).toBe("true"),
     );
-    fireEvent.click(within(settings).getByRole("radio", { name: "Production" }));
+    fireEvent.click(within(settings).getByRole("switch", { name: "Dev" }));
     await waitFor(() => expect(sent(false)).toBe(true));
 
     // Settings changed elsewhere since they were read are refused, and say so.

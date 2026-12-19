@@ -53,7 +53,7 @@
 }
 .tl-head {
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -88,7 +88,7 @@
   align-content: start;
   gap: 2px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 .tl-rail button {
   padding: 0;
@@ -102,7 +102,7 @@
 }
 .tl-rail small {
   color: var(--color-ink-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .tl-col {
   position: relative;
@@ -144,7 +144,7 @@
   inset-inline: 4px;
   min-height: 2px;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .tl-history .stay {
   border-inline-start: 3px solid var(--color-mark);

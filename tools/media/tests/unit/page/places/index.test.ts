@@ -44,6 +44,7 @@ const showPart = (store: Store, part: React.ReactElement) =>
       {
         value: {
           review: () => undefined,
+          cloud: () => undefined,
           tell: (t) => told.push(t),
           jobs: [],
           writes: 0,

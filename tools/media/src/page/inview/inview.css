@@ -24,6 +24,6 @@
   background: none;
   border: 0;
   color: var(--color-link);
-  font: 500 0.75rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
   cursor: pointer;
 }

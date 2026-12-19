@@ -15,7 +15,8 @@ import { useMemo, useState } from "react";
 import { type Album, type AlbumId, cloudThumbUrl, type Picture } from "../api.ts";
 import { label } from "../model.ts";
 import { Section } from "../shared/Section.tsx";
-import { refersTo, statusOf, useAlbum, useMedia } from "../store/media.ts";
+import { type State as PictureState, stateOf } from "../filters/states.ts";
+import { refersTo, useAlbum, useMedia } from "../store/media.ts";
 import { type Filter, NO_FILTER, type State, useStore } from "../store/store.ts";
 import { SyncButton } from "../sync/index.tsx";
 import { Details, Links, Upkeep } from "./Details.tsx";
@@ -34,6 +35,9 @@ interface StatusLine {
   readonly filter: Partial<Filter>;
 }
 
+/** A Status line's filter: the pictures in any of these states. */
+const inStates = (...states: PictureState[]): Partial<Filter> => ({ values: { state: states } });
+
 /** The Status lines of an album's pictures, those with none left out (but the total). */
 export const statusLines = (
   pictures: readonly Picture[],
@@ -42,35 +46,30 @@ export const statusLines = (
 ): StatusLine[] => {
   const of = (test: (p: Picture) => boolean) => pictures.filter(test);
   const changed = of((p) => changes.some((c) => c.targets.some((t) => refersTo(t.ref, p))));
+  const counted = (...states: PictureState[]) =>
+    of((p) => states.includes(stateOf(p, album))).length;
   const lines: StatusLine[] = [
     {
-      key: "out",
-      name: "Out of sync",
-      count: of((p) => ["changed", "deselected", "missing"].includes(statusOf(p, album) ?? ""))
-        .length,
-      filter: { status: "out" },
-    },
-    {
-      key: "ready",
-      name: "Not sent",
-      count: of((p) => statusOf(p, album) === "ready").length,
-      filter: { status: "ready" },
+      key: "next",
+      name: "Changing at next Sync",
+      count: counted("new", "edited", "removing"),
+      filter: inStates("new", "edited", "removing"),
     },
     {
       key: "blocked",
       name: "Blocked",
-      count: of((p) => statusOf(p, album) === "blocked").length,
-      filter: { status: "blocked" },
+      count: counted("blocked"),
+      filter: inStates("blocked"),
     },
     {
-      key: "cloud",
-      name: "Cloud only",
-      count: of((p) => p.where === "cloud").length,
-      filter: { where: "cloud" },
+      key: "site-only",
+      name: "Site only",
+      count: counted("site-only"),
+      filter: inStates("site-only"),
     },
     {
       key: "changes",
-      name: "Changes",
+      name: "Unsaved edits",
       count: changed.length,
       filter: { only: changed.map((p) => p.id) },
     },

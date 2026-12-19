@@ -5,10 +5,11 @@ import { type FormEvent, useState } from "react";
 import { useMode, useSetDev } from "../api.ts";
 import { useLocal } from "../album/local.ts";
 import { lastName } from "../model.ts";
+import { Switch } from "../shared/Field.tsx";
 
 /**
- * The Settings drawer: the Google Maps Timeline exports places are read from, and whether jobs
- * write to the dev host or production. Each change is written to the
+ * Settings: the Google Maps Timeline exports places are read from, and the Dev switch: whether
+ * jobs write to the dev host or production. Each change is written to the
  * local settings at once, refused if they changed since they were read.
  */
 export const SettingsTool = () => {
@@ -67,29 +68,13 @@ export const SettingsTool = () => {
         </>
       )}
       {save.error && <p className="callout problem">{save.error.message}</p>}
-      <section>
-        <h3>Where jobs write</h3>
-        <label>
-          <input
-            type="radio"
-            name="host"
-            checked={mode.data?.dev !== true}
-            disabled={dev.isPending}
-            onChange={() => dev.mutate(false)}
-          />
-          Production
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="host"
-            checked={mode.data?.dev === true}
-            disabled={dev.isPending}
-            onChange={() => dev.mutate(true)}
-          />
-          Dev
-        </label>
-      </section>
+      <Switch
+        label="Dev"
+        help="Jobs write to the dev site instead of production."
+        checked={mode.data?.dev === true}
+        disabled={dev.isPending}
+        onChange={(on) => dev.mutate(on)}
+      />
     </div>
   );
 };

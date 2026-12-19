@@ -2,13 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The window around the parts: reading the album, picking a view, the side switch, folding the
-// sides, the keys, the dev switch and news.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+// The window around the parts: reading the album, picking a view, folding and sizing the sides,
+// the keys, the dev switch and news.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
+import { activityText } from "../../../../src/page/shell/TopBar.tsx";
 import {
   BENCH,
   FakeEvents,
+  job,
   picture,
   type Routes,
   stack,
@@ -75,67 +77,29 @@ describe("the window", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
   });
 
-  test("says why none of an album's pictures go at the next Sync, reason by reason", async () => {
-    const media = statusMedia(["blocked", "blocked", "not selected", undefined, "blocked"]);
-    const raw = media.pictures.map((p, i) =>
-      i < 2 && p.stack
-        ? {
-            ...p,
-            stack: {
-              ...p.stack,
-              standings: [
-                {
-                  to: BENCH,
-                  status: "blocked",
-                  why: ["needs an export from Lightroom (Sync never sends a RAW)"],
-                },
-              ],
-            },
-          }
-        : p,
-    );
-    win.routes["GET /albums/media"] = () => [200, { ...media, pictures: raw }];
-    const store = await open(BENCH);
-    expect(
-      await screen.findByText("None of the 5 pictures here goes at the next Sync."),
-    ).toBeTruthy();
-    const lines = [...document.querySelectorAll(".none-going li")].map((li) =>
-      li.textContent?.replace(" Show them", ""),
-    );
-    expect(lines).toEqual([
-      "2 are blocked: needs an export from Lightroom (Sync never sends a RAW).",
-      "1 is blocked.",
-      "1 isn't picked by the album's rule.",
-      "1 has no place to go yet: see Warnings.",
-    ]);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Show them: 1 isn't picked by the album's rule." }),
-    );
-    expect(store.get().filter.only).toEqual([raw[2]?.id]);
-    store.clearFilter();
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Show them: 2 are blocked: needs an export/ }),
-    );
-    expect(store.get().filter.only).toEqual([raw[0]?.id, raw[1]?.id]);
-    expect(document.querySelectorAll(".tile")).toHaveLength(2);
-  });
-
-  test("with one picture, none blocked or unpicked, says it has no place to go", async () => {
+  test("an album opens on every picture, held back or not, from the cloud and each folder", async () => {
     win.routes["GET /albums/media"] = () => [
       200,
-      {
-        ...TRIP_MEDIA,
-        album: BENCH,
-        pictures: [picture(stack("a.jpg", "2024-12-28 09:00:00"), "local")],
-      },
+      statusMedia(["blocked", "not selected", undefined, "ready"]),
     ];
     await open(BENCH);
-    expect(
-      await screen.findByText("None of the 1 picture here goes at the next Sync."),
-    ).toBeTruthy();
-    expect(document.querySelector(".none-going li")?.textContent).toBe(
-      "1 has no place to go yet: see Warnings. Show them",
+    await waitFor(() => expect(count()).toBe("4"));
+    expect(document.querySelector(".none-going")).toBeNull();
+  });
+
+  test("says so when the filters leave nothing, and clears them from there", async () => {
+    const store = await open();
+    act(() => store.toggleValue("state", "blocked"));
+    await screen.findByText("No pictures match these filters.");
+    act(() => store.setView("map"));
+    await waitFor(() => expect(screen.queryByText("No pictures match these filters.")).toBeNull());
+    act(() => store.setView("gallery"));
+    fireEvent.click(
+      within(
+        screen.getByText("No pictures match these filters.").parentElement as HTMLElement,
+      ).getByRole("button", { name: "Clear filters" }),
     );
+    await waitFor(() => expect(store.get().filter.values).toEqual({}));
   });
 
   test("picks a view by button and by ⌥ and a digit; plain digits are left alone", async () => {
@@ -156,12 +120,10 @@ describe("the window", { tags: ["smoke"] }, () => {
     expect(store.get().view).toBe("gallery");
   });
 
-  test("the side switch shows the album after the next Sync, or on the site now", async () => {
+  test("has no bar along the foot, and no switch between sides", async () => {
     await open();
-    expect(count()).toBe("7");
-    fireEvent.click(screen.getByRole("button", { name: "On the site now" }));
-    expect(count()).toBe("3 of 7");
-    fireEvent.click(screen.getByRole("button", { name: "After sync" }));
+    expect(document.querySelector("footer")).toBeNull();
+    expect(screen.queryByRole("button", { name: "On the site now" })).toBeNull();
     expect(count()).toBe("7");
   });
 });
@@ -190,7 +152,7 @@ describe("keys", { tags: ["smoke"] }, () => {
     view(2);
     expect(store.get().view).toBe("gallery");
     fireEvent(help, new Event("close"));
-    fireEvent.click(screen.getByRole("button", { name: "Shortcuts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
     fireEvent(screen.getByRole("dialog", { name: "Keyboard shortcuts" }), new Event("close"));
 
     fireEvent.click(tile("a.jpg"));
@@ -212,14 +174,60 @@ describe("keys", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("sizing the sides", { tags: ["smoke"] }, () => {
+  test("each side column's edge drags or steps by keys, kept; a double click folds it", async () => {
+    const store = await open();
+    const shell = document.querySelector(".shell") as HTMLElement;
+    const left = screen.getByRole("separator", { name: "Album column width" });
+    const right = screen.getByRole("separator", { name: "Details column width" });
+    expect(shell.style.getPropertyValue("--left-width")).toBe("272px");
+    left.setPointerCapture = vi.fn<(id: number) => void>();
+    fireEvent.pointerDown(left, { clientX: 272, pointerId: 1 });
+    fireEvent.pointerMove(left, { clientX: 322, pointerId: 1 });
+    expect(store.get().widths.left).toBe(322);
+    expect(shell.style.getPropertyValue("--left-width")).toBe("322px");
+    fireEvent.pointerUp(left, { pointerId: 1 });
+    // A move with the button up does nothing; dragged too far, it stops at its most.
+    fireEvent.pointerMove(left, { clientX: 400 });
+    expect(store.get().widths.left).toBe(322);
+    fireEvent.pointerDown(left, { clientX: 0, pointerId: 2 });
+    fireEvent.pointerMove(left, { clientX: 900, pointerId: 2 });
+    fireEvent.pointerCancel(left, { pointerId: 2 });
+    expect(left.getAttribute("aria-valuenow")).toBe("448");
+    // The right column widens leftward.
+    fireEvent.keyDown(right, { key: "ArrowLeft" });
+    expect(store.get().widths.right).toBe(352);
+    fireEvent.keyDown(right, { key: "ArrowRight" });
+    fireEvent.keyDown(right, { key: "Enter" });
+    expect(store.get().widths.right).toBe(336);
+    fireEvent.doubleClick(right);
+    expect(shell.dataset["right"]).toBe("closed");
+    expect(screen.queryByRole("separator", { name: "Details column width" })).toBeNull();
+  });
+});
+
+describe("activity", { tags: ["smoke"] }, () => {
+  test("says the first job running and how far, or only its name", () => {
+    expect(activityText([])).toBe("Activity");
+    expect(activityText([job(1, "done"), { ...job(2, "running"), done: 124, total: 200 }])).toBe(
+      "Job 2 62%",
+    );
+    expect(activityText([{ ...job(3, "running"), total: 0 }])).toBe("Job 3");
+  });
+});
+
 describe("the dev switch", { tags: ["smoke"] }, () => {
-  test("switches the app to the dev host, and reads the albums again", async () => {
+  test("in Settings, switches the app to the dev host, badged, and reads the albums again", async () => {
     await open();
     const albums = read("/albums/media");
-    const dev = await screen.findByRole("checkbox", { name: "Dev" });
+    expect(document.querySelector(".dev-badge")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const settings = screen.getByRole("dialog", { name: "Settings" });
+    const dev = within(settings).getByRole("switch", { name: "Dev" });
     fireEvent.click(dev);
-    await waitFor(() => expect((dev as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(dev.getAttribute("aria-checked")).toBe("true"));
     expect(document.querySelector(".shell.dev")).toBeTruthy();
+    expect(document.querySelector(".dev-badge")?.textContent).toBe("Dev");
     expect(win.calls.find((c) => c.path === "/dev")?.body).toEqual({ dev: true });
     await waitFor(() => expect(read("/albums/media")).toBeGreaterThan(albums));
   });

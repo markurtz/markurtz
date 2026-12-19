@@ -14,7 +14,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { answer, api, type Picture } from "../api.ts";
 import { useForgetVerdicts } from "../changes/index.tsx";
-import { Drawer } from "../shared/Overlays.tsx";
+import { SidePanel } from "../shared/Dialog.tsx";
 import { useShell } from "../shell/context.ts";
 import { useMedia, usePicked, writableFiles } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -318,11 +318,11 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
 export const PlaceDrawer = (props: { readonly onClose: () => void }) => {
   const picked = usePicked();
   return (
-    <Drawer
+    <SidePanel
       label={picked.length ? `Place for ${namedPictures(picked)}` : "Place"}
       onClose={props.onClose}
     >
       <PlaceTools pictures={picked} />
-    </Drawer>
+    </SidePanel>
   );
 };

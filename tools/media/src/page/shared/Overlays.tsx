@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useHoldKeys } from "../shell/keys.ts";
+import { useCallback, useRef, useState } from "react";
+import { Dialog } from "./Dialog.tsx";
 
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
@@ -21,25 +21,6 @@ export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Esc", "Close, or clear the selection"],
 ];
 
-/** A dialog over the app, closed with Esc or a click outside. */
-export const Dialog = (props: {
-  readonly label: string;
-  readonly className: string;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-}) => {
-  const box = useRef<HTMLDialogElement>(null);
-  useHoldKeys();
-  useEffect(() => {
-    box.current?.showModal();
-  }, []);
-  return (
-    <dialog ref={box} aria-label={props.label} className={props.className} onClose={props.onClose}>
-      {props.children}
-    </dialog>
-  );
-};
-
 export const Help = ({ onClose }: { readonly onClose: () => void }) => (
   <Dialog label="Keyboard shortcuts" className="help" onClose={onClose}>
     <h2>Keyboard shortcuts</h2>
@@ -53,28 +34,6 @@ export const Help = ({ onClose }: { readonly onClose: () => void }) => (
         </div>
       ))}
     </dl>
-  </Dialog>
-);
-
-/** A panel that slides in from the right, over the app: closed with Esc, a click outside or ×. */
-export const Drawer = (props: {
-  readonly label: string;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-}) => (
-  <Dialog label={props.label} className="drawer" onClose={props.onClose}>
-    <header>
-      <h2>{props.label}</h2>
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm"
-        aria-label="Close"
-        onClick={props.onClose}
-      >
-        ×
-      </button>
-    </header>
-    {props.children}
   </Dialog>
 );
 
@@ -145,14 +104,6 @@ export const Toasts = (props: {
       </li>
     ))}
   </ol>
-);
-
-/** Something not there yet: what, and what to do about it. */
-export const Empty = (props: { readonly title: string; readonly children?: ReactNode }) => (
-  <div className="empty-state">
-    <p className="empty-title">{props.title}</p>
-    {props.children && <p className="muted">{props.children}</p>}
-  </div>
 );
 
 /** Grey tiles while a folder is read. */

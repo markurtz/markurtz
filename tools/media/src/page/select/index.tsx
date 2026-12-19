@@ -2,22 +2,18 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Finding and picking. In the middle's top line: the search box, where, status and alt text
- * filters, a chip for each tag or pick the filter holds, the order, and in the gallery its grouping
- * and tile size, then how many show. Under it the selection bar: how many are picked (and how many
+ * Finding and picking. In the middle's top line: the search box, the Filter button, the order,
+ * and in the gallery its grouping and tile size, then how many show. Under it the selection bar: how many are picked (and how many
  * of those the filter hides), Tag, Place and Time (each opening its part of the right column), Show
  * only these, Pick all shown and Clear. ⌘A picks every picture shown, in any view.
  *
  * @module
  */
 
-import type { Where } from "../api.ts";
-import { GROUPS, label } from "../model.ts";
-import { WHERE_WORDS } from "../shared/marks.tsx";
-import { EVERY, NOWHERE, useMedia, useShown } from "../store/media.ts";
+import { FilterButton } from "../filters/index.tsx";
+import { useMedia, useShown } from "../store/media.ts";
 import { type Grouping, type Sort, type Store, useStore } from "../store/store.ts";
 import { useViewKeys } from "./keys.ts";
-import { leafOf } from "../views/gallery/layout.ts";
 import "./select.css";
 
 /** The orders, in words. */
@@ -35,43 +31,9 @@ export const GROUPINGS: readonly (readonly [Grouping, string])[] = [
   ["none", "No groups"],
 ];
 
-/** A tag held by the filter, in words: `what|Animals|Penguin` is "What: Penguin". */
-const tagWords = (tag: string): string =>
-  `${label(tag.slice(0, tag.indexOf("|")))}: ${leafOf(tag)}`;
-
-/** The filter's tags and picks, each a chip that takes it out. */
-const Held = ({ store }: { readonly store: Store }) => {
-  const [filter] = useStore((s) => s.filter);
-  return (
-    <>
-      {filter.tags.map((t) => (
-        <button
-          key={t}
-          type="button"
-          className="chip held"
-          title={t.replaceAll("|", " › ")}
-          onClick={() => store.setFilter({ tags: filter.tags.filter((x) => x !== t) })}
-        >
-          {tagWords(t)}
-          <span aria-hidden="true"> ×</span>
-          <span className="vh"> (take out)</span>
-        </button>
-      ))}
-      {filter.only.length > 0 && (
-        <button type="button" className="chip held" onClick={() => store.setFilter({ only: [] })}>
-          Only {filter.only.length} picked
-          <span aria-hidden="true"> ×</span>
-          <span className="vh"> (take out)</span>
-        </button>
-      )}
-    </>
-  );
-};
-
 /** The middle's search, filters, order, grouping and size, and the count. */
 export const ViewTools = () => {
   const [filter, store] = useStore((s) => s.filter);
-  const [side] = useStore((s) => s.side);
   const [sort] = useStore((s) => s.sort);
   const [view] = useStore((s) => s.view);
   const [grouping] = useStore((s) => s.grouping);
@@ -84,13 +46,6 @@ export const ViewTools = () => {
     store.select(shown.map((p) => p.id));
     return true;
   });
-  const filtered =
-    filter.words !== "" ||
-    filter.where !== "" ||
-    filter.status !== "" ||
-    filter.noAlt ||
-    filter.tags.length > 0 ||
-    filter.only.length > 0;
   return (
     <div className="view-tools">
       <input
@@ -102,55 +57,7 @@ export const ViewTools = () => {
         value={filter.words}
         onChange={(e) => store.setFilter({ words: e.target.value })}
       />
-      <select
-        aria-label="Where"
-        value={filter.where}
-        onChange={(e) => store.setFilter({ where: e.target.value as Where | "" })}
-      >
-        <option value="">Anywhere</option>
-        {(["both", "cloud", "local"] as const).map((w) => (
-          <option key={w} value={w}>
-            {WHERE_WORDS[w]}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Status"
-        value={filter.status}
-        onChange={(e) => store.setFilter({ status: e.target.value })}
-      >
-        <option value="">{side === "after" ? "Going at the next Sync" : "On the site now"}</option>
-        <option value={EVERY}>Every status</option>
-        <option value={NOWHERE}>No place to go yet</option>
-        {GROUPS.map((g) => (
-          <optgroup key={g.group} label={g.name}>
-            <option value={g.group}>All {g.name.toLowerCase()}</option>
-            {g.statuses.map((s) => (
-              <option key={s} value={s}>
-                {label(s)}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="chip"
-        aria-pressed={filter.noAlt}
-        onClick={() => store.setFilter({ noAlt: !filter.noAlt })}
-      >
-        No alt text
-      </button>
-      <Held store={store} />
-      {filtered && (
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={() => store.clearFilter()}
-        >
-          Clear filters
-        </button>
-      )}
+      <FilterButton />
       <span className="view-tools-end">
         <select
           aria-label="Order"

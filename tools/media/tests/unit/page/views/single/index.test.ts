@@ -44,12 +44,12 @@ describe("one picture", { tags: ["smoke"] }, () => {
     );
   });
 
-  test("single shows nothing with nothing shown, and the last picture has no after", async () => {
+  test("single gives way to the empty state with nothing shown; the last has no after", async () => {
     const store = await open();
     store.setView("single");
     store.focus(`${ANT}#9`);
-    store.setSide("now");
-    // On the site now: the pictures not sent yet aren't there.
+    // Only the site-only picture shows: there is none after it.
+    act(() => store.setFilter({ values: { state: ["site-only"] } }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "The picture after" })).toHaveProperty(
         "disabled",
@@ -58,6 +58,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     );
     act(() => store.setFilter({ words: "nothing has this" }));
     expect(single()).toBeNull();
+    expect(screen.getByText("No pictures match these filters.")).toBeTruthy();
   });
 
   test("its files are tabs: the export, the RAW, the web copy", async () => {
@@ -278,8 +279,8 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     ];
     const store = await open(null);
     act(() => store.openAlbum(ANT));
-    // Blocked until exported, so After sync shows it only to a status filter.
-    act(() => store.setFilter({ status: "blocked" }));
+    // Blocked until exported: the filter shows it alone.
+    act(() => store.setFilter({ values: { state: ["blocked"] } }));
     act(() => store.setView("single"));
     await waitFor(() =>
       expect(

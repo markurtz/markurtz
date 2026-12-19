@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type AlbumSync, answer, api, type Picture, type SyncLine, useReread } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
-import { Dialog } from "../shared/Overlays.tsx";
+import { Dialog } from "../shared/Dialog.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { useAlbum, useMedia } from "../store/media.ts";
 import { Confirm, Host, Listed } from "./jobs.tsx";

@@ -36,6 +36,7 @@ import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
 import { TagBox } from "../tags/TagBox.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
+import { STATE_WORDS, stateOf } from "../filters/states.ts";
 import { nameOf, statusOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import "./panel.css";
@@ -388,8 +389,7 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   if (seen.length > 1) {
     const by = new Map<string, number>();
     for (const s of seen) {
-      const status = statusOf(s.picture, album);
-      const key = `${WHERE_WORDS[s.picture.where]}${status ? `, ${label(status)}` : ""}`;
+      const key = `${WHERE_WORDS[s.picture.where]}, ${STATE_WORDS[stateOf(s.picture, album)].name}`;
       by.set(key, (by.get(key) ?? 0) + 1);
     }
     return (

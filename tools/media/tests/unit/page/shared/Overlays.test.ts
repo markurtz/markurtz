@@ -6,7 +6,8 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Empty, TOAST_MS, useToasts } from "../../../../src/page/shared/Overlays.tsx";
+import { Empty } from "../../../../src/page/shared/Empty.tsx";
+import { TOAST_MS, useToasts } from "../../../../src/page/shared/Overlays.tsx";
 import { show, tidyPage } from "../../../helpers/page.ts";
 
 afterEach(() => {

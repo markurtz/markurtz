@@ -43,12 +43,13 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(createStore().get().view).toBe("gallery");
   });
 
-  test("keeps the album, view, side, size, grouping and folds, and reads them back", () => {
+  test("keeps the album, view, size, grouping, folds and widths, and reads them back", () => {
     const kept = storage();
     const store = createStore(kept);
     store.openAlbum("studio/albums/x");
     store.setView("table");
-    store.setSide("now");
+    store.setWidth("left", 300);
+    store.setWidth("right", 9999);
     store.setSize(1000);
     store.setGrouping("scene");
     store.fold("album.folders");
@@ -58,7 +59,7 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(again).toMatchObject({
       album: "studio/albums/x",
       view: "table",
-      side: "now",
+      widths: { left: 300, right: 512 },
       size: 480,
       grouping: "scene",
       folded: { "album.folders": true },
@@ -72,7 +73,7 @@ describe("the store", { tags: ["smoke"] }, () => {
       [KEPT]: JSON.stringify({
         album: 3,
         view: "x",
-        side: "y",
+        widths: 1,
         size: "z",
         grouping: "day",
         folded: 1,
@@ -83,6 +84,11 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(
       createStore(storage({ [KEPT]: JSON.stringify({ grouping: "none" }) })).get().grouping,
     ).toBe("none");
+    // A width that isn't a number goes back to the first; one too small, to the least.
+    expect(
+      createStore(storage({ [KEPT]: JSON.stringify({ widths: { left: "x", right: 10 } }) })).get()
+        .widths,
+    ).toEqual({ left: 272, right: 256 });
   });
 
   test("leaves out a kept size it can't show, and changes kept by an older page", () => {
@@ -172,9 +178,19 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(store.get().folded).toEqual({ k: true });
     store.fold("k", true);
     expect(store.get().folded).toEqual({});
-    store.setFilter({ noAlt: true });
+    store.toggleValue("missing", "alt");
+    store.toggleValue("state", "new");
+    store.toggleValue("state", "blocked");
     store.setFilter({ words: "x" });
-    expect(store.get().filter).toEqual({ ...NO_FILTER, noAlt: true, words: "x" });
+    expect(store.get().filter).toEqual({
+      ...NO_FILTER,
+      values: { missing: ["alt"], state: ["new", "blocked"] },
+      words: "x",
+    });
+    // Taking a facet's last value out takes the facet out.
+    store.toggleValue("missing", "alt");
+    store.toggleValue("state", "new");
+    expect(store.get().filter.values).toEqual({ state: ["blocked"] });
     store.clearFilter();
     expect(store.get().filter).toEqual(NO_FILTER);
     store.setSort({ by: "name", desc: true });

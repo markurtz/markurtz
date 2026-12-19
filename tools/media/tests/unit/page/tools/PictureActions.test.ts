@@ -21,7 +21,7 @@ const actions = (pictures: readonly Picture[], album = ANT) => {
     testStore(album),
     createElement(
       ShellContext.Provider,
-      { value: { review: () => undefined, tell, jobs: [], writes: 0 } },
+      { value: { review: () => undefined, cloud: () => undefined, tell, jobs: [], writes: 0 } },
       createElement(PictureActions, { pictures }),
     ),
   );

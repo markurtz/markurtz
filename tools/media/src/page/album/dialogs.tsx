@@ -15,7 +15,7 @@ import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useRef, useS
 import { type AlbumRow, answer, api, type SectionId } from "../api.ts";
 import { lastName } from "../model.ts";
 import { useShell } from "../shell/context.ts";
-import { Dialog } from "../shared/Overlays.tsx";
+import { Dialog } from "../shared/Dialog.tsx";
 import { useStore } from "../store/store.ts";
 import { Listed, type Shown, usePreview } from "../sync/jobs.tsx";
 import { pickFolders } from "./local.ts";

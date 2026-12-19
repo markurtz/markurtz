@@ -68,7 +68,7 @@ describe("the breakdown", { tags: ["sanity"] }, () => {
     expect(counts("where")).toEqual([
       ["Local only", 4],
       ["Cloud and local", 2],
-      ["Cloud only", 1],
+      ["Site only", 1],
     ]);
   });
 });

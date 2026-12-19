@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer, api, type Previewed, thumbUrl, useReread, type Written } from "../api.ts";
 import { label, lastName } from "../model.ts";
-import { Dialog } from "./Overlays.tsx";
+import { Dialog } from "./Dialog.tsx";
 
 /** A preview's changes by file, in the order they came. */
 const byFile = (changes: Previewed["changes"]): [string, Previewed["changes"]][] => {

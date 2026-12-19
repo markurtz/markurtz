@@ -3,31 +3,30 @@
 
 /*
  * The window's frame: the top bar across, the album on the left (a narrow rail when folded), the
- * pictures in the middle, the details on the right, the counters along the foot. The parts drawn
+ * pictures in the middle, the details on the right; nothing along the foot. The parts drawn
  * inside it keep their own rules beside their code; these are the frame and the shared pieces
- * every part uses (tiles' marks, folds, the album's drop-down, the dock).
+ * every part uses (tiles' marks, folds, the album's drop-down).
  */
 
 .shell {
+  --left-width: 17rem;
+  --right-width: 21rem;
+
   display: grid;
   grid-template:
     "top top top" auto
-    "left middle right" 1fr
-    "dock dock dock" auto
-    / 17rem minmax(0, 1fr) 21rem;
+    "left middle right" minmax(0, 1fr)
+    / var(--left-width) minmax(0, 1fr) var(--right-width);
   height: 100%;
+  overflow: hidden;
 }
 
 .shell[data-left="rail"] {
-  grid-template-columns: 3.5rem minmax(0, 1fr) 21rem;
+  --left-width: 3.5rem;
 }
 
 .shell[data-right="closed"] {
-  grid-template-columns: 17rem minmax(0, 1fr) 2rem;
-}
-
-.shell[data-left="rail"][data-right="closed"] {
-  grid-template-columns: 3.5rem minmax(0, 1fr) 2rem;
+  --right-width: 2rem;
 }
 
 .shell > .top {
@@ -42,17 +41,30 @@
 }
 
 /* The side columns, each with a thin edge button that folds it. */
+/* A side column holds its fold tab and edge still; only its body scrolls, and never sideways. */
 .left,
 .right {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+}
+
+.side-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
 }
 
 .left {
   grid-area: left;
-  padding: 0 var(--space-3) var(--space-4);
   border-right: 1px solid var(--color-line);
+}
+
+.left > .side-body {
+  padding: 0 var(--space-3) var(--space-4);
 }
 
 .right {
@@ -61,33 +73,82 @@
   border-left: 1px solid var(--color-line);
 }
 
-.right > .inspector,
-.right > .in-view {
+.right .side-body > .inspector,
+.right .side-body > .in-view {
   padding: var(--space-4);
 }
 
+/* Each side column folds with a small tab at the middle of its inner edge, and resizes by it. */
 .fold-side {
   position: absolute;
-  inset-block: 0;
-  z-index: 1;
-  width: 6px;
+  inset-block-start: 50%;
+  z-index: 2;
+  width: 14px;
+  height: 36px;
   padding: 0;
-  background: none;
-  border: 0;
-  cursor: col-resize;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.fold-side::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: auto;
+  border: solid currentcolor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateX(1px) rotate(45deg);
 }
 
 .left > .fold-side {
-  inset-inline-end: 0;
+  inset-inline-end: -7px;
+  border-radius: var(--radius-sm);
 }
 
 .right > .fold-side {
-  inset-inline-start: 0;
+  inset-inline-start: -7px;
+  border-radius: var(--radius-sm);
+}
+
+.shell[data-left="rail"] .left > .fold-side::before,
+.right > .fold-side[aria-expanded="true"]::before {
+  transform: translateX(-1px) rotate(-135deg);
 }
 
 .fold-side:hover,
 .fold-side:focus-visible {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.resizer {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 6px;
+  height: auto;
+  margin: 0;
+  border: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.left > .resizer {
+  inset-inline-end: -3px;
+}
+
+.right > .resizer {
+  inset-inline-start: -3px;
+}
+
+.resizer:hover,
+.resizer:focus-visible {
   background: color-mix(in srgb, var(--color-mark) 35%, transparent);
+  outline: none;
 }
 
 /* The middle: its bar of views, search and side, the selection bar, then the view. */
@@ -115,21 +176,23 @@
 }
 
 .middle-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-line);
 }
 
-.middle-bar .views {
-  margin-inline-start: 0;
+.middle-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  min-width: 0;
 }
 
 .view-tools {
   display: flex;
-  flex: 1 1 28rem;
+  flex: 1 1 24rem;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
@@ -138,34 +201,13 @@
 
 .view-tools input[type="search"] {
   flex: 1 1 10rem;
-  min-width: 10rem;
+  min-width: 6rem;
   max-width: 26rem;
 }
 
 .view-tools select {
+  min-width: 0;
   max-width: 11rem;
-}
-
-.side-switch {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-full);
-}
-
-.side-switch button {
-  padding: 4px 12px;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-full);
-  font: 500 0.75rem/1.2 var(--font-mono);
-  cursor: pointer;
-}
-
-.side-switch button[aria-pressed="true"] {
-  background: var(--color-selected);
-  color: var(--color-on-selected);
 }
 
 .selection-bar {
@@ -175,13 +217,13 @@
   padding: var(--space-2) var(--space-4);
   background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
   border-bottom: 1px solid var(--color-line);
-  font: 500 0.78rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
 }
 
 .view {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden auto;
 }
 
 /* A tile's marks: where it is, how the next Sync changes it, a film, a warning. */
@@ -252,7 +294,7 @@
 .tile-film {
   padding: 2px 6px;
   border-radius: var(--radius-full);
-  font: 600 0.66rem/1 var(--font-mono);
+  font: 600 var(--text-sm)/1 var(--font-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -319,7 +361,7 @@ button.source-mark {
 .table-view {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.82rem;
+  font-size: var(--text-md);
 }
 
 .table-view th {
@@ -329,7 +371,7 @@ button.source-mark {
   background: var(--color-bg);
   border-bottom: 1px solid var(--color-line);
   color: var(--color-ink-muted);
-  font: 500 0.7rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
   letter-spacing: 0.06em;
   text-align: start;
   text-transform: uppercase;
@@ -414,7 +456,7 @@ button.source-mark {
 .counts small,
 .in-view small,
 .folders small {
-  font: 500 0.72rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
 .attention-dot {
@@ -464,7 +506,7 @@ button.source-mark {
   background: var(--color-warning);
   border-radius: var(--radius-full);
   color: var(--palette-navy-950);
-  font: 600 0.7rem/1 var(--font-mono);
+  font: 600 var(--text-sm)/1 var(--font-mono);
   text-align: center;
 }
 
@@ -506,101 +548,14 @@ button.source-mark {
 .fold-summary {
   margin-inline-start: auto;
   color: var(--color-ink-muted);
-  font: 500 0.72rem/1 var(--font-mono);
-}
-
-/* The dock along the foot: four counters, each opening its drawer upward. */
-.shell > .dock {
-  position: relative;
-  grid-area: dock;
-  border-top: 1px solid var(--color-line);
-}
-
-.dock-bar {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  padding: var(--space-1) var(--space-4);
-}
-
-.dock-counter {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  padding: 4px 10px;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-full);
-  font: 500 0.75rem/1.2 var(--font-mono);
-  cursor: pointer;
-}
-
-.dock-counter:hover,
-.dock-counter[aria-expanded="true"] {
-  background: var(--color-surface-hover);
-}
-
-.dock-counter small {
-  min-width: 1.2rem;
-  padding: 1px 6px;
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius-full);
-  text-align: center;
-}
-
-.dock-drawer {
-  position: absolute;
-  inset-block-end: 100%;
-  inset-inline-start: var(--space-4);
-  z-index: 5;
-  width: min(32rem, 92vw);
-  max-height: 50vh;
-  overflow: auto;
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  box-shadow: 0 -8px 24px color-mix(in srgb, var(--palette-navy-950) 12%, transparent);
-}
-
-/* The Tools menu. */
-.tools-menu {
-  position: relative;
-}
-
-.tools-menu [role="menu"] {
-  position: absolute;
-  inset-block-start: calc(100% + var(--space-1));
-  inset-inline-end: 0;
-  z-index: 6;
-  min-width: 10rem;
-  padding: var(--space-1);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--palette-navy-950) 16%, transparent);
-}
-
-.tools-menu [role="menuitem"] {
-  width: 100%;
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  text-align: start;
-  cursor: pointer;
-}
-
-.tools-menu [role="menuitem"]:hover {
-  background: var(--color-surface-hover);
-}
-
-.tools-menu [role="menuitem"]:disabled {
-  color: var(--color-ink-muted);
-  cursor: default;
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
 /* In view: what the middle shows, with nothing picked. */
 .in-view h2 {
   margin-block-start: 0;
+}
+
+.middle-line .views {
+  margin-inline-start: 0;
 }

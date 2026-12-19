@@ -2,18 +2,18 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The Tools menu in the top bar, each tool a side drawer: Tags (the library's tag tree), People
- * and releases, Faces, Host upkeep and Settings.
+ * The Tools menu in the top bar, each tool a side panel: Tags (the library's tag tree), People
+ * and releases, Faces and Host upkeep. Settings has its own button in the top bar.
  *
  * @module
  */
 
 import { useState } from "react";
 import { useShell } from "../shell/context.ts";
-import { Drawer } from "../shared/Overlays.tsx";
+import { SidePanel } from "../shared/Dialog.tsx";
+import { MenuButton } from "../shared/Menu.tsx";
 import { FacesTool } from "./Faces.tsx";
 import { HostsTool } from "./Hosts.tsx";
-import { SettingsTool } from "./Settings.tsx";
 import { PeopleTool, TagsTool } from "./Tags.tsx";
 import "./tools.css";
 
@@ -25,7 +25,6 @@ const TOOLS = [
   ["people", "People and releases"],
   ["faces", "Faces"],
   ["hosts", "Host upkeep"],
-  ["settings", "Settings"],
 ] as const;
 
 /** One tool. */
@@ -33,53 +32,32 @@ type Tool = (typeof TOOLS)[number][0];
 
 export const ToolsMenu = () => {
   const [open, setOpen] = useState<Tool>();
-  const [menu, setMenu] = useState(false);
   const { review } = useShell();
   const close = (): void => setOpen(undefined);
-  /** Opens a previewed write in the review, closing the drawer it came from. */
+  /** Opens a previewed write in the review, closing the panel it came from. */
   const toReview: typeof review = (preview) => {
     close();
     review(preview);
   };
   const name = TOOLS.find(([id]) => id === open)?.[1] as string;
   return (
-    <div className="tools-menu">
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm"
-        aria-haspopup="menu"
-        aria-expanded={menu}
-        onClick={() => setMenu((m) => !m)}
+    <>
+      <MenuButton
+        label="Tools"
+        align="end"
+        width={220}
+        items={TOOLS.map(([id, label]) => ({ label, onSelect: () => setOpen(id) }))}
       >
         Tools
-      </button>
-      {menu && (
-        <ul role="menu" aria-label="Tools">
-          {TOOLS.map(([id, label]) => (
-            <li key={id}>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(false);
-                  setOpen(id);
-                }}
-              >
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      </MenuButton>
       {open !== undefined && (
-        <Drawer label={name} onClose={close}>
+        <SidePanel label={name} onClose={close}>
           {open === "tags" && <TagsTool onPreview={toReview} />}
           {open === "people" && <PeopleTool />}
           {open === "faces" && <FacesTool onPreview={toReview} />}
           {open === "hosts" && <HostsTool />}
-          {open === "settings" && <SettingsTool />}
-        </Drawer>
+        </SidePanel>
       )}
-    </div>
+    </>
   );
 };

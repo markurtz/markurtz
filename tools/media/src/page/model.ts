@@ -2,28 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Small helpers the page shares: the status groups and their names, words as labels, days as
- * headings, and where the arrow keys move.
+ * Small helpers the page shares: words as labels, days as headings, and folders' last names.
  *
  * @module
  */
-
-import type { Group, Status } from "./api.ts";
-
-/** The groups, most urgent first, and their names. */
-export const GROUPS: readonly {
-  readonly group: Group;
-  readonly name: string;
-  readonly statuses: readonly Status[];
-}[] = [
-  { group: "out", name: "Out of sync", statuses: ["changed", "deselected", "missing"] },
-  { group: "local", name: "Local", statuses: ["not selected", "blocked", "ready"] },
-  { group: "online", name: "Online", statuses: ["public", "client", "draft"] },
-];
-
-/** A status's group. */
-export const groupOf = (status: Status): Group =>
-  (GROUPS.find((g) => g.statuses.includes(status)) as (typeof GROUPS)[number]).group;
 
 /** A word as a label: its first letter capital. */
 export const label = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);

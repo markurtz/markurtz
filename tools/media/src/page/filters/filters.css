@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The Filter pop-over: each facet's values under their headings, with counts; the chips line. */
+.filter-pop {
+  gap: var(--space-3);
+}
+
+.facet {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.facet legend {
+  padding: 0;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.facet-section {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.facet-value {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.facet-value:hover {
+  background: var(--color-surface-hover);
+}
+
+.facet-count {
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+}
+
+.filter-pop-foot {
+  display: flex;
+  justify-content: end;
+  padding-block-start: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}

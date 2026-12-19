@@ -69,7 +69,7 @@ export const openKept = async (
     store,
     createElement(
       ShellContext.Provider,
-      { value: { ...lent, jobs: [], writes: 0 } },
+      { value: { ...lent, cloud: () => undefined, jobs: [], writes: 0 } },
       createElement(Shell),
       ...more,
     ),

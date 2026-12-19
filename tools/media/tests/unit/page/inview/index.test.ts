@@ -26,7 +26,7 @@ describe("in view", { tags: ["smoke"] }, () => {
     expect(pressed()).toEqual(["f.jpg"]);
     expect(screen.queryByRole("region", { name: "In view" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    fireEvent.click(within(part("Where")).getByRole("button", { name: /^Cloud only/ }));
+    fireEvent.click(within(part("Where")).getByRole("button", { name: /^Site only/ }));
     expect(pressed()).toEqual(["IMG_9.jpg"]);
   });
 
@@ -61,7 +61,7 @@ describe("in view", { tags: ["smoke"] }, () => {
     const store = await open();
     act(() => store.select(["/pics/trip/a.jpg"]));
     act(() => store.clear());
-    fireEvent.click(within(part("Where")).getByRole("button", { name: /^Cloud only/ }), {
+    fireEvent.click(within(part("Where")).getByRole("button", { name: /^Site only/ }), {
       shiftKey: true,
     });
     expect(pressed()).toEqual(["IMG_9.jpg"]);

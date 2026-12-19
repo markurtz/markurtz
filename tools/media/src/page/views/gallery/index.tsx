@@ -154,6 +154,7 @@ export const GalleryView = () => {
   useViewKeys((e) => {
     if (isArrow(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const to = stepOf(lines, focus, e.key);
+      /* v8 ignore next -- the window shows its empty state, not an empty gallery */
       if (to === undefined) return false;
       if (e.shiftKey) store.pick(to, "range", order);
       else store.pick(to);

@@ -59,7 +59,7 @@ export const HistoryDrawer = (props: {
     days.set(day, [...(days.get(day) ?? []), e]);
   }
   return (
-    <section className="dock-drawer" aria-label="History">
+    <section className="pending-part" aria-label="History">
       {album === undefined && <p className="muted">Pick an album to see its history.</p>}
       {log.isPending && album !== undefined && <p className="muted">Reading the history…</p>}
       {log.error && <p className="problem">{log.error.message}</p>}

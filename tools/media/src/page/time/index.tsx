@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import { answer, api, type Picture } from "../api.ts";
 import { editsOf, layOver, type Laid, namedPictures, waitingOn } from "../places/model.ts";
-import { Drawer } from "../shared/Overlays.tsx";
+import { SidePanel } from "../shared/Dialog.tsx";
 import { useShell } from "../shell/context.ts";
 import { nameOf, useMedia, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -344,11 +344,11 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
 export const TimeDrawer = (props: { readonly onClose: () => void }) => {
   const picked = usePicked();
   return (
-    <Drawer
+    <SidePanel
       label={picked.length ? `Time for ${namedPictures(picked)}` : "Time"}
       onClose={props.onClose}
     >
       <TimeTool pictures={picked} />
-    </Drawer>
+    </SidePanel>
   );
 };

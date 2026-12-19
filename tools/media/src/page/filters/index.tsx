@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The filter, as the middle's top line shows it: a Filter button with how many values are picked,
+ * opening a pop-over of every facet's values, each with its count and a help line; and a chip for
+ * each thing the filter holds, with Clear filters.
+ *
+ * @module
+ */
+
+import { Fragment, useMemo } from "react";
+import { label } from "../model.ts";
+import { RemovableChip } from "../shared/Chip.tsx";
+import { Popover, usePopover } from "../shared/Popover.tsx";
+import { useMedia } from "../store/media.ts";
+import { useStore } from "../store/store.ts";
+import { leafOf } from "../views/gallery/layout.ts";
+import { countsOf, type Facet, FACETS, isFiltered, pickedOf } from "./facets.ts";
+import { countText } from "../shared/Progress.tsx";
+import "./filters.css";
+
+/** One facet's values, under their headings, each a checkbox with its count. */
+const FacetValues = (props: {
+  readonly facet: Facet;
+  readonly counts: Readonly<Record<string, number>>;
+}) => {
+  const [picked, store] = useStore((s) => s.filter.values[props.facet.id]);
+  const sections = [...new Set(props.facet.values.map((v) => v.section))];
+  return (
+    <fieldset className="facet">
+      <legend>{props.facet.name}</legend>
+      {sections.map((section) => (
+        <Fragment key={section ?? ""}>
+          {section && <p className="facet-section">{section}</p>}
+          <ul>
+            {props.facet.values
+              .filter((v) => v.section === section)
+              .map((v) => {
+                const n = props.counts[v.value] ?? 0;
+                return (
+                  <li key={v.value}>
+                    <label className="facet-value" title={v.help}>
+                      <input
+                        type="checkbox"
+                        checked={picked?.includes(v.value) === true}
+                        onChange={() => store.toggleValue(props.facet.id, v.value)}
+                      />
+                      <span className="truncate">{v.name}</span>
+                      <small className="facet-count">{countText(n)}</small>
+                    </label>
+                  </li>
+                );
+              })}
+          </ul>
+        </Fragment>
+      ))}
+    </fieldset>
+  );
+};
+
+/** The Filter button and its pop-over. */
+export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
+  const facets = props.facets ?? FACETS;
+  const [filter, store] = useStore((s) => s.filter);
+  const [album] = useStore((s) => s.album);
+  const media = useMedia();
+  const pop = usePopover();
+  const counts = useMemo(
+    () => (pop.open ? countsOf(media.data?.pictures ?? [], filter, { album }, facets) : {}),
+    [pop.open, media.data, filter, album, facets],
+  );
+  const picked = pickedOf(filter, facets).length;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--sm filter-button"
+        aria-haspopup="dialog"
+        {...pop.button}
+      >
+        Filter
+        {picked > 0 && <span className="chip-count">{picked}</span>}
+      </button>
+      {pop.open && (
+        <Popover anchor={pop.anchor} label="Filter" className="filter-pop" onClose={pop.close}>
+          {facets.map((f) => (
+            <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} />
+          ))}
+          <footer className="filter-pop-foot">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              disabled={!isFiltered(filter)}
+              onClick={() => store.clearFilter()}
+            >
+              Clear filters
+            </button>
+          </footer>
+        </Popover>
+      )}
+    </>
+  );
+};
+
+/** A tag the filter holds, in words: `what|Animals|Penguin` is "What: Penguin". */
+const tagWords = (tag: string): string =>
+  `${label(tag.slice(0, tag.indexOf("|")))}: ${leafOf(tag)}`;
+
+/** A chip for each thing the filter holds, each removing it, then Clear filters. */
+export const FilterChips = (props: { readonly facets?: readonly Facet[] }) => {
+  const [filter, store] = useStore((s) => s.filter);
+  const picked = pickedOf(filter, props.facets ?? FACETS);
+  if (!isFiltered(filter)) return null;
+  return (
+    <div className="filter-chips">
+      {picked.map((p) => (
+        <RemovableChip
+          key={`${p.facet}:${p.value}`}
+          text={p.name}
+          onRemove={() => store.toggleValue(p.facet, p.value)}
+        />
+      ))}
+      {filter.tags.map((t) => (
+        <RemovableChip
+          key={t}
+          text={tagWords(t)}
+          title={t.replaceAll("|", " › ")}
+          onRemove={() => store.setFilter({ tags: filter.tags.filter((x) => x !== t) })}
+        />
+      ))}
+      {filter.only.length > 0 && (
+        <RemovableChip
+          text={`${countText(filter.only.length)} selected`}
+          onRemove={() => store.setFilter({ only: [] })}
+        />
+      )}
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => store.clearFilter()}>
+        Clear filters
+      </button>
+    </div>
+  );
+};

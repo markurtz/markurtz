@@ -13,8 +13,6 @@ import {
   shownOf,
   stacksOf,
   statusOf,
-  EVERY,
-  NOWHERE,
 } from "../../../../src/page/store/media.ts";
 import { NO_FILTER, type Sort } from "../../../../src/page/store/store.ts";
 import { ANT, cloudPicture, TRIP_MEDIA } from "../../../helpers/page.ts";
@@ -25,7 +23,7 @@ const names = (pictures: readonly Picture[]): string[] => pictures.map(nameOf);
 
 /** The names a filter leaves. */
 const left = (filter: Partial<typeof NO_FILTER>): string[] =>
-  names(shownOf(ALL, ANT, { ...NO_FILTER, ...filter }, BY_TIME, "after"));
+  names(shownOf(ALL, ANT, { ...NO_FILTER, ...filter }, BY_TIME));
 
 describe("statuses", { tags: ["smoke"] }, () => {
   test("from the local files' standing, else what the cloud has", () => {
@@ -80,49 +78,35 @@ describe("references", { tags: ["smoke"] }, () => {
 });
 
 describe("what a filter leaves", { tags: ["smoke"] }, () => {
-  test("after sync shows what will be on the site; on the site now, what has a cloud copy", () => {
-    const leaving: Picture = { ...(ALL[0] as Picture), id: "x", mark: "leaving" };
+  test("with no filter, every picture: from the cloud and every folder, whatever its state", () => {
     const stand = (id: string, status?: "blocked" | "not selected"): Picture => {
       const p = ALL[2] as Picture;
       const stack = p.stack as NonNullable<Picture["stack"]>;
       return { ...p, id, stack: { ...stack, standings: status ? [{ to: ANT, status }] : [] } };
     };
     const held = [stand("blocked", "blocked"), stand("unpicked", "not selected"), stand("none")];
-    const ids = (side: "after" | "now", filter: Partial<typeof NO_FILTER> = {}): string[] =>
-      shownOf([...ALL, leaving, ...held], ANT, { ...NO_FILTER, ...filter }, BY_TIME, side).map(
-        (p) => p.id,
-      );
-    // Those that won't go (blocked, not selected, or with no status here) aren't after it.
-    expect(ids("after")).toHaveLength(ALL.length + 1);
-    expect(ids("after")).toContain("x");
-    expect(names(shownOf([...ALL, leaving], ANT, NO_FILTER, BY_TIME, "now"))).toEqual([
-      "a.jpg",
-      "b.jpg",
-      "IMG_9.jpg",
-      "a.jpg",
-    ]);
-    // A status filter or a pick reaches its pictures on either side.
-    expect(ids("now", { status: "blocked" })).toEqual(["blocked"]);
-    expect(ids("after", { only: ["none"] })).toEqual(["none"]);
-    // Every status shows every picture, on either side; No place to go, those with no status.
-    expect(ids("now", { status: EVERY })).toHaveLength(ALL.length + 1 + held.length);
-    expect(ids("after", { status: NOWHERE })).toEqual(["none"]);
-    // No album has no site: everything shows.
-    expect(shownOf(held, undefined, NO_FILTER, BY_TIME, "after")).toHaveLength(3);
+    const ids = (filter: Partial<typeof NO_FILTER> = {}): string[] =>
+      shownOf([...ALL, ...held], ANT, { ...NO_FILTER, ...filter }, BY_TIME).map((p) => p.id);
+    expect(ids()).toHaveLength(ALL.length + held.length);
+    expect(ids({ values: { state: ["blocked"] } })).toEqual(["blocked"]);
+    // One with no place to go is not included.
+    expect(ids({ values: { state: ["not-included"] } })).toEqual(["unpicked", "none"]);
+    expect(ids({ only: ["none"] })).toEqual(["none"]);
+    expect(shownOf(held, undefined, NO_FILTER, BY_TIME)).toHaveLength(3);
   });
 
-  test("by words, where, alt text, status, group, tags and a pick of ids", () => {
+  test("by words, state, what is missing, tags and a pick of ids", () => {
     expect(left({ words: "  title  B.JPG " })).toEqual(["b.jpg"]);
-    expect(left({ where: "cloud" })).toEqual(["IMG_9.jpg"]);
-    expect(left({ noAlt: true })).not.toContain("a.jpg");
-    expect(left({ status: "changed" })).toEqual(["b.jpg"]);
-    expect(left({ status: "online" })).toEqual(["a.jpg", "IMG_9.jpg"]);
+    expect(left({ values: { state: ["site-only"] } })).toEqual(["IMG_9.jpg"]);
+    expect(left({ values: { missing: ["alt"] } })).not.toContain("a.jpg");
+    expect(left({ values: { state: ["edited"] } })).toEqual(["b.jpg"]);
+    expect(left({ values: { state: ["public", "site-only"] } })).toEqual(["a.jpg", "IMG_9.jpg"]);
     expect(left({ tags: ["what|Ice"] })).toEqual(["IMG_9.jpg"]);
     expect(left({ only: ["/pics/trip/c.jpg"] })).toEqual(["c.jpg"]);
   });
 
   test("sorted by name, or reversed", () => {
-    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "name", desc: false }, "after"))).toEqual([
+    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "name", desc: false }))).toEqual([
       "a.jpg",
       "b.jpg",
       "c.jpg",
@@ -131,8 +115,6 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
       "f.jpg",
       "IMG_9.jpg",
     ]);
-    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "taken", desc: true }, "after"))[0]).toBe(
-      "f.jpg",
-    );
+    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "taken", desc: true }))[0]).toBe("f.jpg");
   });
 });
