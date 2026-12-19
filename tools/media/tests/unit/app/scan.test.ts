@@ -160,10 +160,15 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     raw(join(root, "originals"), "IMG_9.CR3", {
       "ExifIFD:DateTimeOriginal": "2024:12:29 08:00:00",
     });
+    // A RAW with no export in a folder that goes somewhere is blocked there, for the export.
+    raw(d, "IMG_8.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:29 07:00:00" });
     pdf(d, "notes.pdf");
     const routes = only(d, { item: ANT, skip: [] });
     const view = await scanFolder(scanner(), root, [root], {}, routes);
-    expect(view.problems).toEqual(["originals/IMG_9.CR3: a RAW with no export"]);
+    expect(view.problems).toEqual([
+      "IMG_8.CR3: a RAW with no export",
+      "originals/IMG_9.CR3: a RAW with no export",
+    ]);
     expect(statuses(view)).toEqual({
       "a.jpg": ["public"],
       "b.jpg": ["changed"],
@@ -174,6 +179,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       "h.jpg": ["blocked"],
       "k.jpg": ["blocked"],
       "m.jpg": ["changed"],
+      "IMG_8.CR3": ["blocked"],
       "originals/IMG_9.CR3": [],
       "notes.pdf": [],
     });
@@ -194,6 +200,13 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(view.absent).toEqual([{ to: ANT, name: "g.jpg" }]);
     expect(view.stacks.find((x) => x.id.endsWith("IMG_9.CR3"))?.alone).toBe("a RAW with no export");
+    expect(view.stacks.find((x) => x.id.endsWith("IMG_8.CR3"))?.standings).toEqual([
+      {
+        to: ANT,
+        status: "blocked",
+        why: ["needs an export from Lightroom (Sync never sends a RAW)"],
+      },
+    ]);
 
     // A draft item's pictures are drafts.
     writeRecord(ANT, {

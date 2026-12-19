@@ -197,6 +197,15 @@ small,
   font-weight: 600;
 }
 
+.none-going {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  max-width: 32rem;
+  list-style: none;
+}
+
 /* Grey tiles while a folder is read. */
 .skeleton {
   display: flex;

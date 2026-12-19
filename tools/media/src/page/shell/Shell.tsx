@@ -44,41 +44,80 @@ const VIEW_PARTS: Readonly<Record<ViewName, () => React.JSX.Element | null>> = {
   timeline: TimelineView,
 };
 
+/** One reason none of an album's pictures go, with the pictures it holds back. */
+interface Held {
+  readonly text: string;
+  readonly ids: readonly string[];
+}
+
+/** How many pictures, with the verb for one or for many. */
+const count = (ids: readonly string[], one: string, many: string): string =>
+  `${ids.length} ${ids.length === 1 ? one : many}`;
+
 /**
- * Why After sync shows none of an album's pictures, with a way to see them: those blocked, and
- * those its rule doesn't pick.
+ * Why After sync shows none of an album's pictures, reason by reason, each with a way to see its
+ * pictures: those blocked (by each reason), those its rule doesn't pick, and those with no place
+ * to go.
  */
 const NoneGoing = () => {
   const media = useMedia();
   const [album, store] = useStore((s) => s.album);
   const pictures = media.data?.pictures ?? [];
-  const blocked = pictures.filter((p) => statusOf(p, album) === "blocked").length;
-  const unpicked = pictures.filter((p) => statusOf(p, album) === "not selected").length;
   const n = pictures.length;
+  const blocked = new Map<string, string[]>();
+  const unpicked: string[] = [];
+  const nowhere: string[] = [];
+  for (const p of pictures) {
+    const status = statusOf(p, album);
+    if (status === "blocked") {
+      const why = p.stack?.standings.find((s) => s.to === album)?.why?.join(", ") ?? "";
+      blocked.set(why, [...(blocked.get(why) ?? []), p.id]);
+    } else if (status === "not selected") unpicked.push(p.id);
+    else nowhere.push(p.id);
+  }
+  const held: Held[] = [
+    ...[...blocked].map(([why, ids]) => ({
+      text: `${count(ids, "is blocked", "are blocked")}${why ? `: ${why}` : ""}.`,
+      ids,
+    })),
+    ...(unpicked.length
+      ? [
+          {
+            text: `${count(unpicked, "isn't", "aren't")} picked by the album's rule.`,
+            ids: unpicked,
+          },
+        ]
+      : []),
+    ...(nowhere.length
+      ? [
+          {
+            text: `${count(nowhere, "has", "have")} no place to go yet: see Warnings.`,
+            ids: nowhere,
+          },
+        ]
+      : []),
+  ];
   return (
-    <Empty
-      title={`None of the ${n} ${n === 1 ? "picture" : "pictures"} here goes at the next Sync.`}
-    >
-      {blocked > 0 && (
-        <button
-          type="button"
-          className="btn btn--sm"
-          onClick={() => store.setFilter({ status: "blocked" })}
-        >
-          Show the {blocked} blocked
-        </button>
-      )}{" "}
-      {unpicked > 0 && (
-        <button
-          type="button"
-          className="btn btn--sm"
-          onClick={() => store.setFilter({ status: "not selected" })}
-        >
-          Show the {unpicked} not picked
-        </button>
-      )}
-      {blocked + unpicked < n && " The rest have nowhere to go yet: see Warnings."}
-    </Empty>
+    <div className="empty-state">
+      <p className="empty-title">
+        None of the {n} {n === 1 ? "picture" : "pictures"} here goes at the next Sync.
+      </p>
+      <ul className="none-going muted">
+        {held.map((h) => (
+          <li key={h.text}>
+            {h.text}{" "}
+            <button
+              type="button"
+              className="btn btn--sm"
+              aria-label={`Show them: ${h.text}`}
+              onClick={() => store.setFilter({ only: h.ids })}
+            >
+              Show them
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 

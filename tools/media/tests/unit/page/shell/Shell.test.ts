@@ -75,25 +75,52 @@ describe("the window", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
   });
 
-  test("says why none of an album's pictures go at the next Sync, and shows them", async () => {
-    win.routes["GET /albums/media"] = () => [
-      200,
-      statusMedia(["blocked", "blocked", "not selected", undefined]),
-    ];
+  test("says why none of an album's pictures go at the next Sync, reason by reason", async () => {
+    const media = statusMedia(["blocked", "blocked", "not selected", undefined, "blocked"]);
+    const raw = media.pictures.map((p, i) =>
+      i < 2 && p.stack
+        ? {
+            ...p,
+            stack: {
+              ...p.stack,
+              standings: [
+                {
+                  to: BENCH,
+                  status: "blocked",
+                  why: ["needs an export from Lightroom (Sync never sends a RAW)"],
+                },
+              ],
+            },
+          }
+        : p,
+    );
+    win.routes["GET /albums/media"] = () => [200, { ...media, pictures: raw }];
     const store = await open(BENCH);
     expect(
-      await screen.findByText("None of the 4 pictures here goes at the next Sync."),
+      await screen.findByText("None of the 5 pictures here goes at the next Sync."),
     ).toBeTruthy();
-    expect(screen.getByText(/The rest have nowhere to go yet/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show the 1 not picked" }));
-    expect(store.get().filter.status).toBe("not selected");
+    const lines = [...document.querySelectorAll(".none-going li")].map((li) =>
+      li.textContent?.replace(" Show them", ""),
+    );
+    expect(lines).toEqual([
+      "2 are blocked: needs an export from Lightroom (Sync never sends a RAW).",
+      "1 is blocked.",
+      "1 isn't picked by the album's rule.",
+      "1 has no place to go yet: see Warnings.",
+    ]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show them: 1 isn't picked by the album's rule." }),
+    );
+    expect(store.get().filter.only).toEqual([raw[2]?.id]);
     store.clearFilter();
-    fireEvent.click(await screen.findByRole("button", { name: "Show the 2 blocked" }));
-    expect(store.get().filter.status).toBe("blocked");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Show them: 2 are blocked: needs an export/ }),
+    );
+    expect(store.get().filter.only).toEqual([raw[0]?.id, raw[1]?.id]);
     expect(document.querySelectorAll(".tile")).toHaveLength(2);
   });
 
-  test("with one picture, none blocked or unpicked, says so", async () => {
+  test("with one picture, none blocked or unpicked, says it has no place to go", async () => {
     win.routes["GET /albums/media"] = () => [
       200,
       {
@@ -106,7 +133,9 @@ describe("the window", { tags: ["smoke"] }, () => {
     expect(
       await screen.findByText("None of the 1 picture here goes at the next Sync."),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();
+    expect(document.querySelector(".none-going li")?.textContent).toBe(
+      "1 has no place to go yet: see Warnings. Show them",
+    );
   });
 
   test("picks a view by button and by ⌥ and a digit; plain digits are left alone", async () => {

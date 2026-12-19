@@ -16,7 +16,14 @@ import { recordName, toolkitId } from "../catalog/gear.ts";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
-import { exportOf, gather, kindOf, type Kind, NEEDS_EXPORT } from "../meta/files.ts";
+import {
+  exportOf,
+  gather,
+  kindOf,
+  type Kind,
+  NEEDS_EXPORT,
+  RAW_NEEDS_EXPORT,
+} from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
 import type { Gazetteer } from "../meta/places.ts";
@@ -226,6 +233,24 @@ export const sourceStack = (name: string, file: string, routes: readonly Route[]
   alone: NEEDS_EXPORT,
 });
 
+/**
+ * A stack's standings: as sync works them out from what it sends, but a RAW with no export, which
+ * sync never reads to send, is blocked everywhere its folder goes, for the export it needs.
+ */
+const standingOf = (
+  unit: Unit,
+  standings: readonly Standing[],
+  routes: (dir: string) => readonly Route[],
+): readonly Standing[] => {
+  const lead = unit.members[0]?.info.file;
+  if (standings.length || lead === undefined || aloneOf(unit) !== RAW_ALONE) return standings;
+  return routes(dirname(lead)).map((r) => ({
+    to: r.item,
+    status: "blocked",
+    why: [RAW_NEEDS_EXPORT],
+  }));
+};
+
 /** Why a camera's own file is in its export's stack. */
 export const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
 
@@ -250,13 +275,16 @@ const withSources = (
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
 
+/** What a RAW with no export lacks. */
+export const RAW_ALONE = "a RAW with no export";
+
 /**
  * What a stack lacks, as Lightroom work goes: a RAW with no export, or an export (made with
  * Lightroom) with no original anywhere in the library. A phone's own pictures have no original.
  */
 export const aloneOf = (unit: Unit): string | undefined => {
   const kinds = new Set(unit.members.map((m) => m.info.kind));
-  if (kinds.has("raw") && !kinds.has("image") && !kinds.has("video")) return "a RAW with no export";
+  if (kinds.has("raw") && !kinds.has("image") && !kinds.has("video")) return RAW_ALONE;
   const lead = unit.members[0]?.info;
   if (lead?.kind === "image" && !kinds.has("raw") && /lightroom/i.test(lead.software ?? ""))
     return "an export with no original";
@@ -385,7 +413,7 @@ export const scanFolder = async (
         stackOf(
           nameOf,
           u,
-          standings.get(u.members[0]?.info.file ?? "") ?? [],
+          standingOf(u, standings.get(u.members[0]?.info.file ?? "") ?? [], routes),
           u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
         ),
         [...exported].flatMap(([f, to]) => (to === u.members[0]?.info.file ? [f] : [])),

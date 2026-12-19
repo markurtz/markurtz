@@ -61,6 +61,9 @@ export const ignored = (file: string): boolean => IGNORED.has(extname(file).slic
 /** Why a camera's own file isn't sent, as the app and sync say it. */
 export const NEEDS_EXPORT = "needs an export (360 camera file)";
 
+/** Why a RAW with no export isn't sent, as the app and sync say it. */
+export const RAW_NEEDS_EXPORT = "needs an export from Lightroom (Sync never sends a RAW)";
+
 /** A file's kind, from its extension. */
 export const kindOf = (file: string): Kind =>
   KINDS[extname(file).slice(1).toLowerCase()] ?? "other";
