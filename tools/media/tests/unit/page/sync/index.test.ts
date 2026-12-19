@@ -6,10 +6,17 @@
 // picture, its options, and the run of exactly what the preview showed.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
-import { summaryOf } from "../../../../src/page/sync/index.tsx";
+import { breakdownOf, buttonText, heldText, nextSync } from "../../../../src/page/sync/index.tsx";
+import type { Status } from "../../../../src/page/api.ts";
 import { ALBUMS, ANT, BENCH, picture, stack, TRIP_ALBUM } from "../../../helpers/page.ts";
 import { albumColumnRoutes, ran, SYNC } from "../../../helpers/albums.ts";
 import { open, useWindow, win } from "../../../helpers/window.ts";
+
+const blocked = (name: string, why: string[]) =>
+  picture(stack(name, undefined, { standings: [{ to: ANT, status: "blocked", why }] }), "local");
+
+const st = (name: string, status: Status, why?: string[]) =>
+  picture(stack(name, undefined, { standings: [{ to: ANT, status, ...(why ? { why } : {}) }] }));
 
 useWindow();
 
@@ -19,7 +26,7 @@ beforeEach(() => {
 
 /** The Sync preview, opened from the album column. */
 const openSync = async (): Promise<HTMLElement> => {
-  fireEvent.click(screen.getByRole("button", { name: "Sync" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Sync \d+ change/ }));
   const dialog = screen.getByRole("dialog", { name: "Sync" });
   await within(dialog).findByRole("region", { name: "To send" });
   return dialog;
@@ -36,23 +43,124 @@ const waitingLine = (entry: string) => ({
 const asked = (): unknown => win.calls.findLast((c) => c.path === "/album-sync/preview")?.body;
 
 describe("the Sync button", { tags: ["smoke"] }, () => {
-  test("says what the next Sync would do", async () => {
+  test("carries what the next Sync sends, with each kind under it", async () => {
     await open();
-    expect(screen.getByText("1 to send · 1 to update")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Sync 5 changes" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText("4 new · 1 edited. You see a preview first.")).toBeTruthy();
   });
 
   test("waits for a folder on an item with nothing sent yet", async () => {
     await open(BENCH);
-    expect(await screen.findByText("Add a folder to sync")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sync" }).hasAttribute("disabled")).toBe(true);
+    expect(await screen.findByText("Add a folder to sync its pictures.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test("says each way it would change the album, or that it is up to date", () => {
-    const st = stack("a.jpg", undefined);
-    expect(summaryOf([])).toBe("Up to date");
+  test("counts nothing for an album that couldn't be checked, and its preview says why", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        album: ANT,
+        pictures: [blocked("b.jpg", ["no alt text"])],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+        unchecked: { reason: "no bucket" },
+      },
+    ];
+    await open(ANT, false);
     expect(
-      summaryOf([picture(st, "both", "leaving"), picture(st, "both", "new"), picture(st)]),
-    ).toBe("1 to send · 1 to remove");
+      await screen.findByText("Couldn't check this album. The preview says why."),
+    ).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(screen.queryByRole("button", { name: /blocked/ })).toBeNull();
+  });
+
+  test("offers the first Sync of an item nothing was sent for, which makes its record", async () => {
+    win.routes["GET /albums/one"] = () => [
+      200,
+      { ...ALBUMS.find((a) => a.id === BENCH), attached: TRIP_ALBUM.attached },
+    ];
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        album: BENCH,
+        pictures: [blocked("b.jpg", ["no alt text"])],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+      },
+    ];
+    await open(BENCH, false);
+    expect(
+      await screen.findByText("The first Sync makes its record. You see a preview first."),
+    ).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  test("is greyed out and up to date with nothing to send, naming what is held back", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        album: ANT,
+        pictures: [
+          picture(stack("a.jpg", undefined, { standings: [{ to: ANT, status: "public" }] })),
+          blocked("b.jpg", ["no alt text", "no place"]),
+          blocked("c.jpg", ["no alt text"]),
+        ],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+      },
+    ];
+    const store = await open(ANT, false);
+    const button = (await screen.findByRole("button", { name: "Up to date" })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText("Nothing to send.")).toBeTruthy();
+    // What is held back filters the middle to it.
+    fireEvent.click(screen.getByRole("button", { name: "2 blocked: no alt text, no place" }));
+    expect(store.get().filter.values).toEqual({ sync: ["blocked"] });
+  });
+
+  test("counts each kind, and names the two commonest reasons a picture is held back", () => {
+    const next = nextSync(
+      [
+        st("a.jpg", "ready"),
+        st("b.jpg", "changed"),
+        st("c.jpg", "deselected"),
+        st("d.jpg", "blocked", ["no model release for Ana", "no place"]),
+        st("e.jpg", "blocked", ["no model release for Bo", "no alt text"]),
+        st("f.jpg", "blocked", ["no time zone"]),
+        st("g.jpg", "blocked"),
+        st("h.jpg", "public"),
+      ],
+      ANT,
+    );
+    expect(next).toEqual({
+      new: 1,
+      edited: 1,
+      removing: 1,
+      blocked: 4,
+      why: ["no model release", "no alt text", "no place", "no time zone"],
+    });
+    expect(buttonText(next)).toBe("Sync 3 changes");
+    expect(breakdownOf(next)).toBe("1 new · 1 edited · 1 removing");
+    expect(heldText(next)).toBe("4 blocked: no model release, no alt text, and more");
+    const one = nextSync([st("a.jpg", "ready")], ANT);
+    expect(buttonText(one)).toBe("Sync 1 change");
+    expect(heldText(one)).toBe("");
+    expect(heldText({ ...one, blocked: 1 })).toBe("1 blocked");
+    expect(buttonText(nextSync([], ANT))).toBe("Up to date");
   });
 });
 
@@ -181,7 +289,7 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     ];
     await open();
     const dialog = await openSync();
-    expect(within(dialog).getByText(/Cloud edits waiting: 1 picture has/)).toBeTruthy();
+    expect(within(dialog).getByText(/Site edits not in files: 1 picture has/)).toBeTruthy();
     const back = within(dialog).getByRole("region", { name: "To write back" });
     expect(within(back).getByText("alt for a.jpg")).toBeTruthy();
     const a = within(back).getByRole("checkbox", { name: /a\.jpg/ }) as HTMLInputElement;
@@ -204,7 +312,7 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     ];
     await open();
     const dialog = await openSync();
-    expect(within(dialog).getByText(/Cloud edits waiting: 2 pictures have/)).toBeTruthy();
+    expect(within(dialog).getByText(/Site edits not in files: 2 pictures have/)).toBeTruthy();
   });
 
   test("says when a gallery loses Download all, as a photo is left out", async () => {
@@ -271,7 +379,7 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
   test("says why a preview failed", async () => {
     win.routes["POST /album-sync/preview"] = () => [400, { error: "no files" }];
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "Sync" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sync \d+ change/ }));
     expect(await screen.findByText("no files")).toBeTruthy();
   });
 
@@ -317,6 +425,6 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
       { albums: [{ ...ALBUMS[0], cover: undefined }], problems: [] },
     ];
     await open();
-    expect(document.querySelector(".album-cover")).toBeNull();
+    expect(document.querySelector("img.album-cover")).toBeNull();
   });
 });

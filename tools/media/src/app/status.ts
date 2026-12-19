@@ -243,7 +243,7 @@ export const standingsOf = async (
 ): Promise<Standings> => {
   const problems: string[] = [];
   const matched = routes.length ? undefined : matchItem(sources.records, read.uploads);
-  const places: readonly Pick<Route, "item" | "select" | "skip">[] = routes.length
+  const places: readonly Pick<Route, "item" | "select" | "skip" | "off">[] = routes.length
     ? routes
     : matched === undefined
       ? []

@@ -76,6 +76,9 @@ describe("states", { tags: ["smoke"] }, () => {
     const kind = { ...standing(), outOf: "kind" as const };
     expect(selectionOf(kind, ANT)).toBe("skipped");
     expect(selectionHelpOf(kind, ANT)).toBe("This album doesn't take this kind of file.");
+    const folder = { ...standing(), outOf: "folder" as const };
+    expect(selectionOf(folder, ANT)).toBe("skipped");
+    expect(selectionHelpOf(folder, ANT)).toBe("Its folder is left out of the album.");
     expect(syncOf(kind, ANT)).toBe("current");
     expect(selectionHelpOf(standing("not selected"), ANT)).toBe(
       "The folder's Include rule leaves it out.",

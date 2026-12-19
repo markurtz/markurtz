@@ -7,7 +7,7 @@
 // It writes alt text through the review, then undoes it from the history, and checks the file each
 // time; then tags from the foot of the right column. On the map it fills a place from the same camera's neighbor,
 // into Changes only, and the timeline gives the camera its column. It opens an album from the
-// drop-down and looks at its Sync, which sends nothing. It stays on this machine: local
+// switcher and looks at its Sync, which sends nothing. It stays on this machine: local
 // folders only, and the map's tiles are refused. It runs with the e2e project, in CI too
 // (`mise run test --block media --e2e`).
 import { type ChildProcess, spawn } from "node:child_process";
@@ -28,13 +28,14 @@ const ICE = "studio/albums/e2e-ice";
 /** Albums the site has a file for, with nothing sent yet: the sample pictures' folders feed them. */
 const TRIP = "studio/albums/antarctica";
 const SHIP = "studio/albums/iceland-2025";
-/** Their titles, as the drop-down lists them. */
+/** Their titles, as the switcher lists them. */
 const TRIP_TITLE = "Silence at the Bottom of the World";
 const SHIP_TITLE = "Chasing Solar Maximum";
 
-/** Opens an album from the drop-down, found by its name. */
+/** Opens an album from the switcher, found by its name: it opens by itself while none is open. */
 const openAlbum = async (page: Page, name: string): Promise<void> => {
-  const albums = page.getByRole("region", { name: "Albums" });
+  const albums = page.getByRole("dialog", { name: "Albums" });
+  if (!(await albums.isVisible())) await page.locator(".album-switch").click();
   await albums.getByRole("searchbox").fill(name);
   await albums.getByRole("button", { name: new RegExp(`^${name}`) }).click();
 };
@@ -47,7 +48,7 @@ const openBlocked = async (page: Page, name: string): Promise<void> => {
   await openAlbum(page, name);
   await page
     .getByRole("navigation", { name: "Album" })
-    .getByRole("button", { name: /^Blocked/ })
+    .getByRole("button", { name: /^\d+ blocked/ })
     .click();
 };
 
@@ -238,21 +239,21 @@ describe("the media app", { tags: ["sanity"] }, () => {
     expect(faults).toEqual([]);
   }, 60_000);
 
-  test("opens an album from the drop-down, then looks at its Sync and New", async () => {
+  test("opens an album from the switcher, then looks at its Sync and New", async () => {
     const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     const faults: string[] = [];
     page.on("pageerror", (e) => faults.push(e.message));
     await page.route(/openfreemap/, (r) => r.abort());
     await page.goto(url);
     await openAlbum(page, "e2e-ice");
-    const albums = page.getByRole("region", { name: "Albums" });
+    const albums = page.getByRole("dialog", { name: "Albums" });
     const column = page.getByRole("navigation", { name: "Album" });
-    await column.getByText("ice", { exact: true }).waitFor();
-    await column.getByRole("button", { name: "Sync" }).click();
+    await column.getByRole("heading", { name: "e2e-ice" }).waitFor();
+    await column.getByRole("button", { name: /^Sync/ }).click();
     const sync = page.getByRole("dialog", { name: "Sync" });
     await sync.getByText(/has no record/).waitFor();
     await page.keyboard.press("Escape");
-    await column.getByRole("button", { name: "e2e-ice" }).click();
+    await page.locator(".album-switch").click();
     await albums.getByRole("button", { name: "New in Albums" }).click();
     const made = page.getByRole("dialog", { name: "New" });
     await made.getByRole("textbox", { name: "Title" }).fill("Ice cave");
