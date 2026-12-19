@@ -120,7 +120,7 @@ const base64Bytes = (b64: string): number =>
   Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
 
 /** A picture's blurred preview: a tiny WebP as a data URI, shown while the picture loads. */
-const preview = z
+export const preview = z
   .string()
   .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/, "a WebP data URI")
   .refine((uri) => base64Bytes(uri.slice(uri.indexOf(",") + 1)) <= PREVIEW_MAX_BYTES, {

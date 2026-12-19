@@ -3,11 +3,13 @@
 
 // Items' media records: page paths, addresses, the schema both sides check, and page order.
 import { describe, expect, test } from "vitest";
+import { PREVIEW_MAX_BYTES } from "../../src/files";
 import {
   coverFile,
   fileKey,
   itemPath,
   parseItemPath,
+  preview,
   recordFile,
   recordSchema,
   shownFiles,
@@ -84,6 +86,13 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
 });
 
 describe("the record's schema", { tags: ["sanity"] }, () => {
+  test("a preview is a small WebP data URI, as the site checks it too", () => {
+    expect(preview.safeParse("data:image/webp;base64,UklGRg==").success).toBe(true);
+    expect(preview.safeParse("data:image/png;base64,iVBORw==").success).toBe(false);
+    const big = `data:image/webp;base64,${"A".repeat(Math.ceil((PREVIEW_MAX_BYTES * 4) / 3) + 4)}`;
+    expect(preview.safeParse(big).success).toBe(false);
+  });
+
   test("fills defaults, and passes drafts with less", () => {
     expect(recordSchema.parse({ kind: "album" })).toEqual({
       kind: "album",
