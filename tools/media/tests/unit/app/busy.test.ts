@@ -6,11 +6,13 @@
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
 import {
+  ANSWER_MS,
   busyWords,
   claimPort,
   holderOf,
   isFree,
   listenersOn,
+  nextFree,
   type Holder,
   type Machine,
 } from "../../../src/app/busy.ts";
@@ -75,15 +77,33 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("gives the keyless call a time limit: one that never answers is another program", async () => {
+    let signal: AbortSignal | undefined;
+    const silent: typeof fetch = (_url, init) => {
+      signal = init?.signal ?? undefined;
+      return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
+    };
+    expect(await holderOf(1, busy, silent)).toBe("other");
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(ANSWER_MS).toBeLessThanOrEqual(2000);
+  });
+
+  test("names a free port to start on: the first of the next few, else the next", async () => {
+    const taken = new Set([5181, 5182]);
+    expect(await nextFree(5180, (p) => Promise.resolve(!taken.has(p)))).toBe(5183);
+    expect(await nextFree(5180, () => Promise.resolve(false))).toBe(5181);
+    expect(await nextFree(65_535, () => Promise.resolve(true))).toBe(65_535);
+  });
+
   test("lists no listeners where lsof can't tell", async () => {
     expect(await listenersOn(1)).toEqual([]);
   });
 
   test("says what holds it, with the way on", () => {
-    expect(busyWords(5180, "media")).toBe(
+    expect(busyWords(5180, "media", 5181)).toBe(
       "The media app is already running on port 5180. Its open tab still works, or stop it with Ctrl-C where it started.",
     );
-    expect(busyWords(5180, "other")).toBe(
+    expect(busyWords(5180, "other", 5181)).toBe(
       "Port 5180 is in use. Start on another port: media --port 5181",
     );
   });
@@ -97,10 +117,10 @@ describe("a taken port", { tags: ["smoke"] }, () => {
   test("another program, or no one at the terminal to ask: says so and doesn't start", async () => {
     const other = machine("other");
     expect(await claimPort(5180, other.m)).toBe(false);
-    expect(other.said).toEqual([busyWords(5180, "other")]);
+    expect(other.said).toEqual([busyWords(5180, "other", 5181)]);
     const quiet = machine("media", { asking: false });
     expect(await claimPort(5180, quiet.m)).toBe(false);
-    expect(quiet.said).toEqual([busyWords(5180, "media")]);
+    expect(quiet.said).toEqual([busyWords(5180, "media", 5181)]);
     expect(quiet.killed).toEqual([]);
   });
 

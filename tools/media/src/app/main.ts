@@ -155,7 +155,7 @@ const main = async (): Promise<void> => {
   // Taken in the moment since the check: the same words, not a stack trace.
   server.once("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EADDRINUSE") throw error;
-    console.log(busyWords(launch.port, "other"));
+    console.log(busyWords(launch.port, "other", launch.port + 1));
     process.exit(1);
   });
   server.listen(launch.port, "127.0.0.1", () => {

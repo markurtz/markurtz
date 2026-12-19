@@ -19,6 +19,9 @@ export type Holder = "free" | "media" | "other";
 /** What the app's server says to a browser with no key: how a launch knows an earlier one. */
 const MEDIA_ANSWER = /media app/;
 
+/** How long an earlier launch has to answer the keyless call, in ms. */
+export const ANSWER_MS = 2000;
+
 /** Whether the port takes a listener on 127.0.0.1. */
 export const isFree = (port: number): Promise<boolean> =>
   new Promise((done) => {
@@ -35,17 +38,21 @@ export const holderOf = async (
 ): Promise<Holder> => {
   if (await free(port)) return "free";
   try {
-    const answer = await get(`http://127.0.0.1:${port}/`, { redirect: "manual" });
+    // A program that takes the call and never answers is another program, not a wait.
+    const answer = await get(`http://127.0.0.1:${port}/`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
     return MEDIA_ANSWER.test(await answer.text()) ? "media" : "other";
   } catch {
     return "other";
   }
 };
 
-/** The process ids listening on the port, from lsof; none where lsof can't tell. */
+/** The process ids listening on the port at 127.0.0.1, from lsof; none where lsof can't tell. */
 export const listenersOn = (port: number): Promise<number[]> =>
   new Promise((done) => {
-    execFile("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], (_error, out) =>
+    execFile("lsof", ["-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:LISTEN", "-t"], (_error, out) =>
       done(
         String(out)
           .split("\n")
@@ -55,11 +62,26 @@ export const listenersOn = (port: number): Promise<number[]> =>
     );
   });
 
-/** The words for a taken port. */
-export const busyWords = (port: number, holder: Exclude<Holder, "free">): string =>
+/** The words for a taken port, with a free one to start on instead. */
+export const busyWords = (port: number, holder: Exclude<Holder, "free">, next: number): string =>
   holder === "media"
     ? `The media app is already running on port ${port}. Its open tab still works, or stop it with Ctrl-C where it started.`
-    : `Port ${port} is in use. Start on another port: media --port ${port + 1}`;
+    : `Port ${port} is in use. Start on another port: media --port ${next}`;
+
+/** How many ports after a taken one are tried for a free one to name. */
+const NEXT_TRIES = 20;
+
+/** The first free port after this one, of the next few; the next one when none is. */
+export const nextFree = async (
+  port: number,
+  free: (port: number) => Promise<boolean>,
+): Promise<number> => {
+  const from = async (p: number, left: number): Promise<number | undefined> => {
+    if (left === 0 || p > 65_535) return undefined;
+    return (await free(p)) ? p : from(p + 1, left - 1);
+  };
+  return (await from(port + 1, NEXT_TRIES)) ?? Math.min(port + 1, 65_535);
+};
 
 /** What freeing a port needs from the machine, so tests can stand in for it. */
 export interface Machine {
@@ -95,7 +117,7 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
   const holder = await machine.holder(port);
   if (holder === "free") return true;
   if (holder === "other" || !machine.asking) {
-    machine.say(busyWords(port, holder));
+    machine.say(busyWords(port, holder, await nextFree(port, machine.free)));
     return false;
   }
   const answer = await machine.ask(
