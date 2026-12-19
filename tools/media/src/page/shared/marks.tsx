@@ -10,13 +10,13 @@
  */
 
 import type { Mark, Status, Where } from "../api.ts";
-import { STATE_OF_STATUS, STATE_WORDS, stateGroupOf } from "../filters/states.ts";
+import { KIND_WORDS, type Kind } from "../filters/states.ts";
 
 /** Where a picture is, in words. */
 export const WHERE_WORDS: Readonly<Record<Where, string>> = {
-  both: "Cloud and local",
+  both: "Mac and site",
   cloud: "Site only",
-  local: "Local only",
+  local: "Mac only",
 };
 
 /** How the next Sync changes a picture, in words. */
@@ -49,18 +49,38 @@ export const SyncMark = ({ mark }: { readonly mark: Mark }) => (
   <span className={`sync-mark ${mark}`}>{MARK_WORDS[mark]}</span>
 );
 
-/** A status, as a round chip with its state's name in its group's color, with why on hover. */
+/** The kind of change at the next Sync each status means; none for a picture with nothing to do. */
+const SYNC_OF_STATUS: Partial<Readonly<Record<Status, "pending" | "blocked">>> = {
+  ready: "pending",
+  changed: "pending",
+  deselected: "pending",
+  blocked: "blocked",
+};
+
+/** Each pending status's kind of change. */
+const KIND_OF_STATUS: Partial<Readonly<Record<Status, Kind>>> = {
+  ready: "new",
+  changed: "edited",
+  deselected: "removing",
+};
+
+/**
+ * What the next Sync does with a picture, as a round chip: New, Edited or Removing, or Blocked
+ * in amber with why on hover; nothing when it is up to date.
+ */
 export const StatusMark = (props: {
   readonly status: Status;
   readonly why?: readonly string[] | undefined;
 }) => {
-  const state = STATE_OF_STATUS[props.status];
+  const sync = SYNC_OF_STATUS[props.status];
+  if (!sync) return null;
+  const kind = KIND_OF_STATUS[props.status];
   return (
     <span
-      className={`badge ${stateGroupOf(state)}`}
+      className={`badge ${sync}`}
       {...(props.why?.length ? { title: props.why.join(", ") } : {})}
     >
-      {STATE_WORDS[state].name}
+      {kind ? KIND_WORDS[kind].name : "Blocked"}
     </span>
   );
 };

@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import { type Album, type AlbumId, cloudThumbUrl, type Picture } from "../api.ts";
 import { label } from "../model.ts";
 import { Section } from "../shared/Section.tsx";
-import { type State as PictureState, stateOf } from "../filters/states.ts";
+import { locationOf, syncOf } from "../filters/states.ts";
 import { refersTo, useAlbum, useMedia } from "../store/media.ts";
 import { type Filter, NO_FILTER, type State, useStore } from "../store/store.ts";
 import { SyncButton } from "../sync/index.tsx";
@@ -35,8 +35,10 @@ interface StatusLine {
   readonly filter: Partial<Filter>;
 }
 
-/** A Status line's filter: the pictures in any of these states. */
-const inStates = (...states: PictureState[]): Partial<Filter> => ({ values: { state: states } });
+/** A Status line's filter: the pictures with this value of one facet. */
+const withValue = (facet: string, value: string): Partial<Filter> => ({
+  values: { [facet]: [value] },
+});
 
 /** The Status lines of an album's pictures, those with none left out (but the total). */
 export const statusLines = (
@@ -46,26 +48,27 @@ export const statusLines = (
 ): StatusLine[] => {
   const of = (test: (p: Picture) => boolean) => pictures.filter(test);
   const changed = of((p) => changes.some((c) => c.targets.some((t) => refersTo(t.ref, p))));
-  const counted = (...states: PictureState[]) =>
-    of((p) => states.includes(stateOf(p, album))).length;
+  const pending = of((p) => syncOf(p, album) === "pending").length;
+  const blocked = of((p) => syncOf(p, album) === "blocked").length;
+  const siteOnly = of((p) => locationOf(p) === "site").length;
   const lines: StatusLine[] = [
     {
       key: "next",
       name: "Changing at next Sync",
-      count: counted("new", "edited", "removing"),
-      filter: inStates("new", "edited", "removing"),
+      count: pending,
+      filter: withValue("sync", "pending"),
     },
     {
       key: "blocked",
       name: "Blocked",
-      count: counted("blocked"),
-      filter: inStates("blocked"),
+      count: blocked,
+      filter: withValue("sync", "blocked"),
     },
     {
       key: "site-only",
       name: "Site only",
-      count: counted("site-only"),
-      filter: inStates("site-only"),
+      count: siteOnly,
+      filter: withValue("location", "site"),
     },
     {
       key: "changes",

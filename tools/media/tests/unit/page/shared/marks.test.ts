@@ -12,17 +12,20 @@ import { tidyPage } from "../../../helpers/page.ts";
 afterEach(tidyPage);
 
 describe("the marks", { tags: ["smoke"] }, () => {
-  test("where, the next Sync, and a status as its state, with or without why", () => {
+  test("where, the next Sync, and a status as what the next Sync does, with or without why", () => {
     render(createElement(WhereMark, { where: "cloud" }));
     expect(screen.getByTitle("Site only").textContent).toBe("Site only");
     render(createElement(SyncMark, { mark: "leaving" }));
     expect(screen.getByText("Leaving").className).toBe("sync-mark leaving");
     render(createElement(StatusMark, { status: "changed", why: ["re-edited", "new alt"] }));
-    // A status shows as its state, in its group's colors.
+    // A change shows as its kind; Blocked in its own color; nothing to do shows nothing.
     expect(screen.getByText("Edited").title).toBe("re-edited, new alt");
-    expect(screen.getByText("Edited").className).toBe("badge next");
-    render(createElement(StatusMark, { status: "public", why: [] }));
-    expect(screen.getByText("Public").hasAttribute("title")).toBe(false);
+    expect(screen.getByText("Edited").className).toBe("badge pending");
+    render(createElement(StatusMark, { status: "blocked", why: [] }));
+    expect(screen.getByText("Blocked").className).toBe("badge blocked");
+    expect(screen.getByText("Blocked").hasAttribute("title")).toBe(false);
+    const { container } = render(createElement(StatusMark, { status: "public" }));
+    expect(container.innerHTML).toBe("");
   });
 
   test("a source, with its reason, opening its story where the caller allows", () => {

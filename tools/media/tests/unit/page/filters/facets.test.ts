@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// Each picture's one state, in three groups of three, and the filter's facets: any value within
-// a facet, every facet across, each value counting what it would leave.
+// Each picture's Location, Selection and Sync, with its kind of change, and the filter's facets: any
+// value within a facet, every facet across, each value counting what it would leave.
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/page/api.ts";
 import {
@@ -15,54 +15,91 @@ import {
   pickedOf,
 } from "../../../../src/page/filters/facets.ts";
 import {
-  STATE_GROUPS,
-  STATE_OF_STATUS,
-  STATE_WORDS,
-  stateGroupOf,
-  stateOf,
+  KINDS,
+  kindOf,
+  LOCATIONS,
+  locationOf,
+  missingOnSite,
+  SELECTIONS,
+  selectionOf,
+  stateWords,
+  SYNCS,
+  syncOf,
 } from "../../../../src/page/filters/states.ts";
 import { NO_FILTER } from "../../../../src/page/store/store.ts";
 import { ANT, cloudPicture, TRIP_MEDIA } from "../../../helpers/page.ts";
 
 const ALL = TRIP_MEDIA.pictures;
 
-/** A trip picture with this standing in the album, or none. */
-const standing = (status?: "blocked" | "ready" | "deselected" | "missing"): Picture => {
+/** A trip picture with this standing in the album, or none, on the Mac only or on both. */
+const standing = (
+  status?: "blocked" | "ready" | "changed" | "deselected" | "missing" | "not selected" | "public",
+  where: Picture["where"] = "local",
+): Picture => {
   const p = ALL[2] as Picture;
   const stack = p.stack as NonNullable<Picture["stack"]>;
   const { cloud: _c, ...bare } = p;
   return {
     ...bare,
-    id: status ?? "none",
+    id: `${status ?? "none"}${where === "both" ? " both" : ""}`,
+    where,
     stack: { ...stack, standings: status ? [{ to: ANT, status }] : [] },
   };
 };
 
 describe("states", { tags: ["smoke"] }, () => {
-  test("nine, in three groups of three, each with its name and meaning", () => {
-    expect(STATE_GROUPS.map((g) => [g.name, g.states.map((s) => s.name)])).toEqual([
-      ["On the site", ["Public", "Client", "Draft"]],
-      ["Changing at next Sync", ["New", "Edited", "Removing"]],
-      ["Not syncing", ["Blocked", "Not included", "Site only"]],
-    ]);
-    expect(STATE_WORDS.removing.meaning).toBe("Will be taken off.");
-    expect(stateGroupOf("draft")).toBe("site");
-    expect(stateGroupOf("new")).toBe("next");
-    expect(stateGroupOf("site-only")).toBe("held");
-    // Each of the files' statuses is one state.
-    expect(new Set(Object.values(STATE_OF_STATUS)).size).toBe(9);
+  test("three groups of three, and three kinds of change, each with its name and help", () => {
+    expect(LOCATIONS.map((w) => w.name)).toEqual(["Mac and site", "Mac only", "Site only"]);
+    expect(SELECTIONS.map((w) => w.name)).toEqual(["Included", "Skipped", "Excluded"]);
+    expect(SYNCS.map((w) => w.name)).toEqual(["Up to date", "Pending", "Blocked"]);
+    expect(KINDS.map((w) => w.name)).toEqual(["New", "Edited", "Removing"]);
+    expect(SELECTIONS[2]?.help).toBe("You left it out by hand.");
   });
 
-  test("a picture's: from its files' standing, else the cloud's, else not included", () => {
-    expect(stateOf(ALL[0] as Picture, ANT)).toBe("public");
-    expect(stateOf(standing("ready"), ANT)).toBe("new");
-    expect(stateOf(standing("deselected"), ANT)).toBe("removing");
-    expect(stateOf(standing("blocked"), ANT)).toBe("blocked");
-    expect(stateOf(standing("missing"), ANT)).toBe("site-only");
-    // Files with no place to go are not included.
-    expect(stateOf(standing(), ANT)).toBe("not-included");
-    // A picture with no files here is site only, whatever the cloud says of it.
-    expect(stateOf(cloudPicture(1), ANT)).toBe("site-only");
+  test("where a picture is: on both, the Mac only, or the site only", () => {
+    expect(locationOf(standing("public", "both"))).toBe("both");
+    expect(locationOf(standing("ready"))).toBe("mac");
+    expect(locationOf(cloudPicture(1))).toBe("site");
+  });
+
+  test("whether the album takes it: by its rule, by hand, or included", () => {
+    expect(selectionOf(standing("ready"), ANT)).toBe("included");
+    expect(selectionOf(standing("not selected"), ANT)).toBe("skipped");
+    expect(selectionOf(standing("deselected"), ANT)).toBe("skipped");
+    // On the folder's skip list, its files have no standing with the album.
+    expect(selectionOf(standing(), ANT)).toBe("excluded");
+    expect(selectionOf(cloudPicture(1), ANT)).toBe("included");
+  });
+
+  test("what the next Sync does, and the kind of change", () => {
+    expect(syncOf(standing("public", "both"), ANT)).toBe("current");
+    expect(syncOf(standing("not selected"), ANT)).toBe("current");
+    expect(syncOf(cloudPicture(1), ANT)).toBe("current");
+    expect(syncOf(standing("ready"), ANT)).toBe("pending");
+    expect(syncOf(standing("deselected"), ANT)).toBe("pending");
+    expect(syncOf(standing("blocked"), ANT)).toBe("blocked");
+    expect(kindOf(standing("ready"), ANT)).toBe("new");
+    expect(kindOf(standing("changed", "both"), ANT)).toBe("edited");
+    expect(kindOf(standing("deselected", "both"), ANT)).toBe("removing");
+    // A blocked picture is new, or edited when the site has a copy.
+    expect(kindOf(standing("blocked"), ANT)).toBe("new");
+    expect(kindOf(standing("blocked", "both"), ANT)).toBe("edited");
+    expect(kindOf(standing("public", "both"), ANT)).toBeUndefined();
+  });
+
+  test("a file missing from the site's storage is a problem, not a state", () => {
+    expect(syncOf(standing("missing", "both"), ANT)).toBe("current");
+    expect(missingOnSite(standing("missing", "both"), ANT)).toBe(true);
+    expect(missingOnSite(standing("public", "both"), ANT)).toBe(false);
+  });
+
+  test("all three in words, the kind of change for a pending one", () => {
+    expect(stateWords(standing("public", "both"), ANT)).toBe(
+      "Mac and site · Included · Up to date",
+    );
+    expect(stateWords(standing("ready"), ANT)).toBe("Mac only · Included · New");
+    expect(stateWords(standing("blocked"), ANT)).toBe("Mac only · Included · Blocked");
+    expect(stateWords(standing(), ANT)).toBe("Mac only · Excluded · Up to date");
   });
 });
 
@@ -71,7 +108,7 @@ describe("facets", { tags: ["smoke"] }, () => {
   const context = { album: ANT };
 
   test("a picture passes any value of a facet, and every facet picked", () => {
-    const filter = { ...NO_FILTER, values: { state: ["new", "blocked"] } };
+    const filter = { ...NO_FILTER, values: { sync: ["pending", "blocked"] } };
     expect(pictures.filter((p) => passes(p, filter, context)).map((p) => p.id)).toEqual([
       "ready",
       "blocked",
@@ -87,37 +124,35 @@ describe("facets", { tags: ["smoke"] }, () => {
   });
 
   test("each value counts what it would leave, given everything else picked", () => {
-    const counts = countsOf(pictures, { ...NO_FILTER, values: { state: ["new"] } }, context);
+    const counts = countsOf(pictures, { ...NO_FILTER, values: { sync: ["pending"] } }, context);
     // A facet's own values count as if none of it were picked.
-    expect(counts["state"]).toMatchObject({
-      new: 1,
-      blocked: 1,
-      "not-included": 1,
-      "site-only": 1,
-      public: 0,
-    });
+    expect(counts["sync"]).toEqual({ current: 2, pending: 1, blocked: 1 });
+    // Another facet's count only the pictures this facet leaves.
+    expect(counts["location"]).toEqual({ both: 0, mac: 1, site: 0 });
+    expect(counts["change"]).toEqual({ new: 1, edited: 0, removing: 0 });
+    expect(counts["problem"]).toEqual({ "missing-on-site": 0 });
     // Another facet's count only the pictures this facet leaves.
     expect(counts["missing"]?.["place"]).toBe(1);
     // The words narrow every count.
     expect(
-      countsOf(pictures, { ...NO_FILTER, words: "no such words" }, context)["state"]?.["new"],
+      countsOf(pictures, { ...NO_FILTER, words: "no such words" }, context)["sync"]?.["pending"],
     ).toBe(0);
   });
 
   test("what is picked, by name; a value no facet has is left out", () => {
     const facets: Facet[] = [MISSING_FACET];
-    const filter = { ...NO_FILTER, values: { missing: ["alt", "gone"], state: ["new"] } };
+    const filter = { ...NO_FILTER, values: { missing: ["alt", "gone"], sync: ["pending"] } };
     expect(pickedOf(filter, facets)).toEqual([
       { facet: "missing", value: "alt", name: "Missing: Alt text" },
     ]);
-    expect(pickedOf(filter).map((p) => p.name)).toEqual(["State: New", "Missing: Alt text"]);
+    expect(pickedOf(filter).map((p) => p.name)).toEqual(["Sync: Pending", "Missing: Alt text"]);
   });
 
   test("whether a filter narrows anything", () => {
     expect(isFiltered(NO_FILTER)).toBe(false);
     expect(isFiltered({ ...NO_FILTER, words: "  " })).toBe(false);
-    expect(isFiltered({ ...NO_FILTER, values: { state: [] } })).toBe(false);
-    expect(isFiltered({ ...NO_FILTER, values: { state: ["new"] } })).toBe(true);
+    expect(isFiltered({ ...NO_FILTER, values: { sync: [] } })).toBe(false);
+    expect(isFiltered({ ...NO_FILTER, values: { sync: ["pending"] } })).toBe(true);
     expect(isFiltered({ ...NO_FILTER, tags: ["what|Ice"] })).toBe(true);
     expect(isFiltered({ ...NO_FILTER, only: ["x"] })).toBe(true);
     expect(isFiltered({ ...NO_FILTER, words: "ice" })).toBe(true);

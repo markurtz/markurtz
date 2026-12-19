@@ -58,11 +58,11 @@ const paste = (text: string, on: HTMLElement = grid()): void => {
 const titles = (store: Store): string[] => store.get().changes.map((c) => c.title);
 
 describe("the rows", { tags: ["smoke"] }, () => {
-  test("a picture nothing takes is not included", async () => {
+  test("a picture with no standing in the album was excluded by hand", async () => {
     const f = nothingTakes("f.jpg");
     const store = await openTable();
     act(() => store.setFilter({ only: [f.id] }));
-    expect(cell("f.jpg", "status").textContent).toBe("Not included");
+    expect(cell("f.jpg", "status").textContent).toBe("Mac only · Excluded · Up to date");
   });
 
   test("list the pictures, their places and where they are; a click picks one", async () => {
@@ -72,11 +72,11 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(store.get().selected).toEqual(new Set([`${ANT}#9`]));
     expect(within(grid()).getByText("Ushuaia")).toBeTruthy();
     // Where it is, and its state.
-    expect(within(grid()).getAllByText("Site only")).toHaveLength(2);
-    expect(within(grid()).getAllByText("Public").length).toBeGreaterThan(0);
+    expect(within(grid()).getAllByText("Site only")).toHaveLength(1);
+    expect(within(grid()).queryByText("Public")).toBeNull();
     expect(cell("a.jpg", "thumb").querySelector("img")).toBeTruthy();
-    expect(cell("IMG_9.jpg", "status").textContent).toBe("Site only");
-    expect(cell("f.jpg", "status").textContent).toBe("New");
+    expect(cell("IMG_9.jpg", "status").textContent).toBe("Site only · Included · Up to date");
+    expect(cell("f.jpg", "status").textContent).toBe("Mac only · Included · New");
   });
 });
 

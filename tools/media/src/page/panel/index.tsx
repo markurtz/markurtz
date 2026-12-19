@@ -33,14 +33,14 @@ import {
 } from "../changes/model.ts";
 import { dayText, label } from "../model.ts";
 import { AlbumOverview } from "../inview/index.tsx";
-import { SourceMark, StatusMark } from "../shared/marks.tsx";
+import { SourceMark, StatusMark, WhereMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
 import { PaintTags, QuickTags, TagBox } from "../tags/index.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
-import { type State, STATE_WORDS, stateGroupOf, stateOf } from "../filters/states.ts";
+import { stateWords } from "../filters/states.ts";
 import { IconButton, Truncate } from "../shared/Tip.tsx";
 import { nameOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -471,7 +471,6 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
     );
   const p = (seen[0] as Seen).picture;
   const src = pictureThumb(p);
-  const state = stateOf(p, album);
   return (
     <div className="card">
       {src ? (
@@ -484,7 +483,6 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
           <Truncate text={nameOf(p)} />
         </p>
         <p className="muted">
-          <span className={`badge ${stateGroupOf(state)}`}>{STATE_WORDS[state].name}</span>{" "}
           {[p.stack?.camera, p.day && `${dayText(p.day)}, ${p.facts.taken?.slice(11, 16) ?? ""}`]
             .filter(Boolean)
             .join(" · ")}
@@ -498,17 +496,16 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
 const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   const [album] = useStore((s) => s.album);
   if (seen.length > 1) {
-    const by = new Map<State, number>();
+    const by = new Map<string, number>();
     for (const s of seen) {
-      const state = stateOf(s.picture, album);
-      by.set(state, (by.get(state) ?? 0) + 1);
+      const key = stateWords(s.picture, album);
+      by.set(key, (by.get(key) ?? 0) + 1);
     }
     return (
       <ul className="standings">
-        {[...by].map(([state, n]) => (
-          <li key={state}>
-            <span className={`badge ${stateGroupOf(state)}`}>{STATE_WORDS[state].name}</span>{" "}
-            <small>{n}</small>
+        {[...by].map(([k, n]) => (
+          <li key={k}>
+            {k} <small>{n}</small>
           </li>
         ))}
       </ul>
@@ -516,24 +513,25 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   }
   const p = (seen[0] as Seen).picture;
   const standings = p.stack?.standings ?? [];
-  const state = stateOf(p, album);
-  return standings.length ? (
-    <ul className="standings">
-      {standings.map((s) => (
-        <li key={s.to}>
-          <StatusMark status={s.status} why={s.why} />
-          <span className="truncate" title={s.to}>
-            {s.to}
-            {s.why && <small> {s.why.join(", ")}</small>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p>
-      <span className={`badge ${stateGroupOf(state)}`}>{STATE_WORDS[state].name}</span>{" "}
-      <small>{STATE_WORDS[state].meaning}</small>
-    </p>
+  return (
+    <>
+      <p className="where-line">
+        <WhereMark where={p.where} /> {stateWords(p, album)}
+      </p>
+      {standings.length > 0 && (
+        <ul className="standings">
+          {standings.map((s) => (
+            <li key={s.to}>
+              <StatusMark status={s.status} why={s.why} />
+              <span className="truncate" title={s.to}>
+                {s.to}
+                {s.why && <small>{s.why.join(", ")}</small>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 };
 
