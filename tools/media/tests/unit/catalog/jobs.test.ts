@@ -366,6 +366,39 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
     expect(record(ANT)).not.toHaveProperty("draft");
     expect(record(ANT).runs).toHaveLength(5);
   });
+
+  test("puts nothing live that names someone with no release, or has no alt text", () => {
+    antarctica();
+    switchItem(ANT, true, [3]);
+    const named = record(ANT);
+    Object.assign(named.files.find((f) => f["n"] === 3) as Record<string, unknown>, {
+      tags: { who: ["Ana Diaz"] },
+      release: "none",
+    });
+    const unsigned = putRecord(site, ANT, named);
+    expect(refusal(() => switchItem(ANT, false, [3], { dryRun: true }))).toBe(
+      "file 03 names Ana Diaz with no model release: set the release, or keep it a draft",
+    );
+    // A whole item going live checks the files that go with it, not those kept drafts.
+    switchItem(ANT, true);
+    switchItem(ANT, false);
+    switchItem(ANT, true);
+    const live = record(ANT);
+    for (const f of live.files) delete f["draft"];
+    putRecord(site, ANT, live);
+    expect(refusal(() => switchItem(ANT, false))).toContain("file 03 names Ana Diaz");
+    expect(readFileSync(unsigned, "utf8")).toMatch(/^draft: true$/m);
+    const altless = record(ANT);
+    const third = altless.files.find((f) => f["n"] === 3) as Record<string, unknown>;
+    delete third["alt"];
+    Object.assign(third, { tags: {}, draft: true });
+    putRecord(site, ANT, altless);
+    expect(refusal(() => switchItem(ANT, false, [3]))).toBe(
+      `${ANT} can't go live: IMG_0003.jpg: every picture that is not a draft needs its alt`,
+    );
+    // A file already live is no reason to refuse another.
+    switchItem(ANT, false, [1]);
+  });
 });
 
 describe("catalog history", { tags: ["sanity"] }, () => {

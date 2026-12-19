@@ -182,8 +182,8 @@ const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
   return facts;
 };
 
-/** What the copies say beyond the facts, from the record entry. */
-const publishedMore = (entry: RecordFile): Published => ({
+/** What the copies say beyond the facts, from the record entry: the licence as its address. */
+export const publishedMore = (entry: RecordFile): Published => ({
   license: entry.license && LICENSE_URLS[entry.license],
   tags: entry.tags,
   software: entry.software,

@@ -325,6 +325,8 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
             throw new InputError(`${album}'s record changed since the preview: preview it again`);
           await ctx.jobs.run(title, (job) => run({ ...job, dev }));
+          // A client gallery's pictures come from the cache of galleries: read it afresh.
+          ctx.forgetGalleries?.();
           const logged = logTo(ctx.localFile, [album], {
             title,
             files: 0,
@@ -360,6 +362,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         }) as { id: string };
         if (undoes !== undefined) markUndone(ctx.localFile, undoes, entry.id);
         addWaiting(ctx.localFile, plan.album, waitingOf(plan, entry.id));
+        ctx.forgetGalleries?.();
         ctx.jobs.tell({ type: "library" });
         return c.json({
           title: plan.title,

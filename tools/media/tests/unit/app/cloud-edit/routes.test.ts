@@ -41,6 +41,8 @@ let site = "";
 let local = "";
 let ctx: AppContext;
 let app: ReturnType<typeof appOf>;
+/** How often a run dropped the cache of client galleries. */
+let forgot = 0;
 
 beforeEach(async () => {
   site = siteCopy();
@@ -60,7 +62,11 @@ beforeEach(async () => {
     localFile: local,
     jobs: new Jobs(),
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+    forgetGalleries: () => {
+      forgot += 1;
+    },
   };
+  forgot = 0;
   app = appOf(ctx);
   putRecord(site, ANT, {
     kind: "album",
@@ -132,6 +138,8 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     });
     const ran = await ask(`/cloud-edit/${preview.json.id}/run`, {});
     expect(ran.json).toMatchObject({ written: 1, stamped: 1, failed: [] });
+    // A client gallery could be what changed: the cached galleries are read again.
+    expect(forgot).toBe(1);
     expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
     expect((await ask(`/cloud-edit/${preview.json.id}/run`, {})).json.error).toBe(
       "that preview is gone: preview it again",
@@ -224,6 +232,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
     const set = await ask(`/cloud-edit/${cover.json.id}/run`, {});
     expect(set.json).toMatchObject({ title: `Cover of ${ANT}`, written: 1 });
+    expect(forgot).toBeGreaterThan(0);
     const arranged = (await history()).json[0];
     expect(arranged).toMatchObject({ kind: "cloud", undoable: false });
     expect((await ask(`/cloud-edit/undo/${arranged.id}`, {})).json.error).toBe(
