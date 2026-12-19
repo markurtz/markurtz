@@ -239,15 +239,17 @@
   pointer-events: none;
 }
 
+/* Placed by the page from its point (left and top); a dialog's own centring is undone. */
 .map-card {
   position: absolute;
+  inset: 0 auto auto 0;
   z-index: 3;
   display: grid;
   gap: var(--space-2);
   width: max-content;
   max-width: 280px;
+  margin: 0;
   padding: var(--space-2);
-  transform: translate(-50%, calc(-100% - 14px));
   font-size: var(--text-md);
 }
 
