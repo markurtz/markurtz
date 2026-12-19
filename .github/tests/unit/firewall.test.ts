@@ -120,6 +120,11 @@ describe("every job's firewall", { tags: ["smoke"] }, () => {
       .filter((s) => s.uses === SETUP_USES && s.with["enable-sudo"] !== undefined)
       .map((s) => `${s.file.split("/").pop()} ${s.job}`);
     expect(granted.toSorted()).toEqual(["ci.yml e2e", "ci.yml test", "periodic.yml dev-check"]);
+    const e2e = steps.find((s) => s.uses === SETUP_USES && s.job === "e2e");
+    // Named blocks only: a new block with browser tests asks for sudo here on purpose.
+    expect(e2e?.with["enable-sudo"]).toBe(
+      "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'media' }}",
+    );
   });
 });
 

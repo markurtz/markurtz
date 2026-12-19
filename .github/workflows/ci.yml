@@ -345,8 +345,9 @@ jobs:
           egress: ${{ env.EGRESS }}
           # From nightly on, the browser tests load the real photos (Lighthouse stays offline).
           site: ${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}
-          # The browser tests install their browsers' system packages; infra's open no browser.
-          enable-sudo: ${{ matrix.block != 'infra' }}
+          # The site's, the joined tests' and the media app's e2e install their browsers' system
+          # packages; no other block's e2e installs a browser, so none other keeps sudo.
+          enable-sudo: ${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'media' }}
       # What the build stage made, back in its dist/ and tested as is: no rebuild. The site's
       # tests and the joined tests run against the site's build; infra's check the live domains,
       # and the media app's start the app itself, so they need none.
