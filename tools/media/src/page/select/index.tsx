@@ -14,7 +14,7 @@
 import type { Where } from "../api.ts";
 import { GROUPS, label } from "../model.ts";
 import { WHERE_WORDS } from "../shared/marks.tsx";
-import { useMedia, useShown } from "../store/media.ts";
+import { EVERY, NOWHERE, useMedia, useShown } from "../store/media.ts";
 import { type Grouping, type Sort, type Store, useStore } from "../store/store.ts";
 import { useViewKeys } from "./keys.ts";
 import { leafOf } from "../views/gallery/layout.ts";
@@ -71,6 +71,7 @@ const Held = ({ store }: { readonly store: Store }) => {
 /** The middle's search, filters, order, grouping and size, and the count. */
 export const ViewTools = () => {
   const [filter, store] = useStore((s) => s.filter);
+  const [side] = useStore((s) => s.side);
   const [sort] = useStore((s) => s.sort);
   const [view] = useStore((s) => s.view);
   const [grouping] = useStore((s) => s.grouping);
@@ -118,7 +119,9 @@ export const ViewTools = () => {
         value={filter.status}
         onChange={(e) => store.setFilter({ status: e.target.value })}
       >
-        <option value="">Every status</option>
+        <option value="">{side === "after" ? "Going at the next Sync" : "On the site now"}</option>
+        <option value={EVERY}>Every status</option>
+        <option value={NOWHERE}>No place to go yet</option>
         {GROUPS.map((g) => (
           <optgroup key={g.group} label={g.name}>
             <option value={g.group}>All {g.name.toLowerCase()}</option>

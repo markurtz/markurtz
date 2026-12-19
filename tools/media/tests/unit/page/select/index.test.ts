@@ -103,6 +103,12 @@ describe("finding", { tags: ["smoke"] }, () => {
       target: { value: "local" },
     });
     expect(count()).toBe("4 of 7");
+    // The first choice says what the side shows; Every status shows every picture.
+    expect(screen.getByRole("option", { name: "Going at the next Sync" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
+      target: { value: "every" },
+    });
+    expect(count()).toBe("7");
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
       target: { value: "" },
     });

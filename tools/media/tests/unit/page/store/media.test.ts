@@ -13,6 +13,8 @@ import {
   shownOf,
   stacksOf,
   statusOf,
+  EVERY,
+  NOWHERE,
 } from "../../../../src/page/store/media.ts";
 import { NO_FILTER, type Sort } from "../../../../src/page/store/store.ts";
 import { ANT, cloudPicture, TRIP_MEDIA } from "../../../helpers/page.ts";
@@ -102,6 +104,9 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
     // A status filter or a pick reaches its pictures on either side.
     expect(ids("now", { status: "blocked" })).toEqual(["blocked"]);
     expect(ids("after", { only: ["none"] })).toEqual(["none"]);
+    // Every status shows every picture, on either side; No place to go, those with no status.
+    expect(ids("now", { status: EVERY })).toHaveLength(ALL.length + 1 + held.length);
+    expect(ids("after", { status: NOWHERE })).toEqual(["none"]);
     // No album has no site: everything shows.
     expect(shownOf(held, undefined, NO_FILTER, BY_TIME, "after")).toHaveLength(3);
   });

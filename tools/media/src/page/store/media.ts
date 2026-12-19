@@ -152,6 +152,12 @@ export const refersTo = (ref: PictureRef, p: Picture): boolean => {
 /** A picture's name: its leading file's, else the cloud's. */
 export const nameOf = (p: Picture): string => p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id;
 
+/** The status filter that shows every picture, whatever its status and the side shown. */
+export const EVERY = "every";
+
+/** The status filter that shows the pictures with no place to go: in no attached folder's album. */
+export const NOWHERE = "nowhere";
+
 /**
  * Whether a picture is on one side of the next Sync. After it: every picture that will be on the
  * site, those leaving included (they carry their mark), but not one with no cloud copy that won't
@@ -180,10 +186,11 @@ export const shownOf = (
   const only = new Set(filter.only);
   const out = pictures.filter((p) => {
     if (!filter.status && !only.size && !onSide(p, album, side)) return false;
+    if (filter.status === NOWHERE && (p.cloud || statusOf(p, album) !== undefined)) return false;
     if (only.size && !only.has(p.id)) return false;
     if (filter.where && p.where !== filter.where) return false;
     if (filter.noAlt && p.facts.alt) return false;
-    if (filter.status) {
+    if (filter.status && filter.status !== EVERY && filter.status !== NOWHERE) {
       const status = statusOf(p, album);
       if (!status || (status !== filter.status && groupOf(status) !== filter.status)) return false;
     }
