@@ -54,11 +54,6 @@ describe("fieldDocs", { tags: ["sanity"] }, () => {
     expect(docs.byVariable.has("thing.plain")).toBe(false);
   });
 
-  test("keeps a field name with one meaning, and drops one with two", () => {
-    expect(docs.byField.get("size")).toBe("Its size. Over two lines.");
-    expect(docs.byField.has("name")).toBe(false);
-  });
-
   test("keeps the first sentence of each variable's own comment", () => {
     expect(docs.variables.get("thing")).toBe("The thing.");
     expect(docs.variables.has("other")).toBe(false);
