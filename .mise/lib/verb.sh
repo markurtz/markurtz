@@ -128,14 +128,36 @@ fi
 
 status=0
 # Servers run side by side, each in the foreground until stopped; stopping this stops them all.
-# Each runs in a process group of its own (job control), so stopping one stops the server it
-# started (astro dev, wrangler dev) and not only mise.
+# They stay in the terminal's own process group, with no input from it: a server that sets the
+# terminal up (wrangler dev does) is then never stopped for touching it from the background, and
+# Ctrl+C reaches every one. Stopping this stops each server's whole tree (mise, pnpm, astro dev,
+# wrangler dev, and what they started), leaves first, and wakes any that was stopped, so a
+# stopped one cannot outlive it.
 if [ "$verb" = serve ]; then
-	set -m
 	pids=()
-	trap 'kill -TERM ${pids[@]+"${pids[@]/#/-}"} 2>/dev/null' INT TERM EXIT
+	# shellcheck disable=SC2329 # run from the traps
+	tree() {
+		local child
+		for child in $(pgrep -P "$1"); do tree "$child"; done
+		echo "$1"
+	}
+	# shellcheck disable=SC2329 # run from the traps
+	stop() {
+		local pid all=""
+		trap - INT TERM EXIT
+		for pid in ${pids[@]+"${pids[@]}"}; do all="$all $(tree "$pid")"; done
+		# Process ids, one word each.
+		# shellcheck disable=SC2086
+		if [ -n "${all// /}" ]; then
+			kill -TERM $all 2>/dev/null
+			kill -CONT $all 2>/dev/null
+		fi
+	}
+	trap 'stop; exit 130' INT
+	trap 'stop; exit 143' TERM
+	trap stop EXIT
 	for task in ${tasks[@]+"${tasks[@]}"}; do
-		mise run --quiet "$task" ${args[@]+"${args[@]}"} &
+		mise run --quiet "$task" ${args[@]+"${args[@]}"} </dev/null &
 		pids+=($!)
 	done
 	for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || status=1; done

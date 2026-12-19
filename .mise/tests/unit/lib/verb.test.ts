@@ -4,9 +4,11 @@
 // @vitest-environment node
 // The root verb runner under macOS's Bash 3.2: with no block to run it does nothing and passes,
 // and it runs each project's task, or the named ones', with the verb's flags.
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readIn } from "@markurtz/testing/fs";
+import { REPO, readIn, tempDir } from "@markurtz/testing/fs";
 import { runTask } from "@markurtz/testing/shell";
 
 const TASK = ".mise/lib/verb.sh";
@@ -153,6 +155,48 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       "run --quiet //apps/api:serve",
       "run --quiet //apps/web:serve",
     ]);
+  });
+
+  test("a server that sets the terminal up is not stopped, and stopping serve stops it", () => {
+    // Under a terminal, as `mise run serve` is: the fake server ignores hangups and sets the
+    // terminal up (as wrangler dev does), then runs until stopped. It must get to run, and must
+    // be gone (or only waiting to be reaped) once serve is stopped.
+    const server = [
+      "#!/bin/bash",
+      'if [ "$1" = tasks ]; then echo "//apps/web:serve  The site"; exit 0; fi',
+      "trap '' HUP",
+      'echo $$ > "$PWD/server.pid"',
+      "stty -echo </dev/tty 2>/dev/null",
+      'echo set > "$PWD/server.tty"',
+      "while :; do sleep 0.1; done",
+    ].join("\n");
+    const drive = [
+      `${BASH} ${TASK} serve & v=$!`,
+      "for i in $(seq 50); do [ -s server.tty ] && break; sleep 0.1; done",
+      'echo "tty: $(cat server.tty 2>/dev/null || echo never)"',
+      "kill -TERM $v 2>/dev/null; wait $v",
+      "sleep 0.3",
+      'pid=$(cat server.pid 2>/dev/null); state=$(ps -o stat= -p "${pid:-0}" | tr -d " ")',
+      'echo "server: ${state:-gone}"',
+      'kill -KILL "${pid:-0}" 2>/dev/null; true',
+    ].join("\n");
+    const dir = tempDir({ "bin/mise": server, "drive.sh": drive });
+    chmodSync(join(dir, "bin/mise"), 0o755);
+    mkdirSync(join(dir, ".mise/lib"), { recursive: true });
+    for (const file of [TASK, ".mise/lib/task.sh"]) copyFileSync(join(REPO, file), join(dir, file));
+    // A pseudo-terminal: util-linux's script and the BSD one (macOS) take their command apart.
+    const args =
+      process.platform === "linux"
+        ? ["-qec", `${BASH} drive.sh`, "/dev/null"]
+        : ["-q", "/dev/null", BASH, "drive.sh"];
+    const run = spawnSync("script", args, {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 20_000,
+      env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
+    });
+    expect(run.stdout).toContain("tty: set");
+    expect(run.stdout).toMatch(/server: (?:gone|Z)/u);
   });
 
   test("fails when a project's task fails, after running the rest", () => {
