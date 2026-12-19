@@ -12,9 +12,11 @@ import { checkTags } from "./tags";
 /** Request handlers shared by every test; a test adds its own with server.use(). */
 export const server = setupServer();
 
-useGitIdentity();
-
-beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+beforeAll(() => {
+  // Set once the run starts, not when this file is imported.
+  useGitIdentity();
+  server.listen({ onUnhandledFrame: "error" });
+});
 beforeEach((ctx) => checkTags(ctx.task));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

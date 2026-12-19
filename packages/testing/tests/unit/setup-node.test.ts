@@ -14,6 +14,10 @@ describe("setup-node", { tags: ["sanity"] }, () => {
     expect(await (await fetch("https://example.test/a")).text()).toBe("a");
   });
 
+  test("a request no test answered fails, so nothing reaches the real network", async () => {
+    await expect(fetch("https://example.test/unanswered")).rejects.toThrow();
+  });
+
   test("git has the test identity", () => {
     expect(process.env["GIT_AUTHOR_EMAIL"]).toBe(GIT_IDENTITY.GIT_AUTHOR_EMAIL);
   });

@@ -26,18 +26,43 @@ describe("runTask", { tags: ["sanity"] }, () => {
       { env: { usage_unit: "true" }, files: { "extra.txt": "x" }, shell: "bash" },
     );
     expect(run.code).toBe(1);
-    expect(readIn(run.dir, "made.txt")).toBe("made\n");
+    expect(readIn(run.dir, "made.txt")).toBe("made");
     expect(readIn(run.dir, "extra.txt")).toBe("x");
   });
 
-  test("a task killed by a signal counts as failed", () => {
-    const kill = 'x"; kill -9 $PPID; echo "';
+  test("a fake prints and writes its text exactly, however it reads to bash", () => {
+    const text = "FAKE\n$HOME `id` \"quoted\" 'single'\nno newline";
+    const path = "it's $HOME `x`.txt";
     const run = runTask(
       ".mise/lib/ts/test.sh",
-      { pnpm: { write: [kill, ""] } },
+      { pnpm: { out: text, write: [path, text] } },
+      { env: { usage_unit: "true" } },
+    );
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain(text);
+    expect(readIn(run.dir, path)).toBe(text);
+    const empty = runTask(
+      ".mise/lib/ts/test.sh",
+      { pnpm: { out: "" } },
+      { env: { usage_unit: "true" } },
+    );
+    expect(empty.stdout).not.toContain("\n\n");
+  });
+
+  test("a task killed by a signal counts as failed", () => {
+    const run = runTask(
+      ".mise/lib/ts/test.sh",
+      { pnpm: { kill: "KILL" } },
       { env: { usage_unit: "true" } },
     );
     expect(run.code).toBe(1);
+  });
+
+  test("a shell that can't start fails with its error, and strings for output", () => {
+    const run = runTask(".mise/lib/ts/test.sh", {}, { shell: "/no/such/shell" });
+    expect(run.code).toBe(1);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain("ENOENT");
   });
 
   test("with nothing but the task, it still runs", () => {
