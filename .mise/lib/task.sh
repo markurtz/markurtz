@@ -18,15 +18,19 @@
 #       with `exit "$STATUS"`.
 #   select_files <regex>
 #       Sets FILES to the files the task works on: git's tracked and new (not
-#       ignored) files under PATHS, or only the tracked files that differ from
-#       HEAD when CHANGED (what the commit hook checks); then the names the
+#       ignored) files under PATHS, or only the files that differ from HEAD and
+#       the new ones when CHANGED (what the commit hook checks); then the names the
 #       extended regex matches, that exist, and that .gitattributes does not
 #       mark skip-checks. Names are relative to the folder the task runs in,
 #       and --changed lists only the changes inside it. In a project, paths
 #       outside it are left out, and with none left it selects nothing.
+#   any_changed
+#       Succeeds when anything in the paths (or this folder) changed since the
+#       last commit, deleted and new files included.
 #   select_shell
 #       Sets FILES to the shell scripts among them: *.sh, *.bash and the
-#       extensionless tasks in any .mise/tasks/ with a sh or bash shebang.
+#       extensionless tasks in any .mise/tasks/ or commands in a bin/ folder
+#       with a sh or bash shebang.
 #   test_level
 #       Reads the level flags of the test verb into LEVEL, and what it selects:
 #       TAGS (a Vitest tag expression), GREP and INVERT (Playwright tag regexes).
@@ -101,7 +105,9 @@ select_files() {
 	if [ "$OUTSIDE" = "true" ]; then return; fi
 	while IFS= read -r file; do FILES+=("$file"); done < <(
 		if [ "$CHANGED" = "true" ]; then
+			# Changed since the last commit, and new files not yet added.
 			git -c core.quotepath=off diff --relative --name-only --diff-filter=d HEAD -- ${PATHS[@]+"${PATHS[@]}"}
+			git -c core.quotepath=off ls-files --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
 		else
 			git -c core.quotepath=off ls-files --cached --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
 		fi | { grep -E "$pattern" || true; } | sort -u | while IFS= read -r file; do
@@ -111,9 +117,17 @@ select_files() {
 	)
 }
 
+# Whether anything here changed since the last commit, a deleted or new file included, whatever
+# its kind: a check that reads the whole project (types, say) runs when any of it changed.
+any_changed() {
+	local where=(.)
+	if [ -n "${PATHS[*]:-}" ]; then where=("${PATHS[@]}"); fi
+	[ -n "$(git -c core.quotepath=off status --porcelain --untracked-files=all -- "${where[@]}")" ]
+}
+
 select_shell() {
 	local file shell=()
-	select_files '(\.(sh|bash)$|(^|/)\.mise/tasks/[^.]+$)'
+	select_files '(\.(sh|bash)$|(^|/)\.mise/tasks/[^.]+$|(^|/)bin/[^./]+$)'
 	for file in ${FILES[@]+"${FILES[@]}"}; do
 		case "$file" in
 			*.sh | *.bash) shell+=("$file") ;;

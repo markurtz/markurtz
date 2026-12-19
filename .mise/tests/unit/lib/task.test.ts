@@ -6,7 +6,7 @@
 // stops the task before it checks nothing, and --changed run from a project's folder lists that
 // project's own changes, by their path from there, and nothing outside it.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
+import { copyFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir, writeIn } from "@markurtz/testing/fs";
@@ -16,6 +16,7 @@ const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 const PROBE = [
   "set -euo pipefail",
   'source "$HELPERS"',
+  'if [ -n "${PROBE_ANY:-}" ]; then if any_changed; then echo yes; else echo no; fi; exit 0; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -82,6 +83,29 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     const run = probe("packages/tokens", { usage_changed: "true" });
     expect(run.code).toBe(0);
     expect(run.out).toBe("notes.md\n");
+  });
+
+  test("lists a new file not yet added, as the tests' own --changed does", () => {
+    const { dir, probe } = projectRepo();
+    writeIn(dir, "packages/tokens/new.md", "new\n");
+    const run = probe("packages/tokens", { usage_changed: "true" });
+    expect(run.out).toBe("new.md\n");
+  });
+
+  test("any_changed sees a deleted or new file of any kind, and only in its own folder", () => {
+    const { dir, probe } = projectRepo();
+    const changed = (cwd: string) =>
+      probe(cwd, { usage_changed: "true", PROBE_ANY: "1" }).out.trim();
+    expect(changed("packages/tokens")).toBe("no");
+    writeIn(dir, "packages/tokens/tsconfig.json", "{}\n");
+    expect(changed("packages/tokens")).toBe("yes");
+    rmSync(join(dir, "packages/tokens/tsconfig.json"));
+    rmSync(join(dir, "packages/tokens/notes.md"));
+    expect(changed("packages/tokens")).toBe("yes");
+    expect(probe("packages/tokens", { usage_changed: "true" }).out.trim()).toBe("");
+    writeIn(dir, "packages/tokens/notes.md", "notes\n");
+    writeIn(dir, "README.md", "root, changed\n");
+    expect(changed("packages/tokens")).toBe("no");
   });
 
   test("from the root, lists every change by its path from the root", () => {
