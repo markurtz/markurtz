@@ -92,21 +92,22 @@ const sameTags = (a: readonly string[], b: readonly string[]): boolean =>
  * (or puts back what one takes off), on the same pictures, the two cancel for those pictures, so
  * toggling a tag twice leaves nothing to write.
  *
+ * @param change The new change.
  * @returns The collected changes made smaller (none of their pictures left: to drop), and what is
  *   left of the new change, if anything.
  */
 export const cancelOut = (
   changes: readonly Change[],
-  made: Change,
+  change: Change,
 ): { readonly smaller: readonly Change[]; readonly made?: Change } => {
-  let targets = made.targets;
+  let targets = change.targets;
   const smaller: Change[] = [];
   for (const c of changes) {
     const opposite =
       c.source === "edit" &&
       !Object.keys(c.set).length &&
-      sameTags(c.add, made.remove) &&
-      sameTags(c.remove, made.add);
+      sameTags(c.add, change.remove) &&
+      sameTags(c.remove, change.add);
     if (!opposite) continue;
     const both = c.targets.filter((t) => targets.some((m) => sameRef(m.ref, t.ref)));
     if (!both.length) continue;
@@ -114,9 +115,12 @@ export const cancelOut = (
     const left = c.targets.filter((t) => !both.includes(t));
     smaller.push({ ...c, targets: left, title: tagTitle(c.add, c.remove, left.length) });
   }
-  if (targets === made.targets) return { smaller, made };
+  if (targets === change.targets) return { smaller, made: change };
   return targets.length
-    ? { smaller, made: { ...made, targets, title: tagTitle(made.add, made.remove, targets.length) } }
+    ? {
+        smaller,
+        made: { ...change, targets, title: tagTitle(change.add, change.remove, targets.length) },
+      }
     : { smaller };
 };
 

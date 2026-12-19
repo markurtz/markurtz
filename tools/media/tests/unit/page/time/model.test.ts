@@ -157,6 +157,44 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a second move keeps the first: each change holds the time and zone against the files", () => {
+    const zone = { kind: "zone" as const, zone: "-05:00", keep: "clock" as const };
+    const [first] = timeChanges(moveTimes(layOver([a], []), zone), zone);
+    expect(first?.set).toEqual({ zone: "-05:00" });
+    const shift = { kind: "shift" as const, ms: 3_600_000 };
+    const [second] = timeChanges(moveTimes(layOver([a], [first!]), shift), shift);
+    // The same id replaces the first, and still sets its zone.
+    expect(second).toMatchObject({
+      id: first?.id,
+      set: { taken: "2024-12-24 11:00:00", zone: "-05:00" },
+      targets: [{ was: { taken: "2024-12-24 10:00:00", zone: "-03:00" } }],
+    });
+    // Moved back to where the files are, it sets nothing.
+    const back = { kind: "shift" as const, ms: -3_600_000 };
+    const plainZone = { kind: "zone" as const, zone: "-03:00", keep: "clock" as const };
+    const [home] = timeChanges(moveTimes(layOver([a], [second!]), back), back);
+    const [unset] = timeChanges(moveTimes(layOver([a], [home!]), plainZone), plainZone);
+    expect(unset?.set).toEqual({});
+  });
+
+  test("a time typed with a T lays over as the files write it", () => {
+    const typed = { ...timeChanges([], { kind: "shift", ms: 0 }), length: 0 };
+    expect(typed).toHaveLength(0);
+    const change = {
+      id: "t",
+      title: "t",
+      set: { taken: "2024-12-24T09:30:00" },
+      add: [],
+      remove: [],
+      targets: [{ ref: { files: [a.id] }, was: {} }],
+      source: "edit" as const,
+    };
+    const [laid] = layOver([a], [change]);
+    expect(laid?.taken).toBe("2024-12-24 09:30:00");
+    expect(momentOf({ taken: laid?.taken, zone: "-03:00" })).toBe(Date.UTC(2024, 11, 24, 12, 30));
+    expect(momentOf({ taken: "soon", zone: "-03:00" })).toBeUndefined();
+  });
+
   test("a picture's camera", () => {
     expect(cameraOf(a)).toBe("Canon EOS R8 #9012");
     expect(cameraOf(cloudPicture(1))).toBe("Unknown camera");

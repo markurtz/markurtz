@@ -90,6 +90,12 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
     expect(store.get().changes.map((c) => c.title)).toEqual(["Time +1h: a.jpg", "Time +1h: b.jpg"]);
     expect(told).toEqual([{ text: "2 times in Changes." }]);
+    // Shifted back by as much, the files' times stand: the changes go.
+    fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
+      target: { value: "-1h" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
+    expect(store.get().changes).toEqual([]);
   });
 
   test("sets an exact time, the rest moving with the earliest", () => {

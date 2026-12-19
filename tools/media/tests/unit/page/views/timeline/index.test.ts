@@ -91,6 +91,11 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     fireEvent.pointerCancel(grip);
     expect(store.get().changes).toHaveLength(2);
     expect(dragMs(-91)).toBe(-1_800_000);
+    // Dragged back by as much, the files' times stand: the changes go.
+    fireEvent.pointerDown(grip, { clientY: 190, pointerId: 1 });
+    fireEvent.pointerMove(grip, { clientY: 100 });
+    fireEvent.pointerUp(grip);
+    expect(store.get().changes).toEqual([]);
   });
 
   test("Time opens the Time tool for the pictures picked", async () => {

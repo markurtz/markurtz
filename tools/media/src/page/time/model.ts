@@ -10,6 +10,7 @@
  * @module
  */
 
+import { parseStamp } from "../../meta/times.ts";
 import {
   instant,
   localAt,
@@ -65,7 +66,8 @@ export const parseLocal = (text: string): string | undefined => {
 /** A picture's moment in ms: its clock reading in its zone, or the reading alone as if UTC. */
 export const momentOf = (when: When): number | undefined => {
   if (!when.taken) return undefined;
-  return when.zone ? instant(when.taken, when.zone) : wallMs(when.taken);
+  const ms = when.zone ? instant(when.taken, when.zone) : wallMs(when.taken);
+  return Number.isFinite(ms) ? ms : undefined;
 };
 
 /** A clock reading for people: `24 Dec 10:00:00`, with its zone when known. */
@@ -137,14 +139,18 @@ export const opText = (op: TimeOp): string => {
 
 /**
  * The changes a time move makes: one a picture, as each picture's time moves to its own value,
- * so each can be dropped alone. A second move of the same picture replaces its first.
+ * so each can be dropped alone. A second move of the same picture replaces its first, so each
+ * holds the whole of where the picture's time and zone end up, set against the files: a zone set
+ * and then a shift both stay. One that ends where the files are sets nothing (to drop).
  */
 export const timeChanges = (moved: readonly Moved[], op: TimeOp): Change[] => {
   const title = opText(op);
   return moved.map((m) => {
     const set: Record<string, string> = {};
-    if (m.after.taken !== m.before.taken) set["taken"] = m.after.taken as string;
-    if (m.after.zone !== m.before.zone && m.after.zone) set["zone"] = m.after.zone;
+    const file = m.picture.facts;
+    const fileTaken = file.taken && (parseStamp(file.taken)?.local ?? file.taken);
+    if (m.after.taken && m.after.taken !== fileTaken) set["taken"] = m.after.taken;
+    if (m.after.zone && m.after.zone !== file.zone) set["zone"] = m.after.zone;
     return {
       id: `time:${keyOfPicture(m.picture)}`,
       title: `${title}: ${nameOf(m.picture)}`,
