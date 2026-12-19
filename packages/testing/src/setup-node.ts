@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Setup every Vitest project shares, with or without a page: the tag rule, the MSW server and a
-// git identity. The site's own setup (setup.ts) adds the page's.
+// git identity. The site's own setup (setup.ts) adds the page's. End-to-end tests, which reach the
+// real network, use setup-live.ts instead.
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { useGitIdentity } from "./git-identity";
