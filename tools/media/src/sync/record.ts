@@ -233,16 +233,6 @@ const some = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V
   value === undefined ? {} : ({ [key]: value } as { [P in K]: V });
 
 /**
- * A file's entry in the record.
- *
- * @param p The file.
- * @param n Its number.
- * @param made Its web copies: new ones, or the record's when nothing went up.
- * @param before The record's file before the run, if it had one.
- * @param mode How the file's tags join the record's.
- * @param item The kind of item it goes in, for its license.
- */
-/**
  * Whether a file held back from the site before goes live in this run: it now has alt text, and
  * the item itself isn't a draft.
  */
@@ -257,6 +247,16 @@ export const goesLive = (
   isShot(u.kind) &&
   Boolean(u.facts.alt ?? before.alt);
 
+/**
+ * A file's entry in the record.
+ *
+ * @param p The file.
+ * @param n Its number.
+ * @param made Its web copies: new ones, or the record's when nothing went up.
+ * @param before The record's file before the run, if it had one.
+ * @param mode How the file's tags join the record's.
+ * @param item The kind of item it goes in, for its license.
+ */
 export const entryFor = (
   p: Upload,
   n: number,

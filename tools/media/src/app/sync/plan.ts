@@ -101,6 +101,8 @@ export interface SyncLine {
    * number, or the client gallery photo's id. Names can repeat in an album; this can't.
    */
   readonly entry?: string;
+  /** Why it can't go in this Sync, such as "no alt text": listed unticked, and sent no further. */
+  readonly held?: readonly string[];
   /** Held back from the site before (it lacked alt text), and going live in this Sync. */
   readonly live?: true;
   /** A To write back line's cloud edits, in words, such as "alt for IMG_1.jpg". */
@@ -149,16 +151,24 @@ export interface AlbumSyncInput {
 /** Every step of a plan as a line, with its local file. */
 const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
   p.kind === "item"
-    ? p.diff.steps
-        .filter((s) => !IDLE.has(s.outcome))
-        .map((s): SyncLine =>
-          Object.assign(
-            { name: s.candidate?.name ?? "", outcome: s.outcome },
-            s.candidate ? { file: s.candidate.file } : {},
-            s.outcome === "renamed" && s.before ? { was: s.before.name } : {},
-            goesLive(s.candidate, s.before, p.record) ? { live: true as const } : {},
+    ? [
+        ...p.diff.steps
+          .filter((s) => !IDLE.has(s.outcome))
+          .map((s): SyncLine =>
+            Object.assign(
+              { name: s.candidate?.name ?? "", outcome: s.outcome },
+              s.candidate ? { file: s.candidate.file } : {},
+              s.outcome === "renamed" && s.before ? { was: s.before.name } : {},
+              goesLive(s.candidate, s.before, p.record) ? { live: true as const } : {},
+            ),
           ),
-        )
+        ...p.held.map((h): SyncLine => ({
+          name: h.name,
+          file: h.file,
+          outcome: h.outcome,
+          held: h.why,
+        })),
+      ]
     : p.gallerySteps
         .filter((s) => !IDLE.has(s.outcome))
         .map((s): SyncLine =>
@@ -273,6 +283,8 @@ export const planAlbum = async (
           ...(input.tagsMode === undefined ? {} : { tagsMode: input.tagsMode }),
           ...(input.allowGaps === undefined ? {} : { allowGaps: input.allowGaps }),
           ...(input.force === undefined ? {} : { force: input.force }),
+          // What can't go is listed apart, unticked, and the rest goes.
+          holdBlocked: true,
         },
         job,
       )

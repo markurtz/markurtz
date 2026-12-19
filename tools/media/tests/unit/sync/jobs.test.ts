@@ -299,6 +299,39 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
   });
 
+  test("holds back what can't go and sends the rest, when asked", async () => {
+    const d = join(scratch(), "Held");
+    mkdirSync(d);
+    await photo(d, "ok.jpg", good("2024:12:28 08:00:00"), { color: "#112233" });
+    await photo(
+      d,
+      "b.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      { color: "#654321" },
+    );
+    await photo(
+      d,
+      "c.jpg",
+      good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "who|Sam" }),
+      { color: "#abcdef" },
+    );
+    const to = "studio/albums/held";
+    putRecord(site, to, { kind: "album" });
+    const ran = await syncNow([d], { to, holdBlocked: true });
+    const plan = only(ran.plan);
+    expect(plan.held).toEqual([
+      { name: "b.jpg", file: join(d, "b.jpg"), outcome: "new", why: ["no alt text"] },
+      { name: "c.jpg", file: join(d, "c.jpg"), outcome: "new", why: ["no release for Sam"] },
+    ]);
+    expect(plan).not.toHaveProperty("blocked");
+    expect(plan).toMatchObject({ gaps: {}, unreleased: {}, counts: { new: 1 } });
+    expect(ran.results[0]).toMatchObject({ sent: 1 });
+    expect(record(to).files.map((f) => f.name)).toEqual(["ok.jpg"]);
+    // Gaps allowed, only the person with no release is held back.
+    const gapsToo = only(await planSync([d], { to, holdBlocked: true, allowGaps: true }));
+    expect(gapsToo.held.map((h) => h.name)).toEqual(["c.jpg"]);
+  });
+
   test(
     "a town's center comes from its name, else from the nearest town to the picture",
     { timeout: 60_000 },

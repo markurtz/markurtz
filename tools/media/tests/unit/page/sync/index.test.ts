@@ -258,7 +258,16 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     const dialog = await openSync();
     expect(within(dialog).getByText("Dev")).toBeTruthy();
     const list = (name: string) => within(dialog).getByRole("region", { name });
+    // What can't go is listed, unticked, with why, and can't be ticked.
+    const h = within(list("To send")).getByRole("checkbox", { name: /h\.jpg/ }) as HTMLInputElement;
+    expect([h.checked, h.disabled]).toEqual([false, true]);
+    expect(within(list("To send")).getByText("Blocked: no alt text")).toBeTruthy();
+    expect(within(list("To send")).getByText("1")).toBeTruthy();
     fireEvent.click(within(list("To update")).getByRole("checkbox", { name: /b\.jpg/ }));
+    // The tick shows at once, once, while it looks again.
+    const out = within(list("To update")).getAllByRole("checkbox", { name: /b\.jpg/ });
+    expect(out.map((c) => (c as HTMLInputElement).checked)).toEqual([false]);
+    expect(within(dialog).getByText("Looking again…").tagName).toBe("OUTPUT");
     await waitFor(() =>
       expect(asked()).toEqual({ album: ANT, leave: ["/pics/trip/b.jpg"], stay: [] }),
     );
@@ -271,6 +280,11 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
       (within(list("To update")).getAllByRole("checkbox")[0] as HTMLInputElement).checked,
     ).toBe(false);
     fireEvent.click(b);
+    // Ticked back at once, before the next look has it.
+    expect(
+      (within(list("To update")).getByRole("checkbox", { name: /b\.jpg/ }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
     await waitFor(() => expect(asked()).toEqual({ album: ANT, leave: [], stay: [] }));
     // A whole list out: the remove list's pictures stay on the site.
     fireEvent.click(within(list("To remove")).getAllByRole("checkbox")[0] as HTMLElement);

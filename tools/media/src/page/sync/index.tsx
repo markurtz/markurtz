@@ -137,9 +137,21 @@ const SyncList = (props: {
   readonly onTick: (lines: readonly SyncLine[], on: boolean) => void;
   /** To write back's lines that go anyway, by entry: the rest are held back. */
   readonly sending?: readonly string[];
+  /** Lines ticked back in, shown ticked until the next look has them. */
+  readonly back?: readonly SyncLine[];
 }) => {
-  const all = [...props.lines, ...props.off.map((o) => o.line)];
-  const on = new Set(props.sending ?? props.lines.map(keyOf));
+  // A tick shows at once: a line taken out shows unticked, one put back ticked, before the
+  // next look comes back; each line shows once.
+  const out = new Set(props.off.map((o) => keyOf(o.line)));
+  const listed = props.lines.filter((l) => !out.has(keyOf(l)));
+  const seen = new Set(listed.map(keyOf));
+  const going = [
+    ...listed.filter((l) => !l.held),
+    ...(props.back ?? []).filter((l) => !seen.has(keyOf(l))),
+  ];
+  const held = listed.filter((l) => l.held);
+  const all = [...going, ...props.off.map((o) => o.line)];
+  const on = new Set(props.sending ?? going.map(keyOf));
   const whole = all.length > 0 && all.every((l) => on.has(keyOf(l)));
   return (
     <section className="sync-list" aria-label={props.title}>
@@ -151,12 +163,12 @@ const SyncList = (props: {
             disabled={!all.length}
             onChange={(e) => props.onTick(all, e.target.checked)}
           />{" "}
-          <strong>{props.title}</strong> <small>{props.lines.length}</small>
+          <strong>{props.title}</strong> <small>{going.length}</small>
         </label>
       </header>
-      {all.length ? (
+      {all.length || held.length ? (
         <ul>
-          {all.map((l) => {
+          {[...all, ...held].map((l) => {
             const p = pictureOf(props.pictures, l);
             const thumb = p && pictureThumb(p);
             return (
@@ -164,7 +176,8 @@ const SyncList = (props: {
                 <label>
                   <input
                     type="checkbox"
-                    checked={on.has(keyOf(l))}
+                    checked={!l.held && on.has(keyOf(l))}
+                    disabled={l.held !== undefined}
                     onChange={(e) => props.onTick([l], e.target.checked)}
                   />
                   {thumb ? (
@@ -176,6 +189,7 @@ const SyncList = (props: {
                     {l.name}
                     {l.was && <small> was {l.was}</small>}
                     {l.live && <small> Held back before, now going live</small>}
+                    {l.held && <small className="sync-held"> Blocked: {l.held.join(", ")}</small>}
                     {l.edits && <small> {l.edits.join("; ")}</small>}
                   </span>
                   <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>
@@ -262,6 +276,8 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
   const media = useMedia();
   const pictures = media.data?.pictures ?? [];
   const [off, setOff] = useState<readonly Off[]>([]);
+  /** Lines ticked back in, by list, shown ticked until the next look has them. */
+  const [back, setBack] = useState<readonly Off[]>([]);
   const [tagsMode, setTagsMode] = useState<TagsMode>("add");
   const [allowGaps, setAllowGaps] = useState(false);
   const [force, setForce] = useState(false);
@@ -298,10 +314,12 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
       const rest = was.filter((e) => !these.includes(e));
       return on ? [...rest, ...these] : rest;
     });
-  const tick = (list: ListId) => (lines: readonly SyncLine[], on: boolean) =>
+  const tick = (list: ListId) => (lines: readonly SyncLine[], on: boolean) => {
+    const these = new Set(lines.map(keyOf));
+    const without = (was: readonly Off[]): Off[] => was.filter((o) => !these.has(keyOf(o.line)));
+    setBack((was) => [...without(was), ...(on ? off.filter((o) => these.has(keyOf(o.line))) : [])]);
     setOff((was) => {
-      const keys = new Set(lines.map(keyOf));
-      const rest = was.filter((o) => !keys.has(keyOf(o.line)));
+      const rest = without(was);
       if (on) return rest;
       return [
         ...rest,
@@ -312,8 +330,14 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
         })),
       ];
     });
+  };
   const sync = plan.data?.sync;
-  const total = sync ? sync.send.length + sync.update.length + sync.remove.length : 0;
+  // A look that has come back has every line ticked back in.
+  const looked = !plan.isPlaceholderData && settled === asked;
+  if (looked && back.length) setBack([]);
+  const total = sync
+    ? [...sync.send, ...sync.update].filter((l) => !l.held).length + sync.remove.length
+    : 0;
   const blocked = sync?.parts.some((p) => p.kind === "item" && p.blocked) === true;
   // Unchecked, nothing can go: no choices, and why in the album's own words.
   const unchecked = media.data?.unchecked;
@@ -411,6 +435,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
                 title={title}
                 lines={plan.data.sync[id]}
                 off={off.filter((o) => o.list === id)}
+                back={back.filter((o) => o.list === id).map((o) => o.line)}
                 pictures={pictures}
                 onTick={tick(id)}
               />
@@ -419,6 +444,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
           {plan.data.sync.parts.map((p) => (
             <Part key={p.path} part={p} />
           ))}
+          {!looked && <output className="muted">Looking again…</output>}
           <Confirm
             kept={plan.data}
             label={
@@ -426,7 +452,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
                 ? `Sync ${total} ${total === 1 ? "picture" : "pictures"}`
                 : "Bring the record up to date"
             }
-            disabled={blocked || plan.isPlaceholderData || settled !== asked}
+            disabled={blocked || !looked}
             onCancel={props.onClose}
             onDone={() => {
               refresh();

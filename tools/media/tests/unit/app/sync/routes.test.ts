@@ -129,6 +129,7 @@ interface Line {
   outcome: string;
   entry?: string;
   live?: true;
+  held?: string[];
 }
 
 interface SyncPreview extends Preview {
@@ -269,6 +270,34 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["a.jpg", undefined],
       ["b.jpg", true],
     ]);
+  });
+
+  test("lists what can't go apart, unticked, and sends the rest", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await photo(
+      d,
+      "c.jpg",
+      good("2024:12:28 11:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      {
+        color: "#333333",
+      },
+    );
+    await makeTrip(app, d);
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(shown.sync.send.map((l) => [l.name, l.held])).toEqual([
+      ["a.jpg", undefined],
+      ["b.jpg", undefined],
+      ["c.jpg", ["no alt text"]],
+    ]);
+    expect(shown.sync.parts[0]).not.toHaveProperty("blocked");
+    const done = await call<{ done: { sent: { sent: number }[] } }>(
+      app,
+      `/cloud/${shown.id}/run`,
+      {},
+    );
+    expect(done.done.sent[0]).toMatchObject({ sent: 2 });
+    expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
   });
 
   test("holds back a picture with cloud edits waiting, unless asked to send it anyway", async () => {

@@ -28,7 +28,10 @@ export const LOCAL: Local = {
 export const SYNC: AlbumSync = {
   album: ANT,
   host: "R2",
-  send: [{ name: "d.jpg", file: "/pics/trip/d.jpg", outcome: "new" }],
+  send: [
+    { name: "d.jpg", file: "/pics/trip/d.jpg", outcome: "new" },
+    { name: "h.jpg", file: "/pics/trip/h.jpg", outcome: "new", held: ["no alt text"] },
+  ],
   update: [
     { name: "b.jpg", file: "/pics/trip/b.jpg", outcome: "renamed", was: "old.jpg", live: true },
   ],

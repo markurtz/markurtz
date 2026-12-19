@@ -285,6 +285,20 @@ export interface SyncInput {
    * changed is repaired instead, so its web copies go up anew.
    */
   readonly force?: boolean;
+  /**
+   * Hold back each file that can't go (a person named with no release, or facts the site needs
+   * when gaps aren't allowed) and send the rest, instead of sending nothing. The app's Sync does.
+   */
+  readonly holdBlocked?: boolean;
+}
+
+/** A file held back from a run, and why: as the Sync preview lists it, unticked. */
+export interface Held {
+  readonly name: string;
+  readonly file: string;
+  readonly outcome: Outcome;
+  /** Why, such as "no alt text" or "no release for Alex". */
+  readonly why: readonly string[];
 }
 
 /** One step of a run as the app shows it: a file's outcome and number. */
@@ -312,6 +326,8 @@ export interface ItemPlan {
   /** The rule for pictures, and where it came from. */
   readonly rule: string;
   readonly steps: readonly StepView[];
+  /** Files held back for what they lack, when the run holds those back and sends the rest. */
+  readonly held: readonly Held[];
   readonly counts: Partial<Record<Outcome, number>>;
   /** How many of the folder's pictures the rule left out. */
   readonly leftOut: number;
@@ -525,26 +541,45 @@ const planItem = async (
       }),
     );
   const hosted = new Set(await storage.list(`${path}/`));
-  const diff: Diff<Upload> = diffItem(path, item, candidates, {
+  const whole: Diff<Upload> = diffItem(path, item, candidates, {
     version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
     force: input.force === true,
   });
-  const todo = diff.steps.filter((s) => changes(s.outcome));
-  const gaps: Record<string, string[]> = {};
-  for (const s of todo) {
+  const allGaps: Record<string, string[]> = {};
+  for (const s of whole.steps.filter((x) => changes(x.outcome))) {
     const g = gapsOf(s.candidate as Upload, s.before);
-    if (g.length) gaps[(s.candidate as Upload).name] = g;
+    if (g.length) allGaps[(s.candidate as Upload).name] = g;
   }
   // Every file that goes, changed or not, as its record will have it: tags set with catalog set
   // count too.
-  const unsigned: Record<string, string[]> = {};
-  for (const s of diff.steps) {
+  const allUnsigned: Record<string, string[]> = {};
+  for (const s of whole.steps) {
     const u = s.candidate as Upload | undefined;
     const who = u ? unreleasedIn(u, s.n, s.before, s.outcome === "same" ? "keep" : mode) : [];
-    if (who.length) unsigned[(u as Upload).name] = who;
+    if (who.length) allUnsigned[(u as Upload).name] = who;
   }
+  // Held back, when asked: a changed file that can't go stays out, and the rest go.
+  const held: Held[] = [];
+  if (input.holdBlocked === true)
+    for (const s of whole.steps) {
+      const u = s.candidate as Upload | undefined;
+      if (!u || !changes(s.outcome)) continue;
+      const why = [
+        ...(input.allowGaps === true ? [] : (allGaps[u.name] ?? []).map((g) => `no ${g}`)),
+        ...(allUnsigned[u.name] ?? []).map((w) => `no release for ${w}`),
+      ];
+      if (why.length) held.push({ name: u.name, file: u.file, outcome: s.outcome, why });
+    }
+  const out = new Set(held.map((h) => h.file));
+  const diff: Diff<Upload> = out.size
+    ? { ...whole, steps: whole.steps.filter((s) => !out.has((s.candidate as Upload)?.file)) }
+    : whole;
+  const going = (k: string) => !held.some((h) => h.name === k);
+  const gaps = Object.fromEntries(Object.entries(allGaps).filter(([k]) => going(k)));
+  const unsigned = Object.fromEntries(Object.entries(allUnsigned).filter(([k]) => going(k)));
+  const todo = diff.steps.filter((s) => changes(s.outcome));
   const newTags = learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
@@ -595,6 +630,7 @@ const planItem = async (
       byFolder.length === 1
         ? `${ruleText(first[1].rule)} (${first[1].from})`
         : byFolder.map(([at, r]) => `${ruleText(r.rule)} for ${at} (${r.from})`).join("; "),
+    held,
     steps: diff.steps.map((s) => ({
       outcome: s.outcome,
       n: s.n,
