@@ -22,6 +22,7 @@ import { createServer as createVite, searchForWorkspaceRoot } from "vite";
 import { Gazetteer } from "../meta/places.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
+import { busyWords, claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
 import { foldersOf, LOCAL_FILE, readLocal } from "./albums/local.ts";
@@ -74,6 +75,8 @@ export const launchOf = (args: readonly string[]): Launch => {
 /* v8 ignore start -- the launch itself; its parts are tested on their own */
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
+  // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
+  if (!(await claimPort(launch.port, thisMachine()))) process.exit(1);
   const key = randomBytes(24).toString("base64url");
   // The end-to-end test points the app at local settings of its own; only the real file is ever
   // moved from .env.
@@ -149,6 +152,12 @@ const main = async (): Promise<void> => {
     page: vite.middlewares,
   });
   server.on("request", getRequestListener(app.fetch));
+  // Taken in the moment since the check: the same words, not a stack trace.
+  server.once("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EADDRINUSE") throw error;
+    console.log(busyWords(launch.port, "other"));
+    process.exit(1);
+  });
   server.listen(launch.port, "127.0.0.1", () => {
     const url = `http://127.0.0.1:${launch.port}/?key=${key}`;
     console.log(`The media app${launch.dev ? " (dev)" : ""} is at ${url}\nStop it with Ctrl-C.`);
