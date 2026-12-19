@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/testing
 
-What every project's tests share: the test tags, the fake network, a git identity, temp folders, captured output and the Vitest config each project calls. It depends on no project here. It is private to this repository.
+What every project's tests share: the test tags, the fake network, a git identity, temp folders, captured output and the Vitest config each project calls. It imports no other project, but its Vitest config reads the repo's coverage targets (`.config/coverage.toml`, through `.mise/lib/coverage.ts`). It is private to this repository.
 
 ```ts
 // vitest.config.ts in an app, package or tool
