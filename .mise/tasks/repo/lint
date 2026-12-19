@@ -5,8 +5,8 @@
 #USAGE flag "--changed" help="Only files that differ from HEAD"
 #USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 #
-# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links
-# only; `test --int` checks external ones) and node:lint over the JavaScript and
+# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links in Markdown and MDX,
+# local only; `test --int` checks external ones) and node:lint over the JavaScript and
 # TypeScript helpers. Whole repo: typos, jactionlint, mise.lock, reuse, .github/settings.toml's shape and the CHANGELOG's section
 # order.
 set -euo pipefail
@@ -46,8 +46,10 @@ step settings node .mise/tasks/repo/lib/settings.ts check
 step "no client galleries" bash -c '! git ls-files --cached --others --exclude-standard | grep -E "(^|/)gallery\.ya?ml$"'
 step changelog node .mise/tasks/repo/lib/changelog.ts
 step "README tables" node .mise/tasks/repo/lib/readmes.ts --todo
-if [ -n "${markdown[*]:-}" ]; then
-	step links lychee --config .config/lychee.toml --offline --no-progress "${markdown[@]}"
+# Hosted posts are MDX: rumdl doesn't read it, but lychee checks their links.
+select_files '\.mdx?$'
+if [ -n "${FILES[*]:-}" ]; then
+	step links lychee --config .config/lychee.toml --offline --no-progress "${FILES[@]}"
 fi
 select_files '^(\.mise/(tasks|lib|tests)|\.github/tests)/.*\.[cm]?[jt]s$'
 if [ -n "${FILES[*]:-}" ]; then

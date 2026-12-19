@@ -20,6 +20,7 @@ const TOOLS: Record<string, Fake> = Object.fromEntries(
     "mise",
     "reuse",
     "node",
+    "pnpm",
     "lychee",
   ].map((name) => [name, {}]),
 );
