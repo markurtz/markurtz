@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Security: CodeQL (pull requests, main and Mondays), and the daily full-history
 # scans (`mise run scan`: gitleaks, mise audit, osv-scanner, zizmor), which run
-# even when main has not changed, since new advisories arrive every day. A daily
+# even when main has not changed, since new advisories arrive every day; a merge
+# to main scans every block in its own CI run, so it doesn't run them here too. A daily
 # finding fails the run and opens an issue; the code scanning alerts come from
 # ci.yml's scan jobs, which also run on pull requests, so a pull request's check
 # compares with main's the same configuration.
@@ -79,7 +80,8 @@ jobs:
 
   scans:
     name: Scans (full history)
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
+    # Daily and by hand only: each merge to main already scans every block (main.yml, ci.yml).
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -160,7 +162,7 @@ jobs:
 
   ci-failure-scans:
     name: CI failure (scans)
-    if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *'))
     needs: ["scans"]
     runs-on: ubuntu-latest
     timeout-minutes: 5
