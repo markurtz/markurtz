@@ -61,6 +61,7 @@
   align-items: center;
   min-width: 0;
   pointer-events: none;
+  container: tile-marks / inline-size;
 }
 
 .tile-marks > .waiting-marks {
@@ -74,6 +75,30 @@
 .tile-marks > .sync-badge {
   flex: none;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--palette-navy-950) 25%, transparent);
+}
+
+/* A small tile keeps its picture: the badge draws as a dot in its color, its word still read out. */
+@container tile-marks (max-width: 120px) {
+  .tile-marks > .sync-badge {
+    width: 12px;
+    height: 12px;
+    min-height: 0;
+    padding: 0;
+    border-width: 2px;
+    border-color: var(--color-surface);
+  }
+
+  .tile-marks > .sync-badge.pending {
+    background: var(--color-link);
+  }
+
+  .tile-marks > .sync-badge > .sync-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* Picked: an outline, and a check mark in the corner. */

@@ -34,7 +34,7 @@ export const Unplugged = () => {
       tell({
         text: "Moved the folder settings from .env.",
         ...(done.dropped.length
-          ? { more: `${done.dropped.length} not kept whole: see Warnings.` }
+          ? { more: `${done.dropped.length} not kept whole: see the album overview.` }
           : {}),
       });
     },

@@ -208,6 +208,19 @@ describe("the album overview", { tags: ["smoke"] }, () => {
     expect(within(panel()).getByText(/^1 of 7 shown/)).toBeTruthy();
   });
 
+  test("no album open: says so, with no counts and no Save all edits", async () => {
+    const away = {
+      ...(setChange([A], "title", "T") as Change),
+      id: "away",
+      album: "studio/albums/iceland",
+    };
+    const store = await open(null);
+    act(() => store.addChange(away));
+    expect(within(panel()).getByText("No album open.")).toBeTruthy();
+    expect(within(panel()).queryByText(/Click a row/)).toBeNull();
+    expect(within(panel()).queryByRole("button", { name: "Save all edits…" })).toBeNull();
+  });
+
   test("one picture in the album reads as one", async () => {
     win.routes["GET /albums/media"] = () => [
       200,

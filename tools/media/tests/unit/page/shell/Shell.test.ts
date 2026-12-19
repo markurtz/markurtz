@@ -332,7 +332,7 @@ describe("old folder settings waiting on a drive", { tags: ["smoke"] }, () => {
     expect(screen.getByText("The settings in those folders won't be moved.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Move without them" }));
     expect(await screen.findByText("Moved the folder settings from .env.")).toBeTruthy();
-    expect(screen.getByText("1 not kept whole: see Warnings.")).toBeTruthy();
+    expect(screen.getByText("1 not kept whole: see the album overview.")).toBeTruthy();
     await waitFor(() => expect(document.querySelector(".unplugged")).toBeNull());
   });
 

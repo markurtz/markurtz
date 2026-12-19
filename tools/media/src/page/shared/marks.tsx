@@ -106,7 +106,7 @@ export const SyncBadge = (props: {
   return (
     <>
       <span {...tip} className={`badge sync-badge ${props.marks.sync}`}>
-        {blocked ? "Blocked" : words}
+        <span className="sync-word">{blocked ? "Blocked" : words}</span>
       </span>
       {shown}
     </>

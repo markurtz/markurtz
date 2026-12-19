@@ -113,7 +113,10 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     const media = await json<{ pictures: { where: string }[] }>(`/albums/media?id=${ANT}`);
     expect(media.pictures.map((p) => p.where)).toEqual(["local", "cloud"]);
     expect(media).not.toHaveProperty("attention");
-    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Loading antarctica", state: "done" });
+    expect(ctx.jobs.list()[0]).toMatchObject({
+      title: "Loading Silence at the Bottom of the World",
+      state: "done",
+    });
     // What needed Mark when it was read shows in the list after.
     expect((await json<Rows>("/albums")).albums.find((r) => r.id === ANT)).toMatchObject({
       attention: 0,

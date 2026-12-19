@@ -71,6 +71,13 @@
   cursor: ns-resize;
   touch-action: none;
 }
+.tl-camera {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tl-grip:hover {
   border-color: var(--color-line-strong);
 }

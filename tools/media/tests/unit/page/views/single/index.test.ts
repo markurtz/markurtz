@@ -81,9 +81,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     // A copy that won't load shows the placeholder, named, in place of a broken picture.
     fireEvent.error(document.querySelector(".single-picture img") as HTMLImageElement);
     expect(
-      within(document.querySelector(".single-picture") as HTMLElement).getByText(
-        "No preview",
-      ),
+      within(document.querySelector(".single-picture") as HTMLElement).getByText("No preview"),
     ).toBeTruthy();
   });
 

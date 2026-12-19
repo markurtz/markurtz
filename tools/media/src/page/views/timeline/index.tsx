@@ -213,7 +213,7 @@ export const TimelineView = () => {
                   onPointerUp={letGo}
                   onPointerCancel={() => setDrag(undefined)}
                 >
-                  {camera}
+                  <span className="tl-camera">{camera}</span>
                   {moving && (
                     <small>{dragMs(drag.dy) ? shiftText(dragMs(drag.dy)) : "no shift"}</small>
                   )}

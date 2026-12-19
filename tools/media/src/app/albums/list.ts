@@ -64,6 +64,12 @@ export const titleOf = (path: string, own?: string): string => {
   return typeof title === "string" && title.trim() ? title.trim() : item.slug;
 };
 
+/** An album's title for its jobs: a client gallery's name, else the item's title. */
+export const albumTitleOf = (path: string): string => {
+  const item = itemOf(path);
+  return item.kind === "gallery" ? item.slug : titleOf(path);
+};
+
 /** Whether a record's file has a picture to show: a photo, a film's poster or a PDF's cover. */
 const isPicture = (f: MediaRecord["files"][number]): boolean => f.kind !== "file";
 

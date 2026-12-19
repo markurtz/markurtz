@@ -198,6 +198,13 @@ export const AlbumOverview = (props: { readonly onFix: OnFix }) => {
   }, [shown, changes, album, duplicates]);
   const parts = useMemo(() => partsOf(shown), [shown]);
   const notes = useAlbumNotes();
+  if (album === undefined)
+    return (
+      <section className="in-view" aria-label="Album overview">
+        <h2 className="column-title">Album overview</h2>
+        <p className="muted">No album open.</p>
+      </section>
+    );
   const all = media.data?.pictures.length ?? 0;
   return (
     <section className="in-view" aria-label="Album overview">

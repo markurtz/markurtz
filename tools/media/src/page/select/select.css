@@ -88,8 +88,11 @@
   .quick-filters > .count[data-all] {
     display: none;
   }
+}
 
-  /* The short name shows; the full one is still read out. */
+/* A middle of medium width or less: the short names show, so a filter's count still fits on the
+ * line; the full one is still read out. */
+@container middle-bar (max-width: 880px) {
   .quick .quick-short {
     display: inline;
   }

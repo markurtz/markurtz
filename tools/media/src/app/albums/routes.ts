@@ -18,7 +18,7 @@ import { readableRecords } from "../../catalog/records.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
-import { type Cloud, listAlbums, showAlbum, treeOf } from "./list.ts";
+import { albumTitleOf, type Cloud, listAlbums, showAlbum, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
@@ -94,7 +94,7 @@ export const albumApiOf = (ctx: AppContext) => {
       const local = readLocal(ctx.localFile);
       const counts = attentionNow();
       const { attention: needs, ...media } = await ctx.jobs.run(
-        `Loading ${album.slice(album.lastIndexOf("/") + 1)}`,
+        `Loading ${albumTitleOf(album)}`,
         (job) =>
           albumMedia(
             ctx.scanner,

@@ -16,7 +16,7 @@ useWindow();
 describe("empty", { tags: ["smoke"] }, () => {
   test("no album open: choose one", async () => {
     await open(null);
-    expect((await screen.findAllByText("No album open.")).length).toBe(2);
+    expect((await screen.findAllByText("No album open.")).length).toBe(3);
   });
 
   test("an album with no folder: Add a folder, from the Mac's picker", async () => {
