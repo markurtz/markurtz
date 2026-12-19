@@ -99,6 +99,14 @@ if [ -n "${usage_paths+set}" ]; then
 	paths=(-- ${full[@]+"${full[@]}"})
 fi
 
+# Every TypeScript project's setup installs the one shared workspace (//:node:setup): the first
+# does it, and the rest see its mark and skip it, so one setup runs pnpm once.
+if [ "$verb" = setup ]; then
+	NODE_SETUP_ONCE="${TMPDIR:-/tmp}/markurtz-node-setup.$$"
+	export NODE_SETUP_ONCE
+	trap 'rm -f "$NODE_SETUP_ONCE"' EXIT
+fi
+
 status=0
 # Servers run side by side, each in the foreground until stopped; stopping this stops them all.
 if [ "$verb" = serve ]; then
