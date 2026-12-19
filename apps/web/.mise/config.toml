@@ -12,10 +12,10 @@ extends = "ts:format"
 [tasks.scan]
 extends = "ts:scan"
 
-# The shared lint, then every color from the brand tokens.
+# The shared lint, then every color from the brand tokens. Both run, and either failing fails it.
 [tasks.lint]
 extends = "ts:lint"
-run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "node .mise/lib/colors.ts"]
+run = 'status=0; bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh" || status=1; bash .mise/lib/lint.sh || status=1; exit $status'
 
 [tasks.clean]
 extends = "ts:clean"
