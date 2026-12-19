@@ -73,8 +73,11 @@ export const SourceMark = (props: {
   readonly source: Source;
   readonly reason?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
+  /** For a picture only the site has: its values come from the site, not a file. */
+  readonly site?: boolean | undefined;
 }) => {
-  const words = `${SOURCE_WORDS[props.source]}${props.reason ? `: ${props.reason}` : ""}`;
+  const said = props.site && props.source === "file" ? "From the site" : SOURCE_WORDS[props.source];
+  const words = `${said}${props.reason ? `: ${props.reason}` : ""}`;
   return props.onOpen ? (
     <button
       type="button"

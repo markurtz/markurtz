@@ -10,15 +10,15 @@
  */
 
 import { createContext, useContext } from "react";
-import type { Change, CloudPreview, JobView, Previewed } from "../api.ts";
+import type { CloudPreview, JobView, Previewed } from "../api.ts";
 import type { Toast } from "../shared/Overlays.tsx";
 
 /** The shell's services. */
 export interface ShellServices {
   /** Opens the one review for a previewed write. */
   readonly review: (preview: Previewed) => void;
-  /** Opens the review of a cloud edit; `sent`, the changes it came from, leave once written. */
-  readonly cloud: (preview: CloudPreview, sent?: readonly Change[]) => void;
+  /** Opens the confirmation of a site edit, such as an undo from History. */
+  readonly cloud: (preview: CloudPreview) => void;
   /** Says something in a toast at the foot. */
   readonly tell: (toast: Omit<Toast, "id">) => void;
   /** The jobs running and lately done, newest first. */

@@ -31,7 +31,7 @@ import {
   useState,
 } from "react";
 import type { Change, Picture } from "../../api.ts";
-import { ReviewChanges, useCollect, useKept } from "../../changes/index.tsx";
+import { SaveEdits, useCollect, useKept } from "../../changes/index.tsx";
 import {
   type Applied,
   applied,
@@ -454,7 +454,7 @@ export const TableView = () => {
         <button type="button" className="btn btn--sm" aria-keyshortcuts="Meta+D" onClick={fillDown}>
           Fill down
         </button>
-        <ReviewChanges />
+        <SaveEdits />
       </div>
       <div className="table-scroll">
         {/* The table takes the keys and pastes while no cell is being edited. */}

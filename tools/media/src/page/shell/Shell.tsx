@@ -3,11 +3,11 @@
 
 /**
  * The window, around one album: the top bar; on the left the album (folded, a rail); in the
- * middle its pictures in one of five views; on the right the pictures picked, or what is in view
- * when none is. Nothing runs along the foot. Every part folds and is remembered, `[` and `]`
- * folding the sides, and the side columns' inner edges drag to resize them. The shell also keeps
- * the one review of a write to files, the one of a cloud edit, and the toasts, lent to every part
- * through {@link ShellContext}.
+ * middle its pictures in one of five views; on the right the pictures selected, or the album
+ * overview when none are. Nothing runs along the foot. Every part folds and is remembered, `[`
+ * and `]` folding the sides, and the side columns' inner edges drag to resize them. The shell keeps
+ * the one review of a write to files, the one of a cloud edit, and the toasts, lent to every
+ * part through {@link ShellContext}.
  *
  * @module
  */
@@ -17,17 +17,15 @@ import { AlbumColumn, AlbumRail } from "../album/index.tsx";
 import {
   answer,
   api,
-  type Change,
   type CloudPreview,
   type Previewed,
   useMode,
   useNews,
   type Written,
 } from "../api.ts";
-import { ChangesKeeper, useCloudChanges } from "../changes/index.tsx";
-import { CloudReview, Keepers, PaintBar, PendingParts } from "../dock/index.tsx";
-import { InView } from "../inview/index.tsx";
-import { SelectionPanel } from "../panel/index.tsx";
+import { ChangesKeeper } from "../changes/index.tsx";
+import { CloudReview, Keepers } from "../dock/index.tsx";
+import { RightColumn } from "../panel/index.tsx";
 import { SelectionBar } from "../select/index.tsx";
 import { Empty } from "../shared/Empty.tsx";
 import { Help, Skeleton, Toasts, useToasts } from "../shared/Overlays.tsx";
@@ -35,6 +33,7 @@ import { Review } from "../shared/Review.tsx";
 import { isFiltered } from "../filters/facets.ts";
 import { useMedia, useShown } from "../store/media.ts";
 import { useFold, useStore, type ViewName } from "../store/store.ts";
+import { PaintBar } from "../tags/index.tsx";
 import { GalleryView } from "../views/gallery/index.tsx";
 import { MapView } from "../views/map/index.tsx";
 import { SingleView } from "../views/single/index.tsx";
@@ -90,12 +89,6 @@ const Middle = () => {
   return <View />;
 };
 
-/** The right column: the pictures picked, or what is in view. */
-const Right = () => {
-  const [picked] = useStore((s) => s.selected.size > 0);
-  return picked ? <SelectionPanel /> : <InView />;
-};
-
 export const Shell = () => {
   const jobs = useNews();
   const dev = useMode().data?.dev === true;
@@ -104,11 +97,10 @@ export const Shell = () => {
   const [right, foldRight] = useFold("shell.right");
   const columns = useColumns(left, right);
   const [review, setReview] = useState<Previewed>();
-  const [cloud, setCloud] = useState<{ preview: CloudPreview; sent?: readonly Change[] }>();
+  const [cloud, setCloud] = useState<CloudPreview>();
   const [help, setHelp] = useState(false);
   const [writes, setWrites] = useState(0);
   const toasts = useToasts();
-  const { taken } = useCloudChanges();
   const onHelp = useCallback(() => setHelp(true), []);
   useShellKeys(store, review !== undefined || help, onHelp);
   /** Previews undoing a write, from its toast: the review shows what it would put back. */
@@ -138,8 +130,7 @@ export const Shell = () => {
   const services = useMemo(
     () => ({
       review: setReview,
-      cloud: (preview: CloudPreview, sent?: readonly Change[]) =>
-        setCloud(sent ? { preview, sent } : { preview }),
+      cloud: setCloud,
       tell: toasts.push,
       jobs,
       writes,
@@ -194,8 +185,7 @@ export const Shell = () => {
             {right && <Resizer side="right" {...columns.right} />}
             {right && (
               <div className="side-body">
-                <Right />
-                <PendingParts />
+                <RightColumn />
               </div>
             )}
           </aside>
@@ -210,17 +200,7 @@ export const Shell = () => {
           onWritten={written}
         />
       )}
-      {cloud && (
-        <CloudReview
-          key={cloud.preview.id}
-          preview={cloud.preview}
-          onClose={() => setCloud(undefined)}
-          onWritten={() => {
-            // The changes it was sent leave the list, for the pictures it wrote; the rest stay.
-            if (cloud.sent) taken(cloud.sent);
-          }}
-        />
-      )}
+      {cloud && <CloudReview key={cloud.id} preview={cloud} onClose={() => setCloud(undefined)} />}
       <Toasts toasts={toasts.toasts} onDismiss={toasts.dismiss} />
       <ChangesKeeper />
     </ShellContext.Provider>

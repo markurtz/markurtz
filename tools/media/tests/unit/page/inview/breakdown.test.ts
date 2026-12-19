@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// What the pictures in view hold, counted, and what needs a look.
+// What the pictures in view hold, counted, the pictures with none last.
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../src/app/albums/types.ts";
-import { needsOf, partsOf } from "../../../../src/page/inview/breakdown.ts";
-import { ANT, change, TRIP_MEDIA } from "../../../helpers/page.ts";
+import { partsOf } from "../../../../src/page/inview/breakdown.ts";
+import { ANT, TRIP_MEDIA } from "../../../helpers/page.ts";
 
 /** The trip's pictures, some tagged and placed, one with files that disagree. */
 const pictures = structuredClone(TRIP_MEDIA.pictures) as Picture[];
@@ -34,57 +34,36 @@ const counts = (key: string) =>
     ?.lines.map((l) => [l.words, l.ids.length]);
 
 describe("the breakdown", { tags: ["sanity"] }, () => {
-  test("tags count each picture under each of its tags, with None for no tag, most first", () => {
+  test("tags count each picture under each of its tags, most first, with None last", () => {
     expect(counts("who")).toEqual([
-      ["None", 5],
       ["Ana", 2],
       ["Lee", 1],
+      ["None", 5],
     ]);
-    expect(partsOf(pictures)[0]?.lines[1]?.title).toBe("Family › Ana");
+    expect(partsOf(pictures)[0]?.lines[0]?.title).toBe("Family › Ana");
     expect(counts("what")).toEqual([
       ["penguin", 6],
       ["Ice", 1],
     ]);
     expect(counts("scene")).toEqual([
-      ["None", 6],
       ["Ice", 1],
+      ["None", 6],
     ]);
   });
 
-  test("places, cameras, days in time order with No time last, and where", () => {
+  test("places, cameras, days in time order with the pictures with none last", () => {
     expect(counts("place")).toEqual([
-      ["No place", 3],
       ["Ushuaia", 2],
       ["Chile", 1],
       ["Tierra del Fuego", 1],
+      ["No place", 3],
     ]);
     expect(counts("camera")).toEqual([
-      ["Not known", 5],
       ["EOS R8", 1],
       ["123456", 1],
+      ["Not known", 5],
     ]);
     expect(counts("day")?.map(([, n]) => n)).toEqual([4, 2, 1]);
     expect(counts("day")?.at(-1)?.[0]).toBe("No time");
-    expect(counts("where")).toEqual([
-      ["Local only", 4],
-      ["Cloud and local", 2],
-      ["Site only", 1],
-    ]);
-  });
-});
-
-describe("needs you", { tags: ["sanity"] }, () => {
-  test("each kind with its pictures; kinds with none are left out", () => {
-    const suggestion = { ...change("s"), source: "suggestion" as const };
-    expect(needsOf(pictures, ANT, [suggestion]).map((l) => [l.words, l.ids.length])).toEqual([
-      ["Suggestions to check", 1],
-      ["Blocked from the site", 1],
-      ["No place", 3],
-      ["No time", 1],
-      ["No alt text", 5],
-      ["No original, or no export", 1],
-      ["Files that disagree", 1],
-    ]);
-    expect(needsOf([], ANT, [])).toEqual([]);
   });
 });

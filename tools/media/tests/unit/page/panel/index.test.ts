@@ -8,6 +8,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { setChange } from "../../../../src/page/changes/model.ts";
+import { daysText } from "../../../../src/page/panel/index.tsx";
 import {
   nothingTakes,
   openKept,
@@ -24,9 +25,11 @@ useSettledSaves();
 const [A, B] = TRIP_MEDIA.pictures as [Picture, Picture];
 
 /** The panel. */
-const panel = (): HTMLElement => screen.getByRole("complementary", { name: "Picked" });
+const panel = (): HTMLElement => screen.getByRole("complementary", { name: "Selected" });
 
 /** A box in the panel by its name. */
+const section = (title: string) =>
+  within(within(panel()).getByRole("heading", { name: title }).closest("section") as HTMLElement);
 const box = (name: string): HTMLInputElement =>
   within(panel()).getByRole(name === "Release" ? "combobox" : "textbox", {
     name,
@@ -49,6 +52,24 @@ const withA = (more: Partial<Stack>): void => {
   ];
 };
 
+describe("the days pictures were taken", { tags: ["sanity"] }, () => {
+  test("none, one, or a span from the first to the last", () => {
+    expect(daysText([{ ...A, day: "" }])).toBe("");
+    expect(
+      daysText([
+        { ...A, day: "2024-12-28" },
+        { ...B, day: "2024-12-28" },
+      ] as Picture[]),
+    ).toMatch(/2024/);
+    expect(
+      daysText([
+        { ...B, day: "2025-01-03" },
+        { ...A, day: "2024-12-28" },
+      ] as Picture[]),
+    ).toBe("2 days, Dec 28 to Jan 3");
+  });
+});
+
 describe("one picture", { tags: ["smoke"] }, () => {
   test("shows its values, status, files and camera", async () => {
     withChanges();
@@ -63,7 +84,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("a.jpg"));
     expect(box("Alt text").value).toBe("A penguin");
     expect(box("Title").value).toBe("Title of a.jpg");
-    expect(within(panel()).getByText("Public")).toBeTruthy();
+    expect(within(panel()).getAllByText("Public").length).toBeGreaterThan(0);
     expect(within(panel()).getByText("a.CR3")).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "EOS R8" })).toBeTruthy();
     expect(within(panel()).getByText("RF 24-105")).toBeTruthy();
@@ -71,16 +92,26 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(within(panel()).getAllByTitle("From the file").length).toBeGreaterThan(10);
   });
 
+  test("a picture only the site has says its values come from the site", async () => {
+    withChanges();
+    await openKept();
+    fireEvent.click(tile("IMG_9.jpg"));
+    expect(within(panel()).queryAllByTitle("From the file")).toHaveLength(0);
+    const marks = within(panel()).getAllByRole("button", { name: "From the site" });
+    fireEvent.click(marks[0] as HTMLElement);
+    expect(within(panel()).getByText("From the site", { selector: "strong" })).toBeTruthy();
+  });
+
   test("opens the place and time tools for the pictures picked", async () => {
     withChanges();
     await openKept();
     fireEvent.click(tile("a.jpg"));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Place…" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Change place" }));
     const place = await screen.findByRole("dialog", { name: "Place for a.jpg" });
     expect(within(place).getByLabelText("Town or coordinates")).toBeTruthy();
     fireEvent.click(within(place).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Time…" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Change time" }));
     const time = await screen.findByRole("dialog", { name: "Time for a.jpg" });
     fireEvent.click(within(time).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -93,10 +124,10 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(box("Town").value).toBe("Ushuaia");
     expect(box("Taken").value).toBe("2024-12-28 12:00:00");
     expect(within(panel()).getAllByText("Site only")).toHaveLength(2);
+    expect(within(panel()).getByText("On the site, with no file on this Mac.")).toBeTruthy();
     expect(within(panel()).queryByText("Files")).toBeNull();
-    expect(within(panel()).getByText("Public")).toBeTruthy();
-    // Its Cloud section arranges it on the site.
-    const heading = within(panel()).getByRole("heading", { name: "Cloud" });
+    // Its On the site section arranges it there.
+    const heading = within(panel()).getByRole("heading", { name: "On the site" });
     const cloud = within(heading.closest("section") as HTMLElement);
     expect(cloud.getByRole("button", { name: "Put first" })).toBeTruthy();
     expect(cloud.getByRole("button", { name: "Remove from the album" })).toBeTruthy();
@@ -107,7 +138,10 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
-    expect(within(panel()).getByText("No item or gallery takes it.")).toBeTruthy();
+    expect(within(panel()).getAllByText("Not included").length).toBeGreaterThan(0);
+    expect(
+      within(panel()).getByText("The folder's Include setting or an exclude leaves it out."),
+    ).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 
@@ -225,23 +259,28 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(store.get().changes.flatMap((c) => c.add)).toEqual(["who|Family|Ana", "who|Cy"]);
   });
 
-  test("warns of a picture alone, files that disagree, and a value changed since", async () => {
+  test("needs attention: a picture alone, files that disagree, and a value changed since", async () => {
     const edit = setChange([A], "alt", "A seal") as Change;
     withChanges({
       changes: [{ ...edit, targets: [{ ...edit.targets[0], was: { alt: "Old" } } as never] }],
     });
     withA({ alone: "a RAW with no export", disagree: ["title"] });
-    await openKept();
+    const store = await openKept();
     fireEvent.click(tile("a.jpg"));
-    expect(within(panel()).getByText("A RAW with no export")).toBeTruthy();
+    const needs = within(panel()).getByRole("list", { name: "Needs attention" });
+    expect(within(needs).getByText("Missing original or export")).toBeTruthy();
+    expect(within(needs).getByText("A RAW with no export")).toBeTruthy();
+    expect(within(needs).getByText("Files that disagree")).toBeTruthy();
+    expect(within(needs).getByText("Title")).toBeTruthy();
+    const since = await within(panel()).findByRole("list", { name: "Changed in the files" });
     expect(
-      within(panel()).getByText("The RAW's Lightroom sidecar says otherwise about title."),
+      within(since).getByText("Alt text changed in the file since you edited it"),
     ).toBeTruthy();
     expect(
-      await within(panel()).findByText(
-        "a.jpg: Alt text changed since it was edited, from Old to A penguin.",
-      ),
+      within(since).getByText("File now: A penguin. Saving writes your edit over it."),
     ).toBeTruthy();
+    fireEvent.click(within(since).getByRole("button", { name: "Use the file's" }));
+    expect(store.get().changes).toEqual([]);
   });
 });
 
@@ -259,15 +298,17 @@ describe("writing what the panel collected", { tags: ["smoke"] }, () => {
     expect(store.get().view).toBe("gallery");
     fireEvent.click(tile("a.jpg"));
     type("Alt text", "A seal");
-    fireEvent.click(
-      within(document.querySelector(".pending-buttons") as HTMLElement).getByRole("button", {
-        name: /^Unsaved edits/,
-      }),
-    );
-    const listed = screen.getByRole("region", { name: "Changes" });
-    expect(within(listed).getByRole("heading", { name: /^Alt/ })).toBeTruthy();
-    fireEvent.click(within(listed).getByRole("button", { name: "Review changes" }));
-    expect(await screen.findByRole("dialog", { name: "Changes to 1 picture" })).toBeTruthy();
+    const listed = within(panel()).getByRole("list", { name: "Unsaved edits" });
+    expect(within(listed).getByText("Alt text")).toBeTruthy();
+    expect(within(listed).getByText("A penguin")).toBeTruthy();
+    expect(within(listed).getByText("A seal")).toBeTruthy();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Save edits…" }));
+    const confirm = await screen.findByRole("dialog", { name: "Edits to 1 picture" });
+    expect(
+      within(confirm).getByText(
+        "Writes into the original files on this Mac. You can undo it from History.",
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -348,8 +389,16 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     // Leaving a Mixed box empty changes nothing.
     fireEvent.blur(box("Title"));
     expect(store.get().changes).toEqual([]);
-    const mixedOf = (name: string): HTMLElement =>
-      within(box(name).closest(".field") as HTMLElement).getByRole("list", { name: "Mixed" });
+    const mixedOf = (name: string): HTMLElement => {
+      const field = within(box(name).closest(".field") as HTMLElement);
+      const shown = field.queryByRole("list", { name: "Values" });
+      if (shown) return shown;
+      fireEvent.click(field.getByRole("button", { name: "Show values" }));
+      return field.getByRole("list", { name: "Values" });
+    };
+    expect(
+      within(box("Title").closest(".field") as HTMLElement).getByText("2 values"),
+    ).toBeTruthy();
     const mixed = mixedOf("Title");
     expect(within(mixed).getByText("Title of a.jpg")).toBeTruthy();
     expect(within(panel()).getByRole("combobox", { name: "Release" })).toBeTruthy();
@@ -357,12 +406,18 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     expect(within(panel()).queryByRole("button", { name: "From the file" })).toBeNull();
     type("Title", "Ice");
     expect(store.get().changes.map((c) => c.title)).toEqual(["Title: Ice for 2 pictures"]);
-    expect(within(panel()).getByText("Cloud and local, Public")).toBeTruthy();
-    expect(within(panel()).getByText("Cloud and local, Edited")).toBeTruthy();
+    const sync = within(
+      within(panel()).getByRole("heading", { name: "Sync" }).closest("section") as HTMLElement,
+    );
+    expect(sync.getByText("Public")).toBeTruthy();
+    expect(sync.getByText("Edited")).toBeTruthy();
     // A tag some have can go on the rest.
     addTag("who › Ana");
     fireEvent.click(tile("c.jpg"), { metaKey: true });
-    const partial = within(panel()).getByText("2 of 3").closest("button") as HTMLElement;
+    const tags = within(
+      within(panel()).getByRole("heading", { name: "Tags" }).closest("section") as HTMLElement,
+    );
+    const partial = tags.getByText("2 of 3").closest("button") as HTMLElement;
     fireEvent.click(partial);
     expect(store.get().changes.at(-1)?.add).toEqual(["who|Ana"]);
     // A Mixed value picks the pictures that have it.
@@ -374,8 +429,107 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     withChanges();
     const store = await openKept();
     fireEvent.click(tile("a.jpg"));
-    expect(screen.queryByRole("complementary", { name: "Picked" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Selected" })).toBeTruthy();
     act(() => store.select([`${ANT}#none`]));
-    expect(screen.queryByRole("complementary", { name: "Picked" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Selected" })).toBeNull();
+  });
+});
+
+describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, () => {
+  test("lists each edit before and after, undoes one, and discards the rest", async () => {
+    withChanges();
+    const store = await openKept();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    type("Title", "Ice");
+    type("Caption", "Sea ice");
+    const listed = within(panel()).getByRole("list", { name: "Unsaved edits" });
+    expect(within(listed).getAllByText("2 pictures")).toHaveLength(2);
+    expect(within(listed).getAllByText("Mixed").length).toBeGreaterThan(0);
+    fireEvent.click(within(listed).getByRole("button", { name: "Undo title edit" }));
+    expect(store.get().changes.map((c) => c.title)).toEqual(["Caption: Sea ice for 2 pictures"]);
+    // Undone for one picture, the edit stays for the other.
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Undo caption edit" }));
+    expect(store.get().changes[0]?.targets).toHaveLength(1);
+    fireEvent.click(tile("b.jpg"));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
+    expect(store.get().changes).toEqual([]);
+  });
+
+  test("Discard of more than one edit asks first, saying how many go", async () => {
+    withChanges();
+    const store = await openKept();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    type("Title", "Ice");
+    type("Caption", "Sea ice");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
+    const asked = screen.getByRole("dialog", { name: "Discard edits" });
+    expect(
+      within(asked).getByText("2 unsaved edits to 2 pictures go, and can't be brought back."),
+    ).toBeTruthy();
+    fireEvent.click(within(asked).getByRole("button", { name: "Keep them" }));
+    expect(store.get().changes).toHaveLength(2);
+    // Esc keeps them too.
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
+    fireEvent(screen.getByRole("dialog", { name: "Discard edits" }), new Event("close"));
+    expect(screen.queryByRole("dialog", { name: "Discard edits" })).toBeNull();
+    expect(store.get().changes).toHaveLength(2);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Discard edits" })).getByRole("button", {
+        name: "Discard 2 edits",
+      }),
+    );
+    expect(store.get().changes).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: "Discard edits" })).toBeNull();
+  });
+
+  test("a suggestion says where it came from; Accept makes it an unsaved edit", async () => {
+    const suggestion = setChange([A], "zone", "-03:00", {
+      source: "suggestion",
+      reason: "your location history",
+    }) as Change;
+    withChanges({ changes: [suggestion] });
+    await openKept();
+    fireEvent.click(tile("a.jpg"));
+    const listed = await within(panel()).findByRole("list", { name: "Suggestions" });
+    expect(within(listed).getByText("Time: -03:00")).toBeTruthy();
+    fireEvent.click(within(listed).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(server.kept.verdicts).toEqual({ [suggestion.id]: "accepted" }));
+    expect(within(panel()).queryByRole("list", { name: "Suggestions" })).toBeNull();
+    expect(within(panel()).getByRole("list", { name: "Unsaved edits" })).toBeTruthy();
+    // With many selected, it says how many it is for.
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    expect(within(panel()).getByText("1 picture")).toBeTruthy();
+  });
+
+  test("many selected: place and time in one line each, with their values on asking", async () => {
+    withChanges();
+    const store = await openKept();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
+    fireEvent.click(tile("f.jpg"), { metaKey: true });
+    expect(section("Place").getByText("None on the map, 1 named place, 3 missing")).toBeTruthy();
+    // A picture with a point on the map counts as placed, with a town or without.
+    const a = TRIP_MEDIA.pictures.find((p) => p.id.endsWith("/a.jpg")) as Picture;
+    act(() => {
+      store.addChange(setChange([a as never], "lat", "-64.8") as Change);
+      store.addChange(setChange([a as never], "lon", "-62.5") as Change);
+    });
+    expect(section("Place").getByText("1 on the map, 1 named place, 2 missing")).toBeTruthy();
+    act(() => store.clearChanges());
+    expect(section("Time").getByText(/Dec 28, 2024 · 3 with no zone$/)).toBeTruthy();
+    expect(section("Time").queryByRole("textbox", { name: "Taken" })).toBeNull();
+    const show = section("Time").getAllByRole("button", { name: "Show values" })[0] as HTMLElement;
+    fireEvent.click(show);
+    expect(section("Time").getByRole("list", { name: "Values" })).toBeTruthy();
+    fireEvent.click(section("Time").getByRole("button", { name: "Hide values" }));
+    expect(section("Time").queryByRole("list", { name: "Values" })).toBeNull();
+    // Across days, the first and the last; with one zone, it says it.
+    fireEvent.click(tile("d.jpg"), { metaKey: true });
+    fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
+    expect(section("Time").getByText("2 days, Dec 28 to Dec 29 · 3 with no zone")).toBeTruthy();
   });
 });

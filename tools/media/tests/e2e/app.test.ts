@@ -145,7 +145,8 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await page.goto(url);
     await openBlocked(page, TRIP_TITLE);
     await page.locator(".tile").first().click();
-    const alt = page.getByRole("complementary", { name: "Picked" }).getByRole("textbox", {
+    const panel = page.getByRole("complementary", { name: "Selected" });
+    const alt = panel.getByRole("textbox", {
       name: "Alt text",
     });
     await alt.fill("A gentoo penguin on the ice");
@@ -155,9 +156,9 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await alt.blur();
     await page.keyboard.press("Alt+Digit3");
     await page.getByRole("table", { name: "Pictures as a table" }).getByTitle("Changed").waitFor();
-    await page.getByRole("button", { name: "Review changes" }).click();
+    await page.locator(".table-bar").getByRole("button", { name: "Save edits…" }).click();
     await page.locator("dialog.review").waitFor();
-    await page.getByRole("button", { name: /^Write/ }).click();
+    await page.getByRole("button", { name: /^Save \d/ }).click();
     await page.locator(".toast").waitFor();
     expect(tagsOf(file, `-${ALT}`)[ALT]).toBe("A gentoo penguin on the ice");
 
@@ -168,28 +169,22 @@ describe("the media app", { tags: ["sanity"] }, () => {
       .first()
       .click();
     await page.locator("dialog.review").waitFor();
-    await page.getByRole("button", { name: /^Write/ }).click();
+    await page.getByRole("button", { name: /^Save \d/ }).click();
     await expect.poll(() => tagsOf(file, `-${ALT}`)[ALT]).toBeUndefined();
 
     // A tag typed in the tag box is collected as a change; a quick tag key takes it off, and the
     // two cancel: nothing is left to write.
-    const dock = page.locator(".pending-buttons");
-    await dock.getByRole("button", { name: "Tags" }).click();
-    const tags = page.getByRole("region", { name: "Tags" });
-    await tags.getByRole("combobox", { name: "Add a tag" }).first().fill("what|Penguin");
-    await tags.getByRole("combobox", { name: "Add a tag" }).first().press("Enter");
-    await expect
-      .poll(() => dock.getByRole("button", { name: /^Unsaved edits/ }).textContent())
-      .toBe("Unsaved edits1");
-    await tags.locator(".pin-from").getByRole("button", { name: "Penguin" }).click();
+    const edits = panel.getByRole("list", { name: "Unsaved edits" }).getByRole("listitem");
+    await panel.getByRole("combobox", { name: "Add a tag" }).first().fill("what|Penguin");
+    await panel.getByRole("combobox", { name: "Add a tag" }).first().press("Enter");
+    await expect.poll(() => edits.count()).toBe(1);
+    await panel.locator(".pin-from").getByRole("button", { name: "Penguin" }).click();
     await page.keyboard.press("1");
-    await expect
-      .poll(() => dock.getByRole("button", { name: /^Unsaved edits/ }).textContent())
-      .toBe("Unsaved edits0");
+    await expect.poll(() => edits.count()).toBe(0);
     expect(faults).toEqual([]);
   }, 60_000);
 
-  test("picks in the gallery with a box and keys, steps through one picture, and In view picks", async () => {
+  test("picks in the gallery with a box and keys, steps through one picture, and the album overview selects", async () => {
     const folder = dirname(file);
     await Promise.all(
       [
@@ -235,10 +230,10 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await expect.poll(() => page.locator(".single-name").textContent()).toBe("IMG_0002.jpg");
     await page.keyboard.press(" ");
     await page.locator(".gallery").waitFor();
-    // With nothing picked, In view picks the pictures with no alt text.
+    // With nothing selected, the album overview selects the pictures with no alt text.
     await page.keyboard.press("Escape");
-    const inView = page.getByRole("region", { name: "In view" });
-    await inView.getByRole("button", { name: /^No alt text/ }).click();
+    const overview = page.getByRole("region", { name: "Album overview" });
+    await overview.getByRole("button", { name: /^Missing alt text/ }).click();
     await page.getByRole("toolbar", { name: "Selection" }).getByText("3 selected").waitFor();
     expect(faults).toEqual([]);
   }, 60_000);
