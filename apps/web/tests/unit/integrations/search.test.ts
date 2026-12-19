@@ -85,7 +85,7 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     const index = fakeIndex();
     // As Studio's page writes them: a section per tag, its attributes escaped.
     await studio(
-      `<div data-tag-heading="Photos tagged {tag}"><section class="tag-set" id="tag-alexs-parents" data-tag="alexs-parents" data-name="Alex&#39;s parents &amp; Rock &quot;n&quot; &#x52;oll"></section>`,
+      `<div data-tag-heading="Photos tagged {tag}"><section class="tag-set" id="tag-alexs-parents" data-tag="alexs-parents" data-name="Alex&#39;s parents &amp; Rock &quot;n&quot; R&#x6f;ll"></section>`,
     );
     await build();
     expect(index.addCustomRecord).toHaveBeenCalledWith(
