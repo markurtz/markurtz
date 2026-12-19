@@ -6,7 +6,7 @@ target: I build and test this site to the Web Content Accessibility Guidelines (
 testing:
   - Every page is checked with the axe accessibility engine in Chrome on each change, and in Chrome, Firefox and Safari every night.
   - Menus, galleries and forms work with a keyboard alone, with a visible focus outline.
-  - Every page can be read with JavaScript turned off.
+  - Every public page can be read with JavaScript turned off.
   - Text is checked against the AA contrast ratios, and motion stops when your system asks for reduced motion.
 limitations:
   - The drawing at the top of each page is decoration, so screen readers skip it and it has no description.
