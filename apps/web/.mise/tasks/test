@@ -31,21 +31,11 @@ is() { [ "${1:-false}" = "true" ]; }
 
 test_level
 test_types
-
-case "$LEVEL" in
-	nightly | weekly) browsers=(chromium firefox webkit) ;;
-	*) browsers=(chromium) ;;
-esac
-
-install() {
-	local cmd=(playwright install)
-	if [ "${CI:-}" = "true" ]; then cmd+=(--with-deps); fi
-	pnpm exec "${cmd[@]}" "$@"
-}
+playwright_browsers
 
 if is "$UNIT"; then
 	# The art scripts' tests run in Chromium (Vitest browser mode).
-	install chromium
+	playwright_install chromium
 	# Coverage counts every unit test, whatever the level: a sanity run skips the
 	# regression tests that cover the deep cases, so it would always come up short.
 	if is "${usage_cov:-false}"; then
@@ -69,15 +59,9 @@ if is "$E2E"; then
 	else
 		mise run --quiet //apps/web:build
 	fi
-	install "${browsers[@]}"
-	playwright=(playwright test --pass-with-no-tests)
-	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi
-	if [ -n "$INVERT" ]; then playwright+=(--grep-invert "$INVERT"); fi
-	for browser in "${browsers[@]}"; do playwright+=("--project=$browser"); done
+	playwright_install "${BROWSERS[@]}"
 	# The phone-size project is Chromium too, so it runs at every level (playwright.config.ts).
-	playwright+=("--project=chromium-phone")
-	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
-	step "e2e ($LEVEL: ${browsers[*]})" pnpm exec "${playwright[@]}"
+	playwright_run "${BROWSERS[@]}" chromium-phone
 	if [ "$LEVEL" != "smoke" ]; then
 		# Lighthouse runs in Playwright's Chromium, so it needs no browser of its own.
 		CHROME_PATH=$(node --input-type=module -e \

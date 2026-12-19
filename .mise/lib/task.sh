@@ -162,6 +162,33 @@ test_types() {
 	if [ "$UNIT$INT$E2E" = "falsefalsefalse" ]; then UNIT=true INT=true E2E=true; fi
 }
 
+# The browsers a level's browser tests run in, as BROWSERS: Chromium up to regression, and
+# Firefox and WebKit as well from nightly.
+playwright_browsers() {
+	case "$LEVEL" in
+		nightly | weekly) BROWSERS=(chromium firefox webkit) ;;
+		*) BROWSERS=(chromium) ;;
+	esac
+}
+
+# Installs the Playwright browsers named, with their system libraries in CI.
+playwright_install() {
+	local cmd=(playwright install "$@")
+	if [ "${CI:-}" = "true" ]; then cmd+=(--with-deps); fi
+	pnpm exec "${cmd[@]}"
+}
+
+# The level's Playwright tests in the projects named, as one step; with --changed, only the specs
+# that changed or import a file that did.
+playwright_run() {
+	local cmd=(playwright test --pass-with-no-tests) project
+	if [ -n "$GREP" ]; then cmd+=(--grep "$GREP"); fi
+	if [ -n "$INVERT" ]; then cmd+=(--grep-invert "$INVERT"); fi
+	for project in "$@"; do cmd+=("--project=$project"); done
+	if [ "$CHANGED" = "true" ]; then cmd+=(--only-changed); fi
+	step "e2e ($LEVEL: ${BROWSERS[*]})" pnpm exec "${cmd[@]}"
+}
+
 vitest_run() {
 	local tags=$1
 	shift

@@ -28,19 +28,11 @@ if [ "$E2E" = "true" ]; then
 
 	# Chromium, desktop and phone, at every level; Firefox and WebKit, with WebKit at phone size,
 	# from the nightly run (playwright.config.ts).
+	playwright_browsers
+	playwright_install "${BROWSERS[@]}"
 	case "$LEVEL" in
-		nightly | weekly) browsers=(chromium firefox webkit) projects=(chromium chromium-phone firefox webkit webkit-phone) ;;
-		*) browsers=(chromium) projects=(chromium chromium-phone) ;;
+		nightly | weekly) playwright_run chromium chromium-phone firefox webkit webkit-phone ;;
+		*) playwright_run chromium chromium-phone ;;
 	esac
-	install=(playwright install "${browsers[@]}")
-	if [ "${CI:-}" = "true" ]; then install+=(--with-deps); fi
-	pnpm exec "${install[@]}"
-	playwright=(playwright test --pass-with-no-tests)
-	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi
-	if [ -n "$INVERT" ]; then playwright+=(--grep-invert "$INVERT"); fi
-	for project in "${projects[@]}"; do playwright+=("--project=$project"); done
-	# As the site's own: only the specs that changed, or that import a file that did.
-	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
-	step "e2e ($LEVEL: ${browsers[*]})" pnpm exec "${playwright[@]}"
 fi
 exit "$STATUS"
