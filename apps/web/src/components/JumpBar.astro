@@ -6,7 +6,8 @@
 // at least three stops, or `min`.
 import Held from "./Held.astro";
 import { useTranslations } from "../i18n/utils";
-import { MIN_JUMPS, type JumpMark } from "../lib/list";
+import type { JumpMark } from "../lib/list";
+import { MIN_JUMPS } from "../lib/timeline";
 
 interface Props {
   marks: readonly JumpMark[];

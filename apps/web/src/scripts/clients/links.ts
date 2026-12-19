@@ -8,7 +8,8 @@
  */
 
 import { $, $$ } from "../dom";
-import { day, image, LONG_TOAST_MS, type Portal } from "./page";
+import { shortDay } from "../../lib/dates";
+import { image, LONG_TOAST_MS, type Portal } from "./page";
 import { ask, photoUrl, type Session } from "./session";
 
 /** How many photos a row shows. */
@@ -132,7 +133,7 @@ const row = (p: Portal, s: Session, link: MadeLink): HTMLElement => {
       : link.count === 1
         ? p.t("onePhoto")
         : p.t("photos", { n: link.count });
-  ($("span", main) as HTMLElement).textContent = p.t("made", { date: day(link.made) });
+  ($("span", main) as HTMLElement).textContent = p.t("made", { date: shortDay(link.made) });
   ($(".cg-lk-url", li) as HTMLElement).textContent = `${location.host}/s/…`;
   const status = $(".cg-lk-st", li) as HTMLElement;
   status.textContent = link.download ? p.t("canDownload") : p.t("viewOnly");

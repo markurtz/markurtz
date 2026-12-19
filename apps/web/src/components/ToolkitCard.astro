@@ -10,6 +10,7 @@ import Chip from "./Chip.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
 import { gearUse } from "../lib/gear";
+import { toolkitHref } from "../lib/toolkit";
 
 interface Props {
   /** The page's path, such as `lab/projects/kitchen-table/`. */
@@ -19,7 +20,6 @@ interface Props {
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const use = gearUse(Astro.props.path);
-const key = Astro.props.path.replace(/\/$/, "");
 ---
 
 {use && (
@@ -31,11 +31,11 @@ const key = Astro.props.path.replace(/\/$/, "");
     <ul class="chips tk-from-list" role="list">
       {use.gear.map((g) => (
         <li>
-          <Chip href={ctx.href(`toolkit/?for=${key}#${g.id}`)}>{g.name}</Chip>
+          <Chip href={toolkitHref(ctx, Astro.props.path, g.id)}>{g.name}</Chip>
         </li>
       ))}
     </ul>
-    <a class="tk-from-link" href={ctx.href(`toolkit/?for=${key}#${use.gear[0]?.card ?? ""}`)}>
+    <a class="tk-from-link" href={toolkitHref(ctx, Astro.props.path, use.gear[0]?.card ?? "")}>
       {t("toolkit.see")}
       <Icon name="arrow-right" />
     </a>

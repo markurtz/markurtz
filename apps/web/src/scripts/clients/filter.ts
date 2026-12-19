@@ -12,7 +12,8 @@
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import { TAG_GROUPS, allLevels, tagLeaf } from "@markurtz/media-contract/tags";
 import { $, $$ } from "../dom";
-import { day, type Portal } from "./page";
+import { shortDay } from "../../lib/dates";
+import type { Portal } from "./page";
 
 /** The facets, in the Filter menu's order. */
 export const FACETS = [...TAG_GROUPS, "where", "delivery"] as const;
@@ -94,7 +95,7 @@ export const anyOn = ({ state }: Portal): boolean =>
 /** A tag's name as the page shows it. */
 const labelOf = (p: Portal, g: Gallery, facet: Facet, value: string): string => {
   if (facet === "delivery")
-    return p.t("added", { date: day(g.deliveries.find((d) => d.id === value)?.date ?? "") });
+    return p.t("added", { date: shortDay(g.deliveries.find((d) => d.id === value)?.date ?? "") });
   return tagLeaf(value);
 };
 
@@ -110,7 +111,7 @@ const chip = (pressed: boolean, ...inside: (string | Node)[]): HTMLButtonElement
 
 /** Lays out the Filter menu for a gallery: one row of tags per facet with something to choose. */
 export const drawMenu = (p: Portal, g: Gallery): void => {
-  labelPhotos(g, (date) => p.t("added", { date: day(date) }));
+  labelPhotos(g, (date) => p.t("added", { date: shortDay(date) }));
   const values = facetValues(g);
   for (const box of $$("[data-facet]", p.root)) {
     const facet = box.dataset["facet"] as Facet;

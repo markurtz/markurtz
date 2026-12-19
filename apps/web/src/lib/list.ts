@@ -111,9 +111,6 @@ export interface JumpMark {
   readonly n?: number;
 }
 
-/** The fewest stops a jump bar shows. */
-export const MIN_JUMPS = 3;
-
 /** Whether a group's label is a year. */
 export const isYear = (label: string): boolean => /^\d{4}$/.test(label);
 

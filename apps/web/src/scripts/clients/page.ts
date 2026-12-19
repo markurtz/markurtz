@@ -127,12 +127,3 @@ export const clock = (taken: string): string => {
   const [h = 0, m = 0] = (taken.split("T")[1] ?? "").split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
-
-/** "2026-06-14" as "Jun 14, 2026". */
-export const day = (date: string): string =>
-  new Date(`${date.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });

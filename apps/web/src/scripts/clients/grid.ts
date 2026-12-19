@@ -11,13 +11,13 @@
 
 import type { Gallery, Part, Photo } from "@markurtz/media-contract/gallery";
 import { gridClass, ratioClass } from "../../lib/ratio";
+import { MIN_JUMPS } from "../../lib/timeline";
 import { $, $$ } from "../dom";
 import { anyOn, drawActive, drawMenu, shown } from "./filter";
-import { clock, day, image, type Portal } from "./page";
+import { shortDay } from "../../lib/dates";
+import { clock, image, type Portal } from "./page";
 import { photoUrl, type Session } from "./session";
 
-/** Jump stops shown only with at least this many parts, as on Studio. */
-const MIN_JUMPS = 3;
 /** Wiggle room, in px, between the sticky line and the part it marks as in view. */
 const IN_VIEW_PX = 60;
 /** The gap, in px, left under the sticky line after a jump. */
@@ -132,10 +132,10 @@ const drawHero = (p: Portal, s: Session): void => {
   const last = g.deliveries.at(-1)?.date;
   p.el("[data-meta]").textContent = [
     g.place,
-    day(g.date),
+    shortDay(g.date),
     g.photos.length === 1 ? p.t("onePhoto") : p.t("photos", { n: g.photos.length }),
     s.link.whole && g.deliveries.length > 1 && last
-      ? p.t("lastAdded", { date: day(last) })
+      ? p.t("lastAdded", { date: shortDay(last) })
       : undefined,
   ]
     .filter(Boolean)

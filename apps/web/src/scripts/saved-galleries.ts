@@ -11,7 +11,7 @@
  */
 
 import { $, $$ } from "./dom";
-import { day } from "./clients/page";
+import { shortDay } from "../lib/dates";
 import { API } from "./clients/session";
 import { forget, loadSaved, type Saved } from "./clients/store";
 
@@ -29,7 +29,7 @@ const card = (tpl: HTMLTemplateElement, box: HTMLElement, s: Saved): HTMLElement
   // No cookie or no server: the card keeps its tint, and its title still opens the gallery.
   cover.addEventListener("error", () => cover.remove(), { once: true });
   ($(".gc-main", li) as HTMLElement).prepend(cover);
-  ($(".gc-eye", li) as HTMLElement).textContent = [s.place, day(s.date)]
+  ($(".gc-eye", li) as HTMLElement).textContent = [s.place, shortDay(s.date)]
     .filter(Boolean)
     .join(" · ");
   const a = $<HTMLAnchorElement>(".gc-title a", li) as HTMLAnchorElement;
