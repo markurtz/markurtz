@@ -64,8 +64,8 @@ const countries: Country[] = [...new Set(places.map((h) => h.country))].map((c) 
   albums: [s],
 }));
 const tabs = [
-  { id: "timeline", label: t("map.timeline"), icon: "timeline", count: s.photos.length },
-  ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" }] : []),
+  { id: "timeline", label: t("map.timeline"), icon: "timeline" as const, count: s.photos.length },
+  ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" as const }] : []),
 ];
 const more3 = content.studio
   .filter((o) => o !== s)

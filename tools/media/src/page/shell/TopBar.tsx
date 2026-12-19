@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import mark from "../../../../../apps/web/src/assets/mark/mark.svg";
+import mark from "@markurtz/icons/mark.svg";
 import { useMode, useSetDev } from "../api.ts";
 import { ToolsMenu } from "../tools/index.tsx";
 

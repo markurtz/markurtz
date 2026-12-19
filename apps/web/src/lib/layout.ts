@@ -43,10 +43,11 @@ export const originOf = (url: string): string[] =>
 export const YT_THUMBS = "https://i.ytimg.com";
 
 /**
- * Which rule a page gets: public pages run the site search, which needs WebAssembly; the client
- * portal and shared links have no search and keep the strict rule.
+ * Which rule a page gets: public pages run the site search, which needs WebAssembly; quiet pages
+ * run it too but count no visits and send no referrer; the client portal and shared links have no
+ * search and keep the strict rule.
  */
-export type CspKind = "public" | "private";
+export type CspKind = "public" | "quiet" | "private";
 
 /**
  * The pages that keep the strict rule, by address: the client portal and shared links. `_headers`
@@ -54,14 +55,25 @@ export type CspKind = "public" | "private";
  */
 export const PRIVATE_PATHS = ["studio/clients/", "s/"] as const;
 
+/**
+ * The pages a private link lands on that keep the site's search: the page a dead share link opens.
+ * They count no visits and send no referrer, like the private pages.
+ */
+export const QUIET_PATHS = ["link-expired/"] as const;
+
 /** The rule for a page's path under the site's root (`studio/clients/`, `studio/`). */
 export const cspKindOf = (path: string): CspKind =>
-  PRIVATE_PATHS.some((p) => path.startsWith(p)) ? "private" : "public";
+  PRIVATE_PATHS.some((p) => path.startsWith(p))
+    ? "private"
+    : QUIET_PATHS.some((p) => path.startsWith(p))
+      ? "quiet"
+      : "public";
 
 /**
  * Whether a page counts its visits with Cloudflare's beacon: public pages in the production build
  * only. A private page's address can hold a live link (`/s/<token>`), and the beacon sends its
- * page's address away, so the client portal and shared links never load it.
+ * page's address away, so the client portal, shared links and the page a dead link opens never
+ * load it.
  */
 export const counted = (kind: CspKind): boolean => Boolean(ANALYTICS_TOKEN) && kind === "public";
 
@@ -81,7 +93,7 @@ export const csp = (kind: CspKind = "public"): string => {
       "script-src",
       [
         "'self'",
-        ...(kind === "public" ? ["'wasm-unsafe-eval'"] : []),
+        ...(kind === "private" ? [] : ["'wasm-unsafe-eval'"]),
         scriptHash(THEME_SCRIPT),
         ...beacon,
       ],

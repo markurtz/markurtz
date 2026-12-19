@@ -8,6 +8,7 @@
  * @module
  */
 
+import type { IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import type { Profile } from "../site.config";
 import type { UiKey } from "../i18n/ui";
@@ -188,8 +189,8 @@ export const newest = (list: readonly Post[]): Post[] =>
 /** A label with an icon before or after its words. */
 export interface Tag {
   readonly text: string;
-  readonly lead?: string;
-  readonly trail?: string;
+  readonly lead?: IconName;
+  readonly trail?: IconName;
 }
 
 /** What a compact card shows: a thumbnail or an icon tile, then eyebrow and title. */
@@ -198,7 +199,7 @@ export interface CompactCard {
   readonly eye: string;
   readonly title: string;
   readonly thumb?: string;
-  readonly iconName?: string;
+  readonly iconName?: IconName;
   /** A project's own logo, shown in place of the icon. */
   readonly logo?: string | undefined;
   readonly external?: boolean;

@@ -3,7 +3,7 @@
 
 // @vitest-environment node
 // The dev container's VS Code setup is a copy of .vscode/.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import {
   EXTENSIONS,
   formatted,
@@ -46,6 +46,13 @@ describe("render", { tags: ["sanity"] }, () => {
 describe("formatted", { tags: ["sanity"] }, () => {
   test("JSON oxfmt can't parse stops with its error", () => {
     expect(() => formatted("{")).toThrow(/oxfmt failed/);
+  });
+
+  test("formats with the repo's own config from any folder", () => {
+    const cwd = process.cwd();
+    onTestFinished(() => process.chdir(cwd));
+    process.chdir(tempDir());
+    expect(formatted('{"a":[1,2]}')).toBe('{ "a": [1, 2] }\n');
   });
 });
 

@@ -52,6 +52,9 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
       '[tasks.format]\nrun = "x"\n\n[tasks.lint]\nrun = "bash .mise/lib/check.sh"\n',
     "infra/.mise/lib/check.sh": "tflint --config lint.hcl",
     "infra/.mise/tasks/plan": "tofu plan plan.hcl",
+    "infra/.mise/tasks/apply.ts": "x",
+    ".mise/lib/ts/lint.sh": "oxlint -c lint.json",
+    ".mise/tasks/ts/lint": 'bash "$ROOT/.mise/lib/ts/lint.sh"',
     "apps/web/.mise/lib/check.sh": "not infra's",
     "apps/web/.mise/tasks/test": "vitest; cover.toml",
     "packages/testing/src/package-config.ts": "reads cover.toml",
@@ -65,6 +68,8 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     expect(owners(all, ".mise/lib/shared.ts")).toEqual(["web:test"]);
     expect(owners(all, "other.txt")).toEqual([]);
     expect(owners(all, "infra/.mise/tasks/plan")).toEqual(["infra:plan"]);
+    expect(owners(all, "infra/.mise/tasks/apply.ts")).toEqual(["infra:apply"]);
+    expect(owners(all, ".mise/lib/ts/lint.sh")).toEqual(["ts:lint"]);
     expect(owners(all, "infra/.mise/lib/check.sh")).toEqual(["infra:lint"]);
     expect(owners(all, "apps/web/.mise/lib/check.sh")).toEqual([]);
     expect(owners(all, "packages/testing/src/package-config.ts")).toEqual(["*:test"]);
@@ -76,6 +81,7 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     expect(readers(all, "nobody.toml")).toBeUndefined();
     expect(readers(all, "lint.hcl")).toBe("`infra:lint`");
     expect(readers(all, "plan.hcl")).toBe("`infra:plan`");
+    expect(readers(all, "lint.json")).toBe("`ts:lint`");
     expect(readers(all, "bash .mise/lib/check.sh")).toBe("`infra:lint`");
     expect(readers(all, "cover.toml")).toBe("every project's `test`");
   });
@@ -84,6 +90,12 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
 describe("triggers", { tags: ["sanity"] }, () => {
   test.each([
     ["on:\n  push:\n    branches: [main, next]\n", "Push to `main`, `next`"],
+    ["on:\n  push:\n    branches:\n      - main\n", "Push to `main`"],
+    ["on: push\n", "Push to any branch"],
+    ["on: [push, workflow_dispatch]\n", "Push to any branch; dispatch"],
+    ["on:\n  pull_request:\n    types:\n      - closed\n", "PR closed"],
+    ['on:\n  workflow_run:\n    workflows:\n      - "CI"\n      - Build\n', "After `CI`, `Build`"],
+    ["on: [\n", "TODO: no trigger found"],
     ["on:\n  push:\n", "Push to any branch"],
     ["on:\n  pull_request:\n    types: [closed]\n", "PR closed"],
     ["on:\n  pull_request:\n  merge_group:\n", "Pull request; merge queue"],

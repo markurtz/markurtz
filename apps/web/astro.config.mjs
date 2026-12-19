@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A static site in dist/. WEB_BASE_PATH is the folder it is served from (/markurtz/ on GitHub Pages),
-// and siteConfig.url (or SITE_URL for one build) the public address for canonicals and feeds. Pages build their own HTML from
-// src/lib; Astro bundles the stylesheet, the fonts and the site script.
+// A static site in dist/, served from the root of its host. siteConfig.url (or SITE_URL for one
+// build, such as the dev site's) is the public address for canonicals and feeds. Pages build
+// their own HTML from src/lib; Astro bundles the stylesheet, the fonts and the site script.
 import mdx from "@astrojs/mdx";
 import { iconGallery, iconSprite } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
@@ -14,7 +14,6 @@ import { siteConfig } from "./src/site.config.ts";
 
 export default defineConfig({
   site: process.env.SITE_URL || siteConfig.url,
-  base: process.env.WEB_BASE_PATH || "/",
   output: "static",
   outDir: "dist",
   trailingSlash: "always",

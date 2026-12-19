@@ -12,7 +12,7 @@ The site at markurtz.com: an Astro static site built from the words and data in 
 ```bash
 mise run serve --block web   # the dev server on this machine
 mise run test --block web    # unit and in-browser tests, the built site with no browser, then Playwright and Lighthouse
-mise run build --block web   # the site for /, in apps/web/dist; --target dev for /dev/
+mise run build --block web   # the site, in apps/web/dist; WEB_PREVIEW=1 for a preview kept out of search
 ```
 
 `format`, `lint`, `scan`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block web`. Nothing here deploys: the workflows do.

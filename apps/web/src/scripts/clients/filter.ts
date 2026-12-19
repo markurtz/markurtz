@@ -127,8 +127,8 @@ export const drawMenu = (p: Portal, g: Gallery): void => {
       }),
     );
   }
-  // A share page always offers Filter, even with nothing to choose; a client page leaves it out.
-  p.el("[data-filter]").hidden = !p.isShare && values.size === 0;
+  // Filter shows only when there is something to choose.
+  p.el("[data-filter]").hidden = values.size === 0;
   p.el("[data-tags]").replaceChildren(
     ...[...values].flatMap(([facet, counts]) =>
       [...counts.keys()].map((v) =>

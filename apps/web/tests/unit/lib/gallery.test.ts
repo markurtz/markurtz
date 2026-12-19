@@ -78,6 +78,19 @@ describe("embedFrame and creditLine", { tags: ["sanity"] }, () => {
     expect(line).toContain("Ice");
     expect(line).toContain("https://x.test/a/");
   });
+
+  test("names Mark and the public license unless the record names someone and something else", () => {
+    expect(creditLine("Ice", false, "https://x.test/a/")).toBe(
+      "Ice. Photo by Mark Kurtz, CC BY-NC 4.0. https://x.test/a/",
+    );
+    expect(
+      creditLine("Ice", false, "https://x.test/a/", { creator: "Jane Doe", license: "CC BY 4.0" }),
+    ).toBe("Ice. Photo by Jane Doe, CC BY 4.0. https://x.test/a/");
+    expect(embedFrame("https://x.test/e/", "Ice", 1.5)).toContain('title="Ice by Mark Kurtz"');
+    expect(embedFrame("https://x.test/e/", "Ice", 1.5, { creator: "Jane Doe" })).toContain(
+      'title="Ice by Jane Doe"',
+    );
+  });
 });
 
 describe("gridClass", { tags: ["sanity"] }, () => {

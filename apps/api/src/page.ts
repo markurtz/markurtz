@@ -9,7 +9,10 @@
  * @module
  */
 
-/** What a chat app shows when the link is pasted. */
+import { SIZES } from "@markurtz/media-contract/gallery";
+import { OWNER } from "@markurtz/media-contract/files";
+
+/** What a chat app shows when the link is pasted, and the tab and bookmark show. */
 export interface Preview {
   readonly title: string;
   readonly description: string;
@@ -23,6 +26,8 @@ export interface Preview {
  * address can never leave in a referrer or a page count whatever the site's page carries.
  */
 const REPLACED = [
+  "title",
+  'meta[name="description"]',
   'meta[property^="og:"]',
   'meta[name^="twitter:"]',
   'meta[name="robots"]',
@@ -50,9 +55,12 @@ export const describeShare = (title: string, count: number, whole: boolean): str
  */
 export const sharePage = (shell: Response, preview: Preview): Response => {
   const tags = [
+    `<title>${escapeAttr(`${preview.title} · ${OWNER}`)}</title>`,
+    `<meta name="description" content="${escapeAttr(preview.description)}">`,
     `<meta property="og:title" content="${escapeAttr(preview.title)}">`,
     `<meta property="og:description" content="${escapeAttr(preview.description)}">`,
     `<meta property="og:image" content="${escapeAttr(preview.image)}">`,
+    `<meta property="og:image:type" content="${SIZES.crop.type}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     '<meta name="robots" content="noindex">',
   ].join("");

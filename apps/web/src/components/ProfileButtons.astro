@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Professional's two page-top buttons, LinkedIn and GitHub, each opening the profile in a new tab.
+// Professional's two page-top buttons, LinkedIn and GitHub, each opening the profile in the same tab.
 import Ext from "./Ext.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import { profileOf } from "../lib/cards";
@@ -11,7 +11,7 @@ const profiles = ["LinkedIn", "GitHub"].map(profileOf);
 ---
 
 {profiles.map(({ name, url, icon }) => (
-  <a class="btn" href={url} target="_blank" rel="noopener">
+  <a class="btn" href={url}>
     <Icon name={icon} /> {name}
     <Ext />
   </a>

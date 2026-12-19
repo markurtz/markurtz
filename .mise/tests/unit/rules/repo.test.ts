@@ -25,6 +25,16 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
     expect(docs.filter((f) => invites.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 
+  test("no content record holds a path on someone's machine", () => {
+    // A media run records its command; a temp or home folder in it says nothing to a reader and
+    // names the machine it ran on.
+    const local = new RegExp(["/var/fold", "ers/|/private/var/|/Users/|/home/"].join(""));
+    const records = TRACKED.filter(
+      (f) => f.startsWith("apps/web/src/content/") && !f.endsWith(".md"),
+    );
+    expect(records.filter((f) => local.test(readFileSync(f, "utf8")))).toEqual([]);
+  });
+
   test("no file cites the build plans, which live outside the repo", () => {
     // A decision id (N or R, a dash and two to four digits), or the plans' repository by name. Binary files and
     // the generated lockfile hold hashes and versions, not prose.
@@ -34,13 +44,24 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
     expect(cited).toEqual([]);
   });
 
-  test("no React package is a dependency", () => {
-    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as Record<
-      string,
-      Record<string, string> | undefined
-    >;
-    const deps = Object.keys({ ...pkg["dependencies"], ...pkg["devDependencies"] });
-    expect(deps.filter((d) => /(^|\/|-)react(-dom)?$|^@astrojs\/react$/.test(d))).toEqual([]);
+  test("no React package is a dependency of the site, the API or a shared package", () => {
+    // Only the local media app (tools/media) is a React app; what ships to the public stays
+    // React-free, and so does every package the site builds on.
+    const manifests = TRACKED.filter((f) =>
+      /^(package\.json|apps\/[^/]+\/package\.json|packages\/[^/]+\/package\.json)$/.test(f),
+    );
+    expect(manifests).toContain("apps/web/package.json");
+    const react = manifests.flatMap((f) => {
+      const pkg = JSON.parse(readFileSync(f, "utf8")) as Record<
+        string,
+        Record<string, string> | undefined
+      >;
+      const deps = Object.keys({ ...pkg["dependencies"], ...pkg["devDependencies"] });
+      return deps
+        .filter((d) => /(^|\/|-)react(-dom)?$|^@astrojs\/react$/.test(d))
+        .map((d) => `${f}: ${d}`);
+    });
+    expect(react).toEqual([]);
   });
 
   test("the link check excludes nothing on the site's own address", () => {

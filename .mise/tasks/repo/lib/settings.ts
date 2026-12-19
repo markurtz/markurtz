@@ -101,12 +101,20 @@ export const check = (s: Settings): string[] => {
     s.pages?.https_enforced === undefined || typeof s.pages.https_enforced === "boolean",
     "pages.https_enforced must be true or false",
   );
+  const strings = (v: unknown): boolean =>
+    v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
   for (const [name, env] of Object.entries(s.environments ?? {})) {
     for (const key of Object.keys(env))
       want(
         ["branches", "reviewers", "prevent_self_review"].includes(key),
         `environments.${name}.${key} is unknown`,
       );
+    want(strings(env.branches), `environments.${name}.branches must be a list of branch names`);
+    want(strings(env.reviewers), `environments.${name}.reviewers must be a list of logins`);
+    want(
+      env.prevent_self_review === undefined || typeof env.prevent_self_review === "boolean",
+      `environments.${name}.prevent_self_review must be true or false`,
+    );
   }
   const rules = new Set([
     "creation",
@@ -147,11 +155,17 @@ export const check = (s: Settings): string[] => {
 
 // ------------------------------------------------------------------ GitHub
 
+/** gh's token, asked for once a run (each call would start gh again), with the PATH it came from. */
+let fromGh: { path: string | undefined; token: string } | undefined;
+
 export const token = (): string => {
   const fromEnv = process.env["GH_TOKEN"] || process.env["GITHUB_TOKEN"];
   if (fromEnv) return fromEnv;
   try {
-    return execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+    const path = process.env["PATH"];
+    if (fromGh === undefined || fromGh.path !== path)
+      fromGh = { path, token: execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim() };
+    return fromGh.token;
   } catch {
     throw new Error("No GitHub token: set GH_TOKEN, or install gh and run `gh auth login`");
   }
@@ -313,6 +327,7 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       want: {
         reviewers: [...reviewers].toSorted(),
         branches: [...(env.branches ?? [])].toSorted(),
+        prevent_self_review: env.prevent_self_review ?? false,
       },
       read: async () => {
         const live = (await api("GET", path)) as Table | undefined;
@@ -327,14 +342,18 @@ export const sections = async (s: Settings): Promise<Section[]> => {
           branches: ((policies?.["branch_policies"] as Table[] | undefined) ?? [])
             .map((p) => p["name"] as string)
             .toSorted(),
+          prevent_self_review: rules.some((rule) => rule["prevent_self_review"] === true),
         };
       },
       write: async () => {
         const ids = await Promise.all(
-          reviewers.map(async (login) => ({
-            type: "User",
-            id: ((await api("GET", `/users/${login}`)) as Table)["id"],
-          })),
+          reviewers.map(async (login) => {
+            const user = (await api("GET", `/users/${encodeURIComponent(login)}`)) as
+              | Table
+              | undefined;
+            if (!user) throw new Error(`environments.${name}: reviewer ${login} is no GitHub user`);
+            return { type: "User", id: user["id"] };
+          }),
         );
         await api("PUT", path, {
           reviewers: ids as Json,
@@ -362,10 +381,17 @@ export const sections = async (s: Settings): Promise<Section[]> => {
   }
   // The rulesets are listed inside each section's read or write, where a token that may not
   // list them is reported as skipped like any other section.
-  const idOf = async (name: string): Promise<Json | undefined> =>
-    (((await api("GET", `${r}/rulesets`)) as Table[] | undefined) ?? []).find(
-      (x) => x["name"] === name,
-    )?.["id"];
+  // Listed once, until a write makes a new one.
+  let listed: Promise<Table[] | undefined> | undefined;
+  const idOf = async (name: string): Promise<Json | undefined> => {
+    listed ??= api("GET", `${r}/rulesets`) as Promise<Table[] | undefined>;
+    try {
+      return ((await listed) ?? []).find((x) => x["name"] === name)?.["id"];
+    } catch (error) {
+      listed = undefined;
+      throw error;
+    }
+  };
   for (const [name, ruleset] of Object.entries(s.rulesets)) {
     const want = rulesetBody(name, ruleset);
     list.push({
@@ -377,9 +403,9 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       },
       write: async () => {
         const id = await idOf(name);
-        return id === undefined
-          ? api("POST", `${r}/rulesets`, want)
-          : api("PUT", `${r}/rulesets/${String(id)}`, want);
+        if (id !== undefined) return api("PUT", `${r}/rulesets/${String(id)}`, want);
+        listed = undefined;
+        return api("POST", `${r}/rulesets`, want);
       },
     });
   }
@@ -407,8 +433,13 @@ export const sections = async (s: Settings): Promise<Section[]> => {
  * read (a repository's merge settings, a ruleset's bypass list) rather than refusing the call.
  */
 export const hidden = (want: Json, live: Json | undefined, at = ""): string[] => {
-  if (want === null || typeof want !== "object" || Array.isArray(want)) return [];
-  if (live === null || typeof live !== "object" || Array.isArray(live)) return [];
+  if (want === null || typeof want !== "object") return [];
+  if (live === null || typeof live !== "object") return [];
+  // A list's entries are matched by place, such as a ruleset's rules or its bypass list.
+  if (Array.isArray(want) || Array.isArray(live))
+    return Array.isArray(want) && Array.isArray(live) && want.length === live.length
+      ? want.flatMap((value, i) => hidden(value, live[i] as Json, `${at}[${i}]`))
+      : [];
   return Object.entries(want).flatMap(([key, value]) => {
     const path = at ? `${at}.${key}` : key;
     const inner = (live as Table)[key];

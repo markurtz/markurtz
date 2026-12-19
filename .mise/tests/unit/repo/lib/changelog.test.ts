@@ -47,9 +47,37 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
         ),
       ),
     ).toEqual([
-      '"## [0.3.0] - 2026-03-01" must come after "## [0.3.0-rc.1] - 2026-02-10"',
+      '"## [0.3.0] - 2026-03-01" must come before "## [0.3.0-rc.1] - 2026-02-10": newest first',
       '"## Notes" is not "## [X.Y.Z] - YYYY-MM-DD"',
-      '"## [0.1.0] - 2026-04-01" must come after "## [0.3.0] - 2026-03-01"',
+      '"## [0.1.0] - 2026-04-01" is dated after "## [0.3.0] - 2026-03-01", the newer release above it',
+    ]);
+  });
+
+  test("orders pre-releases part by part, numbers as numbers", () => {
+    expect(
+      changelogProblems(
+        LOG(
+          "## [Unreleased]",
+          "## [0.5.0] - 2027-01-03",
+          "## [0.5.0-rc.10] - 2027-01-02",
+          "## [0.5.0-rc.9] - 2027-01-01",
+          "## [0.5.0-rc.2.1] - 2027-01-01",
+          "## [0.5.0-rc.2] - 2027-01-01",
+          "## [0.5.0-beta] - 2027-01-01",
+          "## [0.5.0-alpha.beta] - 2027-01-01",
+          "## [0.5.0-alpha.1] - 2027-01-01",
+          "## [0.5.0-1] - 2027-01-01",
+          "## [0.4.10] - 2026-12-01",
+          "## [0.4.9] - 2026-11-01",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [0.5.0-rc.9] - 2027-01-01", "## [0.5.0-rc.10] - 2027-01-02"),
+      ),
+    ).toEqual([
+      '"## [0.5.0-rc.10] - 2027-01-02" must come before "## [0.5.0-rc.9] - 2027-01-01": newest first',
     ]);
   });
 });

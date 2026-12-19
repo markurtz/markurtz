@@ -31,11 +31,12 @@ describe("a session", { tags: ["sanity"] }, () => {
     expect(isToken(text)).toBe(is);
   });
 
-  test("is nothing for a refused link, and throws when the Worker is in trouble", async () => {
+  test("is nothing for a refused link, and throws when the Worker is busy or in trouble", async () => {
     answer(new Response(null, { status: 403 }));
     expect(await openSession("a.b")).toBeUndefined();
+    // Too many tries is not a dead link: the page offers to try again and keeps the saved link.
     answer(new Response(null, { status: 429 }));
-    expect(await openSession("a.b")).toBeUndefined();
+    await expect(openSession("a.b")).rejects.toThrow("session: 429");
     answer(new Response(null, { status: 500 }));
     await expect(openSession("a.b")).rejects.toThrow("session: 500");
   });

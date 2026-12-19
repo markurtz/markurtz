@@ -3,7 +3,8 @@
 
 // The icon component as a page renders it: a hidden drawing, or one that's announced by its label.
 import Icon from "@markurtz/icons/Icon.astro";
-import { icon, SPRITE_FILE } from "@markurtz/icons";
+import { icon } from "@markurtz/icons";
+import { SPRITE_FILE } from "@markurtz/icons/sprite-file";
 import { describe, expect, test } from "vitest";
 import { renderComponent } from "../../helpers/render";
 

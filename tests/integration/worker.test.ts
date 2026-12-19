@@ -8,31 +8,50 @@ import { http, passthrough } from "msw";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { BUILD_ROOT } from "../../apps/web/tests/helpers/site";
 import { server } from "@markurtz/testing/setup-node";
-import { sampleFiles } from "../../apps/api/tests/helpers/fakes";
+import { GALLERY, sampleFiles } from "../../apps/api/tests/helpers/fakes";
+import { keys } from "@markurtz/media-contract/gallery";
 import { startPortal, type Portal } from "../helpers/portal";
 
 let portal: Portal;
 
 beforeAll(async () => {
   portal = await startPortal(`${BUILD_ROOT}/launch`);
-  for (const [key, body] of Object.entries(sampleFiles()))
+  const films = {
+    ...GALLERY,
+    id: "films",
+    photos: GALLERY.photos.map((p) =>
+      p.id === "p6" ? { ...p, file: "clip.mov", film: { copies: [1080], duration: "0:05" } } : p,
+    ),
+  };
+  const files = {
+    ...sampleFiles(),
+    [keys.gallery("films")]: JSON.stringify(films),
+    [keys.film("films", "p6", 1080)]: "0123456789",
+  };
+  for (const [key, body] of Object.entries(files))
     // oxlint-disable-next-line no-await-in-loop -- one small file at a time
     await portal.env.PHOTOS.put(key, body);
 });
-afterAll(() => portal.harness.close());
+// Guarded, so a portal that failed to start reports its own error rather than this one.
+afterAll(() => portal?.harness.close());
 // The Workers answer on this machine only.
 beforeEach(() =>
   server.use(http.all(/^http:\/\/(localhost|127\.0\.0\.1)[:/]/, () => passthrough())),
 );
 
 /** A request to the portal, with a link's token. */
-const ask = (path: string, token?: string, init: { method?: string; body?: string } = {}) =>
+const ask = (
+  path: string,
+  token?: string,
+  init: { method?: string; body?: string; headers?: Record<string, string> } = {},
+) =>
   portal.harness.fetch(new URL(path, portal.url).href, {
     ...init,
     redirect: "manual",
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(init.body ? { "content-type": "application/json" } : {}),
+      ...init.headers,
     },
   });
 
@@ -79,7 +98,7 @@ describe("the client Worker in the Workers runtime", { tags: ["sanity"] }, () =>
     const missing: string[] = [];
     for (const to of new Set(local.map(String)))
       // oxlint-disable-next-line no-await-in-loop -- a few files from this machine
-      if ((await ask(to)).status === 404) missing.push(to);
+      if ((await ask(to)).status !== 200) missing.push(to);
     expect(missing).toEqual([]);
   });
 
@@ -101,6 +120,29 @@ describe("the client Worker in the Workers runtime", { tags: ["sanity"] }, () =>
     expect((await ask(made.url)).status).toBe(302);
   });
 
+  test("a film plays by byte ranges as R2 really reads them, and an unchanged photo costs a 304", async () => {
+    const viewer = await portal.link("films", false);
+    const film = `/clients/api/t/${viewer.id}/photo/p6/film-1080`;
+    const range = async (value: string) => {
+      const res = await ask(film, viewer.token, { headers: { range: value } });
+      return [res.status, res.headers.get("content-range"), await res.text()];
+    };
+    expect(await range("bytes=2-5")).toEqual([206, "bytes 2-5/10", "2345"]);
+    expect(await range("bytes=0-")).toEqual([206, "bytes 0-9/10", "0123456789"]);
+    expect(await range("bytes=-3")).toEqual([206, "bytes 7-9/10", "789"]);
+    expect(await range("bytes=20-")).toEqual([416, "bytes */10", ""]);
+    expect(await range("bytes=5-2")).toEqual([200, null, "0123456789"]);
+    const owner = await portal.link("sample", false);
+    const thumb = `/clients/api/t/${owner.id}/photo/p1/thumb`;
+    const first = await ask(thumb, owner.token);
+    expect([first.status, first.headers.get("cache-control")]).toEqual([200, "private, no-cache"]);
+    await first.arrayBuffer();
+    const again = await ask(thumb, owner.token, {
+      headers: { "if-none-match": first.headers.get("etag") ?? "" },
+    });
+    expect(again.status).toBe(304);
+  });
+
   test("the site's own pages still answer beside it", async () => {
     expect((await ask("/studio/clients/")).status).toBe(200);
     expect((await ask("/nope/")).status).toBe(404);
@@ -111,13 +153,13 @@ const make = async (who: { id: string; token: string }) =>
   (await ask(`/clients/api/t/${who.id}/shares`, who.token, { method: "POST", body: "{}" })).status;
 
 describe("the limits in the Workers runtime", { tags: ["regression"] }, () => {
-  test("one client link can't make more than 30 shares, and another still can", async () => {
+  test("one client link can't make more than 10 shares a minute, and another still can", async () => {
     const owner = await portal.link("sample", true);
     const answers: number[] = [];
-    for (let n = 0; n < 31; n++)
+    for (let n = 0; n < 11; n++)
       // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
       answers.push(await make(owner));
-    expect(answers.filter((s) => s === 201)).toHaveLength(30);
+    expect(answers.filter((s) => s === 201)).toHaveLength(10);
     expect(answers.at(-1)).toBe(429);
     expect(await make(await portal.link("sample", true))).toBe(201);
   });

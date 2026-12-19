@@ -74,12 +74,16 @@ export const family = (name: string): string => (/\s/.test(name) ? `"${name}"` :
 /** A dimension token's value. */
 export const dim = (token: Token): { value: number; unit: string } =>
   token.$value as { value: number; unit: string };
-/** An alias such as `{color.palette.teal-500}` as a custom property. */
-export const alias = (value: unknown): string => {
-  const m = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value));
-  if (!m) throw new Error(`Unsupported color alias: ${String(value)}`);
-  return `var(--palette-${m[1]})`;
+/** The palette name an alias such as `{color.palette.teal-500}` names, checked against the palette. */
+export const paletteName = (value: unknown, palette: Group): string => {
+  const name = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value))?.[1];
+  if (name === undefined || !isToken(palette[name]))
+    throw new Error(`Unsupported color alias: ${String(value)}`);
+  return name;
 };
+/** An alias as a custom property. */
+export const alias = (value: unknown, palette: Group): string =>
+  `var(--palette-${paletteName(value, palette)})`;
 
 /**
  * Renders the CSS for a token file.
@@ -96,7 +100,9 @@ export const render = (tokens: Record<string, Group>): string => {
     lines.push(`  --palette-${name}: ${hex}; /* ${oklch(hex)} */`);
   }
   const theme = (mode: string): string[] =>
-    entries(color[mode]).map(([name, token]) => `--color-${name}: ${alias(token.$value)};`);
+    entries(color[mode]).map(
+      ([name, token]) => `--color-${name}: ${alias(token.$value, color["palette"] as Group)};`,
+    );
   lines.push(...theme("light").map((l) => `  ${l}`));
   for (const [name, token] of entries(font["family"]))
     lines.push(`  --font-${name}: ${(token.$value as string[]).map(family).join(", ")};`);
@@ -133,14 +139,8 @@ export const render = (tokens: Record<string, Group>): string => {
   }
   for (const [name, token] of entries(tokens["radius"]))
     lines.push(`  --radius-${name}: ${dim(token).value}${dim(token).unit};`);
-  const size = Object.fromEntries(
-    entries(tokens["size"]).map(([k, v]) => [k, `${dim(v).value}${dim(v).unit}`]),
-  );
-  lines.push(
-    `  --frame: ${size["frame"]};`,
-    `  --measure: ${size["measure"]};`,
-    `  --target: ${size["target"]};`,
-  );
+  for (const [name, token] of entries(tokens["size"]))
+    lines.push(`  --${name}: ${dim(token).value}${dim(token).unit};`);
   for (const [name, token] of entries(tokens["duration"]))
     lines.push(`  --duration-${name}: ${dim(token).value}${dim(token).unit};`);
   for (const [name, token] of entries(tokens["easing"])) {
@@ -158,7 +158,8 @@ export const render = (tokens: Record<string, Group>): string => {
 :root {
 ${lines.join("\n")}
   --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-navy-950) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--palette-navy-950) 8%, transparent);
-  --focus-ring: 2px solid var(--color-mark);
+  --focus-ring: 2px solid var(--color-link);
+  --focus-ring-band: 2px solid var(--palette-teal-400);
   --focus-offset: 2px;
   color-scheme: light;
 }
@@ -171,7 +172,9 @@ ${[...dark, ...darkExtra].map((l) => `    ${l}`).join("\n")}
 ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --duration-fast: 0ms; --duration-base: 0ms; --duration-slow: 0ms; }
+  :root { ${entries(tokens["duration"])
+    .map(([k]) => `--duration-${k}: 0ms;`)
+    .join(" ")} }
 }
 `;
 };
@@ -191,15 +194,12 @@ export const renderTs = (tokens: Record<string, Group>): string => {
       (token.$value as Hex).hex.toUpperCase(),
     ]),
   );
-  const toHex = (value: unknown): string => {
-    const name = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value))?.[1];
-    const hex = name === undefined ? undefined : palette[name];
-    if (hex === undefined) throw new Error(`Unsupported color alias: ${String(value)}`);
-    return hex;
-  };
   const roles = (mode: string): string =>
     entries(color[mode])
-      .map(([name, token]) => `  ${JSON.stringify(name)}: ${JSON.stringify(toHex(token.$value))},`)
+      .map(([name, token]) => {
+        const hex = palette[paletteName(token.$value, color["palette"] as Group)];
+        return `  ${JSON.stringify(name)}: ${JSON.stringify(hex)},`;
+      })
       .join("\n");
   return `// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
@@ -225,21 +225,27 @@ ${roles("dark")}
 };
 
 /**
- * Formats the CSS with the repo's formatter (oxfmt's npm build), so the file it writes is the one
- * `mise run format` keeps and the check compares like with like.
+ * Formats generated files with the repo's formatter (oxfmt's npm build), in one run, so the files
+ * it writes are the ones `mise run format` keeps and the check compares like with like.
+ *
+ * @param files Each file's name (its kind, by extension) and text.
+ * @returns The formatted texts, in the same order.
  */
-export const formatted = (css: string, name = "tokens.css"): string => {
+export const formatted = (files: readonly (readonly [string, string])[]): string[] => {
   const dir = mkdtempSync(join(tmpdir(), "tokens-"));
   try {
-    const file = join(dir, name);
-    writeFileSync(file, css);
+    const paths = files.map(([name, text]) => {
+      const file = join(dir, name);
+      writeFileSync(file, text);
+      return file;
+    });
     const run = spawnSync(
       "pnpm",
-      ["exec", "oxfmt", "-c", join(REPO, ".config/oxfmtrc.json"), "--write", file],
+      ["exec", "oxfmt", "-c", join(REPO, ".config/oxfmtrc.json"), "--write", ...paths],
       { cwd: REPO, encoding: "utf8" },
     );
     if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
-    return readFileSync(file, "utf8");
+    return paths.map((file) => readFileSync(file, "utf8"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -248,9 +254,13 @@ export const formatted = (css: string, name = "tokens.css"): string => {
 /** Writes or checks both generated files. Returns the exit code. */
 export const main = (check: boolean, root = REPO): number => {
   const tokens = JSON.parse(readFileSync(join(root, SOURCE), "utf8")) as Record<string, Group>;
+  const [css = "", ts = ""] = formatted([
+    ["tokens.css", render(tokens)],
+    ["index.ts", renderTs(tokens)],
+  ]);
   const outputs: [string, string][] = [
-    [OUTPUT, formatted(render(tokens))],
-    [OUTPUT_TS, formatted(renderTs(tokens), "index.ts")],
+    [OUTPUT, css],
+    [OUTPUT_TS, ts],
   ];
   let status = 0;
   for (const [name, text] of outputs) {

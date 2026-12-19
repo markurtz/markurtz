@@ -54,7 +54,12 @@ export const storedText = (key: string): string | null => {
 const read = <T>(key: string, fallback: T): T => {
   try {
     const v = JSON.parse(storedText(key) ?? "null") as unknown;
-    return v === null || typeof v !== typeof fallback ? fallback : (v as T);
+    // A list where a table belongs, or a table where a list does, is as unreadable as no value.
+    return v === null ||
+      typeof v !== typeof fallback ||
+      Array.isArray(v) !== Array.isArray(fallback)
+      ? fallback
+      : (v as T);
   } catch {
     return fallback;
   }
@@ -77,7 +82,26 @@ export const readSet = (): string[] => {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 };
 
-const readData = (): Record<string, CookRecipe> => read<Record<string, CookRecipe>>(DATA_KEY, {});
+/** A kept recipe the dock can show: one an older or broken copy left half-made is dropped. */
+const isCookRecipe = (r: unknown): r is CookRecipe => {
+  const v = r as Partial<Record<keyof CookRecipe, unknown>> | null;
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof v.slug === "string" &&
+    typeof v.title === "string" &&
+    Array.isArray(v.steps) &&
+    Array.isArray(v.ingredients) &&
+    Array.isArray(v.swaps) &&
+    typeof v.weights === "object" &&
+    v.weights !== null
+  );
+};
+
+const readData = (): Record<string, CookRecipe> =>
+  Object.fromEntries(
+    Object.entries(read<Record<string, unknown>>(DATA_KEY, {})).filter(([, r]) => isCookRecipe(r)),
+  ) as Record<string, CookRecipe>;
 const readAt = (): Record<string, number> => read<Record<string, number>>(AT_KEY, {});
 
 /** The recipes in the dock, in the order they were added. */
@@ -136,14 +160,19 @@ export const choicesOf = (slug: string): Choices => {
   return {
     scale: Number.isFinite(scale) && scale > 0 ? scale : 1,
     system: v.system === "metric" ? "metric" : "us",
-    swaps: v.swaps && typeof v.swaps === "object" ? (v.swaps as Record<string, number>) : {},
+    swaps:
+      v.swaps && typeof v.swaps === "object" && !Array.isArray(v.swaps)
+        ? Object.fromEntries(
+            Object.entries(v.swaps).filter(([, n]) => typeof n === "number" && Number.isInteger(n)),
+          )
+        : {},
   };
 };
 
 /* ---------- timers ---------- */
 
 /** An amount from an element's data. */
-const amountFrom = (el: HTMLElement): Amount => ({
+export const amountFrom = (el: HTMLElement): Amount => ({
   from: Number(el.dataset["from"]),
   to: el.dataset["to"] ? Number(el.dataset["to"]) : undefined,
   unit: el.dataset["unit"] ?? "",
@@ -168,15 +197,26 @@ export const clock = (ms: number): string => {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 
-/** The one sound player the page keeps, made at the first beep; browsers allow only a few. */
+/** The one sound player the page keeps; browsers allow only a few. */
 let audio: AudioContext | undefined;
 
-/** A short beep for a timer that's done, where the browser allows sound. */
-const beep = (): void => {
+/**
+ * Makes the sound player ready during a press. Browsers let a page play sound only once a press
+ * has woken its player, and a timer ends minutes after the press that started it.
+ */
+const wakeSound = (): AudioContext | undefined => {
   try {
     audio ??= new AudioContext();
-    const ac = audio;
-    void ac.resume();
+    if (audio.state === "suspended") void audio.resume();
+  } catch {
+    // No sound here; the announcement and the dock still say it.
+  }
+  return audio;
+};
+
+/** Plays the beep now; the player must be awake, or its clock stands still. */
+const play = (ac: AudioContext): void => {
+  try {
     const o = ac.createOscillator();
     const gain = ac.createGain();
     const end = ac.currentTime + 0.6;
@@ -194,6 +234,22 @@ const beep = (): void => {
   } catch {
     // No sound; the announcement and the dock still say it.
   }
+};
+
+/** A short beep for a timer that's done, where the browser allows sound. */
+const beep = (): void => {
+  try {
+    audio ??= new AudioContext();
+  } catch {
+    return;
+  }
+  const ac = audio;
+  if (ac.state === "suspended")
+    void ac.resume().then(
+      () => play(ac),
+      () => undefined,
+    );
+  else play(ac);
 };
 
 /** One timer: what it times, such as "Chili, step 3", and when it ends. */
@@ -312,7 +368,10 @@ const wire = (): void => {
     if (b) {
       const id = b.dataset["timer"] as string;
       if ((readTimers()[id]?.end ?? 0) > Date.now()) stopTimer(id);
-      else startTimer(id, b.dataset["what"] ?? "", timerMs(amountFrom(b)));
+      else {
+        wakeSound();
+        startTimer(id, b.dataset["what"] ?? "", timerMs(amountFrom(b)));
+      }
     } else if (run) stopTimer(run.dataset["dockRun"] as string);
   });
   window.addEventListener("storage", (e) => {
@@ -892,7 +951,7 @@ export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): 
       d?.open();
     });
     // A timer started on the page means you're cooking it: the dock shows it, so the timer can be
-    // found again from any page.
+    // found again from any recipe page (the dock is on Recipes and each recipe's page).
     root.addEventListener("click", (e) => {
       if (!closest(e, ".rc-timer") || readSet().includes(r.slug)) return;
       addToDock(r);

@@ -5,13 +5,9 @@
 // year; follow a chip to what it names; clear a search that found nothing; open a list from an address with odd parameters; cycle
 // the theme; play a video under the page's CSP; read the 404, link-expired and embed pages with
 // assistive technology; print the Professional page from the dark theme; meet a photo that fails
-// to load; see photos without JavaScript; and browse the site built under /dev/.
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+// to load; and see photos without JavaScript.
 import { siteConfig } from "../../src/site.config";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
-import { BUILD_ROOT, OFFLINE_MEDIA, TARGETS } from "../helpers/site";
 
 /** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
 const lightness = (color: string): number => {
@@ -274,81 +270,5 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     await expect(link).toHaveAttribute("href", /studio\/albums\/antarctica\/01\/$/);
     await link.click();
     await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/01\/$/);
-  });
-});
-
-/** The site built for /dev/, the same way the integration tests build it. */
-const DEV_DIR = join(BUILD_ROOT, "dev");
-
-/** The file types the /dev/ build serves. */
-const TYPES: Record<string, string> = {
-  ".html": "text/html",
-  ".css": "text/css",
-  ".js": "text/javascript",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".webp": "image/webp",
-  ".woff2": "font/woff2",
-  ".json": "application/json",
-  ".xml": "application/xml",
-  ".ico": "image/x-icon",
-  ".webmanifest": "application/manifest+json",
-};
-
-test.describe("the site under /dev/", { tag: "@sanity" }, () => {
-  test.beforeAll(() => {
-    const built = join(DEV_DIR, "index.html");
-    const fresh =
-      existsSync(built) && statSync(built).mtimeMs >= statSync("dist/index.html").mtimeMs;
-    if (fresh) return;
-    execFileSync("pnpm", ["exec", "astro", "build", "--outDir", DEV_DIR], {
-      stdio: "ignore",
-      env: { ...process.env, WEB_BASE_PATH: TARGETS.dev, PUBLIC_MEDIA_BASE: OFFLINE_MEDIA },
-    });
-  });
-  test.setTimeout(180_000);
-
-  test("its pages link, style and answer a missing path under /dev/, and stay out of search", async ({
-    page,
-    baseURL,
-  }) => {
-    const origin = new URL(baseURL as string).origin;
-    // The preview server serves the launch build, so /dev/ is answered from the dev build here,
-    // as GitHub Pages would: a folder's index.html, or 404.html with status 404.
-    await page.route(`${origin}/dev/**`, (route) => {
-      const path = decodeURIComponent(
-        new URL(route.request().url()).pathname.slice("/dev/".length),
-      );
-      let file = join(DEV_DIR, path);
-      if (!extname(file)) file = join(file, "index.html");
-      const found = existsSync(file);
-      return route.fulfill({
-        status: found ? 200 : 404,
-        contentType: TYPES[found ? extname(file) : ".html"] ?? "application/octet-stream",
-        body: readFileSync(found ? file : join(DEV_DIR, "404.html")),
-      });
-    });
-    await page.route(`${OFFLINE_MEDIA}**`, (route) => route.fulfill({ status: 404, body: "" }));
-    const response = await page.goto(`${origin}/dev/`);
-    expect(response?.status()).toBe(200);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    expect(await page.evaluate(() => document.styleSheets.length)).toBeGreaterThan(0);
-    const links = await page
-      .locator("a[href]")
-      .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-    const local = links.filter((h) => h.startsWith(origin));
-    expect(local.length).toBeGreaterThan(0);
-    expect(local.filter((h) => !h.startsWith(`${origin}/dev/`))).toEqual([]);
-    await page
-      .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: "Studio", exact: true })
-      .click();
-    await expect(page).toHaveURL(`${origin}/dev/studio/`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Studio");
-    const missing = await page.goto(`${origin}/dev/no/such/page/`);
-    expect(missing?.status()).toBe(404);
-    await page.locator(".center-page").getByRole("link", { name: "Studio", exact: true }).click();
-    await expect(page).toHaveURL(`${origin}/dev/studio/`);
   });
 });

@@ -13,10 +13,12 @@ import FilmTag from "../../../../../components/FilmTag.astro";
 import Img from "../../../../../components/Img.astro";
 import { fill } from "../../../../../lib/cards";
 import { content, type Work } from "../../../../../lib/content";
+import { OWNER } from "../../../../../lib/config";
 import { pageContext, plain, unmark } from "../../../../../lib/html";
 import {
   itemLinks,
   itemPath,
+  itemRecord,
   itemSlug,
   itemTitle,
   photoAlt,
@@ -40,6 +42,7 @@ Astro.locals.ctx = ctx;
 const film = which === "film" ? s.film : undefined;
 const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
 const href = itemLinks(ctx, s)(which).page;
+const record = itemRecord(s, which);
 ---
 
 <html lang="en">
@@ -63,7 +66,7 @@ const href = itemLinks(ctx, s)(which).page;
         key && <Img key={key} alt={plain(photoAlt(s, which as number))} sizes="100vw" priority />
       )}
       <a class="cr" href={href} target="_blank" rel="noopener">
-        {fill("embed.credit", { title: plain(s.title) })} ↗
+        {fill("embed.credit", { title: plain(s.title), creator: record?.creator ?? OWNER })} ↗
       </a>
     </main>
   </body>

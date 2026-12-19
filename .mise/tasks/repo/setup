@@ -17,8 +17,7 @@ if [ "${usage_settings:-false}" = "true" ]; then
 	exit "$STATUS"
 fi
 if [ "${usage_lock:-false}" = "true" ]; then
-	# The workflows keep SHA pins, which Renovate updates, so there is no
-	# actions.lock to write: gh-actions-lock would turn every pin back into a tag.
+	# The workflows keep SHA pins, which Renovate updates, so there is no actions.lock to write.
 	step "mise.lock" mise lock
 	exit "$STATUS"
 fi

@@ -14,7 +14,7 @@
     ),
     radial-gradient(
       40rem 24rem at -10% 10%,
-      color-mix(in srgb, var(--palette-data-3) 8%, transparent),
+      color-mix(in srgb, var(--palette-blue-500) 8%, transparent),
       transparent 70%
     );
   margin-top: -68px;
@@ -163,7 +163,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--duration-zoom) var(--ease-out);
 }
 .door::after {
   content: "";

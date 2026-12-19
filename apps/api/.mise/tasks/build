@@ -8,6 +8,9 @@ env=()
 case "${usage_target:-}" in
 	"") env=(--env "") ;;
 	dev) env=(--env dev) ;;
-	*) exit 0 ;; # a pull request's preview is the site's alone
+	*)
+		echo "api: build: unknown target ${usage_target}; use dev" >&2
+		exit 2
+		;;
 esac
 exec pnpm exec wrangler deploy --dry-run --outdir dist "${env[@]}"

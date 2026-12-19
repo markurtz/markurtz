@@ -50,13 +50,18 @@ describe("oklch", { tags: ["sanity"] }, () => {
 });
 
 describe("alias", { tags: ["sanity"] }, () => {
+  const palette = (tokens()["color"] as Group)["palette"] as Group;
+
   test("a palette reference becomes its custom property", () => {
-    expect(alias("{color.palette.teal-500}")).toBe("var(--palette-teal-500)");
+    expect(alias("{color.palette.teal-500}", palette)).toBe("var(--palette-teal-500)");
   });
 
-  test.each(["{color.light.ink}", "#123456", ""])("refuses %j", (value) => {
-    expect(() => alias(value)).toThrow(`Unsupported color alias: ${value}`);
-  });
+  test.each(["{color.light.ink}", "{color.palette.no-such}", "#123456", ""])(
+    "refuses %j",
+    (value) => {
+      expect(() => alias(value, palette)).toThrow(`Unsupported color alias: ${value}`);
+    },
+  );
 });
 
 /** A color token's value in a block of the generated CSS. */
@@ -88,6 +93,36 @@ describe("render", { tags: ["sanity"] }, () => {
     }
   });
 
+  test("every size token is written, a new one included", () => {
+    const t = tokens();
+    (t["size"] as Group)["gutter"] = { $type: "dimension", $value: { value: 2, unit: "rem" } };
+    const css = render(t);
+    for (const name of ["frame", "measure", "target", "gutter"])
+      expect(css).toMatch(new RegExp(`--${name}: [\\d.]+(px|rem|ch);`));
+  });
+
+  test("reduced motion stops every duration, a new one included", () => {
+    const t = tokens();
+    (t["duration"] as Group)["glacial"] = { $type: "duration", $value: { value: 2, unit: "s" } };
+    const css = render(t);
+    const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
+    for (const name of [...Object.keys(tokens()["duration"] as Group), "glacial"].filter(
+      (k) => !k.startsWith("$"),
+    ))
+      expect(reduced).toContain(`--duration-${name}: 0ms;`);
+  });
+
+  test("each font size's value is its fluid step at the widest window", () => {
+    const sizes = (tokens()["font"] as Group)["size"] as Group;
+    const fluid = (sizes["$extensions"] as Record<string, Record<string, unknown>>)[
+      "com.markkurtz.fluid"
+    ] as { maxBase: number; maxRatio: number; steps: Record<string, number> };
+    for (const [name, step] of Object.entries(fluid.steps)) {
+      const { value } = (sizes[name] as { $value: { value: number } }).$value;
+      expect(value, name).toBeCloseTo(fluid.maxBase * fluid.maxRatio ** step, 2);
+    }
+  });
+
   test("a font size with no fluid step stops, naming it", () => {
     const t = tokens();
     const size = (t["font"] as Group)["size"] as Group;
@@ -111,12 +146,17 @@ describe("renderTs", { tags: ["sanity"] }, () => {
 });
 
 describe("formatted", { tags: ["sanity"] }, () => {
-  test("formats with the repo's oxfmt settings", () => {
-    expect(formatted("a{color:red}")).toBe("a {\n  color: red;\n}\n");
+  test("formats each file with the repo's oxfmt settings, in one run", () => {
+    expect(
+      formatted([
+        ["a.css", "a{color:red}"],
+        ["b.ts", "export const b={c:1}"],
+      ]),
+    ).toEqual(["a {\n  color: red;\n}\n", "export const b = { c: 1 };\n"]);
   });
 
   test("a file oxfmt can't parse stops with its error", () => {
-    expect(() => formatted("a{")).toThrow(/oxfmt failed:.*unclosed block/s);
+    expect(() => formatted([["a.css", "a{"]])).toThrow(/oxfmt failed:.*unclosed block/s);
   });
 });
 

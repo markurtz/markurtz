@@ -71,7 +71,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     {!DEV_SERVER && <meta http-equiv="Content-Security-Policy" content={csp(cspKind)} />}
     <meta
       name="referrer"
-      content={cspKind === "private" ? "no-referrer" : "strict-origin-when-cross-origin"}
+      content={cspKind === "public" ? "strict-origin-when-cross-origin" : "no-referrer"}
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={light.bg} media="(prefers-color-scheme: light)" />

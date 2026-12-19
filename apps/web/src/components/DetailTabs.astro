@@ -8,11 +8,12 @@
 // them into tabs that show one part at a time, and gives them their roles and which one is
 // selected (a plain link can't carry aria-selected). A thing with one part still shows its one tab,
 // so every details page has the same tabbed look.
+import type { IconName } from "@markurtz/icons";
 import Icon from "@markurtz/icons/Icon.astro";
 
 interface Props {
   /** Each part: its id (the panel's), its name, its glyph and a count where it helps. */
-  tabs: readonly { id: string; label: string; icon: string; count?: number | undefined }[];
+  tabs: readonly { id: string; label: string; icon: IconName; count?: number | undefined }[];
   /** What the parts are, for screen readers. */
   label: string;
 }

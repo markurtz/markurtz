@@ -616,6 +616,9 @@ importers:
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
+      '@markurtz/icons':
+        specifier: workspace:*
+        version: link:../../packages/icons
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract

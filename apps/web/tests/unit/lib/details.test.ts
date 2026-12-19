@@ -152,15 +152,19 @@ describe("photoChips", { tags: ["sanity"] }, () => {
     expect(chips[6]?.href).toBe("about/");
     expect(chips[7]?.href).toBeUndefined();
     expect(chips[8]?.href).toBe("colophon/#licenses");
-    // A tag Studio can filter by opens the search; without script, that filter.
+    // A tag Studio can filter by opens that filter.
     expect(chips.at(-2)).toMatchObject({
       href: "studio/?tag=animals-penguin#tag-animals-penguin",
-      search: "Penguin",
     });
     expect(chips.at(-1)).toEqual({ text: "aurora" });
     // Someone else's photo names them, with no link to About.
     const friend = photoChips(ctx, s, "k9", { creator: "Jane Doe" } as Image, tags);
     expect(friend.find((c) => c.text === "Jane Doe")?.href).toBeUndefined();
+  });
+
+  test('a credit recorded whole keeps one "Photo by"', () => {
+    const chips = photoChips(ctx, s, undefined, { credit: "photo by  Jane Doe" } as Image);
+    expect(texts(chips)).toContain("Photo by Jane Doe");
   });
 
   test("with nothing recorded, the album's place and dates stand in, and a film has no tags", () => {
@@ -255,5 +259,17 @@ describe("sharing", { tags: ["sanity"] }, () => {
       credit: unmark(creditLine("Photo 1", false, link.page)),
       label: "Photo 1 of 3",
     });
+  });
+
+  test("someone else's photo, or another license, is credited as its record says", () => {
+    const link = { page: "https://markurtz.com/x/", embed: "https://markurtz.com/embed/x/" };
+    const share = itemShare(link, "Ice", "Ice", {
+      film: false,
+      ratio: 1.5,
+      creator: "Jane Doe",
+      license: "CC BY 4.0",
+    });
+    expect(share.credit).toBe("Ice. Photo by Jane Doe, CC BY 4.0. https://markurtz.com/x/");
+    expect(share.embed).toContain('title="Ice by Jane Doe"');
   });
 });

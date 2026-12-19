@@ -7,8 +7,10 @@ import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
   atom,
+  BUNDLED,
   headers,
   HSTS,
+  IMMUTABLE,
   TEXT_FILES,
   jsonFeed,
   llms,
@@ -19,7 +21,7 @@ import {
   securityTxt,
   sitemap,
 } from "../../../src/lib/machine";
-import { routes } from "../../../src/lib/routes";
+import { publicPaths, routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
 import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
@@ -33,7 +35,7 @@ const xml = (text: string): Document => {
 };
 
 describe("machine files", { tags: ["sanity"] }, () => {
-  test("a preview build (/dev/ or a pull request) lists no pages in its sitemap", () => {
+  test("a preview build (dev.markurtz.com or a pull request) lists no pages in its sitemap", () => {
     expect(xml(sitemap(true)).querySelectorAll("url")).toHaveLength(0);
     expect(xml(sitemap(false)).querySelectorAll("url").length).toBeGreaterThan(0);
   });
@@ -122,6 +124,9 @@ describe("machine files", { tags: ["sanity"] }, () => {
   test("_headers gives the portal and shared links the strict CSP alone, each after the public one", () => {
     const live = headers(false);
     const blocks = live.trimEnd().split("\n\n");
+    const quiet = blocks.find((b) => b.startsWith("/link-expired/*\n"));
+    expect(quiet).toContain(`Content-Security-Policy: ${sentCsp("quiet")}`);
+    expect(quiet).toContain("Referrer-Policy: no-referrer");
     for (const path of PRIVATE_PATHS) {
       const at = blocks.findIndex((b) => b.startsWith(`/${path}*\n`));
       expect(at).toBeGreaterThan(blocks.findIndex((b) => b.startsWith("/*\n")));
@@ -164,6 +169,15 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(joined.get("content-security-policy")).toBe("a, b");
   });
 
+  test("_headers lets the hash-named files in _astro/ be kept for a year, and nothing else", () => {
+    const sent = (path: string): string | undefined =>
+      headersFor(headers(false), path).get("cache-control");
+    expect(sent(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
+    expect(IMMUTABLE).toBe("public, max-age=31536000, immutable");
+    for (const path of ["/", "/studio/", "/robots.txt", "/favicon.svg"])
+      expect(sent(path), path).toBeUndefined();
+  });
+
   test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {
     const blocks = headers(false).trimEnd().split("\n\n");
     // Every .txt page the build writes is named.
@@ -183,13 +197,16 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(robots(true)).toMatch(/^Disallow: \/$/m);
   });
 
-  test("llms.txt lists every feed and each Lab project, and no Studio photo page", () => {
+  test("llms.txt lists every feed, each Lab project and album, and no Studio photo page", () => {
     const text = llms();
     for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
       expect(text).toContain(`(${SITE_URL}${feed})`);
     for (const w of content.projects)
       expect(text).toContain(`(${SITE_URL}lab/projects/${w.slug}/)`);
-    expect(text).not.toMatch(/studio\/[^/]+\/\d+\/\)/);
+    const albums = publicPaths().filter((p) => /^studio\/albums\/[^/]+\/$/.test(p));
+    expect(albums.length).toBeGreaterThan(0);
+    for (const path of albums) expect(text).toContain(`(${SITE_URL}${path})`);
+    expect(text).not.toMatch(/studio\/albums\/[^/]+\/(?:\d+|film)\/\)/);
   });
 
   test("llms.txt and the feeds show no held marks", () => {

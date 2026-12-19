@@ -183,7 +183,7 @@ export const schemasFor = (labels: Labels) => {
     /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
     month: z.number().int().min(1).max(12).optional(),
     yt: text.optional(),
-    /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
+    /** Its picture when there's no recording yet, by key: a site picture in photos.yaml, such as site/avatar. */
     img: text.optional(),
     /** Its event page. */
     event: url.optional(),
@@ -717,7 +717,7 @@ export interface Media {
   readonly films: readonly Film[];
 }
 
-/** The record collections: a folder of one YAML file per record, except posts (one list). */
+/** The record collections: a folder of one YAML file per record (a hosted post is a folder of its own). */
 export const RECORDS = [
   "roles",
   "education",

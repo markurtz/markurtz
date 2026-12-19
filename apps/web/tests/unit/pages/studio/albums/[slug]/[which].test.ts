@@ -3,7 +3,7 @@
 
 // A photo or film page: a photo page previews its own photo, and a film page
 // exists only once its film is uploaded; its one row of chips shows its facts, each linked where it
-// goes, and its tags, which open the site search once Studio can filter by them (fixture tags: the
+// goes, and its tags, which open Studio's filter once it can filter by them (fixture tags: the
 // site's own photos carry none yet).
 import { describe, expect, test } from "vitest";
 import { hasRoute, renderRoute } from "../../../../../helpers/pages";
@@ -31,6 +31,13 @@ describe("studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
     expect(share).toHaveLength(3);
   });
 
+  test("a film page shows its film's own facts: when, who and its license", async () => {
+    const { doc } = await renderRoute(FILE, { slug: "antarctica", which: "film" });
+    const chips = [...doc.querySelectorAll(".dv-chips .chip")].map((c) => c.textContent?.trim());
+    expect(chips).toEqual(expect.arrayContaining(["Jan 2, 2025", "Mark Kurtz", "CC BY-NC 4.0"]));
+    expect(doc.querySelector("figcaption")?.textContent).toContain("CC BY-NC 4.0");
+  });
+
   test("only an album with an uploaded film has a film page", async () => {
     expect(await hasRoute(FILE, { slug: "antarctica", which: "film" })).toBe(true);
     expect(await hasRoute(FILE, { slug: "brazil-2025", which: "film" })).toBe(false);
@@ -40,7 +47,7 @@ describe("studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
 describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () => {
   test("a photo with no tags shows no tag chip, and its creator and license link", async () => {
     const { doc } = await renderRoute(FILE, { slug: "antarctica", which: "01" });
-    expect(doc.querySelector(".dv-chips [data-search-tag]")).toBeNull();
+    expect(doc.querySelector('.dv-chips a[href*="?tag="]')).toBeNull();
     const links = [...doc.querySelectorAll(".dv-chips a.chip")].map((a) => [
       a.textContent?.trim(),
       a.getAttribute("href"),
@@ -49,12 +56,12 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     expect(links).toContainEqual(["CC BY-NC 4.0", "../../../../colophon/#licenses"]);
   });
 
-  test("a tag Studio can filter by opens the search, or without script that filter", async () => {
+  test("a tag Studio can filter by opens that filter", async () => {
     const pages = await withTaggedPhotos(3, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
     const row = doc.querySelector(`.dv-chips[aria-label="${t("item.factsLabel")}"]`);
-    const tags = [...(row?.querySelectorAll("[data-search-tag]") ?? [])].map((a) => [
-      a.getAttribute("data-search-tag"),
+    const tags = [...(row?.querySelectorAll('a[href*="?tag="]') ?? [])].map((a) => [
+      a.textContent?.trim(),
       a.getAttribute("href"),
     ]);
     expect(tags).toEqual([["penguin", "../../../../studio/?tag=penguin#tag-penguin"]]);
@@ -65,7 +72,7 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
   test("with the penguin on two photos, it is plain text, not a link", async () => {
     const pages = await withTaggedPhotos(2, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
-    expect(doc.querySelector("[data-search-tag]")).toBeNull();
+    expect(doc.querySelector('a[href*="?tag="]')).toBeNull();
     expect(
       [...doc.querySelectorAll(".dv-chips span.chip--fact")]
         .slice(-2)

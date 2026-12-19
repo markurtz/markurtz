@@ -78,7 +78,7 @@ beforeAll(async () => {
 /** The client portal, under either address, and shared links. */
 const PRIVATE = /^studio\/clients\/|^s\//;
 /** A photo's or film's own page. */
-const PHOTO = /^studio\/[^/]+\/(?:\d+|film)\/$/;
+const PHOTO = /^studio\/albums\/[^/]+\/(?:\d+|film)\/$/;
 
 describe("the search index", { tags: ["smoke"] }, () => {
   test("finds each recipe by its title, under Lab", async () => {
@@ -156,11 +156,9 @@ describe("what the index holds", { tags: ["sanity"] }, () => {
 
 describe("the built pages", { tags: ["sanity"] }, () => {
   test("no photo's or film's own page carries data-pagefind-body", () => {
-    expect(
-      PAGES.filter((p) => PHOTO.test(p.path))
-        .filter(indexed)
-        .map((p) => p.path),
-    ).toEqual([]);
+    const photos = PAGES.filter((p) => PHOTO.test(p.path));
+    expect(photos.length).toBeGreaterThan(0);
+    expect(photos.filter(indexed).map((p) => p.path)).toEqual([]);
   });
 
   test("no private, embed or noindex page carries data-pagefind-body", () => {

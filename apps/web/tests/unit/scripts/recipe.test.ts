@@ -230,6 +230,34 @@ describe("crossing off steps", { tags: ["sanity"] }, () => {
     step.click();
     expect(step).not.toHaveClass("rc-done");
   });
+
+  test("a step's number is a button that crosses it off and says so", () => {
+    open();
+    const step = el('[data-rc-step="2"]');
+    const n = el<HTMLButtonElement>(".rc-n", step);
+    expect(n).toHaveAccessibleName("Mark step 2 done");
+    expect(n).toHaveAttribute("aria-pressed", "false");
+    n.click();
+    expect(step).toHaveClass("rc-done");
+    expect(n).toHaveAttribute("aria-pressed", "true");
+    n.click();
+    expect(n).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("ticking off ingredients", { tags: ["sanity"] }, () => {
+  test("an ingredient that links to a recipe keeps its link out of any label, and its box is still named", () => {
+    open("sheet-pan-chicken");
+    const link = el<HTMLAnchorElement>(".rc-list .ing-name a");
+    expect(link.closest("label")).toBeNull();
+    const li = link.closest<HTMLElement>("[data-rc-ing]");
+    if (!li) throw new Error("no ingredient");
+    expect(el<HTMLInputElement>(".rc-tick", li)).toHaveAccessibleName(/Chimichurri/);
+    const plain = [...document.querySelectorAll<HTMLElement>("[data-rc-ing]")].find(
+      (x) => !x.querySelector("a"),
+    );
+    expect(plain?.querySelector(".rc-tick")?.closest("label")).not.toBeNull();
+  });
 });
 
 describe("the shopping list", { tags: ["sanity"] }, () => {
@@ -289,12 +317,18 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
   });
 
-  test("a bad saved value starts over at 1×", () => {
-    localStorage.setItem("recipe.weeknight-chili", "{not json");
-    open();
-    expect(amount(0)).toBe("2 lb");
-    expect(el('[data-rc-units="us"]').getAttribute("aria-pressed")).toBe("true");
-  });
+  test.each(["{not json", '"foo"', '{"swaps":null}', '{"swaps":"x"}', "[3]"])(
+    "a bad saved value, %s, starts over at 1×",
+    (value) => {
+      localStorage.setItem("recipe.weeknight-chili", value);
+      open();
+      expect(amount(0)).toBe("2 lb");
+      expect(el('[data-rc-units="us"]').getAttribute("aria-pressed")).toBe("true");
+      expect(
+        el<HTMLButtonElement>("[data-rc-copy]").closest<HTMLElement>("[data-rc-aids]")?.hidden,
+      ).toBe(false);
+    },
+  );
 
   test.each([
     [{ scale: "lots" }, "1"],

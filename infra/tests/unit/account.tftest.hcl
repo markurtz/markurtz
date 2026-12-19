@@ -49,6 +49,45 @@ run "mail_is_refused_on_the_redirect_domains" {
     ])
     error_message = "A domain that sends no mail says so, so nobody can send as it."
   }
+  assert {
+    condition = (
+      cloudflare_dns_record.site_mail["spf"].name == "markurtz.com" &&
+      cloudflare_dns_record.site_mail["spf"].content == "\"v=spf1 -all\"" &&
+      cloudflare_dns_record.site_mail["dmarc"].name == "_dmarc.markurtz.com" &&
+      cloudflare_dns_record.site_mail["dmarc"].content == "\"v=DMARC1; p=reject;\""
+    )
+    error_message = "markurtz.com sends no mail either, and says so the same way."
+  }
+}
+
+run "every_zone_is_https_only" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for zone in keys(local.zone_ids) : [
+        cloudflare_zone_setting.zones["${zone} ssl"].value == "strict",
+        cloudflare_zone_setting.zones["${zone} always_use_https"].value == "on",
+        cloudflare_zone_setting.zones["${zone} min_tls_version"].value == "1.2",
+        cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.enabled,
+        cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.max_age == 31536000,
+      ]
+    ]))
+    error_message = "Every zone checks certificates fully, sends HTTP on to HTTPS, refuses old TLS and sends HSTS for a year."
+  }
+}
+
+run "no_bucket_has_a_public_r2_dev_address" {
+  command = plan
+
+  assert {
+    condition = (
+      toset([for d in cloudflare_r2_managed_domain.off : d.bucket_name]) ==
+      toset(["markurtz-tofu-state", "markurtz-media", "markurtz-clients", "markurtz-clients-dev"]) &&
+      alltrue([for d in cloudflare_r2_managed_domain.off : !d.enabled])
+    )
+    error_message = "Every bucket, the state and the clients' above all, has its r2.dev address switched off."
+  }
 }
 
 run "redirects" {
@@ -91,6 +130,13 @@ run "dev_on" {
     error_message = "Switching dev on gives dev its domain and leaves markurtz.com alone."
   }
   assert {
+    condition = (
+      cloudflare_workers_custom_domain.site["dev"].service == "markurtz-site-dev" &&
+      alltrue([for r in cloudflare_workers_route.clients : r.script == "markurtz-clients-dev"])
+    )
+    error_message = "dev's domain and routes go to dev's Workers, never production's."
+  }
+  assert {
     condition     = toset([for r in cloudflare_workers_route.clients : r.pattern]) == toset(["dev.markurtz.com/clients/api/*", "dev.markurtz.com/s/*"])
     error_message = "The client Worker answers its two paths on dev and nothing else."
   }
@@ -112,6 +158,13 @@ run "production_on" {
     condition     = toset([for r in cloudflare_workers_route.clients : r.pattern if startswith(r.pattern, "markurtz.com/")]) == toset(["markurtz.com/clients/api/*", "markurtz.com/s/*"])
     error_message = "The client Worker answers its two paths on markurtz.com."
   }
+  assert {
+    condition = (
+      cloudflare_workers_custom_domain.site["production"].service == "markurtz-site" &&
+      alltrue([for r in cloudflare_workers_route.clients : r.script == "markurtz-clients" if startswith(r.pattern, "markurtz.com/")])
+    )
+    error_message = "markurtz.com's domain and routes go to production's Workers."
+  }
 }
 
 run "www_and_dev_folder_redirect" {
@@ -130,6 +183,7 @@ run "www_and_dev_folder_redirect" {
   }
   assert {
     condition = (
+      cloudflare_ruleset.site_redirects.rules[1].expression == "(http.host eq \"markurtz.com\" and (http.request.uri.path eq \"/dev\" or starts_with(http.request.uri.path, \"/dev/\")))" &&
       cloudflare_ruleset.site_redirects.rules[1].action_parameters.from_value.target_url.expression == "wildcard_replace(http.request.uri.path, \"/dev*\", \"https://dev.markurtz.com$${1}\")" &&
       alltrue([for r in cloudflare_ruleset.site_redirects.rules : r.action_parameters.from_value.status_code == 301 && r.action_parameters.from_value.preserve_query_string])
     )

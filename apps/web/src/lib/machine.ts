@@ -12,7 +12,7 @@
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { PRIVATE_PATHS, sentCsp } from "./layout";
+import { PRIVATE_PATHS, QUIET_PATHS, sentCsp } from "./layout";
 import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
@@ -112,8 +112,8 @@ export const jsonFeed = (): string => {
 };
 
 /**
- * Every indexable page, for search engines. A preview build (/dev/ or a pull request's folder)
- * lists none, so its pages stay out of search.
+ * Every indexable page, for search engines. A preview build (dev.markurtz.com, a pull
+ * request's or a local one) lists none, so its pages stay out of search.
  */
 export const sitemap = (
   preview: boolean = PREVIEW_BUILD,
@@ -142,9 +142,12 @@ export const llms = (): string => {
     const title = page.home ? "Home" : unmark(plain(page.title));
     return `- [${title}](${absolute(path)})${page.description ? `: ${unmark(page.description)}` : ""}`;
   };
-  // Section pages, albums, and each Lab project and recipe (one level deeper than the albums).
+  // Section pages, each album, and each Lab project and recipe; no photo's or film's own page.
   const top = publicPaths().filter(
-    (p) => p.split("/").filter(Boolean).length <= 2 || p.startsWith("lab/"),
+    (p) =>
+      p.split("/").filter(Boolean).length <= 2 ||
+      p.startsWith("lab/") ||
+      /^studio\/albums\/[^/]+\/$/.test(p),
   );
   return `# ${name}
 
@@ -165,7 +168,7 @@ ${top.map(line).join("\n")}
 
 /**
  * security.txt (RFC 9116): reports go to GitHub's private advisories. It expires a year after the
- * build, so the daily rebuild keeps it current.
+ * build, so each release and Sunday's redeploy keep it current.
  */
 export const securityTxt = (now = new Date()): string => {
   const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
@@ -181,6 +184,10 @@ Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 /** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
 export const HSTS = "max-age=31536000; includeSubDomains";
 
+/** The folder the build puts its hash-named files in, and how long a copy of one stays good. */
+export const BUNDLED = "_astro";
+export const IMMUTABLE = "public, max-age=31536000, immutable";
+
 /** The plain-text files the build writes, by their path from the site's root. */
 export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];
 
@@ -188,7 +195,8 @@ export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"]
  * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security
  * policy (the one the page's meta tag carries: the public one, the strict one for the client
  * portal and shared links, and the embeds' own, each with who may frame the page), the rest of
- * the site's response headers, and UTF-8 for the text files.
+ * the site's response headers, a year's caching for the hash-named files, and UTF-8 for the text
+ * files.
  * A preview build is never indexed, nor is any workers.dev address. The client portal sends no
  * referrer at all. Responses the client Worker makes set their own headers.
  */
@@ -201,6 +209,11 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     ...(preview ? ["  X-Robots-Tag: noindex"] : []),
+    "",
+    // Every file in _astro/ (bundles, images, the icon sprite) is named by a hash of its content,
+    // so a copy is good for good.
+    `/${BUNDLED}/*`,
+    `  Cache-Control: ${IMMUTABLE}`,
     "",
     // Cloudflare serves a .txt file as text/plain with no charset, so a browser may misread its
     // accents; these say UTF-8.
@@ -215,10 +228,14 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     // rule that matches it, in file order, and joins two values of one header with a comma: two
     // policies, both enforced. So each of these rules comes after "/*" and first detaches the
     // public ones.
-    ...PRIVATE_PATHS.flatMap((path) => [
+    ...[
+      ...PRIVATE_PATHS.map((path) => [path, "private"] as const),
+      // The page a dead link opens keeps the search, but counts no visits and sends no referrer.
+      ...QUIET_PATHS.map((path) => [path, "quiet"] as const),
+    ].flatMap(([path, kind]) => [
       `/${path}*`,
       "  ! Content-Security-Policy",
-      `  Content-Security-Policy: ${sentCsp("private")}`,
+      `  Content-Security-Policy: ${sentCsp(kind)}`,
       "  ! Referrer-Policy",
       "  Referrer-Policy: no-referrer",
       "",

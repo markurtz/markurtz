@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-# The three zones, their DNS records and the two redirect domains' rules. All of them existed
-# before OpenTofu, so each is imported by the id Cloudflare gave it (imports.tf).
+# The three zones, their DNS records and the redirect rules. The zones, the records in
+# local.records and the redirect domains' rules existed before OpenTofu, so each is imported by
+# the id Cloudflare gave it (imports.tf); www.markurtz.com, its rules and markurtz.com's mail
+# records were made by OpenTofu.
 
 locals {
   zone_ids = {
@@ -69,6 +71,30 @@ resource "cloudflare_dns_record" "www" {
   content = "markurtz.com"
   proxied = true
   ttl     = 1
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# markurtz.com sends no mail either: no server may send as it, and mail that claims to be from it
+# is refused, so nobody can send a fake gallery link in its name.
+resource "cloudflare_dns_record" "site_mail" {
+  for_each = {
+    spf   = { name = "markurtz.com", content = "\"v=spf1 -all\"" }
+    dmarc = { name = "_dmarc.markurtz.com", content = "\"v=DMARC1; p=reject;\"" }
+  }
+
+  zone_id = local.site_zone_id
+  type    = "TXT"
+  name    = each.value.name
+  content = each.value.content
+  proxied = false
+  ttl     = 1
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # markurtz.com's own redirects: www to the bare domain, and the old /dev/ folder, where GitHub
@@ -110,6 +136,10 @@ resource "cloudflare_ruleset" "site_redirects" {
       }
     },
   ]
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Every path on a redirect domain goes to the same path on markurtz.com.
@@ -135,4 +165,8 @@ resource "cloudflare_ruleset" "redirect" {
       }
     }
   }]
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }

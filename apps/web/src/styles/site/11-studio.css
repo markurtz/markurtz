@@ -331,7 +331,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--duration-zoom) var(--ease-out);
 }
 .gallery a:hover img:not(:where(.pic > img)),
 .gallery a:hover span:where(.pic),
@@ -391,13 +391,13 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 200ms,
-    visibility 0s 200ms;
+    opacity var(--duration-base),
+    visibility 0s var(--duration-base);
 }
 .pv-frame.on {
   opacity: 1;
   visibility: visible;
-  transition: opacity 200ms;
+  transition: opacity var(--duration-base);
 }
 .pv-frame img:not(:where(.pic > img)),
 .pv-frame span:where(.pic),
@@ -831,9 +831,9 @@
   overflow: hidden;
   opacity: 0;
   transition:
-    max-width 180ms,
-    opacity 150ms,
-    margin 180ms;
+    max-width var(--duration-base),
+    opacity var(--duration-fast),
+    margin var(--duration-base);
 }
 .tile-link:hover .tl-say,
 .tile-link:focus-visible .tl-say,
@@ -850,8 +850,8 @@
   .tile-acts .tile-link {
     opacity: 0;
     transition:
-      opacity 150ms,
-      background 150ms;
+      opacity var(--duration-fast),
+      background var(--duration-fast);
   }
   .gallery li:hover .tile-link,
   .item-media:hover .tile-link,

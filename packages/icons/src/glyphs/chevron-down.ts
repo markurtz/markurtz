@@ -8,7 +8,4 @@ export default {
   category: "controls",
   tags: ["chevron", "down"],
   p: ["4.5,9 12,16.5 19.5,9"],
-  n: "4.5,9 19.5,9",
-  m: "",
-  k: "12,16.5",
 } satisfies Source;

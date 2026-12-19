@@ -3,7 +3,7 @@
 
 /* Ported from the mock's site.css; sections keep its order. */
 
-/* ---------- print: Professional prints as a résumé ---------- */
+/* ---------- print: Professional prints as a résumé; every page drops its controls ---------- */
 /* Paper is white whatever the theme: the color tokens go back to their light values on the root,
    so everything that reads them prints dark on white. The selectors match the dark theme's, so
    these win by coming later. */
@@ -35,11 +35,22 @@
   .skip-link,
   .actions,
   .tab-band,
-  .section--tint,
+  .post-strip,
   .built,
   .pager,
   .tl-row,
-  .jump {
+  .jump,
+  .toolbar,
+  .filter-panel,
+  .share,
+  .tile-acts,
+  .tile-menu,
+  .rc-cite,
+  .smap-out,
+  .skip-map,
+  .cg-toolbar,
+  .cg-acts,
+  .cg-toast {
     display: none !important;
   }
   body {
