@@ -11,6 +11,7 @@
 
 import type { Facts } from "../../meta/facts.ts";
 import type { Change, FactValue, Picture } from "../api.ts";
+import { sameRef } from "../changes/model.ts";
 import { refersTo, refOf } from "../store/media.ts";
 
 /** The tag groups, in the order they show. */
@@ -72,6 +73,53 @@ const titleOf = (add: readonly string[], remove: readonly string[]): string => {
   return `${groups.size === 1 && one ? GROUP_NAMES[one] : "Tags"}: ${words}`;
 };
 
+/** A tag change's title, with how many pictures it is for. */
+const tagTitle = (add: readonly string[], remove: readonly string[], n: number): string =>
+  `${titleOf(add, remove)} (${n} ${n === 1 ? "picture" : "pictures"})`;
+
+/** The pictures as the files have them, by the pictures shown with tags collected on them. */
+const RAW = new WeakMap<Picture, Picture>();
+
+/** A picture as its files have it, for one shown with the tags collected on it. */
+export const rawOf = (p: Picture): Picture => RAW.get(p) ?? p;
+
+/** Whether two lists hold the same tags. */
+const sameTags = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((t) => b.includes(t));
+
+/**
+ * A tag change met by the ones collected already: where it takes back what one of them puts on
+ * (or puts back what one takes off), on the same pictures, the two cancel for those pictures, so
+ * toggling a tag twice leaves nothing to write.
+ *
+ * @returns The collected changes made smaller (none of their pictures left: to drop), and what is
+ *   left of the new change, if anything.
+ */
+export const cancelOut = (
+  changes: readonly Change[],
+  made: Change,
+): { readonly smaller: readonly Change[]; readonly made?: Change } => {
+  let targets = made.targets;
+  const smaller: Change[] = [];
+  for (const c of changes) {
+    const opposite =
+      c.source === "edit" &&
+      !Object.keys(c.set).length &&
+      sameTags(c.add, made.remove) &&
+      sameTags(c.remove, made.add);
+    if (!opposite) continue;
+    const both = c.targets.filter((t) => targets.some((m) => sameRef(m.ref, t.ref)));
+    if (!both.length) continue;
+    targets = targets.filter((m) => !both.some((t) => sameRef(t.ref, m.ref)));
+    const left = c.targets.filter((t) => !both.includes(t));
+    smaller.push({ ...c, targets: left, title: tagTitle(c.add, c.remove, left.length) });
+  }
+  if (targets === made.targets) return { smaller, made };
+  return targets.length
+    ? { smaller, made: { ...made, targets, title: tagTitle(made.add, made.remove, targets.length) } }
+    : { smaller };
+};
+
 /**
  * The change that puts tags on and takes tags off some pictures: only the pictures it changes are
  * its targets, each with its groups' tags as they were.
@@ -95,13 +143,16 @@ export const tagChange = (
     })
     .map((p) => ({
       ref: refOf(p),
-      was: Object.fromEntries(groups.map((g): [string, FactValue] => [g, [...(p.facts[g] ?? [])]])),
+      // What the files have, not what the changes collected already show.
+      was: Object.fromEntries(
+        groups.map((g): [string, FactValue] => [g, [...(rawOf(p).facts[g] ?? [])]]),
+      ),
     }));
   if (!targets.length) return undefined;
   made += 1;
   return {
     id: `tags-${Date.now()}-${made}`,
-    title: `${titleOf(on, off)} (${targets.length} ${targets.length === 1 ? "picture" : "pictures"})`,
+    title: tagTitle(on, off, targets.length),
     set: {},
     add: on,
     remove: off,
@@ -141,7 +192,10 @@ export const withTags = (
       }
       facts = next;
     }
-    return facts === p.facts ? p : { ...p, facts };
+    if (facts === p.facts) return p;
+    const shown = { ...p, facts };
+    RAW.set(shown, rawOf(p));
+    return shown;
   });
 };
 

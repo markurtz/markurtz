@@ -11,10 +11,9 @@
 
 import type { Picture } from "../api.ts";
 import { usePicked } from "../store/media.ts";
-import { useStore } from "../store/store.ts";
 import { allHave, leafOf, tagText, toggleChange } from "./model.ts";
 import { KEYS, useSession } from "./session.ts";
-import { TagBox, useTagged } from "./TagBox.tsx";
+import { TagBox, useAddTags, useTagged } from "./TagBox.tsx";
 import "./tags.css";
 
 export { TagBox, useTagged } from "./TagBox.tsx";
@@ -27,7 +26,7 @@ export { useTagKeys } from "./keys.ts";
 export const QuickTags = (props: { readonly pictures?: readonly Picture[] }) => {
   const picked = usePicked();
   const pictures = useTagged(props.pictures ?? picked);
-  const [, store] = useStore((s) => s.album);
+  const addTags = useAddTags();
   const [pinned, session] = useSession((s) => s.pinned);
   const [recent] = useSession((s) => s.recent);
   const free = pinned.filter((t) => !t).length;
@@ -49,10 +48,7 @@ export const QuickTags = (props: { readonly pictures?: readonly Picture[] }) => 
                     title={tagText(tag)}
                     aria-pressed={allHave(pictures, tag)}
                     disabled={!pictures.length}
-                    onClick={() => {
-                      const made = toggleChange(pictures, tag);
-                      if (made) store.addChange(made);
-                    }}
+                    onClick={() => addTags(toggleChange(pictures, tag))}
                   >
                     {leafOf(tag)}
                   </button>

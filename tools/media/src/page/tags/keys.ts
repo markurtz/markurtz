@@ -15,10 +15,9 @@ import type { Picture } from "../api.ts";
 import { useShell } from "../shell/context.ts";
 import { held, typing } from "../shell/keys.ts";
 import { useMedia, usePicked } from "../store/media.ts";
-import { useStore } from "../store/store.ts";
 import { leafOf, tagChange, toggleChange } from "./model.ts";
 import { useSession } from "./session.ts";
-import { useTagged } from "./TagBox.tsx";
+import { useAddTags, useTagged } from "./TagBox.tsx";
 
 /** No pictures, kept the same between renders. */
 const NONE: readonly Picture[] = [];
@@ -31,7 +30,7 @@ const tileAt = (target: EventTarget | null): string | undefined =>
 
 /** Listens for keys 1 to 9 and B, and paints while paint is on. */
 export const useTagKeys = (): void => {
-  const [, store] = useStore((s) => s.album);
+  const addTags = useAddTags();
   const picked = useTagged(usePicked());
   const media = useMedia();
   const all = useTagged(media.data?.pictures ?? NONE);
@@ -60,13 +59,13 @@ export const useTagKeys = (): void => {
       }
       const made = toggleChange(picked, tag);
       if (made) {
-        store.addChange(made);
+        addTags(made);
         session.used([tag]);
       }
     };
     globalThis.addEventListener("keydown", keys);
     return () => globalThis.removeEventListener("keydown", keys);
-  }, [pinned, picked, store, session, tell]);
+  }, [pinned, picked, addTags, session, tell]);
 
   useEffect(() => {
     if (!painting) return undefined;
@@ -76,7 +75,7 @@ export const useTagKeys = (): void => {
       const own = all.filter((p) => stroke?.ids.has(p.id));
       const made = stroke.off ? tagChange(own, [], palette) : tagChange(own, palette);
       stroke = undefined;
-      if (made) store.addChange(made);
+      addTags(made);
     };
     const down = (e: PointerEvent): void => {
       const id = tileAt(e.target);
@@ -118,5 +117,5 @@ export const useTagKeys = (): void => {
       document.removeEventListener("click", click, true);
       globalThis.removeEventListener("keydown", escape, true);
     };
-  }, [painting, palette, all, store, session, tell]);
+  }, [painting, palette, all, addTags, session, tell]);
 };

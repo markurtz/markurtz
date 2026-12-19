@@ -89,8 +89,12 @@ describe("the tag box", { tags: ["smoke"] }, () => {
       name: "Sunset",
     });
     expect(recent.getAttribute("aria-pressed")).toBe("true");
+    // Taking off a tag only collected puts nothing to write: the two cancel.
+    const sunsets = (): number =>
+      store.get().changes.filter((c) => [...c.add, ...c.remove].includes("scene|Sunset")).length;
+    expect(sunsets()).toBe(1);
     fireEvent.click(recent);
-    expect(store.get().changes.at(-1)?.remove).toEqual(["scene|Sunset"]);
+    expect(sunsets()).toBe(0);
     // A full tag on every picture changes nothing when clicked.
     const count = store.get().changes.length;
     fireEvent.click(tile("a.jpg"));
@@ -117,11 +121,15 @@ describe("quick tags", { tags: ["smoke"] }, () => {
     );
     expect(within(tags).getByRole("button", { name: "Unpin Who › Ben" })).toBeTruthy();
     expect(within(tags).getAllByText("Free")).toHaveLength(8);
-    // Ben is already going on, so 1 takes it off again; and 1 again puts it back.
+    // Ben is already going on, so 1 takes it off again (nothing left to write); and 1 again
+    // puts it back, as its files had it.
+    const bens = () =>
+      store.get().changes.filter((c) => [...c.add, ...c.remove].includes("who|Ben"));
+    expect(bens()).toHaveLength(1);
     press("1");
-    expect(store.get().changes.at(-1)).toMatchObject({ remove: ["who|Ben"] });
+    expect(bens()).toEqual([]);
     press("1");
-    expect(store.get().changes.at(-1)).toMatchObject({ add: ["who|Ben"] });
+    expect(bens()).toMatchObject([{ add: ["who|Ben"], targets: [{ was: { who: [] } }] }]);
     // A key with no tag, or nothing picked, says what is missing.
     press("2");
     expect(await screen.findByText("Key 2 has no tag: pin one from the tag box.")).toBeTruthy();
@@ -140,7 +148,9 @@ describe("quick tags", { tags: ["smoke"] }, () => {
       name: "Ben",
     });
     fireEvent.click(ben);
-    expect(store.get().changes).toHaveLength(n + 1);
+    expect(store.get().changes).toHaveLength(n - 1);
+    fireEvent.click(ben);
+    expect(store.get().changes).toHaveLength(n);
     fireEvent.click(within(again).getByRole("button", { name: "Unpin Who › Ben" }));
     expect(within(again).getAllByText("Free")).toHaveLength(9);
   });
