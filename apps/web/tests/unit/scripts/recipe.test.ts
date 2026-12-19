@@ -170,6 +170,15 @@ describe("weights", { tags: ["sanity"] }, () => {
       expect(root.querySelector("[data-cook-recipe]")?.textContent).toContain('"weights"');
     }
   });
+
+  test("unreadable Cook data leaves the page in its own units, without weights or swaps", () => {
+    document.body.innerHTML = pages["weeknight-chili"] ?? "";
+    el("[data-cook-recipe]").textContent = "{not json";
+    expect(() => initRecipe()).not.toThrow();
+    expect(amount(0)).toBe("2 lb");
+    el<HTMLButtonElement>('[data-rc-units="metric"]').click();
+    expect(amount(0)).not.toBe("");
+  });
 });
 
 describe("swaps", { tags: ["sanity"] }, () => {
