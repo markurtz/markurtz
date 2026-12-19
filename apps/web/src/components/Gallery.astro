@@ -10,7 +10,7 @@
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
-import { gridClass, gridSizes, ratioClass, type GalleryItem } from "../lib/gallery";
+import { filmAttrs, gridClass, gridSizes, ratioClass, type GalleryItem } from "../lib/gallery";
 import { content } from "../lib/content";
 import { dims, unmark } from "../lib/html";
 import type { ItemLink, Which } from "../lib/studio";
@@ -40,15 +40,7 @@ const priorityOf = (key: string): number =>
   content.media.images.find((i) => i.key === key)?.priority ?? 1;
 const { ctx } = Astro.locals;
 const f = film ? ctx.film(film.key) : null;
-const filmAttrs =
-  !nested && film && f?.src
-    ? {
-        "data-film": f.src,
-        ...(f.big ? { "data-film-big": f.big } : {}),
-        "data-film-poster": f.poster,
-        ...(links ? { "data-film-link": links("film").page } : {}),
-      }
-    : {};
+const filmData = nested ? {} : filmAttrs(f, links?.("film").page);
 ---
 
 <ul
@@ -56,7 +48,7 @@ const filmAttrs =
   role="list"
   data-gallery={nested ? undefined : ""}
   data-caption={nested ? undefined : unmark(caption)}
-  {...filmAttrs}
+  {...filmData}
 >
   {items.map(({ key, n }) => {
     const [w, h] = dims(key);

@@ -436,9 +436,6 @@ export const accessibilitySchema = z.strictObject({
   issue: text,
 });
 
-/** A capture time: ISO 8601 local time, with its offset when the photo records one. */
-export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
-
 /** A photo kept in the repo, by key: `site/<name>` is src/assets/photos/<name>.webp. */
 const photoKey = z
   .string()

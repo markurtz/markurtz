@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import {
   creditLine,
   embedFrame,
+  filmAttrs,
   RATIO_MAX,
   RATIO_MIN,
   RATIO_STEPS,
@@ -110,5 +111,23 @@ describe("gridClass", { tags: ["sanity"] }, () => {
     expect(gridSizes(1.5)).toBe("(max-width: 600px) 50vw, (min-width: 1200px) 379px, 34vw");
     expect(gridSizes(2 / 3, 2)).toBe("(max-width: 600px) 100vw, (min-width: 1200px) 757px, 67vw");
     expect(gridSizes(1.5, 3)).toBe("(max-width: 600px) 100vw, (min-width: 1200px) 1136px, 100vw");
+  });
+});
+
+describe("filmAttrs", { tags: ["sanity"] }, () => {
+  test("a film's copies, poster and page become the gallery's data, and no film gives none", () => {
+    const f = { src: "f-1080.mp4", big: "f-2160.mp4", poster: "f.jpg" };
+    expect(filmAttrs(f, "studio/x/film/")).toEqual({
+      "data-film": "f-1080.mp4",
+      "data-film-big": "f-2160.mp4",
+      "data-film-poster": "f.jpg",
+      "data-film-link": "studio/x/film/",
+    });
+    expect(filmAttrs({ ...f, big: null })).toEqual({
+      "data-film": "f-1080.mp4",
+      "data-film-poster": "f.jpg",
+    });
+    expect(filmAttrs({ ...f, src: null }, "p/")).toEqual({});
+    expect(filmAttrs(null)).toEqual({});
   });
 });
