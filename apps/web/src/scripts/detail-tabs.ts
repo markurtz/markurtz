@@ -8,7 +8,7 @@
  * @module
  */
 
-import { $$ } from "./dom";
+import { $$, hashTarget } from "./dom";
 
 /** Where focus goes from the tab at `at` of `n` for a key, or undefined for another key. */
 export const tabFor = (key: string, at: number, n: number): number | undefined =>
@@ -61,7 +61,7 @@ const initSet = (set: HTMLElement): void => {
     });
   }
   // The address names a part, or something in one (the map's place list, from its skip link).
-  const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const target = hashTarget();
   const asked = tabs.find((tab) => target !== null && (panelOf(tab)?.contains(target) ?? false));
   const first = asked ?? tabs[0];
   if (first) show(first);

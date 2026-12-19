@@ -10,7 +10,7 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, $$, hashTarget } from "./dom";
 
 /** The pieces of gear a page used, by the key Toolkit's link names it with. */
 const usedBy = (key: string): HTMLElement[] =>
@@ -40,9 +40,7 @@ const showFor = (): void => {
   // without scripts. Here the script scrolls to it itself, so its name comes off the address:
   // otherwise the browser jumps to it once the page loads (Firefox after the load event too) and
   // takes the focus off the line.
-  const named = location.hash
-    ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
-    : null;
+  const named = hashTarget();
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   const settle = (): void => {
     if (named) named.scrollIntoView({ block: "center" });
