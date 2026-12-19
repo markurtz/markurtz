@@ -62,6 +62,7 @@ import { MADE_FILE } from "./make/file.ts";
 import {
   MADE,
   makeCopies,
+  againOf,
   versionFor,
   writeCopies,
   type Copies,
@@ -194,6 +195,7 @@ export const publishedMore = (entry: RecordFile): Published => ({
  *
  * @param entry Its record entry as the run will write it (its copies aside), which the copies
  *   say.
+ * @param over The version it has now, on a run forced over the same copies.
  * @returns Its web copies as the record keeps them.
  */
 export const sendFile = async (
@@ -202,8 +204,11 @@ export const sendFile = async (
   key: string,
   u: Upload,
   entry: RecordFile,
+  /** The version its copies have now, when sent again by force: they get another. */
+  over?: string,
 ): Promise<Made> => {
-  const version = versionOf(u, entry);
+  const made = versionOf(u, entry);
+  const version = over === made ? againOf(made) : made;
   if (u.kind === "file") {
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
@@ -322,6 +327,8 @@ export interface ItemPlan {
   readonly newGear: readonly string[];
   /** The album's camera and lenses facts the run writes. */
   readonly albumFacts: Readonly<Record<string, string | null>>;
+  /** Whether the run sends every file again (Force). */
+  readonly forced: boolean;
   /** Why nothing can go: a person with no release, or gaps the run doesn't allow. */
   readonly blocked?: "release" | "gaps";
   /** What sending needs. */
@@ -602,6 +609,7 @@ const planItem = async (
     newTags,
     newGear,
     albumFacts: facts?.changed ?? {},
+    forced: input.force === true,
     ...(blocked ? { blocked } : {}),
     diff,
     record: item,
@@ -731,7 +739,9 @@ const sendItem = async (
     const u = s.candidate as Upload;
     checkStop(job);
     const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
-    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }))));
+    // Forced over the same pixels, its copies take another version, so caches fetch them anew.
+    const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
+    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)));
     step(u.name);
   });
   // Toolkit and the album's facts change once every file is sent, with the run that says so.

@@ -16,7 +16,7 @@ import { recordName, toolkitId } from "../catalog/gear.ts";
 import { allRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
-import { gather, kindOf, type Kind, NEEDS_EXPORT } from "../meta/files.ts";
+import { exportOf, gather, kindOf, type Kind, NEEDS_EXPORT } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
 import type { Gazetteer } from "../meta/places.ts";
@@ -226,6 +226,26 @@ export const sourceStack = (name: string, file: string, routes: readonly Route[]
   alone: NEEDS_EXPORT,
 });
 
+/** Why a camera's own file is in its export's stack. */
+export const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
+
+/** A stack with the camera's own files it was exported from, which go with it, never sent. */
+const withSources = (
+  stack: Stack,
+  sources: readonly string[],
+  nameOf: (file: string) => string,
+): Stack =>
+  sources.length
+    ? {
+        ...stack,
+        files: [
+          ...stack.files,
+          ...sources.map((file) => ({ file, kind: "source" as const, name: nameOf(file) })),
+        ],
+        why: [...stack.why, ...sources.map(() => SOURCE_OF_EXPORT)],
+      }
+    : stack;
+
 /** Whether a path is a folder or in it. */
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
@@ -349,18 +369,30 @@ export const scanFolder = async (
   const absent = [...missing.values()]
     .filter((m) => m.times === going.get(m.absent.to))
     .map((m) => m.absent);
+  // A camera's own file beside its export goes with it; alone, it needs one.
+  const leaders = units.flatMap((u) => u.members[0]?.info.file ?? []);
+  const own = skipped.filter((f) => kindOf(f) === "source" && inside(f));
+  const exported = new Map(
+    own.flatMap((f) => {
+      const to = exportOf(f, leaders);
+      return to === undefined ? [] : [[f, to] as const];
+    }),
+  );
+  const alone = own.filter((f) => !exported.has(f));
   const stacks = [
     ...units.map((u) =>
-      stackOf(
+      withSources(
+        stackOf(
+          nameOf,
+          u,
+          standings.get(u.members[0]?.info.file ?? "") ?? [],
+          u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
+        ),
+        [...exported].flatMap(([f, to]) => (to === u.members[0]?.info.file ? [f] : [])),
         nameOf,
-        u,
-        standings.get(u.members[0]?.info.file ?? "") ?? [],
-        u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
       ),
     ),
-    ...skipped
-      .filter((f) => kindOf(f) === "source" && inside(f))
-      .map((f) => sourceStack(nameOf(f), f, routes(dirname(f)))),
+    ...alone.map((f) => sourceStack(nameOf(f), f, routes(dirname(f)))),
   ].toSorted(
     (a, b) =>
       Number(!a.facts.taken) - Number(!b.facts.taken) ||

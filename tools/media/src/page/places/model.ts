@@ -11,7 +11,7 @@
 
 import { parseStamp } from "../../meta/times.ts";
 import type { Change, FactValue, Picture } from "../api.ts";
-import { refersTo, refOf, nameOf } from "../store/media.ts";
+import { refersTo, refOf, nameOf, writableFiles } from "../store/media.ts";
 
 /** The facts a place is, as one. */
 export const PLACE_FACTS = ["lat", "lon", "town", "state", "country", "countryCode"] as const;
@@ -132,7 +132,7 @@ export const knownOf = (
       for (const [fact, value] of Object.entries(c.set))
         if (KNOWN.has(fact) && typeof value === "string") set[fact] = value;
     }
-    return Object.keys(set).length ? p.stack.files.map((f) => ({ file: f.file, set })) : [];
+    return Object.keys(set).length ? writableFiles(p).map((file) => ({ file, set })) : [];
   });
 };
 

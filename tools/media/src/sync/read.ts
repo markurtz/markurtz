@@ -16,7 +16,7 @@
 import { basename } from "node:path";
 import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
-import { kindOf, NEEDS_EXPORT } from "../meta/files.ts";
+import { exportOf, kindOf, NEEDS_EXPORT } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
@@ -82,9 +82,12 @@ export const readFolder = async (
   const { reads, skipped } = await readFiles(tool, files, half(0));
   const kept: string[] = [];
   const downloads: string[] = [];
+  const exports = reads.map((r) => r.info.file);
   for (const f of skipped)
-    if (kindOf(f) === "source") kept.push(`${f}: ${NEEDS_EXPORT}, so it stays`);
-    else if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
+    if (kindOf(f) === "source") {
+      // Beside its export it goes with it, as the app shows: the export is what is sent.
+      if (exportOf(f, exports) === undefined) kept.push(`${f}: ${NEEDS_EXPORT}, so it stays`);
+    } else if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
     else if (!isJunk(basename(f)))
       if (bytesOf(f)) downloads.push(f);
       else kept.push(`${f}: it is empty, so it stays`);

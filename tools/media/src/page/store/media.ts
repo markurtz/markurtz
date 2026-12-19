@@ -120,6 +120,13 @@ export const hasTag = (p: Picture, tag: string): boolean => {
 export const stacksOf = (pictures: readonly Picture[]): Stack[] =>
   pictures.flatMap((p) => (p.stack ? [p.stack] : []));
 
+/**
+ * The files a write to a picture's facts goes to: its stack's, but not a camera's own file it was
+ * exported from (a 360 film), which only its maker's app reads.
+ */
+export const writableFiles = (p: Picture): string[] =>
+  p.stack?.files.flatMap((f) => (f.kind === "source" ? [] : [f.file])) ?? [];
+
 /** A picture by what outlasts a reread: its files, its cloud copy, its fingerprint. */
 export const refOf = (p: Picture): PictureRef => {
   const fingerprint = p.stack?.fingerprint ?? p.cloud?.fingerprint;

@@ -15,7 +15,7 @@ import { useState, useSyncExternalStore } from "react";
 import { answer, api, type Picture } from "../api.ts";
 import { Drawer } from "../shared/Overlays.tsx";
 import { useShell } from "../shell/context.ts";
-import { useMedia, usePicked } from "../store/media.ts";
+import { useMedia, usePicked, writableFiles } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import {
   editsOf,
@@ -137,14 +137,14 @@ export const useFill = (): [
     const asked = new Set(targets.map((p) => p.id));
     const context = (media.data?.pictures ?? [])
       .filter((p) => p.stack && !asked.has(p.id))
-      .flatMap((p) => p.stack?.files.map((f) => f.file) ?? []);
+      .flatMap(writableFiles);
     setBusy(true);
     try {
       const filled = await answer(
         api.places.fill.$post({
           json: {
             kind,
-            targets: targets.map((p) => p.stack?.files.map((f) => f.file) ?? []),
+            targets: targets.map(writableFiles),
             context,
             known: knownOf(media.data?.pictures ?? [], collected),
           },

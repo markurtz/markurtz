@@ -209,4 +209,18 @@ describe("a folder's files", { tags: ["sanity"], timeout: 30_000 }, () => {
     ]);
     expect(got.uploads).toEqual([]);
   });
+
+  test("a 360 camera's own film beside its export goes with it, and nothing stays", async () => {
+    const d = scratch();
+    const film = video(d, "VID_2.mp4");
+    writeFileSync(join(d, "VID_2.insv"), "360 film");
+    const got = await read([film, join(d, "VID_2.insv")], async () => ({
+      width: 64,
+      height: 36,
+      seconds: 1,
+      hdr: false,
+    }));
+    expect(got.kept).toEqual([]);
+    expect(got.uploads).toHaveLength(1);
+  });
 });

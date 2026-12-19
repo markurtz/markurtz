@@ -30,7 +30,7 @@ import { normalZone, parseStamp } from "../../meta/times.ts";
 import { label } from "../model.ts";
 import type { Source } from "../shared/marks.tsx";
 import { partsOf } from "../tags/model.ts";
-import { nameOf, refersTo, refOf } from "../store/media.ts";
+import { nameOf, refersTo, refOf, writableFiles } from "../store/media.ts";
 
 /** The tag groups a picture's facts hold as lists: none, one or many tags each. */
 export const TAG_FACTS = ["who", "what", "scene", "keywords"] as const;
@@ -456,7 +456,7 @@ export const reviewPlan = (
       else clear.push(fact);
     }
     edits.push({
-      files: p.stack.files.map((f) => f.file),
+      files: writableFiles(p),
       ...(Object.keys(set).length ? { set } : {}),
       ...(clear.length ? { clear } : {}),
     });

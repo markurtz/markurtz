@@ -189,6 +189,18 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Forced, every picture goes again: each is repaired.
     const forced = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT, force: true });
     expect(forced.sync.update.map((l) => l.outcome)).toEqual(["repaired", "repaired"]);
+    // Sent again by force, the copies take new versions, so caches fetch them; nothing is left
+    // to send after.
+    const before = readRecord(ANT)?.files.map((f) => f.version) ?? [];
+    await call(app, `/cloud/${forced.id}/run`, {});
+    const after = readRecord(ANT)?.files.map((f) => f.version) ?? [];
+    expect(after.every((v, i) => v !== before[i])).toBe(true);
+    const settled = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect([settled.sync.send, settled.sync.update, settled.sync.remove]).toEqual([[], [], []]);
+    // Forced again, they go back to the versions they were made with.
+    const twice = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT, force: true });
+    await call(app, `/cloud/${twice.id}/run`, {});
+    expect(readRecord(ANT)?.files.map((f) => f.version)).toEqual(before);
   });
 
   test("leaves out the pictures unticked, and keeps on the site the ones told to stay", async () => {

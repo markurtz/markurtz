@@ -42,6 +42,13 @@ const VERSION_LENGTH = 8;
 export const versionFor = (fingerprint: string, made = MADE): string =>
   createHash("sha256").update(`${fingerprint}\n${made}`).digest("hex").slice(0, VERSION_LENGTH);
 
+/**
+ * The version a file's copies get when sent again by force over the same version: another one,
+ * so browsers and the CDN, which keep each address for good, fetch the new copies. Either counts
+ * as current.
+ */
+export const againOf = (version: string): string => versionFor(version, "sent again");
+
 /** The widths a picture gets: the site's, never wider than the picture itself. */
 export const widthsFor = (width: number): number[] => {
   const fit = WIDTHS.filter((w) => w <= width);

@@ -9,12 +9,13 @@
  */
 
 import { readdirSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 /**
  * What a file is to the toolkit. A `source` is a camera's own file that only its maker's app
- * reads (an Insta360 or GoPro 360 film, `.insv`): it shows, as needing an export, and is never
- * sent as it is.
+ * reads (an Insta360 film or photo, `.insv` or `.insp`, or a GoPro Max film, `.360`): it is never
+ * sent as it is. Beside an export of the same name it goes with that export; alone it shows, as
+ * needing one.
  */
 export type Kind = "raw" | "image" | "video" | "pdf" | "sidecar" | "source" | "other";
 
@@ -42,7 +43,10 @@ const KINDS: Readonly<Record<string, Kind>> = {
   xmp: "sidecar",
   // Camera Raw's own data beside a RAW (its AI masks and denoise), which only Lightroom reads.
   acr: "sidecar",
+  // A 360 camera's own films and photos: Insta360's and GoPro Max's.
   insv: "source",
+  insp: "source",
+  "360": "source",
 };
 
 /**
@@ -60,6 +64,20 @@ export const NEEDS_EXPORT = "needs an export (360 camera file)";
 /** A file's kind, from its extension. */
 export const kindOf = (file: string): Kind =>
   KINDS[extname(file).slice(1).toLowerCase()] ?? "other";
+
+/** Exports a source pairs with: a film's or a photo's, by its name. */
+const EXPORTS: ReadonlySet<Kind> = new Set(["video", "image"]);
+
+/**
+ * The export of a camera's own file among some files: a film or picture in its folder with the
+ * same name, its ending aside.
+ */
+export const exportOf = (source: string, files: readonly string[]): string | undefined => {
+  const stem = join(dirname(source), stemOf(source)).toLowerCase();
+  return files.find(
+    (f) => EXPORTS.has(kindOf(f)) && join(dirname(f), stemOf(f)).toLowerCase() === stem,
+  );
+};
 
 /** A file's name without its extension. */
 export const stemOf = (file: string): string => basename(file, extname(file));

@@ -7,7 +7,12 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { type FolderView, scanFolder, type Scanner } from "../../../src/app/scan.ts";
+import {
+  type FolderView,
+  scanFolder,
+  type Scanner,
+  SOURCE_OF_EXPORT,
+} from "../../../src/app/scan.ts";
 import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/app/status.ts";
 import { readRecord, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
@@ -384,6 +389,25 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(view.kept).toEqual([]);
     expect(view.problems).toContain("VID_1.insv: needs an export (360 camera file)");
+  });
+
+  test("puts a 360 camera's own file with its export of the same name", async () => {
+    const root = scratch();
+    await photo(root, "PIC_2.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    writeFileSync(join(root, "PIC_2.insp"), "360 photo");
+    writeFileSync(join(root, "GS010.360"), "GoPro Max film");
+    const routes: Routes = () => [{ item: ANT, skip: [] }];
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    expect(view.stacks.map((s) => s.files.map((f) => [f.name, f.kind]))).toEqual([
+      [
+        ["PIC_2.jpg", "image"],
+        ["PIC_2.insp", "source"],
+      ],
+      [["GS010.360", "source"]],
+    ]);
+    expect(view.stacks[0]?.why).toEqual([SOURCE_OF_EXPORT]);
+    expect(view.stacks[0]?.alone).toBeUndefined();
+    expect(view.problems).toEqual(["GS010.360: needs an export (360 camera file)"]);
   });
 
   test("names each stack's camera and what its RAW's sidecar and export disagree on", async () => {
