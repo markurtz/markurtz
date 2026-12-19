@@ -31,14 +31,15 @@ afterEach(forgetMaps);
 const openMap = async (): Promise<Store> => {
   const store = await open();
   view(4);
-  await waitFor(() => expect(seen.maps).toHaveLength(1));
-  act(() => seen.maps[0]?.fire("load"));
-  await waitFor(() => expect(seen.maps[0]?.sources["countries"]?.setData).toHaveBeenCalled());
+  // In StrictMode the first map is made and removed at once: the one left is the map.
+  await waitFor(() => expect(seen.maps.filter((m) => !m.removed)).toHaveLength(1));
+  act(() => map().fire("load"));
+  await waitFor(() => expect(map().sources["countries"]?.setData).toHaveBeenCalled());
   return store;
 };
 
-/** The map. */
-const map = () => seen.maps[0] as NonNullable<(typeof seen.maps)[number]>;
+/** The map: the last one made. */
+const map = () => seen.maps.at(-1) as NonNullable<(typeof seen.maps)[number]>;
 
 /** The pins the map was given last. */
 /** A click on the map at a spot. */
@@ -276,7 +277,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     win.routes["GET /places/countries"] = () => [500, { error: "gone" }];
     await open();
     view(4);
-    await waitFor(() => expect(seen.maps).toHaveLength(1));
+    await waitFor(() => expect(seen.maps.filter((m) => !m.removed)).toHaveLength(1));
     act(() => map().fire("load"));
     await waitFor(() => expect(map().sources["pins"]?.setData).toHaveBeenCalled());
     expect(map().sources["countries"]?.setData).not.toHaveBeenCalled();

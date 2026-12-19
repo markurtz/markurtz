@@ -10,7 +10,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import { createElement, type ReactElement } from "react";
+import { createElement, type ReactElement, StrictMode } from "react";
 import { vi } from "vitest";
 import type { Album, AlbumMedia, AlbumRow, Change, Picture } from "../../src/app/albums/types.ts";
 import type { JobView, News } from "../../src/app/jobs.ts";
@@ -403,17 +403,24 @@ export const fakeBrowser = (routes: Routes): Call[] => {
   return calls;
 };
 
-/** Renders a part of the page with its own query cache, as main.tsx does. */
+/**
+ * Renders a part of the page with its own query cache, as main.tsx does, and in StrictMode as
+ * the app runs in development: effects run, are cleaned up and run again on mount.
+ */
 export const show = (page: ReactElement): ReturnType<typeof render> =>
   render(
     createElement(
-      QueryClientProvider,
-      {
-        client: new QueryClient({
-          defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-        }),
-      },
-      page,
+      StrictMode,
+      null,
+      createElement(
+        QueryClientProvider,
+        {
+          client: new QueryClient({
+            defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+          }),
+        },
+        page,
+      ),
     ),
   );
 

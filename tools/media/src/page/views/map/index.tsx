@@ -202,9 +202,14 @@ export const MapView = () => {
           : undefined,
       );
     });
+    // Whatever was tied to this map goes with it: one made again (React does so in development,
+    // and when a hidden view comes back) loads, takes the pins and fits the view afresh.
     return () => {
       m.remove();
       map.current = null;
+      marks.current = [];
+      fitted.current = undefined;
+      setLoaded(false);
     };
   }, []);
 

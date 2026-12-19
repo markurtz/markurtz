@@ -134,11 +134,14 @@ describe("the gallery's width", { tags: ["sanity"] }, () => {
     // Big tiles, so the last row is out of sight, and room to scroll to it.
     act(() => store.setSize(480));
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
-    await waitFor(() => expect(read("/albums/media")).toBe(1));
+    await waitFor(() => expect(read("/albums/media")).toBeGreaterThan(0));
     expect(document.querySelector(".gallery")).toBeTruthy();
     expect(document.querySelectorAll(".gallery .tile")).toHaveLength(0);
-    releaseResizes();
-    await waitFor(() => expect(tile("a.jpg")).toBeTruthy());
+    // Sizes go out until the album's pictures are in, each layout of the view reporting its own.
+    await waitFor(() => {
+      releaseResizes();
+      expect(tile("a.jpg")).toBeTruthy();
+    });
     // Back from Single on a picture: no scroll until the width is known, then one to it.
     const last = [...document.querySelectorAll(".gallery .tile .name")].at(-1)?.textContent;
     act(() => store.pick(`/pics/trip/${last}`));
