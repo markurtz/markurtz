@@ -167,6 +167,8 @@ export interface Planned {
   readonly guesses: Guess[];
   /** Facts to take out of every file (a sheet's `-`). */
   readonly cleared?: ReadonlySet<Fact>;
+  /** The facts this unit's edit is about, where they aren't the whole run's. */
+  readonly scope?: ReadonlySet<Fact>;
 }
 
 /** Everything a run would do. */
@@ -747,7 +749,7 @@ export const finish = (
       const problem = format ? formatProblem(m.info, exported) : undefined;
       if (problem) problems.push({ file: m.info.file, problem });
       const changed = new Set<Fact>(
-        [...scope].filter(
+        [...(p.scope ?? scope)].filter(
           (f) =>
             (has(p.facts, f) || (p.cleared?.has(f) === true && has(m.facts, f))) &&
             !same(m.facts[f], p.facts[f]),

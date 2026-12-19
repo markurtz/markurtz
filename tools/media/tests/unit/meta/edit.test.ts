@@ -126,6 +126,33 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
   });
 
+  test("takes off a group's last tag, and writes each picture's own facts only", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg", { "XMP-lr:HierarchicalSubject": ["What|Ice"] });
+    // A pair whose files disagree on a fact nobody is editing.
+    const b = await picture(d, "b.jpg", { "XMP-dc:Title": "From the export" });
+    const braw = raw(d, "b.CR3");
+    sidecar(d, "b.xmp", { "XMP-dc:Title": "From Lightroom" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a], remove: ["what|ice"], set: { title: "Ice" } },
+        { files: [b, braw], set: { rating: "3" } },
+      ]);
+      expect(rows(plan.plan)).toContainEqual(["a.jpg", "what", "Ice", ""]);
+      // b's edit is its rating: a's title change doesn't write b's titles over each other.
+      expect(
+        rows(plan.plan)
+          .filter((r) => r[0] !== "a.jpg")
+          .map((r) => r[1]),
+      ).not.toContain("title");
+      await writeEdits(tool, plan);
+      expect(tagsOf(a, "-XMP-lr:HierarchicalSubject")).not.toHaveProperty(
+        "XMP-lr:HierarchicalSubject",
+      );
+      expect(tagsOf(b, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From the export");
+    });
+  });
+
   test("a file gone or failing is named, and left out of the undo", async () => {
     const d = scratch();
     const a = await picture(d, "a.jpg");
