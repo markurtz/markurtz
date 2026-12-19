@@ -13,7 +13,18 @@
 import type { AlbumId, Picture } from "../api.ts";
 import type { Filter } from "../store/store.ts";
 import { hasTag, wordsOf } from "../store/media.ts";
-import { type State, STATE_GROUPS, stateOf } from "./states.ts";
+import {
+  KINDS,
+  kindOf,
+  LOCATIONS,
+  locationOf,
+  missingOnSite,
+  SELECTIONS,
+  selectionOf,
+  SYNCS,
+  syncOf,
+  type Words,
+} from "./states.ts";
 
 /** One value of a facet. */
 export interface FacetValue {
@@ -21,8 +32,6 @@ export interface FacetValue {
   readonly name: string;
   /** What it means, in one line. */
   readonly help?: string;
-  /** The heading it sits under, inside its facet. */
-  readonly section?: string;
 }
 
 /** What a facet's test knows besides the picture. */
@@ -38,14 +47,43 @@ export interface Facet {
   readonly test: (p: Picture, value: string, context: FilterContext) => boolean;
 }
 
-/** The state facet: the nine states, in their three groups. */
-export const STATE_FACET: Facet = {
-  id: "state",
-  name: "State",
-  values: STATE_GROUPS.flatMap((g) =>
-    g.states.map((s) => ({ value: s.state, name: s.name, help: s.meaning, section: g.name })),
-  ),
-  test: (p, value, { album }) => stateOf(p, album) === (value as State),
+/** A facet over one group of values, each picture having exactly one. */
+const groupFacet = <T extends string>(
+  id: string,
+  name: string,
+  words: readonly Words<T>[],
+  of: (p: Picture, album: AlbumId | undefined) => T | undefined,
+): Facet => ({
+  id,
+  name,
+  values: words.map((w) => ({ value: w.value, name: w.name, help: w.help })),
+  test: (p, value, { album }) => of(p, album) === value,
+});
+
+/** Where a picture is. */
+export const LOCATION_FACET = groupFacet("location", "Location", LOCATIONS, (p) => locationOf(p));
+
+/** Whether the album takes it. */
+export const SELECTION_FACET = groupFacet("selection", "Selection", SELECTIONS, selectionOf);
+
+/** What the next Sync does with it. */
+export const SYNC_FACET = groupFacet("sync", "Sync", SYNCS, syncOf);
+
+/** The kind of change, narrowing Sync's Pending and Blocked. */
+export const CHANGE_FACET = groupFacet("change", "Change", KINDS, kindOf);
+
+/** What is wrong with a picture, with how to tell. */
+const PROBLEMS: readonly (readonly [string, string, (p: Picture, a?: AlbumId) => boolean])[] = [
+  ["missing-on-site", "Missing on the site's storage", (p, album) => missingOnSite(p, album)],
+];
+
+/** The problems facet. */
+export const PROBLEM_FACET: Facet = {
+  id: "problem",
+  name: "Problems",
+  values: PROBLEMS.map(([value, name]) => ({ value, name })),
+  test: (p, value, { album }) =>
+    (PROBLEMS.find(([v]) => v === value) as (typeof PROBLEMS)[number])[2](p, album),
 };
 
 /** What a picture can be missing, with how to tell. */
@@ -65,7 +103,14 @@ export const MISSING_FACET: Facet = {
 };
 
 /** Every facet, in the order the filter shows them. */
-export const FACETS: readonly Facet[] = [STATE_FACET, MISSING_FACET];
+export const FACETS: readonly Facet[] = [
+  LOCATION_FACET,
+  SELECTION_FACET,
+  SYNC_FACET,
+  CHANGE_FACET,
+  MISSING_FACET,
+  PROBLEM_FACET,
+];
 
 /** Whether a picture passes the search words, tags and pick of a filter. */
 export const passesBase = (p: Picture, filter: Filter): boolean => {
@@ -129,7 +174,7 @@ export const countsOf = (
 export interface Picked {
   readonly facet: string;
   readonly value: string;
-  /** Its facet and name, such as "State: New". */
+  /** Its facet and name, such as "Sync: Pending". */
   readonly name: string;
 }
 

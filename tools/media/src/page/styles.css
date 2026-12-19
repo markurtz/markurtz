@@ -445,12 +445,12 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* A status: a round chip, in its group's color. */
+/* What the next Sync does: a round chip; a change in the mark's color, Blocked in amber. */
 .badge {
   display: inline-flex;
   align-items: center;
   min-height: 20px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
   background: var(--color-surface);
@@ -458,20 +458,16 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.badge.next {
-  border-color: transparent;
-  background: var(--color-warning);
-  color: var(--palette-navy-950);
-}
-
-.badge.held {
-  color: var(--color-ink);
-}
-
-.badge.site {
+.badge.pending {
   border-color: transparent;
   background: color-mix(in srgb, var(--color-mark) 18%, var(--color-surface));
   color: var(--color-link);
+}
+
+.badge.blocked {
+  border-color: transparent;
+  background: var(--color-warning);
+  color: var(--palette-navy-950);
 }
 
 .card {

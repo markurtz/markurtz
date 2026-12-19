@@ -29,15 +29,15 @@ import {
   valueOf,
 } from "../changes/model.ts";
 import { dayText, label } from "../model.ts";
-import { SourceMark, StatusMark, SyncMark, WHERE_WORDS, WhereMark } from "../shared/marks.tsx";
+import { SourceMark, StatusMark, WhereMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
 import { TagBox } from "../tags/TagBox.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
-import { STATE_WORDS, stateOf } from "../filters/states.ts";
-import { nameOf, statusOf, usePicked } from "../store/media.ts";
+import { stateWords } from "../filters/states.ts";
+import { nameOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import "./panel.css";
 
@@ -389,7 +389,7 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   if (seen.length > 1) {
     const by = new Map<string, number>();
     for (const s of seen) {
-      const key = `${WHERE_WORDS[s.picture.where]}, ${STATE_WORDS[stateOf(s.picture, album)].name}`;
+      const key = stateWords(s.picture, album);
       by.set(key, (by.get(key) ?? 0) + 1);
     }
     return (
@@ -403,15 +403,13 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
     );
   }
   const p = (seen[0] as Seen).picture;
-  const status = statusOf(p, album);
   const standings = p.stack?.standings ?? [];
   return (
     <>
       <p className="where-line">
-        <WhereMark where={p.where} /> {WHERE_WORDS[p.where]}
-        {p.mark && <SyncMark mark={p.mark} />}
+        <WhereMark where={p.where} /> {stateWords(p, album)}
       </p>
-      {standings.length ? (
+      {standings.length > 0 && (
         <ul className="standings">
           {standings.map((s) => (
             <li key={s.to}>
@@ -423,12 +421,6 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
             </li>
           ))}
         </ul>
-      ) : status ? (
-        <p>
-          <StatusMark status={status} />
-        </p>
-      ) : (
-        <p className="muted">No item or gallery takes it.</p>
       )}
     </>
   );

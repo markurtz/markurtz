@@ -100,13 +100,13 @@ describe("finding", { tags: ["smoke"] }, () => {
     const pop = screen.getByRole("dialog", { name: "Filter" });
     const value = (name: string) =>
       within(pop).getByRole("checkbox", { name: new RegExp(`^${name}\\s*\\d`) });
-    // Each state sits under its group, with how many pictures it would show.
-    for (const group of ["On the site", "Changing at next Sync", "Not syncing"])
-      expect(within(pop).getByText(group)).toBeTruthy();
+    // Location, Selection and Sync side by side, then the kind of change, each value counted.
+    for (const group of ["Location", "Selection", "Sync", "Change", "Missing", "Problems"])
+      expect(within(pop).getByRole("group", { name: group })).toBeTruthy();
     expect(value("Site only").closest("label")?.textContent).toBe("Site only1");
     // Its meaning shows in a tip as the keys reach it.
     act(() => value("Site only").focus());
-    const meaning = { name: "On the site, with no file on this Mac." };
+    const meaning = { name: "Drive unplugged, or only ever uploaded." };
     expect(screen.getByRole("tooltip", meaning)).toBeTruthy();
     act(() => value("Site only").blur());
     expect(screen.queryByRole("tooltip", meaning)).toBeNull();
@@ -114,9 +114,11 @@ describe("finding", { tags: ["smoke"] }, () => {
     expect(count()).toBe("1 of 7");
     expect(filter.textContent).toBe("Filter1");
     // Within a facet, any value; the counts say what each would add.
-    fireEvent.click(value("Edited"));
-    expect(count()).toBe("2 of 7");
-    // Across facets, every one: Site only or Edited, and missing alt text.
+    const both = Number(value("Mac and site").closest("label")?.textContent?.slice(12));
+    fireEvent.click(value("Mac and site"));
+    const either = `${1 + both} of 7`;
+    expect(count()).toBe(either);
+    // Across facets, every one: Site only or Mac and site, and missing alt text.
     fireEvent.click(value("Alt text"));
     expect(count()).toBe(
       `${Number(value("Alt text").closest("label")?.textContent?.slice(8))} of 7`,
@@ -124,7 +126,7 @@ describe("finding", { tags: ["smoke"] }, () => {
     // Each value picked is a chip that takes it out.
     const chips = document.querySelector(".filter-chips") as HTMLElement;
     fireEvent.click(within(chips).getByRole("button", { name: "Remove Missing: Alt text" }));
-    expect(count()).toBe("2 of 7");
+    expect(count()).toBe(either);
     fireEvent.click(within(pop).getByRole("button", { name: "Clear filters" }));
     expect(count()).toBe("7");
     expect(within(pop).getByRole("button", { name: "Clear filters" })).toHaveProperty(

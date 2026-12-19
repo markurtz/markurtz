@@ -63,7 +63,9 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("a.jpg"));
     expect(box("Alt text").value).toBe("A penguin");
     expect(box("Title").value).toBe("Title of a.jpg");
-    expect(within(panel()).getByText("Public")).toBeTruthy();
+    // Where it is, whether the album takes it, and what the next Sync does, in words.
+    expect(within(panel()).getByText("Mac and site · Included · Up to date")).toBeTruthy();
+    expect(within(panel()).queryByText("Public")).toBeNull();
     expect(within(panel()).getByText("a.CR3")).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "EOS R8" })).toBeTruthy();
     expect(within(panel()).getByText("RF 24-105")).toBeTruthy();
@@ -92,9 +94,8 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("IMG_9.jpg"));
     expect(box("Town").value).toBe("Ushuaia");
     expect(box("Taken").value).toBe("2024-12-28 12:00:00");
-    expect(within(panel()).getAllByText("Site only")).toHaveLength(2);
+    expect(within(panel()).getByText("Site only · Included · Up to date")).toBeTruthy();
     expect(within(panel()).queryByText("Files")).toBeNull();
-    expect(within(panel()).getByText("Public")).toBeTruthy();
     // Its Cloud section arranges it on the site.
     const heading = within(panel()).getByRole("heading", { name: "Cloud" });
     const cloud = within(heading.closest("section") as HTMLElement);
@@ -102,12 +103,12 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(cloud.getByRole("button", { name: "Remove from album" })).toBeTruthy();
   });
 
-  test("a picture nothing takes says so", async () => {
+  test("a picture with no standing in the album reads Excluded", async () => {
     withChanges();
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
-    expect(within(panel()).getByText("No item or gallery takes it.")).toBeTruthy();
+    expect(within(panel()).getByText("Mac only · Excluded · Up to date")).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 
@@ -357,8 +358,8 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     expect(within(panel()).queryByRole("button", { name: "From the file" })).toBeNull();
     type("Title", "Ice");
     expect(store.get().changes.map((c) => c.title)).toEqual(["Title: Ice for 2 pictures"]);
-    expect(within(panel()).getByText("Cloud and local, Public")).toBeTruthy();
-    expect(within(panel()).getByText("Cloud and local, Edited")).toBeTruthy();
+    expect(within(panel()).getByText("Mac and site · Included · Up to date")).toBeTruthy();
+    expect(within(panel()).getByText("Mac and site · Included · Edited")).toBeTruthy();
     // A tag some have can go on the rest.
     addTag("who › Ana");
     fireEvent.click(tile("c.jpg"), { metaKey: true });
