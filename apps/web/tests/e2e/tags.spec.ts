@@ -4,7 +4,7 @@
 // Studio's photo tags in a browser, in light and dark: the tag menu, a tag's photos by album and a
 // photo's tags (one linked, one plain) pass axe at WCAG 2.2 AA with the site's own styles. The
 // site's photos carry no tags yet, so the built pages hold none: each test puts fixture markup, as
-// studio/index.astro and studio/[slug]/[which].astro write it (their unit tests pin that markup),
+// studio/index.astro and studio/albums/[slug]/[which].astro write it (their unit tests pin that markup),
 // into the built page, then checks the page.
 import { type Page } from "@playwright/test";
 import { THEMES, axeViolations, expect, test } from "../helpers/e2e";
@@ -36,15 +36,15 @@ const tagFilter = (page: Page): Promise<void> =>
           data-tag="penguin" data-name="penguin">
           <h2 class="vh" id="tag-penguin-h">Photos tagged penguin</h2>
           <section class="group" aria-label="Antarctica" data-album="antarctica">
-            <h3 class="group-h"><a href="antarctica/">Antarctica</a></h3>
+            <h3 class="group-h"><a href="albums/antarctica/">Antarctica</a></h3>
             <ul class="tag-photos" role="list">
-              ${photo("antarctica/1/", "Antarctica, photo 1")}
-              ${photo("antarctica/2/", "Antarctica, photo 2")}
+              ${photo("albums/antarctica/01/", "Antarctica, photo 1")}
+              ${photo("albums/antarctica/02/", "Antarctica, photo 2")}
             </ul>
           </section>
           <section class="group" aria-label="Iceland" data-album="iceland-2025">
-            <h3 class="group-h"><a href="iceland-2025/">Iceland</a></h3>
-            <ul class="tag-photos" role="list">${photo("iceland-2025/1/", "Iceland, photo 1")}</ul>
+            <h3 class="group-h"><a href="albums/iceland-2025/">Iceland</a></h3>
+            <ul class="tag-photos" role="list">${photo("albums/iceland-2025/01/", "Iceland, photo 1")}</ul>
           </section>
         </section>
       </div>`,
@@ -53,19 +53,24 @@ const tagFilter = (page: Page): Promise<void> =>
     (list.querySelector("[data-count]") as HTMLElement).textContent = "3 photos tagged penguin";
   });
 
-/** A photo's tags: one the filter offers, linked, and one below it, as text. */
+/**
+ * A photo's tags among its chips, as DetailChips writes them: one the filter offers, a link to
+ * that filter, and one below it, a plain fact. Each is a copy of a chip the page already
+ * has (its license, a link; its place, a fact), so the markup is the page's own.
+ */
 const photoTags = (page: Page): Promise<void> =>
   page.evaluate(() => {
-    document.querySelector("figure.item-fig")?.insertAdjacentHTML(
-      "afterend",
-      `<div class="item-tags">
-        <p class="item-tags-l" id="item-tags-h">Tags</p>
-        <ul role="list" aria-labelledby="item-tags-h">
-          <li><a class="tag-chip" href="../../?tag=penguin#tag-penguin">penguin</a></li>
-          <li><span class="tag-chip tag-chip--plain">aurora</span></li>
-        </ul>
-      </div>`,
-    );
+    const row = document.querySelector(".dv-chips") as HTMLElement;
+    const link = row.querySelector("a.chip--link")?.closest("li")?.cloneNode(true) as HTMLElement;
+    const a = link.querySelector("a") as HTMLAnchorElement;
+    a.href = "../../../?tag=penguin#tag-penguin";
+    a.title = "penguin";
+    (a.querySelector("span:last-child") as HTMLElement).textContent = "penguin";
+    const fact = row.querySelector(".chip--fact")?.closest("li")?.cloneNode(true) as HTMLElement;
+    const span = fact.querySelector(".chip") as HTMLElement;
+    span.title = "aurora";
+    (span.querySelector("span:last-child") as HTMLElement).textContent = "aurora";
+    row.append(link, fact);
   });
 
 for (const theme of THEMES) {
@@ -101,13 +106,22 @@ for (const theme of THEMES) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto("./studio/albums/antarctica/01/");
       await photoTags(page);
-      await expect(page.getByRole("list", { name: "Tags" }).getByRole("link")).toHaveText(
-        "penguin",
-      );
+      await expect(page.locator('.dv-chips a[href*="?tag="]')).toHaveText("penguin");
       expect(await axeViolations(page)).toEqual([]);
     },
   );
 }
+
+test(
+  "a photo's tag chip opens Studio's filter for that tag",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./studio/albums/antarctica/01/");
+    await photoTags(page);
+    await page.locator('.dv-chips a[href*="?tag="]').click();
+    await expect(page).toHaveURL(/\/studio\/\?tag=penguin#tag-penguin$/);
+  },
+);
 
 test.describe("without JavaScript", { tag: "@sanity" }, () => {
   test.use({ javaScriptEnabled: false });

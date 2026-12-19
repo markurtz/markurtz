@@ -21,12 +21,7 @@ const { chips, label } = Astro.props;
   <ul class="dv-chips chips" role="list" aria-label={label}>
     {chips.map((c) => (
       <li>
-        <Chip
-          href={c.href}
-          icon={c.icon}
-          label={c.label ? `${c.label} ${c.text}` : c.text}
-          search={c.search}
-        >
+        <Chip href={c.href} icon={c.icon} label={c.label ? `${c.label} ${c.text}` : c.text}>
           {c.label && <span class="dv-chip-k">{c.label} </span>}
           <span {...(c.attrs ?? {})}>
             <Held text={c.text} />
