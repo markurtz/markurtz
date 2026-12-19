@@ -49,7 +49,11 @@ export const versionFor = (fingerprint: string, made = MADE): string =>
  */
 export const againOf = (version: string): string => versionFor(version, "sent again");
 
-/** How many forces over one file's copies are still known as its version. */
+/**
+ * How many forces over one file's copies are still known as its version. Past it the chain is
+ * forgotten: the file shows as changed and its next send starts again from the made version, an
+ * address used 257 forces before, which no cache keeps that long in practice.
+ */
 export const MOST_FORCES = 256;
 
 /** Whether a kept version is the made one, or that sent again by force up to {@link MOST_FORCES} times. */
