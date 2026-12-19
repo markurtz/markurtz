@@ -11,7 +11,7 @@
 
 import { ITEMS, type ItemKind } from "@markurtz/media-contract/records";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type AlbumRow, answer, api, type SectionId } from "../api.ts";
 import { lastName } from "../model.ts";
 import { useShell } from "../shell/context.ts";
@@ -79,11 +79,14 @@ const JobDialog = (props: {
       },
     };
   };
-  useEffect(() => {
-    if (ask) job.ask(closing(ask));
-    // Once, as it opens.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Once, as it opens: not again when React runs the effect twice in development.
+  const asked = useRef(false);
+  const opened = useEffectEvent(() => {
+    if (asked.current || !ask) return;
+    asked.current = true;
+    job.ask(closing(ask));
+  });
+  useEffect(() => opened(), []);
   return (
     <Dialog label={props.label} className="album-dialog" onClose={props.onClose}>
       <h2>{props.label}</h2>

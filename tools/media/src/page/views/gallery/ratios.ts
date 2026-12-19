@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type SyntheticEvent, useCallback, useRef, useState } from "react";
+import { type SyntheticEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Picture } from "../../api.ts";
 
 /** A camera's usual shape, for a picture whose shape isn't known yet. */
@@ -38,8 +38,11 @@ export const useRatios = (
   needs: (id: string) => boolean,
 ): [ReadonlyMap<string, number>, (e: SyntheticEvent) => void] => {
   const [measured, setMeasured] = useState(seen);
+  // The latest test, for a load that comes in after a render: kept up to date once committed.
   const wanted = useRef(needs);
-  wanted.current = needs;
+  useLayoutEffect(() => {
+    wanted.current = needs;
+  }, [needs]);
   const onLoad = useCallback((e: SyntheticEvent) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.naturalWidth || !img.naturalHeight) return;

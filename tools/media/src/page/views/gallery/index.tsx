@@ -127,6 +127,9 @@ export const GalleryView = () => {
   );
   const order = useMemo(() => orderOf(lines), [lines]);
   const touched = useMemo(() => touchedOf(changes, shown), [changes, shown]);
+  // TanStack Virtual's hook answers with functions the compiler can't memoize: this view is left
+  // as it is written, and nothing memoized is handed the list.
+  // oxlint-disable-next-line react/incompatible-library
   const list = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scroller.current,

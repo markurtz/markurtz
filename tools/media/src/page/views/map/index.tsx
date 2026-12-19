@@ -20,7 +20,7 @@ import {
   type MapMouseEvent,
   Marker,
 } from "maplibre-gl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { answer, api, type Picture } from "../../api.ts";
 import { PlaceTools, placeAt, usePutPlace } from "../../places/index.tsx";
 import { layOver, namedPictures } from "../../places/model.ts";
@@ -97,8 +97,7 @@ export const MapView = () => {
   };
 
   // What the map's handlers read: the latest values, not those of its first render.
-  const now = useRef({ pins, picked, shown, store, placeHere, setOffer });
-  now.current = { pins, picked, shown, store, placeHere, setOffer };
+  const latest = useEffectEvent(() => ({ pins, picked, shown, store, placeHere, setOffer }));
 
   useEffect(() => {
     let live = true;
@@ -183,7 +182,7 @@ export const MapView = () => {
       "points",
       (e: MapMouseEvent & { features?: { properties: Record<string, unknown> }[] }) => {
         const id = e.features?.[0]?.properties["id"];
-        const { store: s, shown: all } = now.current;
+        const { store: s, shown: all } = latest();
         if (typeof id === "string")
           s.pick(
             id,
@@ -194,9 +193,9 @@ export const MapView = () => {
     );
     m.on("click", (e: MapMouseEvent) => {
       const hit = m.queryRenderedFeatures(e.point, { layers: ["clusters", "points"] });
-      const { picked: chosen } = now.current;
+      const { picked: chosen } = latest();
       // A stray click must not move a whole selection: it offers the spot, and waits for a yes.
-      now.current.setOffer(
+      latest().setOffer(
         !hit.length && chosen.length && !e.originalEvent.shiftKey
           ? { lat: e.lngLat.lat, lon: e.lngLat.lng, x: e.point.x, y: e.point.y }
           : undefined,
@@ -252,7 +251,7 @@ export const MapView = () => {
       });
       marker.on("dragend", () => {
         const at = marker.getLngLat();
-        void now.current.placeHere(now.current.picked, at.lat, at.lng);
+        void latest().placeHere(latest().picked, at.lat, at.lng);
       });
       marks.current.push(marker);
     }
@@ -304,16 +303,15 @@ export const MapView = () => {
 
   // The map's own mouse and drop handlers, the latest of each (the map's area takes no clicks of
   // its own, so they are listened for here rather than on an element that looks interactive).
-  const handlers = useRef({ boxDown, boxMove, boxUp, drop, over });
-  handlers.current = { boxDown, boxMove, boxUp, drop, over };
+  const handlers = useEffectEvent(() => ({ boxDown, boxMove, boxUp, drop, over }));
   useEffect(() => {
     const el = area.current as HTMLDivElement;
     const on: [string, (e: never) => void, boolean][] = [
-      ["mousedown", (e: MouseEvent) => handlers.current.boxDown(e), true],
-      ["mousemove", (e: MouseEvent) => handlers.current.boxMove(e), false],
-      ["mouseup", (e: MouseEvent) => handlers.current.boxUp(e), false],
-      ["dragover", (e: DragEvent) => handlers.current.over(e), false],
-      ["drop", (e: DragEvent) => handlers.current.drop(e), false],
+      ["mousedown", (e: MouseEvent) => handlers().boxDown(e), true],
+      ["mousemove", (e: MouseEvent) => handlers().boxMove(e), false],
+      ["mouseup", (e: MouseEvent) => handlers().boxUp(e), false],
+      ["dragover", (e: DragEvent) => handlers().over(e), false],
+      ["drop", (e: DragEvent) => handlers().drop(e), false],
     ];
     for (const [type, run, capture] of on) el.addEventListener(type, run as EventListener, capture);
     return () => {

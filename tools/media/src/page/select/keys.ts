@@ -11,7 +11,7 @@
  * @module
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { held, typing } from "../shell/keys.ts";
 
 /** A view's keys: true when it used the key, so the browser doesn't too. */
@@ -41,14 +41,14 @@ export const aimedElsewhere = (e: KeyboardEvent): boolean => {
  * @param always Keys taken even while a field has the cursor, such as Page Down in Single.
  */
 export const useViewKeys = (handler: KeyHandler, always: readonly string[] = []): void => {
-  const current = useRef(handler);
-  current.current = handler;
+  // The latest handler, so a key sees what is on screen now, not what was when it was added.
+  const handle = useEffectEvent(handler);
   const keep = always.join(" ");
   useEffect(() => {
     const listen = (e: KeyboardEvent): void => {
       if (e.defaultPrevented || held()) return;
       if (typing(e) ? !keep.split(" ").includes(e.key) : aimedElsewhere(e)) return;
-      if (current.current(e)) e.preventDefault();
+      if (handle(e)) e.preventDefault();
     };
     globalThis.addEventListener("keydown", listen);
     return () => globalThis.removeEventListener("keydown", listen);

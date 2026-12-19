@@ -10,7 +10,7 @@
  */
 
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   answer,
   api,
@@ -134,27 +134,34 @@ export const ChangesKeeper = () => {
   const save = useSave();
   const loaded = useRef(false);
   const { tell } = useShell();
+  // What each effect does reads the latest store and helpers; it runs when its own data changes.
+  const warn = useEffectEvent((error: Error) =>
+    tell({
+      text: `The changes kept on this computer can't be read, so none are kept now: ${error.message}`,
+      tone: "problem",
+    }),
+  );
   useEffect(() => {
-    if (got.error)
-      tell({
-        text: `The changes kept on this computer can't be read, so none are kept now: ${got.error.message}`,
-        tone: "problem",
-      });
+    if (got.error) warn(got.error);
   }, [got.error]);
-  useEffect(() => {
-    if (!got.data || loaded.current) return;
+  const join = useEffectEvent((theirs: readonly Change[]) => {
+    if (loaded.current) return;
     loaded.current = true;
     const have = new Set(store.get().changes.map((c) => c.id));
-    for (const c of got.data.changes) if (!have.has(c.id)) store.addChange(c);
+    for (const c of theirs) if (!have.has(c.id)) store.addChange(c);
     save();
+  });
+  useEffect(() => {
+    if (got.data) join(got.data.changes);
   }, [got.data]);
-  useEffect(() => {
-    if (loaded.current) save();
-  }, [changes]);
-  useEffect(() => {
-    if (!media.data || !got.data) return;
-    const now = { ...got.data, changes: store.get().changes };
-    const left = prune(now, media.data.pictures);
+  const keep = useEffectEvent((now: readonly Change[]) => {
+    // Only the latest: a change made since is saved by its own turn.
+    if (loaded.current && now === store.get().changes) save();
+  });
+  useEffect(() => keep(changes), [changes]);
+  const tidy = useEffectEvent((pictures: readonly Picture[], kept: Kept) => {
+    const now = { ...kept, changes: store.get().changes };
+    const left = prune(now, pictures);
     const same =
       left.changes.length === now.changes.length &&
       left.changes.every((c, i) => c === now.changes[i]) &&
@@ -166,6 +173,9 @@ export const ChangesKeeper = () => {
       else if (after !== c) store.replaceChange(after);
     }
     save({ verdicts: left.verdicts, kept: left.kept });
+  });
+  useEffect(() => {
+    if (media.data && got.data) tidy(media.data.pictures, got.data);
   }, [media.data, got.data]);
   return null;
 };
