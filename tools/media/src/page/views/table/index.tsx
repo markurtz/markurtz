@@ -98,7 +98,8 @@ const download = (name: string, type: string, text: string): void => {
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Safari starts the download after click() returns: the address must outlive it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
 /** A cell being edited: its box, which keeps or leaves on Enter, Tab and Escape. */
@@ -396,7 +397,7 @@ export const TableView = () => {
       ...Object.fromEntries(columns.map((c) => [c, cellText(r, c, album)])),
     }));
     const name = (album ?? "album").split("/").at(-1) as string;
-    if (kind === "csv") download(`${name}.csv`, "text/csv", toCsv(cols, sheet));
+    if (kind === "csv") download(`${name}.csv`, "text/csv;charset=utf-8", toCsv(cols, sheet));
     else download(`${name}.yaml`, "application/yaml", toYaml(cols, sheet));
   };
 
