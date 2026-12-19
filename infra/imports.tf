@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-# What existed before OpenTofu, each by the id Cloudflare gave it. The blocks stay, so a fresh
-# state can be rebuilt from the account. They have a file of their own because `tofu test` can't
-# run imports: infra:test leaves this file out.
+# What existed before OpenTofu, each by the id Cloudflare gave it, and the client Worker's KV
+# namespaces, whose ids wrangler.jsonc names. With these, a fresh state can be rebuilt from the
+# account up to what OpenTofu made itself (www.markurtz.com and its rules, markurtz.com's mail
+# records, the Worker domains and routes), which a fresh apply makes again. They have a file of
+# their own because `tofu test` can't run imports: infra:test leaves this file out.
 
 import {
   to = cloudflare_r2_bucket.tofu_state
@@ -41,4 +43,22 @@ import {
   for_each = local.redirect_zones
   to       = cloudflare_ruleset.redirect[each.key]
   id       = "zones/${local.zone_ids[each.key]}/${each.value.ruleset}"
+}
+
+import {
+  for_each = { production = "4c5c4f385ab24e32b04eedd247792241", dev = "3bfce801d5dc4f969911f69050ccc4d1" }
+  to       = cloudflare_workers_kv_namespace.links[each.key]
+  id       = "${var.account_id}/${each.value}"
+}
+
+import {
+  for_each = local.zone_settings
+  to       = cloudflare_zone_setting.zones[each.key]
+  id       = "${local.zone_ids[each.value.zone]}/${each.value.setting}"
+}
+
+import {
+  for_each = local.private_buckets
+  to       = cloudflare_r2_managed_domain.off[each.key]
+  id       = "${var.account_id}/${each.value}/default"
 }

@@ -34,8 +34,12 @@ fi
 tofu_test() {
 	local dir status=0
 	dir=$(mktemp -d)
+	# Gone however the step ends, an interrupt included.
+	# shellcheck disable=SC2064  # the folder is known now
+	trap "rm -rf '$dir'" RETURN
 	mkdir -p "$dir/tests"
-	cp "$INFRA_DIR"/*.tf "$INFRA_DIR/.terraform.lock.hcl" "$dir/"
+	# settings.auto.tfvars too, so the switches as they are on main are checked with the rest.
+	cp "$INFRA_DIR"/*.tf "$INFRA_DIR/settings.auto.tfvars" "$INFRA_DIR/.terraform.lock.hcl" "$dir/"
 	rm "$dir/imports.tf"
 	cp -R "$INFRA_DIR/tests/unit" "$dir/tests/unit"
 	TF_PLUGIN_CACHE_DIR='' tofu -chdir="$dir" init -backend=false -input=false -no-color \
@@ -43,7 +47,6 @@ tofu_test() {
 	if [ "$status" = 0 ]; then
 		tofu -chdir="$dir" test -no-color -test-directory=tests/unit || status=1
 	fi
-	rm -rf "$dir"
 	return "$status"
 }
 if [ "$UNIT" = "true" ]; then
@@ -75,6 +78,7 @@ fi
 if [ "$E2E" = "true" ]; then
 	case "$LEVEL" in
 		nightly | weekly) step "e2e ($LEVEL)" pnpm exec playwright test ;;
+		*) echo "-- infra: e2e skipped: the live domains are checked at --nightly and --weekly" ;;
 	esac
 fi
 exit "$STATUS"

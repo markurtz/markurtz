@@ -110,7 +110,7 @@ mise loads a local `.env` (ignored by git) if you keep one. The media tools and 
 
 ## Infrastructure
 
-Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, buckets, KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
+Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, each zone's TLS and HSTS settings, buckets (with their `r2.dev` addresses off), KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
 
 | What OpenTofu owns        | Which                                                                                              |
 | :------------------------ | :------------------------------------------------------------------------------------------------- |
@@ -292,7 +292,7 @@ Every photo in the folder goes unless the run or the folder's settings give a ru
 | Job                     | What it does                                                                                                                                                                                         |
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sync to a gallery       | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                        |
+| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
 | List client links       | Every client link, live or not, and the shares each has made                                                                                                                                         |
 | Revoke a link           | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
 | Remove a gallery        | Deletes its files and revokes its links                                                                                                                                                              |
@@ -320,7 +320,7 @@ Cloudflare Workers serves the site: the newest release at `markurtz.com` and mai
 
 ### DNS records
 
-Every record in the three zones is in `infra/zones.tf`, and OpenTofu changes them; don't edit them in the dashboard. The custom domains add their own records for `markurtz.com` and `dev.markurtz.com`, and R2 adds `media` when the bucket's custom domain is connected. `www` is a proxied placeholder, so its redirect rule answers.
+Every record in the three zones is in `infra/zones.tf`, and OpenTofu changes them; don't edit them in the dashboard. The custom domains add their own records for `markurtz.com` and `dev.markurtz.com`, and R2 adds `media` when the bucket's custom domain is connected. `www` is a proxied placeholder, so its redirect rule answers. None of the three domains sends mail, so each has a null SPF record (`v=spf1 -all`) and DMARC `p=reject`: nobody can send mail as them. Each zone uses Full (strict) TLS, sends HTTP on to HTTPS, refuses TLS older than 1.2 and sends HSTS for a year (`infra/security.tf`).
 
 ### Moving the domain from GitHub Pages
 
