@@ -10,8 +10,7 @@
  */
 
 import { z } from "zod";
-import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
-import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
+import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -440,21 +439,6 @@ export const accessibilitySchema = z.strictObject({
 const photoKey = z
   .string()
   .regex(/^site\/[a-z0-9]+(?:-[a-z0-9]+)*$/, "site/<name>, such as site/avatar");
-
-/** The bytes a base64 string decodes to. */
-const base64Bytes = (b64: string): number =>
-  Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
-
-/**
- * A photo's blurred preview: a tiny WebP as a data URI, which pages show behind the
- * photo while it loads.
- */
-const preview = z
-  .string()
-  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/, "a WebP data URI")
-  .refine((uri) => base64Bytes(uri.slice(uri.indexOf(",") + 1)) <= PREVIEW_MAX_BYTES, {
-    message: `at most ${PREVIEW_MAX_BYTES} bytes`,
-  });
 
 /**
  * `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar,
