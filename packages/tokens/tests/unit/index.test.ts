@@ -74,6 +74,10 @@ describe("contrast", { tags: ["sanity"] }, () => {
       },
     );
 
+    test("the band's focus ring (teal 400) shows at 3:1 or more on the band", () => {
+      expect(contrast(palette["teal-400"], theme.band)).toBeGreaterThanOrEqual(3);
+    });
+
     test("marks show at 3:1 or more on the page and on cards", () => {
       for (const surface of ["bg", "surface"] as const)
         expect(contrast(theme.mark, theme[surface]), surface).toBeGreaterThanOrEqual(3);
