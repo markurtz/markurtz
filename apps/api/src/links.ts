@@ -155,7 +155,8 @@ const justDeleted = new Map<string, number>();
 /**
  * Deletes a share for good, in one write: its record is marked deleted and KV drops it a day
  * later, once the day's count no longer needs it. Only a share made from this client link is
- * touched; false when there is none by that id, or it was just deleted.
+ * touched. True once it is gone, a share already deleted included, so a second tap on Delete
+ * isn't an error; false when this link never made a share by that id.
  */
 export const deleteShare = async (
   kv: KVNamespace,
@@ -165,9 +166,10 @@ export const deleteShare = async (
 ): Promise<boolean> => {
   const key = shareKey(parent, id);
   for (const [k, at] of justDeleted) if (now - at >= READ_TTL * 1000) justDeleted.delete(k);
-  if (justDeleted.has(key)) return false;
+  if (justDeleted.has(key)) return true;
   const { value, metadata } = await kv.getWithMetadata<ShareRecord, ShareSummary>(key, "json");
-  if (!value || !metadata || value.deleted !== undefined) return false;
+  if (!value || !metadata) return false;
+  if (value.deleted !== undefined) return true;
   const deleted = new Date(now).toISOString();
   await kv.put(key, JSON.stringify({ ...value, deleted }), {
     metadata: { ...metadata, x: deleted },

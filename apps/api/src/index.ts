@@ -258,7 +258,8 @@ const copy = async (c: Ctx, key: string, type: string): Promise<Response | undef
     etag === undefined ? undefined : { onlyIf: { etagDoesNotMatch: etag } },
   );
   if (!file) return undefined;
-  if (c.req.method !== "HEAD" && !("body" in file))
+  // A HEAD reads no body, so its etag is checked here; R2 answers a GET's itself.
+  if (c.req.method === "HEAD" ? file.etag === etag : !("body" in file))
     return new Response(null, {
       status: 304,
       headers: { etag: file.httpEtag, "cache-control": REVALIDATE },
@@ -269,12 +270,17 @@ const copy = async (c: Ctx, key: string, type: string): Promise<Response | undef
 /**
  * A film copy, whole or the byte range the player asked for (206, with its Content-Range). The
  * range is read here (src/range.ts): a range past the end is a 416 that says the size, and one
- * that can't be read is no range at all.
+ * that can't be read, or comes with an If-Range for another copy, is no range at all.
  */
 const film = async (c: Ctx, key: string): Promise<Response | undefined> => {
   const info = await c.env.PHOTOS.head(key);
   if (!info) return undefined;
-  const range = byteRange(c.req.header("range"), info.size);
+  // An If-Range that isn't this copy's etag means the player holds part of another copy: it gets
+  // the whole file, never a piece of this one spliced onto that.
+  const ifRange = c.req.header("if-range");
+  const asked =
+    ifRange === undefined || ifRange === info.httpEtag ? c.req.header("range") : undefined;
+  const range = byteRange(asked, info.size);
   if (range === null) return c.body(null, 416, { "content-range": `bytes */${info.size}` });
   const file =
     c.req.method === "HEAD"
@@ -352,7 +358,10 @@ app.use("*", async (c, next) => {
 });
 
 // Nothing about a failure leaves: no stack, no address. The page says what to do itself.
-app.onError((_error, c) => c.json({ error: "Something went wrong." }, 500));
+app.onError((error, c) => {
+  console.error(error);
+  return c.json({ error: "Something went wrong." }, 500);
+});
 
 app.post(`${API}/session`, async (c) => {
   const token = bearer(c);

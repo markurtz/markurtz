@@ -171,7 +171,10 @@ describe("what browsers may keep", { tags: ["sanity"] }, () => {
       method: "HEAD",
       headers: { "if-none-match": etag },
     });
-    expect(head.status).toBe(200);
+    expect([head.status, head.headers.get("etag")]).toEqual([304, etag]);
+    // A copy that changed since is sent again.
+    const stale = await call(env, path, { ...init, headers: { "if-none-match": '"old"' } });
+    expect(stale.status).toBe(200);
     // Revoked, the same question is refused: nothing kept outlives the link.
     await revoke(env.LINKS, link.id);
     expect((await call(env, path, { ...init, headers: { "if-none-match": etag } })).status).toBe(
@@ -295,6 +298,12 @@ describe("shares", { tags: ["sanity"] }, () => {
       token: owner.token,
     });
     expect(del.status).toBe(204);
+    // A second tap on Delete finds it gone, which is what was asked.
+    const again = await call(env, `/clients/api/t/${owner.id}/shares/${a.id}`, {
+      method: "DELETE",
+      token: owner.token,
+    });
+    expect(again.status).toBe(204);
     expect(await refusal(call(env, ...photo(a.id, "p1", "web", a.token)))).toEqual(REFUSAL);
     expect((await call(env, ...photo(b.id, "p1", "web", b.token))).status).toBe(200);
   });
@@ -515,7 +524,7 @@ describe("making and deleting shares", { tags: ["regression"] }, () => {
     expect(await tryShare(env, owner, "A".repeat(16))).toBe(404);
     expect(await tryShare(env, owner, "short")).toBe(403);
     expect(await tryShare(env, owner, share.id)).toBe(204);
-    expect(await tryShare(env, owner, share.id)).toBe(404);
+    expect(await tryShare(env, owner, share.id)).toBe(204);
   });
 
   it("a share stops when its client link does, and its link is never stored", async () => {
@@ -777,9 +786,19 @@ describe("films", { tags: ["sanity"] }, () => {
     const head = await ask("bytes=2-5", "HEAD");
     expect([head.status, head.headers.get("content-range")]).toEqual([206, "bytes 2-5/10"]);
     expect(get).not.toHaveBeenCalled();
-    // A failure that isn't about the range stays the server's, and says nothing more.
+    // A range held for another copy of the film gets the whole of this one; for this copy, the range.
+    const etag = whole.headers.get("etag") ?? "";
+    const resume = (ifRange: string) =>
+      call(env, path, { ...init, headers: { range: "bytes=2-5", "if-range": ifRange } });
+    expect((await resume('"another"')).status).toBe(200);
+    expect((await resume(etag)).status).toBe(206);
+    get.mockClear();
+    // A failure that isn't about the range stays the server's, says nothing more, and is logged.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => logged.mockRestore());
     get.mockRejectedValueOnce(new Error("R2 is down"));
     const down = await ask("bytes=2-5");
+    expect(logged).toHaveBeenCalledWith(new Error("R2 is down"));
     expect(down.status).toBe(500);
     expect(down.headers.get("cache-control")).toBe("private, no-store");
     expect(await down.json()).toEqual({ error: "Something went wrong." });

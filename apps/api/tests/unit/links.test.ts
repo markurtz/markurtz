@@ -67,7 +67,10 @@ describe("deleteShare", { tags: ["sanity"] }, () => {
       recent: 0,
       today: 2,
     });
-    expect(await deleteShare(kv, PARENT, id, NOW + 2 * READ_TTL * 1000)).toBe(false);
+    // Deleting it again finds it gone, and writes nothing.
+    const write = vi.spyOn(kv, "put");
+    expect(await deleteShare(kv, PARENT, id, NOW + 2 * READ_TTL * 1000)).toBe(true);
+    expect(write).not.toHaveBeenCalled();
   });
 
   test("a repeat while KV still reads the share as live writes nothing for a minute", async () => {
@@ -79,7 +82,7 @@ describe("deleteShare", { tags: ["sanity"] }, () => {
     // Another location's read still sees the share as it was.
     if (live) kv.data.set(`share:${PARENT}:${id}`, live);
     const write = vi.spyOn(kv, "put");
-    expect(await deleteShare(kv, PARENT, id, NOW + 1000)).toBe(false);
+    expect(await deleteShare(kv, PARENT, id, NOW + 1000)).toBe(true);
     expect(write).not.toHaveBeenCalled();
     // A minute on, KV has caught up everywhere, so its own read decides again.
     expect(await deleteShare(kv, PARENT, id, NOW + READ_TTL * 1000)).toBe(true);

@@ -42,7 +42,8 @@ export const fakeBucket = (files: Record<string, string>): R2Bucket =>
     async head(key: string) {
       const text = files[key];
       if (text === undefined) return null;
-      return { size: text.length, httpEtag: `"${key.length}"`, httpMetadata: {} };
+      const etag = String(key.length);
+      return { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata: {} };
     },
   }) as unknown as R2Bucket;
 

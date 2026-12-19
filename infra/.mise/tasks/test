@@ -34,7 +34,8 @@ fi
 tofu_test() {
 	local dir status=0
 	dir=$(mktemp -d)
-	# Gone however the step ends, an interrupt included.
+	# Gone when the step returns: tofu failures are caught below so they return here too. An
+	# interrupt or a failed copy exits instead and leaves it to the system temp folder.
 	# shellcheck disable=SC2064  # the folder is known now
 	trap "rm -rf '$dir'" RETURN
 	mkdir -p "$dir/tests"
