@@ -892,7 +892,7 @@ export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): 
       d?.open();
     });
     // A timer started on the page means you're cooking it: the dock shows it, so the timer can be
-    // found again from any page.
+    // found again from any recipe page (the dock is on Recipes and each recipe's page).
     root.addEventListener("click", (e) => {
       if (!closest(e, ".rc-timer") || readSet().includes(r.slug)) return;
       addToDock(r);

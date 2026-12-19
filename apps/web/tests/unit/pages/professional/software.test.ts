@@ -38,7 +38,7 @@ describe("professional/software.astro", { tags: ["sanity"] }, () => {
     expect(buttons[1]?.getAttribute("href")).toBe(
       siteConfig.profiles.find((p) => p.name === "GitHub")?.url,
     );
-    expect(buttons.every((a) => a.getAttribute("target") === "_blank")).toBe(true);
+    expect(buttons.some((a) => a.hasAttribute("target"))).toBe(false);
     expect(doc.querySelector("[data-print]")).toBeNull();
   });
 });
