@@ -32,6 +32,18 @@ test.describe("print", { tag: "@sanity" }, () => {
     await expect(page.locator(".tl-row").first()).toBeHidden();
     await expect(page.locator(".jump").first()).toBeHidden();
   });
+
+  test("a tinted band prints, but the blog strip and the page's controls don't", async ({
+    page,
+  }) => {
+    await page.goto("./toolkit/");
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("main .section--tint").first()).toBeVisible();
+    await page.goto("./professional/");
+    await expect(page.locator(".post-strip")).toBeHidden();
+    await page.goto("./studio/albums/antarctica/01/");
+    await expect(page.locator(".share").first()).toBeHidden();
+  });
 });
 
 test.describe("the More menu", { tag: "@sanity" }, () => {
