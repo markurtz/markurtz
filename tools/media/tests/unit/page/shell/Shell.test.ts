@@ -32,15 +32,7 @@ import {
 useWindow();
 
 // The map view's MapLibre, which needs WebGL: a stand-in that draws nothing.
-vi.mock("maplibre-gl", () => ({
-  Map: class {
-    on(): void {}
-    getSource(): undefined {}
-    remove(): void {}
-  },
-  Marker: vi.fn<() => void>(),
-  LngLatBounds: vi.fn<() => void>(),
-}));
+vi.mock("maplibre-gl", async () => (await import("../../../helpers/places.ts")).fakeMapLibre());
 
 /** The media of an item with nothing sent yet, a picture per status; none has nowhere to go yet. */
 const statusMedia = (statuses: (string | undefined)[]) => ({

@@ -186,7 +186,7 @@ describe("the place sums", { tags: ["smoke"] }, () => {
         reason: "Timeline",
         source: "suggestion",
       }),
-      expect.objectContaining({ title: "Time for b.jpg", reason: "Fill places" }),
+      expect.objectContaining({ title: "Time for b.jpg", reason: "Suggest places" }),
     ]);
     expect(
       suggestionChanges(
@@ -194,7 +194,12 @@ describe("the place sums", { tags: ["smoke"] }, () => {
         [a],
         [{ target: 0, set: { lat: "1", zone: "-03:00" }, was: {}, reasons: [] }],
       ),
-    ).toEqual([expect.objectContaining({ title: "Place and time for a.jpg", reason: "Fill in" })]);
+    ).toEqual([
+      expect.objectContaining({
+        title: "Place and time for a.jpg",
+        reason: "Suggest places and times",
+      }),
+    ]);
   });
 
   test("tools build on edits only; suggestions waiting are counted", () => {

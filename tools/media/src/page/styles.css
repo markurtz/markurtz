@@ -692,13 +692,6 @@ legend {
   min-height: 0;
 }
 
-.map-note {
-  margin: 0;
-  padding: var(--space-1) var(--space-4);
-  border-top: 1px solid var(--color-line);
-  font: 500 var(--text-sm)/1.4 var(--font-mono);
-}
-
 /* Tags and people. */
 .tags fieldset ul li,
 .people li {

@@ -393,8 +393,10 @@ describe("the album", { tags: ["smoke"] }, () => {
 
   test("looks after its host: checks it and fills in its record", async () => {
     await open();
-    // Fill in, for the album's places and times, sits beside them.
-    expect(await within(column()).findByRole("button", { name: "Fill in" })).toBeTruthy();
+    // Suggest places and times, for the album, sits beside them.
+    expect(
+      await within(column()).findByRole("button", { name: "Suggest places and times" }),
+    ).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Check the host" }));
     expect(await within(column()).findByText("1 files missing on R2.")).toBeTruthy();
     expect(within(column()).getByText("no git")).toBeTruthy();
