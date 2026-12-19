@@ -140,7 +140,7 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
     await sync(app, ANT);
 
     const fill = await call<Preview>(app, "/hosts/fill", { path: ANT });
-    expect(fill.title).toBe(`Fill in ${ANT}`);
+    expect(fill.title).toBe(`Repair site data of ${ANT}`);
     await call(app, `/cloud/${fill.id}/run`, {});
 
     const item = await call<{ item: { path: string } }>(app, `/item?path=${ANT}`);
@@ -231,12 +231,12 @@ describe("the hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("are checked, cleaned and filled in, each as previewed", async () => {
     const app = appOf(ctx);
     const check = await call<Preview & { check: { host: string } }>(app, "/hosts/check", {});
-    expect(check.title).toBe("Check the host");
+    expect(check.title).toBe("Verify uploads of every album");
     const clean = await call<Preview & { cleaned: { old: string[] } }>(app, "/hosts/clean", {});
-    expect(clean.title).toBe("Clean up the host");
+    expect(clean.title).toBe("Delete old copies");
     await call(app, `/cloud/${clean.id}/run`, {});
     const fill = await call<Preview & { filled: { items: unknown[] } }>(app, "/hosts/fill", {});
-    expect(fill.title).toBe("Fill in every item");
+    expect(fill.title).toBe("Repair site data of every album");
     await call(app, `/cloud/${fill.id}/run`, {});
     expect(
       (

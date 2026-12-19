@@ -64,6 +64,27 @@ describe("jobs", { tags: ["smoke"] }, () => {
     expect(jobs.list()[0]).toMatchObject({ id: 3, state: "stopped" });
   });
 
+  test("are timed from start to end by the clock given", async () => {
+    let now = 1000;
+    const jobs = new Jobs(undefined, () => now);
+    const heard: News[] = [];
+    jobs.listen((n) => heard.push(n));
+    await jobs.run("Timed", async () => {
+      now = 4000;
+    });
+    expect(heard.map((n) => n.type === "job" && [n.job.started, n.job.ended])).toEqual([
+      [1000, undefined],
+      [1000, 4000],
+    ]);
+    await expect(
+      jobs.run("Broken", async () => {
+        now = 9000;
+        throw new Error("no");
+      }),
+    ).rejects.toThrow("no");
+    expect(jobs.list()[0]).toMatchObject({ started: 4000, ended: 9000 });
+  });
+
   test("keep only the newest finished jobs", async () => {
     const jobs = new Jobs();
     for (let i = 0; i < KEEP_FINISHED + 3; i += 1)

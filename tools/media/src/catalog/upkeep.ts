@@ -341,7 +341,7 @@ export const checkHosts = async (
   let deleted = 0;
   // A look lists them, and says why none can be deleted when what is in use is unknown.
   if (strays.length && deleteStray && job.dryRun !== true) {
-    if ("unknown" in use) throw new InputError(`can't delete stray files: ${use.unknown}`);
+    if ("unknown" in use) throw new InputError(`can't delete leftover files: ${use.unknown}`);
     confirmed(job, strays, true);
     await pool(strays, 4, (k) => storage.delete(k));
     deleted = strays.length;

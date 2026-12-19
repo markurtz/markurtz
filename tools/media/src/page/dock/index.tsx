@@ -13,10 +13,7 @@
 import type { ReactNode } from "react";
 import { useWaiting, Waiting } from "../changes/waiting.ts";
 import { useTagKeys } from "../tags/index.tsx";
-import "./dock.css";
 
-export { HistoryDrawer } from "./History.tsx";
-export { JobsDrawer } from "./Jobs.tsx";
 export { CloudReview } from "./CloudReview.tsx";
 
 /** Listens for the quick tag keys and paint, and watches the site edits waiting, always. */

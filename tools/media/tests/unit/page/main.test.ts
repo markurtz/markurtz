@@ -20,7 +20,7 @@ describe("the page", { tags: ["smoke"] }, () => {
     root.id = "root";
     document.body.append(root);
     await import("../../../src/page/main.tsx");
-    expect(await screen.findByText("Pick an album.")).toBeTruthy();
+    expect(await screen.findByText("Choose an album.")).toBeTruthy();
     // The news stream opens in an effect after the first paint: wait for it, so the stand-ins
     // are still there when it does.
     await waitFor(() => expect(FakeEvents.last).toBeDefined());

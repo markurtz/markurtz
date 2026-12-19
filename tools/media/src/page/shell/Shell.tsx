@@ -66,7 +66,7 @@ const Middle = () => {
   const View = VIEW_PARTS[view];
   if (album === undefined)
     return (
-      <Empty title="Pick an album.">Its pictures show here, from the cloud and its folders.</Empty>
+      <Empty title="Choose an album.">Its pictures show here, from the site and its folders.</Empty>
     );
   if (media.isPending) return <Skeleton />;
   if (media.error) return <Empty title="This album can't be read.">{media.error.message}</Empty>;

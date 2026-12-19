@@ -37,7 +37,7 @@ const sent = (path: string): unknown => win.calls.findLast((c) => c.path === pat
 describe("the drop-down", { tags: ["smoke"] }, () => {
   test("opens first on a first launch, and picks an album by section", async () => {
     const store = await open(null);
-    expect(screen.getByText("Pick an album.")).toBeTruthy();
+    expect(screen.getByText("Choose an album.")).toBeTruthy();
     const list = screen.getByRole("region", { name: "Albums" });
     expect(await within(list).findByRole("heading", { name: "Albums" })).toBeTruthy();
     expect(within(list).getByRole("heading", { name: "2024" })).toBeTruthy();

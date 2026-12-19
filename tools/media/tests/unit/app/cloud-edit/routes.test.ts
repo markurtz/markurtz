@@ -134,7 +134,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(preview.json).toMatchObject({
       album: ANT,
       dev: false,
-      title: "In the cloud: alt for IMG_0001.jpg",
+      title: "On the site: alt for IMG_0001.jpg",
       pictures: [
         { entry: "1", changes: [{ field: "alt", from: "A penguin on a rock", to: "A seal" }] },
       ],
@@ -266,7 +266,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(forgot).toBe(2);
   });
 
-  test("arranges: the cover, the order, live or draft, and removing", async () => {
+  test("arranges: the cover, the order, publishing, and removing", async () => {
     const run = async (body: unknown): Promise<any> => {
       const look = await ask("/cloud-edit/arrange", body);
       expect(look.status).toBe(200);
@@ -291,11 +291,11 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
       ).json.error,
     ).toBe("studio/albums/none has no record");
     expect((await run({ album: ANT, draft: { entries: ["1"], draft: true } })).title).toBe(
-      `Make drafts of 1 in ${ANT}`,
+      `Unpublish 1 in ${ANT}`,
     );
     expect(readRecord(ANT)?.files[0]?.draft).toBe(true);
     expect((await run({ album: ANT, draft: { entries: ["1"], draft: false } })).title).toBe(
-      `Put live 1 in ${ANT}`,
+      `Publish 1 in ${ANT}`,
     );
     expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1", "2"] })).json.title).toBe(
       `Remove 2 pictures from ${ANT}`,
@@ -303,7 +303,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await run({ album: ANT, remove: ["1"] })).notes).toEqual(["remove 1"]);
     expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([2]);
     expect((await ask("/cloud-edit/arrange", { album: ANT })).json.error).toBe(
-      "arrange one thing at a time: the cover, the order, live or draft, or remove",
+      "arrange one thing at a time: the cover, the order, publishing, or removing",
     );
     expect((await ask("/cloud-edit/arrange", { album: ANT, cover: "x" })).json.error).toBe(
       "x is no file number",
@@ -398,7 +398,7 @@ describe("changes waiting to be written back", { tags: ["sanity"] }, () => {
       cloud: { album: ANT, entry: "a" },
     });
     writeFileSync(waitingFile(local, ANT), '{"not": "a list"}');
-    expect(() => readWaiting(local, ANT)).toThrow("can't be read, so the cloud edits waiting");
+    expect(() => readWaiting(local, ANT)).toThrow("can't be read, so the site edits waiting");
     writeFileSync(waitingFile(local, ANT), "[cut sho");
     expect(() => readWaiting(local, ANT)).toThrow(InputError);
     // A new edit sets the broken file aside, kept for a look, and starts afresh.

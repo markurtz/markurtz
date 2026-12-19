@@ -16,10 +16,10 @@ type Arrange =
   | { readonly remove: string[]; readonly names?: string[] };
 
 /**
- * What can be done to pictures in the cloud with no folder here: make one the cover, put them
- * first or last, take them off the site or put them back, or take them out of the album. Each is
- * previewed, and runs once confirmed; the record changes here, to commit. The selection panel's
- * Cloud section shows these for the pictures picked. Putting first or last keeps the rest in the
+ * What can be done to pictures on the site with no folder here: set one as the cover, move them
+ * to the start or end, unpublish or publish them, or remove them from the album. Each is
+ * previewed, and runs once confirmed; the record changes here, to commit. The selection panel
+ * shows these for the pictures selected. Putting first or last keeps the rest in the
  * order the site shows them.
  */
 export const PictureActions = (props: { readonly pictures: readonly Picture[] }) => {
@@ -64,9 +64,9 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
               type="button"
               className="btn btn--sm"
               disabled={job.busy}
-              onClick={() => arrange({ cover: entries[0] as string }, "Set the cover", "Cover set")}
+              onClick={() => arrange({ cover: entries[0] as string }, "Set as cover", "Cover set")}
             >
-              Make it the cover
+              Set as cover
             </button>
           )}
           <button
@@ -74,18 +74,18 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
             className="btn btn--sm"
             disabled={job.busy}
             onClick={() =>
-              arrange({ move: { entries, to: "first" } }, "Put them first", "Order set")
+              arrange({ move: { entries, to: "first" } }, "Move to start", "Order saved")
             }
           >
-            Put first
+            Move to start
           </button>
           <button
             type="button"
             className="btn btn--sm"
             disabled={job.busy}
-            onClick={() => arrange({ move: { entries, to: "last" } }, "Put them last", "Order set")}
+            onClick={() => arrange({ move: { entries, to: "last" } }, "Move to end", "Order saved")}
           >
-            Put last
+            Move to end
           </button>
           <button
             type="button"
@@ -94,12 +94,12 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
             onClick={() =>
               arrange(
                 { draft: { entries, draft: drafts < own.length } },
-                drafts < own.length ? "Make drafts" : "Put live",
-                drafts < own.length ? "Off the site" : "Live",
+                drafts < own.length ? "Unpublish" : "Publish",
+                drafts < own.length ? "Unpublished" : "Published",
               )
             }
           >
-            {drafts < own.length ? "Make drafts" : "Put live"}
+            {drafts < own.length ? "Unpublish" : "Publish"}
           </button>
         </>
       )}
@@ -116,7 +116,7 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
           )
         }
       >
-        Remove from the album
+        Remove from album
       </button>
       {job.view}
     </div>

@@ -6,7 +6,7 @@
 // dialogs and side panels, fields, switches, chips, progress bars and empty states.
 import { act, fireEvent, screen } from "@testing-library/react";
 import { createElement, useState } from "react";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
 import { RemovableChip, ToggleChip } from "../../../../src/page/shared/Chip.tsx";
 import { Dialog, SidePanel } from "../../../../src/page/shared/Dialog.tsx";
 import { Empty } from "../../../../src/page/shared/Empty.tsx";
@@ -15,7 +15,14 @@ import { closeLayers } from "../../../../src/page/shared/layer.ts";
 import { DIVIDER, keysOf, type MenuItem, MenuButton } from "../../../../src/page/shared/Menu.tsx";
 import { placeBy, Popover, usePopover } from "../../../../src/page/shared/Popover.tsx";
 import { countText, Progress } from "../../../../src/page/shared/Progress.tsx";
-import { cutShort, IconButton, TIP_MS, tipAt, Truncate } from "../../../../src/page/shared/Tip.tsx";
+import {
+  cutShort,
+  IconButton,
+  nudgeOf,
+  TIP_MS,
+  tipAt,
+  Truncate,
+} from "../../../../src/page/shared/Tip.tsx";
 import { held } from "../../../../src/page/shell/keys.ts";
 import { show, tidyPage } from "../../../helpers/page.ts";
 
@@ -31,6 +38,13 @@ beforeAll(() => {
 /** Presses a key where focus is. */
 const key = (k: string): boolean =>
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: k });
+
+/** A button at a 1032px window's right side, and a tip centered on it running past. */
+function edgeRect(this: HTMLElement): DOMRect {
+  return this.getAttribute("role") === "tooltip"
+    ? DOMRect.fromRect({ x: 954, y: 10, width: 130, height: 20 })
+    : DOMRect.fromRect({ x: 1004, y: 60, width: 28, height: 28 });
+}
 
 /** An action that does nothing. */
 const nothingToDo = (): void => undefined;
@@ -307,6 +321,29 @@ describe("tips", { tags: ["smoke"] }, () => {
       left: 992,
       top: 36,
     });
+  });
+
+  test("near the window's side, move in by what runs out", () => {
+    expect(nudgeOf({ left: 950, right: 1040 }, 1000)).toBe(-48);
+    expect(nudgeOf({ left: -20, right: 70 }, 1000)).toBe(28);
+    expect(nudgeOf({ left: 100, right: 190 }, 1000)).toBe(0);
+  });
+
+  test("a tip at the window's right side is moved in, whole", () => {
+    const was = HTMLElement.prototype.getBoundingClientRect;
+    const wide = globalThis.innerWidth;
+    onTestFinished(() => {
+      HTMLElement.prototype.getBoundingClientRect = was;
+      Object.defineProperty(globalThis, "innerWidth", { value: wide, configurable: true });
+    });
+    // The button at the right side; its tip, centered on it, would run 60px past the window.
+    HTMLElement.prototype.getBoundingClientRect = edgeRect;
+    Object.defineProperty(globalThis, "innerWidth", { value: 1032, configurable: true });
+    show(createElement(IconButton, { label: "Keyboard shortcuts" }, "?"));
+    const button = screen.getByRole("button", { name: "Keyboard shortcuts" });
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").style.left).toBe(`${1018 - 60}px`);
+    act(() => button.blur());
   });
 
   test("an icon button's name shows a moment after the pointer rests, at once by keyboard", () => {

@@ -17,6 +17,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,19 @@ export const tipAt = (
     : { left: center, top: box.bottom + 6 };
 };
 
+/** The least room kept between a tip and the window's side, in pixels. */
+const EDGE = 8;
+
+/**
+ * How far a tip drawn here must move sideways to stay inside the window: left when it runs past
+ * the right side, right when past the left; none when it fits.
+ */
+export const nudgeOf = (tip: Pick<DOMRect, "left" | "right">, viewWidth: number): number => {
+  if (tip.right > viewWidth - EDGE) return viewWidth - EDGE - tip.right;
+  if (tip.left < EDGE) return EDGE - tip.left;
+  return 0;
+};
+
 /**
  * A tip for one element: the props it takes (spread them on it) and the tip to render beside it.
  *
@@ -52,6 +66,14 @@ export const useTip = <T extends HTMLElement>(
   const root = useLayerRoot();
   const ref = useRef<T>(null);
   const [at, setAt] = useState<CSSProperties>();
+  const box = useRef<HTMLSpanElement>(null);
+  // Drawn at its full width first, centered on its element; then moved in if it runs out.
+  useLayoutEffect(() => {
+    const tip = box.current;
+    if (!tip || typeof at?.left !== "number") return;
+    const by = nudgeOf(tip.getBoundingClientRect(), globalThis.innerWidth);
+    if (by) tip.style.left = `${at.left + by}px`;
+  }, [at]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const show = (): void => {
@@ -83,7 +105,7 @@ export const useTip = <T extends HTMLElement>(
     tip:
       at &&
       createPortal(
-        <span id={id} role="tooltip" className="tip" style={at}>
+        <span ref={box} id={id} role="tooltip" className="tip" style={at}>
           {text}
         </span>,
         root,
@@ -95,7 +117,7 @@ export const useTip = <T extends HTMLElement>(
 export const cutShort = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth;
 
 /** What takes the keys for a name inside it: a button, link, label or menu item. */
-const FOCUS_HOST = "button, a[href], label, [role^=menuitem], [role=option], [tabindex]";
+const FOCUS_HOST = "button, summary, a[href], label, [role^=menuitem], [role=option], [tabindex]";
 
 /**
  * A name on one line: cut short with an ellipsis, its full text in a tip when it is. The tip shows

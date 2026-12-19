@@ -38,6 +38,7 @@ import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { placesApiOf } from "./places/routes.ts";
 import { changesApiOf } from "./changes/routes.ts";
+import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
@@ -62,6 +63,10 @@ export interface AppContext {
   readonly scanner: Scanner;
   /** Asks for folders with the system's picker; macOS's by default. */
   readonly pickFolders?: () => Promise<string[]>;
+  /** Asks for one file with the system's picker; macOS's by default. */
+  readonly pickFile?: () => Promise<string | undefined>;
+  /** The system the app runs on, in place of the real one (for tests). */
+  readonly platform?: string;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
   /**
@@ -269,6 +274,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", syncApiOf(ctx))
     .route("/", cloudEditApiOf(ctx))
     .route("/", changesApiOf(ctx))
+    .route("/", timelineApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {

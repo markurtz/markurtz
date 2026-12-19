@@ -11,7 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { instant, offsetAt, offsetIn } from "../../meta/times.ts";
@@ -21,7 +21,7 @@ import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type History, historyOf } from "./history.ts";
-import { Tracks } from "./track.ts";
+import { tracksBeside } from "./track.ts";
 
 /** A UTC offset as a picture's zone holds it. */
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
@@ -58,7 +58,7 @@ const local = z.string().regex(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/);
 
 /** The places routes, by themselves, so the page's client knows their types. */
 export const placesApiOf = (ctx: AppContext) => {
-  const tracks = new Tracks(join(dirname(ctx.localFile), "tracks"));
+  const tracks = tracksBeside(ctx.localFile);
   const { tool, places } = ctx.scanner;
   /** The Timeline files the settings name. */
   const named = (): readonly string[] => readLocal(ctx.localFile).timeline;

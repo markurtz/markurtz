@@ -6,7 +6,7 @@
 // the keys, the dev switch and news.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { activityText } from "../../../../src/page/shell/TopBar.tsx";
+import { activityText } from "../../../../src/page/tools/Activity.tsx";
 import {
   BENCH,
   FakeEvents,
@@ -152,8 +152,6 @@ describe("keys", { tags: ["smoke"] }, () => {
     view(2);
     expect(store.get().view).toBe("gallery");
     fireEvent(help, new Event("close"));
-    fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
-    fireEvent(screen.getByRole("dialog", { name: "Keyboard shortcuts" }), new Event("close"));
 
     fireEvent.click(tile("a.jpg"));
     // With a modifier held, the keys are the browser's.
@@ -265,9 +263,10 @@ describe("the dev switch", { tags: ["smoke"] }, () => {
     expect(document.querySelector(".dev-badge")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const settings = screen.getByRole("dialog", { name: "Settings" });
-    const dev = within(settings).getByRole("switch", { name: "Dev" });
+    const dev = within(settings).getByRole("radio", { name: "Dev" });
+    await waitFor(() => expect(dev).toHaveProperty("disabled", false));
     fireEvent.click(dev);
-    await waitFor(() => expect(dev.getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(dev).toHaveProperty("checked", true));
     expect(document.querySelector(".shell.dev")).toBeTruthy();
     expect(document.querySelector(".dev-badge")?.textContent).toBe("Dev");
     expect(win.calls.find((c) => c.path === "/dev")?.body).toEqual({ dev: true });
