@@ -117,7 +117,7 @@
 }
 
 .job-line[data-state="failed"] .job-mark,
-.job-why {
+.activity .job-why {
   color: var(--color-danger);
 }
 
@@ -126,7 +126,7 @@
   white-space: nowrap;
 }
 
-.job-why {
+.activity .job-why {
   margin: var(--space-1) 0 0 calc(1rem + var(--space-2));
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
@@ -179,7 +179,7 @@
   min-width: 0;
 }
 
-.settings > h3 {
+.settings header h3 {
   margin: 0;
   font-size: var(--text-lg);
 }
@@ -350,4 +350,38 @@
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+}
+
+/* A page inside Settings: a way back, its name and what it is for, close together. */
+.settings--page {
+  gap: var(--space-3);
+}
+
+.settings--page header p {
+  margin: var(--space-1) 0 0;
+}
+
+.tag-tree label {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.history-album {
+  font-weight: 600;
+}
+
+/* A long list in a preview: its first lines, each on one line, and Show all. */
+.listed ul {
+  display: grid;
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listed li {
+  display: flex;
+  min-width: 0;
 }

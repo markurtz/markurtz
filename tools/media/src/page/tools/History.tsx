@@ -6,6 +6,7 @@ import { answer, api, type CloudPreview, type HistoryEntry, type Previewed } fro
 import { dayText } from "../model.ts";
 import { useAlbum } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
+import { Truncate } from "../shared/Tip.tsx";
 
 /** A number as two digits. */
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -107,9 +108,10 @@ export const HistoryList = (props: {
     return <p className="muted">Choose an album to see its saves and syncs.</p>;
   return (
     <div className="history-list">
+      {title !== undefined && <Truncate className="history-album" text={title} />}
       <p className="muted">
-        Saves and syncs of {title ?? "this album"}, newest first. Undo shows what it would put back
-        before anything changes.
+        Saves and syncs of this album, newest first. Undo shows what it would put back before
+        anything changes.
       </p>
       {log.isPending && <p className="muted">Reading the history…</p>}
       {log.error && <p className="problem">{log.error.message}</p>}

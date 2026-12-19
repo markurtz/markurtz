@@ -250,7 +250,13 @@ describe("Storage", { tags: ["smoke"] }, () => {
       {
         id: "c5",
         title: "Check",
-        check: { host: "R2", checked: 1, missing: [], strays: ["s", "t"], deleted: 0 },
+        check: {
+          host: "R2",
+          checked: 1,
+          missing: [],
+          strays: ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"],
+          deleted: 0,
+        },
       },
     ];
     win.routes["POST /cloud/c5/run"] = () => [400, { error: "the storage changed" }];
@@ -258,7 +264,12 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect(
       await within(storage).findByText(/^Deleting removes them from the site's storage/),
     ).toBeTruthy();
-    fireEvent.click(within(storage).getByRole("button", { name: "Delete 2 leftover files" }));
+    // A long list shows its first lines, and all of them when asked.
+    expect(within(storage).queryByText("s7")).toBeNull();
+    fireEvent.click(within(storage).getByRole("button", { name: "Show all 8" }));
+    expect(within(storage).getByText("s8")).toBeTruthy();
+    expect(within(storage).queryByRole("button", { name: "Show all 8" })).toBeNull();
+    fireEvent.click(within(storage).getByRole("button", { name: "Delete 8 leftover files" }));
     expect(await within(storage).findByText("the storage changed")).toBeTruthy();
     fireEvent.click(button("Cancel"));
     win.routes["POST /hosts/check"] = () => [500, { error: "no storage" }];

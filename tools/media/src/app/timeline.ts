@@ -78,7 +78,11 @@ export const timelineApiOf = (ctx: AppContext) => {
       const last = track.points.at(-1)?.at as number;
       return { path, name: nameOf(path), points: track.points.length, from: first, to: last };
     } catch (error) {
-      return { path, name: nameOf(path), problem: (error as Error).message };
+      // The file is named beside the problem: the message needn't say its path again.
+      const problem = (error as Error).message
+        .replaceAll(`the Timeline file ${path}`, "the file")
+        .replaceAll(path, "it");
+      return { path, name: nameOf(path), problem };
     }
   };
   return new Hono()

@@ -66,7 +66,7 @@ const Running = ({ job }: { readonly job: JobView }) => {
           Stop
         </button>
       </div>
-      <Truncate className="job-on muted" text={job.label || "Starting"} />
+      {job.label && <Truncate className="job-on muted" text={job.label} />}
       <Progress label={job.title} {...(job.total ? { done: job.done, total: job.total } : {})} />
     </li>
   );

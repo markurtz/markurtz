@@ -3,6 +3,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { Truncate } from "../shared/Tip.tsx";
 
 /** A preview to confirm: what it would do, and the button that does it. */
 export interface Asked {
@@ -67,19 +68,39 @@ export const useAsked = (onDone: (said: string) => void) => {
   };
 };
 
-/** A list under a heading, or nothing when empty. */
+/** How many lines a list shows before Show all. */
+export const LISTED_FIRST = 6;
+
+/**
+ * A list under a heading with its count, each line cut short with its full text on hover; a long
+ * one shows its first lines and Show all. Nothing when empty.
+ */
 export const Listed = (props: {
   readonly title: string;
   readonly items: readonly string[];
   readonly tone?: "warn" | "problem";
-}) =>
-  props.items.length ? (
-    <div className={`callout${props.tone ? ` ${props.tone}` : ""}`}>
-      <strong>{props.title}</strong>
+}) => {
+  const [all, setAll] = useState(false);
+  if (!props.items.length) return null;
+  const shown = all ? props.items : props.items.slice(0, LISTED_FIRST);
+  return (
+    <div className={`callout listed${props.tone ? ` ${props.tone}` : ""}`}>
+      <strong>
+        {props.title}{" "}
+        <span className="chip-count">{props.items.length.toLocaleString("en-US")}</span>
+      </strong>
       <ul>
-        {props.items.map((i) => (
-          <li key={i}>{i}</li>
+        {shown.map((i) => (
+          <li key={i}>
+            <Truncate text={i} />
+          </li>
         ))}
       </ul>
+      {shown.length < props.items.length && (
+        <button type="button" className="link" onClick={() => setAll(true)}>
+          Show all {props.items.length.toLocaleString("en-US")}
+        </button>
+      )}
     </div>
-  ) : null;
+  );
+};

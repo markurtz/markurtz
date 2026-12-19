@@ -127,14 +127,14 @@ export const LocationHistory = () => {
             <li key={f.path} data-problem={"problem" in f || undefined}>
               <div className="timeline-file">
                 <Truncate className="timeline-name" text={f.name} />
-                <Truncate
-                  className={"problem" in f ? "problem" : "muted"}
-                  text={
-                    "problem" in f
-                      ? `Can't be read: ${f.problem}`
-                      : `${spanText(f.from, f.to)} · ${countText(f.points)} ${f.points === 1 ? "point" : "points"}`
-                  }
-                />
+                {"problem" in f ? (
+                  <small className="problem">Can&apos;t be read: {f.problem}</small>
+                ) : (
+                  <Truncate
+                    className="muted"
+                    text={`${spanText(f.from, f.to)} · ${countText(f.points)} ${f.points === 1 ? "point" : "points"}`}
+                  />
+                )}
               </div>
               <span className="timeline-actions">
                 {picker && (

@@ -56,10 +56,10 @@ describe("location history", { tags: ["smoke"] }, () => {
     expect(second).toEqual({
       path: bad,
       name: "notes.json",
-      problem: `${bad} is neither GPX nor a Google Maps Timeline export`,
+      problem: "it is neither GPX nor a Google Maps Timeline export",
     });
     expect(third).toMatchObject({ name: "Timeline.json" });
-    expect(third?.["problem"]).toMatch(/is its drive connected/);
+    expect(third?.["problem"]).toBe("can't read the file: is its drive connected?");
     const reads = ctx.jobs.list().filter((j) => j.title === "Reading location history");
     expect(reads).toHaveLength(3);
     // Asked again, the file read is answered from the cache; only the two that failed are tried.

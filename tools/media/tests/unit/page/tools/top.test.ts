@@ -60,9 +60,9 @@ describe("activity", { tags: ["smoke"] }, () => {
     const running = within(list).getByRole("region", { name: "Running" });
     expect(within(running).getByText("1 of 2")).toBeTruthy();
     expect(within(running).getByText("a.jpg")).toBeTruthy();
-    // A job with no count yet says it is working, and that it is starting.
+    // A job with no count yet says it is working.
     expect(within(running).getByText("Working")).toBeTruthy();
-    expect(within(running).getByText("Starting")).toBeTruthy();
+    expect(running.querySelectorAll(".job-on")).toHaveLength(1);
     const finished = within(list).getByRole("region", { name: "Finished" });
     expect(within(finished).getByText("Failed · Just now")).toBeTruthy();
     expect(within(finished).getByText("Stopped · 3 min ago")).toBeTruthy();
@@ -177,7 +177,8 @@ describe("history", { tags: ["sanity"] }, () => {
     await open();
     let panel = history();
     await within(panel).findByText("Tags for a.jpg");
-    expect(within(panel).getByText(/^Saves and syncs of Antarctica/)).toBeTruthy();
+    expect(within(panel).getByText("Antarctica").className).toBe("truncate history-album");
+    expect(within(panel).getByText(/^Saves and syncs of this album/)).toBeTruthy();
     for (const text of [
       / · Tags · 1 file$/,
       / · Alt text, place · 2 files · Undone$/,

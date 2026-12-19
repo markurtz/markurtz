@@ -86,7 +86,7 @@ export const SettingsPanel = (props: {
   const [page, setPage] = useState<Page>();
   if (page !== undefined)
     return (
-      <div className="settings">
+      <div className="settings settings--page">
         <button
           type="button"
           className="btn btn--ghost btn--sm back"
@@ -94,7 +94,10 @@ export const SettingsPanel = (props: {
         >
           ← Settings
         </button>
-        <h3>{PAGES[page].label}</h3>
+        <header>
+          <h3>{PAGES[page].label}</h3>
+          <p className="muted">{PAGES[page].help}</p>
+        </header>
         {page === "tags" && <TagsTool onPreview={props.onPreview} />}
         {page === "people" && <PeopleTool />}
         {page === "faces" && <FacesTool onPreview={props.onPreview} />}

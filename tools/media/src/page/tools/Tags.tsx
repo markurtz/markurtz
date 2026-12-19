@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { answer, api, type Previewed } from "../api.ts";
 import { useStore } from "../store/store.ts";
+import { Truncate } from "../shared/Tip.tsx";
 import { GROUP_NAMES, TAG_GROUPS } from "../tags/model.ts";
 
 /** A tag change. */
@@ -67,7 +68,7 @@ export const TagsTool = (props: { readonly onPreview: (preview: Previewed) => vo
                             checked={picked.includes(full)}
                             onChange={() => toggle(full)}
                           />
-                          {t.tag.slice(t.tag.lastIndexOf("|") + 1)}
+                          <Truncate text={t.tag.slice(t.tag.lastIndexOf("|") + 1)} />
                         </label>
                         <button
                           type="button"
