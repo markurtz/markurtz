@@ -3,8 +3,8 @@
 
 /**
  * The places and times routes: finding a town by name or nearest a point, Fill places and Fill
- * in, the zone a place keeps, the location history from the Timeline file, and the country
- * outlines the map draws. None of them writes a file: what they find goes back as suggestions,
+ * in, the zone a place keeps, the location history from the Timeline file (as stays for the
+ * timeline, as a path for the map), and the country outlines the map draws. None of them writes a file: what they find goes back as suggestions,
  * which the page collects as changes for the one review.
  *
  * @module
@@ -20,7 +20,7 @@ import { siteDir } from "../../shared/site.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
-import { type History, historyOf } from "./history.ts";
+import { type History, historyOf, type Path, pathOf } from "./history.ts";
 import { Tracks } from "./track.ts";
 
 /** A UTC offset as a picture's zone holds it. */
@@ -55,6 +55,12 @@ export const COUNTRIES = "src/assets/map/countries.json";
 
 /** A time as a picture keeps it, `YYYY-MM-DD HH:MM:SS`. */
 const local = z.string().regex(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/);
+
+/** An instant in a query, in ms. */
+const MS = z
+  .string()
+  .regex(/^-?\d+$/)
+  .transform(Number);
 
 /** The places routes, by themselves, so the page's client knows their types. */
 export const placesApiOf = (ctx: AppContext) => {
@@ -170,6 +176,25 @@ export const placesApiOf = (ctx: AppContext) => {
             )
           : { stays: [], zones: [], left: 0 };
         return c.json({ timeline: files.length > 0, ...history });
+      },
+    )
+    .get(
+      "/places/path",
+      checked("query", z.object({ from: MS.optional(), to: MS.optional() })),
+      async (c) => {
+        const { from, to } = c.req.valid("query");
+        const files = named();
+        const none: Path = { points: [], zones: [], skipped: 0 };
+        // With no span it only says whether a Timeline file is named, without reading one.
+        if (from === undefined || to === undefined || !files.length)
+          return c.json({ timeline: files.length > 0, ...none });
+        if (to < from) throw new InputError("a span ends after it starts");
+        const path = await ctx.jobs.run(
+          "Reading the Timeline file",
+          async () => pathOf(await tracks.all(files), from, to),
+          c.req.raw.signal,
+        );
+        return c.json({ timeline: true, ...path });
       },
     )
     .get("/places/countries", (c) => {
