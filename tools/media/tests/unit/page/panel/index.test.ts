@@ -103,12 +103,13 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(cloud.getByRole("button", { name: "Remove from album" })).toBeTruthy();
   });
 
-  test("a picture with no standing in the album reads Excluded", async () => {
+  test("a picture on its folder's skip list reads Excluded, and says why", async () => {
     withChanges();
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
     expect(within(panel()).getByText("Mac only · Excluded · Up to date")).toBeTruthy();
+    expect(within(panel()).getByText("You left it out by hand.")).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 

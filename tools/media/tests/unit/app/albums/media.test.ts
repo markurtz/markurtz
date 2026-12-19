@@ -14,7 +14,7 @@ import type { Scanner } from "../../../../src/app/scan.ts";
 import { allRecords, readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
-import { photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
+import { pdf, photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 import { syncNow } from "../../../helpers/sync.ts";
 
@@ -218,6 +218,39 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(media.pictures[3]?.stack?.files.map((f) => f.name)).toEqual(["IMG_1.jpg", "IMG_1.CR3"]);
     expect(media.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
+  });
+
+  test("says why files have no standing: a name skipped by hand, or a kind it doesn't take", async () => {
+    const d = scratch();
+    putRecord(site, ANT, { kind: "album" });
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    pdf(d, "notes.pdf");
+    const local = checkLocal({ albums: { [ANT]: [{ path: d, skip: ["B.JPG"] }] } });
+    const s = scanner();
+    const media = await albumMedia(s, local, ANT, side(s));
+    const outOf = Object.fromEntries(
+      media.pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.outOf]),
+    );
+    expect(outOf).toEqual({ "a.jpg": undefined, "b.jpg": "skip", "notes.pdf": "kind" });
+    expect(media).not.toHaveProperty("unchecked");
+  });
+
+  test("an album that couldn't be checked says why, and marks no picture", async () => {
+    const d = scratch();
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    const id = "studio/albums/not-yet";
+    const s = scanner();
+    const media = await albumMedia(s, checkLocal({ albums: { [id]: [{ path: d }] } }), id, side(s));
+    expect(media.unchecked).toEqual({ reason: "it has no record yet", noRecord: true });
+    expect(media.pictures[0]).not.toHaveProperty("outOf");
+    // A client gallery that can't be read says what went wrong.
+    const failing: Scanner = { ...s, gallery: () => Promise.reject(new Error("no bucket")) };
+    const lee = await albumMedia(failing, checkLocal({ albums: { [LEE]: [{ path: d }] } }), LEE, {
+      ...side(s),
+      gallery: () => Promise.resolve(undefined),
+    });
+    expect(lee.unchecked).toEqual({ reason: "no bucket" });
   });
 
   test("an album with no record yet has no cloud side", async () => {

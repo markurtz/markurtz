@@ -84,12 +84,16 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
       const stack = p.stack as NonNullable<Picture["stack"]>;
       return { ...p, id, stack: { ...stack, standings: status ? [{ to: ANT, status }] : [] } };
     };
-    const held = [stand("blocked", "blocked"), stand("unpicked", "not selected"), stand("none")];
+    const held = [
+      stand("blocked", "blocked"),
+      stand("unpicked", "not selected"),
+      { ...stand("none"), outOf: "skip" as const },
+    ];
     const ids = (filter: Partial<typeof NO_FILTER> = {}): string[] =>
       shownOf([...ALL, ...held], ANT, { ...NO_FILTER, ...filter }, BY_TIME).map((p) => p.id);
     expect(ids()).toHaveLength(ALL.length + held.length);
     expect(ids({ values: { sync: ["blocked"] } })).toEqual(["blocked"]);
-    // One the rule leaves out is skipped; one with no standing at all was left out by hand.
+    // One the rule leaves out is skipped; one on its folder's skip list was left out by hand.
     expect(ids({ values: { selection: ["skipped"] } })).toEqual(["unpicked"]);
     expect(ids({ values: { selection: ["excluded"] } })).toEqual(["none"]);
     expect(ids({ only: ["none"] })).toEqual(["none"]);

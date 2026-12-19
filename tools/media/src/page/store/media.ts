@@ -134,14 +134,18 @@ export const refersTo = (ref: PictureRef, p: Picture): boolean => {
 /** A picture's name: its leading file's, else the cloud's. */
 export const nameOf = (p: Picture): string => p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id;
 
+/** Whether the open album's files were checked against it: not when its check failed. */
+export const useChecked = (): boolean => useMedia().data?.unchecked === undefined;
+
 /** The pictures a filter leaves, in the order a sort puts them. */
 export const shownOf = (
   pictures: readonly Picture[],
   album: AlbumId | undefined,
   filter: Filter,
   sort: Sort,
+  checked = true,
 ): Picture[] => {
-  const out = pictures.filter((p) => passes(p, filter, { album }));
+  const out = pictures.filter((p) => passes(p, filter, { album, checked }));
   // Pictures come in time order; only a name sort or a reversal needs work.
   const sorted =
     sort.by === "name" ? out.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b))) : out;
@@ -155,7 +159,7 @@ export const useShown = (): readonly Picture[] => {
   const [filter] = useStore((s) => s.filter);
   const [sort] = useStore((s) => s.sort);
   return useMemo(
-    () => shownOf(media.data?.pictures ?? [], album, filter, sort),
+    () => shownOf(media.data?.pictures ?? [], album, filter, sort, !media.data?.unchecked),
     [media.data, album, filter, sort],
   );
 };

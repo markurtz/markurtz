@@ -291,6 +291,11 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       `${NEW} has no record yet: make the item first`,
       `${LEE}: no bucket`,
     ]);
+    // And which places, as the window says it of an album it couldn't check.
+    expect((await scanFolder(failing, d, [d], {}, routes)).unchecked).toEqual([
+      { to: NEW, reason: "it has no record yet", noRecord: true },
+      { to: LEE, reason: "no bucket" },
+    ]);
   });
 
   test("of an item the site has a file for, with nothing sent yet, as its first Sync", async () => {

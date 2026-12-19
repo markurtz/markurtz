@@ -36,8 +36,8 @@ import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
 import { TagBox } from "../tags/TagBox.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
-import { stateWords } from "../filters/states.ts";
-import { nameOf, usePicked } from "../store/media.ts";
+import { selectionHelpOf, selectionOf, stateWords } from "../filters/states.ts";
+import { nameOf, useChecked, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import "./panel.css";
 
@@ -386,10 +386,11 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
 /** Where the pictures are, how the next Sync changes them, and their status with each place. */
 const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   const [album] = useStore((s) => s.album);
+  const checked = useChecked();
   if (seen.length > 1) {
     const by = new Map<string, number>();
     for (const s of seen) {
-      const key = stateWords(s.picture, album);
+      const key = stateWords(s.picture, album, checked);
       by.set(key, (by.get(key) ?? 0) + 1);
     }
     return (
@@ -404,11 +405,15 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   }
   const p = (seen[0] as Seen).picture;
   const standings = p.stack?.standings ?? [];
+  const selection = selectionOf(p, album, checked);
   return (
     <>
       <p className="where-line">
-        <WhereMark where={p.where} /> {stateWords(p, album)}
+        <WhereMark where={p.where} /> {stateWords(p, album, checked)}
       </p>
+      {(selection === "skipped" || selection === "excluded") && (
+        <p className="muted">{selectionHelpOf(p, album, checked)}</p>
+      )}
       {standings.length > 0 && (
         <ul className="standings">
           {standings.map((s) => (

@@ -58,7 +58,7 @@ const paste = (text: string, on: HTMLElement = grid()): void => {
 const titles = (store: Store): string[] => store.get().changes.map((c) => c.title);
 
 describe("the rows", { tags: ["smoke"] }, () => {
-  test("a picture with no standing in the album was excluded by hand", async () => {
+  test("a picture on its folder's skip list was excluded by hand", async () => {
     const f = nothingTakes("f.jpg");
     const store = await openTable();
     act(() => store.setFilter({ only: [f.id] }));
@@ -71,8 +71,8 @@ describe("the rows", { tags: ["smoke"] }, () => {
     fireEvent.click(within(grid()).getByText("IMG_9.jpg"));
     expect(store.get().selected).toEqual(new Set([`${ANT}#9`]));
     expect(within(grid()).getByText("Ushuaia")).toBeTruthy();
-    // Where it is, and its state.
-    expect(within(grid()).getAllByText("Site only")).toHaveLength(1);
+    // Its state: where it is among them; no Where column, and no Public.
+    expect(within(grid()).queryByRole("columnheader", { name: "Where" })).toBeNull();
     expect(within(grid()).queryByText("Public")).toBeNull();
     expect(cell("a.jpg", "thumb").querySelector("img")).toBeTruthy();
     expect(cell("IMG_9.jpg", "status").textContent).toBe("Site only · Included · Up to date");
@@ -257,7 +257,7 @@ describe("the menu", { tags: ["smoke"] }, () => {
     expect([...new Uint8Array(await sheet.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = texts.find((t) => t.startsWith("file,")) as string;
     expect(csv.split("\r\n")[0]).toBe(
-      "file,name,taken,zone,town,who,what,scene,title,alt,rating,headline,caption,status,where",
+      "file,name,taken,zone,town,who,what,scene,title,alt,rating,headline,caption,status",
     );
     expect(csv).toContain("/pics/trip/a.jpg,a.jpg,2024-12-28T09:00:00,,,,penguin");
     expect(csv).toContain("IMG_9.jpg,IMG_9.jpg");

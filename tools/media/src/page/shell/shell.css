@@ -159,8 +159,23 @@
 }
 
 /* Old folder settings waiting on an unplugged drive: above the middle, until they move. */
-.middle > .unplugged {
+.middle > .unplugged,
+.middle > .unchecked {
   margin: var(--space-2) var(--space-3) 0;
+}
+
+/* The album couldn't be checked: why, with Retry at the end of the line. */
+.unchecked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unchecked p {
+  margin: 0;
+  min-width: 0;
 }
 
 .unplugged ul {

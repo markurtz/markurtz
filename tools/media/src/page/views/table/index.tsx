@@ -42,11 +42,11 @@ import {
   textOf,
   valueOf,
 } from "../../changes/model.ts";
-import { SourceMark, WHERE_WORDS, WhereMark } from "../../shared/marks.tsx";
+import { SourceMark } from "../../shared/marks.tsx";
 import { pickOf, pictureThumb } from "../../shared/Tile.tsx";
 import { useShell } from "../../shell/context.ts";
 import { stateWords } from "../../filters/states.ts";
-import { nameOf, useShown } from "../../store/media.ts";
+import { nameOf, useChecked, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import { type Column, COLUMNS, HEADINGS, isEditable, useLayout } from "./columns.ts";
 import { kindOf, readSheet, type SheetRow, toCsv, toYaml } from "./sheet.ts";
@@ -60,6 +60,8 @@ interface Row {
   readonly picture: Picture;
   readonly seen: Applied;
   readonly album: string | undefined;
+  /** Whether the album's files were checked against it. */
+  readonly checked: boolean;
 }
 
 /** A row's value of a fact, as the changes leave it. */
@@ -69,8 +71,7 @@ const valueIn = (row: Row, fact: string) =>
 /** A cell's text: a fact's value, or what the column says of the picture. */
 const cellText = (row: Row, column: Column, album: string | undefined): string => {
   if (column === "name") return nameOf(row.picture);
-  if (column === "status") return stateWords(row.picture, album);
-  if (column === "where") return WHERE_WORDS[row.picture.where];
+  if (column === "status") return stateWords(row.picture, album, row.checked);
   if (column === "thumb") return "";
   return textOf(valueIn(row, column));
 };
@@ -83,7 +84,6 @@ const TableCell = ({ row, column }: CellContext<typeof FEATURES, Row>) => {
     const src = pictureThumb(r.picture);
     return src ? <img src={src} alt="" loading="lazy" /> : null;
   }
-  if (c === "where") return <WhereMark where={r.picture.where} />;
   const origin: Origin | undefined = r.seen.origins[c];
   return (
     <>
@@ -266,6 +266,7 @@ export const TableView = () => {
   const shown = useShown();
   const [selected, store] = useStore((s) => s.selected);
   const [album] = useStore((s) => s.album);
+  const checked = useChecked();
   const [changes] = useStore((s) => s.changes);
   const { kept } = useKept();
   const collect = useCollect();
@@ -275,8 +276,14 @@ export const TableView = () => {
   const [editing, setEditing] = useState(false);
   const grid = useRef<HTMLTableElement>(null);
   const rows = useMemo(
-    () => shown.map((picture) => ({ picture, seen: applied(picture, changes, kept), album })),
-    [shown, changes, kept, album],
+    () =>
+      shown.map((picture) => ({
+        picture,
+        seen: applied(picture, changes, kept),
+        album,
+        checked,
+      })),
+    [shown, changes, kept, album, checked],
   );
   const order = useMemo(() => rows.map((r) => r.picture.id), [rows]);
   const columns = layout.shown;

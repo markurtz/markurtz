@@ -27,6 +27,16 @@
   gap: var(--space-3);
 }
 
+.facet:disabled {
+  opacity: 0.55;
+}
+
+.facet-off {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
 .facet ul {
   margin: var(--space-1) 0 0;
   padding: 0;

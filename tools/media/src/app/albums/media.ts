@@ -19,6 +19,7 @@ import type { Facts } from "../../meta/facts.ts";
 import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
+import { skips } from "../../sync/settings.ts";
 import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
 import type { AlbumId, AlbumMedia, CloudEntry, Mark, Picture } from "./types.ts";
 
@@ -170,6 +171,14 @@ export const albumMedia = async (
   }
   const used = new Set<number>();
   const pictures: Picture[] = [];
+  const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
+  /** Why a stack with no standing here is out: its folder's skip list, else its kind of file. */
+  const outOf = (stack: Stack): "skip" | "kind" =>
+    stack.files.some((f) =>
+      routes(dirname(f.file)).some((r) => r.item === id && skips(r, basename(f.file))),
+    )
+      ? "skip"
+      : "kind";
   let attention = 0;
   // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
@@ -192,6 +201,7 @@ export const albumMedia = async (
       ...shapeOf(stack.width ? stack : (match?.entry ?? {})),
       stack,
       ...(match ? { cloud: match.entry } : {}),
+      ...(status === undefined && !failed ? { outOf: outOf(stack) } : {}),
     });
   }
   for (const [i, c] of cloud.entries())
@@ -216,6 +226,13 @@ export const albumMedia = async (
     absent: views.flatMap((v) => v.absent).filter((a) => a.to === id),
     offline: outer.filter((f) => !connected.includes(f)),
     problems: views.flatMap((v) => v.problems),
+    ...(failed
+      ? {
+          unchecked: failed.noRecord
+            ? { reason: failed.reason, noRecord: true as const }
+            : { reason: failed.reason },
+        }
+      : {}),
     unsure: views.flatMap((v) => [...v.unsure, ...v.kept]),
     duplicates: views.flatMap((v) => v.duplicates),
     attention,
