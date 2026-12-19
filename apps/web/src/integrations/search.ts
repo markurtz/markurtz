@@ -14,6 +14,27 @@ import { readFile, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import * as pagefind from "pagefind";
 
+/** Named entities an attribute can hold once Astro escapes it. */
+const NAMED: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/**
+ * An attribute's text as written, from its escaped HTML: "Alex&#39;s" is "Alex's", so the index
+ * holds and shows the tag's own name.
+ */
+export const unescapeAttr = (text: string): string =>
+  text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    const code =
+      ref[1]?.toLowerCase() === "x" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+
 /** The integration that writes the index once the site is built. */
 export const searchIndex = (): AstroIntegration => ({
   name: "search-index",
@@ -32,12 +53,13 @@ export const searchIndex = (): AstroIntegration => ({
         // page lists them and their heading (src/pages/studio/index.astro), so the index reads
         // them from there.
         const studio = await readFile(`${out}studio/index.html`, "utf8");
-        const heading = /data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}";
+        const heading = unescapeAttr(/data-tag-heading="([^"]*)"/.exec(studio)?.[1] ?? "{tag}");
         await Promise.all(
           [...studio.matchAll(/data-tag="([^"]+)" data-name="([^"]+)"/g)].map(
             // Both groups always match.
             (m) => {
-              const [, value, name] = m as unknown as [string, string, string];
+              const [, value, escaped] = m as unknown as [string, string, string];
+              const name = unescapeAttr(escaped);
               const title = heading.replace("{tag}", name);
               return index.addCustomRecord({
                 url: `/studio/?tag=${value}`,
