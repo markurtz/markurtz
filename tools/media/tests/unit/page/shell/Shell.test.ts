@@ -5,7 +5,7 @@
 // The window around the parts: reading the album, picking a view, folding and sizing the sides,
 // the keys, the dev switch and news.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { activityText } from "../../../../src/page/shell/TopBar.tsx";
 import {
   BENCH,
@@ -174,8 +174,19 @@ describe("keys", { tags: ["smoke"] }, () => {
   });
 });
 
+/** Sets the window's width, as the browser does when it changes. */
+const widen = (width: number): void => {
+  Object.defineProperty(globalThis, "innerWidth", { value: width, configurable: true });
+  act(() => {
+    globalThis.dispatchEvent(new Event("resize"));
+  });
+};
+
 describe("sizing the sides", { tags: ["smoke"] }, () => {
   test("each side column's edge drags or steps by keys, kept; a double click folds it", async () => {
+    const was = globalThis.innerWidth;
+    onTestFinished(() => widen(was));
+    widen(1600);
     const store = await open();
     const shell = document.querySelector(".shell") as HTMLElement;
     const left = screen.getByRole("separator", { name: "Album column width" });
@@ -203,6 +214,37 @@ describe("sizing the sides", { tags: ["smoke"] }, () => {
     fireEvent.doubleClick(right);
     expect(shell.dataset["right"]).toBe("closed");
     expect(screen.queryByRole("separator", { name: "Details column width" })).toBeNull();
+    // A folded side takes no width of its own; the rail's comes from the page's style.
+    expect(shell.style.getPropertyValue("--right-width")).toBe("");
+  });
+
+  test("a narrow window keeps the middle its room, and gives the widths back when wider", async () => {
+    const was = globalThis.innerWidth;
+    onTestFinished(() => widen(was));
+    widen(1600);
+    const store = await open();
+    const shell = document.querySelector(".shell") as HTMLElement;
+    act(() => {
+      store.setWidth("left", 448);
+      store.setWidth("right", 512);
+    });
+    const shown = (side: string): number =>
+      Number.parseInt(shell.style.getPropertyValue(`--${side}-width`), 10);
+    expect([shown("left"), shown("right")]).toEqual([448, 512]);
+    // The details give way first, down to their least, then the album.
+    widen(1100);
+    expect([shown("left"), shown("right")]).toEqual([364, 256]);
+    expect(
+      screen.getByRole("separator", { name: "Album column width" }).getAttribute("aria-valuemax"),
+    ).toBe("364");
+    // Dragging can't take the middle's room either.
+    const left = screen.getByRole("separator", { name: "Album column width" });
+    fireEvent.keyDown(left, { key: "ArrowRight" });
+    expect(store.get().widths.left).toBe(364);
+    // What was dragged comes back with the room.
+    act(() => store.setWidth("left", 448));
+    widen(1600);
+    expect([shown("left"), shown("right")]).toEqual([448, 512]);
   });
 });
 

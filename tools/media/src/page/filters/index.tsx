@@ -13,12 +13,33 @@ import { Fragment, useMemo } from "react";
 import { label } from "../model.ts";
 import { RemovableChip } from "../shared/Chip.tsx";
 import { Popover, usePopover } from "../shared/Popover.tsx";
+import { useTip } from "../shared/Tip.tsx";
 import { useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { leafOf } from "../views/gallery/layout.ts";
-import { countsOf, type Facet, FACETS, isFiltered, pickedOf } from "./facets.ts";
+import { countsOf, type Facet, type FacetValue, FACETS, isFiltered, pickedOf } from "./facets.ts";
 import { countText } from "../shared/Progress.tsx";
 import "./filters.css";
+
+/** One value: its checkbox, name and count; its meaning in a tip on hover or as the keys reach it. */
+const Value = (props: {
+  readonly value: FacetValue;
+  readonly count: number;
+  readonly picked: boolean;
+  readonly onToggle: () => void;
+}) => {
+  const { props: tip, tip: shown } = useTip<HTMLLabelElement>(props.value.help);
+  return (
+    <>
+      <label {...tip} className="facet-value">
+        <input type="checkbox" checked={props.picked} onChange={props.onToggle} />
+        <span className="truncate">{props.value.name}</span>
+        <small className="facet-count">{countText(props.count)}</small>
+      </label>
+      {shown}
+    </>
+  );
+};
 
 /** One facet's values, under their headings, each a checkbox with its count. */
 const FacetValues = (props: {
@@ -37,18 +58,14 @@ const FacetValues = (props: {
             {props.facet.values
               .filter((v) => v.section === section)
               .map((v) => {
-                const n = props.counts[v.value] ?? 0;
                 return (
                   <li key={v.value}>
-                    <label className="facet-value" title={v.help}>
-                      <input
-                        type="checkbox"
-                        checked={picked?.includes(v.value) === true}
-                        onChange={() => store.toggleValue(props.facet.id, v.value)}
-                      />
-                      <span className="truncate">{v.name}</span>
-                      <small className="facet-count">{countText(n)}</small>
-                    </label>
+                    <Value
+                      value={v}
+                      count={props.counts[v.value] ?? 0}
+                      picked={picked?.includes(v.value) === true}
+                      onToggle={() => store.toggleValue(props.facet.id, v.value)}
+                    />
                   </li>
                 );
               })}

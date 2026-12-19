@@ -104,9 +104,12 @@ describe("finding", { tags: ["smoke"] }, () => {
     for (const group of ["On the site", "Changing at next Sync", "Not syncing"])
       expect(within(pop).getByText(group)).toBeTruthy();
     expect(value("Site only").closest("label")?.textContent).toBe("Site only1");
-    expect(value("Site only").closest("label")?.getAttribute("title")).toBe(
-      "On the site, with no file on this Mac.",
-    );
+    // Its meaning shows in a tip as the keys reach it.
+    act(() => value("Site only").focus());
+    const meaning = { name: "On the site, with no file on this Mac." };
+    expect(screen.getByRole("tooltip", meaning)).toBeTruthy();
+    act(() => value("Site only").blur());
+    expect(screen.queryByRole("tooltip", meaning)).toBeNull();
     fireEvent.click(value("Site only"));
     expect(count()).toBe("1 of 7");
     expect(filter.textContent).toBe("Filter1");

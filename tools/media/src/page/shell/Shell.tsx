@@ -43,7 +43,7 @@ import { TimelineView } from "../views/timeline/index.tsx";
 import { ShellContext } from "./context.ts";
 import { useShellKeys } from "./keys.ts";
 import { MiddleBar } from "./MiddleBar.tsx";
-import { Resizer } from "./Resizer.tsx";
+import { Resizer, useColumns } from "./Resizer.tsx";
 import { TopBar } from "./TopBar.tsx";
 import { Unplugged } from "./Unplugged.tsx";
 import "./shell.css";
@@ -99,9 +99,10 @@ const Right = () => {
 export const Shell = () => {
   const jobs = useNews();
   const dev = useMode().data?.dev === true;
-  const [widths, store] = useStore((s) => s.widths);
+  const [, store] = useStore((s) => s.widths);
   const [left, foldLeft] = useFold("shell.left");
   const [right, foldRight] = useFold("shell.right");
+  const columns = useColumns(left, right);
   const [review, setReview] = useState<Previewed>();
   const [cloud, setCloud] = useState<{ preview: CloudPreview; sent?: readonly Change[] }>();
   const [help, setHelp] = useState(false);
@@ -154,8 +155,8 @@ export const Shell = () => {
           data-right={right ? "open" : "closed"}
           style={
             {
-              "--left-width": `${widths.left}px`,
-              "--right-width": `${widths.right}px`,
+              ...(left ? { "--left-width": `${columns.left.width}px` } : {}),
+              ...(right ? { "--right-width": `${columns.right.width}px` } : {}),
             } as CSSProperties
           }
         >
@@ -170,7 +171,7 @@ export const Shell = () => {
               onClick={() => foldLeft()}
             />
             <div className="side-body">{left ? <AlbumColumn /> : <AlbumRail />}</div>
-            {left && <Resizer side="left" />}
+            {left && <Resizer side="left" {...columns.left} />}
           </aside>
           <main className="middle">
             <Unplugged />
@@ -190,7 +191,7 @@ export const Shell = () => {
               aria-expanded={right}
               onClick={() => foldRight()}
             />
-            {right && <Resizer side="right" />}
+            {right && <Resizer side="right" {...columns.right} />}
             {right && (
               <div className="side-body">
                 <Right />

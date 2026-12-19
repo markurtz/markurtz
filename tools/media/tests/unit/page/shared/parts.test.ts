@@ -12,7 +12,7 @@ import { Dialog, SidePanel } from "../../../../src/page/shared/Dialog.tsx";
 import { Empty } from "../../../../src/page/shared/Empty.tsx";
 import { Field, Switch } from "../../../../src/page/shared/Field.tsx";
 import { closeLayers } from "../../../../src/page/shared/layer.ts";
-import { DIVIDER, type MenuItem, MenuButton } from "../../../../src/page/shared/Menu.tsx";
+import { DIVIDER, keysOf, type MenuItem, MenuButton } from "../../../../src/page/shared/Menu.tsx";
 import { placeBy, Popover, usePopover } from "../../../../src/page/shared/Popover.tsx";
 import { countText, Progress } from "../../../../src/page/shared/Progress.tsx";
 import { cutShort, IconButton, TIP_MS, tipAt, Truncate } from "../../../../src/page/shared/Tip.tsx";
@@ -31,6 +31,9 @@ beforeAll(() => {
 /** Presses a key where focus is. */
 const key = (k: string): boolean =>
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: k });
+
+/** An action that does nothing. */
+const nothingToDo = (): void => undefined;
 
 /** A switch that keeps its own state. */
 const Toggle = () => {
@@ -137,6 +140,90 @@ describe("pop-overs", { tags: ["smoke"] }, () => {
   });
 });
 
+/** A pop-over whose rows each have a menu, as the album switcher's do. */
+const Switcher = () => {
+  const pop = usePopover();
+  return createElement(
+    "div",
+    null,
+    createElement("button", { type: "button", ...pop.button }, "Albums"),
+    pop.open &&
+      createElement(
+        Popover,
+        { anchor: pop.anchor, label: "Albums box", onClose: pop.close },
+        createElement(MenuButton, {
+          label: "Trip actions",
+          items: [{ label: "Rename", onSelect: () => undefined }],
+        }),
+        createElement(MenuButton, {
+          label: "Cruise actions",
+          items: [{ label: "Delete", onSelect: () => undefined }],
+        }),
+      ),
+  );
+};
+
+describe("pop-overs inside pop-overs", { tags: ["smoke"] }, () => {
+  test("a menu opens inside one and keeps it open; Esc closes the top one only", () => {
+    show(
+      createElement("div", null, createElement(Switcher), createElement(Opener, { name: "Other" })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Albums" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trip actions" }));
+    expect(screen.getByRole("dialog", { name: "Albums box" })).toBeTruthy();
+    expect(screen.getByRole("menu", { name: "Trip actions" })).toBeTruthy();
+    // A press in the menu is inside the switcher too.
+    fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Rename" }));
+    expect(screen.getByRole("dialog", { name: "Albums box" })).toBeTruthy();
+    // A sibling's menu closes this one, not the switcher.
+    fireEvent.click(screen.getByRole("button", { name: "Cruise actions" }));
+    expect(screen.queryByRole("menu", { name: "Trip actions" })).toBeNull();
+    expect(screen.getByRole("menu", { name: "Cruise actions" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Cruise actions" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Albums box" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Albums box" })).toBeNull();
+    // Another pop-over opening closes the switcher and its menu together.
+    fireEvent.click(screen.getByRole("button", { name: "Albums" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trip actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Other" }));
+    expect(screen.queryByRole("dialog", { name: "Albums box" })).toBeNull();
+    expect(screen.queryByRole("menu", { name: "Trip actions" })).toBeNull();
+    // A press outside both closes both.
+    fireEvent.click(screen.getByRole("button", { name: "Albums" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trip actions" }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Albums box" })).toBeNull();
+    expect(screen.queryByRole("menu", { name: "Trip actions" })).toBeNull();
+  });
+});
+
+describe("pop-overs and scrolling", { tags: ["smoke"] }, () => {
+  test("follow their button as what holds it scrolls, and close once it is out of sight", () => {
+    show(createElement("div", { className: "scroller" }, createElement(Opener, { name: "Row" })));
+    const scroller = document.querySelector(".scroller") as HTMLElement;
+    const row = screen.getByRole("button", { name: "Row" });
+    let top = 100;
+    row.getBoundingClientRect = () => DOMRect.fromRect({ x: 10, y: top, width: 80, height: 20 });
+    scroller.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 0, y: 50, width: 300, height: 300 });
+    fireEvent.click(row);
+    const box = screen.getByRole("dialog", { name: "Row box" });
+    expect(box.style.top).toBe("126px");
+    top = 200;
+    fireEvent.scroll(scroller);
+    expect(box.style.top).toBe("226px");
+    // A scroll inside the pop-over, or of the page, leaves it be.
+    fireEvent.scroll(screen.getByRole("textbox", { name: "Row field" }));
+    fireEvent.scroll(document);
+    expect(screen.getByRole("dialog", { name: "Row box" })).toBeTruthy();
+    top = 10;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByRole("dialog", { name: "Row box" })).toBeNull();
+  });
+});
+
 describe("menus", { tags: ["smoke"] }, () => {
   test("list actions with help lines; the arrows move, a click runs one and closes", () => {
     const ran: string[] = [];
@@ -193,6 +280,18 @@ describe("menus", { tags: ["smoke"] }, () => {
     expect(menu.isConnected).toBe(false);
   });
 
+  test("keys its entries apart, even two with one label", () => {
+    expect(
+      keysOf([
+        { label: "Open", onSelect: nothingToDo },
+        DIVIDER,
+        { label: "Open", onSelect: nothingToDo },
+        DIVIDER,
+        DIVIDER,
+      ]),
+    ).toEqual(["Open", "after-Open", "Open#2", "after-Open#2", "after-"]);
+  });
+
   test("a menu whose button says its name in words", () => {
     show(createElement(MenuButton, { label: "Tools", items: [] }, "Tools"));
     expect(screen.getByRole("button", { name: "Tools" }).hasAttribute("aria-label")).toBe(false);
@@ -212,7 +311,21 @@ describe("tips", { tags: ["smoke"] }, () => {
 
   test("an icon button's name shows a moment after the pointer rests, at once by keyboard", () => {
     vi.useFakeTimers();
-    show(createElement(IconButton, { label: "Close", onClick: () => undefined }, "×"));
+    const heard: string[] = [];
+    show(
+      createElement(
+        IconButton,
+        {
+          label: "Close",
+          onClick: () => undefined,
+          onPointerEnter: () => heard.push("enter"),
+          onPointerLeave: () => heard.push("leave"),
+          onFocus: () => heard.push("focus"),
+          onBlur: () => heard.push("blur"),
+        },
+        "×",
+      ),
+    );
     const close = screen.getByRole("button", { name: "Close" });
     fireEvent.pointerEnter(close);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -221,23 +334,54 @@ describe("tips", { tags: ["smoke"] }, () => {
     expect(close.getAttribute("aria-describedby")).toBe(screen.getByRole("tooltip").id);
     fireEvent.pointerLeave(close);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.focus(close);
+    act(() => close.focus());
     expect(screen.getByRole("tooltip")).toBeTruthy();
-    fireEvent.blur(close);
+    act(() => close.blur());
     expect(screen.queryByRole("tooltip")).toBeNull();
+    // The caller's own handlers still run.
+    expect(heard).toEqual(["enter", "leave", "focus", "blur"]);
   });
 
-  test("a name cut short shows its full text in a tip; one that fits shows none", () => {
+  test("a name cut short shows its full text in a tip, and takes the keys while it is", () => {
     show(createElement(Truncate, { text: "A very long album name", className: "title" }));
     const name = screen.getByText("A very long album name");
     expect(name.className).toBe("truncate title");
-    fireEvent.focus(name);
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(name.hasAttribute("tabindex")).toBe(false);
+    Object.defineProperty(name, "scrollWidth", { value: 300, configurable: true });
+    Object.defineProperty(name, "clientWidth", { value: 100, configurable: true });
+    expect(cutShort(name)).toBe(true);
+    act(() => {
+      globalThis.dispatchEvent(new Event("resize"));
+    });
+    expect(name.tabIndex).toBe(0);
+    act(() => name.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("A very long album name");
+    act(() => name.blur());
+    // Wide enough again: no longer a stop for the keys, and no tip.
+    Object.defineProperty(name, "scrollWidth", { value: 100, configurable: true });
+    act(() => {
+      globalThis.dispatchEvent(new Event("resize"));
+    });
+    expect(name.hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("a name inside a button shows its tip as the button takes the keys", () => {
+    show(
+      createElement(
+        "button",
+        { type: "button" },
+        createElement(Truncate, { text: "Silence at the Bottom of the World" }),
+      ),
+    );
+    const name = screen.getByText("Silence at the Bottom of the World");
     Object.defineProperty(name, "scrollWidth", { value: 300 });
     Object.defineProperty(name, "clientWidth", { value: 100 });
-    expect(cutShort(name)).toBe(true);
-    fireEvent.focus(name);
-    expect(screen.getByRole("tooltip").textContent).toBe("A very long album name");
+    const button = screen.getByRole("button");
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("Silence at the Bottom of the World");
+    expect(name.hasAttribute("tabindex")).toBe(false);
+    act(() => button.blur());
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });
 
@@ -274,6 +418,26 @@ describe("dialogs and side panels", { tags: ["smoke"] }, () => {
     expect(closed).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  test("tips and menus inside a side panel draw in its box, so they show over it", () => {
+    vi.useFakeTimers();
+    show(
+      createElement(
+        SidePanel,
+        { label: "History", onClose: () => undefined },
+        createElement(MenuButton, {
+          label: "Entry actions",
+          items: [{ label: "Undo", onSelect: () => undefined }],
+        }),
+      ),
+    );
+    const panel = screen.getByRole("dialog", { name: "History" });
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Close" }));
+    act(() => vi.advanceTimersByTime(TIP_MS));
+    expect(screen.getByRole("tooltip").closest("dialog")).toBe(panel);
+    fireEvent.click(screen.getByRole("button", { name: "Entry actions" }));
+    expect(screen.getByRole("menu", { name: "Entry actions" }).closest("dialog")).toBe(panel);
   });
 
   test("a dialog closes on its own close, as Esc sends it", () => {

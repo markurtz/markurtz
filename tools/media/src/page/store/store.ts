@@ -66,6 +66,36 @@ export const WIDTHS = {
   right: { min: 256, max: 512, first: 336 },
 } as const;
 
+/** The least room the middle keeps between the side columns, in pixels. */
+export const MIDDLE_MIN = 480;
+
+/** How wide each side column is folded: the album's rail, the details' edge. */
+const FOLDED = { left: 56, right: 32 } as const;
+
+/** Which side columns are open. */
+export type Open = Readonly<Record<keyof Widths, boolean>>;
+
+/**
+ * How wide one side column can be in a window this wide: its own limit, or less so the middle
+ * keeps {@link MIDDLE_MIN} beside the other column as it is; never under its own least.
+ */
+export const roomFor = (side: keyof Widths, widths: Widths, view: number, open: Open): number => {
+  const other = side === "left" ? "right" : "left";
+  const taken = open[other] ? widths[other] : FOLDED[other];
+  return Math.max(WIDTHS[side].min, Math.min(WIDTHS[side].max, view - MIDDLE_MIN - taken));
+};
+
+/**
+ * The widths the side columns take in a window this wide: as dragged, narrowed when the middle
+ * would have less than {@link MIDDLE_MIN}, the details first and then the album. What was dragged
+ * is kept, so a wider window gives it back.
+ */
+export const fitWidths = (widths: Widths, view: number, open: Open): Widths => {
+  const right = Math.min(widths.right, roomFor("right", widths, view, open));
+  const left = Math.min(widths.left, roomFor("left", { ...widths, right }, view, open));
+  return { left, right };
+};
+
 /** The store's state. */
 export interface State {
   /** The album open; none before the first is picked. */

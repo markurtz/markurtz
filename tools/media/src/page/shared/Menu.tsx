@@ -87,6 +87,20 @@ const Item = (props: { readonly item: MenuItem; readonly onDone: () => void }) =
   );
 };
 
+/**
+ * A key for each entry: its label, or the label before a divider, with a count added when the
+ * same one came before.
+ */
+export const keysOf = (items: readonly (MenuItem | typeof DIVIDER)[]): string[] => {
+  const seen = new Map<string, number>();
+  return items.map((item, i) => {
+    const base = item === DIVIDER ? `after-${labelOf(items[i - 1])}` : item.label;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n > 1 ? `${base}#${n}` : base;
+  });
+};
+
 /** A button and its menu of actions. */
 export const MenuButton = (props: {
   /** What the button shows. */
@@ -99,6 +113,7 @@ export const MenuButton = (props: {
   readonly width?: number;
 }) => {
   const menu = usePopover();
+  const keys = keysOf(props.items);
   return (
     <>
       <button
@@ -121,11 +136,11 @@ export const MenuButton = (props: {
           onClose={menu.close}
         >
           <div className="menu-items">
-            {props.items.map((item, i, all) =>
+            {props.items.map((item, i) =>
               item === DIVIDER ? (
-                <hr key={`after-${labelOf(all[i - 1])}`} className="menu-divider" />
+                <hr key={keys[i]} className="menu-divider" />
               ) : (
-                <Item key={item.label} item={item} onDone={menu.close} />
+                <Item key={keys[i]} item={item} onDone={menu.close} />
               ),
             )}
           </div>

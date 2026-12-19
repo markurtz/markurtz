@@ -34,12 +34,12 @@
 /* A menu: its items, each a name with a help line under it. */
 .menu-items {
   display: grid;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
 }
 
 .menu-item {
   display: grid;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   width: 100%;
   min-width: 0;
   padding: var(--space-2);

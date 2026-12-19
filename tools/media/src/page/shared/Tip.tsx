@@ -12,13 +12,16 @@
 import {
   type ButtonHTMLAttributes,
   type CSSProperties,
+  type FocusEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useLayerRoot } from "./layer.ts";
 
 /** How long the pointer rests before a tip shows, in ms. */
 export const TIP_MS = 400;
@@ -46,6 +49,7 @@ export const useTip = <T extends HTMLElement>(
   when: (el: T) => boolean = () => true,
 ) => {
   const id = useId();
+  const root = useLayerRoot();
   const ref = useRef<T>(null);
   const [at, setAt] = useState<CSSProperties>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -60,6 +64,8 @@ export const useTip = <T extends HTMLElement>(
     setAt(undefined);
   };
   return {
+    show,
+    hide,
     props: {
       ref,
       onPointerEnter: () => {
@@ -67,7 +73,10 @@ export const useTip = <T extends HTMLElement>(
         timer.current = setTimeout(show, TIP_MS);
       },
       onPointerLeave: hide,
-      onFocus: show,
+      // Only when the keys moved there: a pop-over a click opened focuses its first field quietly.
+      onFocus: (e: FocusEvent<T>) => {
+        if (e.target.matches(":focus-visible")) show();
+      },
       onBlur: hide,
       ...(at ? { "aria-describedby": id } : {}),
     },
@@ -77,7 +86,7 @@ export const useTip = <T extends HTMLElement>(
         <span id={id} role="tooltip" className="tip" style={at}>
           {text}
         </span>,
-        document.body,
+        root,
       ),
   };
 };
@@ -85,12 +94,46 @@ export const useTip = <T extends HTMLElement>(
 /** Whether an element's text is cut short. */
 export const cutShort = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth;
 
-/** A name on one line: cut short with an ellipsis, its full text in a tip when it is. */
+/** What takes the keys for a name inside it: a button, link, label or menu item. */
+const FOCUS_HOST = "button, a[href], label, [role^=menuitem], [role=option], [tabindex]";
+
+/**
+ * A name on one line: cut short with an ellipsis, its full text in a tip when it is. The tip shows
+ * when the keyboard reaches what holds the name, or, with nothing around it to take the keys, the
+ * name itself, which takes them while it is cut short.
+ */
 export const Truncate = (props: { readonly text: string; readonly className?: string }) => {
-  const { props: tip, tip: shown } = useTip<HTMLSpanElement>(props.text, cutShort);
+  const { props: tip, tip: shown, show, hide } = useTip<HTMLSpanElement>(props.text, cutShort);
+  const el = tip.ref;
+  const [reachable, setReachable] = useState(false);
+  const onShow = useEffectEvent(show);
+  const onHide = useEffectEvent(hide);
+  useEffect(() => {
+    // Drawn, so there.
+    const name = el.current as HTMLSpanElement;
+    const host = name.parentElement?.closest<HTMLElement>(FOCUS_HOST);
+    if (host) {
+      const focus = (): void => onShow();
+      const blur = (): void => onHide();
+      host.addEventListener("focusin", focus);
+      host.addEventListener("focusout", blur);
+      return () => {
+        host.removeEventListener("focusin", focus);
+        host.removeEventListener("focusout", blur);
+      };
+    }
+    const reach = (): void => setReachable(cutShort(name));
+    reach();
+    globalThis.addEventListener("resize", reach);
+    return () => globalThis.removeEventListener("resize", reach);
+  }, [el]);
   return (
     <>
-      <span {...tip} className={props.className ? `truncate ${props.className}` : "truncate"}>
+      <span
+        {...tip}
+        {...(reachable ? { tabIndex: 0 } : {})}
+        className={props.className ? `truncate ${props.className}` : "truncate"}
+      >
         {props.text}
       </span>
       {shown}
@@ -98,11 +141,23 @@ export const Truncate = (props: { readonly text: string; readonly className?: st
   );
 };
 
+/** Two handlers as one: the caller's, then the tip's. */
+const both =
+  <E,>(a: ((e: E) => void) | undefined, b: (e: E) => void) =>
+  (e: E): void => {
+    a?.(e);
+    b(e);
+  };
+
 /** A button that shows an icon: its name is read out and shown in a tip. */
 export const IconButton = ({
   label,
   children,
   className,
+  onPointerEnter,
+  onPointerLeave,
+  onFocus,
+  onBlur,
   ...rest
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "type"> & {
   readonly label: string;
@@ -117,6 +172,10 @@ export const IconButton = ({
         aria-label={label}
         {...rest}
         {...tip}
+        onPointerEnter={both(onPointerEnter, tip.onPointerEnter)}
+        onPointerLeave={both(onPointerLeave, tip.onPointerLeave)}
+        onFocus={both(onFocus, tip.onFocus)}
+        onBlur={both(onBlur, tip.onBlur)}
       >
         {children}
       </button>

@@ -32,7 +32,7 @@
   align-items: baseline;
   justify-content: space-between;
   min-width: 0;
-  padding-block: 2px;
+  padding-block: calc(var(--space-1) / 2);
 }
 
 .pending-part .history li[data-undone] {

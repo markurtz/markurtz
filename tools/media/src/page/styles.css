@@ -345,7 +345,7 @@ select:focus-visible {
 
 /* While the app writes to the dev site: a badge after the lockup. */
 .dev-badge {
-  padding: 2px var(--space-2);
+  padding: calc(var(--space-1) / 2) var(--space-2);
   background: var(--palette-amber-300);
   border-radius: var(--radius-full);
   color: var(--palette-navy-950);

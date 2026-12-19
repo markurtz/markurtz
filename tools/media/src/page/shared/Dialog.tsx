@@ -4,14 +4,15 @@
 /**
  * Boxes over the window: a dialog in the middle, and a side panel that slides in from the right.
  * Either closes any pop-over as it opens, holds the window's keys while open, and closes with Esc,
- * a click outside it, or its own ×.
+ * a click outside it, or its own ×. Pop-overs and tips opened inside draw in its box, since the
+ * browser shows an open dialog above everything else on the page.
  *
  * @module
  */
 
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useHoldKeys } from "../shell/keys.ts";
-import { closeLayers } from "./layer.ts";
+import { closeLayers, LayerParent, LayerRoot } from "./layer.ts";
 import { IconButton } from "./Tip.tsx";
 
 /** A dialog over the window, closed with Esc or a click outside. */
@@ -22,10 +23,12 @@ export const Dialog = (props: {
   readonly children?: ReactNode;
 }) => {
   const box = useRef<HTMLDialogElement>(null);
+  const [root, setRoot] = useState<HTMLDialogElement | null>(null);
   useHoldKeys();
   useEffect(() => {
     closeLayers();
     box.current?.showModal();
+    setRoot(box.current);
   }, []);
   /** A click on the backdrop lands on the dialog itself, outside its box. */
   const outside = (e: MouseEvent<HTMLDialogElement>): void => {
@@ -48,7 +51,9 @@ export const Dialog = (props: {
       onClose={props.onClose}
       onClick={outside}
     >
-      {props.children}
+      <LayerRoot value={root}>
+        <LayerParent value={undefined}>{props.children}</LayerParent>
+      </LayerRoot>
     </dialog>
   );
 };

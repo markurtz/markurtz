@@ -27,7 +27,7 @@ export const ToggleChip = (props: {
 
 /** A chip holding something chosen, with × to take it away. */
 export const RemovableChip = (props: {
-  /** What it holds, cut short when long; `title` shows in full on hover. */
+  /** What it holds, cut short when long and then shown in full in a tip. */
   readonly text: string;
   /** The full name of what it holds, read out with Remove, such as "State: New". */
   readonly title?: string;

@@ -78,7 +78,8 @@
   padding: var(--space-4);
 }
 
-/* Each side column folds with a small tab at the middle of its inner edge, and resizes by it. */
+/* Each side column folds with a small tab beside the middle of its inner edge, and resizes by the
+   edge itself; the tab sits clear of the edge so a drag can start anywhere along it. */
 .fold-side {
   position: absolute;
   inset-block-start: 50%;
@@ -105,12 +106,12 @@
 }
 
 .left > .fold-side {
-  inset-inline-end: -7px;
+  inset-inline-end: -18px;
   border-radius: var(--radius-sm);
 }
 
 .right > .fold-side {
-  inset-inline-start: -7px;
+  inset-inline-start: -18px;
   border-radius: var(--radius-sm);
 }
 

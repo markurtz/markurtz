@@ -4,8 +4,9 @@
 /**
  * A pop-over: a box under the button that opened it, drawn over the whole window so no column
  * clips it, kept inside the window, and above the button when there is more room there. One is
- * open at a time; Esc, a click outside or the button again closes it, and focus goes back to the
- * button.
+ * open at a time, or one inside another; Esc, a click outside or the button again closes it, and
+ * focus goes back to the button. It follows its button as anything around the button scrolls, and
+ * closes once the button scrolls out of sight.
  *
  * @module
  */
@@ -14,13 +15,14 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { useHoldKeys } from "../shell/keys.ts";
-import { useDismiss } from "./layer.ts";
+import { LayerParent, useDismiss, useLayerRoot } from "./layer.ts";
 
 /** The space kept between a pop-over and the window's edge, or its button, in pixels. */
 const GAP = 6;
@@ -63,8 +65,10 @@ export const Popover = (props: {
   const box = useRef<HTMLDivElement>(null);
   const width = props.width ?? 320;
   const [at, setAt] = useState<Placement>({});
+  const root = useLayerRoot();
   useHoldKeys();
-  useDismiss(props.onClose, [box, props.anchor]);
+  const layer = useDismiss(props.onClose, [box, props.anchor]);
+  const close = useEffectEvent(() => props.onClose());
   useLayoutEffect(() => {
     // It opens from its button, so the button is there.
     const anchor = props.anchor.current as HTMLElement;
@@ -84,9 +88,25 @@ export const Popover = (props: {
     own
       ?.querySelector<HTMLElement>("input, [role=menuitem], [role=menuitemcheckbox], button")
       ?.focus();
+    /** A scroll around the button moves the pop-over with it, or closes it once it is out of sight. */
+    const scrolled = (e: Event): void => {
+      const by = e.target;
+      if (by instanceof Node && own?.contains(by)) return;
+      if (by instanceof Element && by.contains(anchor)) {
+        const a = anchor.getBoundingClientRect();
+        const view = by.getBoundingClientRect();
+        if (a.bottom <= view.top || a.top >= view.bottom) {
+          close();
+          return;
+        }
+      }
+      place();
+    };
     globalThis.addEventListener("resize", place);
+    document.addEventListener("scroll", scrolled, true);
     return () => {
       globalThis.removeEventListener("resize", place);
+      document.removeEventListener("scroll", scrolled, true);
       // Focus goes back to the button unless it already went elsewhere, as a click outside sends it.
       const active = document.activeElement;
       if (!active || active === document.body || own?.contains(active)) anchor.focus();
@@ -100,9 +120,9 @@ export const Popover = (props: {
       className={props.className ? `popover ${props.className}` : "popover"}
       style={{ ...at, width }}
     >
-      {props.children}
+      <LayerParent value={layer}>{props.children}</LayerParent>
     </div>,
-    document.body,
+    root,
   );
 };
 
