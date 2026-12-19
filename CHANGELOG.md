@@ -16,16 +16,17 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - the media app: a local app around albums, with gallery, single picture, table, map and timeline views, in place of the media command (#122, #123)
 - editing in the media app: Who, What and Scene tags, words, places and times, with a preview before anything is written and undo (#119, #124, #126)
-- the media app's cloud: send albums and galleries, edit pictures that are only on the cloud, client gallery links and host upkeep (#125)
+- the media app's cloud: send albums and galleries, edit pictures that are only on the cloud, client gallery links and storage checks (#125)
 - media app duplicates, sheets, gear and faces (#127)
 - client galleries built from Lightroom Who, What and Scene keywords (#120)
 - every album, gallery, project, recipe, post, paper and talk can be picked in the media app, even with no media yet, in the site's own order
+- the media app in one window: an album switcher in the top bar; folders with subfolders and an Include menu; three picture states (Location, Selection, Sync) to filter on, with quick filters; edits, what needs attention and tags in the right column; a map that always draws, with location history for the pictures' dates; a Timeline file picker; and Activity, History and Settings in the top bar
 - markurtz.com sends no mail and says so (null SPF, DMARC reject)
 
 ### Changed
 
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
-- **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them under Warnings
+- **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
 - main deploys only dev.markurtz.com; markurtz.com changes once, when a release is merged, from that release's own config
 - the old /dev/ build is gone; dev.markurtz.com is the preview
