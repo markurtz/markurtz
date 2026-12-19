@@ -48,19 +48,23 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
   {
     prefix: "@img/sharp-libvips-",
     license: "LGPL-3.0-or-later",
-    reason: "sharp's image library: used by Astro at build time only, never shipped in the site",
+    reason:
+      "sharp's image library: used by Astro at build time and by the media app on this machine, never shipped in the site",
   },
   {
     prefix: "@img/sharp-wasm32",
     license: "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
-    reason: "sharp's WebAssembly build of the same library: build time only",
+    reason:
+      "sharp's WebAssembly build of the same library: build time and the local media app only",
   },
   {
     prefix: "@img/sharp-win32-",
     license: "Apache-2.0 AND LGPL-3.0-or-later",
-    reason: "sharp's Windows builds of the same library: build time only",
+    reason: "sharp's Windows builds of the same library: build time and the local media app only",
   },
   {
+    // A dev dependency, so --prod never lists it; kept so this list matches the dependency
+    // review's, which reads every dependency.
     prefix: "sentry",
     license: "FSL-1.1-Apache-2.0",
     reason: "reached through Lighthouse, a dev-only audit tool; never shipped in the site",
@@ -137,7 +141,7 @@ export const problems = (report: Report): { checked: number; messages: string[] 
   return { checked, messages };
 };
 
-/** pnpm's arguments for one workspace package, or none for the site's own. */
+/** pnpm's arguments for one workspace package, or none for the root package's own (it has no runtime dependencies). */
 export const filterOf = (env: NodeJS.ProcessEnv): string[] =>
   env["usage_filter"] ? ["--filter", env["usage_filter"]] : [];
 
