@@ -84,8 +84,11 @@ if [ -n "${PATHS[*]:-}" ] && [ -n "${MISE_MONOREPO_ROOT:-}" ] && [ "$PWD" != "$M
 	inside=()
 	for path in "${PATHS[@]}"; do
 		full=$(cd "$path" 2>/dev/null && pwd) || full="$(cd "$(dirname "$path")" && pwd)/$(basename "$path")"
-		case "$full/" in "$PWD"/*) inside+=("$path") ;; esac
-		case "$PWD/" in "$full"/*) inside+=(.) ;; esac
+		# A folder that holds the project (the project's own folder too) is all of it.
+		case "$PWD/" in
+			"$full"/*) inside+=(.) ;;
+			*) case "$full/" in "$PWD"/*) inside+=("$path") ;; esac ;;
+		esac
 	done
 	PATHS=(${inside[@]+"${inside[@]}"})
 	if [ -z "${PATHS[*]:-}" ]; then OUTSIDE=true; fi

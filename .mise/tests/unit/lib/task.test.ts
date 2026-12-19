@@ -17,6 +17,7 @@ const PROBE = [
   "set -euo pipefail",
   'source "$HELPERS"',
   'if [ -n "${PROBE_ANY:-}" ]; then if any_changed; then echo yes; else echo no; fi; exit 0; fi',
+  'if [ -n "${PROBE_PATHS:-}" ]; then echo "$OUTSIDE" ${PATHS[@]+"${PATHS[@]}"}; exit 0; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -27,6 +28,10 @@ const projectRepo = () => {
     "README.md": "root\n",
     "packages/tokens/README.md": "tokens\n",
     "packages/tokens/notes.md": "notes\n",
+    "packages/tokens/two words.md": "spaced\n",
+    "packages/tokens/skipped.md": "skipped\n",
+    "packages/icons/README.md": "icons\n",
+    ".gitattributes": "packages/tokens/skipped.md skip-checks\n",
     "probe.sh": PROBE,
   });
   copyFileSync(".mise/lib/task.sh", join(dir, "task.sh"));
@@ -71,7 +76,30 @@ describe("task.sh paths", { tags: ["sanity"] }, () => {
     const { probe } = projectRepo();
     const run = probe(".", { usage_paths: "'packages/tokens'" });
     expect(run.code).toBe(0);
-    expect(run.out).toBe("packages/tokens/README.md\npackages/tokens/notes.md\n");
+    expect(run.out).toBe(
+      "packages/tokens/README.md\npackages/tokens/notes.md\npackages/tokens/two words.md\n",
+    );
+  });
+
+  test("a project keeps only the paths inside it: its own folder, or one that holds it, is all of it", () => {
+    const { dir, probe } = projectRepo();
+    const paths = (...typed: string[]) =>
+      probe("packages/tokens", {
+        MISE_MONOREPO_ROOT: dir,
+        PROBE_PATHS: "1",
+        usage_paths: typed.map((p) => `'${join(dir, p)}'`).join(" "),
+      }).out.trim();
+    expect(paths("packages/tokens")).toBe("false .");
+    expect(paths("packages")).toBe("false .");
+    expect(paths("packages/tokens/notes.md", "packages/icons")).toBe(
+      `false ${join(dir, "packages/tokens/notes.md")}`,
+    );
+    expect(paths("packages/icons", "README.md")).toBe("true");
+  });
+
+  test("a path with a space is one file, and a file marked skip-checks is left out", () => {
+    const { probe } = projectRepo();
+    expect(probe("packages/tokens").out).toBe("README.md\nnotes.md\ntwo words.md\n");
   });
 });
 
