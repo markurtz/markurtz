@@ -16,10 +16,9 @@ export const Unchecked = () => {
   return (
     <section className="callout warn unchecked" aria-label="Album not checked" aria-live="polite">
       <p>
-        This album couldn't be checked: {unchecked.reason}
         {unchecked.noRecord
-          ? ". Make it with New in the album list."
-          : ". Pictures only on the site don't show until it can."}
+          ? "This album has no site record yet. Create it with New in the album list."
+          : `Couldn't check this album: ${unchecked.reason}. Site-only pictures show once it's checked.`}
       </p>
       {!unchecked.noRecord && (
         <button

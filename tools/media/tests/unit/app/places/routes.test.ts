@@ -158,7 +158,7 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
   });
 
-  test("the location history, from the Timeline file when one is named", async () => {
+  test("the location history, from the location history file when one is named", async () => {
     const from = Date.UTC(2024, 11, 24, 12);
     const to = Date.UTC(2024, 11, 24, 15);
     expect((await ask(`/places/history?from=${from}&to=${to}`)).json).toEqual({

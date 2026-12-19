@@ -87,8 +87,7 @@ export const CloudReview = (props: {
       </header>
       <div className="review-body">
         <p className="review-where">
-          Writes into the album's site record, ready to commit, and puts web copies with these facts
-          on the site's storage now. You can undo it from History.
+          Updates the site record (ready to commit) and uploads web copies now. Undo from History.
         </p>
         <EditsTable
           lines={preview.pictures.flatMap((p) =>

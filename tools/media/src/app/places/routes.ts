@@ -147,7 +147,7 @@ export const placesApiOf = (ctx: AppContext) => {
           async (job) => {
             const files = named();
             if (files.some((f) => !tracks.ready(f)))
-              job.progress?.(0, 1, "Reading the Timeline file");
+              job.progress?.(0, 1, "Loading location history");
             const track = await tracks.all(files);
             return fill(
               tool,
@@ -170,7 +170,7 @@ export const placesApiOf = (ctx: AppContext) => {
         const files = named();
         const history: History = files.length
           ? await ctx.jobs.run(
-              "Reading the Timeline file",
+              "Loading location history",
               async () => historyOf(await tracks.all(files), from, to, places),
               c.req.raw.signal,
             )
@@ -191,7 +191,7 @@ export const placesApiOf = (ctx: AppContext) => {
         if (to < from) throw new InputError("a span ends after it starts");
         // One file that doesn't read leaves the path of the others, and is named.
         const path = await ctx.jobs.run(
-          "Reading the Timeline file",
+          "Loading location history",
           async () => {
             const { track, unread } = await tracks.readable(files);
             return { ...pathOf(track, from, to), unread: unread.map((u) => u.problem) };

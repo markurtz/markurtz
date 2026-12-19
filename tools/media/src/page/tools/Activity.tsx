@@ -120,7 +120,7 @@ export const ActivityList = (props: { readonly jobs: readonly JobView[] }) => {
   const finished = props.jobs.filter((j) => j.state !== "running").slice(0, 8);
   return (
     <div className="activity">
-      {props.jobs.length === 0 && <p className="muted">Nothing has run since the app started.</p>}
+      {props.jobs.length === 0 && <p className="muted">Nothing has run yet.</p>}
       {running.length > 0 && (
         <section aria-labelledby="activity-running">
           <h3 id="activity-running">Running</h3>

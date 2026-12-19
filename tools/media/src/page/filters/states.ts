@@ -46,29 +46,29 @@ export interface Words<T extends string> {
 
 /** Location's values, in order. */
 export const LOCATIONS: readonly Words<Location>[] = [
-  { value: "both", name: "Mac and site", help: "A file on this Mac and a copy on the site." },
-  { value: "mac", name: "Mac only", help: "Nothing on the site yet." },
-  { value: "site", name: "Site only", help: "Drive unplugged, or only ever uploaded." },
+  { value: "both", name: "Mac and site", help: "On this Mac and on the site." },
+  { value: "mac", name: "Mac only", help: "Not on the site yet." },
+  { value: "site", name: "Site only", help: "No file on this Mac." },
 ];
 
 /** Selection's values, in order. */
 export const SELECTIONS: readonly Words<Selection>[] = [
   { value: "included", name: "Included", help: "Part of the album." },
   { value: "skipped", name: "Skipped", help: "The folder's Include rule leaves it out." },
-  { value: "excluded", name: "Excluded", help: "You left it out by hand." },
+  { value: "excluded", name: "Excluded", help: "Left out by hand." },
 ];
 
 /** Why a file of a kind the album doesn't take is skipped. */
-export const KIND_SKIPPED = "This album doesn't take this kind of file.";
+export const KIND_SKIPPED = "This album doesn't take this file type.";
 
 /** Why a picture in a folder left out of the album is skipped. */
-export const FOLDER_SKIPPED = "Its folder is left out of the album.";
+export const FOLDER_SKIPPED = "Its folder isn't in the album.";
 
 /** Sync's values, in order. */
 export const SYNCS: readonly Words<Sync>[] = [
-  { value: "current", name: "Up to date", help: "Nothing to do." },
-  { value: "pending", name: "Pending", help: "Will change at the next Sync." },
-  { value: "blocked", name: "Blocked", help: "Would change, but something required is missing." },
+  { value: "current", name: "Up to date", help: "Matches the site." },
+  { value: "pending", name: "Pending", help: "Changes at the next Sync." },
+  { value: "blocked", name: "Blocked", help: "Can't sync: something required is missing." },
 ];
 
 /** The kinds of change, in order. */

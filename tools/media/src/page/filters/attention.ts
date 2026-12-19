@@ -155,7 +155,7 @@ export const MISSING_ISSUES: readonly Issue[] = [
 export const PROBLEM_ISSUES: readonly Issue[] = [
   {
     id: "missing-on-site",
-    name: "Missing on the site's storage",
+    name: "Missing from storage",
     kind: "problem",
     test: (p, { album }) => missingOnSite(p, album),
   },

@@ -172,7 +172,7 @@ describe("quick tags", { tags: ["smoke"] }, () => {
     fireEvent.click(ben);
     expect(store.get().changes).toHaveLength(n);
     fireEvent.click(within(again).getByRole("button", { name: "Unpin Who › Ben" }));
-    expect(within(again).getByText("Pin tags you use often to keys 1 to 9.")).toBeTruthy();
+    expect(within(again).getByText("Pin frequent tags to keys 1 to 9.")).toBeTruthy();
   });
 });
 
@@ -184,7 +184,7 @@ describe("paint", { tags: ["smoke"] }, () => {
     // Painting shows paint's own box, which picks its tags; it changes no picture.
     fireEvent.click(paint);
     expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
-      "Painting: no tags yet",
+      "No tags to paint",
     );
     const boxes = within(tags).getAllByRole("combobox", { name: "Add a tag" });
     const own = boxes.at(-1) as HTMLElement;
@@ -194,7 +194,7 @@ describe("paint", { tags: ["smoke"] }, () => {
     expect(store.get().changes).toEqual([]);
     expect(document.body.dataset["painting"]).toBe("");
     expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
-      "Painting: Ice. Click pictures to tag them.",
+      "Painting Ice. Click pictures to tag them.",
     );
     // A click paints; it doesn't pick.
     fireEvent.pointerDown(tile("a.jpg"));
@@ -232,7 +232,7 @@ describe("paint", { tags: ["smoke"] }, () => {
       }),
     );
     expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
-      "no tags yet",
+      "No tags to paint",
     );
     fireEvent.pointerDown(tile("a.jpg"));
     expect(await screen.findByText("Pick the tags to paint first.")).toBeTruthy();

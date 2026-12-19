@@ -33,7 +33,7 @@ const selected = (): HTMLElement => screen.getByRole("complementary", { name: "S
 describe("the album overview", { tags: ["smoke"] }, () => {
   test("shows with nothing selected; a row selects its pictures, Shift adds another's", async () => {
     await open();
-    expect(within(panel()).getByText(/^7 pictures, none selected/)).toBeTruthy();
+    expect(within(panel()).getByText(/^7 pictures\. Click a row/)).toBeTruthy();
     // Where the pictures in view are, whether the album takes them, and what Sync does.
     const states = within(within(panel()).getByLabelText("Picture states"));
     expect(states.getByText("Location").nextElementSibling?.textContent).toMatch(/Mac and site/);
@@ -60,7 +60,7 @@ describe("the album overview", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(read("/history/moved")).toBe(1));
     const notes = within(panel()).getByRole("list", { name: "About the album's files" });
     expect(
-      await within(notes).findByText("Not kept from the old settings: /pics/old: skip-only file"),
+      await within(notes).findByText("Couldn't carry over /pics/old: skip-only file"),
     ).toBeTruthy();
     for (const line of [
       "Drive not connected: trip",
@@ -153,9 +153,7 @@ describe("the album overview", { tags: ["smoke"] }, () => {
       store.addChange(suggestion);
       store.addChange(away);
     });
-    expect(
-      review.getByText("1 edit is in other albums. Save all edits saves them too."),
-    ).toBeTruthy();
+    expect(review.getByText("Also saves 1 edit in other albums.")).toBeTruthy();
     expect(review.getByRole("button", { name: "Save all edits…" })).toBeTruthy();
     fireEvent.click(review.getByRole("button", { name: /^Suggestions/ }));
     expect(pressed()).toEqual(["b.jpg"]);
@@ -170,17 +168,9 @@ describe("the album overview", { tags: ["smoke"] }, () => {
     expect(pressed()).toEqual(["a.jpg"]);
     act(() => store.clear());
     act(() => store.addChange({ ...edit, id: "two", targets: [...edit.targets] }));
-    expect(
-      within(part("To review")).getByText(
-        "1 edit is in other albums. Save all edits saves them too.",
-      ),
-    ).toBeTruthy();
+    expect(within(part("To review")).getByText("Also saves 1 edit in other albums.")).toBeTruthy();
     act(() => store.addChange({ ...away, id: "away2" }));
-    expect(
-      within(part("To review")).getByText(
-        "2 edits are in other albums. Save all edits saves them too.",
-      ),
-    ).toBeTruthy();
+    expect(within(part("To review")).getByText("Also saves 2 edits in other albums.")).toBeTruthy();
   });
 
   test("with nothing that needs attention, says so; a long list shows all on asking", async () => {
@@ -204,7 +194,7 @@ describe("the album overview", { tags: ["smoke"] }, () => {
       { ...TRIP_MEDIA, pictures, duplicates: [], offline: [], problems: [], unsure: [] },
     ];
     const store = await open();
-    expect(within(panel()).getByText("Nothing in view needs attention.")).toBeTruthy();
+    expect(within(panel()).getByText("Nothing shown needs attention.")).toBeTruthy();
     const who = within(part("In this album")).getByText("Who").closest("details") as HTMLElement;
     expect(within(who).getAllByRole("listitem")).toHaveLength(6);
     fireEvent.click(within(who).getByRole("button", { name: "Show all 7" }));
@@ -215,7 +205,7 @@ describe("the album overview", { tags: ["smoke"] }, () => {
     expect(store.get().selected.size).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     act(() => store.setFilter({ words: "a.jpg" }));
-    expect(within(panel()).getByText(/^1 of 7 pictures in view/)).toBeTruthy();
+    expect(within(panel()).getByText(/^1 of 7 shown/)).toBeTruthy();
   });
 
   test("one picture in the album reads as one", async () => {
@@ -224,6 +214,6 @@ describe("the album overview", { tags: ["smoke"] }, () => {
       { ...TRIP_MEDIA, pictures: TRIP_MEDIA.pictures.slice(0, 1) },
     ];
     await open();
-    expect(within(panel()).getByText(/^1 picture, none selected/)).toBeTruthy();
+    expect(within(panel()).getByText(/^1 picture\. Click a row/)).toBeTruthy();
   });
 });

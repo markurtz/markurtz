@@ -72,7 +72,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
     // Its marks in words, read out and in its tip.
     expect(tile.querySelector(".cloud-mark")).toBeTruthy();
     const words =
-      "Site only · Blocked (New): no alt text · Missing: alt text · Unsaved edits · Suggestion to review";
+      "Site only · Blocked (New): no alt text · Missing: alt text · Unsaved edits · Suggestion";
     expect(screen.getByText(words).className).toBe("vh");
     fireEvent.focus(tile);
     fireEvent.pointerEnter(tile);
@@ -147,7 +147,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
   test("a thumbnail that won't load shows the placeholder", () => {
     render(createElement(Tile, { picture: a, selected: false, onPick: () => undefined }));
     fireEvent.error(document.querySelector(".tile img") as HTMLImageElement);
-    expect(screen.getByText("Preview not available")).toBeTruthy();
+    expect(screen.getByText("No preview")).toBeTruthy();
   });
 
   test("a 360 camera's own film is a film too", () => {
@@ -173,7 +173,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
     );
     const tile = screen.getByRole("button", { pressed: false });
     expect(tile.querySelector(".no-preview")).toBeTruthy();
-    expect(screen.getByText("Preview not available")).toBeTruthy();
+    expect(screen.getByText("No preview")).toBeTruthy();
     expect(tile.style.width).toBe("90px");
     expect(tile.hasAttribute("data-focus")).toBe(false);
   });

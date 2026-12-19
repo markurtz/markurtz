@@ -30,7 +30,7 @@ export const useAsked = (onDone: (said: string) => void) => {
   const [shown, setShown] = useState<Asked>();
   const ask = useMutation({
     mutationFn: (make: () => Promise<Asked>) => make(),
-    onSuccess: setShown,
+    onSuccess: (asked) => setShown(asked),
   });
   const run = useMutation({
     mutationFn: (asked: Asked) => asked.run(),

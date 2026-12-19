@@ -62,7 +62,8 @@
   min-width: 0;
 }
 
-.selection-panel .card-name {
+.selection-panel .card-name,
+.selection-panel .card-folder {
   display: flex;
   min-width: 0;
 }

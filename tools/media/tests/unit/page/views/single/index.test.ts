@@ -58,7 +58,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     );
     act(() => store.setFilter({ words: "nothing has this" }));
     expect(single()).toBeNull();
-    expect(screen.getByText("No pictures match these filters.")).toBeTruthy();
+    expect(screen.getByText("No pictures match.")).toBeTruthy();
   });
 
   test("its files are tabs: the export, the RAW, the web copy", async () => {
@@ -82,7 +82,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.error(document.querySelector(".single-picture img") as HTMLImageElement);
     expect(
       within(document.querySelector(".single-picture") as HTMLElement).getByText(
-        "Preview not available",
+        "No preview",
       ),
     ).toBeTruthy();
   });

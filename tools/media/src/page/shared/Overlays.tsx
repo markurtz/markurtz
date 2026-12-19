@@ -7,7 +7,7 @@ import { Dialog } from "./Dialog.tsx";
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["⌥1–5", "Gallery, single, table, map, timeline"],
-  ["← → ↑ ↓", "Move between pictures; with Shift, select as you go"],
+  ["← → ↑ ↓", "Move between pictures; Shift selects too"],
   ["Space", "Open the picture on its own, or go back"],
   ["Enter", "Open the picture on its own"],
   ["Page Up / Page Down", "The picture before or after, even while typing"],
@@ -108,7 +108,7 @@ export const Toasts = (props: {
 
 /** Grey tiles while a folder is read. */
 export const Skeleton = () => (
-  <div className="skeleton" aria-busy="true" aria-label="Reading the folder">
+  <div className="skeleton" aria-busy="true" aria-label="Loading folder">
     {Array.from({ length: 12 }, (_, i) => (
       <span key={i} />
     ))}

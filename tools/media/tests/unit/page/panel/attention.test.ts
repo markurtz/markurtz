@@ -47,11 +47,7 @@ describe("needs attention", { tags: ["sanity"] }, () => {
     // A released picture, and a pet, need no release.
     expect(named([a]).some(([n]) => n === "Missing release")).toBe(false);
     const alone = { ...a, stack: { ...a.stack, alone: "a RAW with no export" } } as Picture;
-    expect(named([alone])).toContainEqual([
-      "Missing original or export",
-      1,
-      "A RAW with no export",
-    ]);
+    expect(named([alone])).toContainEqual(["Missing its pair", 1, "A RAW with no export"]);
     // Blocked with no reason given, it says none.
     const bare = { ...c, stack: { ...c.stack, standings: [{ to: ANT, status: "blocked" }] } };
     expect(named([bare as Picture])).toContainEqual(["Blocked", 1, undefined]);

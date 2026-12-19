@@ -113,10 +113,10 @@ export const ChangedSince = ({ pictures }: { readonly pictures: readonly Picture
           <span className="attention-mark" aria-hidden="true" />
           <span className="row-name">
             <Truncate
-              text={`${pictures.length > 1 ? `${nameOf(c.picture)}: ` : ""}${factName(c.fact)} changed in the file since you edited it`}
+              text={`${pictures.length > 1 ? `${nameOf(c.picture)}: ` : ""}${factName(c.fact)} changed in the file after your edit`}
             />
             <small className="truncate">
-              File now: {textOf(c.now) || "none"}. Saving writes your edit over it.
+              File has {textOf(c.now) || "none"}. Saving replaces it.
             </small>
           </span>
           <button
@@ -124,7 +124,7 @@ export const ChangedSince = ({ pictures }: { readonly pictures: readonly Picture
             className="btn btn--sm"
             onClick={() => putBack(c.change, c.picture)}
           >
-            Use the file's
+            Use file's value
           </button>
         </li>
       ))}
@@ -220,7 +220,7 @@ export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
           </p>
           <div className="row-actions">
             <button type="button" className="btn btn--danger btn--sm" onClick={discard}>
-              {count === 1 ? "Discard it" : `Discard ${count} edits`}
+              {count === 1 ? "Discard edit" : `Discard ${count} edits`}
             </button>
             <button
               type="button"

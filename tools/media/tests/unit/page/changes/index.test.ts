@@ -355,7 +355,7 @@ describe("what the review leaves out", { tags: ["smoke"] }, () => {
     await waitFor(() => {
       fireEvent.click(screen.getByRole("button", { name: "Save edits…" }));
       expect(lent.tell).toHaveBeenCalledWith({
-        text: "1 value was changed in the files since it was edited: a.jpg Alt text. Saving writes over it.",
+        text: "1 value changed in the files after your edits: a.jpg Alt text. Saving replaces it.",
       });
     });
     expect(lent.tell).toHaveBeenCalledWith({
@@ -379,7 +379,7 @@ describe("what the review leaves out", { tags: ["smoke"] }, () => {
     await openKept(testStore(ANT), createElement(SaveEdits));
     fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     expect(lent.tell).toHaveBeenCalledWith({
-      text: "2 values were changed in the files since they were edited: a.jpg Title, b.jpg Title. Saving writes over them.",
+      text: "2 values changed in the files after your edits: a.jpg Title, b.jpg Title. Saving replaces them.",
     });
   });
 });

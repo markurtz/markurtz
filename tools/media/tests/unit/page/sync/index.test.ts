@@ -10,7 +10,7 @@ import { breakdownOf, buttonText, heldText, nextSync } from "../../../../src/pag
 import type { Status } from "../../../../src/page/api.ts";
 import { ALBUMS, ANT, BENCH, picture, stack, TRIP_ALBUM } from "../../../helpers/page.ts";
 import { albumColumnRoutes, ran, SYNC } from "../../../helpers/albums.ts";
-import { open, useWindow, win } from "../../../helpers/window.ts";
+import { open, read, useWindow, win } from "../../../helpers/window.ts";
 
 const blocked = (name: string, why: string[]) =>
   picture(stack(name, undefined, { standings: [{ to: ANT, status: "blocked", why }] }), "local");
@@ -47,7 +47,7 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     await open();
     const button = screen.getByRole("button", { name: "Sync 5 changes" }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
-    expect(screen.getByText("4 new · 1 edited. You see a preview first.")).toBeTruthy();
+    expect(screen.getByText("4 new · 1 edited. Shows a preview first.")).toBeTruthy();
   });
 
   test("waits for a folder on an item with nothing sent yet", async () => {
@@ -71,13 +71,45 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
       },
     ];
     await open(ANT, false);
-    expect(
-      await screen.findByText("Couldn't check this album. The preview says why."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Couldn't check this album. See the preview.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
     expect(screen.queryByRole("button", { name: /blocked/ })).toBeNull();
+    // Unchecked, what is on the site isn't known, so the count leaves it out.
+    expect(screen.queryByText(/on the site$/)).toBeNull();
+    // Its preview says why, with no choices, and asks for nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Sync" }));
+    const dialog = screen.getByRole("dialog", { name: "Sync" });
+    expect(within(dialog).getByText("Couldn't check this album: no bucket.")).toBeTruthy();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(read("/album-sync/preview")).toBe(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Sync" })).toBeNull();
+  });
+
+  test("an album with no record yet says where to make it, in its preview", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        album: ANT,
+        pictures: [blocked("b.jpg", ["no alt text"])],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+        unchecked: { reason: "it has no record yet", noRecord: true },
+      },
+    ];
+    await open(ANT, false);
+    fireEvent.click(await screen.findByRole("button", { name: "Sync" }));
+    const dialog = screen.getByRole("dialog", { name: "Sync" });
+    expect(
+      within(dialog).getByText(
+        "This album has no site record yet. Create it with New in the album list.",
+      ),
+    ).toBeTruthy();
   });
 
   test("offers the first Sync of an item nothing was sent for, which makes its record", async () => {
@@ -99,7 +131,7 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     ];
     await open(BENCH, false);
     expect(
-      await screen.findByText("The first Sync makes its record. You see a preview first."),
+      await screen.findByText("The first Sync creates its site record. Shows a preview first."),
     ).toBeTruthy();
     expect((screen.getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(
       false,
@@ -126,7 +158,7 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     const store = await open(ANT, false);
     const button = (await screen.findByRole("button", { name: "Up to date" })) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText("Nothing to send.")).toBeTruthy();
+    expect(screen.getByText("Nothing to sync.")).toBeTruthy();
     // What is held back filters the middle to it.
     fireEvent.click(screen.getByRole("button", { name: "2 blocked: no alt text, no place" }));
     expect(store.get().filter.values).toEqual({ sync: ["blocked"] });
@@ -138,8 +170,8 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
         st("a.jpg", "ready"),
         st("b.jpg", "changed"),
         st("c.jpg", "deselected"),
-        st("d.jpg", "blocked", ["no model release for Ana", "no place"]),
-        st("e.jpg", "blocked", ["no model release for Bo", "no alt text"]),
+        st("d.jpg", "blocked", ["no release for Ana", "no place"]),
+        st("e.jpg", "blocked", ["no release for Bo", "no alt text"]),
         st("f.jpg", "blocked", ["no time zone"]),
         st("g.jpg", "blocked"),
         st("h.jpg", "public"),
@@ -151,11 +183,11 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
       edited: 1,
       removing: 1,
       blocked: 4,
-      why: ["no model release", "no alt text", "no place", "no time zone"],
+      why: ["no release", "no alt text", "no place", "no time zone"],
     });
     expect(buttonText(next)).toBe("Sync 3 changes");
     expect(breakdownOf(next)).toBe("1 new · 1 edited · 1 removing");
-    expect(heldText(next)).toBe("4 blocked: no model release, no alt text, and more");
+    expect(heldText(next)).toBe("4 blocked: no release, no alt text, and more");
     const one = nextSync([st("a.jpg", "ready")], ANT);
     expect(buttonText(one)).toBe("Sync 1 change");
     expect(heldText(one)).toBe("");

@@ -84,7 +84,7 @@ export const waitingWords = (marks: Marks): string[] => {
     ...(missing.length ? [`Missing: ${listOf(missing)}`] : []),
     ...problems,
     ...(marks.changed ? ["Unsaved edits"] : []),
-    ...(marks.suggestion ? ["Suggestion to review"] : []),
+    ...(marks.suggestion ? ["Suggestion"] : []),
     ...(marks.siteEdit ? ["Site edits not in files"] : []),
   ];
 };

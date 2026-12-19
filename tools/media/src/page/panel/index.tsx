@@ -56,6 +56,12 @@ import {
 import { StateCounts, StateLine } from "./States.tsx";
 import "./panel.css";
 
+/** A file's own name, without the folders it sits in. */
+const leafOf = (name: string): string => name.slice(name.lastIndexOf("/") + 1);
+
+/** The folders a file sits in under its album folder, if any. */
+const folderOf = (name: string): string => name.slice(0, Math.max(0, name.lastIndexOf("/")));
+
 /** A picked picture with its values as the changes leave them, and where each came from. */
 interface Seen {
   readonly picture: Picture;
@@ -483,8 +489,13 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
       )}
       <div>
         <p className="card-name">
-          <Truncate text={nameOf(p)} />
+          <Truncate text={leafOf(nameOf(p))} />
         </p>
+        {folderOf(nameOf(p)) && (
+          <p className="muted card-folder">
+            <Truncate text={folderOf(nameOf(p))} />
+          </p>
+        )}
         <p className="muted">
           {[p.stack?.camera, p.day && `${dayText(p.day)}, ${p.facts.taken?.slice(11, 16) ?? ""}`]
             .filter(Boolean)
@@ -660,7 +671,7 @@ export const SelectionPanel = (props: {
         </Section>
       )}
       {stack && (
-        <Section id="panel.camera" title="Camera and gear">
+        <Section id="panel.camera" title="Camera">
           <p>{stack.camera ?? <span className="muted">No camera named.</span>}</p>
           {stack.gear && (
             <ul className="gear" aria-label="Gear">

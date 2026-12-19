@@ -68,7 +68,7 @@ export const detailOf = (e: HistoryEntry): string =>
     fieldsText(e.fields),
     countOf(e),
     e.undoneBy !== undefined && "Undone",
-    e.records && "Also changed the site's records, so it can't be undone here",
+    e.records && "Changed site records, so it can't be undone here",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -104,20 +104,14 @@ export const HistoryList = (props: {
     const day = localDay(e.at);
     days.set(day, [...(days.get(day) ?? []), e]);
   }
-  if (album === undefined)
-    return <p className="muted">Choose an album to see its saves and syncs.</p>;
+  if (album === undefined) return <p className="muted">Choose an album to see its history.</p>;
   return (
     <div className="history-list">
       {title !== undefined && <Truncate className="history-album" text={title} />}
-      <p className="muted">
-        Saves and syncs of this album, newest first. Undo shows what it would put back before
-        anything changes.
-      </p>
-      {log.isPending && <p className="muted">Reading the history…</p>}
+      <p className="muted">This album's saves and syncs, newest first. Undo previews first.</p>
+      {log.isPending && <p className="muted">Loading history…</p>}
       {log.error && <p className="problem">{log.error.message}</p>}
-      {log.data?.length === 0 && (
-        <p className="muted">Nothing yet. Each save and sync of this album shows here.</p>
-      )}
+      {log.data?.length === 0 && <p className="muted">No saves or syncs yet.</p>}
       {undo.error && <p className="callout problem">{undo.error.message}</p>}
       {[...days].map(([day, entries]) => (
         <section key={day} aria-label={dayText(day)}>

@@ -58,10 +58,7 @@ export const TopBar = (props: {
         </span>
       </span>
       {isDev && (
-        <span
-          className="dev-badge"
-          title="Sync and site edits write to the dev site. Change it in Settings."
-        >
+        <span className="dev-badge" title="Writing to the dev site. Change it in Settings.">
           Dev
         </span>
       )}

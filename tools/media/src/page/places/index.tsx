@@ -133,7 +133,7 @@ export const useFill = (): [
   const run = async (kind: "places" | "all", pictures: readonly Picture[]): Promise<void> => {
     const targets = pictures.filter((p) => p.stack);
     if (!targets.length) {
-      tell({ text: "Suggestions need pictures with their files on this Mac.", tone: "problem" });
+      tell({ text: "Suggestions need the files on this Mac.", tone: "problem" });
       return;
     }
     const asked = new Set(targets.map((p) => p.id));
@@ -198,7 +198,7 @@ export const FillIn = () => {
       type="button"
       className="btn btn--sm"
       disabled={busy || !pictures.some((p) => p.stack)}
-      title="Finds a place and time zone for pictures missing them, from GPS, your location history and nearby pictures. You review each suggestion."
+      title="Suggests missing places and time zones from GPS, location history and nearby pictures. You review each one."
       onClick={() => void run("all", pictures)}
     >
       {busy ? "Suggesting…" : "Suggest places and times"}
@@ -259,7 +259,7 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
           }}
         />
         <button type="submit" className="btn btn--sm" disabled={finding || !q.trim()}>
-          {finding ? "Finding…" : "Find"}
+          {finding ? "Searching…" : "Find"}
         </button>
       </form>
       {found === null && <p className="muted">No town by that name. Try "Town,CC".</p>}
@@ -304,7 +304,7 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
           type="button"
           className="btn btn--sm"
           disabled={filling || none}
-          title="From GPS in the file, your location history, the same camera's pictures, then pictures near in time. You review each suggestion."
+          title="From GPS, location history, the same camera, then nearby times. You review each one."
           onClick={() => void fillRun("places", pictures)}
         >
           {filling ? "Suggesting…" : "Suggest places"}

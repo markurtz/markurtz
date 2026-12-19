@@ -38,7 +38,7 @@ export type TimelineFile = {
 
 /** The picker's script: one file, as a POSIX path. */
 export const PICK_FILE_SCRIPT =
-  'POSIX path of (choose file with prompt "Choose your location history: a Google Maps Timeline export or a GPX file")';
+  'POSIX path of (choose file with prompt "Choose a Google Maps Timeline export or GPX file")';
 
 /* v8 ignore start -- macOS only */
 const osascript = async (script: string): Promise<string> =>
@@ -75,14 +75,14 @@ export const timelineApiOf = (ctx: AppContext) => {
       const track =
         tracks.ready(path) || tracks.reading(path)
           ? await tracks.one(path)
-          : await ctx.jobs.run("Reading location history", () => tracks.one(path));
+          : await ctx.jobs.run("Loading location history", () => tracks.one(path));
       const first = track.points[0]?.at as number;
       const last = track.points.at(-1)?.at as number;
       return { path, name: nameOf(path), points: track.points.length, from: first, to: last };
     } catch (error) {
       // The file is named beside the problem: the message needn't say its path again.
       const problem = (error as Error).message
-        .replaceAll(`the Timeline file ${path}`, "the file")
+        .replaceAll(`the location history file ${path}`, "the file")
         .replaceAll(path, "it");
       return { path, name: nameOf(path), problem };
     }

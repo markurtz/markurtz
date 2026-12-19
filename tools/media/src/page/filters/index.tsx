@@ -215,7 +215,7 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
               <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} off={offOf(f)} />
             ))}
           </div>
-          {unchecked && <p className="facet-off">Not available until the album can be checked.</p>}
+          {unchecked && <p className="facet-off">Unavailable until the album is checked.</p>}
           {under.map((f) => (
             <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} off={offOf(f)} />
           ))}

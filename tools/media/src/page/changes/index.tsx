@@ -374,7 +374,7 @@ export const useSaveEdits = (only?: readonly Picture[]) => {
         }),
       ),
     }),
-    onSuccess: setCloudShown,
+    onSuccess: (shown) => setCloudShown(shown),
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
   const follow = useEffectEvent((made: number) => {
@@ -390,7 +390,7 @@ export const useSaveEdits = (only?: readonly Picture[]) => {
     const since = conflictsOf(plan.changes, media.pictures);
     if (since.length)
       tell({
-        text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. Saving writes over ${since.length === 1 ? "it" : "them"}.`,
+        text: `${since.length} ${since.length === 1 ? "value" : "values"} changed in the files after your edits: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. Saving replaces ${since.length === 1 ? "it" : "them"}.`,
       });
     if (plan.edits.length) {
       if (cloud.length) siteNext.current = writes;

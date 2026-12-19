@@ -323,19 +323,17 @@ const useExclude = () => {
     const exclusions = exclusionsOf(local as Local, at, picked);
     const names = [...exclusions.values()].reduce((n, l) => n + l.length, 0);
     if (!names) {
-      tell({ text: "These pictures are already excluded." });
+      tell({ text: "Already excluded." });
       return;
     }
     const ids = new Set(picked.map((p) => p.id));
     const also = alsoExcluded(exclusions, media.data?.pictures ?? [], ids);
-    const others = also
-      ? ` ${countText(also)} more with the same ${also === 1 ? "name goes" : "names go"} too.`
-      : "";
+    const others = also ? ` ${countText(also)} more with the same name too.` : "";
     save.mutate((now) => withExclusions(now, at, exclusions), {
       onSuccess: () =>
         tell({
-          text: `${countText(count)} ${count === 1 ? "picture" : "pictures"} excluded from the album`,
-          more: `The files stay on your Mac. Sync won't remove copies already on the site.${others}`,
+          text: `${countText(count)} ${count === 1 ? "picture" : "pictures"} excluded`,
+          more: `Files stay on your Mac. Copies on the site stay too.${others}`,
           action: {
             label: "Undo",
             run: () => save.mutate((now) => withExclusions(now, at, exclusions, true)),
@@ -380,7 +378,7 @@ export const SelectionBar = () => {
           Place
         </Action>
         <Action
-          help="Set when they were taken, and the time zone."
+          help="Set capture time and time zone."
           keys="K"
           onClick={() => openPart(store, "time")}
         >
@@ -389,8 +387,8 @@ export const SelectionBar = () => {
         <Action
           help={
             exclude.count
-              ? "Leaves them out of this album from the next Sync on. The files stay on your Mac."
-              : "Only pictures in one of the album's folders can be excluded."
+              ? "Leaves them out from the next Sync. Files stay on your Mac."
+              : "Only pictures in the album's folders can be excluded."
           }
           disabled={!exclude.count || exclude.busy}
           onClick={exclude.run}
@@ -416,7 +414,7 @@ export const SelectionBar = () => {
             Select all {countText(shown.length)}
           </Action>
         )}
-        <Action help="Select nothing." keys="Escape" onClick={() => store.clear()}>
+        <Action help="Deselect all." keys="Escape" onClick={() => store.clear()}>
           Clear
         </Action>
       </span>

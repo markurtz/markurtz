@@ -52,8 +52,7 @@ export interface NextSync {
 }
 
 /** A reason a picture is blocked, as the Sync button says it: a release, whoever it names. */
-const reasonOf = (why: string): string =>
-  why.startsWith("no model release") ? "no model release" : why;
+const reasonOf = (why: string): string => (why.startsWith("no release for") ? "no release" : why);
 
 /** What the next Sync does to the album's pictures, from their states. */
 export const nextSync = (
@@ -284,6 +283,8 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
     queryKey: ["album-sync", settled],
     queryFn: ({ signal }) =>
       answer(api["album-sync"].preview.$post({ json: settled }, { init: { signal } })),
+    // An album that couldn't be checked has nothing to look at.
+    enabled: media.data?.unchecked === undefined,
     // A fresh look each time: the folders may have changed.
     staleTime: 0,
     gcTime: 0,
@@ -313,6 +314,26 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
   const sync = plan.data?.sync;
   const total = sync ? sync.send.length + sync.update.length + sync.remove.length : 0;
   const blocked = sync?.parts.some((p) => p.kind === "item" && p.blocked) === true;
+  // Unchecked, nothing can go: no choices, and why in the album's own words.
+  const unchecked = media.data?.unchecked;
+  if (unchecked)
+    return (
+      <Dialog label="Sync" className="sync-dialog" onClose={props.onClose}>
+        <header>
+          <h2>Sync</h2>
+        </header>
+        <p className="callout problem">
+          {unchecked.noRecord
+            ? "This album has no site record yet. Create it with New in the album list."
+            : `Couldn't check this album: ${unchecked.reason}.`}
+        </p>
+        <div className="form-actions">
+          <button type="button" className="btn btn--sm" onClick={props.onClose}>
+            Close
+          </button>
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog label="Sync" className="sync-dialog" onClose={props.onClose}>
       <header>
@@ -356,7 +377,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
           {plan.data.sync.host && <p className="muted">To {plan.data.sync.host}.</p>}
           {plan.data.sync.offline.length > 0 && (
             <Listed
-              title="Drive not connected: their pictures neither go nor leave"
+              title="Drive not connected: its pictures stay as they are"
               items={plan.data.sync.offline}
               tone="warn"
             />
@@ -451,14 +472,14 @@ export const SyncButton = (props: { readonly compact?: boolean }) => {
   const line = !folders
     ? "Add a folder to sync its pictures."
     : !media.data
-      ? "Reading the album…"
+      ? "Loading album…"
       : !checked
-        ? "Couldn't check this album. The preview says why."
+        ? "Couldn't check this album. See the preview."
         : total
-          ? `${breakdownOf(next)}. You see a preview first.`
+          ? `${breakdownOf(next)}. Shows a preview first.`
           : first
-            ? "The first Sync makes its record. You see a preview first."
-            : "Nothing to send.";
+            ? "The first Sync creates its site record. Shows a preview first."
+            : "Nothing to sync.";
   const held = heldText(next);
   if (props.compact)
     return (

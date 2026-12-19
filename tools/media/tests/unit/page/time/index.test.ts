@@ -227,7 +227,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
 
   test("with no time picked, says Suggest places and times can find one", () => {
     showPart(testStore(ANT), createElement(TimeTool, { pictures: [none as Picture] }));
-    expect(screen.getByText(/No selected picture has a capture time/)).toBeTruthy();
+    expect(screen.getByText(/No capture times here/)).toBeTruthy();
   });
 
   test("works from the times before a suggestion, and says so", () => {
@@ -238,7 +238,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     });
     // Only suggested so far: nothing to work from until it is accepted.
     showPart(store, createElement(TimeTool, { pictures: [none as Picture] }));
-    expect(screen.getByText(/only suggested so far/)).toBeTruthy();
+    expect(screen.getByText(/These times are suggestions/)).toBeTruthy();
     tidyPage();
     showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
     expect(screen.getByText(/1 selected has a time suggested, not accepted/)).toBeTruthy();

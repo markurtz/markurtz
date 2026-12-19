@@ -107,6 +107,15 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(within(panel()).getAllByTitle("From the file").length).toBeGreaterThan(10);
   });
 
+  test("a picture in a nested folder leads with its own name, its folders under it", async () => {
+    const [first, ...rest] = A.stack?.files ?? [];
+    withA({ files: [{ ...(first as NonNullable<typeof first>), name: "Day 07/a.jpg" }, ...rest] });
+    await openKept();
+    fireEvent.click(tile("a.jpg"));
+    expect(panel().querySelector(".card-name")?.textContent).toBe("a.jpg");
+    expect(panel().querySelector(".card-folder")?.textContent).toBe("Day 07");
+  });
+
   test("a picture only the site has says its values come from the site", async () => {
     withChanges();
     await openKept();
@@ -174,7 +183,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     // A preview that can't be drawn gives way to the plain square.
     fireEvent.error(panel().querySelector(".card img") as HTMLElement);
     expect(panel().querySelector(".card .no-preview")).toBeTruthy();
-    expect(within(panel()).getByText("You left it out by hand.")).toBeTruthy();
+    expect(within(panel()).getByText("Left out by hand.")).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 
@@ -301,18 +310,14 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const store = await openKept();
     fireEvent.click(tile("a.jpg"));
     const needs = within(panel()).getByRole("list", { name: "Needs attention" });
-    expect(within(needs).getByText("Missing original or export")).toBeTruthy();
+    expect(within(needs).getByText("Missing its pair")).toBeTruthy();
     expect(within(needs).getByText("A RAW with no export")).toBeTruthy();
     expect(within(needs).getByText("Files that disagree")).toBeTruthy();
     expect(within(needs).getByText("Title")).toBeTruthy();
     const since = await within(panel()).findByRole("list", { name: "Changed in the files" });
-    expect(
-      within(since).getByText("Alt text changed in the file since you edited it"),
-    ).toBeTruthy();
-    expect(
-      within(since).getByText("File now: A penguin. Saving writes your edit over it."),
-    ).toBeTruthy();
-    fireEvent.click(within(since).getByRole("button", { name: "Use the file's" }));
+    expect(within(since).getByText("Alt text changed in the file after your edit")).toBeTruthy();
+    expect(within(since).getByText("File has A penguin. Saving replaces it.")).toBeTruthy();
+    fireEvent.click(within(since).getByRole("button", { name: "Use file's value" }));
     expect(store.get().changes).toEqual([]);
   });
 });
@@ -338,9 +343,7 @@ describe("writing what the panel collected", { tags: ["smoke"] }, () => {
     fireEvent.click(within(panel()).getByRole("button", { name: "Save edits…" }));
     const confirm = await screen.findByRole("dialog", { name: "Edits to 1 picture" });
     expect(
-      within(confirm).getByText(
-        "Writes into the original files on this Mac. You can undo it from History.",
-      ),
+      within(confirm).getByText("Writes to the original files on this Mac. Undo from History."),
     ).toBeTruthy();
   });
 });
@@ -529,7 +532,7 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
       within(asked).getByText("Discard 1 edit to 2 pictures? This can't be undone."),
     ).toBeTruthy();
     expect(within(asked).getByRole("button", { name: "Keep it" })).toBeTruthy();
-    fireEvent.click(within(asked).getByRole("button", { name: "Discard it" }));
+    fireEvent.click(within(asked).getByRole("button", { name: "Discard edit" }));
     expect(store.get().changes).toEqual([]);
   });
 

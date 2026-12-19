@@ -88,12 +88,12 @@ describe("excluding", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("a.jpg"), { metaKey: true });
     await waitFor(() => expect(button()).toHaveProperty("disabled", false));
     fireEvent.click(button());
-    await screen.findByText("1 picture excluded from the album");
-    expect(screen.getByText(/Sync won't remove copies already on the site\.$/)).toBeTruthy();
+    await screen.findByText("1 picture excluded");
+    expect(screen.getByText(/Copies on the site stay too\.$/)).toBeTruthy();
     expect(puts[0]?.albums[ANT]?.[0]?.skip).toEqual(["a.jpg", "a.CR3"]);
     // Once excluded, asking again says so and writes nothing.
     fireEvent.click(button());
-    expect(await screen.findByText("These pictures are already excluded.")).toBeTruthy();
+    expect(await screen.findByText("Already excluded.")).toBeTruthy();
     expect(puts).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(puts[1]?.albums[ANT]?.[0]?.skip).toEqual([]));

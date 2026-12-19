@@ -49,8 +49,8 @@ const WritesTo = () => {
         {choice("Dev", true)}
       </div>
       <small id={help} className="field-help">
-        Production is the live site. Dev sends Sync and site edits to the dev site instead, to try
-        them out; the top bar shows a Dev badge while it is on.
+        Dev sends Sync and site edits to the dev site, to try them out. A Dev badge shows while
+        it&apos;s on.
       </small>
       {dev.error && <p className="problem">{dev.error.message}</p>}
     </section>
@@ -61,15 +61,15 @@ const WritesTo = () => {
 const PAGES = {
   tags: {
     label: "Tags",
-    help: "Rename, merge or retire Who, What and Scene tags across every picture.",
+    help: "Rename, merge or retire Who, What and Scene tags everywhere.",
   },
   people: {
     label: "People and releases",
-    help: "Everyone tagged, and which of their pictures have a model release.",
+    help: "Everyone tagged, and their model releases.",
   },
   faces: {
     label: "Import faces from Lightroom",
-    help: "Tags each picture with the people Lightroom found in it. You review every picture first.",
+    help: "Tags the people Lightroom found. You review each picture first.",
   },
 } as const;
 
@@ -131,7 +131,7 @@ export const SettingsPanel = (props: {
         ))}
         <ActionRow
           label="Keyboard shortcuts"
-          help="Every key the app answers to. Press ? anywhere to see them."
+          help="Every shortcut. Press ? anywhere to see them."
           onClick={props.onShortcuts}
         />
       </section>

@@ -93,16 +93,15 @@ export const HistoryControl = (props: {
     );
   const points = props.path?.points.length ?? 0;
   const status = props.failed
-    ? `Couldn't read the Timeline file: ${props.failed}`
+    ? `Can't read location history: ${props.failed}`
     : props.loading
-      ? "Reading the Timeline file…"
+      ? "Loading location history…"
       : !days
-        ? "These pictures have no capture times. Set the dates by hand."
+        ? "No capture times here. Set dates by hand."
         : points
-          ? counted(points, "point", "points") +
-            (props.path?.skipped
-              ? `, ${props.path.skipped.toLocaleString("en-US")} more passed over to keep the path quick`
-              : "")
+          ? props.path?.skipped
+            ? `${points.toLocaleString("en-US")} of ${(points + props.path.skipped).toLocaleString("en-US")} points shown, for speed`
+            : counted(points, "point", "points")
           : "No location history for these dates.";
   const unread = props.path?.unread ?? [];
   const leftOut = unread.length ? ` · Left out: ${unread.join("; ")}` : "";
@@ -150,7 +149,7 @@ export const HistoryControl = (props: {
               <span>
                 Follow the pictures
                 <small>
-                  The selected pictures, else the filtered ones, else the whole album.
+                  Selected pictures, else those shown, else the album.
                   {props.followed
                     ? ` Now: ${DATES_WORDS[props.follows]}, ${daysText(props.followed)}.`
                     : ""}
@@ -169,7 +168,7 @@ export const HistoryControl = (props: {
               />
               <span>
                 Custom dates
-                <small>Keeps the path to the dates you set.</small>
+                <small>Only the dates you set.</small>
               </span>
             </label>
             <div className="map-dates-range">
@@ -200,13 +199,13 @@ export const HistoryControl = (props: {
         </Popover>
       )}
       {props.on && props.failed && (
-        <output className="map-note">Couldn&apos;t read the Timeline file.</output>
+        <output className="map-note">Can&apos;t read location history.</output>
       )}
       {props.on && !props.failed && unread.length > 0 && (
         <output className="map-note">
           {unread.length === 1
-            ? "One location history file can't be read; its days are missing."
-            : `${unread.length} location history files can't be read; their days are missing.`}
+            ? "Can't read 1 location history file; its days are missing."
+            : `Can't read ${unread.length} location history files; their days are missing.`}
         </output>
       )}
     </div>

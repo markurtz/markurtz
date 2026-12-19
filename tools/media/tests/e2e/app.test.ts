@@ -251,7 +251,7 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await column.getByRole("heading", { name: "e2e-ice" }).waitFor();
     await column.getByRole("button", { name: /^Sync/ }).click();
     const sync = page.getByRole("dialog", { name: "Sync" });
-    await sync.getByText(/has no record/).waitFor();
+    await sync.getByText(/has no site record yet/).waitFor();
     await page.keyboard.press("Escape");
     await page.locator(".album-switch").click();
     await albums.getByRole("button", { name: "New in Albums" }).click();
@@ -277,8 +277,8 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await page.locator(".tile").first().waitFor();
     await page.keyboard.press("Alt+Digit4");
     await page.locator("canvas.maplibregl-canvas").waitFor();
-    await page.getByText(/Street detail didn't load/).waitFor();
-    const tray = page.getByRole("region", { name: "No place yet" });
+    await page.getByText(/Street map didn't load/).waitFor();
+    const tray = page.getByRole("region", { name: "No place" });
     await tray.getByRole("button", { name: "IMG_0101.jpg" }).click();
     // Away from the placed picture's pin, a click offers the spot.
     const box = await page.locator(".map-box").boundingBox();

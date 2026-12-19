@@ -42,7 +42,7 @@ export const FacesTool = (props: { readonly onPreview: (preview: Previewed) => v
   return (
     <div className="faces-panel">
       <p className="muted">Tag every picture a face is in, then check each one in the review.</p>
-      {faces.isPending && <p className="muted">Reading the faces…</p>}
+      {faces.isPending && <p className="muted">Loading faces…</p>}
       {faces.error && <p className="problem">{faces.error.message}</p>}
       {faces.data?.length === 0 && <p className="muted">Lightroom names no faces here.</p>}
       <ul className="face-list">

@@ -135,11 +135,10 @@ const Tree = (props: {
   const titleOf = (id: AlbumId): string =>
     albums.data?.albums.find((a) => a.id === id)?.title ?? id;
   if (folder.state === "offline")
-    return <p className="muted tree-note">Connect the drive to see the folders inside it.</p>;
+    return <p className="muted tree-note">Connect the drive to see its folders.</p>;
   if (tree.error) return <p className="callout problem">{tree.error.message}</p>;
-  if (!tree.data) return <p className="muted tree-note">Reading folders…</p>;
-  if (!tree.data.subfolders.length)
-    return <p className="muted tree-note">No folders inside this one.</p>;
+  if (!tree.data) return <p className="muted tree-note">Loading folders…</p>;
+  if (!tree.data.subfolders.length) return <p className="muted tree-note">No subfolders.</p>;
   const toggle = (s: Subfolder, on: boolean): void => {
     const rest = folder.skipFolders.filter((x) => x !== s.path && !x.startsWith(`${s.path}/`));
     props.onSkip(on ? rest : [...rest, s.path]);
@@ -161,7 +160,7 @@ const Tree = (props: {
                 </span>
                 <Truncate text={name} />
                 <small>
-                  <Truncate text={`Goes to ${s.attached.map(titleOf).join(", ")}`} />
+                  <Truncate text={`Already in ${s.attached.map(titleOf).join(", ")}`} />
                 </small>
               </span>
             ) : (
@@ -227,7 +226,7 @@ const FolderSettings = (props: {
       />
       <Switch
         label="Include subfolders"
-        help="Files in folders inside this one are part of the album too."
+        help="Also include files in folders inside this one."
         checked={folder.subfolders}
         disabled={save.isPending}
         onChange={(on) => set({ subfolders: on ? undefined : false })}
@@ -368,7 +367,7 @@ export const Folders = ({ album }: { readonly album: Album }) => {
           ))}
         </ul>
       ) : (
-        <p className="muted">No folder yet. Add one to bring its pictures into the album.</p>
+        <p className="muted">No folders. Add one to bring in its pictures.</p>
       )}
       {save.error && <p className="callout problem">{save.error.message}</p>}
     </Section>

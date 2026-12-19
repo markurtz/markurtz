@@ -35,7 +35,7 @@ export const QuickTags = (props: { readonly pictures?: readonly Picture[] }) => 
     <div className="quick-tags">
       <h3>Quick tags</h3>
       {free === KEYS ? (
-        <p className="muted">Pin tags you use often to keys 1 to 9.</p>
+        <p className="muted">Pin frequent tags to keys 1 to 9.</p>
       ) : (
         <ol>
           {pinned.flatMap((tag, i) =>
@@ -96,9 +96,7 @@ export const PaintTags = () => {
   return (
     <div className="paint-tags">
       <h3>Paint tags</h3>
-      <p className="muted">
-        Click or drag across pictures to put these tags on them; hold ⌥ to take them off.
-      </p>
+      <p className="muted">Click or drag over pictures to add these tags; hold ⌥ to remove them.</p>
       {painting && <TagBox pictures={[]} palette />}
       <p>
         <button
@@ -124,8 +122,8 @@ export const PaintBar = () => {
     <div className="paint-bar">
       <span className="truncate">
         {palette.length
-          ? `Painting: ${palette.map(leafOf).join(", ")}. Click pictures to tag them.`
-          : "Painting: no tags yet. Add some under Paint tags in the right column."}
+          ? `Painting ${palette.map(leafOf).join(", ")}. Click pictures to tag them.`
+          : "No tags to paint. Add some under Paint tags."}
       </span>
       <button type="button" className="btn btn--sm" onClick={() => session.paint(false)}>
         Done <kbd>Esc</kbd>

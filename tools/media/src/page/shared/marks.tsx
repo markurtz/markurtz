@@ -140,11 +140,11 @@ export const WaitingMarks = ({ marks }: { readonly marks: Marks }) => {
 export const NoPreview = (props: { readonly name?: string; readonly small?: boolean }) => (
   <span className={props.small ? "no-preview small" : "no-preview"}>
     {props.small ? (
-      <span className="vh">Preview not available</span>
+      <span className="vh">No preview</span>
     ) : (
       <>
         <span className="no-preview-mark" aria-hidden="true" />
-        <span className="no-preview-words">Preview not available</span>
+        <span className="no-preview-words">No preview</span>
         {props.name && <span className="no-preview-name truncate">{props.name}</span>}
       </>
     )}

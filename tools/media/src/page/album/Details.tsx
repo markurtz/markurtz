@@ -268,7 +268,7 @@ export const Details = ({ album }: { readonly album: Album }) => {
               Save…
             </button>
           </div>
-          <small className="field-help">Save shows what changes on the site before it does.</small>
+          <small className="field-help">Save previews the site changes first.</small>
         </form>
       )}
       {job.view}
@@ -365,7 +365,7 @@ export const Links = ({ album }: { readonly album: Album }) => {
           ))}
         </ul>
       ) : (
-        <p className="muted">{links.isPending ? "Reading links…" : "No links yet."}</p>
+        <p className="muted">{links.isPending ? "Loading links…" : "No links yet."}</p>
       )}
       <form className="cloud-form" aria-label="New link" onSubmit={make}>
         <label>
@@ -443,14 +443,14 @@ export const Maintenance = ({ album }: { readonly album: Album }) => {
       <ul className="maintenance">
         <Action
           name="Suggest places and times"
-          help="Finds a place and time zone for pictures missing them, from GPS, your location history and nearby pictures. You review each suggestion."
+          help="Suggests missing places and time zones from GPS, location history and nearby pictures. You review each one."
           busy={filling ? "Suggesting…" : undefined}
           disabled={filling || !pictures.some((p) => p.stack)}
           onRun={() => void fill("all", pictures)}
         />
         <Action
           name="Verify uploads"
-          help="Checks that every file of this album is on the site's storage, and lists any that are missing or left over."
+          help="Checks this album's files are in storage, and lists missing and leftover files."
           disabled={job.busy}
           onRun={() =>
             job.ask(async () => {
@@ -464,7 +464,7 @@ export const Maintenance = ({ album }: { readonly album: Album }) => {
                     <p>
                       {missing.length
                         ? `${missing.length} ${missing.length === 1 ? "file is" : "files are"} missing on ${kept.check.host}.`
-                        : "Every file is on the site's storage."}
+                        : "Every file is in storage."}
                     </p>
                     {unknown && <p className="callout warn">{unknown}</p>}
                     <Listed title="Leftover files" items={strays} tone="warn" />
@@ -484,7 +484,7 @@ export const Maintenance = ({ album }: { readonly album: Album }) => {
         {album.kind !== "gallery" && (
           <Action
             name="Repair site data"
-            help="Rebuilds missing previews, map pins and licenses in the album's site record."
+            help="Rebuilds missing previews, map pins and licenses in its site record."
             disabled={job.busy}
             onRun={() =>
               job.ask(async () => {

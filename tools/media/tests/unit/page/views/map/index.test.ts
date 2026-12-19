@@ -5,7 +5,7 @@
 // The map view in the window: it draws the outlines and pins from the app and lays street detail
 // on (or says it couldn't, with Retry); pins known, estimated or moved, each with a card on
 // hover; selecting by a pin or a box; placing by dragging any pin, a click on the map, a picture
-// dropped from the No place yet tray, or a search; and the location history for the dates in view
+// dropped from the No place tray, or a search; and the location history for the dates in view
 // or set by hand. MapLibre stands in (jsdom has no WebGL).
 import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -112,10 +112,10 @@ describe("the map view", { tags: ["smoke"] }, () => {
     act(() => map().fire("styleimagemissing", { id: "pin-known" }));
     act(() => map().fire("styleimagemissing", { id: "other" }));
     expect([...map().images.keys()]).toEqual(["pin-known"]);
-    expect(screen.getByRole("region", { name: "No place yet" }).textContent).toContain("b.jpg");
+    expect(screen.getByRole("region", { name: "No place" }).textContent).toContain("b.jpg");
     const legend = screen.getByRole("complementary", { name: "Legend" });
     expect(legend.textContent).toContain("Known placeEstimatedMoved, not saved");
-    expect(legend.textContent).toContain("Drag any pin to move it.");
+    expect(legend.textContent).toContain("Drag a pin to move it.");
     // On a narrow map it folds to its Key button, which opens and closes it.
     const key = within(legend).getByRole("button", { name: "Key" });
     expect(key.getAttribute("aria-expanded")).toBe("false");
@@ -127,28 +127,28 @@ describe("the map view", { tags: ["smoke"] }, () => {
   test("without the street detail, says so and tries again on Retry", async () => {
     await openMap();
     act(() => map().fire("error", { sourceId: "countries", error: new Error("other") }));
-    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
+    expect(screen.queryByText(/Street map didn't load/)).toBeNull();
     act(() => map().fire("error", {}));
-    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
+    expect(screen.queryByText(/Street map didn't load/)).toBeNull();
     act(() => map().fire("error", { error: new Error("fonts/Noto Sans/0-255.pbf: failed") }));
-    expect(screen.getByText(/Street detail didn't load/)).toBeTruthy();
+    expect(screen.getByText(/Street map didn't load/)).toBeTruthy();
     act(() => map().fire("error", { sourceId: "streets" }));
     const streets = map().sources["streets"];
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
+    expect(screen.queryByText(/Street map didn't load/)).toBeNull();
     expect(map().sources["streets"]).not.toBe(streets);
     expect(map().layers.filter((l) => l.id === "roads")).toHaveLength(1);
     // The note can be put away; it stays away.
     act(() => map().fire("error", { sourceId: "streets" }));
-    fireEvent.click(screen.getByRole("button", { name: "Hide this note" }));
-    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide note" }));
+    expect(screen.queryByText(/Street map didn't load/)).toBeNull();
   });
 
   test("with no WebGL, says the map can't be drawn here", async () => {
     seen.noWebGl = true;
     await open();
     view(4);
-    expect(await screen.findByText("This browser can't draw the map")).toBeTruthy();
+    expect(await screen.findByText("Can't draw the map")).toBeTruthy();
   });
 
   test("a pin, a picture on the path, or a selected pin selects; a cluster zooms in", async () => {
@@ -328,7 +328,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     }
     await waitFor(() => expect(store.get().changes).toHaveLength(2));
     act(() => map().fire("mouseenter points", onPin(a?.id)));
-    expect(card()?.textContent).toContain("2 pictures at this spot.");
+    expect(card()?.textContent).toContain("2 pictures here.");
     fireEvent.click(within(card() as HTMLElement).getByRole("button", { name: "Select all 2" }));
     expect([...store.get().selected].toSorted()).toEqual([a?.id, b?.id].toSorted());
     expect(card()).toBeNull();
@@ -370,7 +370,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(idsOf("pins")).toContain(b?.id));
     act(() => map().fire("mouseenter points", onPin(b?.id)));
     expect(card()?.textContent).toContain("Estimated");
-    expect(card()?.textContent).toContain("Why: Timeline");
+    expect(card()?.textContent).toContain("From Timeline");
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(server.kept.verdicts).toEqual({ [suggestion.id]: "accepted" }));
     expect(card()).toBeNull();
@@ -420,7 +420,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
 
   test("a picture dragged from the tray goes where it's dropped, with the selected", async () => {
     const store = await openMap();
-    const tray = screen.getByRole("region", { name: "No place yet" });
+    const tray = screen.getByRole("region", { name: "No place" });
     const tile = tray.querySelector("button") as HTMLButtonElement;
     fireEvent.click(tile);
     expect(store.get().selected).toEqual(new Set([b?.id]));
@@ -550,7 +550,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     expect(idsOf("on-track")).toEqual([a?.id, phone?.id, PLACED.pictures[4]?.id]);
     expect(screen.getByRole("button", { name: "Album · Dec 24, 2024" })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Legend" }).textContent).toContain(
-      "Picture at its time on the path",
+      "Picture on the path",
     );
     fireEvent.click(screen.getByRole("switch", { name: "Location history" }));
     await waitFor(() => expect(dataOf("track").features).toEqual([]));
@@ -606,7 +606,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Album" }));
     const pop = screen.getByRole("dialog", { name: "Location history dates" });
     expect(within(pop).getByRole("status").textContent).toBe(
-      "These pictures have no capture times. Set the dates by hand.",
+      "No capture times here. Set dates by hand.",
     );
     vi.setSystemTime(new Date("2025-03-04T12:00:00Z"));
     fireEvent.click(within(pop).getByRole("radio", { name: /Custom dates/ }));
@@ -630,7 +630,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     const pop = screen.getByRole("dialog", { name: "Location history dates" });
     await waitFor(() =>
       expect(within(pop).getByRole("status").textContent).toBe(
-        "1 point, 1,204 more passed over to keep the path quick",
+        "1 of 1,205 points shown, for speed",
       ),
     );
     win.routes["GET /places/path"] = () => [400, { error: "the file is gone" }];
@@ -639,10 +639,10 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     fireEvent.change(from as HTMLInputElement, { target: { value: "2024-12-20" } });
     await waitFor(() =>
       expect(within(pop).getByRole("status").textContent).toBe(
-        "Couldn't read the Timeline file: the file is gone",
+        "Can't read location history: the file is gone",
       ),
     );
-    expect(screen.getByText("Couldn't read the Timeline file.")).toBeTruthy();
+    expect(screen.getByText("Can't read location history.")).toBeTruthy();
   });
 
   test("a Timeline file that didn't read is left out and named; the others still draw", async () => {
@@ -650,7 +650,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     await openMap();
     fireEvent.click(await screen.findByRole("switch", { name: "Location history" }));
     expect(
-      await screen.findByText("One location history file can't be read; its days are missing."),
+      await screen.findByText("Can't read 1 location history file; its days are missing."),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Album · Dec 24, 2024" }));
     const pop = screen.getByRole("dialog", { name: "Location history dates" });
@@ -662,7 +662,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     const [from] = within(pop).getAllByDisplayValue("2024-12-24") as HTMLInputElement[];
     fireEvent.change(from as HTMLInputElement, { target: { value: "2024-12-20" } });
     expect(
-      await screen.findByText("2 location history files can't be read; their days are missing."),
+      await screen.findByText("Can't read 2 location history files; their days are missing."),
     ).toBeTruthy();
   });
 

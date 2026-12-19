@@ -99,7 +99,7 @@ describe("the changes", { tags: ["sanity"] }, () => {
     expect(within(review).getByText("1 edit to 1 picture on the site")).toBeTruthy();
     expect(within(review).getByRole("columnheader", { name: "After" })).toBeTruthy();
     expect(within(review).getByText("Not set")).toBeTruthy();
-    expect(within(review).getByText(/You can undo it from History\./)).toBeTruthy();
+    expect(within(review).getByText(/Undo from History\./)).toBeTruthy();
     fireEvent.click(within(review).getByRole("button", { name: "Save 1 edit" }));
     expect(await within(review).findByText(/record changed since the preview/)).toBeTruthy();
     fireEvent.click(within(review).getByRole("button", { name: "Save 1 edit" }));
@@ -156,7 +156,7 @@ describe("the changes", { tags: ["sanity"] }, () => {
     };
     const store = await open();
     expect(await within(toReview()).findByText("Site edits not in files")).toBeTruthy();
-    expect(within(toReview()).getByText("1 wait for their folder to be connected.")).toBeTruthy();
+    expect(within(toReview()).getByText("1 wait for their drive.")).toBeTruthy();
     fireEvent.click(within(toReview()).getByRole("button", { name: "Copy site edits to files" }));
     expect(store.get().changes[0]).toMatchObject({
       id: "w1",
@@ -164,9 +164,7 @@ describe("the changes", { tags: ["sanity"] }, () => {
       targets: [{ ref: { files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"] } }],
     });
     // Copied, it stays waiting, so Sync keeps holding the picture, till it is saved.
-    expect(
-      await within(toReview()).findByText("1 copied to Unsaved edits: they wait until saved."),
-    ).toBeTruthy();
+    expect(await within(toReview()).findByText("1 copied to Unsaved edits.")).toBeTruthy();
     expect(within(toReview()).queryByRole("button", { name: /Copy site edits/ })).toBeNull();
     expect(drops).toEqual([]);
     // Undone, the files' value stands: it leaves the waiting list.

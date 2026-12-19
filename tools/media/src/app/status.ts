@@ -126,7 +126,7 @@ export const galleryReader = (dev: boolean): GalleryReader => {
  */
 const blockers = (u: Upload, n: number, before: RecordFile | undefined): string[] => [
   ...gapsOf(u, before).map((g) => `no ${g}`),
-  ...unreleasedIn(u, n, before, "add").map((w) => `no model release for ${w}`),
+  ...unreleasedIn(u, n, before, "add").map((w) => `no release for ${w}`),
 ];
 
 /** A standing, with its reasons when it has any. */

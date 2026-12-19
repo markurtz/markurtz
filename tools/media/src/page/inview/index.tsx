@@ -98,7 +98,7 @@ const useAlbumNotes = (): string[] => {
     ...(data?.offline ?? []).map((f) => `Drive not connected: ${lastName(f)}`),
     ...(data?.problems ?? []).map((p) => `Can't be read: ${p}`),
     ...(data?.unsure ?? []),
-    ...(moved.data?.lines ?? []).map((l) => `Not kept from the old settings: ${l}`),
+    ...(moved.data?.lines ?? []).map((l) => `Couldn't carry over ${l}`),
   ];
 };
 
@@ -143,8 +143,7 @@ const ToReview = (props: { readonly store: Store }) => {
       </ul>
       {elsewhere > 0 && (
         <p className="muted">
-          {elsewhere} {elsewhere === 1 ? "edit is" : "edits are"} in other albums. Save all edits
-          saves them too.
+          Also saves {elsewhere} {elsewhere === 1 ? "edit" : "edits"} in other albums.
         </p>
       )}
       {changes.length > 0 && (
@@ -158,8 +157,7 @@ const ToReview = (props: { readonly store: Store }) => {
             <strong>Site edits not in files</strong> <small>{waiting.waiting.data?.length}</small>
           </p>
           <p className="muted">
-            Edits made to pictures on the site, copied into the local files once their folder is
-            connected.
+            Copies edits made on the site into your files once their drive is connected.
           </p>
           {offered.length > 0 && (
             <button
@@ -173,13 +171,9 @@ const ToReview = (props: { readonly store: Store }) => {
             </button>
           )}
           {waiting.here.length > offered.length && (
-            <p className="muted">
-              {waiting.here.length - offered.length} copied to Unsaved edits: they wait until saved.
-            </p>
+            <p className="muted">{waiting.here.length - offered.length} copied to Unsaved edits.</p>
           )}
-          {waiting.away > 0 && (
-            <p className="muted">{waiting.away} wait for their folder to be connected.</p>
-          )}
+          {waiting.away > 0 && <p className="muted">{waiting.away} wait for their drive.</p>}
         </div>
       )}
       {waiting.waiting.error && <p className="problem">{waiting.waiting.error.message}</p>}
@@ -211,8 +205,8 @@ export const AlbumOverview = (props: { readonly onFix: OnFix }) => {
       <p className="muted">
         {shown.length === all
           ? `${all} ${all === 1 ? "picture" : "pictures"}`
-          : `${shown.length} of ${all} pictures in view`}
-        , none selected. Click a row to select its pictures.
+          : `${shown.length} of ${all} shown`}
+        . Click a row to select them.
       </p>
       <StateCounts pictures={shown} album={album} />
       <Section
@@ -223,7 +217,7 @@ export const AlbumOverview = (props: { readonly onFix: OnFix }) => {
         {rows.length > 0 ? (
           <AttentionRows rows={rows} onFix={props.onFix} />
         ) : (
-          <p className="muted">Nothing in view needs attention.</p>
+          <p className="muted">Nothing shown needs attention.</p>
         )}
         {notes.length > 0 && (
           <ul className="album-notes" aria-label="About the album's files">

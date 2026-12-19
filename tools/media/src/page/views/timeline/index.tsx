@@ -158,8 +158,7 @@ export const TimelineView = () => {
   if (!moments.length)
     return (
       <p className="empty">
-        No picture here has a capture time. Suggest places and times, under Maintenance, can find
-        some.
+        No capture times here. Try Suggest places and times, under Maintenance.
       </p>
     );
   return (
