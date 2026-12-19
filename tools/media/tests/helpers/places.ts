@@ -4,7 +4,7 @@
 /**
  * For the map, timeline, place and time tests: an album whose pictures have places, cameras and
  * zones, the places routes the stand-in server answers, and a stand-in for MapLibre (jsdom has no
- * WebGL) that records what it was asked.
+ * WebGL) that records what it was asked and fires its events on asking.
  *
  * @module
  */
@@ -130,42 +130,70 @@ export const placesRoutes = (routes: Routes, media: AlbumMedia = PLACED): void =
       left: 3,
     },
   ];
+  // The path: a Timeline file named; along the trip's morning when asked for a span.
+  routes["GET /places/path"] = ({ query }) => [
+    200,
+    {
+      timeline: true,
+      points:
+        query["from"] === undefined
+          ? []
+          : [
+              [Date.UTC(2024, 11, 24, 11), -54.8, -68.3],
+              [Date.UTC(2024, 11, 24, 13), -54.9, -68.1],
+            ],
+      zones: [{ from: Date.UTC(2024, 11, 24), to: Date.UTC(2024, 11, 25), minutes: -180 }],
+      skipped: 0,
+    },
+  ];
   routes["POST /places/zones"] = ({ body }) => [
     200,
     { zones: (body as { points: unknown[] }).points.map((_, i) => (i === 0 ? "-05:00" : null)) },
   ];
 };
 
-/** What the stand-in map and its markers were asked. */
+/** What the stand-in map was asked, and what it answers a query for rendered features with. */
 export const seen = {
   maps: [] as FakeMap[],
-  markers: [] as FakeMarker[],
   hits: [] as unknown[],
+  workerUrl: undefined as string | undefined,
+  /** Whether making a map fails, as with no WebGL. */
+  noWebGl: false,
 };
 
 /** Forgets what the stand-in map was asked. */
 export const forgetMaps = (): void => {
   seen.maps = [];
-  seen.markers = [];
   seen.hits = [];
+  seen.noWebGl = false;
 };
 
 /** A stand-in for MapLibre's map: it keeps its sources and handlers, and fires them on asking. */
 export class FakeMap {
   readonly options: Record<string, unknown>;
   readonly sources: Record<string, { data: unknown; setData: (d: unknown) => void }> = {};
-  readonly layers: { id: string }[] = [];
+  readonly layers: { id: string; before?: string | undefined }[] = [];
+  readonly images = new Map<string, unknown>();
   readonly handlers = new Map<string, ((e: unknown) => void)[]>();
+  readonly canvas = document.createElement("canvas");
   removed = false;
+  zoom = 3;
   readonly easeTo = vi.fn<(o: unknown) => void>();
+  readonly jumpTo = vi.fn<(o: { zoom?: number }) => void>((o) => {
+    if (o.zoom !== undefined) this.zoom = o.zoom;
+  });
   readonly fitBounds = vi.fn<(b: unknown, o: unknown) => void>();
   readonly queryRenderedFeatures = vi.fn<(p: unknown, o: unknown) => unknown[]>(() => seen.hits);
   readonly dragPan = { enable: vi.fn<() => void>(), disable: vi.fn<() => void>() };
   constructor(options: Record<string, unknown>) {
+    if (seen.noWebGl) throw new Error("Failed to initialize WebGL");
     this.options = options;
-    const style = options["style"] as { sources?: Record<string, { data?: unknown }> } | undefined;
+    const style = options["style"] as
+      | { sources?: Record<string, { data?: unknown }>; layers?: { id: string }[] }
+      | undefined;
     for (const [id, source] of Object.entries(style?.sources ?? {}))
       this.addSource(id, { data: source.data });
+    for (const layer of style?.layers ?? []) this.layers.push(layer);
     seen.maps.push(this);
   }
   on(type: string, layer: string | ((e: unknown) => void), fn?: (e: unknown) => void): void {
@@ -173,12 +201,26 @@ export class FakeMap {
     const run = (typeof layer === "string" ? fn : layer) as (e: unknown) => void;
     this.handlers.set(key, [...(this.handlers.get(key) ?? []), run]);
   }
+  once(type: string, fn: (e: unknown) => void): void {
+    const run = (e: unknown): void => {
+      this.off(type, run);
+      fn(e);
+    };
+    this.on(type, run);
+  }
+  off(type: string, fn: (e: unknown) => void): void {
+    this.handlers.set(
+      type,
+      (this.handlers.get(type) ?? []).filter((f) => f !== fn),
+    );
+  }
   fire(key: string, e: unknown = {}): void {
     for (const run of this.handlers.get(key) ?? []) run(e);
   }
-  addSource(id: string, source: { data: unknown }): void {
+  addSource(id: string, source: { data?: unknown }): void {
     const own = {
       ...source,
+      data: source.data,
       setData: vi.fn<(d: unknown) => void>((d) => {
         own.data = d;
       }),
@@ -188,11 +230,32 @@ export class FakeMap {
   getSource(id: string) {
     return this.sources[id];
   }
-  addLayer(layer: { id: string }): void {
-    this.layers.push(layer);
+  removeSource(id: string): void {
+    delete this.sources[id];
+  }
+  addLayer(layer: { id: string }, before?: string): void {
+    this.layers.push({ ...layer, before });
+  }
+  getLayer(id: string) {
+    return this.layers.find((l) => l.id === id);
+  }
+  removeLayer(id: string): void {
+    this.layers.splice(
+      this.layers.findIndex((l) => l.id === id),
+      1,
+    );
+  }
+  hasImage(id: string): boolean {
+    return this.images.has(id);
+  }
+  addImage(id: string, image: unknown): void {
+    this.images.set(id, image);
+  }
+  getCanvas(): HTMLCanvasElement {
+    return this.canvas;
   }
   getZoom(): number {
-    return 3;
+    return this.zoom;
   }
   /** A point on the screen: a pixel for each degree, from the top left. */
   project([lon, lat]: [number, number]) {
@@ -206,47 +269,12 @@ export class FakeMap {
   }
 }
 
-/** A stand-in for MapLibre's marker. */
-export class FakeMarker {
-  readonly options: { element: HTMLElement; draggable: boolean };
-  at: [number, number] = [0, 0];
-  readonly handlers = new Map<string, () => void>();
-  removed = false;
-  constructor(options: { element: HTMLElement; draggable: boolean }) {
-    this.options = options;
-    seen.markers.push(this);
-  }
-  setLngLat(at: [number, number]): this {
-    this.at = at;
-    return this;
-  }
-  addTo(): this {
-    document.body.append(this.options.element);
-    return this;
-  }
-  getElement(): HTMLElement {
-    return this.options.element;
-  }
-  on(type: string, run: () => void): this {
-    this.handlers.set(type, run);
-    return this;
-  }
-  fire(type: string): void {
-    this.handlers.get(type)?.();
-  }
-  getLngLat() {
-    return { lng: -68.25, lat: -54.75 };
-  }
-  remove(): void {
-    this.removed = true;
-    this.options.element.remove();
-  }
-}
-
 /** The stand-in module, for `vi.mock("maplibre-gl", …)`. */
 export const fakeMapLibre = () => ({
   Map: FakeMap,
-  Marker: FakeMarker,
+  setWorkerUrl: (url: string): void => {
+    seen.workerUrl = url;
+  },
   LngLatBounds: class {
     readonly points: unknown[] = [];
     extend(p: unknown): this {

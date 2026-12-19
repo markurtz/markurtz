@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Placing pictures by hand and by fill: find a town, paste coordinates or a map link, copy one
- * picture's place and paste it on others, and Fill places (GPS in the file, the Timeline file,
- * the same camera's neighbors, then neighbors in time). Fill in, on the album, also works out
- * zones and times. Nothing here writes: each place goes into Changes, and each fill's results
- * into Changes as suggestions with their reasons, for the one review.
+ * Placing pictures by hand and by suggestion: find a town, paste coordinates or a map link, copy
+ * one picture's place and paste it on others, and Suggest places (GPS in the file, the Timeline
+ * file, the same camera's neighbors, then neighbors in time). Suggest places and times, on the
+ * album, also works out zones and times. Nothing here writes: each place is an unsaved edit, and
+ * each suggestion waits with its reasons to be accepted, for the one save.
  *
  * @module
  */
@@ -108,7 +108,7 @@ export const usePutPlace = () => {
     for (const c of changes) store.addChange(c);
     const cloud = pictures.filter((p) => p.where === "cloud").length;
     tell({
-      text: `${placeText(place)} for ${namedPictures(pictures)}, in Changes.`,
+      text: `${placeText(place)} for ${namedPictures(pictures)}, added to unsaved edits.`,
       ...(cloud
         ? { more: `${cloud} only in the cloud get the town alone: an exact place needs the file.` }
         : {}),
@@ -133,7 +133,7 @@ export const useFill = (): [
   const run = async (kind: "places" | "all", pictures: readonly Picture[]): Promise<void> => {
     const targets = pictures.filter((p) => p.stack);
     if (!targets.length) {
-      tell({ text: "Fill needs pictures with their files here.", tone: "problem" });
+      tell({ text: "Suggestions need pictures with their files on this Mac.", tone: "problem" });
       return;
     }
     const asked = new Set(targets.map((p) => p.id));
@@ -176,7 +176,7 @@ export const useFill = (): [
           : []),
       ];
       tell({
-        text: `${kind === "places" ? "Fill places" : "Fill in"}: ${n} ${n === 1 ? "suggestion" : "suggestions"} in Changes.`,
+        text: `${kind === "places" ? "Suggest places" : "Suggest places and times"}: ${n} ${n === 1 ? "suggestion" : "suggestions"} to review.`,
         ...(more.length ? { more: more.join(" ") } : {}),
       });
     } catch (error) {
@@ -188,7 +188,7 @@ export const useFill = (): [
   return [run, busy];
 };
 
-/** Fill in, for the album: places, zones and times for every picture with files here. */
+/** Suggest places and times, for the album: for every picture with files here. */
 export const FillIn = () => {
   const media = useMedia();
   const [run, busy] = useFill();
@@ -198,17 +198,17 @@ export const FillIn = () => {
       type="button"
       className="btn btn--sm"
       disabled={busy || !pictures.some((p) => p.stack)}
-      title="Places, zones and times, in rounds until nothing changes: each a suggestion"
+      title="Finds a place and time zone for pictures missing them, from GPS, your location history and nearby pictures. You review each suggestion."
       onClick={() => void run("all", pictures)}
     >
-      {busy ? "Filling in…" : "Fill in"}
+      {busy ? "Suggesting…" : "Suggest places and times"}
     </button>
   );
 };
 
 /**
  * The place tools for some pictures: find a town, paste a point, copy and paste a place, and
- * Fill places.
+ * Suggest places.
  */
 export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => {
   const { pictures } = props;
@@ -272,7 +272,7 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
             disabled={none}
             onClick={() => put(pictures, found)}
           >
-            Put {namedPictures(pictures)} here
+            Place {namedPictures(pictures)} here
           </button>
         </p>
       )}
@@ -281,7 +281,7 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
           type="button"
           className="btn btn--sm btn--ghost"
           disabled={!own}
-          title={own ? `Copy ${placeText(own)}` : "The first picture picked has no place"}
+          title={own ? `Copy ${placeText(own)}` : "The first picture selected has no place"}
           onClick={() => {
             copy(own);
             void navigator.clipboard
@@ -304,10 +304,10 @@ export const PlaceTools = (props: { readonly pictures: readonly Picture[] }) => 
           type="button"
           className="btn btn--sm"
           disabled={filling || none}
-          title="From GPS in the file, the Timeline file, the same camera's neighbors, then neighbors in time"
+          title="From GPS in the file, your location history, the same camera's pictures, then pictures near in time. You review each suggestion."
           onClick={() => void fillRun("places", pictures)}
         >
-          {filling ? "Filling…" : "Fill places"}
+          {filling ? "Suggesting…" : "Suggest places"}
         </button>
       </div>
     </div>
