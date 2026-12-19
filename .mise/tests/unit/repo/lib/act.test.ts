@@ -63,6 +63,10 @@ const repo = (): string => {
 };
 
 /** Stands in for the egress proxy where a test isn't about it. */
+/** git as it runs, but a tag fails: a git step that stops the staging. */
+const refuse: Run = (cmd, args, opts) =>
+  args[0] === "tag" ? { status: 128, stdout: "fatal: nope" } : shell(cmd, args, opts);
+
 const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 
 /** A Run that stands in for docker and act and runs git for real; records every call. */
@@ -224,8 +228,6 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
     expect(() =>
       prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/gone.ts"] })), shell),
     ).toThrow("pull_request.src: touches src/gone.ts, which the repo no longer has");
-    const refuse: Run = (cmd, args, opts) =>
-      args[0] === "tag" ? { status: 128, stdout: "fatal: nope" } : shell(cmd, args, opts);
     const other = join(tempDir(), "repo");
     expect(() => stage(repo(), other, refuse)).toThrow(
       `git tag act-base failed in ${other} (exit 128) fatal: nope`,

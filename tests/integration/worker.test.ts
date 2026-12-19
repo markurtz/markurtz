@@ -16,12 +16,12 @@ let portal: Portal;
 
 beforeAll(async () => {
   portal = await startPortal(`${BUILD_ROOT}/launch`);
+  const p6 = GALLERY.photos.find((p) => p.id === "p6");
+  const clip = { ...p6, file: "clip.mov", film: { copies: [1080], duration: "0:05" } };
   const films = {
     ...GALLERY,
     id: "films",
-    photos: GALLERY.photos.map((p) =>
-      p.id === "p6" ? { ...p, file: "clip.mov", film: { copies: [1080], duration: "0:05" } } : p,
-    ),
+    photos: GALLERY.photos.map((p) => (p.id === "p6" ? clip : p)),
   };
   const files = {
     ...sampleFiles(),

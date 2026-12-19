@@ -15,7 +15,7 @@ describe("setup-node", { tags: ["sanity"] }, () => {
   });
 
   test("a request no test answered fails, so nothing reaches the real network", async () => {
-    await expect(fetch("https://example.test/unanswered")).rejects.toThrow();
+    await expect(fetch("https://example.test/unanswered")).rejects.toThrow(/./u);
   });
 
   test("git has the test identity", () => {

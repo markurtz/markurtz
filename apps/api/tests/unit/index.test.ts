@@ -778,8 +778,8 @@ describe("films", { tags: ["sanity"] }, () => {
     }
     for (const range of ["bytes=5-2", "bytes=0-1, 4-5"]) {
       // oxlint-disable-next-line no-await-in-loop -- one at a time
-      const odd = await ask(range);
-      expect([odd.status, await odd.text()]).toEqual([200, "0123456789"]);
+      const odd = await ask(range).then(async (r) => [r.status, await r.text()]);
+      expect(odd).toEqual([200, "0123456789"]);
     }
     // HEAD with a range says what a GET would send, and reads no body.
     const get = vi.spyOn(env.PHOTOS, "get");

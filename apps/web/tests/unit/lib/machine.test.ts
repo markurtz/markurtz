@@ -34,6 +34,10 @@ const xml = (text: string): Document => {
   return doc;
 };
 
+/** The Cache-Control header `_headers` gives one path. */
+const cacheOf = (path: string): string | undefined =>
+  headersFor(headers(false), path).get("cache-control");
+
 describe("machine files", { tags: ["sanity"] }, () => {
   test("a preview build (dev.markurtz.com or a pull request) lists no pages in its sitemap", () => {
     expect(xml(sitemap(true)).querySelectorAll("url")).toHaveLength(0);
@@ -170,12 +174,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
   });
 
   test("_headers lets the hash-named files in _astro/ be kept for a year, and nothing else", () => {
-    const sent = (path: string): string | undefined =>
-      headersFor(headers(false), path).get("cache-control");
-    expect(sent(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
+    expect(cacheOf(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
     expect(IMMUTABLE).toBe("public, max-age=31536000, immutable");
     for (const path of ["/", "/studio/", "/robots.txt", "/favicon.svg"])
-      expect(sent(path), path).toBeUndefined();
+      expect({ path, cache: cacheOf(path) }).toEqual({ path, cache: undefined });
   });
 
   test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {
