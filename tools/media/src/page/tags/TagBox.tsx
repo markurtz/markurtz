@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useId, useMemo, useState } from "react";
-import { answer, api, type Picture } from "../api.ts";
+import { type KeyboardEvent, useCallback, useId, useMemo, useState } from "react";
+import { answer, api, type Change, type Picture } from "../api.ts";
 import { useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import {
   allHave,
+  cancelOut,
   GROUP_NAMES,
   leafOf,
   partsOf,
@@ -47,6 +48,25 @@ export const useKnownTags = (wanted: boolean): string[] => {
 };
 
 /** Some pictures as they will be once the tag changes collected so far are written. */
+/**
+ * Collects a tag change: one that undoes a collected one on some pictures cancels it there
+ * instead of piling up a put-on and a take-off.
+ */
+export const useAddTags = (): ((made: Change | undefined) => void) => {
+  const [, store] = useStore((s) => s.changes);
+  return useCallback(
+    (made: Change | undefined) => {
+      if (!made) return;
+      const out = cancelOut(store.get().changes, made);
+      for (const c of out.smaller)
+        if (c.targets.length) store.replaceChange(c);
+        else store.dropChange(c.id);
+      if (out.made) store.addChange(out.made);
+    },
+    [store],
+  );
+};
+
 export const useTagged = (pictures: readonly Picture[]): readonly Picture[] => {
   const [changes] = useStore((s) => s.changes);
   return useMemo(() => withTags(pictures, changes), [pictures, changes]);
@@ -65,7 +85,7 @@ export const TagBox = (props: {
   readonly pictures: readonly Picture[];
   readonly palette?: boolean;
 }) => {
-  const [, store] = useStore((s) => s.album);
+  const addTags = useAddTags();
   const pictures = useTagged(props.pictures);
   const [recent, session] = useSession((s) => s.recent);
   const [palette] = useSession((s) => s.palette);
@@ -82,8 +102,7 @@ export const TagBox = (props: {
       session.setPalette([...palette.filter((t) => !remove.includes(t)), ...add]);
       return;
     }
-    const made = tagChange(pictures, add, remove);
-    if (made) store.addChange(made);
+    addTags(tagChange(pictures, add, remove));
     session.used(add);
   };
   const pick = (tag: string): void => {

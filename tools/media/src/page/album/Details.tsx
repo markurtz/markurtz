@@ -11,7 +11,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { type Album, answer, api } from "../api.ts";
+import { type Album, answer, api, useMode } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Section } from "../shared/Section.tsx";
@@ -131,8 +131,10 @@ export const Details = ({ album }: { readonly album: Album }) => {
 export const Links = ({ album }: { readonly album: Album }) => {
   const { tell } = useShell();
   const path = album.id;
+  // Keyed by host too, so one host's signed links never show while the other's are read.
+  const dev = useMode().data?.dev === true;
   const links = useQuery({
-    queryKey: ["links", path],
+    queryKey: ["links", path, dev],
     queryFn: () => answer(api.links.$get({ query: { path } })),
   });
   const [download, setDownload] = useState(false);
@@ -283,9 +285,13 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
                     <Listed title="Stray files" items={strays} tone="warn" />
                   </>
                 ),
-                label: deletes ? `Delete ${strays.length} strays` : "Done",
-                danger: deletes,
-                done: deletes ? "Strays deleted" : "Host checked",
+                ...(deletes
+                  ? {
+                      label: `Delete ${strays.length} strays`,
+                      danger: true,
+                      done: "Strays deleted",
+                    }
+                  : {}),
               };
             })
           }
@@ -308,8 +314,7 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
                   ) : (
                     <p>Its record has its previews, pins and licenses.</p>
                   ),
-                  label: lines.length ? "Fill them in" : "Done",
-                  done: "Record filled in",
+                  ...(lines.length ? { label: "Fill them in", done: "Record filled in" } : {}),
                 };
               })
             }

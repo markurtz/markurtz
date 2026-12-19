@@ -71,6 +71,8 @@ export interface Standings {
   readonly absent: readonly Absent[];
   /** What keeps a place from being worked out, such as an item with no record. */
   readonly problems: readonly string[];
+  /** The places worked out, each its item's path, as {@link Absent} names them. */
+  readonly places: readonly string[];
 }
 
 /** The most urgent of a file's standings. */
@@ -157,17 +159,26 @@ const withItem = (
       absent.push({ to, name: (s.before as RecordFile).name });
       continue;
     }
-    if (s.outcome === "same" || s.outcome === "repaired") {
+    if (s.outcome === "same") {
       files.set(u.file, standing(to, record.draft || s.before?.draft ? "draft" : "public"));
       continue;
     }
+    // The same pixels with new details (a caption, a tag) go up again: a change for Sync, held
+    // back by what holds back any file, such as a person named with no release.
     const why = blockers(u, s.n, s.before);
     if (why.length) files.set(u.file, standing(to, "blocked", why));
     else if (s.outcome === "new") files.set(u.file, standing(to, "ready"));
-    else files.set(u.file, standing(to, "changed", [s.outcome]));
+    else
+      files.set(
+        u.file,
+        standing(to, "changed", [s.outcome === "repaired" ? "details changed" : s.outcome]),
+      );
   }
   return { files, absent };
 };
+
+/** A set that has everything: what the host holds isn't read for standings. */
+const EVERY: ReadonlySet<string> = { has: () => true } as unknown as ReadonlySet<string>;
 
 /** Where files stand with a client gallery. */
 const withGallery = (
@@ -194,14 +205,14 @@ const withGallery = (
   }
   const here = new Set(uploads.flatMap((u) => [u.fingerprint, u.name]));
   const absent: Absent[] = [];
-  for (const s of galleryDiff(going, gallery, new Set()))
+  // As if every copy were hosted: only the photos themselves are compared, so a rename shows.
+  for (const s of galleryDiff(going, gallery, EVERY))
     if (!s.upload) {
       // A photo the rule now leaves out is deselected, not missing.
       const was = s.before as Photo;
       if (!here.has(was.file) && !(was.fp && here.has(was.fp))) absent.push({ to, name: was.file });
     } else if (s.outcome === "new") files.set(s.upload.file, standing(to, "ready"));
-    else if (s.outcome === "repaired" || s.outcome === "same")
-      files.set(s.upload.file, standing(to, "client"));
+    else if (s.outcome === "same") files.set(s.upload.file, standing(to, "client"));
     else files.set(s.upload.file, standing(to, "changed", [s.outcome]));
   return { files, absent };
 };
@@ -226,6 +237,7 @@ export const standingsOf = async (
       : [{ item: matched, skip: [] }];
   const files: Record<string, Standing[]> = {};
   const absent: Absent[] = [];
+  const worked: string[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
     // A file on the place's skip list never goes there, so it has no standing with it.
@@ -250,6 +262,7 @@ export const standingsOf = async (
     }
     for (const [file, st] of got.files) files[file] = [...(files[file] ?? []), st];
     absent.push(...got.absent);
+    worked.push(item.path);
   }
-  return { files, absent, problems };
+  return { files, absent, problems, places: worked };
 };

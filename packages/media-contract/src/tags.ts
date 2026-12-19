@@ -67,8 +67,11 @@ export const publicPaths = (paths: readonly string[] | undefined): string[] => [
   ...new Set((paths ?? []).map(publicPath).filter(Boolean)),
 ];
 
-/** Whether a Who tag names a pet, under Who's Pets branch, which needs no model release. */
-export const isPet = (path: string): boolean => tagTop(path).toLowerCase() === "pets";
+/**
+ * Whether a Who tag names a pet, under Who's Pets branch, which needs no model release. Levels
+ * that only organize Lightroom's tree don't count: `[Animals]|Pets|Rex` is a pet.
+ */
+export const isPet = (path: string): boolean => tagTop(publicPath(path)).toLowerCase() === "pets";
 
 /** Model release statuses, as IPTC names them. */
 export const RELEASES = ["unlimited", "limited", "not needed", "none"] as const;
@@ -95,4 +98,4 @@ export const unreleased = (file: {
 }): string[] =>
   file.release && RELEASED.has(file.release)
     ? []
-    : (file.tags?.who ?? []).filter((path) => !isPet(path));
+    : (file.tags?.who ?? []).filter((path) => publicPath(path) !== "" && !isPet(path));

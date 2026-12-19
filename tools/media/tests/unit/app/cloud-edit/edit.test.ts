@@ -176,6 +176,13 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     ).toThrow("alt needs the picture's own file");
     expect(factText(undefined)).toBe("");
     expect(factText(["a", "b"])).toBe("a; b");
+    // Lightroom's organizing levels stay out of the record, as Sync leaves them out.
+    expect(
+      applyChanges({ who: [] } as never, [
+        edit([], { add: ["who|[People]|Family|Ana", "who|[Unsorted]"] }),
+        edit([], { set: { scene: ["[Places]|Beach"] } }),
+      ]),
+    ).toMatchObject({ who: ["Family|Ana"], scene: ["Beach"] });
   });
 
   test("makes a record file and a gallery photo from facts", () => {
@@ -387,8 +394,11 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       "-XMP-photoshop:City",
       "-XMP-lr:HierarchicalSubject",
       "-ExifIFD:DateTimeOriginal",
+      "-XMP-xmpRights:WebStatement",
     );
     expect(stamped).toMatchObject({
+      // The licence goes in as its address, as a sync writes it.
+      "XMP-xmpRights:WebStatement": "https://creativecommons.org/licenses/by-nc/4.0/",
       "XMP-dc:Title": "Fur seal",
       "XMP-photoshop:City": "Puerto Williams",
       "XMP-lr:HierarchicalSubject": ["What|Animals|Seal", "What|Animals|Penguin"],
@@ -474,6 +484,28 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(
       tagsOf(join(media, filmFile(`${ANT}/03`, now.version, 1080)), "-XMP-dc:Title"),
     ).toMatchObject({ "XMP-dc:Title": "Ice" });
+    // Stopped once the film's copy is up but before its poster moved: the record keeps the
+    // version whose poster is there.
+    const stop = new AbortController();
+    const host = localStorage(media);
+    const halting: CloudPlace = {
+      ...place,
+      media: () => ({
+        ...host,
+        bytes: (key: string) => host.bytes(key),
+        put: async (...args: Parameters<typeof host.put>) => {
+          await host.put(...args);
+          stop.abort();
+        },
+      }),
+    };
+    const floe = await planCloud(ANT, [edit(["3"], { set: { title: "Floe" } })], place);
+    const cut = await writeCloud(floe, halting, { signal: stop.signal });
+    expect(cut).toMatchObject({ stamped: 1, unstamped: ["3"] });
+    expect(cut.failed).toEqual([
+      `${posterFile(`${ANT}/03`, now.version)}: stopped before it was moved`,
+    ]);
+    expect(readRecord(ANT)?.files[1]).toMatchObject({ title: "Floe", version: now.version });
   });
 
   test("refuses to write over a record changed while its copies were stamped", async () => {

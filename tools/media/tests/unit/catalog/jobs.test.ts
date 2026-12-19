@@ -180,14 +180,18 @@ describe("catalog new", { tags: ["sanity"] }, () => {
 
   test("makes a draft project, and records for items written by hand", async () => {
     const dry = await newItem(
-      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"] },
+      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"], type: "woodworking" },
       { dryRun: true },
     );
-    expect(dry).toMatchObject({ made: false, facts: { title: "Desk", tags: ["furniture"] } });
+    expect(dry).toMatchObject({
+      made: false,
+      facts: { title: "Desk", tags: ["furniture"], type: "woodworking" },
+    });
     const made = await newItem({
       kind: "project",
       name: "lab/projects/desk",
       title: "Desk",
+      type: "woodworking",
       draft: true,
     });
     expect(made).toMatchObject({ path: "lab/projects/desk", draft: true, made: true });
@@ -195,6 +199,8 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       /^---\norder: \d+\ntitle: Desk\ndesc: "\[confirm desc\]"/,
     );
     expect(content(site, "projects/desk.md")).toContain("---\n\n[confirm what I built and how]\n");
+    // The site sorts projects by type: a new one has one the labels file allows.
+    expect(content(site, "projects/desk.md")).toMatch(/^type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
       draft: true,
       runs: [{ command: "media app: new", notes: ["made as a draft"] }],
@@ -219,6 +225,9 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       [{ kind: "album", name: "x" }, "a new album needs the folder its files are in"],
       [{ kind: "talk", name: "ai-reality-check", tags: ["x"] }, "tags are given for projects"],
       [{ kind: "project", name: "x", tags: ["nope"] }, 'unknown project tag "nope"'],
+      [{ kind: "project", name: "x" }, "a new project needs its type: woodworking, "],
+      [{ kind: "project", name: "x", type: "knitting" }, '"knitting" isn\'t a project type'],
+      [{ kind: "recipe", name: "chili", type: "woodworking" }, "a type is given for projects"],
       [{ kind: "album", from: "/no/such/folder" }, "no such"],
     ];
     await Promise.all(cases.map(([input, message]) => refused(newItem(input), message)));
@@ -366,6 +375,39 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
     expect(record(ANT)).not.toHaveProperty("draft");
     expect(record(ANT).runs).toHaveLength(5);
   });
+
+  test("puts nothing live that names someone with no release, or has no alt text", () => {
+    antarctica();
+    switchItem(ANT, true, [3]);
+    const named = record(ANT);
+    Object.assign(named.files.find((f) => f["n"] === 3) as Record<string, unknown>, {
+      tags: { who: ["Ana Diaz"] },
+      release: "none",
+    });
+    const unsigned = putRecord(site, ANT, named);
+    expect(refusal(() => switchItem(ANT, false, [3], { dryRun: true }))).toBe(
+      "file 03 names Ana Diaz with no model release: set the release, or keep it a draft",
+    );
+    // A whole item going live checks the files that go with it, not those kept drafts.
+    switchItem(ANT, true);
+    switchItem(ANT, false);
+    switchItem(ANT, true);
+    const live = record(ANT);
+    for (const f of live.files) delete f["draft"];
+    putRecord(site, ANT, live);
+    expect(refusal(() => switchItem(ANT, false))).toContain("file 03 names Ana Diaz");
+    expect(readFileSync(unsigned, "utf8")).toMatch(/^draft: true$/m);
+    const altless = record(ANT);
+    const third = altless.files.find((f) => f["n"] === 3) as Record<string, unknown>;
+    delete third["alt"];
+    Object.assign(third, { tags: {}, draft: true });
+    putRecord(site, ANT, altless);
+    expect(refusal(() => switchItem(ANT, false, [3]))).toBe(
+      `${ANT} can't go live: IMG_0003.jpg: every picture that is not a draft needs its alt`,
+    );
+    // A file already live is no reason to refuse another.
+    switchItem(ANT, false, [1]);
+  });
 });
 
 describe("catalog history", { tags: ["sanity"] }, () => {
@@ -451,6 +493,14 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       "file 04 names Ana with no model release",
     );
     expect(record(ANT).files[3]).not.toHaveProperty("tags");
+    // A pet renamed or merged into a person is refused too, on a page that is live.
+    setItem(ANT, { numbers: [4], tags: "who|Pets|Bo" });
+    const named = `${ANT} file 04 would name Bo with no model release`;
+    expect(refusal(() => renameTag("who|Pets|Bo", "who|Family|Bo"))).toContain(named);
+    expect(refusal(() => renameTag("who|Pets", "who|Family", { dryRun: true }))).toContain(named);
+    setItem(ANT, { numbers: [3], tags: "who|Family|Bo" });
+    expect(refusal(() => mergeTags(["who|Pets|Bo"], "who|Family|Bo"))).toContain(named);
+    expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
   });
 
   test("renames a level of a path, and every path under it", () => {

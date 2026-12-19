@@ -67,6 +67,11 @@ export interface AppContext {
   readonly pickFolders?: () => Promise<string[]>;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
+  /**
+   * The .env the old folder settings move from, while they may still wait to (a drive unplugged
+   * at the first launch); none when MEDIA_LOCAL names the settings.
+   */
+  readonly envFile?: string;
   /** Hears the local settings change, to watch their folders. */
   readonly onLocal?: (local: Local) => void;
   /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
@@ -170,10 +175,18 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
+/** Headers every answer carries, the page's too. */
+export const SAFE_HEADERS: Readonly<Record<string, string>> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
 /** Lets in only this machine's browser, holding this launch's key. */
 const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
+    for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The media app answers only at 127.0.0.1.", 403);
@@ -189,14 +202,11 @@ const guard =
     }
     if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
       return c.text("Open the address the media app printed when it started.", 403);
-    // SameSite ignores ports, so another page on this machine would send the cookie too: the API
-    // answers only the app's own page (or an address typed in).
-    if (c.req.path.startsWith("/api/") && !ownPage(c.req.header(), ctx.port))
+    // SameSite ignores ports, so another page on this machine would send the cookie too: the app
+    // (its API and the page's own files alike) answers only its own page, or an address typed in.
+    if (!ownPage(c.req.header(), ctx.port))
       return c.text("Only the media app's own page can call it.", 403);
     await next();
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header("X-Frame-Options", "DENY");
-    c.header("Referrer-Policy", "no-referrer");
     return undefined;
   };
 
@@ -298,6 +308,8 @@ export const appOf = (ctx: AppContext) =>
     .all("*", (c) => {
       const { page } = ctx;
       if (!page || !c.env?.incoming) return c.text("Not found", 404);
+      for (const [name, value] of Object.entries(SAFE_HEADERS))
+        c.env.outgoing.setHeader(name, value);
       page(c.env.incoming, c.env.outgoing, () => {
         c.env.outgoing.writeHead(404).end("Not found");
       });

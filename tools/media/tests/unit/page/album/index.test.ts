@@ -17,6 +17,10 @@ beforeEach(() => {
   Object.assign(navigator, { clipboard: { writeText: vi.fn<(t: string) => Promise<void>>() } });
 });
 
+/** How many previewed jobs the page has run. */
+const runs = (calls: readonly { path: string }[]): number =>
+  calls.filter((c) => c.path.endsWith("/run")).length;
+
 /** The album column. */
 const column = (): HTMLElement => screen.getByRole("navigation", { name: "Album" });
 
@@ -179,9 +183,20 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
       target: { value: "project" },
     });
     expect(within(dialog).getByText("Shown at /lab/projects/cave")).toBeTruthy();
+    // A project needs its type before it can be looked at.
+    const look = within(dialog).getByRole("button", { name: "Look first" }) as HTMLButtonElement;
+    expect(look.disabled).toBe(true);
+    expect(await within(dialog).findByRole("option", { name: "electronics" })).toBeTruthy();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Type" }), {
+      target: { value: "electronics" },
+    });
+    expect(look.disabled).toBe(false);
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Kind" }), {
       target: { value: "album" },
     });
+    // An album's facts come from its folder: none, no look.
+    expect(look.disabled).toBe(true);
+    expect(within(dialog).getByText("Add the folder its pictures are in.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add folder…" }));
     expect(await within(dialog).findByText("new")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add folder…" }));
@@ -215,13 +230,17 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(within(gallery).getByRole("button", { name: "Add folder…" }));
     fireEvent.click(await within(gallery).findByRole("button", { name: "Take new off" }));
-    fireEvent.click(within(gallery).getByRole("button", { name: "Look first" }));
-    expect(
-      await within(gallery).findByText(
-        "Makes studio/albums/lee. Add a folder to it to send its pictures.",
-      ),
-    ).toBeTruthy();
-    expect(sent("/albums/new")).toEqual({ kind: "gallery", title: "Lee", folders: [] });
+    const lookAt = within(gallery).getByRole("button", { name: "Look first" }) as HTMLButtonElement;
+    expect(lookAt.disabled).toBe(true);
+    fireEvent.click(within(gallery).getByRole("button", { name: "Add folder…" }));
+    await waitFor(() => expect(lookAt.disabled).toBe(false));
+    fireEvent.click(lookAt);
+    expect(await within(gallery).findByText("Makes studio/clients/lee, fed by new.")).toBeTruthy();
+    expect(sent("/albums/new")).toEqual({
+      kind: "gallery",
+      title: "Lee",
+      folders: [{ path: "/pics/new" }],
+    });
   });
 
   test("lists an item nothing has been sent for, with nothing to rename, switch or delete", async () => {
@@ -377,7 +396,11 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.click(within(column()).getByRole("button", { name: "Check the host" }));
     expect(await within(column()).findByText("1 files missing on R2.")).toBeTruthy();
     expect(within(column()).getByText("no git")).toBeTruthy();
+    // Done puts it away: with nothing to delete, nothing runs.
+    const before = runs(win.calls);
     fireEvent.click(within(column()).getByRole("button", { name: "Done" }));
+    expect(within(column()).queryByText("1 files missing on R2.")).toBeNull();
+    expect(runs(win.calls)).toBe(before);
     win.routes["POST /hosts/check"] = () => [
       200,
       { id: "c9", title: "Check", dev: false, check: { host: "R2", missing: [], strays: ["s"] } },
@@ -399,6 +422,7 @@ describe("the album", { tags: ["smoke"] }, () => {
       await within(column()).findByText("Its record has its previews, pins and licenses."),
     ).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Done" }));
+    expect(runs(win.calls)).toBe(before + 2);
     win.routes["POST /hosts/fill"] = () => [400, { error: "no host" }];
     fireEvent.click(within(column()).getByRole("button", { name: "Fill in the record" }));
     expect(await within(column()).findByText("no host")).toBeTruthy();

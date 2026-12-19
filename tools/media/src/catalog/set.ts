@@ -16,6 +16,7 @@ import {
   SLUG,
   TAG_GROUPS,
   itemPath,
+  recordSchema,
   type MediaRecord,
   type RecordFile,
   type TagGroup,
@@ -260,6 +261,29 @@ export const switchItem = (
     ? { ...record, files: eachFile(record, numbers, flip) }
     : flip(record);
   const note = `${numbers.length ? which(numbers) : "the item"} ${state}`;
+  if (!draft) {
+    // Going live is checked as a sync checks it: no named person with no release, and every
+    // picture a page shows has its alt text (the record's own check says which).
+    const wasLive = new Set(
+      record.draft ? [] : record.files.filter((f) => !f.draft).map((f) => f.n),
+    );
+    const going = next.draft ? [] : next.files.filter((f) => !f.draft && !wasLive.has(f.n));
+    const unsigned = going.filter((f) => unreleased(f).length);
+    if (unsigned.length)
+      throw new InputError(
+        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release, or keep it a draft`,
+      );
+    const checked = recordSchema.safeParse(next);
+    if (!checked.success)
+      throw new InputError(
+        `${item.path} can't go live: ${checked.error.issues
+          .map((i) => {
+            const at = i.path[0] === "files" ? next.files[i.path[1] as number] : undefined;
+            return at ? `${at.name}: ${i.message}` : i.message;
+          })
+          .join("; ")}`,
+      );
+  }
   if (job.dryRun === true) return { path: item.path, notes: [note], written: false };
   writeRecord(item.path, withRun(next, byOf(job, state), [note]));
   return { path: item.path, notes: [note], written: true };

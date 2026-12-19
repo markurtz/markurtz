@@ -38,6 +38,13 @@ import {
 const tool = new ExifTool();
 afterAll(() => tool.close());
 const gazetteer = new Gazetteer(tool);
+/** A Timeline's zone for a whole day of December 2024. */
+const day = (d0: number, minutes: number) => ({
+  from: Date.UTC(2024, 11, d0),
+  to: Date.UTC(2024, 11, d0 + 1) - 1,
+  minutes,
+});
+
 const TRACK = { points: parseGpx(readFileSync(join(FIXTURES, "track.gpx"), "utf8")), zones: [] };
 const options = (more: Partial<FixOptions> = {}): FixOptions => ({
   only: new Set(FIX_KINDS),
@@ -410,9 +417,15 @@ describe("rounds", { tags: ["sanity"] }, () => {
 
   test("a zone from the Timeline's offsets, and clocks set by a pair of photos", async () => {
     const d = scratch();
+    // Years of spans: only those near the picture's day are tried, the earliest that holds wins.
     const timeline = {
       points: [],
-      zones: [{ from: Date.UTC(2024, 11, 24, 12), to: Date.UTC(2024, 11, 24, 14), minutes: -180 }],
+      zones: [
+        day(1, 60),
+        { from: Date.UTC(2024, 11, 24, 12), to: Date.UTC(2024, 11, 24, 14), minutes: -180 },
+        day(26, 0),
+        day(28, 540),
+      ],
     };
     const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));
     expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
@@ -444,7 +457,7 @@ describe("rounds", { tags: ["sanity"] }, () => {
     ).rejects.toThrow(InputError);
   });
 
-  test("a time zone that changes in the night settles over more rounds", async () => {
+  test("a time zone that changes in the night is read at the picture's moment", async () => {
     const d = scratch();
     const newYork = {
       "GPS:GPSLatitude": 40.7128,
@@ -463,7 +476,27 @@ describe("rounds", { tags: ["sanity"] }, () => {
       zone: "-04:00",
       taken: "2024-03-10 03:30:00",
     });
-    expect(plan.rounds).toBe(3);
+    // The moment is known, so its zone is right the first time: one round sets it, one finds
+    // nothing more.
+    expect(plan.rounds).toBe(2);
+  });
+
+  test("in the hour a fall-back repeats, a place's zone is the one at the picture's moment", async () => {
+    const d = scratch();
+    // 06:30 UTC on 3 November 2024 is 01:30 in New York the second time, under -05:00.
+    const f = await picture(d, "fall.jpg", {
+      ...time("2024:11:03 06:30:00"),
+      "ExifIFD:OffsetTimeOriginal": "+00:00",
+      "GPS:GPSLatitude": 40.7128,
+      "GPS:GPSLatitudeRef": "N",
+      "GPS:GPSLongitude": 74.006,
+      "GPS:GPSLongitudeRef": "W",
+    });
+    const plan = await fix([f], { rezone: true });
+    expect(changesOf(plan, "fall.jpg")).toMatchObject({
+      zone: "-05:00",
+      taken: "2024-11-03 01:30:00",
+    });
   });
 
   test("a value coming back is a conflict, and rounds that never settle stop", async () => {

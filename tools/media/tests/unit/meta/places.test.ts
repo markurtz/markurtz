@@ -43,6 +43,11 @@ describe("places", { tags: ["sanity"] }, () => {
     const b = { lat: -54.808, lon: -68.304, at: T0 + 90 * MIN };
     expect(trackAt([a, b], T0 + 45 * MIN)).toBeUndefined();
     expect(trackAt([a, { ...a }, { ...b, at: T0 + MIN }], T0)).toEqual(a);
+    // A stay, its start and end at one place hours apart, holds every time between.
+    expect(trackAt([a, { ...a, at: T0 + 180 * MIN }], T0 + 90 * MIN)).toEqual({
+      lat: a.lat,
+      lon: a.lon,
+    });
   });
 
   test("distances", () => {

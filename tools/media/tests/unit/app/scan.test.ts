@@ -3,7 +3,7 @@
 
 // A folder as the app shows it: stacks across its subfolders, and where each stands with the items
 // and galleries it goes to. On a scratch copy of the site, with a local host and client bucket.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
@@ -102,6 +102,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["c.jpg", "11", "#333333"],
       ["g.jpg", "12", "#444444"],
       ["k.jpg", "17", "#aaaaaa"],
+      ["m.jpg", "18", "#cccccc"],
     ] as const)
       // oxlint-disable-next-line no-await-in-loop -- a few pictures, in turn
       await photo(d, name, good(`2024:12:28 ${when}:00:00`), { color });
@@ -136,13 +137,17 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
         color: "#888888",
       },
     );
-    // Re-edited to name someone with no release: it can't go until there is one.
+    // The same pixels, now naming someone with no release: it can't go until there is one.
     await photo(
       d,
       "k.jpg",
       good("2024:12:28 17:00:00", { "XMP-lr:HierarchicalSubject": "who|Sam" }),
-      { color: "#bbbbbb" },
+      { color: "#aaaaaa" },
     );
+    // The same pixels with a new caption: Sync sends its details again.
+    await photo(d, "m.jpg", good("2024:12:28 18:00:00", { "XMP-dc:Description": "Ice at dawn" }), {
+      color: "#cccccc",
+    });
     mkdirSync(join(root, "originals"));
     raw(join(root, "originals"), "IMG_9.CR3", {
       "ExifIFD:DateTimeOriginal": "2024:12:29 08:00:00",
@@ -160,6 +165,7 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
       "f.jpg": ["blocked"],
       "h.jpg": ["blocked"],
       "k.jpg": ["blocked"],
+      "m.jpg": ["changed"],
       "originals/IMG_9.CR3": [],
       "notes.pdf": [],
     });
@@ -175,6 +181,9 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(view.stacks.find((s) => s.id.endsWith("b.jpg"))?.standings[0]?.why).toEqual([
       "re-edited",
     ]);
+    expect(view.stacks.find((s) => s.id.endsWith("m.jpg"))?.standings[0]?.why).toEqual([
+      "details changed",
+    ]);
     expect(view.absent).toEqual([{ to: ANT, name: "g.jpg" }]);
     expect(view.stacks.find((x) => x.id.endsWith("IMG_9.CR3"))?.alone).toBe("a RAW with no export");
 
@@ -186,6 +195,26 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(statuses(await scanFolder(scanner(), root, [root], {}, routes))["a.jpg"]).toEqual([
       "draft",
     ]);
+  });
+
+  test("folders going to one album with rules of their own miss only what none of them has", async () => {
+    const root = scratch();
+    const [one, two] = [join(root, "one"), join(root, "two")];
+    mkdirSync(one);
+    mkdirSync(two);
+    await photo(one, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(two, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    await photo(two, "gone.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
+    await syncNow([one, two], { to: ANT });
+    rmSync(join(two, "gone.jpg"));
+    const routes: Routes = (dir) =>
+      dir === one
+        ? [{ item: ANT, skip: ["other.jpg"] }]
+        : dir === two
+          ? [{ item: ANT, skip: [] }]
+          : [];
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    expect(view.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
   });
 
   test("with a client gallery, by its gallery.json", async () => {
@@ -222,6 +251,14 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(view.stacks.find((x) => x.id.endsWith("p7.jpg"))?.standings[0]?.why).toEqual([
       "it has no capture time; set one first",
     ]);
+    // A photo renamed in the folder is a change for Sync, not up to date.
+    renameSync(join(d, "p1.jpg"), join(d, "party-1.jpg"));
+    const renamed = await scanFolder(scanner(galleryReader(false)), d, [d], {}, routes);
+    expect(renamed.stacks.find((x) => x.id.endsWith("party-1.jpg"))?.standings[0]).toEqual({
+      to: LEE,
+      status: "changed",
+      why: ["renamed"],
+    });
   });
 
   test("tell what keeps them from being worked out", async () => {

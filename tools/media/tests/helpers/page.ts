@@ -9,8 +9,8 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
-import { createElement, type ReactElement } from "react";
+import { act, cleanup, render } from "@testing-library/react";
+import { createElement, type ReactElement, StrictMode } from "react";
 import { vi } from "vitest";
 import type { Album, AlbumMedia, AlbumRow, Change, Picture } from "../../src/app/albums/types.ts";
 import type { JobView, News } from "../../src/app/jobs.ts";
@@ -300,6 +300,31 @@ export const testStore = (album?: string): Store => {
 export const showWith = (store: Store, page: ReactElement): ReturnType<typeof render> =>
   show(createElement(StoreProvider, { store }, page));
 
+/** A reply's body as plain text, not JSON: what a refused request or a proxy answers. */
+export class Plain {
+  readonly text: string;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+/** Size reports held back until {@link releaseResizes}, as a browser sends them after layout. */
+let held: (() => void)[] | undefined;
+
+/** From now until the test ends, an element's size is reported only on {@link releaseResizes}. */
+export const holdResizes = (): void => {
+  held = [];
+};
+
+/** Reports the sizes held back, as the browser would once it has laid the page out. */
+export const releaseResizes = (): void => {
+  const now = held ?? [];
+  held = [];
+  act(() => {
+    for (const report of now) report();
+  });
+};
+
 /** A dialog opened, as jsdom can't. */
 function showModal(this: HTMLDialogElement): void {
   this.open = true;
@@ -323,6 +348,8 @@ export const fakeBrowser = (routes: Routes): Call[] => {
     calls.push(call);
     const route = routes[`${call.method} ${call.path}`];
     const [status, body] = route ? await route(call) : [404, { error: "no such route" }];
+    if (body instanceof Plain)
+      return new Response(body.text, { status, headers: { "content-type": "text/plain" } });
     return new Response(JSON.stringify(body), {
       status,
       headers: { "content-type": "application/json" },
@@ -333,25 +360,33 @@ export const fakeBrowser = (routes: Routes): Call[] => {
     "ResizeObserver",
     class {
       readonly heard: ResizeObserverCallback;
+      off = false;
       constructor(heard: ResizeObserverCallback) {
         this.heard = heard;
       }
       observe(target: Element): void {
         const box = [{ inlineSize: SIZE.width, blockSize: SIZE.height }];
-        this.heard(
-          [
-            {
-              target,
-              contentRect: { ...SIZE, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0 },
-              borderBoxSize: box,
-              contentBoxSize: box,
-            } as unknown as ResizeObserverEntry,
-          ],
-          this as unknown as ResizeObserver,
-        );
+        const report = (): void => {
+          if (this.off) return;
+          this.heard(
+            [
+              {
+                target,
+                contentRect: { ...SIZE, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0 },
+                borderBoxSize: box,
+                contentBoxSize: box,
+              } as unknown as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver,
+          );
+        };
+        if (held) held.push(report);
+        else report();
       }
       unobserve(): void {}
-      disconnect(): void {}
+      disconnect(): void {
+        this.off = true;
+      }
     },
   );
   const proto = HTMLElement.prototype;
@@ -368,17 +403,24 @@ export const fakeBrowser = (routes: Routes): Call[] => {
   return calls;
 };
 
-/** Renders a part of the page with its own query cache, as main.tsx does. */
+/**
+ * Renders a part of the page with its own query cache, as main.tsx does, and in StrictMode as
+ * the app runs in development: effects run, are cleaned up and run again on mount.
+ */
 export const show = (page: ReactElement): ReturnType<typeof render> =>
   render(
     createElement(
-      QueryClientProvider,
-      {
-        client: new QueryClient({
-          defaultOptions: { queries: { staleTime: Infinity, retry: false } },
-        }),
-      },
-      page,
+      StrictMode,
+      null,
+      createElement(
+        QueryClientProvider,
+        {
+          client: new QueryClient({
+            defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+          }),
+        },
+        page,
+      ),
     ),
   );
 
@@ -388,4 +430,5 @@ export const tidyPage = (): void => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   FakeEvents.last = undefined;
+  held = undefined;
 };

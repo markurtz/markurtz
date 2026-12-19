@@ -32,6 +32,7 @@ import { ShellContext } from "./context.ts";
 import { useShellKeys } from "./keys.ts";
 import { MiddleBar } from "./MiddleBar.tsx";
 import { TopBar } from "./TopBar.tsx";
+import { Unplugged } from "./Unplugged.tsx";
 import "./shell.css";
 
 /** Each view, by name. */
@@ -169,6 +170,7 @@ export const Shell = () => {
           {left ? <AlbumColumn /> : <AlbumRail />}
         </aside>
         <main className="middle">
+          <Unplugged />
           <MiddleBar />
           <SelectionBar />
           <div className="view">

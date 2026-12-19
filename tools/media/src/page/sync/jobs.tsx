@@ -9,9 +9,9 @@
  * @module
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { answer, api } from "../api.ts";
+import { answer, api, useReread } from "../api.ts";
 import type { Toast } from "../shared/Overlays.tsx";
 import "./sync.css";
 
@@ -33,18 +33,6 @@ export const Host = ({ dev }: { readonly dev: boolean }) => (
 /** Runs a kept preview; deleting a whole album needs its address typed. */
 export const runKept = (id: string, typed?: string) =>
   answer(api.cloud[":id"].run.$post({ param: { id }, json: typed === undefined ? {} : { typed } }));
-
-/** Rereads what a cloud job may have changed: the albums, the album, links and the deploy list. */
-export const useCloudRefresh = (): (() => void) => {
-  const queries = useQueryClient();
-  return () =>
-    void queries.invalidateQueries({
-      predicate: (q) =>
-        ["albums", "album", "album-media", "local", "links", "awaiting", "item"].includes(
-          String(q.queryKey[0]),
-        ),
-    });
-};
 
 /** A list under a heading, or nothing when empty. */
 export const Listed = (props: {
@@ -115,18 +103,28 @@ export const Confirm = (props: {
   );
 };
 
-/** A job's preview as it is shown. */
-export interface Shown {
+/** A job's preview as it is shown: with its button and toast, or none when it found nothing to do. */
+export type Shown = {
   readonly kept: Kept;
   readonly body: ReactNode;
-  readonly label: string;
-  readonly danger?: boolean;
-  readonly typed?: string;
-  /** The toast once it ran. */
-  readonly done: string;
   /** More, after it ran. */
   readonly after?: (done: unknown) => void;
-}
+} & (
+  | {
+      /** The button that runs it. */
+      readonly label: string;
+      readonly danger?: boolean;
+      readonly typed?: string;
+      /** The toast once it ran. */
+      readonly done: string;
+    }
+  | {
+      readonly label?: undefined;
+      readonly danger?: undefined;
+      readonly typed?: undefined;
+      readonly done?: undefined;
+    }
+);
 
 /** A previewed job: its title, what the preview found, and the button. */
 export const Previewed = (props: {
@@ -140,20 +138,29 @@ export const Previewed = (props: {
       <Host dev={props.shown.kept.dev} />
     </header>
     {props.shown.body}
-    <Confirm
-      kept={props.shown.kept}
-      label={props.shown.label}
-      {...(props.shown.danger ? { danger: true } : {})}
-      {...(props.shown.typed === undefined ? {} : { typed: props.shown.typed })}
-      onCancel={props.onCancel}
-      onDone={props.onDone}
-    />
+    {props.shown.label === undefined ? (
+      // Nothing to run: putting it away is all there is.
+      <div className="form-actions">
+        <button type="button" className="btn btn--sm" onClick={props.onCancel}>
+          Done
+        </button>
+      </div>
+    ) : (
+      <Confirm
+        kept={props.shown.kept}
+        label={props.shown.label}
+        {...(props.shown.danger ? { danger: true } : {})}
+        {...(props.shown.typed === undefined ? {} : { typed: props.shown.typed })}
+        onCancel={props.onCancel}
+        onDone={props.onDone}
+      />
+    )}
   </section>
 );
 
 /** Asks for a preview, and shows it until it runs or is put away. */
 export const usePreview = (onTell: Tell) => {
-  const refresh = useCloudRefresh();
+  const refresh = useReread("cloud");
   const [shown, setShown] = useState<Shown>();
   const ask = useMutation({
     mutationFn: (make: () => Promise<Shown>) => make(),
@@ -165,7 +172,7 @@ export const usePreview = (onTell: Tell) => {
       onCancel={() => setShown(undefined)}
       onDone={(done) => {
         refresh();
-        onTell({ text: shown.done });
+        if (shown.done) onTell({ text: shown.done });
         setShown(undefined);
         shown.after?.(done);
       }}

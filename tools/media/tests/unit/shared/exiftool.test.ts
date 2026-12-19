@@ -2,8 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The long-running exiftool: commands in turn, answers and errors, and stopping.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { argLine, ExifTool, ExifTools } from "../../../src/shared/exiftool.ts";
+import { scratch } from "../../helpers/media.ts";
 
 describe("exiftool", { tags: ["sanity"] }, () => {
   test("argument lines: plain, or C strings for line breaks and backslashes", () => {
@@ -48,6 +51,98 @@ describe("exiftool", { tags: ["sanity"] }, () => {
     const tool = new ExifTool("echo");
     await new Promise((done) => setTimeout(done, 200));
     await expect(tool.run(["-ver"])).rejects.toThrow(/stopped \(exit 0\)/);
+  });
+
+  test("one that stops starts again for the next command", async () => {
+    // Stops at its first start only (mkdir succeeds once), then is exiftool.
+    const once = join(scratch(), "once");
+    writeFileSync(
+      once,
+      `#!/bin/sh\nif mkdir "$0.d" 2>/dev/null; then exit 3; fi\nexec exiftool "$@"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const tool = new ExifTool(once);
+    await expect(tool.run(["-ver"])).rejects.toThrow(/stopped \(exit 3\)/);
+    expect(tool.stopped).toBe(true);
+    expect((await tool.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
+    expect(tool.stopped).toBe(false);
+    await tool.close();
+  });
+
+  test("arguments that would break a command's end are refused before it is sent", async () => {
+    const tool = new ExifTool();
+    for (const bad of ["--", "-stay_open", "-execute2", "-@", "-EXECUTE"]) {
+      // oxlint-disable-next-line no-await-in-loop -- refused before anything is sent
+      await expect(tool.run(["-ver", bad])).rejects.toThrow(
+        `exiftool can't be given "${bad}" here`,
+      );
+    }
+    // The same words as a tag's value are fine.
+    expect((await tool.run(["-ver", "-Title=--"])).out).toMatch(/^\d+\.\d+/);
+    await tool.close();
+  });
+
+  test("close lets commands given before it run, and refuses later ones", async () => {
+    const tool = new ExifTool();
+    const queued = [tool.run(["-ver"]), tool.run(["-ver"])];
+    const closing = tool.close();
+    const answers = await Promise.all(queued);
+    expect(answers.every((a) => /^\d+\.\d+/.test(a.out))).toBe(true);
+    await closing;
+    await expect(tool.run(["-ver"])).rejects.toThrow(/exiftool stopped/);
+  });
+
+  test("closed while waiting behind one that stopped it, a command is not started again", async () => {
+    const stops = join(scratch(), "stops");
+    writeFileSync(stops, "#!/bin/sh\nread line\nexit 4\n", { mode: 0o755 });
+    const tool = new ExifTool(stops);
+    const first = tool.run(["-ver"]);
+    const second = tool.run(["-ver"]);
+    const closing = tool.close();
+    await expect(first).rejects.toThrow(/stopped \(exit 4\)/);
+    await expect(second).rejects.toThrow(/stopped \(exit 4\)/);
+    await closing;
+  });
+
+  test("a command that takes too long stops it, and the next starts it again", async () => {
+    // A program that reads every command and never answers; something it left running still
+    // prints after it is stopped, which must not reach the next command.
+    const stuck = join(scratch(), "stuck");
+    writeFileSync(
+      stuck,
+      "#!/bin/sh\n(sleep 0.2; echo late; echo late >&2) &\nexec cat > /dev/null\n",
+      { mode: 0o755 },
+    );
+    const tool = new ExifTool(stuck, 150);
+    await expect(tool.run(["-ver"])).rejects.toThrow(
+      "exiftool took over 0s on one command, so it was stopped",
+    );
+    expect(tool.stopped).toBe(true);
+    await expect(tool.run(["-ver"])).rejects.toThrow(/took over/);
+    await tool.close();
+  });
+
+  test("several give a command to one still running before one that stopped", async () => {
+    // One of the two stops at its first start; which one is up to the race.
+    const once = join(scratch(), "once");
+    writeFileSync(
+      once,
+      `#!/bin/sh\nif mkdir "$0.d" 2>/dev/null; then exit 3; fi\nexec exiftool "$@"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const tools = new ExifTools(once, 2);
+    const lanes = [tools as ExifTool, ...(tools as unknown as { more: ExifTool[] }).more];
+    await expect.poll(() => lanes.filter((l) => l.stopped).length).toBe(1);
+    expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
+    expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
+    // Both answered by the running one: the stopped one waits until it is needed.
+    expect(lanes.filter((l) => l.stopped).length).toBe(1);
+    await tools.close();
+    expect(new ExifTools("true", Number.NaN).lanes).toBe(1);
   });
 
   test("a program that stops fails the command it was on", async () => {

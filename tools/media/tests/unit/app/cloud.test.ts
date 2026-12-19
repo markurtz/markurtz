@@ -226,12 +226,14 @@ describe("previews", { tags: ["smoke"] }, () => {
 
 describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
   test("a preview keeps its host when the switch flips, and runs once", async () => {
-    const mode = { dev: true };
+    const mode = { dev: false };
     ctx = { ...ctx, mode, jobs: new Jobs(() => ({ dev: mode.dev })) };
     const app = appOf(ctx);
     const shown = await call<Preview>(app, "/hosts/clean", {});
-    expect(shown.dev).toBe(true);
-    mode.dev = false;
+    expect(shown.dev).toBe(false);
+    // Dev on now refuses a new clean-up, but this one was shown on production and runs there.
+    mode.dev = true;
+    await expect(call(app, "/hosts/clean", {})).rejects.toThrow("has no dev host");
     const [one, two] = await Promise.allSettled([
       call(app, `/cloud/${shown.id}/run`, {}),
       call(app, `/cloud/${shown.id}/run`, {}),

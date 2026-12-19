@@ -90,6 +90,12 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
     expect(store.get().changes.map((c) => c.title)).toEqual(["Time +1h: a.jpg", "Time +1h: b.jpg"]);
     expect(told).toEqual([{ text: "2 times in Changes." }]);
+    // Shifted back by as much, the files' times stand: the changes go.
+    fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
+      target: { value: "-1h" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
+    expect(store.get().changes).toEqual([]);
   });
 
   test("sets an exact time, the rest moving with the earliest", () => {
@@ -138,8 +144,9 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
       ((calls.find((c) => c.path === "/places/zones") as Call).body as { points: unknown[] })
         .points,
     ).toEqual([
-      { lat: -54.8, lon: -68.3, taken: "2024-12-24 10:00:00" },
-      { lat: -54.81, lon: -68.31, taken: "2024-12-24 08:31:00" },
+      // With the zone each has now, so the place's zone is read at its moment.
+      { lat: -54.8, lon: -68.3, taken: "2024-12-24 10:00:00", zone: "-03:00" },
+      { lat: -54.81, lon: -68.31, taken: "2024-12-24 08:31:00", zone: "-03:00" },
     ]);
     expect(rows()[0]?.[0]).toBe("a.jpg");
     routes["POST /places/zones"] = () => [500, { error: "no zones" }];

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { answer, api, type Previewed, thumbUrl, type Written } from "../api.ts";
+import { answer, api, type Previewed, thumbUrl, useReread, type Written } from "../api.ts";
 import { label, lastName } from "../model.ts";
 import { Dialog } from "./Overlays.tsx";
 
@@ -21,15 +21,6 @@ const heldBy = (held: Previewed["held"]): [string, string[]][] => {
   return [...files];
 };
 
-/** Rereads what a write may have changed: folders, tags and the log. */
-export const useRefresh = (): (() => void) => {
-  const queries = useQueryClient();
-  return () =>
-    void queries.invalidateQueries({
-      predicate: (q) => ["folder", "tags", "log"].includes(String(q.queryKey[0])),
-    });
-};
-
 /**
  * A write's preview, field by field: the fixer's guesses each with a box to accept it and the
  * reasons behind it. Once written it closes, and the app says what the write did.
@@ -40,7 +31,7 @@ export const Review = (props: {
   readonly onWritten: (title: string, done: Written) => void;
 }) => {
   const { preview } = props;
-  const refresh = useRefresh();
+  const refresh = useReread("files");
   // A key names a change, or the facts that go with it: a place's, or a time and its zone.
   const keys = [...new Set(preview.changes.map((c) => c.key))];
   const [accept, setAccept] = useState<ReadonlySet<string>>(() => new Set(keys));

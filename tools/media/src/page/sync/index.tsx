@@ -11,13 +11,13 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { type AlbumSync, answer, api, type Picture, type SyncLine } from "../api.ts";
+import { type AlbumSync, answer, api, type Picture, type SyncLine, useReread } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Dialog } from "../shared/Overlays.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { useAlbum, useMedia } from "../store/media.ts";
-import { Confirm, Host, Listed, useCloudRefresh } from "./jobs.tsx";
+import { Confirm, Host, Listed } from "./jobs.tsx";
 
 /** The four lists, in order, with their names. */
 export const LISTS = [
@@ -192,7 +192,7 @@ type TagsMode = "add" | "keep" | "replace";
 /** The Sync preview: four lists, the options, and the button that runs it. */
 export const SyncDialog = (props: { readonly album: string; readonly onClose: () => void }) => {
   const { tell } = useShell();
-  const refresh = useCloudRefresh();
+  const refresh = useReread("cloud");
   const media = useMedia();
   const pictures = media.data?.pictures ?? [];
   const [off, setOff] = useState<readonly Off[]>([]);

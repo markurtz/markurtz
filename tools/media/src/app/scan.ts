@@ -179,7 +179,7 @@ export const facesOf = (unit: Unit, facts: Facts): string[] => {
 
 /** A stack from a unit, with its fingerprint when sync read one. */
 const stackOf = (
-  folder: string,
+  nameOf: (file: string) => string,
   unit: Unit,
   standings: readonly Standing[],
   fingerprint: string | undefined,
@@ -194,7 +194,7 @@ const stackOf = (
     files: unit.members.map((m) => ({
       file: m.info.file,
       kind: m.info.kind,
-      name: relative(folder, m.info.file),
+      name: nameOf(m.info.file),
     })),
     why: unit.why,
     facts,
@@ -216,9 +216,9 @@ const stackOf = (
  * A camera's own file (a 360 film) as a stack of its own: shown, blocked everywhere it would go
  * until it has an export, and never sent as it is.
  */
-export const sourceStack = (folder: string, file: string, routes: readonly Route[]): Stack => ({
+export const sourceStack = (name: string, file: string, routes: readonly Route[]): Stack => ({
   id: file,
-  files: [{ file, kind: "source", name: relative(folder, file) }],
+  files: [{ file, kind: "source", name }],
   why: [],
   facts: noFacts(),
   sources: {},
@@ -244,26 +244,36 @@ export const aloneOf = (unit: Unit): string | undefined => {
 };
 
 /**
- * Reads a folder and every folder beneath it, its files stacked with their pairs anywhere in the
- * library (a RAW in Originals with its export in Exports).
+ * Reads folders and every folder beneath them, as one: an album's folders, their files stacked
+ * with their pairs anywhere in the library (a RAW in Originals with its export in Exports), each
+ * stack once however many of the folders it has files in.
  *
  * Its progress counts files: first every file of the library is read (from the cache, but for
- * those new or changed), then each folder that holds a stack shown is checked, in a share of the
- * bar as large as the folder's part of the folder shown.
+ * those new or changed), then the folders that hold a stack shown are checked, those that go to
+ * the same places together, in a share of the bar as large as their part of the folders shown.
+ * Folders that go to the same places are checked as one, as Sync sends them: a picture of the
+ * place's record is missing only when none of them has it.
  *
- * @param folder An absolute path, in the library.
+ * @param folders Absolute paths, in the library: one folder, or an album's.
  * @param library The library's folders; those that are gone are left out.
  * @param routes Where each folder goes: its attached items.
  */
 export const scanFolder = async (
   scanner: Scanner,
-  folder: string,
+  folders: string | readonly string[],
   library: readonly string[],
   job: Job = {},
   routes: Routes = NO_ROUTES,
 ): Promise<FolderView> => {
-  const files = gather([folder, ...library.filter((f) => existsSync(f))]);
-  const span = Math.max(1, files.filter((f) => isIn(f, folder)).length);
+  const roots = typeof folders === "string" ? [folders] : folders;
+  const first = roots[0] as string;
+  /** Whether a file is in one of the folders read. */
+  const inside = (file: string): boolean => roots.some((r) => isIn(file, r));
+  /** A file's name as shown: from the folder read that holds it, else from the first. */
+  const nameOf = (file: string): string =>
+    relative(roots.find((r) => isIn(file, r)) ?? first, file);
+  const files = gather([...roots, ...library.filter((f) => existsSync(f))]);
+  const span = Math.max(1, files.filter(inside).length);
   const total = files.length + span;
   const { reads, skipped } = await readFiles(
     scanner.tool,
@@ -273,33 +283,45 @@ export const scanFolder = async (
   const pdfs = reads.filter((r) => r.info.kind === "pdf");
   const paired = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
   const units = [...paired.units, ...pdfs.map((r) => ({ members: [r], why: [] }))].filter((u) =>
-    u.members.some((m) => isIn(m.info.file, folder)),
+    u.members.some((m) => inside(m.info.file)),
   );
 
-  // Each folder a shown stack has a file in goes where its routes say.
+  // Each folder a shown stack has a file in goes where its routes say; those that go to the same
+  // places are read as one. One with no routes goes to the item that has its files: on its own.
   const dirs = new Set(units.flatMap((u) => u.members.map((m) => dirname(m.info.file))));
-  const byFolder = new Map<string, string[]>();
-  for (const f of files)
-    if (dirs.has(dirname(f))) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
+  const groups = new Map<string, { routes: readonly Route[]; dirs: string[]; files: string[] }>();
+  for (const f of files) {
+    const dir = dirname(f);
+    if (!dirs.has(dir)) continue;
+    const to = routes(dir);
+    const key = to.length ? JSON.stringify(to) : `\0${dir}`;
+    const group = groups.get(key) ?? { routes: to, dirs: [], files: [] };
+    if (!group.dirs.includes(dir)) group.dirs.push(dir);
+    group.files.push(f);
+    groups.set(key, group);
+  }
   const sources: Sources = { records: allRecords(), gallery: scanner.gallery };
   const standings = new Map<string, readonly Standing[]>();
-  const absent: Absent[] = [];
+  /** Each place's missing pictures, with how many of the groups going there miss each. */
+  const missing = new Map<string, { absent: Absent; times: number }>();
+  const going = new Map<string, number>();
   const problems: string[] = [];
   const prints = new Map<string, string[]>();
   const fingerprints = new Map<string, string>();
-  const sizes = [...byFolder.values()].reduce((sum, own) => sum + own.length, 0);
+  const sizes = [...groups.values()].reduce((sum, g) => sum + g.files.length, 0);
   let at = files.length;
-  for (const [dir, own] of byFolder) {
+  for (const group of groups.values()) {
     checkStop(job);
-    const size = (span * own.length) / sizes;
-    const name = relative(folder, dir) || basename(dir);
+    const size = (span * group.files.length) / sizes;
+    const [lead, ...more] = group.dirs.map((d) => (inside(d) ? nameOf(d) : "") || basename(d));
+    const name = more.length ? `${lead} and ${more.length} more` : (lead as string);
     const part = partOf(job, at, size, total);
-    /* oxlint-disable no-await-in-loop -- one folder at a time, each read on every exiftool */
-    const read = await readFolder(scanner, own, {
+    /* oxlint-disable no-await-in-loop -- one group at a time, each read on every exiftool */
+    const read = await readFolder(scanner, group.files, {
       ...part,
       progress: (done, of) => part.progress?.(done, of, `Checking ${name}`),
     });
-    const got = await standingsOf(routes(dir), read, sources);
+    const got = await standingsOf(group.routes, read, sources);
     /* oxlint-enable no-await-in-loop */
     at += size;
     part.progress?.(1, 1, `Checking ${name}`);
@@ -309,24 +331,36 @@ export const scanFolder = async (
       if (u.kind === "image" || u.kind === "video")
         prints.set(u.fingerprint, [...(prints.get(u.fingerprint) ?? []), u.file]);
     }
-    if (isIn(dir, folder)) {
-      absent.push(...got.absent);
+    if (group.dirs.some(inside)) {
+      for (const to of new Set(got.places)) going.set(to, (going.get(to) ?? 0) + 1);
+      for (const a of got.absent) {
+        const key = `${a.to}\n${a.name}`;
+        missing.set(key, { absent: a, times: (missing.get(key)?.times ?? 0) + 1 });
+      }
       problems.push(...got.problems);
-      pruneThumbs(dir, own);
+      for (const dir of group.dirs.filter(inside))
+        pruneThumbs(
+          dir,
+          group.files.filter((f) => dirname(f) === dir),
+        );
     }
   }
+  // Groups going to one place with rules of their own each miss what the others hold.
+  const absent = [...missing.values()]
+    .filter((m) => m.times === going.get(m.absent.to))
+    .map((m) => m.absent);
   const stacks = [
     ...units.map((u) =>
       stackOf(
-        folder,
+        nameOf,
         u,
         standings.get(u.members[0]?.info.file ?? "") ?? [],
         u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
       ),
     ),
     ...skipped
-      .filter((f) => kindOf(f) === "source" && isIn(f, folder))
-      .map((f) => sourceStack(folder, f, routes(dirname(f)))),
+      .filter((f) => kindOf(f) === "source" && inside(f))
+      .map((f) => sourceStack(nameOf(f), f, routes(dirname(f)))),
   ].toSorted(
     (a, b) =>
       Number(!a.facts.taken) - Number(!b.facts.taken) ||
@@ -335,11 +369,11 @@ export const scanFolder = async (
   );
   for (const st of stacks) if (st.alone) problems.push(`${st.files[0]?.name}: ${st.alone}`);
   const kept = skipped
-    .filter((f) => kindOf(f) !== "other" && kindOf(f) !== "source" && isIn(f, folder))
-    .map((f) => `${relative(folder, f)}: exiftool could not read it`);
+    .filter((f) => kindOf(f) !== "other" && kindOf(f) !== "source" && inside(f))
+    .map((f) => `${nameOf(f)}: exiftool could not read it`);
   const unsure = paired.unsure;
   const duplicates = [...prints]
-    .filter(([, own]) => own.length > 1 && own.some((f) => isIn(f, folder)))
+    .filter(([, own]) => own.length > 1 && own.some(inside))
     .map(([fingerprint, own]) => ({ fingerprint, files: own.toSorted() }));
-  return { folder, stacks, kept, unsure, absent, problems, duplicates };
+  return { folder: first, stacks, kept, unsure, absent, problems, duplicates };
 };

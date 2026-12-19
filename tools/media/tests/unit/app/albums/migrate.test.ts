@@ -9,7 +9,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { readLocal, REPORT_FILE, routesOf } from "../../../../src/app/albums/local.ts";
-import { ENV_FILE, moveOldSettings, OLD_FILE } from "../../../../src/app/albums/migrate.ts";
+import {
+  ENV_FILE,
+  moveOldSettings,
+  OLD_FILE,
+  waitingMove,
+} from "../../../../src/app/albums/migrate.ts";
 import { scratch } from "../../../helpers/media.ts";
 
 // A folder named Locked can't be read, as a Mac's Photos Library can't.
@@ -180,11 +185,32 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     const env = envWith(d, [d, gone]);
     const file = join(d, "settings.yaml");
     expect(moveOldSettings(env, file)).toEqual({ moved: false, missing: [gone] });
+    expect(waitingMove(env, file)).toEqual({ missing: [gone] });
     expect(existsSync(file)).toBe(false);
     expect(readFileSync(env, "utf8")).toContain("MEDIA_LIBRARY");
     // Plugged in, it moves.
     mkdirSync(gone);
+    expect(waitingMove(env, file)).toEqual({ missing: [] });
     expect(moveOldSettings(env, file)).toMatchObject({ moved: true });
+    expect(waitingMove(env, file)).toBeUndefined();
+  });
+
+  test("moves without the folders that aren't there, when asked, and says so", () => {
+    const d = scratch();
+    const here = join(d, "Here");
+    old(here, `to:\n  - item: ${ANT}\n`);
+    const gone = join(d, "Drive");
+    const env = envWith(d, [here, gone]);
+    const file = join(d, "settings.yaml");
+    const moved = moveOldSettings(env, file, { without: true });
+    expect(moved).toMatchObject({ moved: true });
+    expect(readLocal(file).albums[ANT]?.map((f) => f.path)).toEqual([here]);
+    expect(moved?.moved === true && moved.dropped).toEqual([
+      `${gone}: wasn't plugged in, so its ${OLD_FILE} files weren't moved; attach it to an album when it is back`,
+    ]);
+    expect(readFileSync(join(d, REPORT_FILE), "utf8")).toContain(`${gone}: wasn't plugged in`);
+    expect(readFileSync(env, "utf8")).not.toContain("MEDIA_LIBRARY");
+    expect(waitingMove(env, file)).toBeUndefined();
   });
 
   test("does nothing with no .env, or one naming no folders", () => {

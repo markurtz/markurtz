@@ -52,7 +52,7 @@ import { TAG_MODES } from "../catalog/set.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { byOf, checkStop, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, checkStop, InputError, type Job, noDevHost, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
@@ -182,8 +182,8 @@ const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
   return facts;
 };
 
-/** What the copies say beyond the facts, from the record entry. */
-const publishedMore = (entry: RecordFile): Published => ({
+/** What the copies say beyond the facts, from the record entry: the licence as its address. */
+export const publishedMore = (entry: RecordFile): Published => ({
   license: entry.license && LICENSE_URLS[entry.license],
   tags: entry.tags,
   software: entry.software,
@@ -636,10 +636,8 @@ export const planSync = async (
         `a client gallery is sent from the folder that holds its photos: ${above} has them in ${holder}, so name that folder`,
       );
   }
-  if (job.dev === true && targets.some((t) => !isGallery(t)))
-    throw new InputError(
-      "public pictures have one bucket, so only client galleries go to dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
-    );
+  const pub = targets.find((t) => !isGallery(t));
+  if (pub) noDevHost(job, `sending ${pub.to ?? "public pictures"}`);
   const storage = storageFromEnv();
   const step = stepper(job, targets.length);
   const items = await withExifTool(async (tool) => {

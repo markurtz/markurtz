@@ -113,6 +113,12 @@ small,
   filter: brightness(1.08);
 }
 
+/* An action that can't be taken back: outlined in red. */
+.btn--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 /* A quiet action: no box until hovered. */
 .btn--ghost {
   background: none;
@@ -230,6 +236,8 @@ input:not([type]),
 select {
   min-height: 34px;
   padding: 0 var(--space-3);
+  /* Its own ink: a field inside a selected row would take the row's light text otherwise. */
+  color: var(--color-ink);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);

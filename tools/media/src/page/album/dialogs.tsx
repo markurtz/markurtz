@@ -11,7 +11,7 @@
 
 import { ITEMS, type ItemKind } from "@markurtz/media-contract/records";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type AlbumRow, answer, api, type SectionId } from "../api.ts";
 import { lastName } from "../model.ts";
 import { useShell } from "../shell/context.ts";
@@ -79,11 +79,14 @@ const JobDialog = (props: {
       },
     };
   };
-  useEffect(() => {
-    if (ask) job.ask(closing(ask));
-    // Once, as it opens.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Once, as it opens: not again when React runs the effect twice in development.
+  const asked = useRef(false);
+  const opened = useEffectEvent(() => {
+    if (asked.current || !ask) return;
+    asked.current = true;
+    job.ask(closing(ask));
+  });
+  useEffect(() => opened(), []);
   return (
     <Dialog label={props.label} className="album-dialog" onClose={props.onClose}>
       <h2>{props.label}</h2>
@@ -118,7 +121,16 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
   const [folders, setFolders] = useState<readonly string[]>([]);
   const [select, setSelect] = useState("");
   const [draft, setDraft] = useState(true);
+  const types = useQuery({
+    queryKey: ["project-types"],
+    queryFn: () => answer(api.albums["project-types"].$get()),
+    enabled: kind === "project",
+  });
+  const [type, setType] = useState("");
   const address = addressOf(kind, title, name);
+  // An album's facts and a client gallery's photos come from a folder: neither starts without.
+  const needsFolder = (kind === "album" || kind === "gallery") && !folders.length;
+  const needsType = kind === "project" && !type;
   return (
     <JobDialog label="New" onClose={props.onClose}>
       {(ask, busy) => {
@@ -132,6 +144,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
                   title,
                   ...(name.trim() ? { name: name.trim() } : {}),
                   ...(kind === "gallery" ? {} : { draft }),
+                  ...(kind === "project" ? { type } : {}),
                   folders: folders.map((path) => ({
                     path,
                     ...(select.trim() ? { select: select.trim() } : {}),
@@ -173,6 +186,19 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
               />
             </label>
             <p className="muted address">{address ? `Shown at /${address}` : "Give it a title"}</p>
+            {kind === "project" && (
+              <label>
+                Type
+                <select value={type} onChange={(e) => setType(e.target.value)}>
+                  <option value="">Pick one</option>
+                  {(types.data ?? []).map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="new-folders">
               <span>Folders</span>
               <ul>
@@ -222,7 +248,12 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
                 Start as a draft
               </label>
             )}
-            <button type="submit" className="btn btn--sm" disabled={busy || !address}>
+            {needsFolder && <p className="muted">Add the folder its pictures are in.</p>}
+            <button
+              type="submit"
+              className="btn btn--sm"
+              disabled={busy || !address || needsFolder || needsType}
+            >
               Look first
             </button>
           </form>

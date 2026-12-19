@@ -17,9 +17,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
-import { readRecord } from "../../catalog/records.ts";
+import { itemOf, readRecord } from "../../catalog/records.ts";
 import { setItem, switchItem } from "../../catalog/set.ts";
-import { InputError, type Job } from "../../shared/job.ts";
+import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
@@ -145,6 +145,12 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     return id;
   };
   const place = (dev: boolean) => placeFromEnv(ctx.scanner.tool, dev);
+  /** Refuses work on a public album while Dev is on: only client galleries have a dev host. */
+  const onDev = (album: string, what: string): boolean => {
+    const dev = ctx.mode.dev;
+    if (itemOf(album).kind !== "gallery") noDevHost({ dev }, what);
+    return dev;
+  };
   /** Works out a facts preview, keeps it, and gives it as the page sees it. */
   const previewFacts = async (
     album: string,
@@ -152,7 +158,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     signal: AbortSignal,
     undoes?: { readonly log: string; readonly wrote: Wrote },
   ) => {
-    const dev = ctx.mode.dev;
+    const dev = onDev(album, `editing ${album} in the cloud`);
     const plan = await ctx.jobs.run(
       "Previewing a cloud edit",
       () => planCloud(album, changes, place(dev)),
@@ -177,7 +183,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     look: (job: Job) => Promise<P>,
     run: (job: Job, found: P) => Promise<unknown>,
   ) => {
-    const dev = ctx.mode.dev;
+    const dev = onDev(album, `changing ${album}`);
     const found = await ctx.jobs.run(`Previewing: ${title}`, (job) =>
       look({ ...job, dev, dryRun: true }),
     );
@@ -324,7 +330,13 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           const { title, dev, run, album, before } = preview;
           if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
             throw new InputError(`${album}'s record changed since the preview: preview it again`);
-          await ctx.jobs.run(title, (job) => run({ ...job, dev }));
+          // A client gallery's pictures come from the cache of galleries: read it afresh, also
+          // after a run that failed or was stopped part-way, which may have changed some.
+          try {
+            await ctx.jobs.run(title, (job) => run({ ...job, dev }));
+          } finally {
+            ctx.forgetGalleries?.();
+          }
           const logged = logTo(ctx.localFile, [album], {
             title,
             files: 0,
@@ -343,9 +355,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           });
         }
         const { plan, dev, undoes } = preview;
-        const done = await ctx.jobs.run(plan.title, (job) =>
-          writeCloud(plan, place(dev), { ...job, dev }),
-        );
+        let done: Awaited<ReturnType<typeof writeCloud>>;
+        try {
+          done = await ctx.jobs.run(plan.title, (job) =>
+            writeCloud(plan, place(dev), { ...job, dev }),
+          );
+        } finally {
+          ctx.forgetGalleries?.();
+        }
         const entry = logTo(ctx.localFile, [plan.album], {
           title: plan.title,
           files: done.written,
@@ -382,8 +399,8 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { album, entries } = c.req.valid("json");
-        const dev = ctx.mode.dev;
         const title = `Stamp again: ${album}`;
+        const dev = onDev(album, `changing ${album}`);
         const done = await ctx.jobs.run(title, (job) =>
           stampAgain(album, entries, place(dev), { ...job, dev }),
         );

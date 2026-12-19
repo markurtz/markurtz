@@ -16,7 +16,7 @@ import { filmFile } from "@markurtz/media-contract/files";
 import { fileKey, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
-import { checkStop, type Job, partOf } from "../../shared/job.ts";
+import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
 import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
@@ -155,18 +155,12 @@ export const albumMedia = async (
   /** Whether a stack's folder goes to this album: its nearest folder of the settings decides. */
   const ours = (stack: Stack): boolean => routes(dirname(stack.id)).some((r) => r.item === id);
   const cloud = await cloudOf(id, side);
+  // The album's folders are read as one: a stack with files in two of them is one picture, and a
+  // picture of the album's record is missing only when none of them has it.
   const views: FolderView[] = [];
-  for (const [i, folder] of connected.entries()) {
+  if (connected.length) {
     checkStop(job);
-    // oxlint-disable-next-line no-await-in-loop -- one folder at a time, each on every exiftool
-    const view = await scanFolder(
-      scanner,
-      folder,
-      foldersOf(local),
-      partOf(job, i, 1, connected.length),
-      routes,
-    );
-    views.push(view);
+    views.push(await scanFolder(scanner, connected, foldersOf(local), job, routes));
   }
   const byPrint = new Map<string, number>();
   const byName = new Map<string, number>();
@@ -177,7 +171,7 @@ export const albumMedia = async (
   const used = new Set<number>();
   const pictures: Picture[] = [];
   let attention = 0;
-  // Each folder read is outermost, so no stack is read twice; one beneath that goes elsewhere is left out.
+  // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
     const at =
       (stack.fingerprint === undefined ? undefined : byPrint.get(stack.fingerprint)) ??

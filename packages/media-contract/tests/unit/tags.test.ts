@@ -45,6 +45,12 @@ describe("model releases", { tags: ["sanity"] }, () => {
   test("names the people with no release that covers the site", () => {
     expect(isPet("Pets|Rex")).toBe(true);
     expect(isPet("Smith family|Ana")).toBe(false);
+    // Lightroom's organizing levels don't hide a pet, nor count as a person.
+    expect(isPet("[Animals]|Pets|Rex")).toBe(true);
+    expect(isPet("[People]|Smith family|Ana")).toBe(false);
+    expect(
+      unreleased({ tags: { who: ["[Animals]|Pets|Rex", "[Unsorted]", "[People]|Bo"] } }),
+    ).toEqual(["[People]|Bo"]);
     expect(unreleased({ tags: who })).toEqual(["Smith family|Ana"]);
     expect(unreleased({ tags: who, release: "limited" })).toEqual(["Smith family|Ana"]);
     expect(unreleased({ tags: who, release: "none" })).toEqual(["Smith family|Ana"]);

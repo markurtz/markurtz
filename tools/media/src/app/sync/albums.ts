@@ -68,6 +68,8 @@ export interface NewAlbum {
   readonly name?: string | undefined;
   /** Start off the site; every new album does unless told. */
   readonly draft?: boolean | undefined;
+  /** A new project's kind of making. */
+  readonly type?: string | undefined;
   readonly folders?: readonly FolderAsked[] | undefined;
 }
 
@@ -121,6 +123,7 @@ export const newAlbum = async (
       title,
       draft: asked.draft !== false,
       ...(asked.name?.trim() ? { name: asked.name.trim() } : {}),
+      ...(asked.type ? { type: asked.type } : {}),
       ...(folders[0] ? { from: folders[0].path } : {}),
     };
     made = await newItem(item, { ...job, dryRun: true });

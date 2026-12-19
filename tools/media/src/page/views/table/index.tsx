@@ -14,6 +14,7 @@
  */
 
 import {
+  type CellContext,
   type ColumnDef,
   columnOrderingFeature,
   columnVisibilityFeature,
@@ -54,10 +55,11 @@ import "./table.css";
 /** What the table does beyond showing rows: hide columns and order them. */
 const FEATURES = tableFeatures({ columnVisibilityFeature, columnOrderingFeature });
 
-/** A row: its picture, and its values with the changes collected. */
+/** A row: its picture, its values with the changes collected, and the album open. */
 interface Row {
   readonly picture: Picture;
   readonly seen: Applied;
+  readonly album: string | undefined;
 }
 
 /** A row's value of a fact, as the changes leave it. */
@@ -75,6 +77,31 @@ const cellText = (row: Row, column: Column, album: string | undefined): string =
   if (column === "thumb") return "";
   return textOf(valueIn(row, column));
 };
+
+/** One cell: a thumbnail, where the picture is, or a value with the mark of where it came from. */
+const TableCell = ({ row, column }: CellContext<typeof FEATURES, Row>) => {
+  const r = row.original;
+  const c = column.id as Column;
+  if (c === "thumb") {
+    const src = pictureThumb(r.picture);
+    return src ? <img src={src} alt="" loading="lazy" /> : null;
+  }
+  if (c === "where") return <WhereMark where={r.picture.where} />;
+  const origin: Origin | undefined = r.seen.origins[c];
+  return (
+    <>
+      <span className="cell-text">{cellText(r, c, r.album)}</span>
+      {origin && <SourceMark source={origin.source} reason={origin.reason} />}
+    </>
+  );
+};
+
+/** Every column, each drawn by {@link TableCell}. */
+const DEFS: ColumnDef<typeof FEATURES, Row>[] = COLUMNS.map((c) => ({
+  id: c,
+  header: HEADINGS[c],
+  cell: TableCell,
+}));
 
 /** The cursor: a row's picture id and a column. */
 interface Cursor {
@@ -98,7 +125,8 @@ const download = (name: string, type: string, text: string): void => {
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Safari starts the download after click() returns: the address must outlive it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
 /** A cell being edited: its box, which keeps or leaves on Enter, Tab and Escape. */
@@ -247,39 +275,16 @@ export const TableView = () => {
   const [editing, setEditing] = useState(false);
   const grid = useRef<HTMLTableElement>(null);
   const rows = useMemo(
-    () => shown.map((picture) => ({ picture, seen: applied(picture, changes, kept) })),
-    [shown, changes, kept],
+    () => shown.map((picture) => ({ picture, seen: applied(picture, changes, kept), album })),
+    [shown, changes, kept, album],
   );
   const order = useMemo(() => rows.map((r) => r.picture.id), [rows]);
   const columns = layout.shown;
 
-  const defs = useMemo<ColumnDef<typeof FEATURES, Row>[]>(
-    () =>
-      COLUMNS.map((c) => ({
-        id: c,
-        header: HEADINGS[c],
-        cell: ({ row }) => {
-          const r = row.original;
-          if (c === "thumb") {
-            const src = pictureThumb(r.picture);
-            return src ? <img src={src} alt="" loading="lazy" /> : null;
-          }
-          if (c === "where") return <WhereMark where={r.picture.where} />;
-          const origin: Origin | undefined = r.seen.origins[c];
-          return (
-            <>
-              <span className="cell-text">{cellText(r, c, album)}</span>
-              {origin && <SourceMark source={origin.source} reason={origin.reason} />}
-            </>
-          );
-        },
-      })),
-    [album],
-  );
   const table = useTable({
     features: FEATURES,
     data: rows,
-    columns: defs,
+    columns: DEFS,
     getRowId: (r) => r.picture.id,
     state: {
       columnOrder: [...layout.layout.order],
@@ -396,7 +401,7 @@ export const TableView = () => {
       ...Object.fromEntries(columns.map((c) => [c, cellText(r, c, album)])),
     }));
     const name = (album ?? "album").split("/").at(-1) as string;
-    if (kind === "csv") download(`${name}.csv`, "text/csv", toCsv(cols, sheet));
+    if (kind === "csv") download(`${name}.csv`, "text/csv;charset=utf-8", toCsv(cols, sheet));
     else download(`${name}.yaml`, "application/yaml", toYaml(cols, sheet));
   };
 

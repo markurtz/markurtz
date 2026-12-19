@@ -20,6 +20,15 @@ describe("pool", { tags: ["sanity"] }, () => {
     expect(done.toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
     expect(most).toBe(2);
     await pool([], 4, async () => {});
+    // A size that is no count still runs every job, one at a time.
+    const ran: number[] = [];
+    await pool([1, 2], Number.NaN, async (n) => {
+      ran.push(n);
+    });
+    await pool([3], 0, async (n) => {
+      ran.push(n);
+    });
+    expect(ran).toEqual([1, 2, 3]);
   });
 
   test("stops taking jobs after one fails, and throws its error", async () => {

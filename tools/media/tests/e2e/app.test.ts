@@ -172,7 +172,8 @@ describe("the media app", { tags: ["regression"] }, () => {
     await page.getByRole("button", { name: /^Write/ }).click();
     await expect.poll(() => tagsOf(file, `-${ALT}`)[ALT]).toBeUndefined();
 
-    // A tag typed in the dock's tag box is collected as a change; a quick tag key takes it off.
+    // A tag typed in the dock's tag box is collected as a change; a quick tag key takes it off,
+    // and the two cancel: nothing is left to write.
     await dock.getByRole("button", { name: "Tags" }).click();
     const tags = page.getByRole("region", { name: "Tags" });
     await tags.getByRole("combobox", { name: "Add a tag" }).first().fill("what|Penguin");
@@ -184,7 +185,7 @@ describe("the media app", { tags: ["regression"] }, () => {
     await page.keyboard.press("1");
     await expect
       .poll(() => dock.getByRole("button", { name: /^Changes/ }).textContent())
-      .toBe("Changes2");
+      .toBe("Changes0");
     expect(faults).toEqual([]);
   }, 60_000);
 

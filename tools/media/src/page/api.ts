@@ -7,7 +7,7 @@
  * @module
  */
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hc } from "hono/client";
 import { useEffect, useState } from "react";
 import type { JobView, News } from "../app/jobs.ts";
@@ -45,14 +45,81 @@ export { SECTIONS } from "../app/albums/types.ts";
 /** The API, typed from the server's routes. */
 export const api = hc<Api>("/api");
 
-/** A call's answer, or its error as an Error. */
+/** A body's JSON, or undefined when it is plain text or none. */
+const jsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A call's answer, or its error as an Error. An error that isn't JSON (a refused request's plain
+ * text) still becomes an Error, with that text as its message.
+ */
 export const answer = async <T>(
-  call: Promise<{ ok: boolean; json: () => Promise<T> }>,
+  call: Promise<{ ok: boolean; json: () => Promise<T>; text: () => Promise<string> }>,
 ): Promise<T> => {
   const res = await call;
-  const body = await res.json();
-  if (!res.ok) throw new Error((body as { error?: string }).error ?? "the media app failed");
-  return body;
+  const text = await res.text();
+  const body = jsonOf(text);
+  if (res.ok) {
+    if (body === undefined) throw new Error("the media app answered something unreadable");
+    return body as T;
+  }
+  const said = (body as { error?: unknown } | undefined)?.error;
+  throw new Error(
+    typeof said === "string" ? said : text.trim().slice(0, 200) || "the media app failed",
+  );
+};
+
+/**
+ * The queries a kind of write can change, by the first part of their keys: a write to files (or
+ * their tags), a write to the cloud, and a change to the local settings.
+ */
+const REREAD = {
+  files: ["albums", "album", "album-media", "tags", "faces", "history", "item", "waiting"],
+  cloud: [
+    "albums",
+    "album",
+    "album-media",
+    "tags",
+    "history",
+    "item",
+    "waiting",
+    "links",
+    "awaiting",
+    "local",
+  ],
+  local: ["albums", "album", "album-media"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** Rereads what a kind of write may have changed. */
+export const useReread = (what: keyof typeof REREAD): (() => void) => {
+  const queries = useQueryClient();
+  return () =>
+    void queries.invalidateQueries({
+      predicate: (q) => (REREAD[what] as readonly string[]).includes(String(q.queryKey[0])),
+    });
+};
+
+/** What doesn't hang on the host: kept across a switch of Dev. */
+const HOSTLESS: ReadonlySet<string> = new Set(["mode", "local", "changes"]);
+
+/**
+ * Switches Dev on or off. Everything read from a host is dropped, not only reread, so nothing
+ * from one host (a client gallery's signed links) shows while the other's is read.
+ */
+export const useSetDev = () => {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => answer(api.dev.$put({ json: { dev: on } })),
+    onSuccess: (now) => {
+      queries.setQueryData(["mode"], now);
+      void queries.resetQueries({ predicate: (q) => !HOSTLESS.has(String(q.queryKey[0])) });
+    },
+  });
 };
 
 /** Where a file's thumbnail or preview is. */
@@ -80,7 +147,8 @@ export const useNews = (): readonly JobView[] => {
   const queries = useQueryClient();
   const [jobs, setJobs] = useState<readonly JobView[]>([]);
   useEffect(() => {
-    void answer(api.jobs.$get()).then(setJobs);
+    // The list fills from the news anyway: a first read that fails leaves it empty until then.
+    answer(api.jobs.$get()).then(setJobs, () => undefined);
     /** Folder reads that heard a change while they ran, by their query's hash. */
     const late = new Set<string>();
     const unwatch = queries.getQueryCache().subscribe((event) => {

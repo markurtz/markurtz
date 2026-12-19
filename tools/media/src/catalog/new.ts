@@ -205,22 +205,30 @@ export const projectFacts = (
   f: FolderFacts | undefined,
   tags: readonly string[],
   order: number,
+  type: string,
 ): Record<string, unknown> => ({
   order: order + 1,
   title,
   desc: "[confirm desc]",
   year: f?.first ? Number(f.first.slice(0, 4)) : new Date().getFullYear(),
+  type,
   tags: [...tags],
   build: {},
 });
 
-/** The tag lists the site allows, from its labels file. */
-const projectTags = (): string[] => {
-  const labels = parse(readFileSync(join(contentDir(), "labels.yaml"), "utf8")) as {
-    projects?: { tag?: string[] };
-  };
-  return labels.projects?.tag ?? [];
-};
+/** What the site's labels file allows a project. */
+const projectLabels = (): { tag?: string[]; type?: string[] } =>
+  (
+    parse(readFileSync(join(contentDir(), "labels.yaml"), "utf8")) as {
+      projects?: { tag?: string[]; type?: string[] };
+    }
+  ).projects ?? {};
+
+/** The tags the site allows a project, from its labels file. */
+const projectTags = (): string[] => projectLabels().tag ?? [];
+
+/** The kinds of making a project can be (its type), from the site's labels file. */
+export const projectTypes = (): string[] => projectLabels().type ?? [];
 
 /** The short name an item gets: the one given (or a page path's), or its title's. */
 const slugFor = (kind: ItemKind, word: string | undefined, title: string): string => {
@@ -258,6 +266,8 @@ export interface NewInput {
   readonly title?: string;
   /** A project's tags. */
   readonly tags?: readonly string[];
+  /** A new project's kind of making, one of the site's project types: the site needs one. */
+  readonly type?: string;
   /** Keep it off every page until it is switched live. */
   readonly draft?: boolean;
 }
@@ -316,13 +326,20 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     throw new InputError(
       `unknown project tag ${unknown.map((t) => `"${t}"`).join(", ")}: use ${allowed.join(", ")}`,
     );
+  if (input.type !== undefined && kind !== "project")
+    throw new InputError(`a type is given for projects, not a ${kind}`);
+  const types = makes && kind === "project" ? projectTypes() : [];
+  if (makes && kind === "project" && !types.includes(input.type ?? ""))
+    throw new InputError(
+      `${input.type === undefined ? "a new project needs its type" : `"${input.type}" isn't a project type`}: ${andList(types)}`,
+    );
   const draft = input.draft === true;
   const itemFacts =
     !makes || !file
       ? undefined
       : kind === "album"
         ? albumFacts(slug, title, facts as FolderFacts, lastOrder("album"))
-        : projectFacts(title || slug, facts, tags, lastOrder("project"));
+        : projectFacts(title || slug, facts, tags, lastOrder("project"), input.type as string);
   const made = (done: boolean): Made => ({
     path,
     draft,

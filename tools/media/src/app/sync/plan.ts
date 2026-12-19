@@ -19,7 +19,7 @@ import { keys } from "@markurtz/media-contract/gallery";
 import { dirname } from "node:path";
 import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
-import { InputError, type Job } from "../../shared/job.ts";
+import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../../sync/gallery.ts";
 import { type FilesRemoved, removeFiles } from "../../sync/remove.ts";
 import { type Routes } from "../../sync/settings.ts";
@@ -251,6 +251,8 @@ export const planAlbum = async (
 ): Promise<Planned> => {
   if (!local.albums[album]?.length)
     throw new InputError(`${album} has no folder attached: add one to sync it`);
+  // Checked here too: a Sync that only takes pictures away plans nothing to send.
+  if (itemOf(album).kind !== "gallery") noDevHost(job, `syncing ${album}`);
   // What leaves is what the preview marks Leaving, so Sync does what the middle shows.
   const media = await albumMedia(scanner, local, album, side, { ...job, dryRun: true });
   const writeBack = waitingHere(media.pictures, input.waiting ?? []);

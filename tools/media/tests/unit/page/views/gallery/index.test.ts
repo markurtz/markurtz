@@ -7,8 +7,17 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import { forgetRatios } from "../../../../../src/page/views/gallery/ratios.ts";
-import { change, TRIP_MEDIA } from "../../../../helpers/page.ts";
-import { open, press, pressed, tile, useWindow, win } from "../../../../helpers/window.ts";
+import { ANT, change, holdResizes, releaseResizes, TRIP_MEDIA } from "../../../../helpers/page.ts";
+import {
+  open,
+  press,
+  pressed,
+  read,
+  tile,
+  useWindow,
+  view,
+  win,
+} from "../../../../helpers/window.ts";
 
 useWindow();
 // Shapes seen are kept for the session: each test starts a fresh one.
@@ -113,6 +122,44 @@ describe("the gallery", { tags: ["smoke"] }, () => {
       expect((tile("a.jpg").parentElement as HTMLElement).style.width).not.toBe(before),
     );
     expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
+describe("the gallery's width", { tags: ["sanity"] }, () => {
+  test("lays out nothing until it has a width, then scrolls to the picture last open", async () => {
+    // As a browser does: no width before layout, and its size reported a moment later.
+    holdResizes();
+    const wide = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(0);
+    const store = await open(ANT, false);
+    // Big tiles, so the last row is out of sight, and room to scroll to it.
+    act(() => store.setSize(480));
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+    await waitFor(() => expect(read("/albums/media")).toBeGreaterThan(0));
+    expect(document.querySelector(".gallery")).toBeTruthy();
+    expect(document.querySelectorAll(".gallery .tile")).toHaveLength(0);
+    // Sizes go out until the album's pictures are in, each layout of the view reporting its own.
+    await waitFor(() => {
+      releaseResizes();
+      expect(tile("a.jpg")).toBeTruthy();
+    });
+    // Back from Single on a picture: no scroll until the width is known, then one to it.
+    const last = [...document.querySelectorAll(".gallery .tile .name")].at(-1)?.textContent;
+    act(() => store.pick(`/pics/trip/${last}`));
+    view(2);
+    await waitFor(() => expect(document.querySelector(".gallery")).toBeNull());
+    vi.mocked(HTMLElement.prototype.scrollTo).mockClear();
+    view(1);
+    const gallery = (await waitFor(() => document.querySelector(".gallery"))) as HTMLElement;
+    expect(document.querySelectorAll(".gallery .tile")).toHaveLength(0);
+    const down = (): number[] =>
+      vi
+        .mocked(gallery.scrollTo)
+        .mock.calls.map(([to]) => (to as ScrollToOptions).top ?? 0)
+        .filter((top) => top > 0);
+    expect(down()).toEqual([]);
+    wide.mockReturnValue(800);
+    releaseResizes();
+    await waitFor(() => expect(down().length).toBeGreaterThan(0));
   });
 });
 

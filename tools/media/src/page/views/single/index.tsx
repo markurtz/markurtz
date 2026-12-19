@@ -182,11 +182,14 @@ export const SingleView = () => {
   useEffect(() => {
     if (!many && p && !(selected.size === 1 && selected.has(p.id))) store.pick(p.id);
   }, [many, p, selected, store]);
+  // The strip keeps the picture shown in sight, each time it changes.
+  const showing = p?.id;
   useEffect(() => {
+    if (showing === undefined) return;
     strip.current
       ?.querySelector("[data-focus]")
       ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [p]);
+  }, [showing]);
   useViewKeys(
     (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !p) return false;

@@ -76,6 +76,11 @@ describe("the tag box", { tags: ["smoke"] }, () => {
       title: "Who: add Ana (2 pictures)",
       add: ["who|Family|Ana"],
     });
+    // A tag every picture has, collected or not, makes no change.
+    const collected = store.get().changes.length;
+    fireEvent.change(input, { target: { value: "who › Family › Ana" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(store.get().changes).toHaveLength(collected);
     fireEvent.change(input, { target: { value: "scene › Sunset" } });
     const sunset = within(tags).getByRole("option", { name: /^Scene › Sunset/ });
     expect(sunset.textContent).toBe("Scene › Sunset new");
@@ -89,8 +94,12 @@ describe("the tag box", { tags: ["smoke"] }, () => {
       name: "Sunset",
     });
     expect(recent.getAttribute("aria-pressed")).toBe("true");
+    // Taking off a tag only collected puts nothing to write: the two cancel.
+    const sunsets = (): number =>
+      store.get().changes.filter((c) => [...c.add, ...c.remove].includes("scene|Sunset")).length;
+    expect(sunsets()).toBe(1);
     fireEvent.click(recent);
-    expect(store.get().changes.at(-1)?.remove).toEqual(["scene|Sunset"]);
+    expect(sunsets()).toBe(0);
     // A full tag on every picture changes nothing when clicked.
     const count = store.get().changes.length;
     fireEvent.click(tile("a.jpg"));
@@ -103,6 +112,24 @@ describe("the tag box", { tags: ["smoke"] }, () => {
       )[0] as HTMLElement,
     );
     expect(store.get().changes).toHaveLength(count);
+    // Taken off one of the pictures a collected tag goes on, it goes on the other only.
+    fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
+    const box = within(screen.getByRole("region", { name: "Tags" })).getAllByRole("combobox", {
+      name: "Add a tag",
+    })[0] as HTMLElement;
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "scene › Dusk" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const dusk = () => store.get().changes.find((c) => c.add.includes("scene|Dusk"));
+    expect(dusk()?.targets).toHaveLength(2);
+    fireEvent.click(tile("a.jpg"));
+    const tagged = screen.getByRole("region", { name: "Tags" });
+    fireEvent.click(
+      within(tagged.querySelector(".tag-recent") as HTMLElement).getByRole("button", {
+        name: "Dusk",
+      }),
+    );
+    expect(dusk()?.targets).toHaveLength(1);
   });
 });
 
@@ -117,11 +144,15 @@ describe("quick tags", { tags: ["smoke"] }, () => {
     );
     expect(within(tags).getByRole("button", { name: "Unpin Who › Ben" })).toBeTruthy();
     expect(within(tags).getAllByText("Free")).toHaveLength(8);
-    // Ben is already going on, so 1 takes it off again; and 1 again puts it back.
+    // Ben is already going on, so 1 takes it off again (nothing left to write); and 1 again
+    // puts it back, as its files had it.
+    const bens = () =>
+      store.get().changes.filter((c) => [...c.add, ...c.remove].includes("who|Ben"));
+    expect(bens()).toHaveLength(1);
     press("1");
-    expect(store.get().changes.at(-1)).toMatchObject({ remove: ["who|Ben"] });
+    expect(bens()).toEqual([]);
     press("1");
-    expect(store.get().changes.at(-1)).toMatchObject({ add: ["who|Ben"] });
+    expect(bens()).toMatchObject([{ add: ["who|Ben"], targets: [{ was: { who: [] } }] }]);
     // A key with no tag, or nothing picked, says what is missing.
     press("2");
     expect(await screen.findByText("Key 2 has no tag: pin one from the tag box.")).toBeTruthy();
@@ -140,7 +171,9 @@ describe("quick tags", { tags: ["smoke"] }, () => {
       name: "Ben",
     });
     fireEvent.click(ben);
-    expect(store.get().changes).toHaveLength(n + 1);
+    expect(store.get().changes).toHaveLength(n - 1);
+    fireEvent.click(ben);
+    expect(store.get().changes).toHaveLength(n);
     fireEvent.click(within(again).getByRole("button", { name: "Unpin Who › Ben" }));
     expect(within(again).getAllByText("Free")).toHaveLength(9);
   });

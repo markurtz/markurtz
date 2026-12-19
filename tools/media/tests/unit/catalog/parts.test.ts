@@ -157,12 +157,13 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       read("/p/x/c.jpg", { town: "Cambridge", countryCode: "GB" }),
     ]);
     expect(two.towns).toEqual([{ town: "Cambridge", country: "United Kingdom", code: "GB" }]);
-    expect(projectFacts("Desk", f, ["plans"], 2)).toMatchObject({
+    expect(projectFacts("Desk", f, ["plans"], 2, "woodworking")).toMatchObject({
+      type: "woodworking",
       order: 3,
       year: 2024,
       tags: ["plans"],
     });
-    expect(projectFacts("Desk", undefined, [], 0)).toMatchObject({
+    expect(projectFacts("Desk", undefined, [], 0, "electronics")).toMatchObject({
       year: new Date().getFullYear(),
     });
   });

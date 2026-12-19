@@ -35,7 +35,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
-import { byOf, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, confirmed, InputError, type Job, noDevHost, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { withExifTool } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
@@ -324,6 +324,7 @@ export const checkHosts = async (
   const deleteStray = opts.deleteStray === true;
   const item = path === undefined ? undefined : itemOf(path);
   if (item?.kind === "gallery") return galleryHosts(path as string, deleteStray, job);
+  noDevHost(job, "checking the public host");
   const storage = storageFromEnv();
   const records = allRecords().filter((r) => item === undefined || r.path === item.path);
   if (item !== undefined && !records.length) throw new InputError(`${item.path} has no record`);
@@ -375,6 +376,7 @@ export const cleanHosts = async (
   git: Git = siteGit,
   now = Date.now(),
 ): Promise<Cleaned> => {
+  noDevHost(job, "cleaning up the public host");
   const storage = storageFromEnv();
   const use = inUse(git, now);
   if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
@@ -450,6 +452,7 @@ export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled>
   const only = path === undefined ? undefined : itemOf(path).path;
   const records = allRecords().filter((r) => only === undefined || r.path === only);
   if (only !== undefined && !records.length) throw new InputError(`${only} has no record`);
+  noDevHost(job, "filling in the records");
   const storage = storageFromEnv();
   const step = stepper(job, records.length);
   const changed = await withExifTool(async (tool) => {

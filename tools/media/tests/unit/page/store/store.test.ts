@@ -189,6 +189,12 @@ describe("the store", { tags: ["smoke"] }, () => {
     store.addChange(change("2"));
     store.dropChange("1");
     expect(store.get().changes.map((c) => c.id)).toEqual(["2"]);
+    // A change made smaller keeps its place before the ones made after it.
+    store.addChange(change("3"));
+    store.replaceChange(change("2", "smaller"));
+    expect(store.get().changes).toEqual([change("2", "smaller"), change("3")]);
+    store.replaceChange(change("4"));
+    expect(store.get().changes.map((c) => c.id)).toEqual(["2", "3", "4"]);
     store.clearChanges();
     expect(store.get().changes).toEqual([]);
   });

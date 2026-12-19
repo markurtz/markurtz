@@ -6,9 +6,13 @@
  * takes longer than most of what it is asked, so a run of a thousand files starts it once.
  *
  * Commands go one at a time. Each ends with `-execute<n>`, and exiftool marks the end of its
- * answer with `{ready<n>}` on stdout and, through `-echo4`, the same on stderr. Where reading many
- * files is the work (the media app), {@link ExifTools} keeps a few running and gives each command
- * to the least busy, so reading uses more than one core.
+ * answer with `{ready<n>}` on stdout and, through `-echo4`, the same on stderr. A command that
+ * takes too long stops its exiftool, and one that stopped starts again for the next command.
+ * Arguments that would break that framing (a bare `--`, which makes the mark a file name, or
+ * exiftool's own `-execute`, `-stay_open` and `-@`) are refused before anything is sent; anything
+ * else exiftool cannot answer is caught by the time limit. Where reading many files is the work
+ * (the media app), {@link ExifTools} keeps a few running and gives each command to the least
+ * busy, so reading uses more than one core.
  *
  * @module
  */
@@ -29,39 +33,70 @@ export const argLine = (arg: string): string =>
     ? `#[CSTR]${arg.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}`
     : arg;
 
-/** A running exiftool that takes commands one at a time. */
+/** An argument that would end or reshape the command it is in, so its end mark never comes. */
+const breaksFraming = (arg: string): boolean =>
+  arg === "--" || /^-(execute|stay_open|@$)/i.test(arg);
+
+/** How long one command may take before its exiftool is taken for stuck: a film's write is long. */
+export const COMMAND_MS = 10 * 60_000;
+
+/**
+ * A running exiftool that takes commands one at a time. One that stops (or is stopped for taking
+ * too long) fails the command it was on, and the next command starts it again.
+ */
 export class ExifTool {
-  private readonly proc: ChildProcessWithoutNullStreams;
+  private proc!: ChildProcessWithoutNullStreams;
   private out = "";
   private err = "";
   private next = 0;
   private waiting: { id: number; done: (a: Answer) => void; fail: (e: Error) => void } | undefined;
   private chain: Promise<unknown> = Promise.resolve();
   private ended: Error | undefined;
+  /** Set by close: nothing starts it again. */
+  private closed = false;
+  private readonly bin: string;
+  private readonly limitMs: number;
 
-  constructor(bin = "exiftool") {
-    this.proc = spawn(bin, ["-stay_open", "True", "-@", "-"], { stdio: "pipe" });
-    this.proc.stdout.setEncoding("utf8");
-    this.proc.stderr.setEncoding("utf8");
-    this.proc.stdout.on("data", (d: string) => {
+  /** @param limitMs How long one command may take before exiftool is stopped and started again. */
+  constructor(bin = "exiftool", limitMs = COMMAND_MS) {
+    this.bin = bin;
+    this.limitMs = limitMs;
+    this.start();
+  }
+
+  /** Starts the program, fresh: what an earlier one printed is gone with it. */
+  private start(): void {
+    const proc = spawn(this.bin, ["-stay_open", "True", "-@", "-"], { stdio: "pipe" });
+    this.proc = proc;
+    this.out = "";
+    this.err = "";
+    this.ended = undefined;
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+    // What a stopped program still prints belongs to no command that is waiting now.
+    proc.stdout.on("data", (d: string) => {
+      if (this.proc !== proc) return;
       this.out += d;
       this.settle();
     });
-    this.proc.stderr.on("data", (d: string) => {
+    proc.stderr.on("data", (d: string) => {
+      if (this.proc !== proc) return;
       this.err += d;
       this.settle();
     });
+    // Only this program's end counts: one stopped and replaced may still say it ended.
     const end = (e: Error): void => {
+      if (this.proc !== proc) return;
       this.ended ??= e;
       this.waiting?.fail(e);
       this.waiting = undefined;
     };
-    this.proc.on("error", (e) => end(new Error(`exiftool could not start: ${e.message}`)));
+    proc.on("error", (e) => end(new Error(`exiftool could not start: ${e.message}`)));
     // Writing to a program that has stopped fails with EPIPE; its exit, which always follows,
     // fails the command it was on, so the write's own error has nothing to add.
     /* v8 ignore next -- only when the program stops between two writes */
-    this.proc.stdin.on("error", () => undefined);
-    this.proc.on("exit", (code) => end(new Error(`exiftool stopped (exit ${code ?? "signal"})`)));
+    proc.stdin.on("error", () => undefined);
+    proc.on("exit", (code) => end(new Error(`exiftool stopped (exit ${code ?? "signal"})`)));
   }
 
   /** Hands back the answer once both streams have marked its end. */
@@ -84,20 +119,56 @@ export class ExifTool {
     return 1;
   }
 
-  /** Runs one command, after any before it. */
+  /** Whether its program has stopped, so its next command starts it again. */
+  get stopped(): boolean {
+    return this.ended !== undefined;
+  }
+
+  /** Runs one command, after any before it. One given after close is refused. */
   run(args: readonly string[]): Promise<Answer> {
+    const bad = args.find(breaksFraming);
+    if (bad !== undefined) {
+      return Promise.reject(new Error(`exiftool can't be given "${bad}" here`));
+    }
+    if (this.closed) return Promise.reject(this.ended ?? new Error("exiftool stopped (closed)"));
     const turn = this.chain.then(
       () =>
-        new Promise<Answer>((done, fail) => {
+        new Promise<Answer>((resolve, reject) => {
           if (this.ended) {
-            fail(this.ended);
-            return;
+            // Closed while this waited its turn behind one that stopped it: it stays stopped.
+            if (this.closed) {
+              reject(this.ended);
+              return;
+            }
+            this.start();
           }
           this.next += 1;
           const id = this.next;
-          this.waiting = { id, done, fail };
+          const proc = this.proc;
+          // Cleared once the command is answered or failed: firing means it is still waiting.
+          const timer = setTimeout(() => {
+            this.waiting = undefined;
+            reject(
+              new Error(
+                `exiftool took over ${Math.round(this.limitMs / 1000)}s on one command, so it was stopped`,
+              ),
+            );
+            this.ended ??= new Error("exiftool stopped (too slow)");
+            proc.kill("SIGKILL");
+          }, this.limitMs);
+          this.waiting = {
+            id,
+            done: (answer) => {
+              clearTimeout(timer);
+              resolve(answer);
+            },
+            fail: (error) => {
+              clearTimeout(timer);
+              reject(error);
+            },
+          };
           const lines = [...args.map(argLine), "-echo4", `{ready${id}}`, `-execute${id}`];
-          this.proc.stdin.write(`${lines.join("\n")}\n`);
+          proc.stdin.write(`${lines.join("\n")}\n`);
         }),
     );
     this.chain = turn.catch(() => undefined);
@@ -112,6 +183,7 @@ export class ExifTool {
 
   /** Stops exiftool once every command has had its answer. */
   async close(): Promise<void> {
+    this.closed = true;
     await this.chain;
     if (this.ended) return;
     const exited = new Promise<void>((done) => this.proc.once("exit", () => done()));
@@ -130,10 +202,10 @@ export class ExifTools extends ExifTool {
   private readonly busy: number[];
 
   /** @param count How many to keep running: at least one. */
-  constructor(bin = "exiftool", count = 1) {
-    super(bin);
-    const n = Math.max(1, Math.floor(count));
-    this.more = Array.from({ length: n - 1 }, () => new ExifTool(bin));
+  constructor(bin = "exiftool", count = 1, limitMs = COMMAND_MS) {
+    super(bin, limitMs);
+    const n = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
+    this.more = Array.from({ length: n - 1 }, () => new ExifTool(bin, limitMs));
     this.busy = Array.from({ length: n }, () => 0);
   }
 
@@ -141,11 +213,20 @@ export class ExifTools extends ExifTool {
     return this.busy.length;
   }
 
+  /** Lane i's exiftool: this one's own first. */
+  private lane(i: number): ExifTool {
+    return i === 0 ? this : (this.more[i - 1] as ExifTool);
+  }
+
   override async run(args: readonly string[]): Promise<Answer> {
-    const i = this.busy.indexOf(Math.min(...this.busy));
+    // The least busy, and among those one still running: a stopped one starts again when it
+    // must, not because it answers fastest (by failing).
+    const least = Math.min(...this.busy);
+    const free = [...this.busy.keys()].filter((k) => this.busy[k] === least);
+    const i = free.find((k) => !this.lane(k).stopped) ?? (free[0] as number);
     this.busy[i] = (this.busy[i] as number) + 1;
     try {
-      return await (i === 0 ? super.run(args) : (this.more[i - 1] as ExifTool).run(args));
+      return await (i === 0 ? super.run(args) : this.lane(i).run(args));
     } finally {
       this.busy[i] = (this.busy[i] as number) - 1;
     }

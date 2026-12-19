@@ -28,7 +28,7 @@ import {
   TAG_GROUPS,
   type TagGroup,
 } from "@markurtz/media-contract/records";
-import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
+import { publicPath, publicPaths, tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { learnTags } from "../../catalog/labels.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
@@ -39,7 +39,7 @@ import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { storageFromEnv, type Storage } from "../../storage.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
-import { publishedOf } from "../../sync/send.ts";
+import { publishedMore, publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
 import type { AlbumId, Change, FactValue } from "../albums/types.ts";
 
@@ -86,7 +86,10 @@ export interface CloudPlace {
   readonly tool: ExifTool;
 }
 
-/** The cloud's place, as .env names it. */
+/**
+ * The cloud's place, as .env names it. Public pictures have one host, so only the client bucket
+ * follows Dev; work on a public album is refused with Dev on before it gets here.
+ */
 export const placeFromEnv = (tool: ExifTool, dev: boolean): CloudPlace => ({
   media: () => storageFromEnv(),
   client: () => clientFromEnv(dev).storage,
@@ -173,7 +176,7 @@ export const applyChanges = (
     for (const [field, value] of Object.entries(c.set)) {
       const fact = kept(field);
       out[fact] = TAG_GROUPS.includes(fact as TagGroup)
-        ? [...new Set(value === undefined ? [] : typeof value === "string" ? [value] : value)]
+        ? publicPaths(value === undefined ? [] : typeof value === "string" ? [value] : value)
         : typeof value === "string" && value.trim()
           ? value.trim()
           : undefined;
@@ -185,9 +188,12 @@ export const applyChanges = (
       for (const tag of tags) {
         const at = tag.indexOf("|");
         const group = kept(tag.slice(0, at));
-        const path = tag.slice(at + 1);
-        if (at < 1 || !path || !TAG_GROUPS.includes(group as TagGroup))
+        const typed = tag.slice(at + 1);
+        if (at < 1 || !typed || !TAG_GROUPS.includes(group as TagGroup))
           throw new InputError(`${tag} isn't a tag such as who|Family|Ana`);
+        // A record keeps tags as pages show them: Lightroom's organizing levels left out.
+        const path = publicPath(typed);
+        if (!path) continue;
         const own = (out[group] ?? []) as readonly string[];
         out[group] = on ? [...new Set([...own, path])] : own.filter((t) => t !== path);
       }
@@ -428,7 +434,7 @@ const IMAGE_CLEARED = [
  */
 export const restampArgs = (f: RecordFile): string[] => {
   const facts = recordFacts(f);
-  const more = { license: f.license, tags: f.tags, software: f.software };
+  const more = publishedMore(f);
   const args: string[] = [];
   const put = (tag: string, value: string | undefined): void => {
     if (value !== undefined) args.push(`-${tag}=${value}`);
@@ -616,9 +622,13 @@ const stampCopies = async (
           whole = false;
         }
       }
-      if (whole && f.kind === "video" && !job.signal?.aborted) {
+      const key = fileKey(path, f.n);
+      if (whole && f.kind === "video" && job.signal?.aborted) {
+        // The new version is whole only with its poster: without it the record keeps the old.
+        out.failed.push(`${posterFile(key, f.version)}: stopped before it was moved`);
+        whole = false;
+      } else if (whole && f.kind === "video") {
         // A film's poster carries no facts: it moves to the new version as it is.
-        const key = fileKey(path, f.n);
         try {
           const bytes = await storage.bytes(posterFile(key, f.version));
           if (!bytes) throw new Error("it isn't on the host");

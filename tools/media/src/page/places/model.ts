@@ -9,6 +9,7 @@
  * @module
  */
 
+import { parseStamp } from "../../meta/times.ts";
 import type { Change, FactValue, Picture } from "../api.ts";
 import { refersTo, refOf, nameOf } from "../store/media.ts";
 
@@ -86,7 +87,8 @@ export const layOver = (pictures: readonly Picture[], changes: readonly Change[]
         const text = typeof value === "string" && value !== "" ? value : undefined;
         if (fact === "lat") lat = num(value);
         else if (fact === "lon") lon = num(value);
-        else if (fact === "taken") taken = text;
+        // A time typed with a T, or seconds' fractions, is read as the files write it.
+        else if (fact === "taken") taken = text && (parseStamp(text)?.local ?? text);
         else if (fact === "zone") zone = text;
         else if (fact === "town") town = text;
         else if (fact === "state") state = text;

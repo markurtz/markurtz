@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent } from "react";
 import { answer, api, type Change, type CloudPreview } from "../api.ts";
 import { ChangesList, useCloudChanges } from "../changes/index.tsx";
 import { done } from "../changes/model.ts";
@@ -12,13 +12,13 @@ import { useStore } from "../store/store.ts";
 /**
  * The cloud edits waiting to be written back into an album's files. An edit stays on the list,
  * so Sync keeps holding its picture, until the files hold its facts (the review wrote it) or it
- * is dropped from the collected changes (the files' value stands); never when only offered.
+ * is dropped from the collected changes (the files' value stands: see useDropChange);
+ * never when only offered.
  */
 export const useWaiting = () => {
   const [album] = useStore((s) => s.album);
-  const [changes] = useStore((s) => s.changes);
-  const offered = useRef(new Set<string>());
   const media = useMedia();
+  const queries = useQueryClient();
   const waiting = useQuery({
     queryKey: ["waiting", album],
     queryFn: () => answer(api["cloud-edit"].waiting.$get({ query: { album: album as string } })),
@@ -32,14 +32,7 @@ export const useWaiting = () => {
       ? [{ change: { ...c, targets: c.targets.map((t) => ({ ...t, ref: refOf(p) })) }, p }]
       : [];
   });
-  const collected = new Set(changes.map((c) => c.id));
-  const known = new Set(found.map((f) => f.change.id));
-  // Offered edits that left the collected changes: written, or dropped.
-  const left = [...offered.current].filter((id) => !collected.has(id) && known.has(id));
-  for (const id of collected) if (known.has(id)) offered.current.add(id);
-  const written = [
-    ...new Set([...found.filter((f) => done(f.change, f.p)).map((f) => f.change.id), ...left]),
-  ];
+  const written = found.filter((f) => done(f.change, f.p)).map((f) => f.change.id);
   const drop = useMutation({
     mutationFn: (ids: readonly string[]) =>
       answer(
@@ -47,14 +40,19 @@ export const useWaiting = () => {
           json: { album: album as string, ids: [...ids] },
         }),
       ),
-    onSuccess: () => void waiting.refetch(),
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ["waiting"] }),
   });
-  const key = written.join(" ");
-  useEffect(() => {
-    if (!key || drop.isPending) return;
-    for (const id of written) offered.current.delete(id);
-    drop.mutate(written);
-  }, [key]);
+  // The ids as one value, to compare lists by; the list itself is what is sent.
+  const key = JSON.stringify(written);
+  const { mutate, isPending } = drop;
+  // Once the files hold an edit, it waits no more. A drop that failed isn't tried again for the
+  // same edits: its error shows, and the next change to the list tries again.
+  const failedFor = drop.isError ? JSON.stringify(drop.variables) : undefined;
+  const send = useEffectEvent((now: string, busy: boolean, failed: string | undefined) => {
+    if (!written.length || busy || failed === now) return;
+    mutate(written);
+  });
+  useEffect(() => send(key, isPending, failedFor), [key, isPending, failedFor]);
   return {
     waiting,
     /** The edits whose folder is here, not yet in the files. */

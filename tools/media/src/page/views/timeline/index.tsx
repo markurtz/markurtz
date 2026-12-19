@@ -91,7 +91,9 @@ export const TimelineView = () => {
     );
     const op = { kind: "shift" as const, ms };
     const moved = moveTimes(all, op);
-    for (const c of timeChanges(moved, op)) store.addChange(c);
+    for (const c of timeChanges(moved, op))
+      if (Object.keys(c.set).length) store.addChange(c);
+      else store.dropChange(c.id);
     tell({
       text: `${drag.camera} ${shiftText(ms)}: ${moved.length} ${moved.length === 1 ? "time" : "times"} in Changes.`,
     });

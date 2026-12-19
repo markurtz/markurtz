@@ -230,18 +230,30 @@ describe("the menu", { tags: ["smoke"] }, () => {
       "URL",
       Object.assign(URL, {
         createObjectURL: (blob: Blob) => {
+          blobs.push(blob);
           void blob.text().then((t) => texts.push(t));
           return "blob:x";
         },
-        revokeObjectURL: () => undefined,
+        revokeObjectURL: (url: string) => revoked.push(url),
       }),
     );
+    const revoked: string[] = [];
+    const blobs: Blob[] = [];
+    const later = vi.spyOn(globalThis, "setTimeout");
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
     await openTable();
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Export YAML" }));
     await waitFor(() => expect(texts).toHaveLength(2));
     expect(click).toHaveBeenCalledTimes(2);
+    // The address outlives the click, for Safari: it goes a minute later.
+    expect(revoked).toEqual([]);
+    for (const [run, ms] of later.mock.calls) if (ms === 60_000) (run as () => void)();
+    expect(revoked).toEqual(["blob:x", "blob:x"]);
+    // The CSV says it is UTF-8, twice: in its type, and with a byte-order mark.
+    const sheet = blobs.find((b) => b.type.startsWith("text/csv")) as Blob;
+    expect(sheet.type).toBe("text/csv;charset=utf-8");
+    expect([...new Uint8Array(await sheet.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = texts.find((t) => t.startsWith("file,")) as string;
     expect(csv.split("\r\n")[0]).toBe(
       "file,name,taken,zone,town,who,what,scene,title,alt,rating,status,where",

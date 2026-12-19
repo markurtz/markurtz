@@ -85,4 +85,6 @@
   width: 100%;
   min-width: 8rem;
   font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
 }

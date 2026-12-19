@@ -173,6 +173,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
               lat: p.lat as number,
               lon: p.lon as number,
               taken: (p.taken as string).slice(0, 19),
+              ...(p.zone ? { zone: p.zone } : {}),
             })),
           },
         }),
@@ -194,7 +195,9 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
 
   const collect = (): void => {
     // The button only offers this with an operation that moves something.
-    for (const c of timeChanges(moved, op as TimeOp)) store.addChange(c);
+    for (const c of timeChanges(moved, op as TimeOp))
+      if (Object.keys(c.set).length) store.addChange(c);
+      else store.dropChange(c.id);
     const n = moved.length;
     tell({ text: `${n} ${n === 1 ? "time" : "times"} in Changes.` });
   };

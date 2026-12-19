@@ -338,6 +338,14 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(checkHosts("studio/albums/none", {}, {}, noGit, NOW)).rejects.toThrow(
       /has no record/,
     );
+    // The public host has no dev one: with Dev on, it is left alone.
+    await Promise.all(
+      [
+        checkHosts(undefined, {}, { dev: true }, git, NOW),
+        cleanHosts({ dev: true }, git, NOW),
+        fillRecords(undefined, { dev: true }),
+      ].map((onDev) => expect(onDev).rejects.toThrow(/^Dev is on, and .* has no dev host/)),
+    );
   });
 
   test("checks a client gallery in the private bucket", async () => {
