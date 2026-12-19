@@ -2,11 +2,6 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* Fast tagging: the tag box, quick tags and paint. */
-.tagging h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
-}
-
 .tag-box,
 .quick-tags,
 .paint-tags {
@@ -97,4 +92,33 @@ li.chip {
   display: inline-flex;
   gap: 4px;
   align-items: center;
+}
+
+.quick-tags h3,
+.paint-tags h3 {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+}
+
+.quick-tags p,
+.paint-tags p {
+  margin: 0;
+}
+
+/* While painting tags: a bar over the pictures. */
+.paint-bar {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--color-accent-fill) 14%, var(--color-surface));
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--text-md);
+}
+
+body[data-painting] .tile {
+  cursor: crosshair;
 }

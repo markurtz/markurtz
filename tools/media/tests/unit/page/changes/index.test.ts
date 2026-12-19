@@ -5,10 +5,11 @@
 // The collected changes: kept on the server with the browser's, taken out once written, listed
 // with what changed since, and written together through the one review.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useEffect, useState } from "react";
+import { ShellContext } from "../../../../src/page/shell/context.ts";
 import { describe, expect, test } from "vitest";
 import type { AlbumMedia, Change } from "../../../../src/page/api.ts";
-import { ChangesList, useForgetVerdicts } from "../../../../src/page/changes/index.tsx";
+import { SaveEdits, useForgetVerdicts } from "../../../../src/page/changes/index.tsx";
 import { setChange } from "../../../../src/page/changes/model.ts";
 import { lent, openKept, server, withChanges, useSettledSaves } from "../../../helpers/changes.ts";
 import {
@@ -39,6 +40,21 @@ const reread = (facts: Partial<Record<"a" | "b", object>>): void => {
     },
   ];
   act(() => FakeEvents.tell({ type: "changed", folder: "/pics/trip" }));
+};
+
+/** Save edits, with a button that stands for a write the review made. */
+const Written = () => {
+  const [writes, setWrites] = useState(0);
+  return createElement(
+    ShellContext.Provider,
+    { value: { ...lent, cloud: () => undefined, jobs: [], writes } },
+    createElement(SaveEdits),
+    createElement(
+      "button",
+      { type: "button", onClick: () => setWrites((n) => n + 1) },
+      "Files written",
+    ),
+  );
 };
 
 describe("keeping the changes", { tags: ["smoke"] }, () => {
@@ -91,60 +107,37 @@ describe("keeping the changes", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("the list and the review", { tags: ["smoke"] }, () => {
-  test("says when nothing waits", async () => {
-    withChanges();
-    await openKept(testStore(ANT), createElement(ChangesList));
-    expect(screen.getByText("No changes waiting.")).toBeTruthy();
-  });
-
-  test("lists each change with its reason, Accept for a suggestion, and Drop", async () => {
-    const suggestion = setChange([A as never], "town", "Ushuaia", {
-      source: "suggestion",
-      reason: "Timeline",
-    }) as Change;
-    const edit = setChange([A as never], "alt", "A seal") as Change;
-    withChanges({ changes: [suggestion, edit] });
-    const store = await openKept(testStore(ANT), createElement(ChangesList));
-    const list = await screen.findByText("Town: Ushuaia for a.jpg");
-    expect(within(list.closest("li") as HTMLElement).getByText("· Timeline")).toBeTruthy();
-    fireEvent.click(
-      within(list.closest("li") as HTMLElement).getByRole("button", { name: "Accept" }),
-    );
-    await waitFor(() => expect(server.kept.verdicts).toEqual({ [suggestion.id]: "accepted" }));
-    expect(
-      within(list.closest("li") as HTMLElement).queryByRole("button", { name: "Accept" }),
-    ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: `Drop ${edit.title}` }));
-    expect(store.get().changes.map((c) => c.id)).toEqual([suggestion.id]);
-  });
-
-  test("names a value the file changed since its change was made", async () => {
-    withChanges({ changes: [setChange([A as never], "alt", "A seal") as Change] });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    reread({ a: { alt: "A walrus" } });
-    expect(
-      await screen.findByText("a.jpg: Alt text changed since, from A penguin to A walrus."),
-    ).toBeTruthy();
-  });
-
-  test("previews the ready changes together; pictures only in the cloud wait for it", async () => {
+describe("saving edits", { tags: ["smoke"] }, () => {
+  test("previews the ready changes together; the site's part follows once the files are written", async () => {
     withEdits();
+    win.routes["POST /cloud-edit/preview"] = () => [
+      200,
+      {
+        id: "e2",
+        title: "Alt text for IMG_9.jpg",
+        album: ANT,
+        dev: false,
+        pictures: [
+          { entry: "9", name: "IMG_9.jpg", changes: [{ field: "alt", from: "", to: "A seal" }] },
+        ],
+        newTags: [],
+      },
+    ];
     const suggestion = setChange([B as never], "town", "X", { source: "suggestion" }) as Change;
     withChanges({
       changes: [setChange([A as never, C as never], "alt", "A seal") as Change, suggestion],
     });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await openKept(testStore(ANT), createElement(Written));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     await waitFor(() =>
       expect(lent.review).toHaveBeenCalledWith(expect.objectContaining({ id: "1" })),
     );
-    expect(lent.tell).toHaveBeenCalledWith({
-      text: "1 picture is only in the cloud: Review changes again for it once the files are written.",
-    });
     expect(win.calls.some((c) => c.path === "/cloud-edit/preview")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Files written" }));
+    expect(await screen.findByRole("dialog", { name: "Alt text for IMG_9.jpg" })).toBeTruthy();
+    expect(win.calls.filter((c) => c.path === "/cloud-edit/preview")).toHaveLength(1);
     expect(win.calls.find((c) => c.path === "/edits")?.body).toEqual({
-      title: "Changes to 1 picture",
+      title: "Edits to 1 picture",
       edits: [{ files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"], set: { alt: "A seal" } }],
     });
   });
@@ -171,12 +164,11 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     const away = { ...(setChange([there as never], "alt", "A glacier") as Change), album: OTHER };
     const here = setChange([A as never], "alt", "A seal") as Change;
     withChanges({ changes: [away, here] });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    expect(await screen.findByText("· in iceland")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await openKept(testStore(ANT), createElement(SaveEdits));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     await waitFor(() => expect(win.calls.some((c) => c.path === "/edits")).toBe(true));
     expect(win.calls.find((c) => c.path === "/edits")?.body).toEqual({
-      title: "Changes to 2 pictures",
+      title: "Edits to 2 pictures",
       edits: expect.arrayContaining([
         { files: ["/pics/iceland/x.jpg"], set: { alt: "A glacier" } },
         { files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"], set: { alt: "A seal" } },
@@ -197,16 +189,13 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
         setChange([C as never, D], "alt", "x") as Change,
       ],
     });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await openKept(testStore(ANT), createElement(SaveEdits));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     await waitFor(() =>
       expect(lent.tell).toHaveBeenCalledWith({ text: "a.jpg changed", tone: "problem" }),
     );
-    expect(lent.tell).toHaveBeenCalledWith({
-      text: "2 pictures are only in the cloud: Review changes again for them once the files are written.",
-    });
     expect(win.calls.find((c) => c.path === "/edits")?.body).toMatchObject({
-      title: "Changes to 2 pictures",
+      title: "Edits to 2 pictures",
     });
   });
 
@@ -235,8 +224,8 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     // A suggestion not accepted yet is not sent, and stays whole.
     const held = setChange([C as never], "town", "X", { source: "suggestion" }) as Change;
     withChanges({ changes: [only, wide, held] });
-    const store = await openKept(testStore(ANT), createElement(ChangesList));
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    const store = await openKept(testStore(ANT), createElement(SaveEdits));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     const review = await screen.findByRole("dialog", {
       name: "In the cloud: Alt text for IMG_9.jpg",
     });
@@ -248,7 +237,7 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     // A change collected while the review is open was not sent, and stays too.
     const late = setChange([C as never], "title", "Late") as Change;
     act(() => store.addChange(late));
-    fireEvent.click(within(review).getByRole("button", { name: /^Write/ }));
+    fireEvent.click(within(review).getByRole("button", { name: /^Save \d/ }));
     await waitFor(() => expect(store.get().changes).not.toContainEqual(only));
     expect(store.get().changes).toHaveLength(3);
     expect(store.get().changes).toEqual(
@@ -263,8 +252,8 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
       { error: "these changes change nothing in the cloud" },
     ];
     withChanges({ changes: [setChange([C as never], "alt", "x") as Change] });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await openKept(testStore(ANT), createElement(SaveEdits));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     await waitFor(() =>
       expect(lent.tell).toHaveBeenCalledWith({
         text: "these changes change nothing in the cloud",
@@ -324,19 +313,22 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
       changes: [change("fill:a"), change("fill:b")],
       verdicts: { "fill:a": "accepted", "fill:b": "checked" },
     });
-    let forget: ((ids: readonly string[]) => void) | undefined;
+    const hold: { forget?: (ids: readonly string[]) => void } = {};
     const Forget = () => {
-      forget = useForgetVerdicts();
+      const forget = useForgetVerdicts();
+      useEffect(() => {
+        hold.forget = forget;
+      });
       return null;
     };
     await openKept(testStore(ANT), createElement(Forget));
     await waitFor(() => expect(server.stamp).toBeGreaterThan(0));
     const stamp = server.stamp;
     // None of these has a verdict: nothing is saved.
-    act(() => forget?.(["fill:c"]));
+    act(() => hold.forget?.(["fill:c"]));
     await act(() => new Promise((done) => setTimeout(done, 20)));
     expect(server.stamp).toBe(stamp);
-    act(() => forget?.(["fill:a"]));
+    act(() => hold.forget?.(["fill:a"]));
     await waitFor(() => expect(server.kept.verdicts).toEqual({ "fill:b": "checked" }));
   });
 
@@ -357,16 +349,18 @@ describe("what the review leaves out", { tags: ["smoke"] }, () => {
     withEdits();
     const late = { ...(setChange([A as never], "taken", "x") as Change), set: { taken: "soon" } };
     withChanges({ changes: [late, setChange([A as never], "alt", "A seal") as Change] });
-    await openKept(testStore(ANT), createElement(ChangesList));
+    await openKept(testStore(ANT), createElement(SaveEdits));
     reread({ a: { alt: "A walrus" } });
-    await screen.findByText("a.jpg: Alt text changed since, from A penguin to A walrus.");
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    // Saved once the files are read again, it says the value changed since.
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Save edits…" }));
+      expect(lent.tell).toHaveBeenCalledWith({
+        text: "1 value was changed in the files since it was edited: a.jpg Alt text. Saving writes over it.",
+      });
+    });
     expect(lent.tell).toHaveBeenCalledWith({
       text: `${late.title} waits: Taken "soon" is not a time such as 2024-12-24 10:00:00.`,
       tone: "problem",
-    });
-    expect(lent.tell).toHaveBeenCalledWith({
-      text: "1 value was changed in the files since it was edited: a.jpg Alt text. The review writes over it.",
     });
   });
 
@@ -382,10 +376,10 @@ describe("what the review leaves out", { tags: ["smoke"] }, () => {
         },
       ],
     });
-    await openKept(testStore(ANT), createElement(ChangesList));
-    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await openKept(testStore(ANT), createElement(SaveEdits));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits…" }));
     expect(lent.tell).toHaveBeenCalledWith({
-      text: "2 values were changed in the files since they were edited: a.jpg Title, b.jpg Title. The review writes over them.",
+      text: "2 values were changed in the files since they were edited: a.jpg Title, b.jpg Title. Saving writes over them.",
     });
   });
 });
@@ -399,9 +393,9 @@ describe("from collecting to written", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(server.kept.changes).toHaveLength(1));
     cleanup();
     // A new window, with nothing in its own storage, reads the change back.
-    const store = await openKept(testStore(ANT), createElement(ChangesList));
+    const store = await openKept(testStore(ANT), createElement(SaveEdits));
     await waitFor(() => expect(store.get().changes).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save edits…" }));
     await waitFor(() => expect(lent.review).toHaveBeenCalled());
     expect(win.calls.find((c) => c.path === "/edits")?.body).toMatchObject({
       edits: [{ files: ["/pics/trip/b.jpg"], set: { alt: "A seal" } }],

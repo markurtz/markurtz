@@ -26,7 +26,6 @@ export const COLUMNS = [
   "headline",
   "caption",
   "status",
-  "where",
 ] as const;
 
 /** One column. */
@@ -47,8 +46,7 @@ export const HEADINGS: Readonly<Record<Column, string>> = {
   rating: "Rating",
   headline: "Headline",
   caption: "Caption",
-  status: "Status",
-  where: "Where",
+  status: "State",
 };
 
 /** The columns that hold a fact, which a cell edits. */

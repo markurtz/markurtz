@@ -136,6 +136,11 @@ export interface Picture {
   readonly stack?: Stack;
   /** What the cloud has of it; none for a picture only here. */
   readonly cloud?: CloudEntry;
+  /**
+   * Why its files have no standing with the album, once the album was checked: a name on its
+   * folder's skip list, or a kind of file the album doesn't take.
+   */
+  readonly outOf?: "skip" | "kind";
 }
 
 /**
@@ -196,6 +201,8 @@ export interface AlbumMedia {
   /** Folders that are attached but not there now. */
   readonly offline: readonly string[];
   readonly problems: readonly string[];
+  /** Why the album's files couldn't be checked against it, when they couldn't. */
+  readonly unchecked?: { readonly reason: string; readonly noRecord?: true };
   /** Pairings the readers weren't sure of, and files no stack holds. */
   readonly unsure: readonly string[];
   readonly duplicates: readonly Duplicate[];

@@ -53,7 +53,7 @@ const open = (preview: Previewed, routes: Routes = {}) => {
 
 /** The write button, whatever its count. */
 const writeButton = (): HTMLButtonElement =>
-  screen.getByRole("button", { name: /^Write/ }) as HTMLButtonElement;
+  screen.getByRole("button", { name: /^Save \d/ }) as HTMLButtonElement;
 
 describe("review", { tags: ["smoke"] }, () => {
   test("shows each picture of a choice a picture at a time", async () => {
@@ -78,10 +78,15 @@ describe("review", { tags: ["smoke"] }, () => {
       { "POST /previews/7/write": () => [200, WROTE] },
     );
     // One picture each: a paired RAW shows under its picture, and what's missing isn't listed.
-    expect(document.querySelectorAll("img.review-thumb")).toHaveLength(2);
+    expect(document.querySelectorAll(".edits-picture img")).toHaveLength(2);
+    // Each value is a row: picture, fact, now and after.
+    expect(screen.getByRole("columnheader", { name: "After" })).toBeTruthy();
+    expect(screen.getAllByText("Ana")).toHaveLength(3);
     expect(screen.queryByText(/still has no/)).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select every picture" }));
-    fireEvent.click(screen.getAllByRole("checkbox")[3] as HTMLElement);
+    // A picture's files go together, under one box.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole("checkbox")[2] as HTMLElement);
     fireEvent.click(writeButton());
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.body).toEqual({ accept: [C] });
@@ -92,9 +97,9 @@ describe("review", { tags: ["smoke"] }, () => {
       "POST /previews/7/write": () => [200, WROTE],
     });
     expect(screen.getByRole("dialog", { name: "Places for 2 pictures" })).toBeTruthy();
-    expect(screen.getByText("3 changes in 2 files · settled in 2 rounds")).toBeTruthy();
-    expect(screen.getByText("Round 2: near a.jpg")).toBeTruthy();
-    expect(screen.getByText("from its place")).toBeTruthy();
+    expect(screen.getByText("3 edits in 2 files · settled in 2 rounds")).toBeTruthy();
+    expect(screen.getByText("b.jpg: Round 2: near a.jpg")).toBeTruthy();
+    expect(screen.getByText("c.jpg: from its place")).toBeTruthy();
     expect(
       screen.getByText("f.jpg: zone kept going +01:00, then +02:00, so it stays."),
     ).toBeTruthy();
@@ -104,23 +109,35 @@ describe("review", { tags: ["smoke"] }, () => {
     const every = screen.getByRole("checkbox", { name: "Accept every guess" });
     fireEvent.click(every);
     expect(writeButton().disabled).toBe(true);
-    expect(writeButton().textContent).toBe("Write 0 changes");
+    expect(writeButton().textContent).toBe("Save 0 edits");
     fireEvent.click(every);
-    expect(writeButton().textContent).toBe("Write 3 changes");
-    // A place's facts go together: unticking the town unticks its lat too.
+    expect(writeButton().textContent).toBe("Save 3 edits");
+    // A place's facts go together, under one box: unticking it leaves out the town and the lat.
     const boxes = screen.getAllByRole("checkbox").slice(1);
-    expect(boxes).toHaveLength(3);
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]?.getAttribute("aria-label")).toBe("Write Town for b.jpg");
     fireEvent.click(boxes[0] as HTMLElement);
-    expect((boxes[1] as HTMLInputElement).checked).toBe(false);
-    expect(writeButton().textContent).toBe("Write 1 change");
-    fireEvent.click(boxes[2] as HTMLElement);
+    expect(writeButton().textContent).toBe("Save 1 edit");
     fireEvent.click(boxes[1] as HTMLElement);
-    fireEvent.click(boxes[2] as HTMLElement);
-    expect(writeButton().textContent).toBe("Write 3 changes");
+    fireEvent.click(boxes[0] as HTMLElement);
+    fireEvent.click(boxes[1] as HTMLElement);
+    expect(writeButton().textContent).toBe("Save 3 edits");
     fireEvent.click(writeButton());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(calls.at(-1)?.body).toEqual({ accept: ["b place", "c time"] });
     expect(onWritten).toHaveBeenCalledWith("Places for 2 pictures", WROTE);
+  });
+
+  test("shows a tag by its levels, not its raw path", () => {
+    open({
+      ...FIX,
+      choose: false,
+      changes: [
+        { file: "/pics/trip/b.jpg", field: "what", from: "", to: "Birds|Penguin", key: "b what" },
+      ],
+      guesses: [],
+    });
+    expect(screen.getByText("Birds › Penguin")).toBeTruthy();
   });
 
   test("writes an edit whole, and says why a write failed", async () => {
@@ -139,9 +156,9 @@ describe("review", { tags: ["smoke"] }, () => {
         "POST /previews/7/write": () => [400, { error: "that preview is gone: preview it again" }],
       },
     );
-    expect(screen.getByText("1 change in 1 file")).toBeTruthy();
+    expect(screen.getByText("1 edit in 1 file")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Write 1 change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 edit" }));
     expect(await screen.findByText("that preview is gone: preview it again")).toBeTruthy();
     expect(calls.at(-1)?.body).toEqual({});
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -169,6 +186,6 @@ describe("review", { tags: ["smoke"] }, () => {
     expect(writeButton().disabled).toBe(true);
     tidyPage();
     open({ ...rest, rounds: 1 });
-    expect(screen.getByText("3 changes in 2 files · settled in 1 round")).toBeTruthy();
+    expect(screen.getByText("3 edits in 2 files · settled in 1 round")).toBeTruthy();
   });
 });

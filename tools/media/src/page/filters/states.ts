@@ -58,6 +58,9 @@ export const SELECTIONS: readonly Words<Selection>[] = [
   { value: "excluded", name: "Excluded", help: "You left it out by hand." },
 ];
 
+/** Why a file of a kind the album doesn't take is skipped. */
+export const KIND_SKIPPED = "This album doesn't take this kind of file.";
+
 /** Sync's values, in order. */
 export const SYNCS: readonly Words<Sync>[] = [
   { value: "current", name: "Up to date", help: "Nothing to do." },
@@ -91,20 +94,49 @@ export const locationOf = (p: Picture): Location =>
   !p.stack ? "site" : p.where === "both" ? "both" : "mac";
 
 /**
- * Whether the album takes a picture. Files on an attached folder's skip list have no standing
- * with the album, so a picture with files here and none is excluded by hand; one the folder's
- * Include rule leaves out, or now drops, is skipped. A site-only picture is included.
+ * Whether the album takes a picture: excluded when a file's name is on its folder's skip list;
+ * skipped when the folder's Include rule leaves it out or now drops it, or the album doesn't take
+ * its kind of file; else included, as every site-only picture is. None while the album couldn't
+ * be checked (`checked` false), or for files the check gave no answer for.
  */
-export const selectionOf = (p: Picture, album: AlbumId | undefined): Selection => {
+export const selectionOf = (
+  p: Picture,
+  album: AlbumId | undefined,
+  checked = true,
+): Selection | undefined => {
+  if (!checked) return undefined;
   if (!p.stack) return "included";
   const own = ownStatus(p, album);
-  if (!own) return "excluded";
-  return own === "not selected" || own === "deselected" ? "skipped" : "included";
+  if (own === "not selected" || own === "deselected") return "skipped";
+  if (own) return "included";
+  if (p.outOf === "skip") return "excluded";
+  return p.outOf === "kind" ? "skipped" : undefined;
 };
 
-/** What the next Sync does with a picture. A file missing from the site's storage is a problem. */
-export const syncOf = (p: Picture, album: AlbumId | undefined): Sync => {
+/** Why a picture has its Selection, in one line: the kind line for a kind the album doesn't take. */
+export const selectionHelpOf = (
+  p: Picture,
+  album: AlbumId | undefined,
+  checked = true,
+): string | undefined => {
+  const selection = selectionOf(p, album, checked);
+  if (selection === undefined) return undefined;
+  return p.outOf === "kind" ? KIND_SKIPPED : SELECTION_WORDS[selection].help;
+};
+
+/**
+ * What the next Sync does with a picture. A file missing from the site's storage is a problem.
+ * None while the album couldn't be checked.
+ */
+export const syncOf = (
+  p: Picture,
+  album: AlbumId | undefined,
+  checked = true,
+): Sync | undefined => {
+  if (!checked) return undefined;
   const own = ownStatus(p, album);
+  // Files the check gave no answer for have none here either.
+  if (p.stack && !own && !p.outOf) return undefined;
   if (own === "blocked") return "blocked";
   return own === "ready" || own === "changed" || own === "deselected" ? "pending" : "current";
 };
@@ -126,13 +158,25 @@ export const kindOf = (p: Picture, album: AlbumId | undefined): Kind | undefined
 export const missingOnSite = (p: Picture, album: AlbumId | undefined): boolean =>
   ownStatus(p, album) === "missing";
 
-/** A picture's three values and kind of change in words, such as "Mac only · Included · New". */
-export const stateWords = (p: Picture, album: AlbumId | undefined): string => {
-  const sync = syncOf(p, album);
+/**
+ * A picture's values in words, such as "Mac only · Included · New" or "Blocked: Edited"; only
+ * where it is while the album couldn't be checked.
+ */
+export const stateWords = (p: Picture, album: AlbumId | undefined, checked = true): string => {
+  const selection = selectionOf(p, album, checked);
+  const sync = syncOf(p, album, checked);
   const kind = kindOf(p, album);
+  const syncWords =
+    sync === undefined
+      ? undefined
+      : sync === "current" || !kind
+        ? SYNC_WORDS[sync].name
+        : sync === "pending"
+          ? KIND_WORDS[kind].name
+          : `${SYNC_WORDS[sync].name}: ${KIND_WORDS[kind].name}`;
   return [
     LOCATION_WORDS[locationOf(p)].name,
-    SELECTION_WORDS[selectionOf(p, album)].name,
-    sync === "pending" && kind ? KIND_WORDS[kind].name : SYNC_WORDS[sync].name,
+    ...(selection ? [SELECTION_WORDS[selection].name] : []),
+    ...(syncWords ? [syncWords] : []),
   ].join(" · ");
 };

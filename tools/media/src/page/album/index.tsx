@@ -45,11 +45,12 @@ export const statusLines = (
   pictures: readonly Picture[],
   album: AlbumId | undefined,
   changes: State["changes"],
+  checked = true,
 ): StatusLine[] => {
   const of = (test: (p: Picture) => boolean) => pictures.filter(test);
   const changed = of((p) => changes.some((c) => c.targets.some((t) => refersTo(t.ref, p))));
-  const pending = of((p) => syncOf(p, album) === "pending").length;
-  const blocked = of((p) => syncOf(p, album) === "blocked").length;
+  const pending = of((p) => syncOf(p, album, checked) === "pending").length;
+  const blocked = of((p) => syncOf(p, album, checked) === "blocked").length;
   const siteOnly = of((p) => locationOf(p) === "site").length;
   const lines: StatusLine[] = [
     {
@@ -89,7 +90,7 @@ const Status = () => {
   const [album] = useStore((s) => s.album);
   const [changes, store] = useStore((s) => s.changes);
   const lines = useMemo(
-    () => statusLines(media.data?.pictures ?? [], album, changes),
+    () => statusLines(media.data?.pictures ?? [], album, changes, !media.data?.unchecked),
     [media.data, album, changes],
   );
   return (

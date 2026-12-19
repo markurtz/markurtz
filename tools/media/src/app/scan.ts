@@ -13,7 +13,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
-import { allRecords } from "../catalog/records.ts";
+import { readableRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
 import {
@@ -34,7 +34,7 @@ import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
 import { NO_ROUTES, type Route, type Routes } from "../sync/settings.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
-import { type Absent, type Sources, type Standing, standingsOf } from "./status.ts";
+import { type Absent, type Sources, type Standing, standingsOf, type Unchecked } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
 
 /** One file of a stack. */
@@ -145,6 +145,8 @@ export interface FolderView {
   /** Files an item or gallery has that the folder lacks. */
   readonly absent: readonly Absent[];
   readonly problems: readonly string[];
+  /** The places whose standings couldn't be worked out, each with why. */
+  readonly unchecked: readonly Unchecked[];
   /** Pictures in the folder whose pixels another picture in the library has too. */
   readonly duplicates: readonly Duplicate[];
 }
@@ -348,12 +350,14 @@ export const scanFolder = async (
     group.files.push(f);
     groups.set(key, group);
   }
-  const sources: Sources = { records: allRecords(), gallery: scanner.gallery };
+  const { records, broken } = readableRecords();
+  const sources: Sources = { records, broken, gallery: scanner.gallery };
   const standings = new Map<string, readonly Standing[]>();
   /** Each place's missing pictures, with how many of the groups going there miss each. */
   const missing = new Map<string, { absent: Absent; times: number }>();
   const going = new Map<string, number>();
   const problems: string[] = [];
+  const unchecked: Unchecked[] = [];
   const prints = new Map<string, string[]>();
   const fingerprints = new Map<string, string>();
   const sizes = [...groups.values()].reduce((sum, g) => sum + g.files.length, 0);
@@ -386,6 +390,7 @@ export const scanFolder = async (
         missing.set(key, { absent: a, times: (missing.get(key)?.times ?? 0) + 1 });
       }
       problems.push(...got.problems);
+      unchecked.push(...got.failed);
       for (const dir of group.dirs.filter(inside))
         pruneThumbs(
           dir,
@@ -435,5 +440,5 @@ export const scanFolder = async (
   const duplicates = [...prints]
     .filter(([, dupes]) => dupes.length > 1 && dupes.some(inside))
     .map(([fingerprint, dupes]) => ({ fingerprint, files: dupes.toSorted() }));
-  return { folder: first, stacks, kept, unsure, absent, problems, duplicates };
+  return { folder: first, stacks, kept, unsure, absent, problems, unchecked, duplicates };
 };

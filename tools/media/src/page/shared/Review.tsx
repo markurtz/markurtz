@@ -5,6 +5,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer, api, type Previewed, thumbUrl, useReread, type Written } from "../api.ts";
 import { label, lastName } from "../model.ts";
+import { type EditLine, EditsTable } from "../changes/EditsTable.tsx";
+import { factName, valueWords } from "../changes/model.ts";
 import { Dialog } from "./Dialog.tsx";
 
 /** A preview's changes by file, in the order they came. */
@@ -12,6 +14,39 @@ const byFile = (changes: Previewed["changes"]): [string, Previewed["changes"]][]
   const files = new Map<string, Previewed["changes"]>();
   for (const c of changes) files.set(c.file, [...(files.get(c.file) ?? []), c]);
   return [...files];
+};
+
+/** A preview's changes as the table's lines: a file's name on its first, a key's box on its first. */
+const linesOf = (
+  preview: Previewed,
+  accept: ReadonlySet<string>,
+  toggle: (key: string) => void,
+): EditLine[] => {
+  const boxed = new Set<string>();
+  return byFile(preview.changes).flatMap(([file, changes]) =>
+    changes.map((c, i) => {
+      const first = !boxed.has(c.key);
+      boxed.add(c.key);
+      return {
+        key: `${file}\u0000${i}`,
+        ...(i === 0
+          ? {
+              picture: lastName(file),
+              // A picture's own file shows it; its paired files go under it.
+              ...(preview.pictures && c.key.startsWith(`${file}\u0000`)
+                ? { thumb: thumbUrl(file, "thumb") }
+                : {}),
+            }
+          : {}),
+        fact: factName(c.field),
+        now: valueWords(c.field, c.from),
+        after: valueWords(c.field, c.to),
+        ...(preview.choose && first
+          ? { check: { checked: accept.has(c.key), onChange: () => toggle(c.key) } }
+          : {}),
+      };
+    }),
+  );
 };
 
 /** The fields an undo leaves alone, by file. */
@@ -22,8 +57,9 @@ const heldBy = (held: Previewed["held"]): [string, string[]][] => {
 };
 
 /**
- * A write's preview, field by field: the fixer's guesses each with a box to accept it and the
- * reasons behind it. Once written it closes, and the app says what the write did.
+ * A write's confirmation, as a table of picture, fact, now and after, saying where it writes and
+ * how to undo it: the fixer's guesses each with a box to accept it and the reasons behind it.
+ * Once written it closes, and the app says what the write did.
  */
 export const Review = (props: {
   readonly preview: Previewed;
@@ -69,7 +105,7 @@ export const Review = (props: {
         <p className="muted">
           {preview.changes.length === 0
             ? "Nothing would change."
-            : `${preview.changes.length} ${preview.changes.length === 1 ? "change" : "changes"} in ${files} ${files === 1 ? "file" : "files"}`}
+            : `${preview.changes.length} ${preview.changes.length === 1 ? "edit" : "edits"} in ${files} ${files === 1 ? "file" : "files"}`}
           {preview.choose &&
             preview.rounds > 0 &&
             ` · settled in ${preview.rounds} ${preview.rounds === 1 ? "round" : "rounds"}`}
@@ -86,39 +122,21 @@ export const Review = (props: {
         )}
       </header>
       <div className="review-body">
-        {byFile(preview.changes).map(([file, changes]) => (
-          <section key={file}>
-            {/* A picture's own file shows it; its paired files go under it. */}
-            {preview.pictures && changes[0]?.key.startsWith(`${file}\u0000`) && (
-              <img className="review-thumb" src={thumbUrl(file, "thumb")} alt="" />
-            )}
-            <h3 title={file}>{lastName(file)}</h3>
-            <ul className="changes">
-              {changes.map((c) => (
-                <li key={`${c.key}\u0000${c.field}`}>
-                  <label>
-                    {preview.choose && (
-                      <input
-                        type="checkbox"
-                        checked={accept.has(c.key)}
-                        onChange={() => toggle(c.key)}
-                      />
-                    )}
-                    <span className="field">{label(c.field)}</span>
-                    <del>{c.from || "none"}</del>
-                    <span aria-hidden="true" className="arrow">
-                      →
-                    </span>
-                    <ins>{c.to || "none"}</ins>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            {why(file).map((w) => (
-              <small key={w}>{w}</small>
-            ))}
-          </section>
-        ))}
+        {!preview.choose && preview.changes.length > 0 && (
+          <p className="review-where">
+            Writes into the original files on this Mac. You can undo it from History.
+          </p>
+        )}
+        {preview.changes.length > 0 && (
+          <EditsTable choose={preview.choose} lines={linesOf(preview, accept, toggle)} />
+        )}
+        {byFile(preview.changes).flatMap(([file]) =>
+          why(file).map((w) => (
+            <small key={`${file} ${w}`} className="review-why">
+              {lastName(file)}: {w}
+            </small>
+          )),
+        )}
         {preview.conflicts.map((c) => (
           <p key={`${c.file} ${c.fact}`} className="callout problem">
             {lastName(c.file)}: {c.fact} kept going {c.values.join(", then ")}, so it stays.
@@ -156,7 +174,7 @@ export const Review = (props: {
           disabled={write.isPending || count === 0}
           onClick={() => write.mutate()}
         >
-          {write.isPending ? "Writing…" : `Write ${count} ${count === 1 ? "change" : "changes"}`}
+          {write.isPending ? "Saving…" : `Save ${count} ${count === 1 ? "edit" : "edits"}`}
         </button>
       </footer>
     </Dialog>

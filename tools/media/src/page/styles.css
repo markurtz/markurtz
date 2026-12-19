@@ -775,7 +775,7 @@ legend {
   color: var(--color-danger);
 }
 
-/* The review of a write: a summary, each field's old and new value, then Write. */
+/* The confirmation of a write: a summary, a table of each value now and after, then Write. */
 .review {
   display: flex;
   flex-direction: column;
@@ -816,56 +816,6 @@ legend {
   padding: var(--space-2) var(--space-5) var(--space-4);
 }
 
-.review h3 {
-  margin: var(--space-4) 0 var(--space-1);
-  font: 600 var(--text-md)/1.2 var(--font-mono);
-}
-
-.review section small {
-  display: block;
-  margin-top: var(--space-1);
-  font: 400 var(--text-sm)/1.4 var(--font-mono);
-}
-
-.changes label {
-  display: grid;
-  grid-template-columns: auto 6.5rem minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: baseline;
-  padding: 6px var(--space-2);
-  border-radius: var(--radius-sm);
-}
-
-.changes label:not(:has(input)) {
-  grid-template-columns: 6.5rem minmax(0, 1fr) auto minmax(0, 1fr);
-}
-
-.changes li:nth-child(odd) label {
-  background: var(--color-surface-sunken);
-}
-
-.changes .field {
-  color: var(--color-ink-muted);
-  font-size: var(--text-md);
-}
-
-.changes del {
-  color: var(--color-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.changes ins {
-  color: var(--color-ink);
-  font-weight: 500;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.changes .arrow {
-  color: var(--color-mark);
-}
-
-.changes input,
 .select-all input {
   accent-color: var(--color-mark);
 }
@@ -1060,12 +1010,4 @@ button.link:hover {
 
 .face-tag button[type="submit"] {
   justify-self: start;
-}
-
-.review-thumb {
-  float: inline-end;
-  width: 96px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
 }

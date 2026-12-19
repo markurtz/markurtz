@@ -37,6 +37,8 @@ export interface FacetValue {
 /** What a facet's test knows besides the picture. */
 export interface FilterContext {
   readonly album: AlbumId | undefined;
+  /** Whether the album's files were checked against it; Selection and Sync need it. */
+  readonly checked?: boolean;
 }
 
 /** A facet: its values and how a picture is tested against one. */
@@ -45,6 +47,8 @@ export interface Facet {
   readonly name: string;
   readonly values: readonly FacetValue[];
   readonly test: (p: Picture, value: string, context: FilterContext) => boolean;
+  /** Whether it needs the album checked: while it couldn't be, its values can't be picked. */
+  readonly needsCheck?: boolean;
 }
 
 /** A facet over one group of values, each picture having exactly one. */
@@ -52,25 +56,33 @@ const groupFacet = <T extends string>(
   id: string,
   name: string,
   words: readonly Words<T>[],
-  of: (p: Picture, album: AlbumId | undefined) => T | undefined,
+  of: (p: Picture, album: AlbumId | undefined, checked: boolean) => T | undefined,
+  needsCheck = false,
 ): Facet => ({
   id,
   name,
   values: words.map((w) => ({ value: w.value, name: w.name, help: w.help })),
-  test: (p, value, { album }) => of(p, album) === value,
+  test: (p, value, { album, checked = true }) => of(p, album, checked) === value,
+  ...(needsCheck ? { needsCheck } : {}),
 });
 
 /** Where a picture is. */
 export const LOCATION_FACET = groupFacet("location", "Location", LOCATIONS, (p) => locationOf(p));
 
 /** Whether the album takes it. */
-export const SELECTION_FACET = groupFacet("selection", "Selection", SELECTIONS, selectionOf);
+export const SELECTION_FACET = groupFacet("selection", "Selection", SELECTIONS, selectionOf, true);
 
 /** What the next Sync does with it. */
-export const SYNC_FACET = groupFacet("sync", "Sync", SYNCS, syncOf);
+export const SYNC_FACET = groupFacet("sync", "Sync", SYNCS, syncOf, true);
 
 /** The kind of change, narrowing Sync's Pending and Blocked. */
-export const CHANGE_FACET = groupFacet("change", "Change", KINDS, kindOf);
+export const CHANGE_FACET = groupFacet(
+  "change",
+  "Change",
+  KINDS,
+  (p, album, checked) => (checked ? kindOf(p, album) : undefined),
+  true,
+);
 
 /** What is wrong with a picture, with how to tell. */
 const PROBLEMS: readonly (readonly [string, string, (p: Picture, a?: AlbumId) => boolean])[] = [
@@ -132,6 +144,8 @@ export const passesFacets = (
 ): boolean =>
   facets.every((f) => {
     const picked = filter.values[f.id] ?? [];
+    // While the album couldn't be checked, what was picked of its values waits.
+    if (f.needsCheck && context.checked === false) return true;
     return f.id === skip || !picked.length || picked.some((v) => f.test(p, v, context));
   });
 

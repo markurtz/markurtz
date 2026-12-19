@@ -28,13 +28,9 @@ afterEach(() => {
   resetSession();
 });
 
-/** Opens Tags from the foot of the right column. */
-const drawer = (): HTMLElement => {
-  const dock = document.querySelector(".pending-buttons") as HTMLElement;
-  if (!screen.queryByRole("region", { name: "Tags" }))
-    fireEvent.click(within(dock).getByRole("button", { name: "Tags" }));
-  return screen.getByRole("region", { name: "Tags" });
-};
+/** The right column's Tags section: the selection's, or the album overview's. */
+const drawer = (): HTMLElement =>
+  screen.getByRole("heading", { name: "Tags" }).closest("section") as HTMLElement;
 
 /** Types into a tag box and picks what it finds first. */
 const type = (box: HTMLElement, text: string): void => {
@@ -48,11 +44,12 @@ describe("the tag box", { tags: ["smoke"] }, () => {
   test("shows the picked pictures' tags, and adds and takes off tags as changes", async () => {
     const store = await open();
     let tags = drawer();
-    expect(within(tags).getByText("Pick pictures to tag them.")).toBeTruthy();
+    // With nothing selected, there is no tag box: only quick tags and paint.
+    expect(within(tags).queryAllByRole("combobox", { name: "Add a tag" })).toEqual([]);
     fireEvent.click(tile("a.jpg"));
     fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
-    tags = screen.getByRole("region", { name: "Tags" });
-    expect(within(tags).getByRole("heading", { name: "Tags for 2 pictures" })).toBeTruthy();
+    tags = drawer();
+    expect(document.querySelector(".selection-panel .card-name")?.textContent).toBe("2 selected");
     // A tag on only some pictures says so, and a click puts it on the rest.
     fireEvent.click(within(tags).getByRole("button", { name: /^penguin.*1 of 2/ }));
     expect(store.get().changes.at(-1)).toMatchObject({
@@ -103,9 +100,7 @@ describe("the tag box", { tags: ["smoke"] }, () => {
     // A full tag on every picture changes nothing when clicked.
     const count = store.get().changes.length;
     fireEvent.click(tile("a.jpg"));
-    const groups = screen
-      .getByRole("region", { name: "Tags" })
-      .querySelector(".tag-box") as HTMLElement;
+    const groups = drawer().querySelector(".tag-box") as HTMLElement;
     fireEvent.click(
       within(groups.querySelector(".tag-group") as HTMLElement).getAllByRole(
         "button",
@@ -114,7 +109,7 @@ describe("the tag box", { tags: ["smoke"] }, () => {
     expect(store.get().changes).toHaveLength(count);
     // Taken off one of the pictures a collected tag goes on, it goes on the other only.
     fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
-    const box = within(screen.getByRole("region", { name: "Tags" })).getAllByRole("combobox", {
+    const box = within(drawer()).getAllByRole("combobox", {
       name: "Add a tag",
     })[0] as HTMLElement;
     fireEvent.focus(box);
@@ -123,7 +118,7 @@ describe("the tag box", { tags: ["smoke"] }, () => {
     const dusk = () => store.get().changes.find((c) => c.add.includes("scene|Dusk"));
     expect(dusk()?.targets).toHaveLength(2);
     fireEvent.click(tile("a.jpg"));
-    const tagged = screen.getByRole("region", { name: "Tags" });
+    const tagged = drawer();
     fireEvent.click(
       within(tagged.querySelector(".tag-recent") as HTMLElement).getByRole("button", {
         name: "Dusk",
@@ -143,7 +138,9 @@ describe("quick tags", { tags: ["smoke"] }, () => {
       within(tags.querySelector(".pin-from") as HTMLElement).getByRole("button", { name: "Ben" }),
     );
     expect(within(tags).getByRole("button", { name: "Unpin Who › Ben" })).toBeTruthy();
-    expect(within(tags).getAllByText("Free")).toHaveLength(8);
+    expect(
+      within(tags.querySelector(".quick-tags ol") as HTMLElement).getAllByRole("listitem"),
+    ).toHaveLength(1);
     // Ben is already going on, so 1 takes it off again (nothing left to write); and 1 again
     // puts it back, as its files had it.
     const bens = () =>
@@ -175,7 +172,7 @@ describe("quick tags", { tags: ["smoke"] }, () => {
     fireEvent.click(ben);
     expect(store.get().changes).toHaveLength(n);
     fireEvent.click(within(again).getByRole("button", { name: "Unpin Who › Ben" }));
-    expect(within(again).getAllByText("Free")).toHaveLength(9);
+    expect(within(again).getByText("Pin tags you use often to keys 1 to 9.")).toBeTruthy();
   });
 });
 
@@ -183,18 +180,21 @@ describe("paint", { tags: ["smoke"] }, () => {
   test("paints its tags on pictures clicked or dragged across, and stops on Esc", async () => {
     const store = await open();
     const tags = drawer();
-    const paint = within(tags).getByRole("button", { name: "Paint" });
-    // Paint's own box picks its tags; it changes no picture.
+    const paint = within(tags).getByRole("button", { name: "Paint tags" });
+    // Painting shows paint's own box, which picks its tags; it changes no picture.
+    fireEvent.click(paint);
+    expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
+      "Painting: no tags yet",
+    );
     const boxes = within(tags).getAllByRole("combobox", { name: "Add a tag" });
     const own = boxes.at(-1) as HTMLElement;
     fireEvent.focus(own);
     fireEvent.change(own, { target: { value: "what|Ice" } });
     fireEvent.keyDown(own, { key: "Enter" });
     expect(store.get().changes).toEqual([]);
-    fireEvent.click(paint);
     expect(document.body.dataset["painting"]).toBe("");
     expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
-      "Painting Ice",
+      "Painting: Ice. Click pictures to tag them.",
     );
     // A click paints; it doesn't pick.
     fireEvent.pointerDown(tile("a.jpg"));
@@ -227,16 +227,20 @@ describe("paint", { tags: ["smoke"] }, () => {
     press("b");
     expect(document.querySelector(".paint-bar") as HTMLElement).toBeTruthy();
     fireEvent.click(
-      within(screen.getByRole("region", { name: "Tags" })).getByRole("button", {
+      within(drawer()).getByRole("button", {
         name: "Take off What › Ice",
       }),
     );
     expect((document.querySelector(".paint-bar") as HTMLElement).textContent).toContain(
-      "nothing yet",
+      "no tags yet",
     );
     fireEvent.pointerDown(tile("a.jpg"));
     expect(await screen.findByText("Pick the tags to paint first.")).toBeTruthy();
-    fireEvent.click(document.querySelector(".paint-bar button") as HTMLElement);
+    fireEvent.click(
+      within(document.querySelector(".paint-bar") as HTMLElement).getByRole("button", {
+        name: /^Done/,
+      }),
+    );
     press("B");
     act(() => press("B"));
     expect(document.querySelector(".paint-bar")).toBeNull();
