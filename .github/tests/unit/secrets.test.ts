@@ -45,3 +45,18 @@ describe("readsOf and documented", { tags: ["sanity"] }, () => {
     );
   });
 });
+
+describe("secrets: inherit passes on nothing but environment secrets", { tags: ["smoke"] }, () => {
+  test("every secret lives in an environment, none in the repository", () => {
+    // The `secrets: inherit` calls (each with a zizmor ignore) rely on this: a repository secret
+    // would reach every workflow they call.
+    const rows = [
+      ...readFileSync(SECRETS, "utf8").matchAll(/^\| `([A-Z0-9_]+)` \| (\w+) \| ([^|]+) \|/gm),
+    ];
+    const secrets = rows.filter((m) => m[2] === "secret");
+    expect(secrets.length).toBeGreaterThan(0);
+    expect(
+      secrets.filter((m) => !(m[3] ?? "").trim().startsWith("environment")).map((m) => m[1]),
+    ).toEqual([]);
+  });
+});

@@ -136,16 +136,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - name: Start the egress firewall (second try)
         if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
         timeout-minutes: 2
@@ -158,16 +148,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -208,16 +188,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - name: Start the egress firewall (second try)
         if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
         timeout-minutes: 2
@@ -230,16 +200,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
