@@ -24,8 +24,6 @@ import { WarningsDrawer } from "./Warnings.tsx";
 import { warningsOf } from "./warnings.ts";
 import "./dock.css";
 
-export { HistoryDrawer } from "./History.tsx";
-export { JobsDrawer } from "./Jobs.tsx";
 export { CloudReview } from "./CloudReview.tsx";
 
 /** The cloud edits waiting, as the one watcher sees them. */

@@ -9,7 +9,7 @@
  * @module
  */
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach } from "vitest";
 import { Shell } from "../../src/page/shell/Shell.tsx";
@@ -60,12 +60,6 @@ export const open = async (album: string | null = ANT, shown = true): Promise<St
 
 /** Nothing to do, till a promise gives its resolve. */
 export const nothing = (): void => undefined;
-
-/** Opens the Tools menu. */
-export const menu = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("button", { name: "Tools" }));
-  return screen.getByRole("menu", { name: "Tools" });
-};
 
 /** The names of the pressed tiles. */
 export const pressed = (): string[] =>

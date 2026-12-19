@@ -95,7 +95,7 @@ export const useTip = <T extends HTMLElement>(
 export const cutShort = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth;
 
 /** What takes the keys for a name inside it: a button, link, label or menu item. */
-const FOCUS_HOST = "button, a[href], label, [role^=menuitem], [role=option], [tabindex]";
+const FOCUS_HOST = "button, summary, a[href], label, [role^=menuitem], [role=option], [tabindex]";
 
 /**
  * A name on one line: cut short with an ellipsis, its full text in a tip when it is. The tip shows

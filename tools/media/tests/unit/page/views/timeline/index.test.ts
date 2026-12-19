@@ -4,7 +4,7 @@
 
 // The timeline view in the window: moments down the page with a jump line, a column per camera
 // (the phone last) and the location history; a dot picks, a moment's heading picks the moment,
-// dragging a camera's heading shifts its pictures into Changes, Time opens the Time tool.
+// dragging a camera's heading shifts its pictures into Unsaved edits, Time opens the Time tool.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/page/api.ts";
@@ -63,7 +63,7 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     expect(store.get().selected).toEqual(new Set([b?.id]));
   });
 
-  test("dragging a camera's heading shifts every picture it took, into Changes", async () => {
+  test("dragging a camera's heading shifts every picture it took, into Unsaved edits", async () => {
     const store = await openTimeline();
     const grip = screen.getByRole("button", { name: CANON });
     // A move without a drag does nothing; letting go of nothing does nothing.
@@ -80,7 +80,7 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
       "Time +30m: a.jpg",
       "Time +30m: b.jpg",
     ]);
-    expect(await screen.findByText(`${CANON} +30m: 2 times in Changes.`)).toBeTruthy();
+    expect(await screen.findByText(`${CANON} +30m: 2 times in Unsaved edits.`)).toBeTruthy();
     // Shifted, they show as changed.
     await waitFor(() => expect(document.querySelectorAll(".tl-dot.changed")).toHaveLength(2));
     // A drag back to where it started shifts nothing; a cancelled one neither.
@@ -132,13 +132,13 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     expect(heads()).toEqual(["Unknown camera"]);
   });
 
-  test("with no time, says Fill in can suggest some", async () => {
+  test("with no time, says Suggest places and times can find some", async () => {
     win.routes["GET /albums/media"] = () => [
       200,
       { ...PLACED, pictures: [shot("n.jpg", undefined)] },
     ];
     await open(null).then((s) => s.openAlbum("studio/albums/antarctica"));
     view(5);
-    expect(await screen.findByText(/No picture here has a time/)).toBeTruthy();
+    expect(await screen.findByText(/No picture here has a capture time/)).toBeTruthy();
   });
 });

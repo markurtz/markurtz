@@ -202,15 +202,15 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
       if (Object.keys(c.set).length) store.addChange(c);
       else store.dropChange(c.id);
     const n = moved.length;
-    tell({ text: `${n} ${n === 1 ? "time" : "times"} in Changes.` });
+    tell({ text: `${n} ${n === 1 ? "time" : "times"} in Unsaved edits.` });
   };
 
   if (!laid.some((p) => p.taken))
     return (
       <p className="muted">
         {waiting
-          ? "The times picked are only suggested so far. Accept them in Changes first."
-          : "No picture picked has a time. Fill in can suggest one."}
+          ? "The selected pictures' times are only suggested so far. Accept them under Suggestions first."
+          : "No selected picture has a capture time. Suggest places and times, under Maintenance, can find one."}
       </p>
     );
 
@@ -218,7 +218,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
     <div className="time-tool">
       {waiting > 0 && (
         <p className="muted">
-          {waiting} picked {waiting === 1 ? "has a time" : "have times"} suggested, not accepted:
+          {waiting} selected {waiting === 1 ? "has a time" : "have times"} suggested, not accepted:
           this works from the time before {waiting === 1 ? "it" : "them"}.
         </p>
       )}
@@ -245,7 +245,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
         <p className="muted">
           {zoneless === laid.length
             ? "A client gallery keeps no zone, only the clock reading."
-            : `${zoneless} picked ${zoneless === 1 ? "is a client gallery photo" : "are client gallery photos"}, which keep no zone: a zone change leaves ${zoneless === 1 ? "it" : "them"} as ${zoneless === 1 ? "it is" : "they are"}.`}
+            : `${zoneless} selected ${zoneless === 1 ? "is a client gallery photo" : "are client gallery photos"}, which keep no zone: a zone change leaves ${zoneless === 1 ? "it" : "them"} as ${zoneless === 1 ? "it is" : "they are"}.`}
         </p>
       )}
       {mode === "exact" && (
@@ -334,7 +334,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
         disabled={!moved.length}
         onClick={collect}
       >
-        {moved.length ? `Add ${moved.length} to Changes` : "Add to Changes"}
+        {moved.length ? `Add ${moved.length} to Unsaved edits` : "Add to Unsaved edits"}
       </button>
     </div>
   );

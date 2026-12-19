@@ -235,7 +235,7 @@ export const SingleView = () => {
         <span className="single-name">{nameOf(p)}</span>
         <span className="single-at">
           {at + 1} of {run.length}
-          {run === picked && " picked"}
+          {run === picked && " selected"}
         </span>
         {p.facts.taken && <span className="single-at">{p.facts.taken.replace("T", " ")}</span>}
         {p.mark && <SyncMark mark={p.mark} />}

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The Time tool: each mode shows its before and after as you type, and Add to Changes collects
+// The Time tool: each mode shows its before and after as you type, and Add to Unsaved edits collects
 // one change a picture; zones from places are looked up; a camera lines up with the phone.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
@@ -67,7 +67,7 @@ beforeEach(() => {
 
 afterEach(tidyPage);
 
-/** A suggested time for a picture, as Fill in makes one. */
+/** A suggested time for a picture, as Suggest places and times makes one. */
 const guess = (p: Picture, taken: string) => ({
   id: `fill:${p.id}`,
   title: "Time",
@@ -80,13 +80,13 @@ const guess = (p: Picture, taken: string) => ({
 });
 
 describe("the Time tool", { tags: ["smoke"] }, () => {
-  test("shifts, with before and after as you type, into Changes", () => {
+  test("shifts, with before and after as you type, into Unsaved edits", () => {
     const store = testStore(ANT);
     showPart(
       store,
       createElement(TimeTool, { pictures: [a as Picture, b as Picture, none as Picture] }),
     );
-    const add = screen.getByRole("button", { name: "Add to Changes" });
+    const add = screen.getByRole("button", { name: "Add to Unsaved edits" });
     expect(add).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
       target: { value: "+1h" },
@@ -95,14 +95,14 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
       ["a.jpg", "24 Dec 2024 10:00:00 -03:00", "24 Dec 2024 11:00:00 -03:00"],
       ["b.jpg", "24 Dec 2024 10:30:00 -03:00", "24 Dec 2024 11:30:00 -03:00"],
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Unsaved edits" }));
     expect(store.get().changes.map((c) => c.title)).toEqual(["Time +1h: a.jpg", "Time +1h: b.jpg"]);
-    expect(told).toEqual([{ text: "2 times in Changes." }]);
+    expect(told).toEqual([{ text: "2 times in Unsaved edits." }]);
     // Shifted back by as much, the files' times stand: the changes go.
     fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
       target: { value: "-1h" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 to Unsaved edits" }));
     expect(store.get().changes).toEqual([]);
   });
 
@@ -113,9 +113,9 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     const box = screen.getByRole("textbox", { name: "Time" });
     expect((box as HTMLInputElement).value).toBe("2024-12-24 10:30:00");
     fireEvent.change(box, { target: { value: "2024-12-24 09:00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add 1 to Changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 to Unsaved edits" }));
     expect(store.get().changes[0]?.set).toEqual({ taken: "2024-12-24 09:00:00" });
-    expect(told).toEqual([{ text: "1 time in Changes." }]);
+    expect(told).toEqual([{ text: "1 time in Unsaved edits." }]);
     tidyPage();
     fakeBrowser(routes);
     showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
@@ -159,7 +159,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     tidyPage();
     // Picked with others, a zone change leaves it as it is.
     showPart(testStore(ANT), createElement(TimeTool, { pictures: [a as Picture, party] }));
-    screen.getByText(/1 picked is a client gallery photo, which keep no zone/);
+    screen.getByText(/1 selected is a client gallery photo, which keep no zone/);
     mode("Zone");
     fireEvent.change(screen.getByRole("textbox", { name: "Zone" }), {
       target: { value: "-05:00" },
@@ -205,7 +205,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     fireEvent.click(within(pair).getByRole("radio", { name: /a\.jpg/ }));
     expect(within(pair).getByText(/Apple iPhone 16 Pro in this album moves \+1h29m/)).toBeTruthy();
     expect(rows().map((r) => r[0])).toEqual(["p.jpg"]);
-    fireEvent.click(screen.getByRole("button", { name: "Add 1 to Changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 to Unsaved edits" }));
     expect(store.get().changes[0]?.title).toBe("Lined up with the phone, +1h29m: p.jpg");
   });
 
@@ -225,9 +225,9 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     expect(screen.getByText(/moves nothing/)).toBeTruthy();
   });
 
-  test("with no time picked, says Fill in can suggest one", () => {
+  test("with no time picked, says Suggest places and times can find one", () => {
     showPart(testStore(ANT), createElement(TimeTool, { pictures: [none as Picture] }));
-    expect(screen.getByText(/No picture picked has a time/)).toBeTruthy();
+    expect(screen.getByText(/No selected picture has a capture time/)).toBeTruthy();
   });
 
   test("works from the times before a suggestion, and says so", () => {
@@ -241,7 +241,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     expect(screen.getByText(/only suggested so far/)).toBeTruthy();
     tidyPage();
     showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
-    expect(screen.getByText(/1 picked has a time suggested, not accepted/)).toBeTruthy();
+    expect(screen.getByText(/1 selected has a time suggested, not accepted/)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Shift by" }), {
       target: { value: "+1h" },
     });
@@ -254,7 +254,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     tidyPage();
     act(() => store.addChange(guess(b as Picture, "2024-12-24 07:30:00")));
     showPart(store, createElement(TimeTool, { pictures: [a as Picture, b as Picture] }));
-    expect(screen.getByText(/2 picked have times suggested/)).toBeTruthy();
+    expect(screen.getByText(/2 selected have times suggested/)).toBeTruthy();
   });
 
   test("counts the rows it doesn't show", () => {

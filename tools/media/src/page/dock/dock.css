@@ -18,30 +18,19 @@
   color: var(--color-ink-muted);
 }
 
-.pending-part .change-kind ul,
-.pending-part .history {
+.pending-part .change-kind ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.pending-part .change-kind li,
-.pending-part .history li {
+.pending-part .change-kind li {
   display: flex;
   gap: var(--space-2);
   align-items: baseline;
   justify-content: space-between;
   min-width: 0;
   padding-block: calc(var(--space-1) / 2);
-}
-
-.pending-part .history li[data-undone] {
-  color: var(--color-ink-muted);
-}
-
-.pending-part .history small {
-  display: block;
-  color: var(--color-ink-muted);
 }
 
 .dock-actions {
@@ -62,40 +51,6 @@
   background: color-mix(in srgb, var(--color-accent-fill) 14%, var(--color-surface));
   border-bottom: 1px solid var(--color-line);
   font-size: var(--text-md);
-}
-
-/* Activity in the top bar: a turning ring while a job runs; its list of jobs. */
-.activity-button {
-  max-width: 16rem;
-}
-
-.activity-ring {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--color-line-strong);
-  border-top-color: var(--color-accent-fill);
-  border-radius: 50%;
-  animation: activity-turn 900ms linear infinite;
-}
-
-@keyframes activity-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-.activity-pop .jobs {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.job-head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
 }
 
 body[data-painting] .tile {

@@ -102,7 +102,7 @@ describe("one picture and the selection", { tags: ["sanity"] }, () => {
     });
     // The keyboard was on a picture not picked: Single opens on the first picked.
     expect(named()).toBe("b.jpg");
-    expect(within(single()).getByText("1 of 3 picked")).toBeTruthy();
+    expect(within(single()).getByText("1 of 3 selected")).toBeTruthy();
     press("ArrowRight");
     expect(named()).toBe("d.jpg");
     fireEvent.click(single().querySelector('[data-id="/pics/trip/e.jpg"]') as HTMLElement);
@@ -145,7 +145,7 @@ describe("one picture and the selection", { tags: ["sanity"] }, () => {
       store.setView("single");
     });
     expect(named()).toBe("a.jpg");
-    expect(within(single()).getByText("1 of 1 picked")).toBeTruthy();
+    expect(within(single()).getByText("1 of 1 selected")).toBeTruthy();
     expect(store.get().selected.size).toBe(2);
     // None of them shown: Single shows what is, and still drops nothing.
     act(() => store.setFilter({ words: "c.jpg" }));

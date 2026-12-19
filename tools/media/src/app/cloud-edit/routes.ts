@@ -122,8 +122,15 @@ const factsView = (id: string, plan: CloudPlan, dev: boolean, wrote?: Wrote) => 
 export type CloudPreview = ReturnType<typeof factsView>;
 
 /** A history entry as the page sees it: what it was, and whether it can be undone. */
-const entryView = ({ undo: _u, wrote: _w, cloud, ...shown }: LogEntry) => ({
+const entryView = ({ undo: _u, wrote, cloud, ...shown }: LogEntry) => ({
   ...shown,
+  /** The facts it changed, each once, in the order first written. */
+  fields: [
+    ...new Set([
+      ...wrote.map((w) => w.field),
+      ...(cloud?.entries.flatMap((e) => Object.keys(e.wrote ?? e.set)) ?? []),
+    ]),
+  ],
   kind: shown.kind ?? ("files" as const),
   undoable:
     !shown.undoneBy &&
@@ -165,9 +172,9 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     signal: AbortSignal,
     undoes?: { readonly log: string; readonly wrote: Wrote },
   ) => {
-    const dev = onDev(album, `editing ${album} in the cloud`);
+    const dev = onDev(album, `editing ${album} on the site`);
     const plan = await ctx.jobs.run(
-      "Previewing a cloud edit",
+      "Previewing a site edit",
       () => planCloud(album, changes, place(dev)),
       signal,
     );
@@ -281,7 +288,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         ).length;
         if (asked !== 1)
           throw new InputError(
-            "arrange one thing at a time: the cover, the order, live or draft, or remove",
+            "arrange one thing at a time: the cover, the order, publishing, or removing",
           );
         if (remove)
           return c.json(
@@ -329,7 +336,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         return c.json(
           await previewArrange(
             album,
-            `${off ? "Make drafts of" : "Put live"} ${entries.length} in ${album}`,
+            `${off ? "Unpublish" : "Publish"} ${entries.length} in ${album}`,
             async (job) => switchItem(album, off, which, job),
             async (job) => switchItem(album, off, which, job),
           ),

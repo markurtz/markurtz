@@ -194,3 +194,17 @@ export class Tracks {
     return track;
   }
 }
+
+/** The one cache of each settings file's folder, shared by every route that reads a track. */
+const caches = new Map<string, Tracks>();
+
+/** The Timeline files' cache beside a local settings file, the same one for every caller. */
+export const tracksBeside = (localFile: string): Tracks => {
+  const dir = join(dirname(localFile), "tracks");
+  let cache = caches.get(dir);
+  if (!cache) {
+    cache = new Tracks(dir);
+    caches.set(dir, cache);
+  }
+  return cache;
+};

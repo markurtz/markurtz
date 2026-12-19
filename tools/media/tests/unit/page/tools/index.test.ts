@@ -2,16 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The Tools menu (Tags, People and releases, Faces, Host upkeep) and Settings, each in its side
-// panel.
+// Settings, from the top bar: location history, where writes go, the site's storage, and the
+// library's lists (Tags, People and releases, Import faces from Lightroom), each a page inside it.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { ANT } from "../../../helpers/page.ts";
 import {
-  menu,
   open,
   press,
   pressed,
+  read,
   tile,
   undoPreview,
   useWindow,
@@ -39,43 +39,44 @@ const TAGS = {
 const sent = (dev: boolean): boolean =>
   win.calls.some((c) => c.path === "/dev" && (c.body as { dev: boolean }).dev === dev);
 
-/** Opens a tool from the menu (Settings from its own button), and gives its side panel. */
-const tool = (name: string): HTMLElement => {
-  if (name === "Settings") fireEvent.click(screen.getByRole("button", { name }));
-  else fireEvent.click(within(menu()).getByRole("menuitem", { name }));
-  return screen.getByRole("dialog", { name });
+/** Opens Settings, then one of its library pages when named, and gives the panel. */
+const tool = (name = "Settings"): HTMLElement => {
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const panel = screen.getByRole("dialog", { name: "Settings" });
+  if (name !== "Settings") fireEvent.click(within(panel).getByRole("button", { name }));
+  return panel;
 };
 
 /** A kept cloud preview's run, as the server answers it. */
 const ran = (id: string): boolean => win.calls.some((c) => c.path === `/cloud/${id}/run`);
 
-describe("the Tools menu", { tags: ["smoke"] }, () => {
-  test("opens each tool in a side panel, which holds the window's keys", async () => {
+describe("Settings", { tags: ["smoke"] }, () => {
+  test("opens the library's pages inside it, with a way back, and holds the window's keys", async () => {
     win.routes["GET /tags"] = () => [200, TAGS];
     win.routes["GET /faces"] = () => [200, []];
-    win.routes["GET /local"] = () => [200, { local: { albums: {}, timeline: [] }, stamp: "s1" }];
     await open();
-    const tags = tool("Tags");
+    expect(screen.queryByRole("button", { name: "Tools" })).toBeNull();
+    let panel = tool("Tags");
+    expect(within(panel).getByRole("heading", { name: "Tags" })).toBeTruthy();
     // While a panel is open, Esc is the panel's: it doesn't also clear the selection.
     fireEvent.click(tile("a.jpg"));
     press("Escape");
     expect(pressed()).toEqual(["a.jpg"]);
-    fireEvent.click(within(tags).getByRole("button", { name: "Close" }));
-    for (const name of ["People and releases", "Faces", "Host upkeep", "Settings"]) {
-      const panel = tool(name);
-      fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
-      expect(screen.queryByRole("dialog", { name })).toBeNull();
+    for (const name of ["People and releases", "Import faces from Lightroom"]) {
+      fireEvent.click(within(panel).getByRole("button", { name: "← Settings" }));
+      // Each action in the list says more in a line of its own.
+      const row = within(panel).getByRole("button", { name });
+      expect(row.getAttribute("aria-describedby")).toBeTruthy();
+      fireEvent.click(row);
+      expect(within(panel).getByRole("heading", { name })).toBeTruthy();
     }
-    // A second press closes the menu unused, as do Esc and a click outside it.
-    menu();
-    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
-    expect(screen.queryByRole("menu")).toBeNull();
-    menu();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    menu();
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    // Keyboard shortcuts closes Settings and shows them.
+    panel = tool();
+    fireEvent.click(within(panel).getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
   });
 });
 
@@ -107,7 +108,7 @@ describe("the Tags tool", { tags: ["smoke"] }, () => {
       tags: ["who|Family|Ana"],
       into: "Family|Anna",
     });
-    expect(screen.queryByRole("dialog", { name: "Tags" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     tags = tool("Tags");
@@ -165,8 +166,8 @@ describe("the People and releases tool", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
-  test("checks, cleans up and fills in, each previewed first", async () => {
+describe("Storage", { tags: ["smoke"] }, () => {
+  test("verifies uploads, deletes old copies and repairs site data, each previewed first", async () => {
     win.routes["POST /hosts/check"] = () => [
       200,
       {
@@ -193,19 +194,25 @@ describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
     for (const id of ["c5", "c6", "c7"])
       win.routes[`POST /cloud/${id}/run`] = () => [200, { title: id, done: {} }];
     await open();
-    const hosts = tool("Host upkeep");
-    const button = (name: string): HTMLElement => within(hosts).getByRole("button", { name });
-    fireEvent.click(button("Check the host"));
+    const panel = tool();
+    const storage = within(panel).getByRole("region", { name: "Storage" });
+    const button = (name: string): HTMLElement => within(storage).getByRole("button", { name });
+    // Each action's help line is its description.
+    const verify = button("Verify uploads");
     expect(
-      await within(hosts).findByText("3 items on R2: 1 files missing, 1 strays."),
+      document.getElementById(verify.getAttribute("aria-describedby") as string)?.textContent,
+    ).toMatch(/^Checks that every album's files are on the site's storage/);
+    fireEvent.click(verify);
+    expect(
+      await within(storage).findByText("Checked 3 items on R2: 1 file missing, 1 leftover file."),
     ).toBeTruthy();
-    expect(within(hosts).getByText("no git here")).toBeTruthy();
-    expect(within(hosts).getByText(`${ANT}: a.jpg`)).toBeTruthy();
-    // With a doubt about the host, strays aren't deleted: there is only Done.
+    expect(within(storage).getByText("no git here")).toBeTruthy();
+    expect(within(storage).getByText(`${ANT}: a.jpg`)).toBeTruthy();
+    // With a doubt about the storage, leftover files aren't deleted: there is only Done.
     fireEvent.click(button("Done"));
 
-    fireEvent.click(button("Clean up"));
-    expect(await within(hosts).findByText("Nothing to clean up.")).toBeTruthy();
+    fireEvent.click(button("Delete old copies"));
+    expect(await within(storage).findByText("No old copies to delete.")).toBeTruthy();
     fireEvent.click(button("Done"));
     win.routes["POST /hosts/clean"] = () => [
       200,
@@ -215,22 +222,26 @@ describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
         cleaned: { host: "R2", old: ["a", "b"], deleted: 0, unknown: "maybe" },
       },
     ];
-    fireEvent.click(button("Clean up"));
-    fireEvent.click(await within(hosts).findByRole("button", { name: "Delete 2 copies" }));
+    fireEvent.click(button("Delete old copies"));
+    expect(await within(storage).findByText(/^2 old copies no release has used/)).toBeTruthy();
+    fireEvent.click(within(storage).getByRole("button", { name: "Delete 2 copies" }));
     await waitFor(() => expect(ran("c6")).toBe(true));
-    expect(await screen.findByText("Host cleaned up")).toBeTruthy();
+    expect(await screen.findByText("Old copies deleted")).toBeTruthy();
 
-    fireEvent.click(button("Fill in records"));
-    expect(await within(hosts).findByText(`${ANT} 01 a.jpg: pin`)).toBeTruthy();
-    fireEvent.click(button("Fill them in"));
+    fireEvent.click(button("Repair site data"));
+    expect(await within(storage).findByText(`${ANT}: 01 a.jpg: pin`)).toBeTruthy();
+    expect(within(storage).getByText("This writes to the albums' site records.")).toBeTruthy();
+    fireEvent.click(button("Repair 1 item"));
     await waitFor(() => expect(ran("c7")).toBe(true));
     win.routes["POST /hosts/fill"] = () => [
       200,
       { id: "c7", title: "Fill in", filled: { items: [] } },
     ];
-    fireEvent.click(button("Fill in records"));
+    fireEvent.click(button("Repair site data"));
     expect(
-      await within(hosts).findByText("Every record has its previews, pins and licenses."),
+      await within(storage).findByText(
+        "Every site record has its previews, map pins and licenses.",
+      ),
     ).toBeTruthy();
     fireEvent.click(button("Done"));
 
@@ -239,87 +250,160 @@ describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
       {
         id: "c5",
         title: "Check",
-        check: { host: "R2", checked: 1, missing: [], strays: ["s"], deleted: 0 },
+        check: { host: "R2", checked: 1, missing: [], strays: ["s", "t"], deleted: 0 },
       },
     ];
-    win.routes["POST /cloud/c5/run"] = () => [400, { error: "the host changed" }];
-    fireEvent.click(button("Check the host"));
-    fireEvent.click(await within(hosts).findByRole("button", { name: "Delete 1 strays" }));
-    expect(await within(hosts).findByText("the host changed")).toBeTruthy();
+    win.routes["POST /cloud/c5/run"] = () => [400, { error: "the storage changed" }];
+    fireEvent.click(button("Verify uploads"));
+    expect(
+      await within(storage).findByText(/^Deleting removes them from the site's storage/),
+    ).toBeTruthy();
+    fireEvent.click(within(storage).getByRole("button", { name: "Delete 2 leftover files" }));
+    expect(await within(storage).findByText("the storage changed")).toBeTruthy();
     fireEvent.click(button("Cancel"));
-    win.routes["POST /hosts/check"] = () => [500, { error: "no host" }];
-    fireEvent.click(button("Check the host"));
-    expect(await within(hosts).findByText("no host")).toBeTruthy();
+    win.routes["POST /hosts/check"] = () => [500, { error: "no storage" }];
+    fireEvent.click(button("Verify uploads"));
+    expect(await within(storage).findByText("no storage")).toBeTruthy();
   });
 
-  test("waits while Dev is on: the public host has no dev one", async () => {
+  test("waits while writes go to Dev: the site's storage has no dev copy", async () => {
     win.routes["GET /mode"] = () => [200, { dev: true }];
     await open();
-    const hosts = tool("Host upkeep");
-    expect(
-      await within(hosts).findByText(/Dev is on\. These work on the public host/),
-    ).toBeTruthy();
-    for (const name of ["Check the host", "Clean up", "Fill in records"])
-      expect(within(hosts).getByRole("button", { name })).toHaveProperty("disabled", true);
+    const storage = within(tool()).getByRole("region", { name: "Storage" });
+    expect(await within(storage).findByText(/These work on the production site only/)).toBeTruthy();
+    for (const name of ["Verify uploads", "Delete old copies", "Repair site data"])
+      expect(within(storage).getByRole("button", { name })).toHaveProperty("disabled", true);
   });
 });
 
-describe("the Settings tool", { tags: ["smoke"] }, () => {
-  test("adds and takes out Timeline files, and picks the host", async () => {
-    let local = { albums: {}, timeline: ["/data/Timeline.json"] };
-    let stamp = 1;
-    win.routes["GET /local"] = () => [200, { local, stamp: `s${stamp}` }];
-    win.routes["PUT /local"] = ({ body }) => {
-      const put = body as { local: typeof local; stamp: string };
-      if (put.stamp !== `s${stamp}`)
-        return [400, { error: "the local settings changed since they were read: look again" }];
-      local = put.local;
-      stamp += 1;
-      return [200, { local, stamp: `s${stamp}` }];
+/** The settings file, as the stand-in server keeps it, with its stamp. */
+const keepLocal = (timeline: string[]) => {
+  const kept = { local: { albums: {}, timeline }, stamp: 1 };
+  win.routes["GET /local"] = () => [200, { local: kept.local, stamp: `s${kept.stamp}` }];
+  win.routes["PUT /local"] = ({ body }) => {
+    const put = body as { local: typeof kept.local; stamp: string };
+    if (put.stamp !== `s${kept.stamp}`)
+      return [400, { error: "the local settings changed since they were read: look again" }];
+    kept.local = put.local;
+    kept.stamp += 1;
+    return [200, { local: kept.local, stamp: `s${kept.stamp}` }];
+  };
+  // What each file holds follows the settings.
+  win.routes["GET /timeline"] = () => [
+    200,
+    {
+      picker: true,
+      files: kept.local.timeline.map((path) =>
+        path.endsWith(".gpx")
+          ? { path, name: path.slice(path.lastIndexOf("/") + 1), problem: "it has no timed points" }
+          : {
+              path,
+              name: path.slice(path.lastIndexOf("/") + 1),
+              points: path.includes("one") ? 1 : 412_330,
+              from: Date.UTC(2019, 2, 10),
+              to: path.includes("one") ? Date.UTC(2019, 2, 12) : Date.UTC(2026, 11, 1),
+            },
+      ),
+    },
+  ];
+  return kept;
+};
+
+describe("location history", { tags: ["smoke"] }, () => {
+  test("chooses, replaces and removes files with the Mac's picker, saying what each holds", async () => {
+    const kept = keepLocal(["/data/Timeline.json", "/data/walk.gpx"]);
+    const picks = ["/data/one.json", "/data/Timeline.json", undefined, "/data/new.json"];
+    win.routes["POST /timeline/pick"] = () => {
+      const path = picks.shift();
+      return [200, path === undefined ? {} : { path }];
     };
     await open();
-    const settings = tool("Settings");
-    expect(await within(settings).findByText("Timeline.json")).toBeTruthy();
-    // Folders are attached to albums, not listed here.
-    expect(within(settings).queryByRole("button", { name: "Choose folders…" })).toBeNull();
-    // Nothing typed adds nothing.
-    fireEvent.click(within(settings).getByRole("button", { name: "Add" }));
-    const box = within(settings).getByRole("textbox", { name: "Timeline file" });
-    fireEvent.change(box, { target: { value: " ~/Downloads/Timeline 2.json " } });
-    fireEvent.click(within(settings).getByRole("button", { name: "Add" }));
+    const history = within(tool()).getByRole("region", { name: "Location history" });
+    expect(await within(history).findByText("Mar 2019 to Dec 2026 · 412,330 points")).toBeTruthy();
+    expect(within(history).getByText("Can't be read: it has no timed points")).toBeTruthy();
+    // Replace puts the file chosen in the old one's place.
+    fireEvent.click(within(history).getByRole("button", { name: "Replace walk.gpx" }));
     await waitFor(() =>
-      expect(local.timeline).toEqual(["/data/Timeline.json", "~/Downloads/Timeline 2.json"]),
+      expect(kept.local.timeline).toEqual(["/data/Timeline.json", "/data/one.json"]),
     );
-    expect(stamp).toBe(2);
-    fireEvent.click(within(settings).getByRole("button", { name: "Take out /data/Timeline.json" }));
-    await waitFor(() => expect(local.timeline).toEqual(["~/Downloads/Timeline 2.json"]));
-
-    fireEvent.click(within(settings).getByRole("switch", { name: "Dev" }));
-    await waitFor(() => expect(sent(true)).toBe(true));
+    expect(await within(history).findByText("Mar 2019 · 1 point")).toBeTruthy();
+    // A file already listed is listed once.
+    fireEvent.click(within(history).getByRole("button", { name: "Add another file…" }));
     await waitFor(() =>
-      expect(
-        within(settings).getByRole("switch", { name: "Dev" }).getAttribute("aria-checked"),
-      ).toBe("true"),
+      expect(kept.local.timeline).toEqual(["/data/one.json", "/data/Timeline.json"]),
     );
-    fireEvent.click(within(settings).getByRole("switch", { name: "Dev" }));
-    await waitFor(() => expect(sent(false)).toBe(true));
-
+    // A cancelled picker changes nothing.
+    fireEvent.click(within(history).getByRole("button", { name: "Replace one.json" }));
+    await waitFor(() => expect(read("/timeline/pick")).toBe(3));
+    expect(kept.stamp).toBe(3);
+    fireEvent.click(within(history).getByRole("button", { name: "Remove Timeline.json" }));
+    await waitFor(() => expect(kept.local.timeline).toEqual(["/data/one.json"]));
+    fireEvent.click(within(history).getByRole("button", { name: "Remove one.json" }));
+    await waitFor(() => expect(kept.local.timeline).toEqual([]));
+    fireEvent.click(await within(history).findByRole("button", { name: "Choose a file…" }));
+    await waitFor(() => expect(kept.local.timeline).toEqual(["/data/new.json"]));
     // Settings changed elsewhere since they were read are refused, and say so.
-    stamp += 5;
-    fireEvent.click(
-      within(settings).getByRole("button", { name: "Take out ~/Downloads/Timeline 2.json" }),
-    );
+    kept.stamp += 5;
+    fireEvent.click(await within(history).findByRole("button", { name: "Remove new.json" }));
     expect(
-      await within(settings).findByText(
+      await within(history).findByText(
         "the local settings changed since they were read: look again",
       ),
     ).toBeTruthy();
   });
 
-  test("says when the settings can't be read", async () => {
+  test("takes a typed path where there is no picker, and says what it can't read", async () => {
+    const kept = keepLocal([]);
+    const files = win.routes["GET /timeline"] as NonNullable<(typeof win.routes)[string]>;
+    win.routes["GET /timeline"] = async (call) => {
+      const [status, body] = await files(call);
+      return [status, { ...(body as object), picker: false }];
+    };
+    await open();
+    const history = within(tool()).getByRole("region", { name: "Location history" });
+    const box = await within(history).findByRole("textbox", { name: "File path" });
+    // Nothing typed adds nothing.
+    fireEvent.click(within(history).getByRole("button", { name: "Add file" }));
+    fireEvent.change(box, { target: { value: " ~/Downloads/Timeline.json " } });
+    fireEvent.click(within(history).getByRole("button", { name: "Add file" }));
+    await waitFor(() => expect(kept.local.timeline).toEqual(["~/Downloads/Timeline.json"]));
+    await waitFor(() => expect((box as HTMLInputElement).value).toBe(""));
+    expect(within(history).queryByRole("button", { name: /^Replace/ })).toBeNull();
+    // A path that can't be saved stays in the box.
+    kept.stamp += 5;
+    fireEvent.change(box, { target: { value: "/x.json" } });
+    fireEvent.click(within(history).getByRole("button", { name: "Add file" }));
+    expect(await within(history).findByText(/changed since they were read/)).toBeTruthy();
+    expect((box as HTMLInputElement).value).toBe("/x.json");
+  });
+
+  test("says when the files or the settings can't be read", async () => {
+    win.routes["GET /timeline"] = () => [500, { error: "the settings file is empty" }];
     win.routes["GET /local"] = () => [400, { error: "settings.yaml: the file is empty" }];
     await open();
-    const settings = tool("Settings");
-    expect(await within(settings).findByText("settings.yaml: the file is empty")).toBeTruthy();
+    const history = within(tool()).getByRole("region", { name: "Location history" });
+    expect(within(history).getByText("Reading your location history…")).toBeTruthy();
+    expect(await within(history).findByText("the settings file is empty")).toBeTruthy();
+  });
+});
+
+describe("writes go to", { tags: ["smoke"] }, () => {
+  test("Production or Dev, sent at once", async () => {
+    await open();
+    const writes = within(tool()).getByRole("radiogroup", { name: "Writes go to" });
+    const dev = await within(writes).findByRole("radio", { name: "Dev" });
+    await waitFor(() => expect(dev).toHaveProperty("disabled", false));
+    expect(within(writes).getByRole("radio", { name: "Production" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    fireEvent.click(dev);
+    await waitFor(() => expect(dev).toHaveProperty("checked", true));
+    expect(sent(true)).toBe(true);
+    fireEvent.click(within(writes).getByRole("radio", { name: "Production" }));
+    await waitFor(() => expect(sent(false)).toBe(true));
+    win.routes["PUT /dev"] = () => [500, { error: "can't switch" }];
+    fireEvent.click(await within(writes).findByRole("radio", { name: "Dev" }));
+    expect(await screen.findByText("can't switch")).toBeTruthy();
   });
 });

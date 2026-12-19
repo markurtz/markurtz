@@ -3,28 +3,23 @@
 // @vitest-environment jsdom
 
 // What the dock held, with no bar along the foot: unsaved edits and warnings at the foot of the
-// right column, Activity and History in the top bar, and the cloud's review.
+// right column, and the cloud's review. Activity and History are the top bar's (tools).
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Change, Picture, Stack } from "../../../../src/page/api.ts";
 import { warningsOf } from "../../../../src/page/dock/warnings.ts";
-import { ANT, BENCH, change, FakeEvents, job, TRIP_MEDIA } from "../../../helpers/page.ts";
-import { open, read, undoPreview, useWindow, win } from "../../../helpers/window.ts";
+import { ANT, BENCH, change, TRIP_MEDIA } from "../../../helpers/page.ts";
+import { open, read, useWindow, win } from "../../../helpers/window.ts";
 
 useWindow();
 
 /** The buttons at the foot of the right column. */
 const dock = (): HTMLElement => document.querySelector(".pending-buttons") as HTMLElement;
 
-/** The top bar. */
-const top = (): HTMLElement => document.querySelector(".top") as HTMLElement;
-
 /** Where each part opens from, and its button's name. */
 const OPENS: Readonly<Record<string, readonly [() => HTMLElement, string]>> = {
   Changes: [dock, "Unsaved edits"],
   Warnings: [dock, "Warnings"],
-  History: [top, "History"],
-  Activity: [top, "Activity"],
 };
 
 /** Opens a part by its button. */
@@ -64,17 +59,6 @@ const made = (id: string, entry: string): Change => ({
   targets: [{ ref: { files: [], cloud: { album: ANT, entry } }, was: { caption: "" } }],
 });
 
-/** Undoes the cloud edit from the History drawer, writes it, and waits for what it says. */
-const undoInCloud = async (said: string): Promise<void> => {
-  const listed = drawer("History");
-  fireEvent.click(
-    (await within(listed).findAllByRole("button", { name: "Undo" }))[1] as HTMLElement,
-  );
-  const again = await screen.findByRole("dialog", { name: "Undo: In the cloud: what" });
-  fireEvent.click(within(again).getByRole("button", { name: "Write 1 change" }));
-  expect(await screen.findByText(said)).toBeTruthy();
-};
-
 /** A trip picture changed for one kind of warning, by its place in the album. */
 const warned = (p: Picture, i: number): Picture => {
   if (i === 0)
@@ -90,7 +74,7 @@ const warned = (p: Picture, i: number): Picture => {
 };
 
 describe("the dock's parts", { tags: ["smoke"] }, () => {
-  test("count unsaved edits and say what runs, each opening its part", async () => {
+  test("count unsaved edits, opening their part", async () => {
     const store = await open();
     expect(document.querySelector(".dock")).toBeNull();
     act(() => store.addChange(change("c1")));
@@ -105,33 +89,6 @@ describe("the dock's parts", { tags: ["smoke"] }, () => {
     expect(within(listed).getByText("No changes waiting.")).toBeTruthy();
     fireEvent.click(changes);
     expect(screen.queryByRole("region", { name: "Changes" })).toBeNull();
-
-    const activity = within(top()).getByRole("button", { name: /^Activity/ });
-    fireEvent.click(activity);
-    expect(screen.getByText("Nothing running.")).toBeTruthy();
-    act(() => {
-      FakeEvents.tell({ type: "job", job: job(1, "running", "a.jpg") });
-      FakeEvents.tell({ type: "job", job: { ...job(3, "running"), total: 0 } });
-      FakeEvents.tell({ type: "job", job: job(2, "failed", "no exiftool") });
-      FakeEvents.tell({ type: "job", job: job(4, "stopped") });
-      FakeEvents.tell({ type: "job", job: job(5, "done") });
-    });
-    // The button names the newest job running.
-    expect(activity.textContent).toBe("Job 3");
-    const jobs = screen.getByRole("region", { name: "Activity" });
-    expect(within(jobs).getByText("1 of 2")).toBeTruthy();
-    expect(within(jobs).getByText("a.jpg")).toBeTruthy();
-    expect(within(jobs).getByText("Working")).toBeTruthy();
-    expect(within(jobs).getByText("Failed: no exiftool")).toBeTruthy();
-    expect(within(jobs).getByText("Stopped")).toBeTruthy();
-    expect(within(jobs).getByText("Done")).toBeTruthy();
-    const first = within(jobs).getByText("1 of 2").closest("li") as HTMLElement;
-    fireEvent.click(within(first).getByRole("button", { name: "Stop" }));
-    await waitFor(() => expect(read("/jobs/1/stop")).toBe(1));
-    // A stop the server refuses says so.
-    const other = within(jobs).getByText("Working").closest("li") as HTMLElement;
-    fireEvent.click(within(other).getByRole("button", { name: "Stop" }));
-    expect(await screen.findByText(/didn't stop: no such route/)).toBeTruthy();
   });
 });
 
@@ -377,181 +334,5 @@ describe("the warnings", { tags: ["sanity"] }, () => {
     await open(ANT.replace("antarctica", "none"));
     const listed = drawer("Warnings");
     expect(within(listed).getByText("Nothing needs a look.")).toBeTruthy();
-  });
-});
-
-describe("the history", { tags: ["sanity"] }, () => {
-  test("shows the album's writes and syncs, and previews an undo from it", async () => {
-    win.routes["GET /history"] = ({ query }) => [
-      200,
-      query["album"] === ANT
-        ? [
-            {
-              id: "L2",
-              at: "2026-12-17T21:05:00.000Z",
-              title: "Tags for a.jpg",
-              files: 1,
-              kind: "files",
-              undoable: true,
-            },
-            {
-              id: "L3",
-              at: "2026-12-17T21:00:00.000Z",
-              title: "Words",
-              files: 2,
-              kind: "files",
-              undoable: false,
-              undoneBy: "L4",
-            },
-            {
-              id: "C1",
-              at: "2026-12-17T20:00:00.000Z",
-              title: "In the cloud: what",
-              files: 1,
-              kind: "cloud",
-              undoable: true,
-            },
-            {
-              id: "C2",
-              at: "2026-12-17T19:00:00.000Z",
-              title: "Order of Antarctica",
-              files: 0,
-              kind: "cloud",
-              undoable: false,
-            },
-            {
-              id: "C3",
-              at: "2026-12-17T18:00:00.000Z",
-              title: "In the cloud: two",
-              files: 2,
-              kind: "cloud",
-              undoable: false,
-            },
-            {
-              id: "S1",
-              at: "2026-12-16T18:00:00.000Z",
-              title: "Sync",
-              files: 3,
-              kind: "sync",
-              undoable: false,
-            },
-            {
-              id: "S2",
-              at: "2026-12-16T17:00:00.000Z",
-              title: "Sync again",
-              files: 1,
-              kind: "sync",
-              undoable: false,
-            },
-            {
-              id: "S3",
-              at: "2026-12-16T16:00:00.000Z",
-              title: "Sync none",
-              files: 0,
-              kind: "sync",
-              undoable: false,
-            },
-            {
-              id: "R1",
-              at: "2026-12-16T15:00:00.000Z",
-              title: "Sheet",
-              files: 1,
-              kind: "files",
-              undoable: false,
-              records: true,
-            },
-          ]
-        : [],
-    ];
-    win.routes["POST /log/L2/undo"] = () => [200, undoPreview("U2", "Undo: Tags for a.jpg")];
-    let undos = 0;
-    win.routes["POST /cloud-edit/undo/C1"] = () => {
-      undos += 1;
-      return undos === 1
-        ? [400, { error: "In the cloud: what can't be undone: arrange it again" }]
-        : [
-            200,
-            cloudPreview("e2", "Undo: In the cloud: what", {
-              dev: true,
-              newTags: ["what|Ice"],
-              pictures: [
-                {
-                  entry: "9",
-                  name: "IMG_9.jpg",
-                  changes: [{ field: "what", from: "Seal", to: "", since: true }],
-                },
-              ],
-            }),
-          ];
-    };
-    await open();
-    let listed = drawer("History");
-    await within(listed).findByText("Tags for a.jpg");
-    for (const text of [
-      / · 1 file$/,
-      / · 2 files · undone$/,
-      / · 1 picture in the cloud$/,
-      / · in the cloud$/,
-      / · 2 pictures in the cloud$/,
-      / · 3 files · sync$/,
-      / · 1 file · sync$/,
-      / · sync$/,
-      /changed the records too, so no undo here$/,
-    ])
-      expect(within(listed).getAllByText(text).length).toBeGreaterThan(0);
-    expect(within(listed).getAllByText(/ · sync$/)).toHaveLength(3);
-    expect(within(listed).getAllByRole("button", { name: "Undo" })).toHaveLength(2);
-    // A cloud undo opens the cloud's review.
-    fireEvent.click(within(listed).getAllByRole("button", { name: "Undo" })[1] as HTMLElement);
-    expect(await within(listed).findByText(/can't be undone: arrange it again/)).toBeTruthy();
-    fireEvent.click(within(listed).getAllByRole("button", { name: "Undo" })[1] as HTMLElement);
-    const cloud = await screen.findByRole("dialog", { name: "Undo: In the cloud: what" });
-    expect(within(cloud).getByText("Dev").className).toBe("chip dev");
-    expect(within(cloud).getByText("New tags for the site: what|Ice.")).toBeTruthy();
-    // A fact changed since the edit is marked, and the review says what putting it back does.
-    expect(within(cloud).getByText("changed since")).toBeTruthy();
-    expect(within(cloud).getByText(/putting them back drops the later change/)).toBeTruthy();
-    fireEvent.click(within(cloud).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: /Undo/ })).toBeNull();
-    // Written, it says what changed: here no web copy needed a stamp.
-    let ran = 0;
-    win.routes["POST /cloud-edit/e2/run"] = () => {
-      ran += 1;
-      return [
-        200,
-        { title: "Undone", written: ran + 1, stamped: ran - 1, failed: [], unstamped: [] },
-      ];
-    };
-    await undoInCloud("Undone: 2 pictures changed.");
-    await undoInCloud("Undone: 3 pictures changed, 1 web copy stamped.");
-    // An undo of files opens the review.
-    listed = drawer("History");
-    fireEvent.click(
-      (await within(listed).findAllByRole("button", { name: "Undo" }))[0] as HTMLElement,
-    );
-    expect(await screen.findByRole("dialog", { name: "Undo: Tags for a.jpg" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "History" })).toBeNull();
-  });
-
-  test("says when there is no album", async () => {
-    await open(null);
-    expect(drawer("History").textContent).toContain("Pick an album to see its history.");
-    expect(read("/history")).toBe(0);
-  });
-
-  test("says when there is no history yet", async () => {
-    win.routes["GET /history"] = () => [200, []];
-    await open();
-    expect(
-      await within(drawer("History")).findByText(
-        "No changes yet. Every write and sync of this album shows here.",
-      ),
-    ).toBeTruthy();
-  });
-
-  test("says when the history can't be read", async () => {
-    win.routes["GET /history"] = () => [400, { error: "the history can't be read" }];
-    await open();
-    expect(await within(drawer("History")).findByText("the history can't be read")).toBeTruthy();
   });
 });

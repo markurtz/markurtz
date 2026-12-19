@@ -1,80 +1,126 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { type FormEvent, useState } from "react";
-import { useMode, useSetDev } from "../api.ts";
-import { useLocal } from "../album/local.ts";
-import { lastName } from "../model.ts";
-import { Switch } from "../shared/Field.tsx";
-
 /**
- * Settings: the Google Maps Timeline exports places are read from, and the Dev switch: whether
- * jobs write to the dev host or production. Each change is written to the
- * local settings at once, refused if they changed since they were read.
+ * Settings, a panel from the top bar: Location history, where writes go (Production or Dev), the
+ * site's Storage, and the library's lists (Tags, People and releases, Import faces from
+ * Lightroom), each list a page of its own with a way back, then Keyboard shortcuts.
+ *
+ * @module
  */
-export const SettingsTool = () => {
-  const { read: local, save } = useLocal();
+
+import { useId, useState } from "react";
+import { type Previewed, useMode, useSetDev } from "../api.ts";
+import { ActionRow } from "../shared/ActionRow.tsx";
+import { FacesTool } from "./Faces.tsx";
+import { LocationHistory } from "./LocationHistory.tsx";
+import { Storage } from "./Storage.tsx";
+import { PeopleTool, TagsTool } from "./Tags.tsx";
+
+/** Production or Dev: where Sync and site edits write. */
+const WritesTo = () => {
   const mode = useMode();
-  const [timeline, setTimeline] = useState("");
   const dev = useSetDev();
-  const now = local.data?.local;
-  const add = (e: FormEvent): void => {
-    e.preventDefault();
-    const path = timeline.trim();
-    if (path)
-      save.mutate((was) => ({ ...was, timeline: [...was.timeline, path] }), {
-        onSuccess: () => setTimeline(""),
-      });
-  };
-  const remove = (path: string): void => {
-    save.mutate((was) => ({ ...was, timeline: was.timeline.filter((p) => p !== path) }));
-  };
+  const help = useId();
+  const name = useId();
+  const on = mode.data?.dev === true;
+  const choice = (label: string, isDev: boolean) => (
+    <label>
+      <input
+        type="radio"
+        name={name}
+        checked={on === isDev}
+        disabled={dev.isPending || mode.data === undefined}
+        onChange={() => dev.mutate(isDev)}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <section className="settings-part" aria-labelledby="settings-writes">
+      <h3 id="settings-writes">Writes go to</h3>
+      <div
+        className="segmented"
+        role="radiogroup"
+        aria-labelledby="settings-writes"
+        aria-describedby={help}
+      >
+        {choice("Production", false)}
+        {choice("Dev", true)}
+      </div>
+      <small id={help} className="field-help">
+        Production is the live site. Dev sends Sync and site edits to the dev site instead, to try
+        them out; the top bar shows a Dev badge while it is on.
+      </small>
+      {dev.error && <p className="problem">{dev.error.message}</p>}
+    </section>
+  );
+};
+
+/** The library's lists, each a page of its own inside Settings. */
+const PAGES = {
+  tags: {
+    label: "Tags",
+    help: "Rename, merge or retire Who, What and Scene tags across every picture.",
+  },
+  people: {
+    label: "People and releases",
+    help: "Everyone tagged, and which of their pictures have a model release.",
+  },
+  faces: {
+    label: "Import faces from Lightroom",
+    help: "Tags each picture with the people Lightroom found in it. You review every picture first.",
+  },
+} as const;
+
+/** A page inside Settings. */
+type Page = keyof typeof PAGES;
+
+/** What Settings holds: its sections, or one of the library's pages. */
+export const SettingsPanel = (props: {
+  /** Opens a previewed write in the review. */
+  readonly onPreview: (preview: Previewed) => void;
+  /** Shows the keyboard shortcuts. */
+  readonly onShortcuts: () => void;
+}) => {
+  const [page, setPage] = useState<Page>();
+  if (page !== undefined)
+    return (
+      <div className="settings">
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm back"
+          onClick={() => setPage(undefined)}
+        >
+          ← Settings
+        </button>
+        <h3>{PAGES[page].label}</h3>
+        {page === "tags" && <TagsTool onPreview={props.onPreview} />}
+        {page === "people" && <PeopleTool />}
+        {page === "faces" && <FacesTool onPreview={props.onPreview} />}
+      </div>
+    );
   return (
     <div className="settings">
-      {local.isPending && <p className="muted">Reading the settings…</p>}
-      {local.error && <p className="problem">{local.error.message}</p>}
-      {now && (
-        <>
-          <section>
-            <h3>Timeline files</h3>
-            <p className="muted">Google Maps Timeline exports, read for places.</p>
-            <ul>
-              {now.timeline.map((f) => (
-                <li key={f} title={f}>
-                  {lastName(f)}
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Take out ${f}`}
-                    onClick={() => remove(f)}
-                  >
-                    Take out
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <form onSubmit={add}>
-              <input
-                aria-label="Timeline file"
-                placeholder="~/Downloads/Timeline.json"
-                value={timeline}
-                onChange={(e) => setTimeline(e.target.value)}
-              />
-              <button type="submit" className="btn btn--sm">
-                Add
-              </button>
-            </form>
-          </section>
-        </>
-      )}
-      {save.error && <p className="callout problem">{save.error.message}</p>}
-      <Switch
-        label="Dev"
-        help="Jobs write to the dev site instead of production."
-        checked={mode.data?.dev === true}
-        disabled={dev.isPending}
-        onChange={(on) => dev.mutate(on)}
-      />
+      <LocationHistory />
+      <WritesTo />
+      <Storage />
+      <section className="settings-part" aria-labelledby="settings-library">
+        <h3 id="settings-library">Library</h3>
+        {(Object.keys(PAGES) as Page[]).map((id) => (
+          <ActionRow
+            key={id}
+            label={PAGES[id].label}
+            help={PAGES[id].help}
+            onClick={() => setPage(id)}
+          />
+        ))}
+        <ActionRow
+          label="Keyboard shortcuts"
+          help="Every key the app answers to. Press ? anywhere to see them."
+          onClick={props.onShortcuts}
+        />
+      </section>
     </div>
   );
 };

@@ -95,7 +95,7 @@ export const TimelineView = () => {
       if (Object.keys(c.set).length) store.addChange(c);
       else store.dropChange(c.id);
     tell({
-      text: `${drag.camera} ${shiftText(ms)}: ${moved.length} ${moved.length === 1 ? "time" : "times"} in Changes.`,
+      text: `${drag.camera} ${shiftText(ms)}: ${moved.length} ${moved.length === 1 ? "time" : "times"} in Unsaved edits.`,
     });
   };
 
@@ -156,7 +156,12 @@ export const TimelineView = () => {
   );
 
   if (!moments.length)
-    return <p className="empty">No picture here has a time. Fill in can suggest some.</p>;
+    return (
+      <p className="empty">
+        No picture here has a capture time. Suggest places and times, under Maintenance, can find
+        some.
+      </p>
+    );
   return (
     <div className="timeline-view" style={{ "--tl-cols": columns.length } as React.CSSProperties}>
       <div className="tl-top">

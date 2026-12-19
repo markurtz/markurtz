@@ -55,45 +55,47 @@ describe("picture actions", { tags: ["sanity"] }, () => {
   test("arranges one picture: the cover, the order, drafts, and removing it", async () => {
     const asked = arranging();
     const tell = actions([nine]);
-    fireEvent.click(screen.getByRole("button", { name: "Make it the cover" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set as cover" }));
     expect(await screen.findByText("IMG_9.jpg")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Set the cover" }));
+    // The confirmation's button is named as the action is.
+    fireEvent.click(screen.getAllByRole("button", { name: "Set as cover" })[1] as HTMLElement);
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Cover set" }));
     expect(asked.at(-1)).toEqual({ album: ANT, cover: "9" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Put first" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Put them first" }));
-    await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Order set" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to start" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Move to start" })).toHaveLength(2),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Move to start" })[1] as HTMLElement);
+    await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Order saved" }));
     // The server keeps the rest in the order the site shows them.
     expect(asked.at(-1)).toEqual({ album: ANT, move: { entries: ["9"], to: "first" } });
-    fireEvent.click(screen.getByRole("button", { name: "Put last" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to end" }));
     expect(await screen.findByText("Production")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(asked.at(-1)).toEqual({ album: ANT, move: { entries: ["9"], to: "last" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Make drafts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Make drafts" })).toHaveLength(2),
+      expect(screen.getAllByRole("button", { name: "Unpublish" })).toHaveLength(2),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Make drafts" })[1] as HTMLElement);
-    await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Off the site" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Unpublish" })[1] as HTMLElement);
+    await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Unpublished" }));
     expect(asked.at(-1)).toEqual({ album: ANT, draft: { entries: ["9"], draft: true } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove from the album" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove from album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove IMG_9.jpg" }));
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Removed" }));
     expect(asked.at(-1)).toEqual({ album: ANT, remove: ["9"], names: ["IMG_9.jpg"] });
   });
 
-  test("puts drafts live, and removes a client gallery's pictures by name only", async () => {
+  test("publishes drafts, and removes a client gallery's pictures by name only", async () => {
     const asked = arranging();
     actions([ten]);
-    expect(screen.queryByRole("button", { name: "Make it the cover" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Put live" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Put live" })).toHaveLength(2),
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "Put live" })[1] as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Set as cover" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Publish" })).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole("button", { name: "Publish" })[1] as HTMLElement);
     await waitFor(() => expect(asked).toHaveLength(1));
     expect(asked[0]).toEqual({ album: ANT, draft: { entries: ["10"], draft: false } });
   });
@@ -102,8 +104,8 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     const asked = arranging();
     const lee = "studio/clients/lee";
     actions([inGallery(nine, lee), inGallery(ten, lee)], lee);
-    expect(screen.queryByRole("button", { name: "Put first" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Remove from the album" }));
+    expect(screen.queryByRole("button", { name: "Move to start" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove 2 pictures" }));
     await waitFor(() =>
       expect(asked).toEqual([
@@ -115,9 +117,9 @@ describe("picture actions", { tags: ["sanity"] }, () => {
   test("says why an arrangement is refused, and shows nothing for pictures not in the cloud", async () => {
     arranging("arrange one thing at a time");
     actions([nine, TRIP_MEDIA.pictures[0] as Picture]);
-    fireEvent.click(screen.getByRole("button", { name: "Put first" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to start" }));
     expect(await screen.findByText("arrange one thing at a time")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Make it the cover" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
   });
 
   test("shows nothing with no album, or no picture of it", () => {

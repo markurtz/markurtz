@@ -39,7 +39,7 @@ export const readWaiting = (localFile: string, album: AlbumId): Change[] => {
   }
   if (!Array.isArray(got))
     throw new InputError(
-      `${file} can't be read, so the cloud edits waiting in it are hidden: mend or remove it`,
+      `${file} can't be read, so the site edits waiting in it are hidden: mend or remove it`,
     );
   return got as Change[];
 };
