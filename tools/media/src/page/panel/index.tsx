@@ -35,6 +35,7 @@ import { dayText, label } from "../model.ts";
 import { AlbumOverview } from "../inview/index.tsx";
 import { SourceMark, StatusMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
+import { zoneInUse, zoneLabel } from "../shared/zone.ts";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
@@ -177,6 +178,33 @@ const MixedLine = (props: {
       </p>
       {open && <Mixed values={props.values} />}
     </div>
+  );
+};
+
+/**
+ * The zone in use under the Time zone box: against UTC, named by the place where the pictures were
+ * taken when that zone agrees, and the place's own beside it when not. Only for one zone.
+ */
+const ZoneLine = ({ seen }: { readonly seen: readonly Seen[] }) => {
+  const zones = new Set(seen.map((s) => textOf(seenValue(s, "zone"))));
+  const zone = zones.size === 1 ? ([...zones][0] as string) : "";
+  const placed = seen.find(
+    (s) => textOf(seenValue(s, "lat")) !== "" && textOf(seenValue(s, "lon")) !== "",
+  );
+  const lat = placed ? Number(textOf(seenValue(placed, "lat"))).toFixed(4) : "";
+  const lon = placed ? Number(textOf(seenValue(placed, "lon"))).toFixed(4) : "";
+  const near = useQuery({
+    queryKey: ["places", "near", lat, lon],
+    queryFn: () => answer(api.places.near.$get({ query: { lat, lon } })),
+    enabled: zone !== "" && lat !== "",
+    staleTime: Infinity,
+  });
+  if (!zone) return null;
+  const taken = textOf(seenValue(placed ?? (seen[0] as Seen), "taken"));
+  return (
+    <p className="zone-line muted">
+      {zoneInUse(zone, taken || undefined, near.data?.town?.timeZone)}
+    </p>
   );
 };
 
@@ -452,7 +480,7 @@ const timeLine = (seen: readonly Seen[]): string => {
   const none = seen.filter((s) => !textOf(seenValue(s, "zone"))).length;
   return [
     days,
-    ...(zones.size === 1 ? [`UTC${[...zones][0] as string}`] : []),
+    ...(zones.size === 1 ? [zoneLabel([...zones][0] as string)] : []),
     ...(none ? [`${none} with no zone`] : []),
   ].join(" · ");
 };
@@ -643,6 +671,7 @@ export const SelectionPanel = (props: {
           <Field seen={seen} fact="taken" />
         )}
         <Field seen={seen} fact="zone" name="Time zone" />
+        <ZoneLine seen={seen} />
       </Section>
       <Section id="panel.alt" title="Alt text">
         <Field seen={seen} fact="alt" long focus={focused("alt")} />

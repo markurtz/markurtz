@@ -11,6 +11,7 @@
  */
 
 import { parseStamp } from "../../meta/times.ts";
+import { zoneLabel } from "../shared/zone.ts";
 import {
   instant,
   localAt,
@@ -78,7 +79,7 @@ export const whenText = (when: When): string => {
   const d = new Date(ms);
   const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const year = d.getUTCFullYear();
-  return `${day} ${year} ${when.taken.slice(11, 19)}${when.zone ? ` ${when.zone}` : ""}`;
+  return `${day} ${year} ${when.taken.slice(11, 19)}${when.zone ? ` ${zoneLabel(when.zone)}` : ""}`;
 };
 
 /**
@@ -147,7 +148,7 @@ export const opText = (op: TimeOp): string => {
   if (op.kind === "shift") return `Time ${shiftText(op.ms)}`;
   if (op.kind === "pair") return `Lined up with the phone, ${shiftText(op.ms)}`;
   const keep = op.keep === "moment" ? "keeping the moment" : "keeping the clock";
-  return op.kind === "zone" ? `Zone ${op.zone}, ${keep}` : `Zone from place, ${keep}`;
+  return op.kind === "zone" ? `Zone ${zoneLabel(op.zone)}, ${keep}` : `Zone from place, ${keep}`;
 };
 
 /**

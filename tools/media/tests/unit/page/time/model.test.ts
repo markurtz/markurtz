@@ -48,7 +48,7 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     expect(momentOf({ taken: "2024-12-24 10:00:00" })).toBe(Date.UTC(2024, 11, 24, 10));
     expect(momentOf({})).toBeUndefined();
     expect(whenText({ taken: "2024-12-24 10:00:00", zone: "-03:00" })).toBe(
-      "24 Dec 2024 10:00:00 -03:00",
+      "24 Dec 2024 10:00:00 UTC−03:00",
     );
     expect(whenText({ taken: "2024-12-24 10:00:00" })).toBe("24 Dec 2024 10:00:00");
     expect(whenText({})).toBe("no time");
@@ -147,7 +147,7 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     expect(opText({ kind: "shift", ms: 3_600_000 })).toBe("Time +1h");
     expect(opText({ kind: "pair", ms: -60_000 })).toBe("Lined up with the phone, -1m");
     expect(opText({ kind: "zone", zone: "-03:00", keep: "clock" })).toBe(
-      "Zone -03:00, keeping the clock",
+      "Zone UTC−03:00, keeping the clock",
     );
     expect(opText({ kind: "place", zones: new Map(), keep: "moment" })).toBe(
       "Zone from place, keeping the moment",
@@ -157,7 +157,7 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     expect(changes).toEqual([
       expect.objectContaining({
         id: `time:${keyOfPicture(a)}`,
-        title: "Zone -05:00, keeping the moment: a.jpg",
+        title: "Zone UTC−05:00, keeping the moment: a.jpg",
         set: { taken: "2024-12-24 08:00:00", zone: "-05:00" },
         targets: [
           { ref: { files: [a.id] }, was: { taken: "2024-12-24 10:00:00", zone: "-03:00" } },

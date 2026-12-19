@@ -11,6 +11,8 @@
 
 import type { Laid } from "../../places/model.ts";
 import { momentOf } from "../../time/model.ts";
+import { zoneOf } from "../../../meta/times.ts";
+import { zoneLabel } from "../../shared/zone.ts";
 
 /** Whose dates the location history follows. */
 export type DatesOf = "selection" | "filtered" | "album" | "custom";
@@ -163,9 +165,5 @@ export const pathTimeText = (at: number, minutes: number | undefined): string =>
     minute: "2-digit",
     timeZone: "UTC",
   });
-  if (minutes === undefined) return `${day}, ${time} UTC`;
-  const sign = minutes < 0 ? "−" : "+";
-  const a = Math.abs(minutes);
-  const zone = `UTC${sign}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, "0")}` : ""}`;
-  return `${day}, ${time} ${minutes === 0 ? "UTC" : zone}`;
+  return `${day}, ${time} ${zoneLabel(zoneOf(minutes ?? 0))}`;
 };

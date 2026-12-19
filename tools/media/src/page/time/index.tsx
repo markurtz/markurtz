@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { answer, api, type Picture } from "../api.ts";
 import { editsOf, layOver, type Laid, namedPictures, waitingOn } from "../places/model.ts";
 import { SidePanel } from "../shared/Dialog.tsx";
+import { zoneUsed } from "../shared/zone.ts";
 import { useShell } from "../shell/context.ts";
 import { nameOf, useMedia, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -131,6 +132,8 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
   const [exact, setExact] = useState(first?.taken?.slice(0, 19) ?? "");
   const [shift, setShift] = useState("");
   const [zone, setZone] = useState("");
+  /** The zone typed, as it would be used on the first picture's day. */
+  const zoneTyped = zoneUsed(zone.trim(), laid.find((p) => p.taken)?.taken);
   const [keep, setKeep] = useState<Keep>("moment");
   const [zones, setZones] = useState<ReadonlyMap<string, string>>();
   const [looking, setLooking] = useState(false);
@@ -285,6 +288,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
               placeholder="-03:00 or America/Argentina/Ushuaia"
               onChange={(e) => setZone(e.target.value)}
             />
+            {zoneTyped && <small className="muted">{zoneTyped}</small>}
           </label>
           <KeepChoice keep={keep} onKeep={setKeep} />
         </>

@@ -91,8 +91,8 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     const zones = [{ from: T0, to: T0 + H, minutes: -180 }];
     expect(offsetAt(zones, T0 + 1)).toBe(-180);
     expect(offsetAt(zones, T0 + 2 * H)).toBeUndefined();
-    expect(pathTimeText(T0, -180)).toBe("Tue, Dec 24, 2024, 9:00 AM UTC−3");
-    expect(pathTimeText(T0, 330)).toBe("Tue, Dec 24, 2024, 5:30 PM UTC+5:30");
+    expect(pathTimeText(T0, -180)).toBe("Tue, Dec 24, 2024, 9:00 AM UTC−03:00");
+    expect(pathTimeText(T0, 330)).toBe("Tue, Dec 24, 2024, 5:30 PM UTC+05:30");
     expect(pathTimeText(T0, 0)).toBe("Tue, Dec 24, 2024, 12:00 PM UTC");
     expect(pathTimeText(T0, undefined)).toBe("Tue, Dec 24, 2024, 12:00 PM UTC");
   });

@@ -582,4 +582,36 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     fireEvent.click(tile("IMG_9.jpg"), { metaKey: true });
     expect(section("Time").getByText("2 days, Dec 28 to Dec 29 · 3 with no zone")).toBeTruthy();
   });
+
+  test("the zone in use, against UTC, named by where it was taken", async () => {
+    let zone: string | undefined = "America/Argentina/Ushuaia";
+    win.routes["GET /places/near"] = () => [200, { town: zone ? { timeZone: zone } : null }];
+    const store = await openKept();
+    fireEvent.click(tile("a.jpg"));
+    expect(section("Time").queryByText(/^In use/)).toBeNull();
+    const a = TRIP_MEDIA.pictures.find((p) => p.id.endsWith("/a.jpg")) as Picture;
+    act(() => store.addChange(setChange([a as never], "zone", "-03:00") as Change));
+    // No point on the map: the offset alone, against UTC.
+    expect(section("Time").getByText("In use: UTC\u221203:00")).toBeTruthy();
+    act(() => {
+      store.addChange(setChange([a as never], "lat", "-54.8") as Change);
+      store.addChange(setChange([a as never], "lon", "-68.3") as Change);
+    });
+    expect(
+      await section("Time").findByText("In use: America/Argentina/Ushuaia (UTC\u221203:00)"),
+    ).toBeTruthy();
+    // A zone the place doesn't keep on that day says the place's own beside it.
+    act(() => store.addChange(setChange([a as never], "zone", "-05:00") as Change));
+    expect(
+      section("Time").getByText(
+        "In use: UTC\u221205:00. Where it was taken: America/Argentina/Ushuaia (UTC\u221203:00).",
+      ),
+    ).toBeTruthy();
+    // Many with one zone say it against UTC in their time line.
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    const b = TRIP_MEDIA.pictures.find((p) => p.id.endsWith("/b.jpg")) as Picture;
+    act(() => store.addChange(setChange([b as never], "zone", "-05:00") as Change));
+    expect(section("Time").getByText(/ · UTC\u221205:00$/)).toBeTruthy();
+    zone = undefined;
+  });
 });

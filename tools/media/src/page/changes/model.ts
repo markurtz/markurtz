@@ -27,6 +27,7 @@ import type {
 } from "../api.ts";
 import { RELEASES } from "@markurtz/media-contract/tags";
 import { normalZone, parseStamp } from "../../meta/times.ts";
+import { zoneLabel } from "../shared/zone.ts";
 import type { Source } from "../shared/marks.tsx";
 import { nameOf, refersTo, refOf, writableFiles } from "../store/media.ts";
 
@@ -40,9 +41,14 @@ export type TagFact = (typeof TAG_FACTS)[number];
 export const isTagFact = (fact: string): fact is TagFact =>
   (TAG_FACTS as readonly string[]).includes(fact);
 
-/** A value as a confirmation shows it: a tag's levels as `Birds › Penguin`, not its raw path. */
-export const valueWords = (fact: string, text: string): string =>
-  isTagFact(fact) ? text.replaceAll("|", " › ") : text;
+/**
+ * A value as a confirmation shows it: a tag's levels as `Birds › Penguin`, not its raw path; a
+ * zone against UTC.
+ */
+export const valueWords = (fact: string, text: string): string => {
+  if (isTagFact(fact)) return text.replaceAll("|", " › ");
+  return fact === "zone" && text ? zoneLabel(text) : text;
+};
 
 /** A picture's facts, by name, loosely. */
 type Loose = Readonly<Record<string, unknown>>;

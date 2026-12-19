@@ -686,7 +686,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     );
     expect(card()).toBeNull();
     act(() => map().fire("click track-points", point));
-    expect(card()?.textContent).toContain("Tue, Dec 24, 2024, 8:00 AM UTC−3");
+    expect(card()?.textContent).toContain("Tue, Dec 24, 2024, 8:00 AM UTC−03:00");
     expect(card()?.textContent).toContain("Select pictures to place them here.");
     act(() => store.select([b?.id as string]));
     act(() => map().fire("click track-points", point));

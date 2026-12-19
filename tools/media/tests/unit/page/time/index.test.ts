@@ -92,8 +92,8 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
       target: { value: "+1h" },
     });
     expect(rows()).toEqual([
-      ["a.jpg", "24 Dec 2024 10:00:00 -03:00", "24 Dec 2024 11:00:00 -03:00"],
-      ["b.jpg", "24 Dec 2024 10:30:00 -03:00", "24 Dec 2024 11:30:00 -03:00"],
+      ["a.jpg", "24 Dec 2024 10:00:00 UTC−03:00", "24 Dec 2024 11:00:00 UTC−03:00"],
+      ["b.jpg", "24 Dec 2024 10:30:00 UTC−03:00", "24 Dec 2024 11:30:00 UTC−03:00"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Add 2 to Unsaved edits" }));
     expect(store.get().changes.map((c) => c.title)).toEqual(["Time +1h: a.jpg", "Time +1h: b.jpg"]);
@@ -131,12 +131,15 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     const box = screen.getByRole("textbox", { name: "Zone" });
     fireEvent.change(box, { target: { value: "Nowhere/Land" } });
     expect(rows()).toEqual([]);
+    fireEvent.change(box, { target: { value: "America/New_York" } });
+    expect(screen.getByText("Uses America/New_York (UTC\u221205:00)")).toBeTruthy();
     fireEvent.change(box, { target: { value: "-05:00" } });
-    expect(rows()[0]?.[2]).toBe("24 Dec 2024 08:00:00 -05:00");
+    expect(screen.getByText("Uses UTC\u221205:00")).toBeTruthy();
+    expect(rows()[0]?.[2]).toBe("24 Dec 2024 08:00:00 UTC−05:00");
     fireEvent.click(screen.getByRole("radio", { name: "Keep the clock reading" }));
-    expect(rows()[0]?.[2]).toBe("24 Dec 2024 10:00:00 -05:00");
+    expect(rows()[0]?.[2]).toBe("24 Dec 2024 10:00:00 UTC−05:00");
     fireEvent.click(screen.getByRole("radio", { name: /Keep the moment/ }));
-    expect(rows()[0]?.[2]).toBe("24 Dec 2024 08:00:00 -05:00");
+    expect(rows()[0]?.[2]).toBe("24 Dec 2024 08:00:00 UTC−05:00");
   });
 
   test("a client gallery photo only the cloud has keeps no zone", () => {
@@ -248,8 +251,8 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     // From the file's 10:00, not the suggested 07:00.
     expect(rows()[0]).toEqual([
       "a.jpg",
-      "24 Dec 2024 10:00:00 -03:00",
-      "24 Dec 2024 11:00:00 -03:00",
+      "24 Dec 2024 10:00:00 UTC−03:00",
+      "24 Dec 2024 11:00:00 UTC−03:00",
     ]);
     tidyPage();
     act(() => store.addChange(guess(b as Picture, "2024-12-24 07:30:00")));

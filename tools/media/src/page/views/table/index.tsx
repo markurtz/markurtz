@@ -41,6 +41,7 @@ import {
   tagsIn,
   textOf,
   valueOf,
+  valueWords,
 } from "../../changes/model.ts";
 import { type FilterContext } from "../../filters/attention.ts";
 import { LOCATION_WORDS, SELECTION_WORDS, SYNC_WORDS } from "../../filters/states.ts";
@@ -139,7 +140,9 @@ const TableCell = ({ row, column }: CellContext<typeof FEATURES, Row>) => {
           ))}
         </span>
       ) : (
-        <span className="cell-text">{cellText(r, c)}</span>
+        <span className="cell-text">
+          {c === "zone" ? valueWords(c, cellText(r, c)) : cellText(r, c)}
+        </span>
       )}
       {origin && <SourceMark source={origin.source} reason={origin.reason} />}
     </>
