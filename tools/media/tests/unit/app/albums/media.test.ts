@@ -14,7 +14,7 @@ import type { Scanner } from "../../../../src/app/scan.ts";
 import { allRecords, readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
-import { photo, scratch, type Tags } from "../../../helpers/media.ts";
+import { photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 import { syncNow } from "../../../helpers/sync.ts";
 
@@ -188,6 +188,36 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(media.pictures[2]?.facts).toMatchObject({ who: ["Lee family|Lee"], town: "Austin" });
     expect(media.pictures[3]).not.toHaveProperty("day");
+  });
+
+  test("folders read as one: a stack once, and only what none of them has is missing", async () => {
+    const base = scratch();
+    const [day1, day2, originals, exports] = ["Day 1", "Day 2", "originals", "exports"].map((n) =>
+      join(base, n),
+    ) as [string, string, string, string];
+    for (const dir of [day1, day2, originals, exports]) mkdirSync(dir);
+    putRecord(site, ANT, { kind: "album" });
+    await photo(day1, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(day2, "b.jpg", good("2024:12:29 09:00:00"), { color: "#222222" });
+    await photo(day2, "gone.jpg", good("2024:12:29 10:00:00"), { color: "#333333" });
+    await syncNow([day1, day2], { to: ANT });
+    rmSync(join(day2, "gone.jpg"));
+    // A RAW in one attached folder, its export in another.
+    raw(originals, "IMG_1.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:30 09:00:00" });
+    await photo(exports, "IMG_1.jpg", good("2024:12:30 09:00:00"), { color: "#444444" });
+    const local = checkLocal({
+      albums: { [ANT]: [{ path: day1 }, { path: day2 }, { path: originals }, { path: exports }] },
+    });
+    const s = scanner();
+    const media = await albumMedia(s, local, ANT, side(s));
+    expect(shown(media.pictures)).toEqual([
+      ["a.jpg", "both", undefined],
+      ["b.jpg", "both", undefined],
+      [`${ANT.slice(ANT.lastIndexOf("/") + 1)}#3`, "cloud", undefined],
+      ["IMG_1.jpg", "local", "new"],
+    ]);
+    expect(media.pictures[3]?.stack?.files.map((f) => f.name)).toEqual(["IMG_1.jpg", "IMG_1.CR3"]);
+    expect(media.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
   });
 
   test("an album with no record yet has no cloud side", async () => {

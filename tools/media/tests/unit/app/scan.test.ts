@@ -188,6 +188,26 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
   });
 
+  test("folders going to one album with rules of their own miss only what none of them has", async () => {
+    const root = scratch();
+    const [one, two] = [join(root, "one"), join(root, "two")];
+    mkdirSync(one);
+    mkdirSync(two);
+    await photo(one, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(two, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    await photo(two, "gone.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
+    await syncNow([one, two], { to: ANT });
+    rmSync(join(two, "gone.jpg"));
+    const routes: Routes = (dir) =>
+      dir === one
+        ? [{ item: ANT, skip: ["other.jpg"] }]
+        : dir === two
+          ? [{ item: ANT, skip: [] }]
+          : [];
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    expect(view.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
+  });
+
   test("with a client gallery, by its gallery.json", async () => {
     const d = join(scratch(), "Lee party");
     mkdirSync(d);

@@ -71,6 +71,8 @@ export interface Standings {
   readonly absent: readonly Absent[];
   /** What keeps a place from being worked out, such as an item with no record. */
   readonly problems: readonly string[];
+  /** The places worked out, each its item's path, as {@link Absent} names them. */
+  readonly places: readonly string[];
 }
 
 /** The most urgent of a file's standings. */
@@ -226,6 +228,7 @@ export const standingsOf = async (
       : [{ item: matched, skip: [] }];
   const files: Record<string, Standing[]> = {};
   const absent: Absent[] = [];
+  const worked: string[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
     // A file on the place's skip list never goes there, so it has no standing with it.
@@ -250,6 +253,7 @@ export const standingsOf = async (
     }
     for (const [file, st] of got.files) files[file] = [...(files[file] ?? []), st];
     absent.push(...got.absent);
+    worked.push(item.path);
   }
-  return { files, absent, problems };
+  return { files, absent, problems, places: worked };
 };
