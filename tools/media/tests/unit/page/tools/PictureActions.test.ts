@@ -35,7 +35,7 @@ const arranging = (refuse?: string): Array<Record<string, unknown>> => {
     asked.push(body as Record<string, unknown>);
     return refuse
       ? [400, { error: refuse }]
-      : [200, { id: "e1", title: "What changes", notes: ["IMG_9.jpg"] }];
+      : [200, { id: "e1", title: "What changes", notes: ["IMG_9.jpg"], dev: false }];
   };
   win.routes["POST /cloud-edit/e1/run"] = () => [
     200,
@@ -55,7 +55,6 @@ describe("picture actions", { tags: ["sanity"] }, () => {
   test("arranges one picture: the cover, the order, drafts, and removing it", async () => {
     const asked = arranging();
     const tell = actions([nine]);
-    await waitFor(() => expect(win.calls.some((c) => c.path === "/albums/media")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Make it the cover" }));
     expect(await screen.findByText("IMG_9.jpg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Set the cover" }));
@@ -65,10 +64,12 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Put first" }));
     fireEvent.click(await screen.findByRole("button", { name: "Put them first" }));
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Order set" }));
-    expect((asked.at(-1)?.["order"] as string[] | undefined)?.[0]).toBe("9");
+    // The server keeps the rest in the order the site shows them.
+    expect(asked.at(-1)).toEqual({ album: ANT, move: { entries: ["9"], to: "first" } });
     fireEvent.click(screen.getByRole("button", { name: "Put last" }));
+    expect(await screen.findByText("Production")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect((asked.at(-1)?.["order"] as string[] | undefined)?.at(-1)).toBe("9");
+    expect(asked.at(-1)).toEqual({ album: ANT, move: { entries: ["9"], to: "last" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Make drafts" }));
     await waitFor(() =>

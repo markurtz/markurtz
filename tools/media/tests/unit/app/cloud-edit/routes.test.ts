@@ -277,6 +277,19 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(readRecord(ANT)?.cover).toBe(2);
     await run({ album: ANT, order: ["2", "1"] });
     expect(readRecord(ANT)?.list).toEqual([2, 1]);
+    // Moving one to an end keeps the rest as the site shows them, drafts in their place.
+    await run({ album: ANT, move: { entries: ["1"], to: "first" } });
+    expect(readRecord(ANT)?.list).toEqual([1, 2]);
+    await run({ album: ANT, move: { entries: ["1"], to: "last" } });
+    expect(readRecord(ANT)?.list).toEqual([2, 1]);
+    expect(
+      (
+        await ask("/cloud-edit/arrange", {
+          album: "studio/albums/none",
+          move: { entries: ["1"], to: "last" },
+        })
+      ).json.error,
+    ).toBe("studio/albums/none has no record");
     expect((await run({ album: ANT, draft: { entries: ["1"], draft: true } })).title).toBe(
       `Make drafts of 1 in ${ANT}`,
     );

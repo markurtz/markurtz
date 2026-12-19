@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
+import { shownFiles } from "@markurtz/media-contract/records";
 import { itemOf, readRecord } from "../../catalog/records.ts";
 import { setItem, switchItem } from "../../catalog/set.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
@@ -86,6 +87,19 @@ type ReviewRow = FactChange & { readonly since?: true };
 type Wrote = ReadonlyMap<string, Readonly<Record<string, FactValue>>>;
 
 /** A facts preview as the page sees it; an undo's rows say where a fact changed since the edit. */
+/**
+ * An album's files in the order its page shows them now (drafts in their place too), with some
+ * moved to the start or the end: an order set by hand stays, apart from those moved.
+ */
+const movedOrder = (album: string, entries: readonly string[], to: "first" | "last"): string[] => {
+  const record = readRecord(album);
+  if (!record) throw new InputError(`${album} has no record`);
+  // Drafts keep their place: shown as if live.
+  const all = shownFiles({ ...record, files: record.files.map(({ draft: _draft, ...f }) => f) });
+  const rest = all.map((f) => String(f.n)).filter((n) => !entries.includes(n));
+  return to === "first" ? [...entries, ...rest] : [...rest, ...entries];
+};
+
 const factsView = (id: string, plan: CloudPlan, dev: boolean, wrote?: Wrote) => ({
   id,
   title: plan.title,
@@ -252,6 +266,13 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           album: z.string().min(1),
           cover: z.string().optional(),
           order: z.array(z.string()).min(1).optional(),
+          /** Puts these first or last, the rest kept in the order the site shows them now. */
+          move: z
+            .strictObject({
+              entries: z.array(z.string()).min(1),
+              to: z.enum(["first", "last"]),
+            })
+            .optional(),
           draft: z
             .strictObject({ entries: z.array(z.string()).min(1), draft: z.boolean() })
             .optional(),
@@ -261,8 +282,10 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         }),
       ),
       async (c) => {
-        const { album, cover, order, draft, remove, names } = c.req.valid("json");
-        const asked = [cover, order, draft, remove].filter((x) => x !== undefined).length;
+        const { album, cover, move, draft, remove, names } = c.req.valid("json");
+        const asked = [cover, c.req.valid("json").order, move, draft, remove].filter(
+          (x) => x !== undefined,
+        ).length;
         if (asked !== 1)
           throw new InputError(
             "arrange one thing at a time: the cover, the order, live or draft, or remove",
@@ -296,6 +319,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
             ),
           );
         }
+        const order = move ? movedOrder(album, move.entries, move.to) : c.req.valid("json").order;
         if (order) {
           const set = { order: "list", numbers: numbers(order) };
           return c.json(

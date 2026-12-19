@@ -3,26 +3,27 @@
 
 import { answer, api, type Picture, useReread } from "../api.ts";
 import { useShell } from "../shell/context.ts";
-import { nameOf, useMedia } from "../store/media.ts";
+import { nameOf } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
+import { Host } from "../sync/jobs.tsx";
 import { Listed, useAsked } from "./Confirm.tsx";
 
 /** What the page asks to arrange: one of these at a time. */
 type Arrange =
   | { readonly cover: string }
-  | { readonly order: string[] }
+  | { readonly move: { readonly entries: string[]; readonly to: "first" | "last" } }
   | { readonly draft: { readonly entries: string[]; readonly draft: boolean } }
   | { readonly remove: string[]; readonly names?: string[] };
 
 /**
  * What can be done to pictures in the cloud with no folder here: make one the cover, put them
  * first or last, take them off the site or put them back, or take them out of the album. Each is
- * previewed, and runs once confirmed; the record changes here, to commit. The selection bar and
- * the selection panel show these for the pictures picked.
+ * previewed, and runs once confirmed; the record changes here, to commit. The selection panel's
+ * Cloud section shows these for the pictures picked. Putting first or last keeps the rest in the
+ * order the site shows them.
  */
 export const PictureActions = (props: { readonly pictures: readonly Picture[] }) => {
   const [album] = useStore((s) => s.album);
-  const media = useMedia();
   const { tell } = useShell();
   const reread = useReread("cloud");
   const job = useAsked((text) => {
@@ -33,21 +34,20 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
   if (album === undefined || !own.length) return null;
   const gallery = album.startsWith("studio/clients/");
   const entries = own.map((p) => (p.cloud as NonNullable<Picture["cloud"]>).ref.entry);
-  /** Every cloud entry of the album in its order now, with these moved to one end. */
-  const moved = (first: boolean): string[] => {
-    const all = (media.data?.pictures ?? []).flatMap((p) =>
-      p.cloud?.ref.album === album ? [p.cloud.ref.entry] : [],
-    );
-    const rest = all.filter((e) => !entries.includes(e));
-    return first ? [...entries, ...rest] : [...rest, ...entries];
-  };
   const arrange = (asked: Arrange, label: string, done: string, danger = false) =>
     job.ask(async () => {
       const kept = await answer(
         api["cloud-edit"].arrange.$post({ json: { album, ...asked } as never }),
       );
       return {
-        body: <Listed title={kept.title} items={kept.notes} />,
+        body: (
+          <>
+            <p>
+              On <Host dev={kept.dev} />
+            </p>
+            <Listed title={kept.title} items={kept.notes} />
+          </>
+        ),
         label,
         danger,
         run: () => answer(api["cloud-edit"][":id"].run.$post({ param: { id: kept.id } })),
@@ -73,7 +73,9 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
             type="button"
             className="btn btn--sm"
             disabled={job.busy}
-            onClick={() => arrange({ order: moved(true) }, "Put them first", "Order set")}
+            onClick={() =>
+              arrange({ move: { entries, to: "first" } }, "Put them first", "Order set")
+            }
           >
             Put first
           </button>
@@ -81,7 +83,7 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
             type="button"
             className="btn btn--sm"
             disabled={job.busy}
-            onClick={() => arrange({ order: moved(false) }, "Put them last", "Order set")}
+            onClick={() => arrange({ move: { entries, to: "last" } }, "Put them last", "Order set")}
           >
             Put last
           </button>

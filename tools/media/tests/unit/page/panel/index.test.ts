@@ -95,6 +95,11 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(within(panel()).getAllByText("Cloud only")).toHaveLength(2);
     expect(within(panel()).queryByText("Files")).toBeNull();
     expect(within(panel()).getByText("Public")).toBeTruthy();
+    // Its Cloud section arranges it on the site.
+    const heading = within(panel()).getByRole("heading", { name: "Cloud" });
+    const cloud = within(heading.closest("section") as HTMLElement);
+    expect(cloud.getByRole("button", { name: "Put first" })).toBeTruthy();
+    expect(cloud.getByRole("button", { name: "Remove from the album" })).toBeTruthy();
   });
 
   test("a picture nothing takes says so", async () => {

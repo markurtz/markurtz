@@ -34,6 +34,7 @@ import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
+import { PictureActions } from "../tools/PictureActions.tsx";
 import { nameOf, statusOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import "./panel.css";
@@ -459,7 +460,9 @@ export const SelectionPanel = () => {
   const seen = useSeen();
   const warnings = useWarnings(seen);
   const [drawer, setDrawer] = useState<"place" | "time">();
+  const [album] = useStore((s) => s.album);
   if (!seen.length) return null;
+  const inCloud = seen.map((s) => s.picture).filter((p) => p.cloud?.ref.album === album);
   const one = seen.length === 1 ? (seen[0] as Seen) : undefined;
   const stack = one?.picture.stack;
   const facts = (list: readonly string[]) =>
@@ -509,6 +512,11 @@ export const SelectionPanel = () => {
         <Field seen={seen} fact="release" choices={RELEASES} />
         {facts(["rating", "label"])}
       </Section>
+      {inCloud.length > 0 && (
+        <Section id="panel.cloud" title="Cloud" summary={inCloud.length}>
+          <PictureActions pictures={inCloud} />
+        </Section>
+      )}
       {stack && (
         <Section id="panel.camera" title="Camera and gear">
           <p>{stack.camera ?? <span className="muted">No camera named.</span>}</p>
