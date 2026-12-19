@@ -3,12 +3,11 @@
 
 // Studio's addresses and lines, its trip days, and an album's tags from its photos.
 import { describe, expect, test } from "vitest";
-import { content, type Media, type Work } from "../../../src/lib/content";
+import { content, type Media } from "../../../src/lib/content";
 import { absolute } from "../../../src/lib/config";
 import { COMING_SOON } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
-  albumTags,
   comingSoon,
   itemAlt,
   itemDescription,
@@ -31,55 +30,6 @@ import {
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
 import { withEnv } from "@markurtz/testing/env";
-
-const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["images"][number] => ({
-  key,
-  width: 10,
-  height: 10,
-  widths: [10],
-  version: "00000000",
-  alt: key,
-  license: "CC BY-NC 4.0",
-  ...(tags ? { tags } : {}),
-});
-
-describe("album tags", { tags: ["sanity"] }, () => {
-  test("an album's tag set is exactly the tags its photos and film use", () => {
-    const media: Media = {
-      images: [
-        photo("studio/a/01", { what: ["penguin", "glacier"], who: ["Mark Kurtz"] }),
-        photo("studio/a/02", { what: ["penguin"], scene: ["wildlife"] }),
-        photo("studio/a/03"),
-        // Not in the album, so its tags are not either.
-        photo("studio/b/01", { what: ["aurora"] }),
-      ],
-      films: [
-        {
-          key: "studio/a/film",
-          width: 10,
-          height: 10,
-          copies: [1080],
-          tags: { scene: ["expedition"] },
-        },
-      ],
-    };
-    const album = {
-      ...(content.studio[0] as Work),
-      photos: ["studio/a/01", "studio/a/02", "studio/a/03"],
-      film: { key: "studio/a/film", dur: "0:12" },
-    };
-    expect(albumTags(album, media)).toEqual({
-      what: ["glacier", "penguin"],
-      who: ["Mark Kurtz"],
-      scene: ["expedition", "wildlife"],
-    });
-  });
-
-  test("an album with no tagged photos has empty groups", () => {
-    const album = { ...(content.studio[0] as Work), photos: [], film: undefined };
-    expect(albumTags(album, content.media)).toEqual({ what: [], who: [], scene: [] });
-  });
-});
 
 describe("photosFirst", { tags: ["sanity"] }, () => {
   test("puts albums with something to show first, keeping each group's order", () => {

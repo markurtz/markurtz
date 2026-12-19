@@ -130,8 +130,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-side img,
 .dv-side .pic,
-.dv-side .art.page-art,
-.dv-side .grid-art {
+.dv-side .art.page-art {
   display: block;
   width: 100%;
   height: 100%;

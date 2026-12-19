@@ -17,7 +17,6 @@ import {
   sortNames,
   timelineGroups,
   viewCls,
-  yearMarks,
   type ListItem,
   type SortKey,
 } from "../../../src/lib/list";
@@ -29,24 +28,6 @@ const item = (
   text = "An item",
   more: Partial<ListItem> = {},
 ): ListItem => ({ year, text, name: text, facets, ...more }) as unknown as ListItem;
-
-describe("yearMarks", { tags: ["sanity"] }, () => {
-  test("marks sit on the span of years, newest at the start", () => {
-    expect(
-      yearMarks([
-        { id: "a", year: 2024, n: 2 },
-        { id: "b", year: 2022, n: 1 },
-        { id: "c", year: 2020, n: 4 },
-      ]).map((m) => m.at),
-    ).toEqual([0, 0.5, 1]);
-  });
-
-  test("a single year sits at the start", () => {
-    expect(yearMarks([{ id: "a", year: 2024, n: 1 }])).toEqual([
-      { id: "a", label: "2024", n: 1, at: 0 },
-    ]);
-  });
-});
 
 describe("isYear and viewCls", { tags: ["sanity"] }, () => {
   test.each([

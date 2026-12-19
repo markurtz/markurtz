@@ -14,7 +14,7 @@ import { absolute } from "./config";
 import { COMING_SOON, content, workPath, type Work } from "./content";
 
 export { workPath };
-import type { Media, TagGroup } from "./content/schema";
+import type { Media } from "./content/schema";
 import { plain, type PageContext } from "./html";
 import type { Moment } from "./gallery";
 
@@ -243,22 +243,3 @@ export const itemDescription = (s: Work, which: Which): string =>
 /** An item's alternative text. */
 export const itemAlt = (s: Work, which: Which): string =>
   which === "film" ? fill("studio.film", { title: s.title }) : photoAlt(s, which);
-
-/** An album's tags, by group: exactly the ones its photos and film carry. */
-export type AlbumTags = Readonly<Record<TagGroup, readonly string[]>>;
-
-/**
- * Works out an album's tags from its photos and film, so nothing extra is kept. Nothing shows them
- * in 0.1.0; 0.2's filter reads them.
- *
- * @param s The album.
- * @param media The media list.
- * @returns Each group's tags, sorted, with no repeats.
- */
-export const albumTags = (s: Work, media: Media): AlbumTags => {
-  const keys = new Set([...s.photos, ...(s.film ? [s.film.key] : [])]);
-  const entries = [...media.images, ...media.films].filter((m) => keys.has(m.key));
-  const group = (g: TagGroup): string[] =>
-    [...new Set(entries.flatMap((m) => m.tags?.[g] ?? []))].toSorted((a, b) => a.localeCompare(b));
-  return { who: group("who"), what: group("what"), scene: group("scene") };
-};
