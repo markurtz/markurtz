@@ -20,7 +20,7 @@ import {
   waitingFile,
   waitingOf,
 } from "../../../../src/app/cloud-edit/waiting.ts";
-import { KEEP_PREVIEWS } from "../../../../src/app/edits.ts";
+import { KEEP_PREVIEWS } from "../../../../src/app/previews.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";

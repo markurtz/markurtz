@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { KEEP_PREVIEWS } from "../../../src/app/edits.ts";
+import { KEEP_PREVIEWS } from "../../../src/app/previews.ts";
 import { Jobs, type News } from "../../../src/app/jobs.ts";
 import { filledOf } from "../../../src/app/cloud.ts";
 import { keeperOf } from "../../../src/app/sync/keep.ts";

@@ -38,6 +38,7 @@ import type { FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import { type LogEntry, logWrite, markUndone, undoable, type Wrote } from "./history/log.ts";
 import { foldersOf, readLocal } from "./albums/local.ts";
+import { Previews } from "./previews.ts";
 import { type AppContext, checked, inFolders } from "./server.ts";
 import {
   changeOf,
@@ -48,9 +49,6 @@ import {
   tagEdits,
   tagsOf,
 } from "./tags.ts";
-
-/** How many previews the server keeps; older ones must be previewed again. */
-export const KEEP_PREVIEWS = 50;
 
 /** One picture's edit, as the page sends it. */
 const editSchema = z.strictObject({
@@ -224,16 +222,8 @@ const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined =>
 
 /** The API's writes, mounted beside the rest of it. */
 export const editApiOf = (ctx: AppContext) => {
-  const kept = new Map<string, Kept>();
-  let next = 0;
-  const keep = (preview: Kept): string => {
-    next += 1;
-    const id = String(next);
-    kept.set(id, preview);
-    for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - KEEP_PREVIEWS)))
-      kept.delete(old);
-    return id;
-  };
+  const kept = new Previews<Kept>("");
+  const keep = (preview: Kept): string => kept.keep(preview);
   const folders = (): readonly string[] => foldersOf(readLocal(ctx.localFile));
   const { tool } = ctx.scanner;
   const own = (files: readonly string[]): string[] => files.map((f) => inFolders(f, ctx.localFile));
@@ -315,14 +305,10 @@ export const editApiOf = (ctx: AppContext) => {
       "/previews/:id/write",
       checked("json", z.strictObject({ accept: z.array(z.string()).optional() })),
       async (c) => {
-        const id = c.req.param("id");
-        const preview = kept.get(id);
-        if (!preview) throw new InputError("that preview is gone: preview it again");
-        // Taken out before writing, so a second click can't write it twice.
-        kept.delete(id);
         const { accept } = c.req.valid("json");
-        const out = await ctx.jobs
-          .run(preview.title, async (job) => {
+        // Refused before anything was written, it stays kept: it can be written once it's fixed.
+        const out = await kept.run(c.req.param("id"), (preview) =>
+          ctx.jobs.run(preview.title, async (job) => {
             if (preview.kind === "edit" && preview.pictures && accept) {
               const { edits, leads } = preview.pictures;
               const want = new Set(accept);
@@ -352,12 +338,8 @@ export const editApiOf = (ctx: AppContext) => {
               });
             }
             return write(preview.title, preview.plan, job);
-          })
-          .catch((error: unknown) => {
-            // Refused before anything was written: it can be written once it's fixed.
-            if (error instanceof InputError) kept.set(id, preview);
-            throw error;
-          });
+          }),
+        );
         return c.json(writtenOf(out.done, out.entry));
       },
     )

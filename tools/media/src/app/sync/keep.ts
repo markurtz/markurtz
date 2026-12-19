@@ -16,7 +16,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { InputError, type Job } from "../../shared/job.ts";
-import { KEEP_PREVIEWS } from "../edits.ts";
+import { Previews } from "../previews.ts";
 import { type AppContext, checked } from "../server.ts";
 
 /** A preview the server keeps until it runs: its title, and the job that runs it. */
@@ -42,16 +42,8 @@ const keepers = new WeakMap<AppContext, ReturnType<typeof makeKeeper>>();
 
 /** A keeper of previews, for one app. */
 const makeKeeper = (ctx: AppContext) => {
-  const kept = new Map<string, Kept>();
-  let next = 0;
-  const keep = (preview: Kept): string => {
-    next += 1;
-    const id = `c${next}`;
-    kept.set(id, preview);
-    for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - KEEP_PREVIEWS)))
-      kept.delete(old);
-    return id;
-  };
+  const kept = new Previews<Kept>("c");
+  const keep = (preview: Kept): string => kept.keep(preview);
 
   /**
    * Previews a job as its dry run, and keeps the job that runs it.
@@ -91,19 +83,13 @@ const makeKeeper = (ctx: AppContext) => {
     checked("json", z.strictObject({ typed: z.string().optional() })),
     async (c) => {
       const id = c.req.param("id");
-      const job = kept.get(id);
-      if (!job) throw new InputError("that preview is gone: preview it again");
+      const job = kept.peek(id);
       if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
         throw new InputError(`type ${job.typed} to delete it`);
-      // Taken out first, so a second click can't run it twice. Back only when it was refused
-      // before it did anything; a run that failed part way is previewed again, never replayed.
-      kept.delete(id);
-      try {
-        return c.json({ title: job.title, done: await ctx.jobs.run(job.title, job.run) });
-      } catch (error) {
-        if (error instanceof InputError) kept.set(id, job);
-        throw error;
-      }
+      // Run once: back only when it was refused before it did anything; a run that failed part
+      // way is previewed again, never replayed.
+      const done = await kept.run(id, () => ctx.jobs.run(job.title, job.run));
+      return c.json({ title: job.title, done });
     },
   );
   return { preview, routes };

@@ -24,7 +24,7 @@ import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
-import { KEEP_PREVIEWS } from "../edits.ts";
+import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";
 import {
@@ -149,16 +149,8 @@ const numbers = (entries: readonly string[]): number[] =>
 
 /** The cloud edit and history routes, mounted beside the rest of the API. */
 export const cloudEditApiOf = (ctx: AppContext) => {
-  const kept = new Map<string, Kept>();
-  let next = 0;
-  const keep = (preview: Kept): string => {
-    next += 1;
-    const id = `e${next}`;
-    kept.set(id, preview);
-    for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - KEEP_PREVIEWS)))
-      kept.delete(old);
-    return id;
-  };
+  const kept = new Previews<Kept>("e");
+  const keep = (preview: Kept): string => kept.keep(preview);
   const place = (dev: boolean) => placeFromEnv(ctx.scanner.tool, dev);
   /** Refuses work on a public album while Dev is on: only client galleries have a dev host. */
   const onDev = (album: string, what: string): boolean => {
@@ -344,13 +336,9 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         );
       },
     )
-    .post("/cloud-edit/:id/run", async (c) => {
-      const id = c.req.param("id");
-      const preview = kept.get(id);
-      if (!preview) throw new InputError("that preview is gone: preview it again");
+    .post("/cloud-edit/:id/run", (c) =>
       // Taken out first, so a second click can't run it twice; back if it is refused.
-      kept.delete(id);
-      try {
+      kept.run(c.req.param("id"), async (preview) => {
         if (preview.kind === "arrange") {
           const { title, dev, run, album, before } = preview;
           if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
@@ -411,11 +399,8 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           unstamped: [...done.unstamped],
           log: entry.id,
         });
-      } catch (error) {
-        if (error instanceof InputError) kept.set(id, preview);
-        throw error;
-      }
-    })
+      }),
+    )
     .post(
       "/cloud-edit/stamp",
       checked(
