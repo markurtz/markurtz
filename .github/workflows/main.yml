@@ -141,6 +141,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -152,6 +153,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-

@@ -201,6 +201,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: read
+          # The browsers' system packages install with sudo.
+          enable-sudo: true
           allow: |-
             dev.markurtz.com
       # The link is view only, to dev's sample gallery, and stops working in two hours. Chromium,
@@ -286,6 +288,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -297,6 +300,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-

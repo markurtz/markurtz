@@ -51,8 +51,6 @@ export const SKIPS = {
   build: { infra: () => true },
   e2e: {
     infra: (/** @type {string} */ level) => !LIVE_LEVELS.includes(level),
-    // The media tools' end-to-end test writes to the dev bucket, so it runs only by hand.
-    media: () => true,
   },
 };
 

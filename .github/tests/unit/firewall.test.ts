@@ -94,6 +94,35 @@ const siteInput = (file: string, job: string): unknown =>
     ?.jobs.find((j) => j.id === job)
     ?.steps.find((s) => s.uses === SETUP_USES)?.with["site"];
 
+describe("every job's firewall", { tags: ["smoke"] }, () => {
+  /** ubuntu-latest jobs that start none, each with why: they run no code from the change. */
+  const EXEMPT = ["ci.yml network"];
+
+  test("starts in every ubuntu-latest job, through the setup action or a step of its own", () => {
+    const bare = workflows()
+      .flatMap((w) => w.jobs)
+      .filter((j) => j.data["runs-on"] === "ubuntu-latest")
+      .filter((j) => !j.steps.some((s) => s.uses === SETUP_USES || s.uses?.startsWith(BULLFROG)))
+      .map((j) => `${j.file.split("/").pop()} ${j.id}`);
+    expect(bare).toEqual(EXEMPT);
+  });
+
+  test("leaves no sudo, except where a browser install adds system packages", () => {
+    const steps = workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps));
+    const inline = steps.filter((s) => s.uses?.startsWith(BULLFROG));
+    expect(inline.filter((s) => s.with["enable-sudo"] !== false).map(where)).toEqual([]);
+    const action = readFileSync(SETUP, "utf8");
+    expect(action).toMatch(
+      /enable-sudo:\n\s+description: [^\n]+\n\s+required: false\n\s+default: "false"/,
+    );
+    expect(action.match(/enable-sudo: \$\{\{ inputs\.enable-sudo \}\}/g)).toHaveLength(2);
+    const granted = steps
+      .filter((s) => s.uses === SETUP_USES && s.with["enable-sudo"] !== undefined)
+      .map((s) => `${s.file.split("/").pop()} ${s.job}`);
+    expect(granted.toSorted()).toEqual(["ci.yml e2e", "ci.yml test", "periodic.yml dev-check"]);
+  });
+});
+
 describe("the host list", { tags: ["smoke"] }, () => {
   test("gives every host a reason, and the setup action's groups all exist", () => {
     expect(entries.length).toBeGreaterThan(20);

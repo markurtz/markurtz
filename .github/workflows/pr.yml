@@ -82,7 +82,9 @@ jobs:
     name: Dependency review
     # Free on public repos; private repos need GHAS (vars.DEPENDENCY_REVIEW_ENABLED = 'true').
     if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
-    runs-on: ubuntu-latest
+    # It runs no code from the change, only GitHub's action over the dependency graph, and holds no
+    # secrets, so like the gate jobs it runs on ubuntu-slim without the egress firewall.
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read

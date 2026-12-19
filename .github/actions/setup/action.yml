@@ -36,6 +36,10 @@ inputs:
     description: "The job's project, by its folder's name (web, infra, media): mise installs the root's tools and that project's own. Empty, or one with no tools of its own: the root's only"
     required: false
     default: ""
+  enable-sudo:
+    description: "Whether the job keeps sudo once the firewall is up: only for a job whose browser install adds system packages (playwright install --with-deps). Without sudo, nothing the job runs can turn the firewall off"
+    required: false
+    default: "false"
 
 outputs:
   project:
@@ -73,6 +77,7 @@ runs:
       continue-on-error: true
       uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       with:
+        enable-sudo: ${{ inputs.enable-sudo }}
         egress-policy: ${{ inputs.egress }}
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
         allowed-domains: |-
@@ -85,6 +90,7 @@ runs:
       if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
       uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
       with:
+        enable-sudo: ${{ inputs.enable-sudo }}
         egress-policy: ${{ inputs.egress }}
         dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
         allowed-domains: |-
