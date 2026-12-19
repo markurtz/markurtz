@@ -139,7 +139,9 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     const { albums, problems } = await json<List>("/albums");
     expect(albums.map((a) => a.id)).toContain(ANT);
     expect(
-      problems.some((p) => p.startsWith(`${broken}: `) && p.includes("not a valid record")),
+      problems.some(
+        (p) => p.startsWith(`${broken}: `) && p.includes("its record file can't be read ("),
+      ),
     ).toBe(true);
     // Another album still reads, and is checked.
     const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);
